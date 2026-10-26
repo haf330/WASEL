@@ -70,3 +70,46 @@ def database(tmp_path):
     path = tmp_path / "memory.sqlite3"
     SQLiteDatabase.initialize(path, dataset="synthetic")
     return SQLiteDatabase(path, dataset="synthetic")
+
+
+@pytest.fixture
+def simulator_settings(tmp_path):
+    from pathlib import Path
+
+    from wasel_runtime.settings import RuntimeSettings, load_settings
+
+    settings = load_settings(Path("examples/simulator.toml"))
+    return RuntimeSettings.model_validate(
+        settings.model_dump()
+        | {
+            "application_database": tmp_path / "application.sqlite3",
+            "simulator_database": tmp_path / "company.sqlite3",
+            "port": 0,
+        }
+    )
+
+
+@pytest.fixture
+def company(simulator_settings):
+    from wasel_runtime.simulator.company import SimulatedCompany
+    from wasel_runtime.simulator.state import SimulatorState
+
+    SimulatorState.initialize(simulator_settings.simulator_database)
+    return SimulatedCompany(simulator_settings)
+
+
+@pytest.fixture
+def simulator_url(company, simulator_settings):
+    from threading import Thread
+
+    from wasel_runtime.simulator.http import make_server
+
+    server = make_server(simulator_settings)
+    thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()

@@ -17,8 +17,22 @@ def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description="WASEL synthetic Stage 0 tools")
     cli.add_argument("--settings", type=Path, required=True)
     commands = cli.add_subparsers(dest="command", required=True)
-    for name in ("config-check", "db-init", "db-upgrade"):
+    for name in (
+        "config-check",
+        "db-init",
+        "db-upgrade",
+        "sim-init",
+        "sim-reset",
+        "sim-scenarios",
+        "sim-serve",
+    ):
         commands.add_parser(name)
+    clock = commands.add_parser("sim-advance")
+    clock.add_argument("--seconds", type=int, required=True)
+    permission = commands.add_parser("sim-permissions")
+    permission.add_argument("--actor", required=True)
+    permission.add_argument("--merchants", nargs="*", required=True)
+    permission.add_argument("--enabled", action=argparse.BooleanOptionalAction, default=True)
     history = commands.add_parser("history-delete")
     history.add_argument("--merchant", required=True)
     history.add_argument("--conversation", type=UUID, required=True)
@@ -40,6 +54,41 @@ def run(args) -> dict:
     if args.command == "db-upgrade":
         SQLiteDatabase.upgrade(settings.application_database, dataset="synthetic")
         return {"upgraded": True, "dataset": "synthetic"}
+    if args.command.startswith("sim-"):
+        from wasel_runtime.simulator.company import SimulatedCompany
+        from wasel_runtime.simulator.fixtures import load_catalogs
+        from wasel_runtime.simulator.state import SimulatorState
+
+        if args.command == "sim-init":
+            SimulatorState.initialize(settings.simulator_database)
+            return {"initialized": True, "mode": "simulator"}
+        if args.command == "sim-scenarios":
+            return {
+                "scenarios": [
+                    s.model_dump(mode="json") for s in load_catalogs(settings)[1].scenarios
+                ]
+            }
+        company = SimulatedCompany(settings)
+        if args.command == "sim-reset":
+            company.state.reset()
+            return {"reset": True, "mode": "simulator"}
+        if args.command == "sim-advance":
+            return {"simulated_time": company.state.advance(args.seconds).isoformat()}
+        if args.command == "sim-permissions":
+            company.accounts.set_permissions(args.actor, args.merchants, args.enabled)
+            return {"permissions_updated": True}
+        from wasel_runtime.simulator.http import make_server
+
+        with make_server(settings) as server:
+            print(
+                json.dumps({"mode": "simulator", "listening": server.server_address[:2]}),
+                flush=True,
+            )
+            try:
+                server.serve_forever(poll_interval=0.1)
+            except KeyboardInterrupt:
+                pass
+        return {"stopped": True}
     memory = SQLiteOperationMemory(
         SQLiteDatabase(settings.application_database, dataset="synthetic")
     )

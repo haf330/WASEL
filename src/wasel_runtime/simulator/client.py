@@ -1,0 +1,183 @@
+"""Conforming local HTTP adapter. Creates/lookups never hide retries or reconciliation."""
+
+import asyncio
+import json
+from http.client import HTTPException
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+from pydantic import ValidationError
+
+from wasel_core.domain.accounts import AccountContextRequest, AccountContextResult
+from wasel_core.domain.cases import OrderSubmission
+from wasel_core.domain.creation import CompanyOrderCreationRequest, CompanyOrderCreationResult
+from wasel_core.domain.lookup import CompanyOrderLookupRequest, CompanyOrderLookupResult
+from wasel_core.domain.records import utc_now
+from wasel_core.domain.validation import CompanyOrderValidationRequest, CompanyOrderValidationResult
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class InvalidSimulatorResponse(ValueError):
+    pass
+
+
+class SimulatorHTTPClient:
+    def __init__(
+        self, base_url, *, scenario=None, timeout_seconds=5.0, read_retry_limit=0, clock=utc_now
+    ):
+        parsed = urlsplit(base_url)
+        if (
+            parsed.scheme != "http"
+            or parsed.hostname not in ("127.0.0.1", "::1")
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+            or parsed.path not in ("", "/")
+        ):
+            raise ValueError("simulator client requires a literal loopback HTTP origin")
+        if (
+            timeout_seconds <= 0
+            or type(read_retry_limit) is not int
+            or not 0 <= read_retry_limit <= 10
+        ):
+            raise ValueError("invalid local transport limits")
+        self.base_url = base_url.rstrip("/")
+        self.scenario = scenario
+        self.timeout_seconds = timeout_seconds
+        self.read_retry_limit = read_retry_limit
+        self.clock = clock
+
+    def _call(self, path, request, record_type):
+        headers = {"Content-Type": "application/json"}
+        if self.scenario is not None:
+            headers["X-Wasel-Scenario"] = self.scenario
+        http_request = Request(
+            self.base_url + path, data=request.model_dump_json().encode(), headers=headers
+        )
+        opener = build_opener(ProxyHandler({}), _NoRedirect())
+        try:
+            with opener.open(http_request, timeout=self.timeout_seconds) as response:
+                body = response.read(1024 * 1024 + 1)
+                if len(body) > 1024 * 1024:
+                    raise InvalidSimulatorResponse("oversized response")
+                envelope = json.loads(body)
+                if envelope.get("simulated") is not True:
+                    raise InvalidSimulatorResponse("response is not explicitly simulated")
+                result = record_type.model_validate(envelope["data"])
+                if hasattr(result, "matches_request") and not result.matches_request(request):
+                    raise InvalidSimulatorResponse("result does not match request")
+                if isinstance(result, AccountContextResult) and result.context is not None:
+                    if (
+                        request.merchant_id is not None
+                        and result.context.merchant_id != request.merchant_id
+                    ):
+                        raise InvalidSimulatorResponse("account selected a different merchant")
+                return result
+        except (
+            KeyError,
+            TypeError,
+            AttributeError,
+            ValidationError,
+            json.JSONDecodeError,
+        ) as error:
+            raise InvalidSimulatorResponse("unusable simulator response") from error
+        except HTTPError as error:
+            if 500 <= error.code < 600:
+                raise URLError("synthetic service unavailable") from error
+            raise InvalidSimulatorResponse(
+                "simulator returned no trustworthy operation result"
+            ) from error
+
+    async def resolve_account_context(self, request):
+        request = AccountContextRequest.model_validate_json(request.model_dump_json())
+        for attempt in range(self.read_retry_limit + 1):
+            try:
+                result = await asyncio.to_thread(
+                    self._call, "/v1/accounts/resolve", request, AccountContextResult
+                )
+            except InvalidSimulatorResponse:
+                return AccountContextResult(
+                    status="invalid_company_data", reason="Unusable synthetic account response"
+                )
+            except (URLError, OSError, HTTPException):
+                result = AccountContextResult(
+                    status="temporarily_unavailable",
+                    reason="Synthetic account transport unavailable",
+                )
+            if result.status != "temporarily_unavailable" or attempt == self.read_retry_limit:
+                return result
+
+    async def validate_order(self, request):
+        request = CompanyOrderValidationRequest.model_validate_json(request.model_dump_json())
+        for attempt in range(self.read_retry_limit + 1):
+            fields = dict(
+                draft_id=request.order.draft_id,
+                input_fingerprint=request.fingerprint(),
+                evaluated_at=self.clock(),
+            )
+            try:
+                result = await asyncio.to_thread(
+                    self._call, "/v1/orders/validate", request, CompanyOrderValidationResult
+                )
+            except InvalidSimulatorResponse:
+                return CompanyOrderValidationResult(
+                    **fields,
+                    status="invalid_company_data",
+                    reason="Unusable synthetic validation response",
+                )
+            except (URLError, OSError, HTTPException):
+                result = CompanyOrderValidationResult(
+                    **fields,
+                    status="temporarily_unavailable",
+                    reason="Synthetic validation transport unavailable",
+                )
+            if result.status != "temporarily_unavailable" or attempt == self.read_retry_limit:
+                return result
+
+    async def create_order(self, request):
+        request = CompanyOrderCreationRequest.model_validate_json(request.model_dump_json())
+        try:
+            return await asyncio.to_thread(
+                self._call, "/v1/orders/create", request, CompanyOrderCreationResult
+            )
+        except (InvalidSimulatorResponse, URLError, OSError, HTTPException):
+            return CompanyOrderCreationResult(
+                input_fingerprint=request.fingerprint(),
+                submission=OrderSubmission(
+                    status="unknown",
+                    submission_reference=request.submission_reference,
+                    submitted_order=request.order,
+                    submitted_geo_resolution=request.geo_resolution,
+                    country_context=request.country_context,
+                    recorded_at=self.clock(),
+                    reason="Synthetic creation transport did not establish the outcome",
+                ),
+            )
+
+    async def lookup_order(self, request):
+        request = CompanyOrderLookupRequest.model_validate_json(request.model_dump_json())
+        fields = dict(
+            submission_reference=request.creation_request.submission_reference,
+            input_fingerprint=request.fingerprint(),
+            evaluated_at=self.clock(),
+        )
+        try:
+            return await asyncio.to_thread(
+                self._call, "/v1/orders/lookup", request, CompanyOrderLookupResult
+            )
+        except InvalidSimulatorResponse:
+            return CompanyOrderLookupResult(
+                **fields, status="invalid_company_data", reason="Unusable synthetic lookup response"
+            )
+        except (URLError, OSError, HTTPException):
+            return CompanyOrderLookupResult(
+                **fields,
+                status="temporarily_unavailable",
+                reason="Synthetic lookup transport unavailable",
+            )

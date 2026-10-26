@@ -1,0 +1,53 @@
+"""Composition of fake capabilities behind the existing four company ports."""
+
+import asyncio
+
+from wasel_core.domain.accounts import AccountContextRequest
+from wasel_core.domain.creation import CompanyOrderCreationRequest
+from wasel_core.domain.lookup import CompanyOrderLookupRequest
+from wasel_core.domain.validation import CompanyOrderValidationRequest
+from wasel_core.memory.database import MemoryFailure
+from wasel_runtime.simulator.accounts import SimulatedAccounts
+from wasel_runtime.simulator.creation import SimulatedCreation
+from wasel_runtime.simulator.fixtures import load_catalogs
+from wasel_runtime.simulator.lookup import SimulatedLookup
+from wasel_runtime.simulator.state import SimulatorState
+from wasel_runtime.simulator.validation import SimulatedValidation
+
+
+class SimulatedCompany:
+    def __init__(self, settings, *, scenario=None, catalogs=None):
+        settings.require_simulator()
+        self.settings = settings
+        self.catalogs = catalogs or load_catalogs(settings)
+        accounts, self.scenarios = self.catalogs
+        self.scenario = self.scenarios.get(scenario)
+        self.state = SimulatorState(settings.simulator_database)
+        self.accounts = SimulatedAccounts(accounts, self.state, settings.defaults)
+        self.validation = SimulatedValidation(self.accounts, self.state)
+        self.creation = SimulatedCreation(self.accounts, self.state)
+        self.lookup = SimulatedLookup(self.accounts, self.state)
+
+    def for_scenario(self, name=None):
+        return SimulatedCompany(self.settings, scenario=name, catalogs=self.catalogs)
+
+    async def resolve_account_context(self, request):
+        request = AccountContextRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.accounts.resolve, request, self.scenario)
+
+    async def validate_order(self, request):
+        request = CompanyOrderValidationRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.validation.validate, request, self.scenario)
+
+    async def create_order(self, request):
+        request = CompanyOrderCreationRequest.model_validate_json(request.model_dump_json())
+        try:
+            return await asyncio.to_thread(self.creation.create, request, self.scenario)
+        except MemoryFailure:
+            return self.creation.report(
+                request, "unknown", reason="Synthetic state commitment uncertain"
+            )
+
+    async def lookup_order(self, request):
+        request = CompanyOrderLookupRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.lookup.lookup, request, self.scenario)

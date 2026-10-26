@@ -1,6 +1,5 @@
 """Strict TOML startup configuration; immutable snapshots, no live reload or secret fields."""
 
-import json
 import tomllib
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -90,7 +89,7 @@ def load_settings(path: Path) -> RuntimeSettings:
             data[field] = (path.resolve().parent / data[field]).resolve()
     settings = RuntimeSettings.model_validate(data)
     FilePolicy(settings)
-    # Parse data resources now to catch missing/malformed files before serving.
-    for resource in (settings.accounts_file, settings.scenarios_file):
-        json.loads(resource.read_text())
+    from wasel_runtime.simulator.fixtures import load_catalogs
+
+    load_catalogs(settings)
     return settings

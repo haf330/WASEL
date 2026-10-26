@@ -1,0 +1,107 @@
+"""Independent synthetic-company database. Reset changes its order-number namespace."""
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import uuid4
+
+from wasel_core.memory.database import InvalidMemory, MemoryUnavailable
+
+SIMULATOR_ID = 0x5753494D
+
+
+class SimulatorState:
+    def __init__(self, path: Path) -> None:
+        self.path = path.resolve()
+        with self.transaction():
+            pass
+
+    @classmethod
+    def initialize(cls, path: Path) -> None:
+        path = path.resolve()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb"):
+            pass
+        con = sqlite3.connect(path)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute("CREATE TABLE meta (key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+            con.execute("CREATE TABLE permissions (actor TEXT PRIMARY KEY,payload TEXT NOT NULL)")
+            con.execute(
+                "CREATE TABLE orders (sequence INTEGER PRIMARY KEY,number TEXT UNIQUE NOT NULL, "
+                "reference TEXT NOT NULL,merchant TEXT NOT NULL,fingerprint TEXT NOT NULL, "
+                "request TEXT NOT NULL,visible_at TEXT NOT NULL)"
+            )
+            con.execute("CREATE INDEX submission_orders ON orders(reference,merchant)")
+            con.execute(
+                "CREATE TABLE final_outcomes (reference TEXT PRIMARY KEY, "
+                "fingerprint TEXT NOT NULL,payload TEXT NOT NULL)"
+            )
+            con.executemany(
+                "INSERT INTO meta VALUES (?,?)", [("epoch", uuid4().hex), ("offset", "0")]
+            )
+            con.execute(f"PRAGMA application_id={SIMULATOR_ID}")
+            con.execute("PRAGMA user_version=1")
+            con.commit()
+        finally:
+            con.close()
+
+    @contextmanager
+    def transaction(self, *, write=False):
+        con = None
+        try:
+            con = sqlite3.connect(f"{self.path.as_uri()}?mode=rw", uri=True, timeout=1.0)
+            con.row_factory = sqlite3.Row
+            con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            if con.execute("PRAGMA application_id").fetchone()[0] != SIMULATOR_ID:
+                raise InvalidMemory("not a synthetic-company database")
+            if con.execute("PRAGMA user_version").fetchone()[0] != 1:
+                raise InvalidMemory("unsupported simulator schema")
+            yield con
+            if write:
+                con.commit()
+        except sqlite3.Error as error:
+            raise MemoryUnavailable("synthetic state operation failed") from error
+        finally:
+            if con is not None:
+                con.close()
+
+    def now(self, con=None):
+        if con is None:
+            with self.transaction() as connection:
+                return self.now(connection)
+        offset = int(con.execute("SELECT value FROM meta WHERE key='offset'").fetchone()[0])
+        return datetime.now(UTC) + timedelta(seconds=offset)
+
+    def advance(self, seconds: int) -> datetime:
+        if type(seconds) is not int or seconds < 0 or seconds > 31536000:
+            raise ValueError("advance requires 0–31536000 whole seconds")
+        with self.transaction(write=True) as con:
+            con.execute(
+                "UPDATE meta SET value=CAST(value AS INTEGER)+? WHERE key='offset'", (seconds,)
+            )
+            return self.now(con)
+
+    def reset(self) -> None:
+        with self.transaction(write=True) as con:
+            for table in ("orders", "permissions", "final_outcomes"):
+                con.execute(f"DELETE FROM {table}")
+            con.execute("UPDATE meta SET value=? WHERE key='epoch'", (uuid4().hex,))
+            con.execute("UPDATE meta SET value='0' WHERE key='offset'")
+
+    def permissions(self, actor: str, con=None):
+        if con is None:
+            with self.transaction() as connection:
+                return self.permissions(actor, connection)
+        row = con.execute("SELECT payload FROM permissions WHERE actor=?", (actor,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def set_permissions(self, actor: str, merchant_ids: tuple[str, ...], enabled: bool):
+        with self.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO permissions VALUES (?,?) ON CONFLICT(actor) DO UPDATE "
+                "SET payload=excluded.payload",
+                (actor, json.dumps({"merchant_ids": merchant_ids, "enabled": enabled})),
+            )

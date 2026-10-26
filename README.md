@@ -6,7 +6,7 @@ New foundation contracts include complete `SingleOrderInput`/`BatchOrderInput`, 
 
 `wasel_runtime.settings.load_settings(Path("examples/simulator.toml"))` reads strict immutable TOML settings and separate synthetic resources. `FilePolicy(settings).get_policy()` returns supplied defaults/mappings; unknown statuses remain unknown. Settings changes need restart. Real-data saving is rejected, and `settings.require_simulator()` rejects real mode without fallback. No verified company connector exists. `RecordingMessagingAdapter` records synthetic plain-text requests in memory and returns **accepted**, without claiming delivery.
 
-Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP and CI remain under implementation. The existing contract examples below describe record construction, not those future executions. 682 tests and Ruff checks pass. No LLM-powered behavior executes; live LLM verification belongs to later reasoning workflows.
+Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP are implemented below; CI remains under implementation. The existing contract examples below describe record construction, not those future executions. 708 tests and Ruff checks pass. No LLM-powered behavior executes; live LLM verification belongs to later reasoning workflows.
 
 WASEL is a logistics operations application under development. Each delivery company will run a separate deployment with a reusable core, company-specific adapters, and separate operational data and credentials. Talabetak is the first intended integration.
 
@@ -760,3 +760,32 @@ Case identity is globally unique, reads/replacements are merchant-scoped, and re
 Operation memory retains exact caller-selected messages associated with an open conversation. It does not classify unrelated messages or execute intake. Call `append_message` and use its Boolean receipt result, or use `claim_message` for a body-free receipt path; do not preclaim an ID and then expect `append_message` to store it. Identity scope includes channel, integration, sender and message ID. Receipt claims alone are not exactly-once execution of an external action. Deleting message bodies keeps receipt tombstones, order records and metadata audit entries.
 
 Save `SubmissionJournal` before recording `SubmissionAttempt` events. Original request/translated parameter JSON remain immutable; never supply credentials. Journals preserve claims and inputs, not proof that bytes reached a company. No dispatch, retry, reconciliation, automatic deletion scheduler or workflow recovery runs. Individual order deletion and delivery-problem persistence are outside Stage 0.
+
+## Local synthetic company simulator
+
+The simulator implements account lookup, validation, creation and specific-submission lookup through the same existing ports. It is a local development fixture, not Talabetak's API. Fake accounts have no real login credentials. Actor references and permission controls are synthetic claims, not production authentication.
+
+```bash
+python -m wasel_runtime --settings examples/simulator.toml sim-init
+python -m wasel_runtime --settings examples/simulator.toml sim-scenarios
+python -m wasel_runtime --settings examples/simulator.toml sim-serve
+```
+
+The server binds only the configured literal loopback address (`127.0.0.1` by default, port 8765). Run these commands in another terminal while it serves:
+
+```bash
+python -m wasel_runtime --settings examples/simulator.toml sim-advance --seconds 60
+python -m wasel_runtime --settings examples/simulator.toml sim-permissions --actor fixture-merchant-actor --merchants --no-enabled
+python -m wasel_runtime --settings examples/simulator.toml sim-permissions --actor fixture-merchant-actor --merchants fixture-merchant --enabled
+python -m wasel_runtime --settings examples/simulator.toml sim-reset
+```
+
+Reset clears fake company orders/permission overrides/finality and resets simulated time; it changes the `SIM-<namespace>-<sequence>` order-number namespace. It never touches WASEL's application database. Reset is not a way to resolve a real uncertain submission. Both database files are ignored by Git. Accounts/scenarios are startup snapshots; edit the separate JSON resources and restart to load changes. Permission overrides and forward clock changes can be applied while running and survive restart. No browser control page, live-company connector, geographic reasoning or channel webhook exists.
+
+Use `SimulatorHTTPClient("http://127.0.0.1:8765", scenario="normal")` from `wasel_runtime.simulator.client`. Await its existing `resolve_account_context`, `validate_order`, `create_order` and `lookup_order` methods with the corresponding existing domain requests. HTTP paths are `/v1/accounts/resolve`, `/v1/orders/validate`, `/v1/orders/create` and `/v1/orders/lookup`; requests use JSON, and responses explicitly contain `simulated: true` plus `data` or an error with stable `code`/`message`. `/health` reports readiness. Non-loopback origins, proxies and redirects are excluded. Request/response bodies are limited to one MiB; this is a local implementation limit, not a company rule.
+
+Choose profiles from `examples/scenarios.json`: normal, lost reply, delayed visibility, unprotected duplicates, rejection, unavailable/invalid data, definite failure, partial validation and validation errors. `X-Wasel-Scenario` selects a configured profile per HTTP call. A lost-reply profile commits the fake order and actually closes the connection without a result. The client reports `unknown`, never retries creation, and leaves reconciliation to its caller. Empty/hidden/mismatched/multiple lookup results stay inconclusive. Only recorded final synthetic noncreation permits the simulator's `not_created` report; it grants no real retry authority.
+
+In the protected profile identical requests reuse a fake order number; changing the full request under the same reference is rejected. The unprotected profile deliberately allows duplicates. These are alternative fake behaviors, not company guarantees. Lookup and creation have no hidden retries. Only account/validation reads use the caller-configured bounded retry limit (default zero); the configured timeout applies per transport attempt, not as a verified end-to-end workflow budget. When testing failures with an advanced synthetic clock, pass `clock=company.state.now` to a local client so fallback report times use the same test clock.
+
+Extension points: add scenario data without changing transport, add capabilities in separate `wasel_runtime/simulator/` modules, and add a route/client method for a new port. Keep source-backed real-company adapters separate. Large-traffic throughput, PostgreSQL support and production hosting are not tested or implemented.
