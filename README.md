@@ -6,7 +6,7 @@ New foundation contracts include complete `SingleOrderInput`/`BatchOrderInput`, 
 
 `wasel_runtime.settings.load_settings(Path("examples/simulator.toml"))` reads strict immutable TOML settings and separate synthetic resources. `FilePolicy(settings).get_policy()` returns supplied defaults/mappings; unknown statuses remain unknown. Settings changes need restart. Real-data saving is rejected, and `settings.require_simulator()` rejects real mode without fallback. No verified company connector exists. `RecordingMessagingAdapter` records synthetic plain-text requests in memory and returns **accepted**, without claiming delivery.
 
-Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP are implemented below; CI remains under implementation. The existing contract examples below describe record construction, not those future executions. 708 tests and Ruff checks pass. No LLM-powered behavior executes; live LLM verification belongs to later reasoning workflows.
+Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP and the GitHub check workflow are implemented below. The existing contract examples below describe record construction, not those future executions. 710 tests, eleven README examples and Ruff checks pass in a clean locked environment and against the built wheel. No LLM-powered behavior executes; live LLM verification belongs to later reasoning workflows.
 
 WASEL is a logistics operations application under development. Each delivery company will run a separate deployment with a reusable core, company-specific adapters, and separate operational data and credentials. Talabetak is the first intended integration.
 
@@ -20,7 +20,7 @@ The model preserves name spacing within names, original address text, and exact 
 
 Phone and customer requirements remain provisional pending the company contract. A known currency default may come from deployment context; nonzero prices require a resolved currency. Zero prices can omit currency. Use strings or `Decimal` for fractional monetary and weight values; binary floating-point inputs are rejected to avoid precision loss.
 
-Draft snapshots are immutable and reject unknown fields. Source references identify external conversation or request records; this package does not yet store those records. The caller must authenticate and authorize merchant/staff context before constructing records. Confirmation/submission record validation is implemented below; confirmation workflows, edit history, address reasoning, routing assignment, incomplete-input collection, persistence, batches, receipt calculations, API submission, and external integrations are not implemented. WASEL is not ready for production use.
+Draft snapshots are immutable and reject unknown fields. Source references identify conversation/request records. Synthetic operation memory and submission journals can now retain those records separately, as described below. The caller must authenticate and authorize merchant/staff context before constructing records. Confirmation/submission record validation is implemented below; confirmation workflows, edit history, address reasoning, routing assignment, incomplete-input collection, batch workflows, receipt calculations, real API submission, and external integrations are not implemented. Synthetic persistence and transient complete batch inputs are implemented. WASEL is not ready for production use.
 
 `GeoResolution` validates a separate, immutable geographic result linked to an order draft. One status covers destination and routing: `resolved` requires a named locality plus branch and route IDs; `unresolved` retains an incomplete conclusion; `failed` records a technical evaluation failure. Zone and country are optional. Locality means an area, town, or neighborhood, not an exact map pin. The model checks country-code syntax (uppercase two-letter text), not geographic validity or supported-country policy. Company configuration will supply country context and mappings; the core has no country default.
 
@@ -36,7 +36,7 @@ Results require the actual evaluation timestamp, normalized to UTC, and optional
 
 Attempted WASEL submission requires matching confirmation on the case. Acceptance requires the official company order number, stored once on the case. Other attempted outcomes cannot claim that number. Submission time cannot precede confirmation or follow case update time. Supplied event times require timezones and normalize to UTC. These checks validate the supplied record; they do not establish external truth or enforce transitions between separately constructed snapshots.
 
-The submission retains its own immutable order, optional geographic result, and country context independently of later current routing conclusions. This preserves the core inputs used for that request. Future adapters must additionally preserve the exact translated company parameters for retries; this package does not store raw API payloads or credentials, perform retries, query company records, or guarantee duplicate prevention. Request-reference reuse and history are future workflow responsibilities. Construct validated replacement records for changes; `model_copy(update=...)` does not run Pydantic validation.
+The submission retains its own immutable order, optional geographic result, and country context independently of later current routing conclusions. This preserves the core inputs used for that request. Real adapters must preserve exact translated company parameters without credentials. The separate synthetic submission journal now stores translated parameter JSON. No real company lookup, creation retry workflow or company duplicate-prevention guarantee is implemented. Request-reference reuse and history are future workflow responsibilities. Construct validated replacement records for changes; `model_copy(update=...)` does not run Pydantic validation.
 
 A company-created website order may have an official company number without WASEL confirmation or submission records. `submission_status` then reports `not_attempted` **by WASEL**, even though the company order exists. The intended website integration calls shared WASEL checks before company-owned creation, then reports the creation result or supports lookup to link the official number. No website connection, callback, persistence, or geographic reasoning workflow is implemented. Incomplete-input retention remains unresolved.
 
@@ -75,13 +75,15 @@ idempotency. Adapters must revalidate inputs and decoded records; do not silentl
 corruption or turn it into not-found. Construct validated replacements rather than using
 `model_copy(update=...)`, which bypasses validation.
 
-The boundary exposes latest snapshots only. Prior-version history, retention/deletion,
-conversations, audit and incomplete-input handling remain separate future work. Cases
+The case boundary exposes latest snapshots only. Prior-version history, real retention/deletion
+and incomplete-input handling remain future work. Synthetic conversations, audit and request journals
+are implemented separately below. Cases
 preserve missing/uncertain nonblocking geography and website creation without invented
 WASEL submission history. A case alone lacks the full original creation request, exact
 translated company parameters and dispatch evidence needed for safe restart recovery.
-No storage, recovery, retries, company calls or LLM behavior execute here. Tests use an
-explicitly synthetic, non-durable double; they establish no real database atomicity.
+These record constructors execute no I/O. Original contract tests use a non-durable double;
+additional integration tests verify actual synthetic SQLite atomicity, restart and failures.
+No recovery workflow or real company/LLM call executes.
 
 ## Geographic operation contract
 
@@ -194,7 +196,7 @@ assert not text_evidence.matches_request(link_lookup)
 
 ## Account-context contract
 
-`AccountContextPort` defines one asynchronous operation, `resolve_account_context(request)`, for future company integrations. It has no concrete company adapter yet. The input is an `AccountContextRequest` with a non-secret actor reference from a trusted channel integration, source channel, and optional selected merchant ID. Website/warehouse requests require the merchant already selected by the company. A reference is not authentication evidence; the integration must establish a trusted backend handoff or map a verified WhatsApp sender to company records.
+`AccountContextPort` defines one asynchronous operation, `resolve_account_context(request)`, for future company integrations. It has no live company adapter; the synthetic implementation is described below. The input is an `AccountContextRequest` with a non-secret actor reference from a trusted channel integration, source channel, and optional selected merchant ID. Website/warehouse requests require the merchant already selected by the company. A reference is not authentication evidence; the integration must establish a trusted backend handoff or map a verified WhatsApp sender to company records.
 
 `AccountContext` records actor ID, selected merchant ID/name, merchant-versus-staff entry mode, explicit order defaults, and the actual check time normalized to UTC. Staff retain their own actor ID and use the selected merchant's defaults. `AccountOrderDefaults` contains optional currency, national-phone region, and delivery country; each supplied value requires its merchant/company source. Unknown defaults remain `None`. There are no built-in USD/Lebanon fallbacks: future deployment configuration supplies those values. Phone region must be supported by phone metadata; delivery country checks two-letter syntax, not coverage.
 
@@ -205,7 +207,7 @@ The interface documents future adapter obligations: automatically resolve a sing
 ## Company order-validation contract
 
 `CompanyOrderValidationPort` defines one asynchronous operation, `validate_order(request)`.
-There is no concrete company validator yet. `CompanyOrderValidationRequest` requires a complete
+There is no live company validator; the simulator supplies explicit synthetic check outcomes. `CompanyOrderValidationRequest` requires a complete
 order, the existing trusted account-context snapshot, and explicit nullable country context.
 Optional geography must match the order/address and country context. Missing, unresolved, or failed
 geography does not itself block checking. Merchant, actor, and entry mode must match account context;
@@ -428,7 +430,7 @@ assert website_case.submission_status == "not_attempted"
 assert website_case.needs_operations_review  # No geographic result supplied yet
 ```
 
-The integration must establish that the company number belongs to this order before supplying it. A later matching `GeoResolution` can be included in a newly validated case snapshot. Full conversation records, retained change history, company creation notifications, and record storage remain future work.
+The integration must establish that the company number belongs to this order before supplying it. A later matching `GeoResolution` can be included in a newly validated case snapshot. Synthetic exact-message and case/journal storage now exist. Real conversation execution, retained field-change history and company creation notifications remain future work.
 
 ## Account-context record example
 
@@ -571,11 +573,11 @@ workflow owns creation retries and reconciliation; adapters must not hide repeat
 lookup inside creation. Retries of an unchanged confirmed request reuse its reference and exact inputs.
 Corrected newly confirmed requests after definitive rejection use a new reference. Unknown outcomes
 require separate company lookup before any potentially duplicate create. The lookup contract below
-can later be exposed as an agent tool; lookup execution is unimplemented. Retry limits/timing and Talabetak's idempotency, correlation,
+can later be exposed as an agent tool; real-company lookup execution is unimplemented; a synthetic lookup runs in the simulator. Retry limits/timing and Talabetak's idempotency, correlation,
 lookup, and safe retry support remain unverified. Company-owned website creation stays in its own path.
 
-No company adapter, API call, retry, lookup, agent tool, intake workflow, persistence, or LLM behavior is
-implemented by this contract. Authentication and raw company payloads remain outside these records.
+These constructors execute no I/O. Separate synthetic SQLite and simulator implementations are
+described below; real adapters, agent tools, intake/recovery workflows and LLM reasoning remain absent. Authentication and raw company payloads remain outside these records.
 
 ## Company-creation record example
 
@@ -628,7 +630,7 @@ A future caller would await `integration.create_order(creation_request)` through
 ## Company order-lookup contract
 
 `CompanyOrderLookupPort.lookup_order(request)` defines one asynchronous, read-only operation to
-establish the outcome of one specific WASEL creation request. No concrete lookup adapter exists.
+establish the outcome of one specific WASEL creation request. No live lookup adapter exists; the local synthetic adapter is separate.
 `CompanyOrderLookupRequest` reuses the original immutable `CompanyOrderCreationRequest` and an
 `AccountContext` for the lookup operation. Reuse operation-start context during that operation;
 a later operation supplies its own context without changing the original request. The merchant must
@@ -789,3 +791,20 @@ Choose profiles from `examples/scenarios.json`: normal, lost reply, delayed visi
 In the protected profile identical requests reuse a fake order number; changing the full request under the same reference is rejected. The unprotected profile deliberately allows duplicates. These are alternative fake behaviors, not company guarantees. Lookup and creation have no hidden retries. Only account/validation reads use the caller-configured bounded retry limit (default zero); the configured timeout applies per transport attempt, not as a verified end-to-end workflow budget. When testing failures with an advanced synthetic clock, pass `clock=company.state.now` to a local client so fallback report times use the same test clock.
 
 Extension points: add scenario data without changing transport, add capabilities in separate `wasel_runtime/simulator/` modules, and add a route/client method for a new port. Keep source-backed real-company adapters separate. Large-traffic throughput, PostgreSQL support and production hosting are not tested or implemented.
+
+## Verification and continuous checks
+
+The GitHub workflow in `.github/workflows/checks.yml` runs on pushes and pull requests, with read-only repository permissions, Python 3.12/3.13, pinned action revisions, uv 0.11.24 and locked dependencies. It runs lint, formatting, tests, README examples and a package build. It uses invented data and loopback HTTP, with no company, WhatsApp or LLM credentials. Workflow configuration does not prove a successful run; inspect the actual GitHub check result.
+
+```bash
+uv sync --locked --all-groups
+uv run --no-sync ruff check src tests scripts
+uv run --no-sync ruff format --check src tests scripts
+uv run --no-sync pytest -q
+uv run --no-sync python scripts/check_readme_examples.py
+uv build --offline
+```
+
+For iCloud checkouts, use the external environment setup described earlier rather than relying on an in-tree environment. Local verification passed 710 tests, eleven README examples, lint/format checks, an offline locked clean install, an sdist/wheel build and imports/tests from the installed wheel. Local socket tests require loopback socket permission. Do not skip these tests and claim HTTP compatibility.
+
+Pass a trusted `actor_reference` when constructing either SQLite storage adapter to attribute storage audit actions. If omitted, the explicit value is `storage:unattributed`; the order creator is not assumed to be the person writing memory. Supplied actor references are audit claims, not authentication. A real deployment still needs verified integrations, permission enforcement, retention/T001 decisions and actual workflow/LLM evaluation.

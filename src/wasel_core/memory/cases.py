@@ -46,8 +46,11 @@ def decode_case(row) -> StoredOrderCase:
 
 
 class SQLiteCaseStorage:
-    def __init__(self, database: SQLiteDatabase) -> None:
+    def __init__(
+        self, database: SQLiteDatabase, *, actor_reference: str = "storage:unattributed"
+    ) -> None:
         self.database = database
+        self.actor_reference = actor_reference
 
     async def create_case(self, case: OrderCaseFile) -> OrderCaseWriteResult:
         case = OrderCaseFile.model_validate_json(case.model_dump_json())
@@ -126,7 +129,7 @@ class SQLiteCaseStorage:
                     con,
                     AuditEntry(
                         merchant_id=key.merchant_id,
-                        actor_reference=case.order.created_by,
+                        actor_reference=self.actor_reference,
                         action=action,
                         subject_reference=str(key.draft_id),
                         outcome="saved",

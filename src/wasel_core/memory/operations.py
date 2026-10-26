@@ -30,8 +30,11 @@ def timestamp(at: datetime) -> datetime:
 
 
 class SQLiteOperationMemory:
-    def __init__(self, database: SQLiteDatabase) -> None:
+    def __init__(
+        self, database: SQLiteDatabase, *, actor_reference: str = "storage:unattributed"
+    ) -> None:
         self.database = database
+        self.actor_reference = actor_reference
 
     def _conversation(self, con, merchant_id: str, conversation_id: UUID) -> Conversation:
         row = con.execute(
@@ -65,7 +68,7 @@ class SQLiteOperationMemory:
                 con,
                 AuditEntry(
                     merchant_id=record.merchant_id,
-                    actor_reference=record.actor_reference,
+                    actor_reference=self.actor_reference,
                     action="conversation.opened",
                     subject_reference=str(record.conversation_id),
                     outcome="saved",
@@ -92,7 +95,7 @@ class SQLiteOperationMemory:
                 con,
                 AuditEntry(
                     merchant_id=merchant_id,
-                    actor_reference=record.actor_reference,
+                    actor_reference=self.actor_reference,
                     action="conversation.closed",
                     subject_reference=str(conversation_id),
                     outcome="saved",
@@ -215,7 +218,7 @@ class SQLiteOperationMemory:
                 con,
                 AuditEntry(
                     merchant_id=journal.request.order.merchant_id,
-                    actor_reference=journal.request.account_context.actor_id,
+                    actor_reference=self.actor_reference,
                     action="submission.prepared",
                     subject_reference=reference,
                     outcome="saved",
@@ -277,7 +280,7 @@ class SQLiteOperationMemory:
                 con,
                 AuditEntry(
                     merchant_id=journal.request.order.merchant_id,
-                    actor_reference=journal.request.account_context.actor_id,
+                    actor_reference=self.actor_reference,
                     action=f"submission.{attempt.kind}",
                     subject_reference=str(attempt.submission_reference),
                     outcome="recorded",

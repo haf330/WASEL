@@ -233,3 +233,15 @@ def test_journal_requires_prepare_and_is_immutable(database, submission_journal)
     with pytest.raises(MemoryConflict):
         with database.transaction(write=True) as con:
             con.execute("UPDATE audit SET payload='{}'")
+
+
+def test_audit_attributes_storage_caller_not_order_creator(
+    database, sample_case, submission_journal
+):
+    store = SQLiteCaseStorage(database, actor_reference="fixture:storage-writer")
+    assert asyncio.run(store.create_case(sample_case)).status == "saved"
+    memory = SQLiteOperationMemory(database, actor_reference="fixture:journal-writer")
+    memory.save_journal(submission_journal)
+    entries = memory.audit(sample_case.order.merchant_id)
+    assert entries[0].actor_reference == "fixture:storage-writer"
+    assert entries[1].actor_reference == "fixture:journal-writer"
