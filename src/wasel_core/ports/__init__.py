@@ -2,6 +2,7 @@
 
 from wasel_core.ports.accounts import AccountContextPort
 from wasel_core.ports.creation import CompanyOrderCreationPort
+from wasel_core.ports.geographic_resolution import GeographicResolutionPort
 from wasel_core.ports.lookup import CompanyOrderLookupPort
 from wasel_core.ports.validation import CompanyOrderValidationPort
 
@@ -10,4 +11,5 @@ __all__ = [
     "CompanyOrderCreationPort",
     "CompanyOrderLookupPort",
     "CompanyOrderValidationPort",
+    "GeographicResolutionPort",
 ]

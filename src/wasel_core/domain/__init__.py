@@ -21,6 +21,12 @@ from wasel_core.domain.enums import (
     SubmissionStatus,
 )
 from wasel_core.domain.geo import GeoResolution
+from wasel_core.domain.geographic_resolution import (
+    CompanyGeoArea,
+    CompanyGeoAssignment,
+    CompanyGeoSnapshot,
+    GeoResolutionRequest,
+)
 from wasel_core.domain.lookup import CompanyOrderLookupRequest, CompanyOrderLookupResult
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.validation import (
@@ -37,6 +43,9 @@ __all__ = [
     "AccountContextStatus",
     "AccountOrderDefaults",
     "CanonicalOrderDraft",
+    "CompanyGeoArea",
+    "CompanyGeoAssignment",
+    "CompanyGeoSnapshot",
     "CompanyOrderCreationRequest",
     "CompanyOrderCreationResult",
     "CompanyOrderLookupRequest",
@@ -51,6 +60,7 @@ __all__ = [
     "DefaultSource",
     "GeoResolution",
     "GeoResolutionReason",
+    "GeoResolutionRequest",
     "GeoResolutionStatus",
     "MerchantChoice",
     "OrderCaseFile",

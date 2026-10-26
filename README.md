@@ -32,6 +32,42 @@ The submission retains its own immutable order, optional geographic result, and 
 
 A company-created website order may have an official company number without WASEL confirmation or submission records. `submission_status` then reports `not_attempted` **by WASEL**, even though the company order exists. The intended website integration calls shared WASEL checks before company-owned creation, then reports the creation result or supports lookup to link the official number. No website connection, callback, persistence, or geographic reasoning workflow is implemented. Incomplete-input retention remains unresolved.
 
+## Geographic operation contract
+
+`GeographicResolutionPort.resolve_geography(request)` defines one asynchronous shared operation
+returning the existing `GeoResolution`. No concrete resolver, LLM or evidence-provider integration
+exists yet. Both WhatsApp and company website entry can use the same interface.
+
+`GeoResolutionRequest` contains the complete order, explicit nullable country context and optional
+`CompanyGeoSnapshot`. Trusted callers apply merchant/company country defaults before calling;
+the reusable core adds none. Missing company mappings are different from failed retrieval: `None`
+means genuinely absent mappings, while a loading failure must be reported before invocation.
+Invalid input records fail validation without invalidating the merchant's order.
+
+`CompanyGeoSnapshot` records source references, an explicit scope description, strict boolean
+`coverage_complete`, optional mapping version and company areas. Each `CompanyGeoArea` has a unique
+source-entry reference, name, optional description/aliases and zero or more `CompanyGeoAssignment`
+combinations. Names may repeat and need not equal the resolved locality. Assignments preserve one
+or more supplied branch/route/zone identifiers. Missing identifiers are unknown, not wildcards.
+An empty available snapshot is valid; no mappings or company identifiers are invented.
+
+`request.accepts_result(result)` checks the existing address/context binding, supplied mapping
+version, referenced permitted assignment combinations and resolved-country consistency. It rejects
+outside-coverage claims without a declared complete scope and coverage source reference. Resolved
+results require evidence references; supplied routing must be supported together by one referenced
+area assignment, including on partial/failed results. These checks validate supplied consistency,
+not geographic truth, source authority, actual exclusion, snapshot applicability or freshness.
+The integration establishes applicability to this order, including any verified merchant, origin,
+service or date dependencies. An address fingerprint does not bind company definitions; reevaluate
+after relevant mapping/context/evidence changes even if `accepts_result` still passes.
+
+The future reasoning implementation must consider address text, evidence and company definitions
+together. Missing/unusable map links alone do not prevent resolution when other information is
+clear. Intake owns destination clarification and address edits. Uncertain company routing remains
+nonblocking. Model/provider selection, the separate evidence-provider interface, execution limits,
+real LLM evaluation, company integration and operations review delivery remain unimplemented/open.
+These records and deterministic checks perform no LLM, lookup, messaging or company operation.
+
 ## Account-context contract
 
 `AccountContextPort` defines one asynchronous operation, `resolve_account_context(request)`, for future company integrations. It has no concrete company adapter yet. The input is an `AccountContextRequest` with a non-secret actor reference from a trusted channel integration, source channel, and optional selected merchant ID. Website/warehouse requests require the merchant already selected by the company. A reference is not authentication evidence; the integration must establish a trusted backend handoff or map a verified WhatsApp sender to company records.
@@ -92,8 +128,8 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-The current suite has 465 tests covering order, geographic result, case/confirmation/submission,
-account-context, company-validation, company-creation, and company-lookup contracts. Small synthetic adapters demonstrate account
+The current suite has 524 tests covering order, geographic result and operation inputs/checks,
+case/confirmation/submission, account-context, company-validation, company-creation, and company-lookup contracts. Small synthetic adapters demonstrate account
 selection/access changes and validation with multiple problems plus unavailable checks. Examples
 use synthetic company identifiers and findings; no real company rules, identity checks, permissions,
 provider calls, retries, or company routing are exercised.
@@ -157,6 +193,55 @@ assert geo.matches_order(order, country_code="LB")
 `fingerprint_for` hashes the exact stored original/clarified address text, map URL as represented by the order model, and explicit country context. It does not normalize address spelling or whitespace or extract coordinates. `matches_order` checks draft identity and those inputs. Pass current country context explicitly, including `None` if unknown; do not copy an inferred country from the result as context. Address/context changes invalidate the match; unrelated edits such as parcel count do not. The fingerprint survives JSON round trips and does not prove accuracy or authenticity.
 
 The matching helper does not check company mappings or policy freshness. A future caller must separately compare an available mapping version and account for other routing-policy inputs. Neither this example nor model construction performs an LLM call, lookup, submission, or operations notification.
+
+## Geographic operation record example
+
+Using `order` above, describe supplied synthetic company facts and check an illustrative result.
+No geographic reasoning or provider call occurs:
+
+```python
+from wasel_core.domain import (
+    CompanyGeoArea,
+    CompanyGeoAssignment,
+    CompanyGeoSnapshot,
+    GeoResolutionRequest,
+)
+
+company_geography = CompanyGeoSnapshot(
+    source_references=("example-company-map",),
+    scope_description="Synthetic applicable area definitions for this example order",
+    coverage_complete=False,
+    areas=(
+        CompanyGeoArea(
+            reference="example-company-entry",
+            name="Example company operational area",
+            description="Illustrative definition, not an actual Talabetak mapping",
+            aliases=("Hamra",),
+            assignments=(
+                CompanyGeoAssignment(branch_id="example-branch", route_id="example-route"),
+            ),
+        ),
+    ),
+)
+geo_request = GeoResolutionRequest(
+    order=order, country_context="LB", company_geography=company_geography
+)
+supplied_geo = GeoResolution(
+    draft_id=order.draft_id,
+    input_fingerprint=GeoResolution.fingerprint_for(order, country_code="LB"),
+    status="resolved",  # Supplied synthetic conclusion, not model output
+    locality="Hamra",
+    branch_id="example-branch",
+    route_id="example-route",
+    evidence_references=("example-company-entry",),
+    evaluated_at=datetime.now(UTC),
+)
+assert geo_request.accepts_result(supplied_geo)
+```
+
+A future caller would await `resolver.resolve_geography(geo_request)` through the interface and
+check `geo_request.accepts_result(result)` before applying the result. Passing this check does not
+prove the destination, evidence or company mapping is correct, or authorize order creation.
 
 ## WASEL-submitted case example
 
