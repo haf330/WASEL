@@ -1,6 +1,7 @@
 """Company-independent integration interfaces."""
 
 from wasel_core.ports.accounts import AccountContextPort
+from wasel_core.ports.case_storage import OrderCaseStoragePort
 from wasel_core.ports.creation import CompanyOrderCreationPort
 from wasel_core.ports.geographic_evidence import GeographicEvidenceProviderPort
 from wasel_core.ports.geographic_resolution import GeographicResolutionPort
@@ -14,4 +15,5 @@ __all__ = [
     "CompanyOrderValidationPort",
     "GeographicEvidenceProviderPort",
     "GeographicResolutionPort",
+    "OrderCaseStoragePort",
 ]

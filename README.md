@@ -32,6 +32,49 @@ The submission retains its own immutable order, optional geographic result, and 
 
 A company-created website order may have an official company number without WASEL confirmation or submission records. `submission_status` then reports `not_attempted` **by WASEL**, even though the company order exists. The intended website integration calls shared WASEL checks before company-owned creation, then reports the creation result or supports lookup to link the official number. No website connection, callback, persistence, or geographic reasoning workflow is implemented. Incomplete-input retention remains unresolved.
 
+## Complete-case storage contract
+
+`OrderCaseStoragePort` defines async `create_case(case)`, `load_case(key)` and
+`replace_case(request)` operations. There is no durable adapter or database yet.
+The contract reuses the existing complete `OrderCaseFile`; `OrderCaseKey` pairs its
+draft UUID with supplied merchant scope. The trusted workflow must establish authority.
+Foreign-merchant reads/replacements return scoped `not_found` without exposing the case.
+Creation cannot reuse an existing draft UUID, even under another merchant.
+
+`StoredOrderCase` wraps the case with a strict positive integer storage revision.
+Creation starts at one; each successful replacement increments it by one.
+`OrderCaseReplacement` carries the replacement case and `expected_revision` read by
+the caller. A future adapter must compare and replace atomically; a conflict changes
+nothing. Storage revisions are separate from confirmation fingerprints and submission
+references. Storage does not approve business transitions or authenticate identities.
+
+`OrderCaseLoadResult` distinguishes `found`, `not_found`, `temporarily_unavailable`
+and `invalid_stored_data`. Only found exposes a case and revision. Call
+`result.matches_key(key)` before consuming a read.
+`OrderCaseWriteResult` distinguishes `saved`, `already_exists`, `not_found`,
+`revision_conflict`, `temporarily_unavailable`, `invalid_stored_data` and `unknown`.
+Only saved exposes the exact case and new revision; every other outcome requires a
+safe reason and exposes no stored case/revision. Not-found/conflict are replacement
+outcomes; already-exists is a create outcome. Unavailability means no write committed;
+unknown means commitment is uncertain, so do not claim failure or blindly repeat it.
+
+Use `OrderCaseWriteResult.fingerprint_for_create(case)` for creation reports and
+`request.fingerprint()` for replacement reports. Check `matches_create(case)` or
+`matches_replacement(request)` before applying a report. These helpers bind operation,
+exact inputs (including decimal representation and expected revision), allowed outcome,
+and successful saved content/revision. They do not prove a write occurred or provide
+idempotency. Adapters must revalidate inputs and decoded records; do not silently repair
+corruption or turn it into not-found. Construct validated replacements rather than using
+`model_copy(update=...)`, which bypasses validation.
+
+The boundary exposes latest snapshots only. Prior-version history, retention/deletion,
+conversations, audit and incomplete-input handling remain separate future work. Cases
+preserve missing/uncertain nonblocking geography and website creation without invented
+WASEL submission history. A case alone lacks the full original creation request, exact
+translated company parameters and dispatch evidence needed for safe restart recovery.
+No storage, recovery, retries, company calls or LLM behavior execute here. Tests use an
+explicitly synthetic, non-durable double; they establish no real database atomicity.
+
 ## Geographic operation contract
 
 `GeographicResolutionPort.resolve_geography(request)` defines one asynchronous shared operation
@@ -201,7 +244,8 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-The current suite has 585 tests covering order, geographic result and operation inputs/checks,
+The current suite has 653 tests covering complete-case storage contracts, order,
+geographic result and operation inputs/checks,
 geographic evidence contracts,
 case/confirmation/submission, account-context, company-validation, company-creation, and company-lookup contracts. Small synthetic adapters demonstrate account
 selection/access changes and validation with multiple problems plus unavailable checks. Examples
@@ -659,3 +703,32 @@ assert (
 
 A future caller would await `integration.lookup_order(lookup_request)` through
 `CompanyOrderLookupPort`. This example sends, retries, changes and stores nothing.
+
+## Complete-case storage record example
+
+Using the illustrative `case` above, construct a supplied save acknowledgment and
+replacement request. No storage operation runs:
+
+```python
+from wasel_core.domain import (
+    OrderCaseKey,
+    OrderCaseReplacement,
+    OrderCaseWriteResult,
+    StoredOrderCase,
+)
+
+stored_case = StoredOrderCase(case=case, revision=1)
+save_result = OrderCaseWriteResult(
+    key=OrderCaseKey.for_case(case),
+    input_fingerprint=OrderCaseWriteResult.fingerprint_for_create(case),
+    status="saved",  # Synthetic supplied fact, not an actual write
+    stored=stored_case,
+)
+assert save_result.matches_create(case)
+replacement = OrderCaseReplacement(case=case, expected_revision=stored_case.revision)
+assert replacement.key == save_result.key
+assert StoredOrderCase.model_validate_json(stored_case.model_dump_json()) == stored_case
+```
+
+A future caller would await the storage port and check matching before consuming a report.
+The replacement request alone changes nothing, proves no authority and runs no retry/recovery.

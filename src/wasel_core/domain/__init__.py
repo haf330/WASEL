@@ -7,6 +7,13 @@ from wasel_core.domain.accounts import (
     AccountOrderDefaults,
     MerchantChoice,
 )
+from wasel_core.domain.case_storage import (
+    OrderCaseKey,
+    OrderCaseLoadResult,
+    OrderCaseReplacement,
+    OrderCaseWriteResult,
+    StoredOrderCase,
+)
 from wasel_core.domain.cases import OrderCaseFile, OrderConfirmation, OrderSubmission
 from wasel_core.domain.creation import CompanyOrderCreationRequest, CompanyOrderCreationResult
 from wasel_core.domain.enums import (
@@ -19,6 +26,8 @@ from wasel_core.domain.enums import (
     GeoEvidenceStatus,
     GeoResolutionReason,
     GeoResolutionStatus,
+    OrderCaseLoadStatus,
+    OrderCaseWriteStatus,
     SubmissionStatus,
 )
 from wasel_core.domain.geo import GeoResolution
@@ -74,8 +83,15 @@ __all__ = [
     "GeoResolutionStatus",
     "MerchantChoice",
     "OrderCaseFile",
+    "OrderCaseKey",
+    "OrderCaseLoadResult",
+    "OrderCaseLoadStatus",
+    "OrderCaseReplacement",
+    "OrderCaseWriteResult",
+    "OrderCaseWriteStatus",
     "OrderConfirmation",
     "OrderSubmission",
     "SubmissionStatus",
+    "StoredOrderCase",
     "UnavailableCompanyCheck",
 ]

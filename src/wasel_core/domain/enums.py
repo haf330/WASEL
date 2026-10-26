@@ -91,3 +91,20 @@ class GeoEvidenceStatus(StrEnum):
     UNSUPPORTED_INPUT = "unsupported_input"
     TEMPORARILY_UNAVAILABLE = "temporarily_unavailable"
     INVALID_PROVIDER_DATA = "invalid_provider_data"
+
+
+class OrderCaseLoadStatus(StrEnum):
+    FOUND = "found"
+    NOT_FOUND = "not_found"
+    TEMPORARILY_UNAVAILABLE = "temporarily_unavailable"
+    INVALID_STORED_DATA = "invalid_stored_data"
+
+
+class OrderCaseWriteStatus(StrEnum):
+    SAVED = "saved"
+    ALREADY_EXISTS = "already_exists"
+    NOT_FOUND = "not_found"
+    REVISION_CONFLICT = "revision_conflict"
+    TEMPORARILY_UNAVAILABLE = "temporarily_unavailable"
+    INVALID_STORED_DATA = "invalid_stored_data"
+    UNKNOWN = "unknown"
