@@ -1,0 +1,216 @@
+from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+from pydantic import ValidationError
+
+from wasel_core.domain import CanonicalOrderDraft
+
+
+@pytest.fixture
+def order_data():
+    return {
+        "merchant_id": "00127",
+        "created_by": "merchant-account-127",
+        "entry_mode": "merchant",
+        "source_channel": "whatsapp",
+        "customer_name": "  Maya  حسن  ",
+        "customer_phone": "+96170123456",
+        "original_address": "Hamra, near pharmacy, building A, floor 2",
+        "order_price": "20.1234500",
+        "currency": "USD",
+    }
+
+
+def test_complete_order_preserves_price_address_and_name_spacing(order_data):
+    draft = CanonicalOrderDraft.model_validate(order_data)
+    assert draft.customer_name == "Maya  حسن"
+    assert draft.merchant_id == "00127"
+    assert str(draft.order_price) == "20.1234500"
+    assert draft.original_address == order_data["original_address"]
+    assert draft.parcel_count == 1
+    assert draft.created_at.tzinfo == UTC
+    assert draft.updated_at >= draft.created_at
+    assert draft.draft_id != CanonicalOrderDraft.model_validate(order_data).draft_id
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "merchant_id",
+        "created_by",
+        "entry_mode",
+        "source_channel",
+        "customer_name",
+        "customer_phone",
+        "original_address",
+        "order_price",
+    ],
+)
+def test_required_fields_cannot_be_omitted(order_data, field):
+    del order_data[field]
+    with pytest.raises(ValidationError) as error:
+        CanonicalOrderDraft.model_validate(order_data)
+    assert (field,) in [issue["loc"] for issue in error.value.errors()]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"order_price": "-1"},
+        {"order_price": "NaN"},
+        {"order_price": "Infinity"},
+        {"order_price": 20.1},
+        {"order_price": True},
+        {"currency": "EUR"},
+        {"parcel_count": 0},
+        {"parcel_count": -1},
+        {"parcel_count": 1.5},
+        {"parcel_count": True},
+        {"parcel_count": "2"},
+        {"customer_name": "  "},
+        {"customer_name": "١٢٣"},
+        {"original_address": "  "},
+        {"merchant_id": 127},
+        {"created_by": " "},
+        {"weight_kg": "0"},
+        {"weight_kg": "-2"},
+        {"weight_kg": "NaN"},
+        {"fragile": "yes"},
+        {"source_references": [" "]},
+        {"map_link": "javascript:alert(1)"},
+        {"clarified_address": " "},
+    ],
+)
+def test_invalid_field_values_are_rejected(order_data, changes):
+    with pytest.raises(ValidationError):
+        CanonicalOrderDraft.model_validate(order_data | changes)
+
+
+def test_zero_price_does_not_require_currency(order_data):
+    draft = CanonicalOrderDraft.model_validate(order_data | {"order_price": "0", "currency": None})
+    assert draft.order_price == 0
+    assert draft.currency is None
+
+
+def test_nonzero_price_requires_known_currency(order_data):
+    order_data.pop("currency")
+    with pytest.raises(ValidationError, match="requires explicit or known default currency"):
+        CanonicalOrderDraft.model_validate(order_data)
+    draft = CanonicalOrderDraft.model_validate(order_data, context={"default_currency": "LBP"})
+    assert draft.currency == "LBP"
+    explicit = CanonicalOrderDraft.model_validate(
+        order_data | {"currency": "USD"}, context={"default_currency": "LBP"}
+    )
+    assert explicit.currency == "USD"
+
+
+@pytest.mark.parametrize(
+    ("phone", "context", "expected"),
+    [
+        ("70 123 456", {"phone_region": "LB"}, "+96170123456"),
+        ("00961 70 123 456", {}, "+96170123456"),
+        ("+44 (20) 8366-1177", {}, "+442083661177"),
+        ("020 8366 1177", {"phone_region": "GB"}, "+442083661177"),
+    ],
+)
+def test_phone_normalization_is_country_aware(order_data, phone, context, expected):
+    draft = CanonicalOrderDraft.model_validate(
+        order_data | {"customer_phone": phone}, context=context
+    )
+    assert draft.customer_phone == expected
+
+
+@pytest.mark.parametrize("phone", ["123", "not a phone", "+96170123456 or +442083661177"])
+def test_valid_alternative_does_not_rescue_invalid_primary(order_data, phone):
+    with pytest.raises(ValidationError) as error:
+        CanonicalOrderDraft.model_validate(
+            order_data
+            | {
+                "customer_phone": phone,
+                "alternative_phone": "+442083661177",
+            }
+        )
+    assert ("customer_phone",) in [issue["loc"] for issue in error.value.errors()]
+
+
+def test_national_phone_requires_country_context(order_data):
+    with pytest.raises(ValidationError, match="known phone_region"):
+        CanonicalOrderDraft.model_validate(order_data | {"customer_phone": "70123456"})
+
+
+def test_multiple_field_errors_are_returned_together(order_data):
+    with pytest.raises(ValidationError) as error:
+        CanonicalOrderDraft.model_validate(
+            order_data
+            | {
+                "customer_name": " ",
+                "order_price": "-1",
+                "parcel_count": 0,
+            }
+        )
+    assert {issue["loc"] for issue in error.value.errors()} >= {
+        ("customer_name",),
+        ("order_price",),
+        ("parcel_count",),
+    }
+
+
+def test_staff_entry_and_optional_details_round_trip(order_data):
+    draft = CanonicalOrderDraft.model_validate(
+        order_data
+        | {
+            "created_by": "staff-42",
+            "entry_mode": "data_entry",
+            "source_channel": "warehouse_entry",
+            "parcel_count": 2,
+            "parcel_description": "Two boxes",
+            "weight_kg": "2.75",
+            "fragile": True,
+            "preferred_delivery_date": "2026-11-01",
+            "preferred_time_window": "after 2 pm",
+            "map_link": "https://maps.example/location",
+            "source_references": ["request-42", "message-13"],
+            "alternative_phone": "+442083661177",
+            "clarified_address": "Hamra, building A, floor 2",
+        }
+    )
+    restored = CanonicalOrderDraft.model_validate_json(draft.model_dump_json())
+    assert restored == draft
+    assert restored.parcel_count == 2
+    assert restored.weight_kg == Decimal("2.75")
+
+
+def test_timestamps_require_timezones_and_normalize_to_utc(order_data):
+    start = datetime(2026, 10, 22, 12, tzinfo=timezone(timedelta(hours=3)))
+    draft = CanonicalOrderDraft.model_validate(
+        order_data
+        | {
+            "created_at": start,
+            "updated_at": start,
+        }
+    )
+    assert draft.created_at == datetime(2026, 10, 22, 9, tzinfo=UTC)
+    assert draft.created_at.tzinfo == UTC
+    with pytest.raises(ValidationError):
+        CanonicalOrderDraft.model_validate(order_data | {"created_at": start.replace(tzinfo=None)})
+    with pytest.raises(ValidationError, match="cannot precede"):
+        CanonicalOrderDraft.model_validate(
+            order_data
+            | {
+                "created_at": start,
+                "updated_at": start - timedelta(seconds=1),
+            }
+        )
+
+
+def test_snapshot_cannot_be_mutated_without_validation(order_data):
+    draft = CanonicalOrderDraft.model_validate(order_data)
+    with pytest.raises(ValidationError, match="frozen"):
+        draft.order_price = Decimal("-1")
+
+
+@pytest.mark.parametrize("field", ["company_order_id", "confirmed", "delivery_charge", "batch_id"])
+def test_draft_does_not_accept_submission_or_receipt_state(order_data, field):
+    with pytest.raises(ValidationError, match="Extra inputs"):
+        CanonicalOrderDraft.model_validate(order_data | {field: "unexpected"})

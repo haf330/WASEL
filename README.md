@@ -1,0 +1,502 @@
+# WASEL
+
+WASEL is a logistics operations application under development. Each delivery company will run a separate deployment with a reusable core, company-specific adapters, and separate operational data and credentials. Talabetak is the first intended integration.
+
+Source repository: [haf330/WASEL](https://github.com/haf330/WASEL) (private).
+
+## Current capability
+
+`CanonicalOrderDraft` validates a complete order intake snapshot awaiting confirmation. It includes authenticated entry context, customer details, address text, order price excluding delivery charge, parcel count, delivery preferences, source references, and UTC timestamps. It generates an internal draft UUID. It does not create a company order or assign an official company order number.
+
+The model preserves name spacing within names, original address text, and exact decimal prices. Phone numbers are checked against country numbering metadata and stored in E.164 international format. Deployment context supplies a country for national numbers; adapters will format numbers for company APIs and local display. Number validation does not verify ownership or reachability.
+
+Phone and customer requirements remain provisional pending the company contract. A known currency default may come from deployment context; nonzero prices require a resolved currency. Zero prices can omit currency. Use strings or `Decimal` for fractional monetary and weight values; binary floating-point inputs are rejected to avoid precision loss.
+
+Draft snapshots are immutable and reject unknown fields. Source references identify external conversation or request records; this package does not yet store those records. The caller must authenticate and authorize merchant/staff context before constructing records. Confirmation/submission record validation is implemented below; confirmation workflows, edit history, address reasoning, routing assignment, incomplete-input collection, persistence, batches, receipt calculations, API submission, and external integrations are not implemented. WASEL is not ready for production use.
+
+`GeoResolution` validates a separate, immutable geographic result linked to an order draft. One status covers destination and routing: `resolved` requires a named locality plus branch and route IDs; `unresolved` retains an incomplete conclusion; `failed` records a technical evaluation failure. Zone and country are optional. Locality means an area, town, or neighborhood, not an exact map pin. The model checks country-code syntax (uppercase two-letter text), not geographic validity or supported-country policy. Company configuration will supply country context and mappings; the core has no country default.
+
+Unresolved and failed results require reason codes and preserve supported partial information. A failed result requires a technical reason (`provider_unavailable` or `lookup_error`); it need not invent a geographic problem. Technical failure alone uses `failed`. Other codes are `insufficient_address`, `ambiguous_destination`, `conflicting_evidence`, `missing_mapping`, and `outside_coverage`. Resolved results have no failure/review reasons. `needs_operations_review` is derived from status. These results do not block draft validation; a draft can exist without any geographic result. Absence means not evaluated yet. Sending review flags to operations remains unimplemented.
+
+Results require the actual evaluation timestamp, normalized to UTC, and optionally retain evidence references and a company-mapping version. They do not contain coordinates, alternative destinations, confidence scores, raw provider/LLM responses, or free-text operations notes. Address text and the map link remain on the order. This is a data contract, not a resolver or a claim that a geographic conclusion is correct. A future workflow must reason over address wording and company area definitions together, validate company assignments, and show substantive destination corrections in the order confirmation.
+
+`OrderCaseFile` validates an immutable record containing a complete order snapshot, explicit country context (including `None` when unknown), an optional matching geographic result, optional confirmation/submission records, an optional official company order number, and UTC case timestamps. The nested draft UUID is the case identity. No separate case ID or batch ID is generated. `needs_operations_review` is derived and true for missing, unresolved, or failed current geography; these conditions do not block the contract.
+
+`OrderConfirmation` requires an actor, actual confirmation time, confirmation evidence reference, and business-content fingerprint. The fingerprint binds the draft and merchant identity to customer details, address/map link, exact order price/currency, parcels, and delivery preferences. Timestamps, source references/channel, creator/entry metadata, and internal geography do not affect it. Changing business details invalidates a carried-over confirmation. Fingerprint matching does not authenticate the actor, enforce merchant/staff permissions, or prove that confirmation happened; a trusted future workflow must establish those facts.
+
+`OrderSubmission` records a WASEL-initiated creation request. Its statuses are `not_attempted`, `pending`, `accepted`, `rejected`, `failed`, and `unknown`. Rejected is a definitive company rejection; failed is a definite technical failure without creation; both require a text reason. Unknown does not claim whether creation occurred. Attempted records require a caller-supplied submission UUID, submitted order snapshot, and actual outcome/state timestamp. The reference identifies a request rather than a logical order or each network retry. An explicit not-attempted record contains no request details.
+
+Attempted WASEL submission requires matching confirmation on the case. Acceptance requires the official company order number, stored once on the case. Other attempted outcomes cannot claim that number. Submission time cannot precede confirmation or follow case update time. Supplied event times require timezones and normalize to UTC. These checks validate the supplied record; they do not establish external truth or enforce transitions between separately constructed snapshots.
+
+The submission retains its own immutable order, optional geographic result, and country context independently of later current routing conclusions. This preserves the core inputs used for that request. Future adapters must additionally preserve the exact translated company parameters for retries; this package does not store raw API payloads or credentials, perform retries, query company records, or guarantee duplicate prevention. Request-reference reuse and history are future workflow responsibilities. Construct validated replacement records for changes; `model_copy(update=...)` does not run Pydantic validation.
+
+A company-created website order may have an official company number without WASEL confirmation or submission records. `submission_status` then reports `not_attempted` **by WASEL**, even though the company order exists. The intended website integration calls shared WASEL checks before company-owned creation, then reports the creation result or supports lookup to link the official number. No website connection, callback, persistence, or geographic reasoning workflow is implemented. Incomplete-input retention remains unresolved.
+
+## Account-context contract
+
+`AccountContextPort` defines one asynchronous operation, `resolve_account_context(request)`, for future company integrations. It has no concrete company adapter yet. The input is an `AccountContextRequest` with a non-secret actor reference from a trusted channel integration, source channel, and optional selected merchant ID. Website/warehouse requests require the merchant already selected by the company. A reference is not authentication evidence; the integration must establish a trusted backend handoff or map a verified WhatsApp sender to company records.
+
+`AccountContext` records actor ID, selected merchant ID/name, merchant-versus-staff entry mode, explicit order defaults, and the actual check time normalized to UTC. Staff retain their own actor ID and use the selected merchant's defaults. `AccountOrderDefaults` contains optional currency, national-phone region, and delivery country; each supplied value requires its merchant/company source. Unknown defaults remain `None`. There are no built-in USD/Lebanon fallbacks: future deployment configuration supplies those values. Phone region must be supported by phone metadata; delivery country checks two-letter syntax, not coverage.
+
+`AccountContextResult` distinguishes `ready`, `merchant_selection_required`, `unrecognized_sender`, `access_denied`, `temporarily_unavailable`, and `invalid_company_data`. Ready requires context only. Selection requires at least two choices with unique merchant IDs and display names. Each failure requires a safe text reason and cannot include context or merchant choices. Records are immutable and reject extra fields. These checks do not authenticate actors, establish company permissions, verify text is secret-free, or execute lookups.
+
+The interface documents future adapter obligations: automatically resolve a single authorized WhatsApp merchant, support choices or explicit identifiers, check access again after selection, prefer merchant defaults to company fallbacks, distinguish failed retrieval from missing settings, and make brief bounded retries for temporary lookup failures. Website login/selection and session renewal stay company-owned. No actual lookup, retry, company configuration loader, menu, messaging, or profile cache is implemented. Unrecognized WhatsApp senders must receive no agent reply in the later workflow. Current authorization must still be enforced at the company action.
+
+## Company order-validation contract
+
+`CompanyOrderValidationPort` defines one asynchronous operation, `validate_order(request)`.
+There is no concrete company validator yet. `CompanyOrderValidationRequest` requires a complete
+order, the existing trusted account-context snapshot, and explicit nullable country context.
+Optional geography must match the order/address and country context. Missing, unresolved, or failed
+geography does not itself block checking. Merchant, actor, and entry mode must match account context;
+these checks do not authenticate anyone or enforce current company permissions.
+
+`CompanyOrderValidationResult` records the draft ID, input fingerprint, actual UTC evaluation time,
+status, detected issues, unavailable checks, and an optional safe failure reason. Statuses are
+`completed`, `incomplete`, `access_denied`, `temporarily_unavailable`, and `invalid_company_data`.
+Completed means all applicable checks ran, not that the order passed. Incomplete requires named
+unavailable checks. Whole-operation failures require a reason; technical failures may retain reliable
+findings, while denied access cannot include order findings.
+
+Each `CompanyValidationIssue` has an adapter-defined code, safe message, `error` or `warning`
+severity, and optional affected fields. Field names use the canonical order names, `country_context`,
+or `geo_resolution.<field>`; leave fields empty for an order-wide problem or an unknown mapping.
+Each `UnavailableCompanyCheck` requires a code, safe explanation, and an explicit boolean `required`
+from verified company rules. Required unavailable checks, errors, and whole-operation failures set
+`blocks_submission`; warnings and unavailable optional checks alone do not. This property is only
+the company-check gate, not approval to create an order.
+
+`request.fingerprint()` and `result.matches_request(request)` bind the report to all exact stored
+request inputs, including account/geographic snapshots and metadata. This is deliberately conservative:
+even timestamp-only changes invalidate matching. Fingerprints survive JSON round trips, but do not
+prove check completeness, current authorization, or company-rule freshness. Records are immutable,
+reject extra fields, and remain separate from `OrderCaseFile`. Use validated replacements for edits.
+
+The future adapter must check without creating or reserving an order, preserve reliable partial
+findings, translate company fields/results, and own brief bounded retries of verified safe temporary
+validation failures. Retry limits/timing remain open. Company-owned merchant restrictions remain with
+the company. WhatsApp needs company checks alongside WASEL checks; company website entry already
+performs company checks and requests WASEL checks/geography without repeating this operation.
+Warning presentation is future conversation behavior. No suggested replacement values or extra
+approval flow are added. Passing checks does not guarantee creation. Talabetak validation-only
+support, exact rules, and website/backend handoff remain unverified.
+
+## Setup and checks
+
+Requires Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). From this repository:
+
+```sh
+uv sync --locked
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+```
+
+The current suite has 465 tests covering order, geographic result, case/confirmation/submission,
+account-context, company-validation, company-creation, and company-lookup contracts. Small synthetic adapters demonstrate account
+selection/access changes and validation with multiple problems plus unavailable checks. Examples
+use synthetic company identifiers and findings; no real company rules, identity checks, permissions,
+provider calls, retries, or company routing are exercised.
+
+For a checkout inside iCloud Drive, keep the virtual environment outside the synced directory. On this workspace, synced files acquired macOS hidden flags that caused Python to skip editable-install path files. Set this before the commands above:
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/wasel-venv"
+```
+
+The temporary environment can be recreated with `uv sync --locked` if removed.
+
+## Example
+
+```python
+from wasel_core.domain import CanonicalOrderDraft
+
+order = CanonicalOrderDraft.model_validate(
+    {
+        "merchant_id": "00127",
+        "created_by": "merchant-account-127",
+        "entry_mode": "merchant",
+        "source_channel": "whatsapp",
+        "customer_name": "Maya Hassan",
+        "customer_phone": "70 123 456",
+        "original_address": "Hamra, building A, floor 2",
+        "order_price": "20.00",
+        "parcel_count": 2,
+    },
+    context={"phone_region": "LB", "default_currency": "USD"},
+)
+
+print(order.draft_id)  # Internal WASEL reference, not a company order number
+print(order.customer_phone)  # +96170123456
+```
+
+Supply `currency` explicitly when available; it takes precedence over the default. Constructing the model performs local validation only. The intended later workflow requests confirmation from the merchant for merchant entry or from staff for data entry, then submits to the company's create-order API and stores the returned official reference.
+
+## Geographic result example
+
+Using `order` from the example above, record an unresolved outcome without changing the draft:
+
+```python
+from datetime import UTC, datetime
+
+from wasel_core.domain import GeoResolution
+
+geo = GeoResolution(
+    draft_id=order.draft_id,
+    input_fingerprint=GeoResolution.fingerprint_for(order, country_code="LB"),
+    status="unresolved",
+    locality="Hamra",  # Illustrative conclusion, not an actual resolver call
+    reasons=("missing_mapping",),
+    evaluated_at=datetime.now(UTC),
+)
+
+assert geo.needs_operations_review
+assert geo.matches_order(order, country_code="LB")
+```
+
+`fingerprint_for` hashes the exact stored original/clarified address text, map URL as represented by the order model, and explicit country context. It does not normalize address spelling or whitespace or extract coordinates. `matches_order` checks draft identity and those inputs. Pass current country context explicitly, including `None` if unknown; do not copy an inferred country from the result as context. Address/context changes invalidate the match; unrelated edits such as parcel count do not. The fingerprint survives JSON round trips and does not prove accuracy or authenticity.
+
+The matching helper does not check company mappings or policy freshness. A future caller must separately compare an available mapping version and account for other routing-policy inputs. Neither this example nor model construction performs an LLM call, lookup, submission, or operations notification.
+
+## WASEL-submitted case example
+
+Using `order` and `geo` above, record supplied confirmation and a known successful submission:
+
+```python
+from uuid import uuid4
+
+from wasel_core.domain import OrderCaseFile, OrderConfirmation, OrderSubmission
+
+confirmation = OrderConfirmation(
+    confirmed_by=order.created_by,  # Trusted workflow must verify authority
+    confirmed_at=datetime.now(UTC),
+    order_fingerprint=OrderConfirmation.fingerprint_for(order),
+    evidence_reference="message-confirm-17",
+)
+submission = OrderSubmission(
+    status="accepted",  # Supplied example fact, not an actual API call
+    submission_reference=uuid4(),  # Future retries reuse this request reference
+    submitted_order=order,
+    submitted_geo_resolution=geo,
+    country_context="LB",
+    recorded_at=datetime.now(UTC),
+)
+case = OrderCaseFile(
+    order=order,
+    country_context="LB",
+    geo_resolution=geo,
+    confirmation=confirmation,
+    submission=submission,
+    company_order_number="example-00042",
+)
+
+assert case.draft_id == order.draft_id
+assert case.needs_operations_review  # Accepted with unresolved geography
+assert OrderCaseFile.model_validate_json(case.model_dump_json()) == case
+```
+
+This constructs a record of claimed events; it does not obtain confirmation, send an order, or persist a case. Rejected/failed submissions need a reason and no company number. Pending/unknown records preserve their submitted inputs while the future workflow establishes the outcome. New confirmations and request references for changed orders must be managed by that workflow, not by generating a fresh reference to bypass an uncertain outcome.
+
+## Company-created website case example
+
+This separate example order gets its own draft UUID. Link a company-reported order number without fabricating WASEL submission history:
+
+```python
+website_order = CanonicalOrderDraft.model_validate(
+    order.model_dump(exclude={"draft_id"}) | {"source_channel": "portal"}
+)
+website_case = OrderCaseFile(
+    order=website_order,
+    country_context="LB",
+    company_order_number="example-web-00043",
+)
+
+assert website_case.confirmation is None
+assert website_case.submission is None
+assert website_case.submission_status == "not_attempted"
+assert website_case.needs_operations_review  # No geographic result supplied yet
+```
+
+The integration must establish that the company number belongs to this order before supplying it. A later matching `GeoResolution` can be included in a newly validated case snapshot. Full conversation records, retained change history, company creation notifications, and record storage remain future work.
+
+## Account-context record example
+
+Construct supplied example facts without performing a lookup. A future caller would await `integration.resolve_account_context(request)` through `AccountContextPort`; this example builds the records directly.
+
+```python
+from datetime import UTC, datetime
+
+from wasel_core.domain import (
+    AccountContext,
+    AccountContextRequest,
+    AccountContextResult,
+    AccountOrderDefaults,
+)
+
+request = AccountContextRequest(
+    actor_reference="example-company-staff-reference",  # Not a token or password
+    source_channel="portal",
+    merchant_id="00127",  # Already selected by the company website
+)
+account_context = AccountContext(
+    actor_id="example-staff-42",
+    merchant_id="00127",
+    merchant_name="Example shop",
+    entry_mode="data_entry",
+    defaults=AccountOrderDefaults(
+        currency="USD",
+        currency_source="merchant",
+        phone_region="LB",
+        phone_region_source="company",
+        delivery_country="LB",
+        delivery_country_source="company",
+    ),
+    checked_at=datetime.now(UTC),
+)
+result = AccountContextResult(status="ready", context=account_context)
+
+assert result.context.merchant_id == request.merchant_id
+assert result.context.actor_id != result.context.merchant_id
+assert AccountContextResult.model_validate_json(result.model_dump_json()) == result
+```
+
+These are synthetic values, not verified company facts. The integration keeps credentials private and supplies resolved defaults with their sources. Constructing a ready record does not prove that login, access checks, settings retrieval, or default resolution occurred. Source references, identity checks, and company constraints remain integration responsibilities.
+
+## Company-validation record example
+
+Using `order` and `geo` from the first two examples, construct an illustrative report. No company
+check runs here. A future caller would await `integration.validate_order(request)` through the port.
+
+```python
+from wasel_core.domain import (
+    CompanyOrderValidationRequest,
+    CompanyOrderValidationResult,
+    CompanyValidationIssue,
+    UnavailableCompanyCheck,
+)
+
+validation_context = AccountContext(
+    actor_id=order.created_by,
+    merchant_id=order.merchant_id,
+    merchant_name="Example shop",
+    entry_mode=order.entry_mode,
+    defaults=AccountOrderDefaults(),
+    checked_at=datetime.now(UTC),
+)
+validation_request = CompanyOrderValidationRequest(
+    order=order,
+    account_context=validation_context,
+    country_context="LB",
+    geo_resolution=geo,  # Optional; unresolved geography alone does not block
+)
+validation_result = CompanyOrderValidationResult(
+    draft_id=order.draft_id,
+    input_fingerprint=validation_request.fingerprint(),
+    evaluated_at=datetime.now(UTC),
+    status="incomplete",
+    issues=(
+        CompanyValidationIssue(
+            code="example_parcel_rule",  # Synthetic, not a Talabetak requirement
+            message="Example company parcel restriction",
+            severity="error",
+            fields=("parcel_count",),
+        ),
+    ),
+    unavailable_checks=(
+        UnavailableCompanyCheck(
+            code="example_required_check",
+            message="Example required company check could not run",
+            required=True,
+        ),
+    ),
+)
+
+assert validation_result.blocks_submission
+assert validation_result.matches_request(validation_request)
+assert (
+    CompanyOrderValidationResult.model_validate_json(validation_result.model_dump_json())
+    == validation_result
+)
+```
+
+This preserves a detected problem while another check is unavailable. It performs no validation
+lookup, retry, correction, confirmation, order creation, or storage. It does not modify the order
+or decide how incomplete intake information is retained.
+
+## Company order-creation contract
+
+`CompanyOrderCreationPort.create_order(request)` defines one asynchronous operation for a future
+company adapter. `CompanyOrderCreationRequest` requires a complete order, operation-start account
+context, matching `OrderConfirmation`, caller-supplied submission UUID, explicit nullable country
+context, and optional matching geography. Merchant, actor, entry mode, and confirmer must agree.
+Actor IDs and merchant IDs remain different namespaces. Missing or uncertain geography is nonblocking.
+These consistency checks do not authenticate anyone, enforce current authority, or prove confirmation.
+The future workflow ensures required checks passed; the earlier validation report is not an input.
+
+`CompanyOrderCreationResult` contains an existing `OrderSubmission`, full-request input fingerprint,
+optional official company number, optional `CompanyOrderRejectionKind`, and structured issues using
+`CompanyValidationIssue`. Returned statuses are `accepted`, `rejected`, `failed`, and `unknown`.
+`pending` describes an in-flight call, not a returned result. Only acceptance can and must contain the
+official company number. Rejected and failed outcomes require the submission's safe reason.
+
+An `invalid_input` rejection requires blocking error issues with codes, safe messages, and canonical
+field names where known. `access_denied` contains no order findings. An unclassified definitive
+refusal retains its reason with no kind or issues; adapters must not invent input errors or denial.
+Only rejected outcomes carry rejection details. Failed means a technical failure definitely prevented
+creation. An uncertain response after possible dispatch, including a timeout or unusable success
+response without an official number, must remain unknown rather than claim no creation.
+
+`request.fingerprint()` binds all exact stored inputs, including confirmation/account snapshots and
+metadata. `result.matches_request(request)` also checks request reference, exact submitted order and
+geography, country context, and outcome time at or after confirmation. JSON comparison preserves
+decimal representation. Future callers must check matching before applying a result. This does not
+prove external truth, identity, company acceptance, or duplicate prevention. Records are immutable
+and reject extra fields. Existing draft, geographic, confirmation, submission, and case schemas are
+unchanged. The result's number and submission can populate a newly validated `OrderCaseFile`.
+
+The company owns current permissions and merchant restrictions. The adapter owns authentication,
+field/response translation, and preservation of exact translated company parameters. The later
+workflow owns creation retries and reconciliation; adapters must not hide repeat create calls or
+lookup inside creation. Retries of an unchanged confirmed request reuse its reference and exact inputs.
+Corrected newly confirmed requests after definitive rejection use a new reference. Unknown outcomes
+require separate company lookup before any potentially duplicate create. The lookup contract below
+can later be exposed as an agent tool; lookup execution is unimplemented. Retry limits/timing and Talabetak's idempotency, correlation,
+lookup, and safe retry support remain unverified. Company-owned website creation stays in its own path.
+
+No company adapter, API call, retry, lookup, agent tool, intake workflow, persistence, or LLM behavior is
+implemented by this contract. Authentication and raw company payloads remain outside these records.
+
+## Company-creation record example
+
+Using `order`, `geo`, `confirmation`, and `validation_context` from earlier examples, construct a
+synthetic accepted result. No company operation runs:
+
+```python
+from wasel_core.domain import CompanyOrderCreationRequest, CompanyOrderCreationResult
+
+creation_request = CompanyOrderCreationRequest(
+    order=order,
+    account_context=validation_context,
+    confirmation=confirmation,
+    submission_reference=uuid4(),
+    country_context="LB",
+    geo_resolution=geo,
+)
+creation_result = CompanyOrderCreationResult(
+    input_fingerprint=creation_request.fingerprint(),
+    submission=OrderSubmission(
+        status="accepted",  # Synthetic fact, not a company response
+        submission_reference=creation_request.submission_reference,
+        submitted_order=creation_request.order,
+        submitted_geo_resolution=creation_request.geo_resolution,
+        country_context=creation_request.country_context,
+        recorded_at=datetime.now(UTC),
+    ),
+    company_order_number="example-created-00044",
+)
+
+assert creation_result.matches_request(creation_request)
+created_case = OrderCaseFile(
+    order=creation_request.order,
+    country_context=creation_request.country_context,
+    geo_resolution=creation_request.geo_resolution,
+    confirmation=creation_request.confirmation,
+    submission=creation_result.submission,
+    company_order_number=creation_result.company_order_number,
+)
+assert created_case.submission_status == "accepted"
+assert (
+    CompanyOrderCreationResult.model_validate_json(creation_result.model_dump_json())
+    == creation_result
+)
+```
+
+A future caller would await `integration.create_order(creation_request)` through
+`CompanyOrderCreationPort`. This example records supplied facts only; it sends and stores nothing.
+
+## Company order-lookup contract
+
+`CompanyOrderLookupPort.lookup_order(request)` defines one asynchronous, read-only operation to
+establish the outcome of one specific WASEL creation request. No concrete lookup adapter exists.
+`CompanyOrderLookupRequest` reuses the original immutable `CompanyOrderCreationRequest` and an
+`AccountContext` for the lookup operation. Reuse operation-start context during that operation;
+a later operation supplies its own context without changing the original request. The merchant must
+match. The company determines the lookup actor's current authorization; these records do not enforce it.
+
+No creation result is required. The accepted future workflow triggers lookup after creation returns
+`unknown`, or when resuming an interrupted unfinished submission that may have reached the company
+but has no result. A prepared request alone is insufficient. A pending record while the creation call
+is still running is not a lookup trigger. Reliable request/attempt retention, triggers and resumption
+are future persistence/workflow work, not behavior implemented by these records.
+
+`CompanyOrderLookupResult` contains the submission reference, full lookup-input fingerprint, actual
+UTC evaluation time, status, optional official company number and optional safe reason. Statuses are:
+
+- `found`: company evidence establishes a created order for this specific request. Requires its
+  usable official number and no failure reason. Similar customer/address/price details are insufficient
+  to establish identity; the adapter needs a verified company correlation mechanism.
+- `not_created`: definitive company evidence establishes noncreation. Requires a safe explanation
+  of that evidence. A negative search alone cannot rule out incomplete coverage, delayed visibility,
+  or later completion of the original request. The relevant company guarantees remain unverified.
+- `inconclusive`: the available evidence cannot settle creation, including an empty lookup without
+  sufficient guarantees or an inability to correlate this request reliably.
+- `access_denied`, `temporarily_unavailable`, `invalid_company_data`: distinct failures to perform
+  lookup reliably. Denied access discloses no company order details. An unusable claimed match cannot
+  become `found` or `not_created`.
+
+Every status except `found` requires a reason and forbids a company order number. Records are
+immutable and reject extra fields. Validation checks structure, not safe text or company truth.
+`request.fingerprint()` binds the exact original request and lookup context, preserving decimal
+strings. `result.matches_request(request)` checks the submission reference, that fingerprint and
+evaluation time at or after original confirmation and lookup-context establishment. It does not
+prove dispatch, current permission, company correlation, noncreation or duplicate prevention.
+
+Lookup results remain separate from creation results, submissions and cases. A future workflow can
+use a matching `found` result and the saved inputs to construct an accepted `OrderSubmission` and
+new validated case snapshot, retaining prior history separately. A lookup failure does not mean
+creation failed, and `not_created` does not invent a rejected or technically failed creation result.
+No result automatically authorizes another create.
+
+The adapter owns authentication, translation and interpreting company evidence. Configuration supplies
+verified shared rules. The later workflow owns repeated lookup attempts, waits and limits; adapters
+may perform company calls needed for one lookup but must not hide polling, repeated-lookup retries
+or any create call. This does not change adapter-owned account/validation retries. Retry limits/timing,
+unavailable/inconclusive recovery and the suggested operations fallback remain open. Talabetak lookup,
+correlation, completeness, visibility, idempotency and safe retry support remain unverified under T007.
+
+A future agent tool can accept a saved submission reference; trusted code obtains the exact request
+and operation context before calling the port. The model does not reconstruct confirmed inputs or
+receive credentials. No tool, lookup execution, authentication enforcement, retry, workflow,
+persistence, general search or amendment is implemented. Website-created orders without a WASEL
+submission stay outside this operation and must not acquire fabricated WASEL history. No LLM-powered
+behavior is added, so these contract checks require no LLM calls.
+
+## Company-lookup record example
+
+Using the saved `creation_request` and `validation_context` above, construct an independent
+illustrative lookup report. No creation result is an input, and no real uncertain attempt or lookup occurs:
+
+```python
+from wasel_core.domain import CompanyOrderLookupRequest, CompanyOrderLookupResult
+
+lookup_request = CompanyOrderLookupRequest(
+    creation_request=creation_request,  # Original exact snapshot, not a rebuilt draft
+    account_context=validation_context,  # Reused within the same operation
+)
+lookup_result = CompanyOrderLookupResult(
+    submission_reference=creation_request.submission_reference,
+    input_fingerprint=lookup_request.fingerprint(),
+    evaluated_at=datetime.now(UTC),
+    status="inconclusive",
+    reason="Synthetic empty lookup; completeness and visibility are unverified",
+)
+
+assert lookup_result.matches_request(lookup_request)
+assert lookup_result.company_order_number is None
+assert (
+    CompanyOrderLookupResult.model_validate_json(lookup_result.model_dump_json()) == lookup_result
+)
+```
+
+A future caller would await `integration.lookup_order(lookup_request)` through
+`CompanyOrderLookupPort`. This example sends, retries, changes and stores nothing.
