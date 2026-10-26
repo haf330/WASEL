@@ -6,7 +6,7 @@ New foundation contracts include complete `SingleOrderInput`/`BatchOrderInput`, 
 
 `wasel_runtime.settings.load_settings(Path("examples/simulator.toml"))` reads strict immutable TOML settings and separate synthetic resources. `FilePolicy(settings).get_policy()` returns supplied defaults/mappings; unknown statuses remain unknown. Settings changes need restart. Real-data saving is rejected, and `settings.require_simulator()` rejects real mode without fallback. No verified company connector exists. `RecordingMessagingAdapter` records synthetic plain-text requests in memory and returns **accepted**, without claiming delivery.
 
-At this checkpoint, durable memory, simulator/HTTP, admin commands and CI remain under implementation. The existing contract examples below describe record construction, not those future executions. 670 tests and Ruff checks pass. No LLM-powered behavior executes; live LLM verification belongs to later reasoning workflows.
+Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP and CI remain under implementation. The existing contract examples below describe record construction, not those future executions. 682 tests and Ruff checks pass. No LLM-powered behavior executes; live LLM verification belongs to later reasoning workflows.
 
 WASEL is a logistics operations application under development. Each delivery company will run a separate deployment with a reusable core, company-specific adapters, and separate operational data and credentials. Talabetak is the first intended integration.
 
@@ -43,7 +43,7 @@ A company-created website order may have an official company number without WASE
 ## Complete-case storage contract
 
 `OrderCaseStoragePort` defines async `create_case(case)`, `load_case(key)` and
-`replace_case(request)` operations. There is no durable adapter or database yet.
+`replace_case(request)` operations. `SQLiteCaseStorage` now implements this contract for synthetic local data.
 The contract reuses the existing complete `OrderCaseFile`; `OrderCaseKey` pairs its
 draft UUID with supplied merchant scope. The trusted workflow must establish authority.
 Foreign-merchant reads/replacements return scoped `not_found` without exposing the case.
@@ -740,3 +740,23 @@ assert StoredOrderCase.model_validate_json(stored_case.model_dump_json()) == sto
 
 A future caller would await the storage port and check matching before consuming a report.
 The replacement request alone changes nothing, proves no authority and runs no retry/recovery.
+
+## Synthetic SQLite memory and administration
+
+Use only invented data. Stage 0 commands reject real mode and real-data saving. The dataset label is supplied by the operator; it cannot prove that arbitrary text is synthetic. T001 and real retention durations remain unresolved. Local admin commands require filesystem access; they are not a remote authentication system.
+
+```bash
+python -m wasel_runtime --settings examples/simulator.toml config-check
+python -m wasel_runtime --settings examples/simulator.toml db-init
+python -m wasel_runtime --settings examples/simulator.toml db-upgrade
+python -m wasel_runtime --settings examples/simulator.toml history-delete --merchant MERCHANT --conversation CONVERSATION_UUID --actor ADMIN_REFERENCE
+python -m wasel_runtime --settings examples/simulator.toml journal-inspect --merchant MERCHANT --reference SUBMISSION_UUID
+```
+
+`db-init` explicitly creates a new application database and refuses to overwrite an existing file. Normal opening uses SQLite read/write-existing mode. `db-upgrade` upgrades a recognized application database in a transaction, retaining existing cases. Database identities prevent treating a simulator file as an application file. `SQLiteDatabase(path, dataset="synthetic")` opens the file; `SQLiteCaseStorage(database)` provides the existing async case port. `SQLiteOperationMemory(database)` implements the operation-memory port synchronously for local trusted callers; future async workflows can offload these local operations. The one-second default lock wait is a local bound, not company retry guidance.
+
+Case identity is globally unique, reads/replacements are merchant-scoped, and revisions are compared under a SQLite write transaction. A write and its audit entry commit together. An uncertain commit acknowledgment returns `unknown`; callers must not blindly repeat writes. Stored input is revalidated on load. There is no business-transition or authorization enforcement in storage.
+
+Operation memory retains exact caller-selected messages associated with an open conversation. It does not classify unrelated messages or execute intake. Call `append_message` and use its Boolean receipt result, or use `claim_message` for a body-free receipt path; do not preclaim an ID and then expect `append_message` to store it. Identity scope includes channel, integration, sender and message ID. Receipt claims alone are not exactly-once execution of an external action. Deleting message bodies keeps receipt tombstones, order records and metadata audit entries.
+
+Save `SubmissionJournal` before recording `SubmissionAttempt` events. Original request/translated parameter JSON remain immutable; never supply credentials. Journals preserve claims and inputs, not proof that bytes reached a company. No dispatch, retry, reconciliation, automatic deletion scheduler or workflow recovery runs. Individual order deletion and delivery-problem persistence are outside Stage 0.

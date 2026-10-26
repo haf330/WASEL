@@ -1,0 +1,163 @@
+"""Explicit SQLite lifecycle and transactions. No hidden write retry or live-data mode."""
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+APPLICATION_ID = 0x57415345
+SCHEMA_VERSION = 2
+MIGRATIONS = {
+    1: (
+        "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
+        "revision INTEGER NOT NULL CHECK(revision > 0), payload TEXT NOT NULL)",
+    ),
+    2: (
+        "CREATE TABLE conversations (id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
+        "actor TEXT NOT NULL, channel TEXT NOT NULL, closed_at TEXT, payload TEXT NOT NULL)",
+        "CREATE UNIQUE INDEX active_operation ON conversations(actor,channel) "
+        "WHERE closed_at IS NULL",
+        "CREATE TABLE messages (sequence INTEGER PRIMARY KEY, identity TEXT NOT NULL UNIQUE, "
+        "conversation_id TEXT NOT NULL REFERENCES conversations(id), "
+        "merchant_id TEXT NOT NULL, payload TEXT NOT NULL)",
+        "CREATE TABLE seen_messages (identity TEXT PRIMARY KEY, recorded_at TEXT NOT NULL)",
+        "CREATE TABLE audit (sequence INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, "
+        "merchant_id TEXT NOT NULL, payload TEXT NOT NULL)",
+        "CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+        "CREATE TABLE journals (reference TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
+        "payload TEXT NOT NULL)",
+        "CREATE TRIGGER journal_no_update BEFORE UPDATE ON journals "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+        "CREATE TABLE attempts (sequence INTEGER PRIMARY KEY, event_id TEXT NOT NULL UNIQUE, "
+        "attempt_id TEXT NOT NULL, reference TEXT NOT NULL REFERENCES journals(reference), "
+        "kind TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(attempt_id,kind))",
+        "CREATE TRIGGER attempt_no_update BEFORE UPDATE ON attempts "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+}
+
+
+class MemoryFailure(RuntimeError):
+    code = "memory_failure"
+
+
+class MemoryUnavailable(MemoryFailure):
+    code = "temporarily_unavailable"
+
+
+class InvalidMemory(MemoryFailure):
+    code = "invalid_stored_data"
+
+
+class MemoryConflict(MemoryFailure):
+    code = "conflict"
+
+
+class MemoryNotFound(MemoryFailure):
+    code = "not_found"
+
+
+class UnknownCommit(MemoryFailure):
+    code = "unknown"
+
+
+class SQLiteDatabase:
+    def __init__(self, path: Path, *, dataset: str, timeout_seconds: float = 1.0) -> None:
+        if dataset != "synthetic":
+            raise ValueError("real-data storage is disabled; T001 and retention remain open")
+        if timeout_seconds <= 0:
+            raise ValueError("database timeout must be positive")
+        self.path = path.resolve()
+        self.timeout_seconds = timeout_seconds
+        with self.transaction():
+            pass
+
+    @classmethod
+    def initialize(cls, path: Path, *, dataset: str, version: int = SCHEMA_VERSION) -> None:
+        if dataset != "synthetic" or version not in MIGRATIONS:
+            raise ValueError("only supported synthetic database versions can be initialized")
+        path = path.resolve()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Exclusive file creation cannot overwrite an existing database, even an empty file.
+        with path.open("xb"):
+            pass
+        con = sqlite3.connect(path)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            for number in range(1, version + 1):
+                for statement in MIGRATIONS[number]:
+                    con.execute(statement)
+            con.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+            con.execute(f"PRAGMA user_version = {version}")
+            con.commit()
+        except BaseException:
+            con.rollback()
+            raise
+        finally:
+            con.close()
+
+    @classmethod
+    def upgrade(cls, path: Path, *, dataset: str) -> None:
+        if dataset != "synthetic":
+            raise ValueError("real-data storage is disabled")
+        con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=rw", uri=True)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            if con.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+                raise InvalidMemory("not a WASEL application database")
+            current = con.execute("PRAGMA user_version").fetchone()[0]
+            if current not in MIGRATIONS:
+                raise InvalidMemory("unsupported database version")
+            for number in range(current + 1, SCHEMA_VERSION + 1):
+                for statement in MIGRATIONS[number]:
+                    con.execute(statement)
+            con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            con.commit()
+        finally:
+            con.close()
+
+    @contextmanager
+    def transaction(self, *, write: bool = False):
+        con = None
+        committing = False
+        try:
+            con = sqlite3.connect(
+                f"{self.path.as_uri()}?mode=rw", uri=True, timeout=self.timeout_seconds
+            )
+            con.row_factory = sqlite3.Row
+            con.execute("PRAGMA foreign_keys=ON")
+            con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            if con.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+                raise InvalidMemory("not a WASEL application database")
+            if con.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+                raise InvalidMemory("database schema needs an explicit upgrade")
+            yield con
+            if write:
+                committing = True
+                con.commit()
+        except sqlite3.Error as error:
+            if committing:
+                raise UnknownCommit(
+                    "database commitment is uncertain; do not blindly retry"
+                ) from error
+            if isinstance(error, sqlite3.IntegrityError):
+                raise MemoryConflict(
+                    "database constraint conflict; no changes committed"
+                ) from error
+            code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+            if write and code == sqlite3.SQLITE_IOERR:
+                raise UnknownCommit(
+                    "storage I/O outcome is uncertain; do not blindly retry"
+                ) from error
+            if code in (
+                sqlite3.SQLITE_BUSY,
+                sqlite3.SQLITE_LOCKED,
+                sqlite3.SQLITE_CANTOPEN,
+                sqlite3.SQLITE_READONLY,
+                sqlite3.SQLITE_FULL,
+            ):
+                raise MemoryUnavailable("database unavailable; no changes committed") from error
+            raise InvalidMemory("database is unusable; no changes committed") from error
+        finally:
+            if con is not None:
+                con.close()  # Uncommitted work is rolled back, including exceptions from callers.
