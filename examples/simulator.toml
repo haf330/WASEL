@@ -1,0 +1,25 @@
+# Synthetic local development only. No verified Talabetak rules or credentials.
+mode = "simulator"
+company_reference = "fixture-company"
+application_database = "../data/wasel.sqlite3"
+simulator_database = "../data/simulator.sqlite3"
+accounts_file = "accounts.json"
+scenarios_file = "scenarios.json"
+geography_file = "geography.json"
+host = "127.0.0.1"
+port = 8765
+# Synthetic transport settings, not live-service guidance.
+timeout_seconds = 5.0
+read_retry_limit = 0
+real_data_enabled = false
+
+[defaults]
+currency = "USD"
+currency_source = "company"
+phone_region = "LB"
+phone_region_source = "company"
+delivery_country = "LB"
+delivery_country_source = "company"
+
+# Real retention periods are unresolved. Omission never enables real-data saving.
+[retention]

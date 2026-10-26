@@ -5,10 +5,18 @@ from wasel_core.ports.case_storage import OrderCaseStoragePort
 from wasel_core.ports.creation import CompanyOrderCreationPort
 from wasel_core.ports.geographic_evidence import GeographicEvidenceProviderPort
 from wasel_core.ports.geographic_resolution import GeographicResolutionPort
+from wasel_core.ports.logistics import LogisticsSystemPort
 from wasel_core.ports.lookup import CompanyOrderLookupPort
+from wasel_core.ports.memory import OperationMemoryPort
+from wasel_core.ports.messaging import MessagingPort
+from wasel_core.ports.policy import PolicyPort
 from wasel_core.ports.validation import CompanyOrderValidationPort
 
 __all__ = [
+    "MessagingPort",
+    "LogisticsSystemPort",
+    "PolicyPort",
+    "OperationMemoryPort",
     "AccountContextPort",
     "CompanyOrderCreationPort",
     "CompanyOrderLookupPort",

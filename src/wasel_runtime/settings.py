@@ -1,0 +1,96 @@
+"""Strict TOML startup configuration; immutable snapshots, no live reload or secret fields."""
+
+import json
+import tomllib
+from pathlib import Path
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, StrictBool, model_validator
+
+from wasel_core.domain.accounts import AccountOrderDefaults
+from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
+from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.domain.policy import CompanyPolicy, StatusMapping
+from wasel_core.domain.records import Record, Text
+
+Positive = Annotated[int, Field(strict=True, gt=0)]
+
+
+class RetentionSettings(Record):
+    cases_days: Positive | None = None
+    messages_days: Positive | None = None
+    audit_days: Positive | None = None
+    journals_days: Positive | None = None
+
+
+class RuntimeSettings(Record):
+    mode: Literal["simulator", "real"]
+    company_reference: Text
+    application_database: Path
+    simulator_database: Path
+    accounts_file: Path
+    scenarios_file: Path
+    geography_file: Path
+    defaults: AccountOrderDefaults
+    host: Literal["127.0.0.1", "::1"] = "127.0.0.1"
+    port: Annotated[int, Field(strict=True, ge=0, le=65535)] = 8765
+    timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 5.0
+    read_retry_limit: Annotated[int, Field(strict=True, ge=0, le=10)] = 0
+    real_data_enabled: StrictBool = False
+    retention: RetentionSettings = RetentionSettings()
+    operations_recipients: tuple[MessageRecipient, ...] = ()
+    status_mappings: tuple[StatusMapping, ...] = ()
+
+    @model_validator(mode="after")
+    def check_safety(self) -> Self:
+        if self.real_data_enabled:
+            raise ValueError(
+                "real customer-data saving is unavailable in Stage 0; T001/retention open"
+            )
+        if self.application_database.resolve() == self.simulator_database.resolve():
+            raise ValueError("application and simulator databases must be separate")
+        statuses = [item.original_status for item in self.status_mappings]
+        if len(statuses) != len(set(statuses)):
+            raise ValueError("duplicate original status mappings")
+        return self
+
+    def require_simulator(self) -> None:
+        if self.mode != "simulator":
+            raise ValueError("no verified real-company adapter exists; no simulator fallback")
+
+
+class FilePolicy:
+    def __init__(self, settings: RuntimeSettings) -> None:
+        geography = CompanyGeoSnapshot.model_validate_json(settings.geography_file.read_text())
+        self._policy = CompanyPolicy(
+            company_reference=settings.company_reference,
+            source_reference=str(settings.geography_file),
+            simulated=settings.mode == "simulator",
+            defaults=settings.defaults,
+            geography=geography,
+            operations_recipients=settings.operations_recipients,
+            status_mappings=settings.status_mappings,
+        )
+
+    def get_policy(self) -> CompanyPolicy:
+        return self._policy
+
+
+def load_settings(path: Path) -> RuntimeSettings:
+    data = tomllib.loads(path.read_text())
+    # Resolve once against the settings file, never against a later process working directory.
+    for field in (
+        "application_database",
+        "simulator_database",
+        "accounts_file",
+        "scenarios_file",
+        "geography_file",
+    ):
+        if field in data:
+            data[field] = (path.resolve().parent / data[field]).resolve()
+    settings = RuntimeSettings.model_validate(data)
+    FilePolicy(settings)
+    # Parse data resources now to catch missing/malformed files before serving.
+    for resource in (settings.accounts_file, settings.scenarios_file):
+        json.loads(resource.read_text())
+    return settings

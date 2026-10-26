@@ -17,7 +17,7 @@ dependencies = [
 dev = ["pytest>=8,<10", "ruff>=0.14,<1"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/wasel_core"]
+packages = ["src/wasel_core", "src/wasel_runtime"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

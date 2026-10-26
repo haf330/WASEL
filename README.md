@@ -1,5 +1,13 @@
 # WASEL
 
+## Stage 0 foundation checkpoint
+
+New foundation contracts include complete `SingleOrderInput`/`BatchOrderInput`, delivery-problem records, independent order-status/custody reads, plain-text messaging/delivery records and operation-history/journal records. Import them from `wasel_core.domain`; corresponding ports are in `wasel_core.ports`. The batch input is transient, with 1–10 complete drafts for one merchant/actor/channel/entry mode and unique draft IDs.
+
+`wasel_runtime.settings.load_settings(Path("examples/simulator.toml"))` reads strict immutable TOML settings and separate synthetic resources. `FilePolicy(settings).get_policy()` returns supplied defaults/mappings; unknown statuses remain unknown. Settings changes need restart. Real-data saving is rejected, and `settings.require_simulator()` rejects real mode without fallback. No verified company connector exists. `RecordingMessagingAdapter` records synthetic plain-text requests in memory and returns **accepted**, without claiming delivery.
+
+At this checkpoint, durable memory, simulator/HTTP, admin commands and CI remain under implementation. The existing contract examples below describe record construction, not those future executions. 670 tests and Ruff checks pass. No LLM-powered behavior executes; live LLM verification belongs to later reasoning workflows.
+
 WASEL is a logistics operations application under development. Each delivery company will run a separate deployment with a reusable core, company-specific adapters, and separate operational data and credentials. Talabetak is the first intended integration.
 
 Source repository: [haf330/WASEL](https://github.com/haf330/WASEL) (private).

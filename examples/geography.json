@@ -1,0 +1,1 @@
+{"source_references":["synthetic:coverage"],"scope_description":"Invented simulator area; not company coverage","coverage_complete":false,"mapping_version":"fixture-v1","areas":[{"reference":"synthetic:area-alpha","name":"Fixture Area Alpha","assignments":[{"branch_id":"fixture-branch","route_id":"fixture-route"}]}]}
