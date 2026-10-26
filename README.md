@@ -64,9 +64,82 @@ after relevant mapping/context/evidence changes even if `accepts_result` still p
 The future reasoning implementation must consider address text, evidence and company definitions
 together. Missing/unusable map links alone do not prevent resolution when other information is
 clear. Intake owns destination clarification and address edits. Uncertain company routing remains
-nonblocking. Model/provider selection, the separate evidence-provider interface, execution limits,
+nonblocking. Model/provider selection, provider integration, execution limits,
 real LLM evaluation, company integration and operations review delivery remain unimplemented/open.
 These records and deterministic checks perform no LLM, lookup, messaging or company operation.
+
+## Geographic evidence contract
+
+`GeographicEvidenceProviderPort.lookup_evidence(request)` defines one asynchronous evidence
+lookup, separate from `GeographicResolutionPort` and company mapping configuration. It has no
+concrete adapter, network calls, retries or reasoning implementation. Both entry channels will
+use the shared resolver, which reasons over address text, evidence and company definitions together.
+
+`GeoEvidenceRequest` accepts exactly one nonblank text query or HTTP(S) map link, explicit nullable
+`country_context`, and strict positive `result_limit`. The resolver considers both address and link
+when supplied, using separate requests. Missing/unusable links alone need not prevent resolution.
+Known country restricts lookup; it is not a search preference. No country default is hardcoded.
+The request contains no full order, customer identity, price or credentials. Stored query text and
+link are retained. URL validation checks syntax only; future adapters must fetch URLs safely.
+
+`GeoEvidenceFinding` holds a source `reference`, label, optional source address/locality/country,
+map link and paired finite coordinates. These are intermediate observations, not company areas,
+routing assignments or accepted destinations. Coordinates remain internal evidence, outside the
+order and final `GeoResolution`. Multiple findings expose ambiguity for the resolver to assess;
+intake owns necessary customer clarification. The final geographic result remains one conclusion.
+
+`GeoEvidenceResult` records provider identity, request fingerprint, actual timezone-aware
+`retrieved_at` normalized to UTC, findings and outcome. `completed` may have zero findings and no
+failure reason. `incomplete` requires reliable partial findings and a safe explanation. Other
+outcomes (`unsupported_input`, `temporarily_unavailable`, `invalid_provider_data`) require a reason
+and no findings. References must be distinct within a report. Empty search does not establish
+nonexistence or company coverage. Translated text/reasons must exclude secrets and raw payloads;
+validation alone cannot establish text safety, source truth or freshness.
+
+Before consuming a report, call `result.matches_request(request)`. It checks the full stored input
+fingerprint, result limit and country restriction. Findings with foreign or unknown country fail a
+known-country request. Adapters must establish country support, never copy the requested country
+onto findings without evidence or silently replace a conflicting link with a domestic destination.
+Unsupported scope is an explicit unsupported outcome. These checks do not prove geographic truth.
+Evidence references may support the existing `GeoResolution.evidence_references`; no case/order
+schema changes or automatic routing conclusions are added.
+
+Accepted future ownership: the provider adapter owns brief bounded retries of the same temporary
+read-only transport failure, within the resolver's configured overall budget. The resolver chooses
+additional/different evidence searches. The calling workflow owns full geographic reevaluation.
+Numeric limits, budget propagation, provider choice and live capabilities remain open. Company
+adapters/configuration must supply authoritative applicable routing definitions separately.
+Missing, unresolved or failed geography stays nonblocking in WASEL; company compatibility remains
+unverified. Actual reasoning will require real LLM verification when implemented.
+
+## Geographic evidence record example
+
+Synthetic observations only; this example does not inspect a real address or map link:
+
+```python
+from datetime import UTC, datetime
+from wasel_core.domain import GeoEvidenceRequest, GeoEvidenceFinding, GeoEvidenceResult
+
+text_lookup = GeoEvidenceRequest(
+    query="Example landmark, area A", country_context="LB", result_limit=2
+)
+link_lookup = GeoEvidenceRequest(
+    map_link="https://maps.example/pin-a", country_context="LB", result_limit=2
+)
+text_evidence = GeoEvidenceResult(
+    provider="synthetic-source",
+    input_fingerprint=text_lookup.fingerprint(),
+    retrieved_at=datetime(2026, 10, 26, 12, tzinfo=UTC),
+    status="completed",
+    findings=(
+        GeoEvidenceFinding(reference="source:place-a", label="Example place A", country_code="LB"),
+        GeoEvidenceFinding(reference="source:place-b", label="Example place B", country_code="LB"),
+    ),
+)
+assert text_evidence.matches_request(text_lookup)
+assert not text_evidence.matches_request(link_lookup)
+# Separate link evidence and reasoning are still needed; no destination is selected here.
+```
 
 ## Account-context contract
 
@@ -128,7 +201,8 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-The current suite has 524 tests covering order, geographic result and operation inputs/checks,
+The current suite has 585 tests covering order, geographic result and operation inputs/checks,
+geographic evidence contracts,
 case/confirmation/submission, account-context, company-validation, company-creation, and company-lookup contracts. Small synthetic adapters demonstrate account
 selection/access changes and validation with multiple problems plus unavailable checks. Examples
 use synthetic company identifiers and findings; no real company rules, identity checks, permissions,

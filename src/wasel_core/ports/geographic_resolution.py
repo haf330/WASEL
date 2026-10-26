@@ -49,8 +49,10 @@ class GeographicResolutionPort(Protocol):
         errors or cancellation as expected geographic failures.
 
         Apply configured time/call limits; do not continue background work after
-        returning. The caller controls repeat evaluations. Exact limits, provider
-        retry behavior and model/provider choice remain future execution design.
+        returning. The caller controls repeat evaluations. Provider adapters own
+        brief bounded transport retries inside this budget;
+        the resolver owns evidence strategy. Numeric limits, budget propagation
+        and model/provider choice remain future execution design.
         Intake owns clarification questions and address edits; no conversation,
         confirmation, persistence, company creation or notification runs here.
         Missing/unresolved/failed geography remains nonblocking. This Protocol

@@ -16,11 +16,17 @@ from wasel_core.domain.enums import (
     CompanyValidationSeverity,
     CompanyValidationStatus,
     DefaultSource,
+    GeoEvidenceStatus,
     GeoResolutionReason,
     GeoResolutionStatus,
     SubmissionStatus,
 )
 from wasel_core.domain.geo import GeoResolution
+from wasel_core.domain.geographic_evidence import (
+    GeoEvidenceFinding,
+    GeoEvidenceRequest,
+    GeoEvidenceResult,
+)
 from wasel_core.domain.geographic_resolution import (
     CompanyGeoArea,
     CompanyGeoAssignment,
@@ -58,6 +64,10 @@ __all__ = [
     "CompanyValidationSeverity",
     "CompanyValidationStatus",
     "DefaultSource",
+    "GeoEvidenceFinding",
+    "GeoEvidenceRequest",
+    "GeoEvidenceResult",
+    "GeoEvidenceStatus",
     "GeoResolution",
     "GeoResolutionReason",
     "GeoResolutionRequest",

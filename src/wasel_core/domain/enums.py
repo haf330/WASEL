@@ -83,3 +83,11 @@ class CompanyValidationStatus(StrEnum):
     ACCESS_DENIED = "access_denied"
     TEMPORARILY_UNAVAILABLE = "temporarily_unavailable"
     INVALID_COMPANY_DATA = "invalid_company_data"
+
+
+class GeoEvidenceStatus(StrEnum):
+    COMPLETED = "completed"
+    INCOMPLETE = "incomplete"
+    UNSUPPORTED_INPUT = "unsupported_input"
+    TEMPORARILY_UNAVAILABLE = "temporarily_unavailable"
+    INVALID_PROVIDER_DATA = "invalid_provider_data"
