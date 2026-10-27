@@ -33,7 +33,15 @@ def grounded(place_id="one"):
     }
 
 
-def invoke(*, payload=None, country="LB", transient=False, limit=1, secondary_country="LB"):
+def invoke(
+    *,
+    payload=None,
+    country="LB",
+    transient=False,
+    rpc_transient=False,
+    limit=1,
+    secondary_country="LB",
+):
     calls = []
     attempts = 0
 
@@ -56,6 +64,10 @@ def invoke(*, payload=None, country="LB", transient=False, limit=1, secondary_co
             assert request.headers["Accept"] == "application/json, text/event-stream"
             body = json.loads(request.content)
             assert body["params"]["name"] == "search_places"
+            if rpc_transient and attempts == 1:
+                return httpx.Response(
+                    200, json={"jsonrpc": "2.0", "id": body["id"], "error": {"code": -32603}}
+                )
             place_id = body["params"]["arguments"]["text_query"].rsplit(" ", 1)[-1]
             return httpx.Response(
                 200,
@@ -163,6 +175,14 @@ def test_retry_keeps_successful_country_and_place_lookup_work():
     assert len(calls) == 4
     assert sum(c.url.path.endswith(":autocomplete") for c in calls) == 1
     assert sum(c.url.path.endswith("/mcp") for c in calls) == 2
+
+
+def test_temporary_rpc_error_is_retried_without_reusing_the_error():
+    report, context, calls = invoke(rpc_transient=True)
+    assert report.status == "completed"
+    assert context.evidence_attempts == 2
+    assert sum(c.url.path.endswith("/mcp") for c in calls) == 2
+    assert len(calls) == 4
 
 
 def test_subrequest_limit_includes_grounding_and_preserves_completed_finding():

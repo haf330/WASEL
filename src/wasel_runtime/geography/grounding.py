@@ -72,13 +72,13 @@ class _GroundedAttempt(_GoogleAttempt):
                     "params": {"name": "search_places", "arguments": arguments},
                 },
             )
-            self.progress["grounding:" + place_id] = response
         if response.get("id") != self.context.reference or response.get("jsonrpc") != "2.0":
             raise DependencyFailure("invalid_grounding_rpc_binding")
         if "error" in response:
             error = response["error"]
             code = error.get("code") if isinstance(error, dict) else None
             raise DependencyFailure("grounding_rpc_failure", temporary=code == -32603)
+        self.progress["grounding:" + place_id] = response
         result = response.get("result")
         if not isinstance(result, dict) or result.get("isError"):
             raise DependencyFailure("invalid_grounding_tool_result")

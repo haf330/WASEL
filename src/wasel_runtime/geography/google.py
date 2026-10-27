@@ -248,10 +248,10 @@ class _GoogleAttempt:
                 "https://maps.googleapis.com/maps/api/geocode/json",
                 params={"latlng": f"{coordinates[0]},{coordinates[1]}", "key": self.owner.api_key},
             )
-            self.progress["reverse"] = response
         status = response.get("status")
         if status in ("UNKNOWN_ERROR", "OVER_QUERY_LIMIT"):
             raise DependencyFailure("temporarily_unavailable", temporary=True)
+        self.progress["reverse"] = response
         if status == "ZERO_RESULTS":
             return
         if status != "OK" or not isinstance(response.get("results"), list):

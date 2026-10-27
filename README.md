@@ -30,7 +30,7 @@ are implemented. Real model screening and Google checks have now run. Candidate 
 explicit endpoints. Google evidence uses verified Grounding Lite summaries with
 source links in local output. Existing geographic contracts remain unchanged.
 
-Combined with completed shared-main changes, local checks pass 909 tests,
+Combined with completed shared-main changes, local checks pass 911 tests,
 lint/formatting and eleven README examples. See
 [behavior and setup](docs/geography.md), [evaluation results and limitations](docs/geography-evaluation.md)
 and [reference review](examples/geography/REFERENCE_REVIEW.md). Live acceptance

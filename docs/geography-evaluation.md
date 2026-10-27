@@ -199,3 +199,16 @@ UTF-8 reads with the separate source-attribution output. No prompt, reasoning,
 evidence logic, reference fixture or accepted policy changed during integration.
 The combined suite passes **909 tests**, Ruff lint/formatting and eleven README
 examples. No new passing live evaluation or new remote CI result is implied.
+
+
+## Post-evaluation retry correction
+
+Final code review found that temporary errors inside HTTP 200 responses could be
+retained as successful intermediate work. The retry then reused the error instead
+of dispatching again. Grounding RPC internal errors and reverse-geocoding temporary
+statuses are now excluded from reuse. Successful identity/country work remains
+available within that lookup's retry. Two controlled regression tests cover actual
+redispatch. The full combined suite now passes **911 tests**, Ruff and eleven README
+examples; final package build/import checks pass. This small correction happened
+after the frozen final run; no new live acceptance is claimed. The live run had
+zero Google transport retries, so it does not verify this corrected retry path.

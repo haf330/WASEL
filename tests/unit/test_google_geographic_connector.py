@@ -54,6 +54,26 @@ def text_request(country="LB", limit=5):
     return GeoEvidenceRequest(query="fixture landmark", country_context=country, result_limit=limit)
 
 
+def test_temporary_reverse_response_is_dispatched_again_on_retry():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(
+            200, json={"status": "UNKNOWN_ERROR" if len(calls) == 1 else "ZERO_RESULTS"}
+        )
+
+    result, context = invoke(
+        GeoEvidenceRequest(
+            map_link="https://maps.google.com/?q=33.9,35.5", country_context="LB", result_limit=1
+        ),
+        handler,
+    )
+    assert result.status == "completed"
+    assert not result.findings
+    assert len(calls) == context.evidence_attempts == 2
+
+
 def test_country_is_hard_restricted_and_details_have_minimal_fields():
     calls = []
 
