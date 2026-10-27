@@ -1,0 +1,146 @@
+"""One explicit OpenRouter endpoint, structured actions and bounded temporary retries."""
+
+import asyncio
+import json
+import time
+from decimal import Decimal, InvalidOperation
+
+from wasel_core.geography.execution import DependencyFailure, EvaluationContext
+from wasel_core.geography.reasoning import ReasoningTurn
+from wasel_runtime.geography.http import JsonHTTP
+from wasel_runtime.geography.settings import ModelEndpoint
+
+
+def strict_schema(value):
+    """Require all nullable fields explicitly for compatible strict-schema endpoints."""
+    if isinstance(value, list):
+        return [strict_schema(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    value = {k: strict_schema(v) for k, v in value.items() if k not in {"default", "title"}}
+    if value.get("type") == "object":
+        value["additionalProperties"] = False
+        value["required"] = list(value.get("properties", {}))
+    return value
+
+
+class OpenRouterModel:
+    def __init__(self, http: JsonHTTP, api_key: str, endpoint: ModelEndpoint) -> None:
+        self.http = http
+        self.api_key = api_key
+        self.endpoint = endpoint
+        self.schema = strict_schema(ReasoningTurn.model_json_schema())
+
+    async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
+        encoded = json.dumps(messages, ensure_ascii=False).encode()
+        if len(encoded) > self.endpoint.max_input_bytes:
+            raise DependencyFailure("model_input_limit")
+        # UTF-8 bytes plus protocol/schema overhead is deliberately conservative.
+        input_bound = len(encoded) + len(json.dumps(self.schema).encode()) + 4096
+        upper = (
+            Decimal(input_bound) * self.endpoint.input_usd_per_million
+            + self.endpoint.max_output_tokens * self.endpoint.output_usd_per_million
+        ) / Decimal(1_000_000)
+        payload = {
+            "model": self.endpoint.model,
+            "messages": messages,
+            "max_tokens": self.endpoint.max_output_tokens,
+            "provider": {
+                "only": [self.endpoint.provider],
+                "allow_fallbacks": False,
+                "require_parameters": True,
+                "data_collection": "deny",
+                "zdr": True,
+                "max_price": {
+                    "prompt": float(self.endpoint.input_usd_per_million),
+                    "completion": float(self.endpoint.output_usd_per_million),
+                },
+            },
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "geographic_action",
+                    "strict": True,
+                    "schema": self.schema,
+                },
+            },
+        }
+        while True:
+            started = time.monotonic()
+            try:
+                async with asyncio.timeout(context.remaining(context.limits.model_seconds)):
+                    reply = await self.http.request(
+                        "POST",
+                        "https://openrouter.ai/api/v1/chat/completions",
+                        context=context,
+                        timeout=context.remaining(context.limits.model_seconds),
+                        upper_usd=upper,
+                        body=payload,
+                        headers={"Authorization": "Bearer " + self.api_key},
+                    )
+                return self._content(reply, context, time.monotonic() - started)
+            except (DependencyFailure, TimeoutError) as error:
+                temporary = isinstance(error, TimeoutError) or error.temporary
+                if not temporary or context.model_retries >= context.limits.model_retries:
+                    if isinstance(error, TimeoutError):
+                        raise DependencyFailure("model_timeout") from None
+                    raise
+                context.model_retries += 1
+                context.start_model()
+                context.record("model_retry", code="temporary_transport_failure")
+
+    def _content(self, reply: dict, context: EvaluationContext, elapsed: float) -> str:
+        try:
+            if "error" in reply:
+                raise DependencyFailure("model_refused_or_invalid_response")
+            if reply.get("model") != self.endpoint.model:
+                raise DependencyFailure("unexpected_model")
+            # Returned provider labels may differ in case, but must identify the configured slug.
+            actual_provider = reply.get("provider")
+            if not isinstance(actual_provider, str):
+                raise DependencyFailure("missing_provider_identity")
+            if (
+                actual_provider.casefold()
+                != (self.endpoint.response_provider or self.endpoint.provider).casefold()
+            ):
+                raise DependencyFailure("unexpected_provider")
+            choices = reply.get("choices")
+            if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                raise DependencyFailure("invalid_model_response")
+            message = choices[0].get("message")
+            if not isinstance(message, dict):
+                raise DependencyFailure("invalid_model_response")
+            if message.get("refusal"):
+                raise DependencyFailure("model_refusal")
+            content = message["content"]
+            if not isinstance(content, str) or not content.strip():
+                raise DependencyFailure("invalid_model_response")
+            usage = reply.get("usage") or {}
+            if not isinstance(usage, dict):
+                raise DependencyFailure("invalid_usage_metadata")
+            cost = usage.get("cost")
+            if cost is not None:
+                cost = Decimal(str(cost))
+                if not cost.is_finite() or cost < 0:
+                    raise DependencyFailure("invalid_usage_metadata")
+            for field in ("prompt_tokens", "completion_tokens"):
+                token_count = usage.get(field)
+                if token_count is not None and (type(token_count) is not int or token_count < 0):
+                    raise DependencyFailure("invalid_usage_metadata")
+            cached = usage.get("prompt_tokens_details") or {}
+            cache_count = cached.get("cached_tokens") if isinstance(cached, dict) else None
+            if cache_count is not None and (type(cache_count) is not int or cache_count < 0):
+                raise DependencyFailure("invalid_usage_metadata")
+            context.record(
+                "model",
+                model=self.endpoint.model,
+                provider=actual_provider,
+                elapsed_seconds=elapsed,
+                prompt_tokens=usage.get("prompt_tokens"),
+                completion_tokens=usage.get("completion_tokens"),
+                cached_tokens=cached.get("cached_tokens") if isinstance(cached, dict) else None,
+                reported_cost_usd=str(cost) if cost is not None else None,
+            )
+            return content
+        except (KeyError, IndexError, TypeError, InvalidOperation):
+            raise DependencyFailure("invalid_model_response") from None
