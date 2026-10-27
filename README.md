@@ -10,7 +10,7 @@ eleven README examples and an offline package build. See [setup, behavior and co
 for the exact keys, Google services and commands. The supplied reference suites
 require independent review. No real company mappings or production readiness are claimed.
 
-The UTF-8 correction passes 835 tests, lint/formatting and eleven README
+The geographic UTF-8 correction passed 835 tests, lint/formatting and eleven README
 examples. Geographic command files and saved reports use UTF-8 explicitly,
 preserving Arabic on Windows. Console JSON escapes non-ASCII characters for legacy
 terminals; decoded JSON values remain unchanged. Five offline regressions cover
@@ -21,6 +21,15 @@ settings/credentials, requests, screening/final evaluation and console output.
 New foundation contracts include complete `SingleOrderInput`/`BatchOrderInput`, delivery-problem records, independent order-status/custody reads, plain-text messaging/delivery records and operation-history/journal records. Import them from `wasel_core.domain`; corresponding ports are in `wasel_core.ports`. The batch input is transient, with 1–10 complete drafts for one merchant/actor/channel/entry mode and unique draft IDs.
 
 `wasel_runtime.settings.load_settings(Path("examples/simulator.toml"))` reads strict immutable TOML settings and separate synthetic resources. `FilePolicy(settings).get_policy()` returns supplied defaults/mappings; unknown statuses remain unknown. Settings changes need restart. Real-data saving is rejected, and `settings.require_simulator()` rejects real mode without fallback. No verified company connector exists. `RecordingMessagingAdapter` records synthetic plain-text requests in memory and returns **accepted**, without claiming delivery.
+
+Save simulator TOML settings and geography, account and scenario JSON fixtures as
+UTF-8. The runtime reads them explicitly as UTF-8, preserving Arabic names,
+descriptions and configuration values on Windows. Administration commands emit
+ASCII-escaped JSON so legacy terminals can print it; parsing recovers the original
+text. This prevents a successful command from being reported as invalid input solely
+because its output contains Arabic. Five offline regressions reproduce the original
+failures and pass after the correction; the combined suite passes 840 tests, lint,
+formatting and eleven README examples. Synthetic-data and permission rules are unchanged.
 
 Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP and the GitHub check workflow are implemented below. The existing contract examples below describe record construction, not those future executions. 710 tests, eleven README examples and Ruff checks pass in a clean locked environment and against the built wheel. Stage 1 execution code is described above; no live LLM call has been verified.
 

@@ -60,7 +60,9 @@ class RuntimeSettings(Record):
 
 class FilePolicy:
     def __init__(self, settings: RuntimeSettings) -> None:
-        geography = CompanyGeoSnapshot.model_validate_json(settings.geography_file.read_text())
+        geography = CompanyGeoSnapshot.model_validate_json(
+            settings.geography_file.read_text(encoding="utf-8")
+        )
         self._policy = CompanyPolicy(
             company_reference=settings.company_reference,
             source_reference=str(settings.geography_file),
@@ -76,7 +78,7 @@ class FilePolicy:
 
 
 def load_settings(path: Path) -> RuntimeSettings:
-    data = tomllib.loads(path.read_text())
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
     # Resolve once against the settings file, never against a later process working directory.
     for field in (
         "application_database",
