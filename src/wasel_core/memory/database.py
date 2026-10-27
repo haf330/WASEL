@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -33,6 +33,10 @@ MIGRATIONS = {
         "kind TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(attempt_id,kind))",
         "CREATE TRIGGER attempt_no_update BEFORE UPDATE ON attempts "
         "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    3: (
+        "CREATE TABLE order_reviews (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
+        "revision INTEGER NOT NULL CHECK(revision > 0), payload TEXT NOT NULL)",
     ),
 }
 

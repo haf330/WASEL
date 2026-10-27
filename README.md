@@ -1,5 +1,27 @@
 # WASEL
 
+## Checked WhatsApp order review and confirmation
+
+`OrderReviewer` now sends a readable full summary for one complete checked
+WhatsApp order and accepts trusted structured approval correlated to that exact
+summary. No read receipt is mandatory. Business corrections require rechecking,
+a full updated summary and new approval. Explicit check invalidation persists in
+SQLite across restart; unchanged business approval remains gated on fresh checks.
+Company website confirmation stays company-owned. No creation call runs.
+Verification: 957 tests (67 new), lint/formatting, eleven README examples and
+offline source/wheel builds pass locally.
+
+```bash
+uv run python -m wasel_runtime.order_review --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json --correct-price 18.4500
+```
+
+This uses replayed synthetic geography, loopback company HTTP, recording messaging
+and invented structured events. It proves neither message delivery nor language
+understanding. See [inputs, evidence, failure handling and durable invalidation](docs/order-review.md).
+Application database schema v3 requires the existing explicit `db-upgrade` for
+older databases. Real-data saving remains disabled. Collection, free-text
+interpretation, live integrations and automatic submission remain future work.
+
 ## Shared complete-order checking
 
 `OrderChecker.check_order(request)` now executes shared checking for one complete
@@ -66,7 +88,7 @@ The model preserves name spacing within names, original address text, and exact 
 
 Phone and customer requirements remain provisional pending the company contract. A known currency default may come from deployment context; nonzero prices require a resolved currency. Zero prices can omit currency. Use strings or `Decimal` for fractional monetary and weight values; binary floating-point inputs are rejected to avoid precision loss.
 
-Draft snapshots are immutable and reject unknown fields. Source references identify conversation/request records. Synthetic operation memory and submission journals can now retain those records separately, as described below. The caller must authenticate and authorize merchant/staff context before constructing records. Confirmation/submission record validation is implemented below; confirmation workflows, edit history, live-verified address reasoning and routing, incomplete-input collection, batch workflows, receipt calculations, real API submission, and external integrations are not implemented. Synthetic persistence and transient complete batch inputs are implemented. WASEL is not ready for production use.
+Draft snapshots are immutable and reject unknown fields. Source references identify conversation/request records. Synthetic operation memory and submission journals can now retain those records separately, as described below. The caller must authenticate and authorize merchant/staff context before constructing records. Confirmation/submission record validation is implemented below; full intake conversations, edit history, live-verified address reasoning and routing, incomplete-input collection, batch workflows, receipt calculations, real API submission, and external integrations are not implemented. Synthetic persistence and transient complete batch inputs are implemented. WASEL is not ready for production use.
 
 `GeoResolution` validates a separate, immutable geographic result linked to an order draft. One status covers destination and routing: `resolved` requires a named locality plus branch and route IDs; `unresolved` retains an incomplete conclusion; `failed` records a technical evaluation failure. Zone and country are optional. Locality means an area, town, or neighborhood, not an exact map pin. The model checks country-code syntax (uppercase two-letter text), not geographic validity or supported-country policy. Company configuration will supply country context and mappings; the core has no country default.
 
@@ -76,7 +98,7 @@ Results require the actual evaluation timestamp, normalized to UTC, and optional
 
 `OrderCaseFile` validates an immutable record containing a complete order snapshot, explicit country context (including `None` when unknown), an optional matching geographic result, optional confirmation/submission records, an optional official company order number, and UTC case timestamps. The nested draft UUID is the case identity. No separate case ID or batch ID is generated. `needs_operations_review` is derived and true for missing, unresolved, or failed current geography; these conditions do not block the contract.
 
-`OrderConfirmation` requires an actor, actual confirmation time, confirmation evidence reference, and business-content fingerprint. The fingerprint binds the draft and merchant identity to customer details, address/map link, exact order price/currency, parcels, and delivery preferences. Timestamps, source references/channel, creator/entry metadata, and internal geography do not affect it. Changing business details invalidates a carried-over confirmation. Fingerprint matching does not authenticate the actor, enforce merchant/staff permissions, or prove that confirmation happened; a trusted future workflow must establish those facts.
+`OrderConfirmation` requires an actor, actual confirmation time, confirmation evidence reference, and business-content fingerprint. The fingerprint binds the draft and merchant identity to customer details, address/map link, exact order price/currency, parcels, and delivery preferences. Timestamps, source references/channel, creator/entry metadata, and internal geography do not affect it. Changing business details invalidates a carried-over confirmation. Fingerprint matching does not authenticate the actor, enforce merchant/staff permissions, or prove that confirmation happened; the trusted integration must establish those facts. The structured review workflow above enforces its supplied actor/content/summary association.
 
 `OrderSubmission` records a WASEL-initiated creation request. Its statuses are `not_attempted`, `pending`, `accepted`, `rejected`, `failed`, and `unknown`. Rejected is a definitive company rejection; failed is a definite technical failure without creation; both require a text reason. Unknown does not claim whether creation occurred. Attempted records require a caller-supplied submission UUID, submitted order snapshot, and actual outcome/state timestamp. The reference identifies a request rather than a logical order or each network retry. An explicit not-attempted record contains no request details.
 
