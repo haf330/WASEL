@@ -1,5 +1,26 @@
 # WASEL
 
+## Shared complete-order checking
+
+`OrderChecker.check_order(request)` now executes shared checking for one complete
+structured order with established account/country/company context. It invokes the
+existing geographic interface, then company validation for WhatsApp. Portal and
+warehouse entry retain company-owned company checks. Exact-input-bound reports
+preserve partial findings, company blocking and separate nonblocking geographic
+review. This adds no collection, confirmation, storage or creation workflow.
+
+Run the invented-data demo from this repository after setup:
+
+```bash
+uv run python -m wasel_runtime.order_checking --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
+```
+
+It replays supplied synthetic geography and uses the existing company simulator
+over loopback HTTP with temporary isolated state. It performs no live reasoning.
+See [inputs, results, failure handling and demo variants](docs/order-checking.md).
+Local verification passes 890 tests (50 new), lint/formatting and eleven README
+Python examples. Live geographic/company acceptance remains incomplete.
+
 ## Stage 1 resolver code checkpoint
 
 The bounded geographic resolver, OpenRouter/Google connectors, configurable limits,
