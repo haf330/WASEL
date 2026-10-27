@@ -56,7 +56,7 @@ class GeoSettings(Record):
 
 
 def load_geo_settings(path: Path) -> GeoSettings:
-    values = tomllib.loads(path.read_text())
+    values = tomllib.loads(path.read_text(encoding="utf-8"))
     for field in ("usage_ledger", "diagnostics_file"):
         if field in values:
             values[field] = path.resolve().parent / values[field]
@@ -66,7 +66,7 @@ def load_geo_settings(path: Path) -> GeoSettings:
 def load_credentials_file(path: Path) -> None:
     """Read only two recognized keys from a local ignored file; never execute shell."""
     allowed = {"OPENROUTER_API_KEY", "GOOGLE_MAPS_API_KEY"}
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue

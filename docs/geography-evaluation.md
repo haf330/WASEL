@@ -188,3 +188,14 @@ SHA-256 file identities (raw reports remain local and ignored):
 - `output/geography-final-v2.runs.jsonl`: `707ac7a749400e99570b3f67a6bbe36c5415b60a6334763f09e9c941317b915a`
 - `examples/geography/final-reviewed.json`: `2339ec743a7ac6c19f1449771ba4af4de866f4380feba2b40c6a36a1ed95ff68`
 - `examples/geography/screening-reviewed.json`: `022bc275adb57ce0561023cdc22697da51a4d3eef9f636e49a1986a2fb27ea1b`
+
+
+## Shared-main integration verification
+
+Completed shared-main application `03fb2e6` was merged into this task branch after
+the frozen final run. Both UTF-8 fixes and the completed order-checking increment
+are preserved. README conflicts retain both scopes; CLI conflicts combine explicit
+UTF-8 reads with the separate source-attribution output. No prompt, reasoning,
+evidence logic, reference fixture or accepted policy changed during integration.
+The combined suite passes **909 tests**, Ruff lint/formatting and eleven README
+examples. No new passing live evaluation or new remote CI result is implied.

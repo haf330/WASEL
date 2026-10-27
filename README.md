@@ -1,5 +1,26 @@
 # WASEL
 
+## Shared complete-order checking
+
+`OrderChecker.check_order(request)` now executes shared checking for one complete
+structured order with established account/country/company context. It invokes the
+existing geographic interface, then company validation for WhatsApp. Portal and
+warehouse entry retain company-owned company checks. Exact-input-bound reports
+preserve partial findings, company blocking and separate nonblocking geographic
+review. This adds no collection, confirmation, storage or creation workflow.
+
+Run the invented-data demo from this repository after setup:
+
+```bash
+uv run python -m wasel_runtime.order_checking --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
+```
+
+It replays supplied synthetic geography and uses the existing company simulator
+over loopback HTTP with temporary isolated state. It performs no live reasoning.
+See [inputs, results, failure handling and demo variants](docs/order-checking.md).
+Local verification passes 890 tests (50 new), lint/formatting and eleven README
+Python examples. Live geographic/company acceptance remains incomplete.
+
 ## Stage 1 resolver code checkpoint
 
 The bounded geographic resolver, OpenRouter/Google connectors, configurable limits,
@@ -9,17 +30,33 @@ are implemented. Real model screening and Google checks have now run. Candidate 
 explicit endpoints. Google evidence uses verified Grounding Lite summaries with
 source links in local output. Existing geographic contracts remain unchanged.
 
-Local checks pass 849 tests, lint/formatting and eleven README examples. See
+Combined with completed shared-main changes, local checks pass 909 tests,
+lint/formatting and eleven README examples. See
 [behavior and setup](docs/geography.md), [evaluation results and limitations](docs/geography-evaluation.md)
 and [reference review](examples/geography/REFERENCE_REVIEW.md). Live acceptance
 and unsupported URL limitations are reported there. No real company mappings,
 customer-data approval, intake/submission integration or production readiness are claimed.
+
+The geographic UTF-8 correction passed 835 tests, lint/formatting and eleven README
+examples. Geographic command files and saved reports use UTF-8 explicitly,
+preserving Arabic on Windows. Console JSON escapes non-ASCII characters for legacy
+terminals; decoded JSON values remain unchanged. Five offline regressions cover
+settings/credentials, requests, screening/final evaluation and console output.
 
 ## Stage 0 foundation checkpoint
 
 New foundation contracts include complete `SingleOrderInput`/`BatchOrderInput`, delivery-problem records, independent order-status/custody reads, plain-text messaging/delivery records and operation-history/journal records. Import them from `wasel_core.domain`; corresponding ports are in `wasel_core.ports`. The batch input is transient, with 1–10 complete drafts for one merchant/actor/channel/entry mode and unique draft IDs.
 
 `wasel_runtime.settings.load_settings(Path("examples/simulator.toml"))` reads strict immutable TOML settings and separate synthetic resources. `FilePolicy(settings).get_policy()` returns supplied defaults/mappings; unknown statuses remain unknown. Settings changes need restart. Real-data saving is rejected, and `settings.require_simulator()` rejects real mode without fallback. No verified company connector exists. `RecordingMessagingAdapter` records synthetic plain-text requests in memory and returns **accepted**, without claiming delivery.
+
+Save simulator TOML settings and geography, account and scenario JSON fixtures as
+UTF-8. The runtime reads them explicitly as UTF-8, preserving Arabic names,
+descriptions and configuration values on Windows. Administration commands emit
+ASCII-escaped JSON so legacy terminals can print it; parsing recovers the original
+text. This prevents a successful command from being reported as invalid input solely
+because its output contains Arabic. Five offline regressions reproduce the original
+failures and pass after the correction; the combined suite passes 840 tests, lint,
+formatting and eleven README examples. Synthetic-data and permission rules are unchanged.
 
 Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP and the GitHub check workflow are implemented below. The existing contract examples below describe record construction, not those future executions. 710 tests, eleven README examples and Ruff checks pass in a clean locked environment and against the built wheel. Stage 1 live development evidence is described above and in the linked evaluation report.
 

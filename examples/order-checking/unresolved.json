@@ -1,0 +1,18 @@
+{
+  "draft_id": "00000000-0000-4000-8000-000000000001",
+  "input_fingerprint": "d101ee3b2b92e76a0ed6a9e1e2dc5c7eb13094b0b75c27685db05a20bdc3b947",
+  "status": "unresolved",
+  "evaluated_at": "2026-10-27T01:00:00Z",
+  "locality": "Synthetic Area Alpha",
+  "country_code": "LB",
+  "branch_id": "synthetic-branch",
+  "route_id": null,
+  "zone_id": null,
+  "reasons": [
+    "ambiguous_destination"
+  ],
+  "evidence_references": [
+    "synthetic:area-alpha"
+  ],
+  "mapping_version": "synthetic-v1"
+}

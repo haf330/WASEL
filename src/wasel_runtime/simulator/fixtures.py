@@ -74,6 +74,10 @@ class ScenarioCatalog(Record):
 
 def load_catalogs(settings) -> tuple[AccountCatalog, ScenarioCatalog]:
     return (
-        AccountCatalog.model_validate(json.loads(settings.accounts_file.read_text())),
-        ScenarioCatalog.model_validate(json.loads(settings.scenarios_file.read_text())),
+        AccountCatalog.model_validate(
+            json.loads(settings.accounts_file.read_text(encoding="utf-8"))
+        ),
+        ScenarioCatalog.model_validate(
+            json.loads(settings.scenarios_file.read_text(encoding="utf-8"))
+        ),
     )

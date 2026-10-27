@@ -94,7 +94,9 @@ async def live_command(args, settings):
     async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as client:
         http = JsonHTTP(client)
         if args.command == "resolve":
-            request = GeoResolutionRequest.model_validate_json(args.request.read_text())
+            request = GeoResolutionRequest.model_validate_json(
+                args.request.read_text(encoding="utf-8")
+            )
             captured, attributions = [], []
             resolver = make_resolver(
                 settings,
@@ -110,7 +112,7 @@ async def live_command(args, settings):
                 "diagnostic_saved": bool(captured),
                 "source_attribution": attributions[-1] if attributions else {"sources": []},
             }
-        suite = ReferenceSuite.model_validate_json(args.suite.read_text())
+        suite = ReferenceSuite.model_validate_json(args.suite.read_text(encoding="utf-8"))
         report_paths = {args.output.resolve(), args.output.with_suffix(".runs.jsonl").resolve()}
         if report_paths.intersection(
             {settings.usage_ledger.resolve(), settings.diagnostics_file.resolve()}
@@ -130,7 +132,7 @@ async def live_command(args, settings):
         if args.command == "evaluate":
             if args.screening_report is None:
                 raise ValueError("screening_report_required")
-            screening = json.loads(args.screening_report.read_text())
+            screening = json.loads(args.screening_report.read_text(encoding="utf-8"))
             if (
                 screening.get("purpose") != "screening"
                 or screening.get("prompt_version") != PROMPT_VERSION
@@ -208,7 +210,7 @@ async def live_command(args, settings):
             "selection_automatic": False,
         }
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(output, ensure_ascii=False, indent=2))
+        args.output.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
         return output
 
 
@@ -282,7 +284,8 @@ def main(argv=None) -> int:
             }
         else:
             output = asyncio.run(live_command(args, settings))
-        print(json.dumps(output, ensure_ascii=False))
+        # ASCII escapes preserve JSON values even on a legacy-encoded stdout.
+        print(json.dumps(output, ensure_ascii=True))
         return 0
     except ValidationError as error:
         # Pydantic's normal error text may contain input values; never print it.

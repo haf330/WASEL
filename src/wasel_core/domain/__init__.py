@@ -70,6 +70,7 @@ from wasel_core.domain.messaging import (
     TextMessage,
 )
 from wasel_core.domain.models import CanonicalOrderDraft
+from wasel_core.domain.order_checking import OrderCheckRequest, OrderCheckResult
 from wasel_core.domain.policy import CompanyPolicy, StatusMapping
 from wasel_core.domain.validation import (
     CompanyOrderValidationRequest,
@@ -79,6 +80,8 @@ from wasel_core.domain.validation import (
 )
 
 __all__ = [
+    "OrderCheckRequest",
+    "OrderCheckResult",
     "SingleOrderInput",
     "BatchOrderInput",
     "ExceptionCase",

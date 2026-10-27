@@ -108,7 +108,8 @@ def run(args) -> dict:
 def main(argv=None) -> int:
     args = parser().parse_args(argv)
     try:
-        print(json.dumps(run(args), ensure_ascii=False))
+        # Keep JSON printable on legacy terminals without changing decoded values.
+        print(json.dumps(run(args), ensure_ascii=True))
         return 0
     except ValidationError as error:
         print(

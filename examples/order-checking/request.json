@@ -1,0 +1,65 @@
+{
+  "order": {
+    "draft_id": "00000000-0000-4000-8000-000000000001",
+    "merchant_id": "fixture-merchant",
+    "created_by": "fixture-merchant-actor",
+    "entry_mode": "merchant",
+    "source_channel": "whatsapp",
+    "customer_name": "Synthetic Customer",
+    "customer_phone": "+12025550123",
+    "alternative_phone": null,
+    "original_address": "Synthetic Area Alpha, building A",
+    "clarified_address": null,
+    "map_link": null,
+    "order_price": "12.30",
+    "currency": "USD",
+    "parcel_count": 1,
+    "parcel_description": null,
+    "weight_kg": null,
+    "fragile": null,
+    "preferred_delivery_date": null,
+    "preferred_time_window": null,
+    "source_references": [],
+    "created_at": "2026-10-27T00:00:00Z",
+    "updated_at": "2026-10-27T00:00:00Z"
+  },
+  "account_context": {
+    "actor_id": "fixture-merchant-actor",
+    "merchant_id": "fixture-merchant",
+    "merchant_name": "Synthetic Shop",
+    "entry_mode": "merchant",
+    "defaults": {
+      "currency": null,
+      "currency_source": null,
+      "phone_region": null,
+      "phone_region_source": null,
+      "delivery_country": null,
+      "delivery_country_source": null
+    },
+    "checked_at": "2026-10-27T00:00:00Z"
+  },
+  "country_context": "LB",
+  "company_geography": {
+    "source_references": [
+      "synthetic:coverage"
+    ],
+    "scope_description": "Invented demo only",
+    "coverage_complete": false,
+    "mapping_version": "synthetic-v1",
+    "areas": [
+      {
+        "reference": "synthetic:area-alpha",
+        "name": "Synthetic Area Alpha",
+        "description": null,
+        "aliases": [],
+        "assignments": [
+          {
+            "branch_id": "synthetic-branch",
+            "route_id": "synthetic-route",
+            "zone_id": null
+          }
+        ]
+      }
+    ]
+  }
+}
