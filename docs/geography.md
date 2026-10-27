@@ -4,6 +4,16 @@ The execution code exists. Offline checks verify its boundaries and failure hand
 **Live reasoning, model selection and Google integration remain unverified.** This
 checkpoint is not Stage 1 acceptance or production readiness.
 
+## Text files and console output
+
+Save JSON requests, reference suites, screening reports, TOML settings and optional
+credential files as UTF-8. The commands read these files explicitly as UTF-8 and
+write aggregate reports and diagnostic JSONL as UTF-8, preserving Arabic text on
+Windows as well as UTF-8-default systems. Console JSON uses ASCII escapes for
+non-ASCII characters so legacy terminals and pipes can print it safely; parsing
+that JSON recovers the original text. This does not change order or geographic
+validation, permissions, or the live-evaluation setup requirements.
+
 ## Behavior and ownership
 
 `wasel_core.geography.GeographicResolver.resolve_geography(request)` implements the

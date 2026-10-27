@@ -214,7 +214,7 @@ def test_unknown_provider_usage_remains_unknown(reference):
 def test_shipped_reference_suites_are_valid_but_require_independent_review():
     for purpose, count in (("screening", 3), ("final", 32)):
         suite = ReferenceSuite.model_validate_json(
-            Path(f"examples/geography/{purpose}.json").read_text()
+            Path(f"examples/geography/{purpose}.json").read_text(encoding="utf-8")
         )
         assert suite.purpose == purpose
         assert len(suite.cases) == count

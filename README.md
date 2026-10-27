@@ -4,11 +4,17 @@
 
 The bounded geographic resolver, OpenRouter/Google connectors, configurable limits,
 safe diagnostics, shared usage ledger and local resolve/screen/evaluate commands
-are implemented. **Live reasoning and integration verification are pending API keys.**
-Stage 1 acceptance remains incomplete. Local verification passes 830 tests, lint/formatting,
+are implemented. **Live reasoning and integration verification remain pending.**
+Stage 1 acceptance remains incomplete. Published checkpoint verification passed 830 tests, lint/formatting,
 eleven README examples and an offline package build. See [setup, behavior and completion criteria](docs/geography.md)
 for the exact keys, Google services and commands. The supplied reference suites
 require independent review. No real company mappings or production readiness are claimed.
+
+The UTF-8 correction passes 835 tests, lint/formatting and eleven README
+examples. Geographic command files and saved reports use UTF-8 explicitly,
+preserving Arabic on Windows. Console JSON escapes non-ASCII characters for legacy
+terminals; decoded JSON values remain unchanged. Five offline regressions cover
+settings/credentials, requests, screening/final evaluation and console output.
 
 ## Stage 0 foundation checkpoint
 
