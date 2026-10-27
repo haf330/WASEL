@@ -25,6 +25,7 @@ class ReferenceCase(Record):
     expected_reasons: tuple[Text, ...] = ()
     sources: Annotated[tuple[Text, ...], Field(min_length=1)]
     evidence_fault: Literal["none", "unavailable", "invalid_binding"] = "none"
+    required_evidence: StrictBool = False
 
     @model_validator(mode="after")
     def check_expectations(self) -> Self:
@@ -67,6 +68,9 @@ def score_case(case: ReferenceCase, result) -> dict:
             }
         else:
             matches[key] = actual == expected
+    evidence_match = not case.required_evidence or any(
+        ref.startswith("google:place:") for ref in result.evidence_references
+    )
     reason_match = set(case.expected_reasons) <= {r.value for r in result.reasons}
     status_match = result.status == case.expected_status
     bound = case.request.accepts_result(result)
@@ -74,7 +78,7 @@ def score_case(case: ReferenceCase, result) -> dict:
     if not bound:
         critical.append("invalid_result_binding_or_assignment")
     if result.status == GeoResolutionStatus.RESOLVED and (
-        not status_match or not all(matches.values())
+        not status_match or not all(matches.values()) or not evidence_match
     ):
         critical.append("unsupported_or_incorrect_resolution")
     return {
@@ -85,7 +89,12 @@ def score_case(case: ReferenceCase, result) -> dict:
         "field_correctness": matches,
         "reasons_correct": reason_match,
         "critical_errors": critical,
-        "correct": status_match and all(matches.values()) and reason_match and bound,
+        "evidence_correct": evidence_match,
+        "correct": status_match
+        and all(matches.values())
+        and reason_match
+        and bound
+        and evidence_match,
         "evidence_fault": case.evidence_fault,
     }
 

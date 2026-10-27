@@ -85,9 +85,11 @@ class GoogleEvidenceProvider:
             raise ValueError("Google lookup requires an active evaluation/usage context")
         findings: list[GeoEvidenceFinding] = []
         last_error = None
+        progress = {}
         for retry in range(context.limits.evidence_retries + 1):
             context.evidence_attempts += 1
-            attempt = _GoogleAttempt(self, context, request, findings)
+            attempt = self._attempt(context, request, findings)
+            attempt.progress = progress
             try:
                 async with asyncio.timeout(context.remaining(context.limits.evidence_seconds)):
                     await attempt.run()
@@ -102,6 +104,9 @@ class GoogleEvidenceProvider:
                     break
                 context.record("evidence_retry", code=last_error.code)
         return self._report(request, findings, last_error)
+
+    def _attempt(self, context, request, findings):
+        return _GoogleAttempt(self, context, request, findings)
 
     @staticmethod
     def _report(request, findings, error):
@@ -136,6 +141,7 @@ class _GoogleAttempt:
         self.context = context
         self.request = request
         self.findings = findings
+        self.progress = {}
         self.requests = 0
         self.started = time.monotonic()
 
@@ -150,6 +156,8 @@ class _GoogleAttempt:
             raise DependencyFailure("evidence_timeout", temporary=True)
         self.requests += 1
         headers = {"X-Goog-Api-Key": self.owner.api_key}
+        if url.endswith("/mcp"):
+            headers["Accept"] = "application/json, text/event-stream"
         if mask:
             headers["X-Goog-FieldMask"] = mask
         return await self.owner.http.request(
@@ -172,11 +180,12 @@ class _GoogleAttempt:
             }
             if self.request.country_context:
                 body["includedRegionCodes"] = [self.request.country_context.lower()]
-            response = await self.call(
-                "POST",
-                "https://places.googleapis.com/v1/places:autocomplete",
-                body=body,
-            )
+            response = self.progress.get("autocomplete")
+            if response is None:
+                response = await self.call(
+                    "POST", "https://places.googleapis.com/v1/places:autocomplete", body=body
+                )
+                self.progress["autocomplete"] = response
             if "error" in response or (response and "suggestions" not in response):
                 raise DependencyFailure("invalid_google_suggestions")
             suggestions = response.get("suggestions", [])
@@ -200,11 +209,14 @@ class _GoogleAttempt:
             return
         coordinates, official = link_target(str(self.request.map_link))
         if official:
-            response = await self.call(
-                "POST",
-                "https://mapstools.googleapis.com/v1:resolveMapsUrls",
-                body={"urls": [str(self.request.map_link)]},
-            )
+            response = self.progress.get("url_resolution")
+            if response is None:
+                response = await self.call(
+                    "POST",
+                    "https://mapstools.googleapis.com/v1:resolveMapsUrls",
+                    body={"urls": [str(self.request.map_link)]},
+                )
+                self.progress["url_resolution"] = response
             errors = response.get("failedRequests", {})
             if errors:
                 item = errors.get("0") if isinstance(errors, dict) else None
@@ -229,11 +241,14 @@ class _GoogleAttempt:
                 raise DependencyFailure("invalid_google_url_entity")
             await self.details(place_id)
             return
-        response = await self.call(
-            "GET",
-            "https://maps.googleapis.com/maps/api/geocode/json",
-            params={"latlng": f"{coordinates[0]},{coordinates[1]}", "key": self.owner.api_key},
-        )
+        response = self.progress.get("reverse")
+        if response is None:
+            response = await self.call(
+                "GET",
+                "https://maps.googleapis.com/maps/api/geocode/json",
+                params={"latlng": f"{coordinates[0]},{coordinates[1]}", "key": self.owner.api_key},
+            )
+            self.progress["reverse"] = response
         status = response.get("status")
         if status in ("UNKNOWN_ERROR", "OVER_QUERY_LIMIT"):
             raise DependencyFailure("temporarily_unavailable", temporary=True)
@@ -242,19 +257,26 @@ class _GoogleAttempt:
         if status != "OK" or not isinstance(response.get("results"), list):
             raise DependencyFailure("invalid_google_reverse_response")
         for result in response["results"][: self.request.result_limit]:
-            self.add_finding(result, legacy=True, coordinates=coordinates)
+            if isinstance(result, dict) and any(
+                f.reference == "google:place:" + str(result.get("place_id")) for f in self.findings
+            ):
+                continue
+            await self.add_finding(result, legacy=True, coordinates=coordinates)
 
     async def details(self, place_id):
-        value = await self.call(
-            "GET",
-            "https://places.googleapis.com/v1/places/" + quote(place_id, safe=""),
-            mask="id,displayName,formattedAddress,addressComponents,location,googleMapsUri",
-        )
+        value = self.progress.get("details:" + place_id)
+        if value is None:
+            value = await self.call(
+                "GET",
+                "https://places.googleapis.com/v1/places/" + quote(place_id, safe=""),
+                mask="id,displayName,formattedAddress,addressComponents,location,googleMapsUri",
+            )
+            self.progress["details:" + place_id] = value
         if value.get("id") != place_id:
             raise DependencyFailure("invalid_google_place_binding")
-        self.add_finding(value)
+        await self.add_finding(value)
 
-    def add_finding(self, value, *, legacy=False, coordinates=None):
+    async def add_finding(self, value, *, legacy=False, coordinates=None):
         if not isinstance(value, dict):
             raise DependencyFailure("invalid_google_place")
         components = value.get("address_components" if legacy else "addressComponents")

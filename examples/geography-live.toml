@@ -1,0 +1,48 @@
+# Explicit screened-candidate setup, checked 2026-10-27. Recheck metadata/prices
+# before future campaigns. Synthetic evaluation only; not company/production approval.
+usage_ledger = "../data/geographic-usage.sqlite3"
+diagnostics_file = "../logs/geographic-diagnostics.jsonl"
+total_usage_usd = "10"
+# Conservative maximum selected per-request SKU: Place Details Pro ($17/1000).
+# Autocomplete ($2.83/1000), Geocoding ($5/1000), Grounding Lite ($7/1000)
+# and IDs-only resolution ($0) are below this bound; do not assume free quota.
+google_request_upper_usd = "0.017"
+provider_terms_checked = true
+pricing_checked_at = "2026-10-27T00:00:00Z"
+dataset = "synthetic"
+
+[[candidates]]
+model = "google/gemini-3.1-flash-lite"
+provider = "google-vertex/global"
+response_provider = "Google"
+input_usd_per_million = "0.25"
+output_usd_per_million = "1.5"
+max_output_tokens = 2048
+
+[[candidates]]
+model = "google/gemini-3.7-flash"
+provider = "google-vertex/global"
+response_provider = "Google"
+input_usd_per_million = "0.75"
+output_usd_per_million = "3.75"
+max_output_tokens = 2048
+
+[[candidates]]
+model = "qwen/qwen3-next-80b-a3b-instruct"
+provider = "deepinfra/fp8"
+response_provider = "DeepInfra"
+input_usd_per_million = "0.09"
+output_usd_per_million = "1.1"
+max_output_tokens = 2048
+
+[limits]
+total_seconds = 60
+model_seconds = 30
+evidence_seconds = 10
+model_attempts = 6
+output_corrections = 1
+model_retries = 1
+evidence_lookups = 4
+findings = 5
+evidence_retries = 1
+evidence_http_requests = 4

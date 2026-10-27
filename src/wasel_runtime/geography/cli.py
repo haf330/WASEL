@@ -18,7 +18,7 @@ from wasel_core.domain.geographic_resolution import GeoResolutionRequest
 from wasel_core.geography.reasoning import PROMPT_VERSION, SYSTEM_PROMPT
 from wasel_core.geography.resolver import GeographicResolver, configuration_fingerprint
 from wasel_runtime.geography.evaluation import ReferenceSuite, score_case, summarize
-from wasel_runtime.geography.google import GoogleEvidenceProvider
+from wasel_runtime.geography.grounding import GroundedGoogleEvidenceProvider
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel
 from wasel_runtime.geography.settings import (
@@ -53,10 +53,10 @@ class FaultEvidence:
         )
 
 
-def make_resolver(settings, endpoint, http, ledger, captures, *, fault="none"):
+def make_resolver(settings, endpoint, http, ledger, captures, *, fault="none", attributions=None):
     openrouter_key, google_key = credentials()
     model = OpenRouterModel(http, openrouter_key, endpoint)
-    google = GoogleEvidenceProvider(
+    google = GroundedGoogleEvidenceProvider(
         http,
         google_key,
         request_upper_usd=settings.google_request_upper_usd,
@@ -84,6 +84,7 @@ def make_resolver(settings, endpoint, http, ledger, captures, *, fault="none"):
         limits=settings.limits,
         allowance=ledger,
         diagnostics=diagnostics,
+        attribution=attributions.append if attributions is not None else None,
     )
 
 
@@ -94,12 +95,21 @@ async def live_command(args, settings):
         http = JsonHTTP(client)
         if args.command == "resolve":
             request = GeoResolutionRequest.model_validate_json(args.request.read_text())
-            captured = []
+            captured, attributions = [], []
             resolver = make_resolver(
-                settings, settings.candidates[args.candidate], http, ledger, captured
+                settings,
+                settings.candidates[args.candidate],
+                http,
+                ledger,
+                captured,
+                attributions=attributions,
             )
             result = await resolver.resolve_geography(request)
-            return {"result": result.model_dump(mode="json"), "diagnostic_saved": bool(captured)}
+            return {
+                "result": result.model_dump(mode="json"),
+                "diagnostic_saved": bool(captured),
+                "source_attribution": attributions[-1] if attributions else {"sources": []},
+            }
         suite = ReferenceSuite.model_validate_json(args.suite.read_text())
         report_paths = {args.output.resolve(), args.output.with_suffix(".runs.jsonl").resolve()}
         if report_paths.intersection(
