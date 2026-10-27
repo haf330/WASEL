@@ -1,4 +1,5 @@
-# Explicit screened-candidate setup, checked 2026-10-27. Recheck metadata/prices
+# Selected candidate 1 metadata/prices rechecked 2026-10-28; other candidates
+# retain their 2026-10-27 screening settings. Recheck metadata/prices
 # before future campaigns. Synthetic evaluation only; not company/production approval.
 usage_ledger = "../data/geographic-usage.sqlite3"
 diagnostics_file = "../logs/geographic-diagnostics.jsonl"
@@ -8,7 +9,7 @@ total_usage_usd = "10"
 # and IDs-only resolution ($0) are below this bound; do not assume free quota.
 google_request_upper_usd = "0.017"
 provider_terms_checked = true
-pricing_checked_at = "2026-10-27T00:00:00Z"
+pricing_checked_at = "2026-10-28T00:00:00Z"
 dataset = "synthetic"
 
 [[candidates]]

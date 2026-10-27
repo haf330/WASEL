@@ -127,6 +127,8 @@ async def live_command(args, settings):
             raise ValueError("independent_reference_review_required")
         if args.command == "screen" and suite.purpose != "screening":
             raise ValueError("screening_must_not_use_final_cases")
+        if args.command == "pilot" and suite.purpose != "development":
+            raise ValueError("pilot_requires_development_suite")
         if args.command == "evaluate" and suite.purpose != "final":
             raise ValueError("final_evaluation_requires_held_out_suite")
         if args.command == "evaluate":
@@ -160,7 +162,7 @@ async def live_command(args, settings):
             else (settings.candidates[args.candidate],)
         )
         candidates = []
-        repetitions = 1 if args.command == "screen" else 3
+        repetitions = 3 if args.command == "evaluate" else 1
         for endpoint in endpoints:
             runs = []
             for case in suite.cases:
@@ -183,6 +185,7 @@ async def live_command(args, settings):
                         "repeat": repeat + 1,
                         "score": score,
                         "result_fingerprint": fingerprint,
+                        "result": result.model_dump(mode="json"),
                         "diagnostic_saved": bool(captured),
                         "diagnostic": captured[-1] if captured else None,
                     }
@@ -239,7 +242,7 @@ def parser():
     resolve.add_argument("--request", type=Path, required=True)
     resolve.add_argument("--candidate", type=int, choices=range(3), default=0)
     resolve.add_argument("--synthetic-input", action="store_true", required=True)
-    for name in ("screen", "evaluate"):
+    for name in ("screen", "pilot", "evaluate"):
         command = commands.add_parser(name)
         command.add_argument("--suite", type=Path, required=True)
         command.add_argument("--output", type=Path, required=True)

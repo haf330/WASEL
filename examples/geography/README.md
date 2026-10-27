@@ -1,5 +1,14 @@
 # Unreviewed geographic evaluation starters
 
+## Current contextual development pilot
+
+`development.json` is a separate five-case reviewed development suite. Use `pilot`
+with one explicit candidate to run each case once. Exact customer inputs, reference
+limits and invented company assignments are documented in
+[DEVELOPMENT_REVIEW.md](DEVELOPMENT_REVIEW.md). It is not a final acceptance suite.
+The historical starter/reviewed suites below are preserved; they have not been
+replaced, silently rescored or rerun by this increment.
+
 `request.json` is one synthetic request. `screening.json` has three cases and
 `final.json` has 32 distinct geographic inputs. Company areas, identifiers and
 assignments are invented test policy, not Talabetak data. Landmark/locality facts

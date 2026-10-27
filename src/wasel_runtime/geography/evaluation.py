@@ -40,7 +40,7 @@ class ReferenceCase(Record):
 
 class ReferenceSuite(Record):
     reference: Text
-    purpose: Literal["screening", "final"]
+    purpose: Literal["screening", "development", "final"]
     independent_reference_reviewed: StrictBool = False
     synthetic_company_data: Literal[True]
     cases: Annotated[tuple[ReferenceCase, ...], Field(min_length=1)]

@@ -37,6 +37,14 @@ and [reference review](examples/geography/REFERENCE_REVIEW.md). Live acceptance
 and unsupported URL limitations are reported there. No real company mappings,
 customer-data approval, intake/submission integration or production readiness are claimed.
 
+The contextual development increment adds prompt `wasel-geography-v4` and a
+`pilot` command: one selected endpoint, one fresh run per reviewed development
+case, with actual returned geographic fields in the run report. The five cases
+use explicitly invented company mappings. See the
+[development references](examples/geography/DEVELOPMENT_REVIEW.md) and
+[pilot command](docs/geography.md). A development pilot is not final acceptance. The [development report](docs/geography-development.md)
+records 4/5 matches under v3 and one targeted partial-field match under v4.
+
 The geographic UTF-8 correction passed 835 tests, lint/formatting and eleven README
 examples. Geographic command files and saved reports use UTF-8 explicitly,
 preserving Arabic on Windows. Console JSON escapes non-ASCII characters for legacy

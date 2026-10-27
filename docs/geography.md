@@ -2,7 +2,9 @@
 
 The execution code exists. Real OpenRouter screening and Google connector checks
 have now run with synthetic inputs. See [evaluation evidence](geography-evaluation.md)
-for the selected endpoint, measured results and remaining acceptance gaps. This
+for the selected endpoint, measured results and remaining acceptance gaps. The
+[contextual development report](geography-development.md) records the later small
+pilot and one targeted partial-field correction. This
 local development checkpoint does not establish production readiness.
 
 ## Text files and console output
@@ -29,6 +31,13 @@ known-country consistency, supplied identifier combinations and available eviden
 references. These checks cannot prove that a destination belongs to a company area.
 The trusted caller must supply verified, applicable company data. There is no real
 company-data loader. The example company assignments are invented test data.
+
+Prompt `wasel-geography-v4` assesses city/town, neighborhood, street, named place,
+relative directions, local terminology and transliteration together. An explicit
+city label or exact building is unnecessary when combined clues establish useful
+geography. A broad town/city plus generic floor/door details is insufficient even
+when routing fields are known. A reference landmark is not the customer's doorstep.
+Search limits and missing website entries do not prove absence or uniqueness.
 
 Resolved requires locality, branch and route. Uncertainty returns unresolved with
 review reasons and supported partial fields. Necessary technical failure returns
@@ -175,8 +184,16 @@ After setup and reference review, these commands make real external calls:
 ```sh
 uv run python -m wasel_runtime.geography --settings examples/geography.toml --credentials-file .env resolve --request examples/geography/request.json --candidate 0 --synthetic-input
 uv run python -m wasel_runtime.geography --settings examples/geography.toml --credentials-file .env screen --suite examples/geography/screening.json --output output/geo-screen.json --synthetic-input
+uv run python -m wasel_runtime.geography --settings examples/geography-live.toml --credentials-file .env pilot --suite examples/geography/development.json --candidate 1 --output output/geo-development.json --synthetic-input
 uv run python -m wasel_runtime.geography --settings examples/geography.toml --credentials-file .env evaluate --suite examples/geography/final.json --screening-report output/geo-screen.json --candidate 0 --output output/geo-final.json --synthetic-input
 ```
+
+`pilot` accepts only a reviewed `development` suite. It runs one configured endpoint
+once per case, without screening other endpoints or consuming final cases. The
+five-case [development review](../examples/geography/DEVELOPMENT_REVIEW.md) records
+the expected outcomes and invented mappings. Pilot results never count as final
+acceptance, even if every case matches. Recheck selected endpoint settings and
+prices before calls; the same persistent campaign allowance applies.
 
 Use a fresh report filename for each campaign step; existing report files cannot
 be overwritten. Screening runs each configured endpoint once per screening case;
@@ -200,6 +217,11 @@ usage and conservative spending reservations. They omit raw addresses, queries,
 prompts, completions, provider bodies and credentials. Unknown usage stays unknown.
 Expected diagnostic filesystem failure warns without invalidating geography;
 missing required diagnostics cannot count toward acceptance.
+
+Run JSONL reports now include the actual `GeoResolution` under `result`, alongside
+its fingerprint and score. This permits inspecting actual returned fields rather
+than only pass/fail comparisons. It includes no raw model response or provider
+evidence summary. Older reports are unchanged and cannot recover omitted fields.
 
 Run reports include correctness, critical errors, consistency, time percentiles,
 reliability, evidence and token/cache/cost measures. Raw provider evidence content
