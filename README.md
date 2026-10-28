@@ -1,5 +1,38 @@
 # WASEL
 
+## Confirmed-order submission: one initial synthetic attempt
+
+`OrderSubmitter.submit(review_key)` advances a saved, checked and confirmed
+WhatsApp order to one company-creation attempt. This is an application operation
+after approval, with no extra merchant command or confirmation. It loads current
+review evidence and atomically claims the draft before dispatch, preserving the
+exact request, reference, translated parameters, pending case and attempt events.
+Repeated/concurrent callers and restart never resend a claimed order.
+
+Accepted results return and persist the official synthetic company number;
+rejected, definitely failed and unknown results retain distinct meanings.
+Unknown/interrupted submissions require reconciliation. If saving an observed
+acceptance fails, its official number remains available with an explicit
+persistence-unconfirmed warning. Lookup execution is deferred; no creation retry
+or polling is implemented. This is local workflow behavior, not company
+idempotency or exactly-once delivery.
+
+```bash
+uv run python -m wasel_runtime.order_submission --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
+```
+
+Add `--scenario rejected`, `--scenario definite_failure` or `--scenario lost_reply`
+to demonstrate the other outcomes. The demo uses real loopback HTTP, temporary
+synthetic company/application databases, replayed geography and trusted structured
+approval events. It reopens storage and repeats the application operation without
+another create. It does not interpret merchant language or send messages.
+See [execution, durability and recovery boundaries](docs/order-submission.md).
+
+Application schema **v4** adds one execution table and requires explicit
+`db-upgrade` for older files. Local verification: **1,010 tests**, including 53 new
+submission integration cases, pass; Ruff lint/formatting pass. Live company/channel
+integration and eventual reconciliation remain incomplete. T001/T007 stay open.
+
 ## Checked WhatsApp order review and confirmation
 
 `OrderReviewer` now sends a readable full summary for one complete checked
@@ -7,7 +40,8 @@ WhatsApp order and accepts trusted structured approval correlated to that exact
 summary. No read receipt is mandatory. Business corrections require rechecking,
 a full updated summary and new approval. Explicit check invalidation persists in
 SQLite across restart; unchanged business approval remains gated on fresh checks.
-Company website confirmation stays company-owned. No creation call runs.
+Company website confirmation stays company-owned. Review alone makes no creation call;
+the separate submitter above consumes its saved evidence.
 Verification: 957 tests (67 new), lint/formatting, eleven README examples and
 offline source/wheel builds pass locally.
 
@@ -18,9 +52,10 @@ uv run python -m wasel_runtime.order_review --settings examples/simulator.toml -
 This uses replayed synthetic geography, loopback company HTTP, recording messaging
 and invented structured events. It proves neither message delivery nor language
 understanding. See [inputs, evidence, failure handling and durable invalidation](docs/order-review.md).
-Application database schema v3 requires the existing explicit `db-upgrade` for
+Review introduced schema v3; current application schema v4 requires explicit `db-upgrade` for
 older databases. Real-data saving remains disabled. Collection, free-text
-interpretation, live integrations and automatic submission remain future work.
+interpretation and live integrations remain future work. The bounded synthetic
+first-attempt submission above is implemented separately.
 
 ## Shared complete-order checking
 
@@ -829,7 +864,7 @@ Case identity is globally unique, reads/replacements are merchant-scoped, and re
 
 Operation memory retains exact caller-selected messages associated with an open conversation. It does not classify unrelated messages or execute intake. Call `append_message` and use its Boolean receipt result, or use `claim_message` for a body-free receipt path; do not preclaim an ID and then expect `append_message` to store it. Identity scope includes channel, integration, sender and message ID. Receipt claims alone are not exactly-once execution of an external action. Deleting message bodies keeps receipt tombstones, order records and metadata audit entries.
 
-Save `SubmissionJournal` before recording `SubmissionAttempt` events. Original request/translated parameter JSON remain immutable; never supply credentials. Journals preserve claims and inputs, not proof that bytes reached a company. No dispatch, retry, reconciliation, automatic deletion scheduler or workflow recovery runs. Individual order deletion and delivery-problem persistence are outside Stage 0.
+Save `SubmissionJournal` before recording `SubmissionAttempt` events. Original request/translated parameter JSON remain immutable; never supply credentials. Journals preserve claims and inputs, not proof that bytes reached a company. The separate submission workflow above atomically adds dispatch ownership and executes one initial call; these general journal methods alone grant no execution authority. Retry, lookup/reconciliation execution and automatic deletion scheduling remain unimplemented. Individual order deletion and delivery-problem persistence are outside Stage 0.
 
 ## Local synthetic company simulator
 
