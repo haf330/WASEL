@@ -1,0 +1,428 @@
+"""Connected invented-data intake/check/review transitions, not NLP accuracy."""
+
+import asyncio
+import json
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+
+from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
+from wasel_core.checking import OrderChecker, OrderReviewer, ReviewRefused
+from wasel_core.domain.accounts import AccountContext, AccountOrderDefaults
+from wasel_core.domain.geo import GeoResolution
+from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.domain.records import utc_now
+from wasel_core.domain.validation import CompanyOrderValidationResult
+from wasel_core.intake.review import SingleOrderConversation
+from wasel_core.intake.state import FIELDS, Intake, Proposal
+from wasel_core.memory.database import MemoryConflict, MemoryNotFound
+from wasel_core.memory.transient_reviews import TransientOrderReviews
+
+
+def run(task):
+    return asyncio.run(task)
+
+
+class Geography:
+    async def resolve_geography(self, request):
+        return GeoResolution(
+            draft_id=request.order.draft_id,
+            status="unresolved",
+            input_fingerprint=GeoResolution.fingerprint_for(
+                request.order, country_code=request.country_context
+            ),
+            reasons=("missing_mapping",),
+            evaluated_at=utc_now(),
+        )
+
+
+class Company:
+    def __init__(self):
+        self.calls = 0
+        self.blocking = False
+        self.fail = False
+
+    async def validate_order(self, request):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("test interruption")
+        return CompanyOrderValidationResult(
+            draft_id=request.order.draft_id,
+            input_fingerprint=request.fingerprint(),
+            evaluated_at=utc_now(),
+            status="completed",
+            issues=(
+                {
+                    "code": "supplied",
+                    "message": "Invented company error",
+                    "severity": "error",
+                    "fields": ("order_price",),
+                },
+            )
+            if self.blocking
+            else (),
+        )
+
+
+@pytest.fixture
+def flow():
+    raw = json.loads(Path("examples/order-checking/request.json").read_text())
+    intake = Intake(AccountContext.model_validate(raw["account_context"]))
+    company = Company()
+    messaging = RecordingMessagingAdapter()
+    conversation = SingleOrderConversation(
+        intake,
+        OrderChecker(Geography(), company),
+        OrderReviewer(TransientOrderReviews(), messaging),
+        MessageRecipient(channel="whatsapp", recipient_reference="synthetic:merchant"),
+        uuid4(),
+    )
+    conversation.company = company
+    conversation.messaging = messaging
+    conversation.raw = raw
+    return conversation
+
+
+def proposed(
+    flow,
+    *,
+    changes=(),
+    intent="no_change",
+    quality="unknown",
+    decision="none",
+    reference="",
+    issues=(),
+    unresolved=(),
+):
+    message = next(m for m in reversed(flow.intake.transcript) if m["role"] == "merchant")
+    evidence = [{"message_id": message["id"], "excerpt": message["text"]}]
+    return Proposal.model_validate(
+        {
+            "changes": [
+                dict(field=k, value=v, kind=kind, evidence=evidence) for k, v, kind in changes
+            ],
+            "issues": [
+                dict(field=k, explanation="Unresolved supplied interpretation", evidence=evidence)
+                for k in issues
+            ],
+            "unresolved_fields": list(unresolved),
+            "resolutions": [],
+            "intent": intent,
+            "intent_evidence": evidence if intent != "no_change" else [],
+            "address_quality": quality,
+            "address_evidence": evidence if quality != "unknown" else [],
+            "review_decision": decision,
+            "review_reference": reference,
+            "review_evidence": evidence if decision != "none" else [],
+        }
+    )
+
+
+def ready(flow, **overrides):
+    raw = flow.raw["order"]
+    turn = flow.begin_turn("fixture", json.dumps(raw))
+    proposal = proposed(
+        flow,
+        changes=[(k, v, "addition") for k, v in raw.items() if k in FIELDS and v is not None],
+        intent="finished",
+        quality="adequate",
+        **overrides,
+    )
+    run(flow.apply(proposal, turn=turn))
+    return flow.review()
+
+
+def apply(flow, text="proceed", **overrides):
+    turn = flow.begin_turn(f"merchant-{flow.turn}", text)
+    return run(flow.apply(proposed(flow, **overrides), turn=turn))
+
+
+def approve(flow):
+    return apply(flow, decision="approve", reference=str(flow.review().summary.message_reference))
+
+
+def test_completion_automatically_checks_and_presents_exact_summary(flow):
+    state = ready(flow)
+    assert flow.company.calls == 1
+    assert flow.snapshot()["review"]["status"] == "awaiting_approval"
+    assert state.checks.matches_request(flow.intake.check_request)
+    assert state.checks.needs_operations_review
+    assert flow.messaging.messages == [state.summary]
+    assert state.confirmation is None
+
+
+def test_initial_completion_cannot_approve_new_summary(flow):
+    ready(flow, decision="approve", reference=str(uuid4()))
+    assert flow.review().confirmation is None
+    assert flow.snapshot()["review"]["notice"]
+
+
+def test_correlated_natural_interpretation_produces_existing_confirmation(flow):
+    ready(flow)
+    approve(flow)
+    evidence = flow.confirmation_evidence()
+    assert evidence.matches_order(flow.intake.draft)
+    assert evidence.confirmed_by == flow.intake.account.actor_id
+    assert flow.snapshot()["review"]["status"] == "confirmed"
+    assert not flow.snapshot()["review"]["company_creation_attempted"]
+
+
+def test_acknowledgement_retains_checks_summary_and_confirmation(flow):
+    ready(flow)
+    approve(flow)
+    before = flow.review()
+    revision = flow.intake.revision
+    apply(flow, text="perfect")
+    assert flow.review() == before
+    assert flow.intake.revision == revision
+    assert flow.company.calls == 1
+    assert len(flow.messaging.messages) == 1
+    assert flow.confirmation_evidence() == before.confirmation
+
+
+@pytest.mark.parametrize("decision", ["none", "unclear"])
+def test_nonapproval_cannot_confirm(flow, decision):
+    ready(flow)
+    apply(flow, decision=decision)
+    with pytest.raises(ReviewRefused):
+        flow.confirmation_evidence()
+    assert flow.review().confirmation is None
+
+
+def test_wrong_summary_reference_is_refused(flow):
+    ready(flow)
+    apply(flow, decision="approve", reference=str(uuid4()))
+    assert flow.review().confirmation is None
+
+
+def test_mixed_correction_and_approval_requires_new_summary(flow):
+    old = ready(flow)
+    apply(
+        flow,
+        changes=[("order_price", "18.4500", "correction")],
+        decision="approve",
+        reference=str(old.summary.message_reference),
+    )
+    current = flow.review()
+    assert current.confirmation is None
+    assert current.summary.message_reference != old.summary.message_reference
+    assert current.request.order.order_price.as_tuple().exponent == -4
+    assert flow.company.calls == 2
+    apply(flow, decision="approve", reference=str(old.summary.message_reference))
+    assert flow.review().confirmation is None
+    approve(flow)
+    assert flow.confirmation_evidence().matches_order(flow.intake.draft)
+
+
+def test_invalid_correction_keeps_reference_value_but_gates_old_approval(flow):
+    ready(flow)
+    approve(flow)
+    old = flow.intake.details["customer_phone"]
+    apply(
+        flow,
+        changes=[("customer_phone", "123", "correction")],
+        decision="approve",
+        reference=str(flow.review().summary.message_reference),
+    )
+    assert flow.intake.details["customer_phone"] == old
+    assert flow.review().summary is None
+    assert flow.review().confirmation is None
+    with pytest.raises(ReviewRefused):
+        flow.confirmation_evidence()
+    apply(flow, changes=[("customer_phone", old, "correction")])
+    assert flow.review().summary and flow.review().confirmation is None
+    assert len(flow.messaging.messages) == 2
+
+
+def test_request_for_correction_without_values_clears_approval(flow):
+    ready(flow)
+    approve(flow)
+    apply(flow, decision="correction")
+    assert flow.review().confirmation is None
+    assert len(flow.messaging.messages) == 1
+    assert flow.snapshot()["review"]["correction_pending"]
+    assert flow.review().summary is None
+
+
+def test_company_blocking_result_prevents_summary_and_confirmation(flow):
+    flow.company.blocking = True
+    ready(flow)
+    assert flow.snapshot()["review"]["status"] == "blocked"
+    assert flow.review().summary is None
+    apply(flow, decision="approve", reference="missing")
+    assert not flow.messaging.messages
+
+
+def test_pending_or_failed_interpretation_gates_prior_confirmation(flow):
+    ready(flow)
+    approve(flow)
+    flow.begin_turn("unprocessed", "perfect")
+    with pytest.raises(ReviewRefused):
+        flow.confirmation_evidence()
+    assert flow.snapshot()["review"]["confirmation"] is None
+    flow.fail_turn()
+    assert flow.review().checks is None
+    assert flow.snapshot()["review"]["confirmation"] is None
+    apply(flow)
+    assert flow.confirmation_evidence().matches_order(flow.intake.draft)
+
+
+def test_stale_or_duplicate_proposal_cannot_change_state(flow):
+    turn = flow.begin_turn("one", "proceed")
+    proposal = proposed(flow)
+    flow.begin_turn("two", "perfect")
+    with pytest.raises(ValueError, match="Stale"):
+        run(flow.apply(proposal, turn=turn))
+    run(flow.apply(proposed(flow), turn=flow.turn))
+    with pytest.raises(ValueError, match="Stale"):
+        run(flow.apply(proposed(flow), turn=flow.turn))
+
+
+def test_review_evidence_cannot_reuse_an_older_merchant_message(flow):
+    ready(flow)
+    flow.begin_turn("latest", "proceed")
+    proposal = proposed(
+        flow, decision="approve", reference=str(flow.review().summary.message_reference)
+    )
+    invalid = proposal.model_dump() | {
+        "review_evidence": [{"message_id": "fixture", "excerpt": flow.intake.transcript[0]["text"]}]
+    }
+    with pytest.raises(ValueError, match="current merchant"):
+        run(flow.apply(Proposal.model_validate(invalid), turn=flow.turn))
+    assert flow.intake.interpretation_pending
+
+
+def test_missing_details_and_broad_address_block_automatic_checking(flow):
+    flow.begin_turn("incomplete", "Beirut")
+    run(
+        flow.apply(
+            proposed(
+                flow,
+                changes=[("original_address", "Beirut", "addition")],
+                intent="finished",
+                quality="needs_detail",
+            ),
+            turn=flow.turn,
+        )
+    )
+    assert flow.intake.complete and flow.review() is None and flow.company.calls == 0
+    assert flow.snapshot()["issues"]["address_detail"]
+
+
+def test_supplied_defaults_are_not_hardcoded():
+    account = AccountContext(
+        actor_id="actor",
+        merchant_id="merchant",
+        merchant_name="Invented",
+        entry_mode="merchant",
+        defaults=AccountOrderDefaults(),
+        checked_at=utc_now(),
+    )
+    intake = Intake(account)
+    assert intake.snapshot()["defaults"]["currency"] is None
+    with pytest.raises(ValueError, match="phone_region"):
+        intake.normalize("customer_phone", "03123456")
+    assert intake.account.defaults.delivery_country is None
+
+
+def test_transient_review_store_is_scoped_and_checks_revisions(flow):
+    current = ready(flow)
+    store = flow.reviewer.store
+    foreign = current.key.model_copy(update={"merchant_id": "foreign"})
+    with pytest.raises(MemoryNotFound):
+        store.load(foreign)
+    with pytest.raises(MemoryConflict):
+        store.create(current)
+    with pytest.raises(MemoryConflict):
+        store.replace(current, expected_revision=current.revision)
+    assert store.load(current.key) == current
+
+
+def test_checker_interruption_leaves_flow_gated(flow):
+    ready(flow)
+    flow.company.fail = True
+    with pytest.raises(RuntimeError, match="test interruption"):
+        apply(flow, changes=[("order_price", "17", "correction")])
+    assert flow.intake.interpretation_pending
+    assert flow.review().checks is None
+    with pytest.raises(ReviewRefused):
+        flow.confirmation_evidence()
+
+
+def test_interrupted_summary_send_is_not_automatically_resent(flow):
+    class Interrupted:
+        def __init__(self):
+            self.calls = 0
+
+        async def send_text(self, request):
+            self.calls += 1
+            raise RuntimeError("test interrupted send")
+
+    sending = Interrupted()
+    flow.reviewer.messaging = sending
+    with pytest.raises(RuntimeError, match="test interrupted send"):
+        ready(flow)
+    pending = flow.review()
+    assert pending.summary is not None and pending.send_result is None
+    assert pending.checks is None
+    apply(flow)
+    assert flow.review().summary == pending.summary
+    assert sending.calls == 1
+    assert flow.review().confirmation is None
+
+
+def test_definitive_send_failure_is_visible_and_does_not_approve_or_resend(flow):
+    from wasel_core.domain.messaging import MessageSendResult
+
+    class Failed:
+        def __init__(self):
+            self.calls = 0
+
+        async def send_text(self, request):
+            self.calls += 1
+            return MessageSendResult(
+                message_reference=request.message_reference,
+                input_fingerprint=request.fingerprint(),
+                status="failed",
+                recorded_at=utc_now(),
+                reason="Supplied definitive failure",
+            )
+
+    sending = Failed()
+    flow.reviewer.messaging = sending
+    ready(flow)
+    assert flow.snapshot()["review"]["status"] == "send_failed"
+    apply(flow)
+    assert sending.calls == 1
+    assert flow.review().confirmation is None
+    with pytest.raises(ReviewRefused, match="summary_send_failed"):
+        approve(flow)
+    assert flow.snapshot()["review"]["confirmation"] is None
+
+
+def test_approval_event_before_summary_presentation_cannot_confirm(flow):
+    from datetime import timedelta
+
+    ready(flow)
+    flow.begin_turn(
+        "delayed", "proceed", occurred_at=flow.review().summary_prepared_at - timedelta(seconds=1)
+    )
+    proposal = proposed(
+        flow, decision="approve", reference=str(flow.review().summary.message_reference)
+    )
+    with pytest.raises(ReviewRefused, match="reply_not_correlated"):
+        run(flow.apply(proposal, turn=flow.turn))
+    assert flow.snapshot()["review"]["confirmation"] is None
+
+
+def test_refused_protected_change_cannot_be_combined_with_new_approval(flow):
+    ready(flow)
+    apply(
+        flow,
+        changes=[("merchant_id", "foreign", "correction")],
+        decision="approve",
+        reference=str(flow.review().summary.message_reference),
+    )
+    assert flow.review().confirmation is None
+    assert flow.intake.account.merchant_id != "foreign"

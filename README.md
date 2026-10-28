@@ -1,5 +1,21 @@
 # WASEL
 
+## Single-order intake and natural review
+
+`wasel_core.intake.Intake` collects partial order details in memory using a trusted
+`AccountContext`. `SingleOrderConversation` connects source-evidenced proposals
+to automatic `OrderChecker` execution and the existing exact-summary review.
+Ordinary contextual chat approval needs no keyword or button. Code binds it to
+the current pre-turn summary and checks; corrections require new review.
+Company creation is excluded.
+
+The local workspace harness exercises the actual model loop with labelled
+supplied geography/company services and recording messaging. It is not a live
+WhatsApp or company connection. Current verification is 22 new integration tests,
+51 workspace assertions and three real-model wiring probes using owner wording.
+Broader multilingual accuracy, real incomplete-data retention (T001) and live
+integration remain incomplete. See [contracts, host responsibilities and limits](docs/single-order-intake.md).
+
 ## Checked WhatsApp order review and confirmation
 
 `OrderReviewer` now sends a readable full summary for one complete checked
@@ -19,8 +35,8 @@ This uses replayed synthetic geography, loopback company HTTP, recording messagi
 and invented structured events. It proves neither message delivery nor language
 understanding. See [inputs, evidence, failure handling and durable invalidation](docs/order-review.md).
 Application database schema v3 requires the existing explicit `db-upgrade` for
-older databases. Real-data saving remains disabled. Collection, free-text
-interpretation, live integrations and automatic submission remain future work.
+older databases. Real-data saving remains disabled. Transient collection and contextual
+interpretation now have the narrow connected implementation above. Live integrations and automatic submission remain future work.
 
 ## Shared complete-order checking
 
@@ -29,7 +45,7 @@ structured order with established account/country/company context. It invokes th
 existing geographic interface, then company validation for WhatsApp. Portal and
 warehouse entry retain company-owned company checks. Exact-input-bound reports
 preserve partial findings, company blocking and separate nonblocking geographic
-review. This adds no collection, confirmation, storage or creation workflow.
+review. The checker itself does not collect details, confirm, store cases or create orders.
 
 Run the invented-data demo from this repository after setup:
 
