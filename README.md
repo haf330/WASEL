@@ -11,7 +11,7 @@ Company creation is excluded.
 
 The local workspace harness exercises the actual model loop with labelled
 supplied geography/company services and recording messaging. It is not a live
-WhatsApp or company connection. Current verification is 22 new integration tests,
+WhatsApp or company connection. Current verification is 25 new integration tests,
 51 workspace assertions and three real-model wiring probes using owner wording.
 Broader multilingual accuracy, real incomplete-data retention (T001) and live
 integration remain incomplete. See [contracts, host responsibilities and limits](docs/single-order-intake.md).

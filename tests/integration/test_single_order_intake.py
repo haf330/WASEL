@@ -426,3 +426,25 @@ def test_refused_protected_change_cannot_be_combined_with_new_approval(flow):
     )
     assert flow.review().confirmation is None
     assert flow.intake.account.merchant_id != "foreign"
+
+
+@pytest.mark.parametrize("field", ["order_price", "weight_kg", "parcel_count"])
+def test_float_tool_arguments_are_refused_before_mutation(flow, field):
+    from pydantic import ValidationError
+
+    ready(flow)
+    flow.begin_turn("malformed-model-value", "proceed")
+    body = proposed(flow).model_dump()
+    body["changes"] = [
+        {
+            "field": field,
+            "value": 1.0,
+            "kind": "correction",
+            "evidence": [{"message_id": "malformed-model-value", "excerpt": "proceed"}],
+        }
+    ]
+    revision = flow.intake.revision
+    with pytest.raises(ValidationError):
+        Proposal.model_validate_json(json.dumps(body))
+    assert flow.intake.revision == revision
+    assert flow.intake.interpretation_pending

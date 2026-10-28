@@ -8,7 +8,16 @@ from types import SimpleNamespace
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    TypeAdapter,
+    ValidationError,
+)
 
 from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.models import CanonicalOrderDraft
@@ -43,7 +52,7 @@ class Evidence(Record):
 
 class Change(Record):
     field: str
-    value: str | int | bool | None
+    value: StrictStr | StrictInt | StrictBool | None
     kind: Literal["addition", "correction"]
     evidence: list[Evidence] = Field(min_length=1, max_length=8)
 

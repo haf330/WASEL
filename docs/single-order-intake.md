@@ -106,7 +106,7 @@ uv run pytest tests/integration/test_single_order_intake.py -q
 uv run ruff check src/wasel_core/intake src/wasel_core/memory/transient_reviews.py tests/integration/test_single_order_intake.py
 ```
 
-22 connected tests cover automatic checks/summary, ordinary approval proposals,
+25 connected tests cover automatic checks/summary, ordinary approval proposals,
 no-op stability, mixed/invalid corrections, fresh-summary binding, blocking checks,
 failed/pending interpretation, interruption, current evidence, stale turns, missing
 input, supplied defaults and memory-store isolation/revisions. Existing workspace
@@ -129,3 +129,10 @@ recovery, deployment or channel adapter was added.
 The selected-model portable tool schema currently exposes text values only. Typed
 state proposals support nullable optional values, but conversational optional-field
 deletion is not exposed yet. Do not describe that path as implemented or tested.
+
+Decoder follow-up: strict proposal scalar types reject float-valued tool arguments,
+including integral `1.0`, before an integer coercion can bypass exact-amount
+validation. Three regressions for price, weight and parcel count fail before the
+fix and pass afterward. This does not verify source-to-normalized semantic
+equivalence or merchant decimal-scale derivation; those remain broader intake
+acceptance gaps. No new model call or prompt change is needed for this parser fix.
