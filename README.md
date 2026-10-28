@@ -7,12 +7,20 @@
 to automatic `OrderChecker` execution and the existing exact-summary review.
 Ordinary contextual chat approval needs no keyword or button. Code binds it to
 the current pre-turn summary and checks; corrections require new review.
-Company creation is excluded.
+Completed intake and later replies pass through an injected read-only semantic
+review before summary/confirmation. Findings return to intake for one repair
+and re-review or merchant clarification. Bounded technical reviewer outages may
+continue to merchant confirmation with the review outcome kept internal; existing
+blocking checks remain mandatory. A missing reviewer is an error. Company
+creation is excluded.
 
 The local workspace harness exercises the actual model loop with labelled
 supplied geography/company services and recording messaging. It is not a live
-WhatsApp or company connection. Current verification is 25 new integration tests,
-51 workspace assertions and three real-model wiring probes using owner wording.
+WhatsApp or company connection. Current verification includes 40 connected intake
+tests, 51 workspace assertions
+and 9 host boundary tests. Real Gemini and GPT-6 Luna/Azure reviewer probes passed
+three preserved reference/error controls each; primary connected owner-wording
+probes also passed. These are narrow checks, not broad language acceptance.
 Broader multilingual accuracy, real incomplete-data retention (T001) and live
 integration remain incomplete. See [contracts, host responsibilities and limits](docs/single-order-intake.md).
 

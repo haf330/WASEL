@@ -1,5 +1,6 @@
 """Connect transient intake to existing checking/review, without creation authority."""
 
+from copy import deepcopy
 from uuid import UUID
 
 from pydantic import TypeAdapter
@@ -8,6 +9,7 @@ from wasel_core.checking import OrderChecker, OrderReviewer, ReviewRefused
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.domain.order_review import SummaryReply
 from wasel_core.domain.records import Timestamp, utc_now
+from wasel_core.intake.semantic import ReviewUnavailable, audit_request
 from wasel_core.intake.state import Intake, Proposal
 
 
@@ -26,6 +28,9 @@ class SingleOrderConversation:
         reviewer: OrderReviewer,
         recipient: MessageRecipient,
         conversation_id: UUID,
+        *,
+        semantic_reviewer=None,
+        repair=None,
     ):
         if recipient.channel != "whatsapp":
             raise ValueError("single-order conversation review is WhatsApp-only")
@@ -34,6 +39,13 @@ class SingleOrderConversation:
         self.reviewer = reviewer
         self.recipient = recipient
         self.conversation_id = conversation_id
+        self.semantic_reviewer = semantic_reviewer
+        self.repair = repair
+        self.semantic_pending = False
+        self.semantic_hold = False
+        self.semantic_findings = set()
+        self.semantic_audits = []
+        self.summary_was_presented = False
         self.key = None
         self.turn = 0
         self.active_message = None
@@ -75,13 +87,28 @@ class SingleOrderConversation:
             review
             and review.confirmation_usable
             and not self.correction_pending
+            and not self.semantic_pending
+            and not self.semantic_hold
             and state["status"] == "ready_for_checking"
         )
+        state["semantic_review"] = {
+            "status": "processing"
+            if self.semantic_pending
+            else "needs_clarification"
+            if self.semantic_hold
+            else self.semantic_audits[-1]["status"]
+            if self.semantic_audits
+            else "not_run",
+            "attempts": deepcopy(self.semantic_audits),
+        }
+        if self.semantic_hold and not self.intake.cancelled:
+            state["status"] = "needs_details"
+            state["issues"]["semantic_review"] = "Resolve the outstanding source interpretation."
         state["review"] = {
             "status": "confirmed"
             if usable
             else "processing"
-            if self.intake.interpretation_pending
+            if self.intake.interpretation_pending or self.semantic_pending
             else "blocked"
             if review and review.checks and review.checks.blocks_submission
             else "send_failed"
@@ -91,6 +118,7 @@ class SingleOrderConversation:
             and review.summary
             and review.checks
             and state["status"] == "ready_for_checking"
+            and not self.semantic_hold
             else "collecting",
             "summary": review.summary.model_dump(mode="json")
             if review and review.summary
@@ -147,7 +175,10 @@ class SingleOrderConversation:
         if turn != self.turn or not self.intake.interpretation_pending:
             raise ValueError("Stale or already applied interpretation")
         before = self.review()
+        audit_count_before = len(self.semantic_audits)
+        self.summary_was_presented = self.summary_was_presented or bool(before and before.summary)
         previous_revision = self.intake.revision
+        was_semantic_hold = self.semantic_hold
         # This call validates all source references before accepting any mutations.
         outcome = self.intake.apply(proposal)
         changed = self.intake.revision != previous_revision
@@ -161,7 +192,96 @@ class SingleOrderConversation:
             )
         elif changed or proposal.intent == "finished":
             self.correction_pending = False
-        if self.intake.snapshot()["status"] == "ready_for_checking" and not self.correction_pending:
+        needs_audit = not self.intake.cancelled and (
+            self.intake.complete or self.summary_was_presented or was_semantic_hold
+        )
+        if needs_audit and self.semantic_reviewer is None:
+            raise ValueError("Semantic reviewer is not configured")
+        if self.semantic_reviewer and needs_audit:
+            self.semantic_pending = True
+            try:
+                for attempt in range(2):
+                    request = audit_request(
+                        self.intake, proposal, self.review(), self.semantic_audits
+                    )
+                    try:
+                        report = await self.semantic_reviewer(request)
+                        if (
+                            turn != self.turn
+                            or audit_request(
+                                self.intake, proposal, self.review(), self.semantic_audits
+                            )["input_fingerprint"]
+                            != request["input_fingerprint"]
+                        ):
+                            raise ValueError("Semantic input changed during review")
+                        report.check(request)
+                    except ReviewUnavailable:
+                        if turn != self.turn:
+                            raise ValueError("Semantic input changed during review") from None
+                        self.semantic_audits.append(
+                            {
+                                "status": "unavailable",
+                                "input_fingerprint": request["input_fingerprint"],
+                            }
+                        )
+                        # Never erase a finding because a subsequent call failed.
+                        self.semantic_hold = was_semantic_hold or self.semantic_hold
+                        break
+                    # A fresh pass alone cannot silently erase an earlier finding.
+                    resolved = set(outcome.get("repair", outcome)["accepted"])
+                    resolved.update(item.field for item in proposal.resolutions)
+                    if proposal.intent != "no_change":
+                        resolved.add("intent")
+                    if proposal.address_quality != "unknown":
+                        resolved.add("address_quality")
+                    if proposal.review_decision != "none":
+                        resolved.add("review_decision")
+                    self.semantic_findings.difference_update(resolved)
+                    self.semantic_findings.update(item.field for item in report.findings)
+                    self.semantic_hold = bool(self.semantic_findings)
+                    self.semantic_audits.append(
+                        {
+                            "status": "findings" if self.semantic_hold else "passed",
+                            "report": report.model_dump(mode="json"),
+                            "input_fingerprint": request["input_fingerprint"],
+                        }
+                    )
+                    if not self.semantic_hold:
+                        break
+                    self._invalidate()
+                    self.review_notice = (
+                        "Resolve the source-supported issues or ask for clarification."
+                    )
+                    if attempt or self.repair is None:
+                        break
+                    repair_request = audit_request(
+                        self.intake, proposal, self.review(), self.semantic_audits
+                    )
+                    repaired_proposal = await self.repair(request, report)
+                    if (
+                        turn != self.turn
+                        or audit_request(
+                            self.intake, proposal, self.review(), self.semantic_audits
+                        )["input_fingerprint"]
+                        != repair_request["input_fingerprint"]
+                    ):
+                        raise ValueError("Semantic input changed during repair")
+                    proposal = repaired_proposal
+                    repaired = self.intake.apply(proposal)
+                    outcome["repair"] = repaired
+                    changed = changed or self.intake.revision != previous_revision
+                    correction = correction or proposal.review_decision == "correction"
+                    if changed or correction:
+                        self._invalidate()
+                    if self.intake.cancelled:
+                        break
+            finally:
+                self.semantic_pending = False
+        if (
+            self.intake.snapshot()["status"] == "ready_for_checking"
+            and not self.correction_pending
+            and not self.semantic_hold
+        ):
             request = self.intake.check_request
             current = self.review()
             if current is None:
@@ -172,6 +292,7 @@ class SingleOrderConversation:
                 current = await self.reviewer.recheck(self.key, self.checker, request=request)
             if not current.checks.blocks_submission and current.summary is None:
                 current = await self.reviewer.send_summary(self.key)
+                self.summary_was_presented = bool(current.summary)
             if proposal.review_decision == "approve":
                 # A completion turn cannot approve the summary generated by that turn.
                 # Mixed edits/approval cannot approve either the old or new summary.
@@ -196,6 +317,17 @@ class SingleOrderConversation:
             self.review_notice = "Resolve the outstanding details before approval."
         if proposal.review_decision == "unclear":
             self.review_notice = "Ask whether the merchant approves the current summary."
+        if len(self.semantic_audits) > audit_count_before:
+            current = self.review()
+            self.semantic_audits[-1]["summary_reference"] = (
+                str(current.summary.message_reference) if current and current.summary else None
+            )
+            self.semantic_audits[-1]["summary_fingerprint"] = (
+                current.summary.fingerprint() if current and current.summary else None
+            )
+            self.semantic_audits[-1]["check_request_fingerprint"] = (
+                self.intake.check_request.fingerprint() if self.intake.check_request else None
+            )
         state = self.snapshot()
         outcome["state"] = {k: v for k, v in state.items() if k not in ("trace", "transcript")}
         return outcome
@@ -204,6 +336,8 @@ class SingleOrderConversation:
         if (
             self.intake.snapshot()["status"] != "ready_for_checking"
             or self.correction_pending
+            or self.semantic_pending
+            or self.semantic_hold
             or not self.key
         ):
             raise ReviewRefused("intake_not_ready")

@@ -15,6 +15,7 @@ from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.domain.records import utc_now
 from wasel_core.domain.validation import CompanyOrderValidationResult
 from wasel_core.intake.review import SingleOrderConversation
+from wasel_core.intake.semantic import ReviewUnavailable
 from wasel_core.intake.state import FIELDS, Intake, Proposal
 from wasel_core.memory.database import MemoryConflict, MemoryNotFound
 from wasel_core.memory.transient_reviews import TransientOrderReviews
@@ -71,12 +72,18 @@ def flow():
     intake = Intake(AccountContext.model_validate(raw["account_context"]))
     company = Company()
     messaging = RecordingMessagingAdapter()
+
+    async def supplied_unavailable(request):
+        # These existing contract tests have no language model; explicitly script an outage.
+        raise ReviewUnavailable()
+
     conversation = SingleOrderConversation(
         intake,
         OrderChecker(Geography(), company),
         OrderReviewer(TransientOrderReviews(), messaging),
         MessageRecipient(channel="whatsapp", recipient_reference="synthetic:merchant"),
         uuid4(),
+        semantic_reviewer=supplied_unavailable,
     )
     conversation.company = company
     conversation.messaging = messaging

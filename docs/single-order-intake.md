@@ -16,9 +16,9 @@ recording messaging. No geographic reasoning is run by that host.
   details/corrections, issues/resolutions, intent, address adequacy and review
   interpretation together. The code validates source membership and permitted
   fields; quoted source evidence proves traceability, not correct interpretation.
-- `SingleOrderConversation(intake, checker, reviewer, recipient, conversation_id)`
-  invokes the injected checker automatically when intake is ready, then the
-  existing full-summary review. It never has a creation dependency.
+- `SingleOrderConversation(intake, checker, reviewer, recipient, conversation_id, semantic_reviewer=..., repair=...)`
+  audits completed intake and every later reply after a summary exists, then
+  invokes the checker and existing full-summary review when permitted. It never has a creation dependency.
 - `instructions.md` is the runtime instruction source loaded by the local model
   host. No separate intent classifier or readiness tool exists.
 - `TransientOrderReviews` implements the existing review-store protocol in process
@@ -40,7 +40,8 @@ by these classes. The local harness enforces serialization with its request lock
    completion time. An event older than the summary cannot approve it.
 2. Provide `conversation.snapshot()` and the visible conversation to the model,
    with the runtime instructions and single proposal schema. The local host uses
-   one forced proposal call and one subsequent natural-reply call.
+   one forced proposal call, the required semantic review path when applicable,
+   and one subsequent natural-reply call.
 3. Validate the returned `Proposal`, then
    `await conversation.apply(proposal, turn=turn)`. A stale/already applied turn
    is refused. Independent valid details are retained; invalid explicit
@@ -97,7 +98,70 @@ An explicit restoration of prior details can use evidenced `finished`, causing
 new presentation and subsequent approval. Company creation never runs, even after
 merchant confirmation. Submission/recovery is a later increment.
 
+## Read-only semantic review
+
+`semantic.py` defines `AuditField`, `AuditReport`, `audit_request` and portable
+`audit_schema`. The host injects an async `semantic_reviewer(request)` callback
+and optional async `repair(request, report)` returning the existing `Proposal`.
+A missing reviewer is a local error, not an implicit review bypass.
+`semantic_instructions.md` is packaged runtime text; the reviewer has no tools.
+
+Requests include the full ordered conversation, candidate/default provenance,
+all proposal/results and business-state history, prior structured checks/review
+and semantic findings. Repeated canonical/debug snapshots are not recursively
+duplicated; original conversation and evidence are never silently shortened.
+The result must match the exact input fingerprint, cover all business fields and
+intent/address/approval judgments, and cite real source excerpts where applicable.
+These guards validate correlation and traceability, not semantic truth.
+
+Audit before a new summary or confirmation, including later apparent approvals
+and no-op replies. A newer input defeats an in-flight result. Findings hold the
+conversation and invalidate prior approval; intake may make one evidence-backed
+repair and re-review, or ask the merchant. A later pass/omission alone cannot
+erase an earlier finding without an explicit supported correction/resolution.
+Unchanged acknowledgements do not churn business revision/timestamps.
+
+The host owns one shared backup attempt per turn for timeout/service/unusable
+review output. It raises `ReviewUnavailable` only after bounded technical failure.
+That permits normal summary/merchant confirmation under all existing code guards
+when no semantic finding remains. Preserve the unavailable outcome internally,
+linked to input, checking request and exact summary; never fabricate a passed
+review. Review mechanics stay out of merchant replies. Credential, budget and
+full-context guards stop processing, without fallback or silent truncation.
+A technical outage cannot erase a finding or waive company/blocking/input checks.
+No company submission policy is established by this local confirmation.
+
+The workspace host exposes configurable primary/backup model and route flags,
+with current Gemini primary and provisional GPT-6 Luna/Azure backup. It verifies
+public endpoint parameters, ZDR listing, prices and returned model/provider, then
+enforces fixed routing, data_collection=deny and zdr=true per request. Reviewer
+requests use structured outputs without tools. Different model reasoning/token
+parameters are mapped from metadata; output remains capped at 2,400 tokens.
+Six calls maximum (three normally): proposal, review, optional repair/re-review,
+one shared backup and final reply. US$0.36 reservation headroom is required under
+the unchanged separate US$2 ceiling; every call remains ledger-accounted. The
+configured HTTP timeout is 35 seconds; it is a transport timeout, not an external
+service latency guarantee. Model selection is experimental and replaceable.
+
 ## Verification
+
+The semantic addition has 15 application regressions (40 connected intake tests
+including the earlier 25), and the workspace host has 9 scripted boundary tests.
+They cover findings, repair bounds, failures, exact/stale binding, source/field
+coverage, explicit backend configuration, no-op stability and fixed-route schema
+requests. Scripted verdicts are contract tests, not language accuracy.
+
+Real reviewers were exercised on preserved c06/r06 reference controls: unchanged
+reference, mismatched price and clipped fragility negation. Gemini and provisional
+GPT-6 Luna/Azure each passed those three narrow controls. Connected owner-wording
+primary approval, acknowledgement and city-only probes also passed. A connected
+GPT backup approval probe passed with a scripted primary-review outage; this does
+not demonstrate an actual provider outage. These use
+existing sanitized fixtures/owner wording, not newly authored merchant data, and
+do not establish broad Arabic/English/Arabizi performance. Cohere was tested and
+failed to finish within the output cap; it is not the selected working backup.
+
+Historical initial integration verification follows; it predates semantic review.
 
 From the application repository with the README environment:
 
