@@ -28,6 +28,16 @@ address/map/country context and eligible area assignments. It receives neither
 weight nor customer name, phone or price. It must still judge whether the address
 supports a candidate; being shortlisted is not geographic proof.
 
+## Assessment before completion
+
+The same runtime exposes a separate partial-address assessment without company
+routing candidates or complete-order fields. It investigates named places with
+Google evidence and returns sufficiency or a grounded clarification question.
+It shares original limits/ledger and the host parent model ceiling. It does not
+select a route or advance completion. The inspector separates this assessment
+from final geographic routing and simulated company checks.
+See [address assessment](address-assessment.md).
+
 ## Candidate retrieval and freshness
 
 The local loader validates partial coverage, counts, source references and service
@@ -64,12 +74,13 @@ credential stops startup; there is no silent simulated geographic fallback.
 From the parent workspace, with its existing environment:
 
 ```bash
-uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8772
+uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8774
 ```
 
 The host retains its separate US$2 intake ledger and six model HTTP starts per
 merchant turn, including geographic retries and semantic repair/backup. The last
-slot is reserved for the natural reply. Geographic time/evidence/usage ceilings
+slot is reserved for a model reply when needed; code-owned collection replies
+make no final model call. Geographic time/evidence/usage ceilings
 also apply. Manual rechecking can make paid geographic calls under those limits;
 it is a separate operation, not another six-call merchant turn. Existing supplied
 mode remains available without `--routing-settings`.

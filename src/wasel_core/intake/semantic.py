@@ -50,10 +50,11 @@ class AuditReport(Record):
         return self
 
 
-def audit_request(intake, proposal, review, semantic_history=()):
+def audit_request(intake, proposal, review, semantic_history=(), *, address_assessment=None):
     """Copy full sources/results; derived model claims are not source truth."""
     state = intake.snapshot()
     payload = {
+        "address_assessment": address_assessment,
         "conversation": intake.transcript,
         "candidate": {k: v for k, v in state.items() if k not in ("transcript", "trace")},
         "trusted_account": intake.account.model_dump(mode="json"),

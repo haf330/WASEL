@@ -31,6 +31,7 @@ class SingleOrderConversation:
         *,
         semantic_reviewer=None,
         repair=None,
+        address_assessor=None,
     ):
         if recipient.channel != "whatsapp":
             raise ValueError("single-order conversation review is WhatsApp-only")
@@ -41,6 +42,8 @@ class SingleOrderConversation:
         self.conversation_id = conversation_id
         self.semantic_reviewer = semantic_reviewer
         self.repair = repair
+        self.address_assessor = address_assessor
+        self.address_assessment = None
         self.semantic_pending = False
         self.semantic_hold = False
         self.semantic_findings = set()
@@ -65,6 +68,17 @@ class SingleOrderConversation:
             occurred_at if occurred_at is not None else utc_now()
         )
         self.turn += 1
+        request = self.intake.address_input()
+        assessment = self.address_assessment
+        self.intake.address_question_message_id = message_id
+        self.intake.address_question_options = (
+            assessment.options
+            if request
+            and assessment
+            and assessment.matches_request(request)
+            and assessment.status in ("needs_detail", "ambiguous")
+            else ()
+        )
         self.active_message = message_id
         self.message_received_at = received_at
         self.intake.transcript.append(
@@ -82,6 +96,17 @@ class SingleOrderConversation:
 
     def snapshot(self):
         state = self.intake.snapshot()
+        address_input = self.intake.address_input()
+        current_assessment = (
+            self.address_assessment
+            if address_input
+            and self.address_assessment
+            and self.address_assessment.matches_request(address_input)
+            else None
+        )
+        state["address_assessment"] = (
+            current_assessment.model_dump(mode="json") if current_assessment else None
+        )
         review = self.review()
         usable = bool(
             review
@@ -92,6 +117,7 @@ class SingleOrderConversation:
             and state["status"] == "ready_for_checking"
         )
         state["semantic_review"] = {
+            "outstanding_fields": sorted(self.semantic_findings),
             "status": "processing"
             if self.semantic_pending
             else "needs_clarification"
@@ -178,9 +204,11 @@ class SingleOrderConversation:
         audit_count_before = len(self.semantic_audits)
         self.summary_was_presented = self.summary_was_presented or bool(before and before.summary)
         previous_revision = self.intake.revision
+        previous_details = deepcopy(self.intake.details)
         was_semantic_hold = self.semantic_hold
         # This call validates all source references before accepting any mutations.
         outcome = self.intake.apply(proposal)
+        await self._assess_address(turn)
         changed = self.intake.revision != previous_revision
         correction = proposal.review_decision == "correction"
         if changed or correction:
@@ -202,14 +230,22 @@ class SingleOrderConversation:
             try:
                 for attempt in range(2):
                     request = audit_request(
-                        self.intake, proposal, self.review(), self.semantic_audits
+                        self.intake,
+                        proposal,
+                        self.review(),
+                        self.semantic_audits,
+                        address_assessment=self.snapshot().get("address_assessment"),
                     )
                     try:
                         report = await self.semantic_reviewer(request)
                         if (
                             turn != self.turn
                             or audit_request(
-                                self.intake, proposal, self.review(), self.semantic_audits
+                                self.intake,
+                                proposal,
+                                self.review(),
+                                self.semantic_audits,
+                                address_assessment=self.snapshot().get("address_assessment"),
                             )["input_fingerprint"]
                             != request["input_fingerprint"]
                         ):
@@ -255,13 +291,21 @@ class SingleOrderConversation:
                     if attempt or self.repair is None:
                         break
                     repair_request = audit_request(
-                        self.intake, proposal, self.review(), self.semantic_audits
+                        self.intake,
+                        proposal,
+                        self.review(),
+                        self.semantic_audits,
+                        address_assessment=self.snapshot().get("address_assessment"),
                     )
                     repaired_proposal = await self.repair(request, report)
                     if (
                         turn != self.turn
                         or audit_request(
-                            self.intake, proposal, self.review(), self.semantic_audits
+                            self.intake,
+                            proposal,
+                            self.review(),
+                            self.semantic_audits,
+                            address_assessment=self.snapshot().get("address_assessment"),
                         )["input_fingerprint"]
                         != repair_request["input_fingerprint"]
                     ):
@@ -330,7 +374,52 @@ class SingleOrderConversation:
             )
         state = self.snapshot()
         outcome["state"] = {k: v for k, v in state.items() if k not in ("trace", "transcript")}
+        outcome["saved_changes"] = {
+            field: self.intake.details.get(field)
+            for field in set(previous_details) | set(self.intake.details)
+            if previous_details.get(field) != self.intake.details.get(field)
+        }
         return outcome
+
+    async def _assess_address(self, turn):
+        if self.address_assessor is None or self.intake.cancelled:
+            return
+        request = self.intake.address_input()
+        if request is None:
+            self.address_assessment = None
+            return
+        if self.intake.address_quality == "no_more_detail":
+            return
+        if (
+            self.address_assessment
+            and self.address_assessment.matches_request(request)
+            and self.address_assessment.status != "unavailable"
+        ):
+            self._apply_address_quality(self.address_assessment)
+            return
+        self.address_assessment = None
+        result = await self.address_assessor.assess_address(request)
+        if (
+            turn != self.turn
+            or self.intake.address_input() != request
+            or not result.matches_request(request)
+        ):
+            raise ValueError("Address assessment does not match current collection input")
+        self.address_assessment = result
+        self._apply_address_quality(result)
+
+    def _apply_address_quality(self, result):
+        quality = (
+            "adequate"
+            if result.status == "sufficient"
+            else "needs_detail"
+            if result.status in ("needs_detail", "ambiguous")
+            else self.intake.address_quality
+        )
+        if quality != self.intake.address_quality:
+            self.intake.address_quality = quality
+            self.intake.revision += 1
+            self.intake.updated = utc_now()
 
     def confirmation_evidence(self):
         if (

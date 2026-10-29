@@ -11,6 +11,7 @@ import httpx
 from pydantic import Field, StrictBool
 
 from wasel_core.domain.records import Record, Text
+from wasel_core.geography.address_assessor import AddressAssessmentTurn, AddressAssessor
 from wasel_core.geography.resolver import GeographicResolver, configuration_fingerprint
 from wasel_runtime.geography.grounding import GroundedGoogleEvidenceProvider
 from wasel_runtime.geography.http import JsonHTTP
@@ -88,6 +89,13 @@ class IntakeGeography:
     ):
         if request.company_geography != self.reference.snapshot_for(request.order):
             raise ValueError("Routing context does not match the configured reference and order")
+        return await self._run(
+            request, before_model=before_model, diagnostics=diagnostics, attribution=attribution
+        )
+
+    async def _run(
+        self, request, *, before_model=None, diagnostics=None, attribution=None, _address_only=False
+    ):
         openrouter_key, google_key = credentials()
 
         def before_http(method, url):
@@ -107,7 +115,7 @@ class IntakeGeography:
                 "config_fingerprint": configuration_fingerprint(
                     self.geography_settings.model_dump(mode="json")
                 ),
-                "reference_version": self.reference.version,
+                "reference_version": None if _address_only else self.reference.version,
                 "reserved_campaign_usd": reserved,
             }
             path = self.geography_settings.diagnostics_file
@@ -121,8 +129,14 @@ class IntakeGeography:
             trust_env=False, follow_redirects=False, transport=self.transport
         ) as client:
             http = JsonHTTP(client, before_request=before_http)
-            resolver = GeographicResolver(
-                OpenRouterModel(http, openrouter_key, self.endpoint),
+            engine = AddressAssessor if _address_only else GeographicResolver
+            resolver = engine(
+                OpenRouterModel(
+                    http,
+                    openrouter_key,
+                    self.endpoint,
+                    schema=AddressAssessmentTurn.model_json_schema() if _address_only else None,
+                ),
                 GroundedGoogleEvidenceProvider(
                     http,
                     google_key,
@@ -134,4 +148,14 @@ class IntakeGeography:
                 diagnostics=report,
                 attribution=attribution,
             )
-            return await resolver.resolve_geography(request)
+            return (
+                await resolver.assess_address(request)
+                if _address_only
+                else await resolver.resolve_geography(request)
+            )
+
+    async def assess_address(self, request, **callbacks):
+        from wasel_core.domain.address_assessment import AddressAssessmentRequest
+
+        request = AddressAssessmentRequest.model_validate_json(request.model_dump_json())
+        return await self._run(request, _address_only=True, **callbacks)

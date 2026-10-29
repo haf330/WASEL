@@ -160,3 +160,19 @@ def test_unapproved_company_reference_does_not_start_runtime(runtime_settings):
     )
     with pytest.raises(ValueError, match="not approved"):
         IntakeGeography(unapproved)
+
+
+def test_partial_address_uses_original_parent_limit_without_complete_order(runtime_settings):
+    from wasel_core.domain.address_assessment import AddressAssessmentRequest
+
+    def no_dispatch(request):
+        raise AssertionError("Parent limit must stop partial assessment dispatch")
+
+    def limit():
+        raise LimitReached("conversation_model_call_limit")
+
+    runtime = IntakeGeography(runtime_settings, transport=httpx.MockTransport(no_dispatch))
+    request = AddressAssessmentRequest(original_address="Fixture Tower", country_context="LB")
+    result = asyncio.run(runtime.assess_address(request, before_model=limit))
+    assert result.status == "unavailable" and result.matches_request(request)
+    assert runtime.ledger.reserved_usd == 0

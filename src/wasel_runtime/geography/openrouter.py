@@ -25,11 +25,15 @@ def strict_schema(value):
 
 
 class OpenRouterModel:
-    def __init__(self, http: JsonHTTP, api_key: str, endpoint: ModelEndpoint) -> None:
+    def __init__(
+        self, http: JsonHTTP, api_key: str, endpoint: ModelEndpoint, *, schema=None
+    ) -> None:
         self.http = http
         self.api_key = api_key
         self.endpoint = endpoint
-        self.schema = strict_schema(ReasoningTurn.model_json_schema())
+        self.schema = strict_schema(
+            schema if schema is not None else ReasoningTurn.model_json_schema()
+        )
 
     async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
         encoded = json.dumps(messages, ensure_ascii=False).encode()

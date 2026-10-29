@@ -46,7 +46,8 @@ by these classes. The local harness enforces serialization with its request lock
 2. Provide `conversation.snapshot()` and the visible conversation to the model,
    with the runtime instructions and single proposal schema. The local host uses
    one forced proposal call, the required semantic review path when applicable,
-   and one subsequent natural-reply call.
+   and a code-owned collection/update reply. Pure review turns retain the
+   subsequent natural-reply model call.
 3. Validate the returned `Proposal`, then
    `await conversation.apply(proposal, turn=turn)`. A stale/already applied turn
    is refused. Independent valid details are retained; invalid explicit
@@ -54,7 +55,9 @@ by these classes. The local harness enforces serialization with its request lock
 4. Display the exact `review.summary.text` when present. The local host also puts
    that full summary in the visible transcript. Send reports and model output do
    not prove a human viewed it. A real channel needs actual trusted provenance.
-5. Provide actual results to the model for its natural reply. Mark
+5. Use `collection_reply(snapshot, outcome, language=...)` for collection/update
+   turns; it acknowledges only `outcome.saved_changes`. Its `None` result retains
+   the existing pure-review model reply path. Mark
    `intake.address_challenged = True` only after the host actually returns an
    address clarification opportunity. This marker alone does not prove the
    wording was a sufficient question.
@@ -67,6 +70,17 @@ by these classes. The local harness enforces serialization with its request lock
    retry, resend or background recovery is supplied.
 7. Read confirmation only through `conversation.confirmation_evidence()`, which
    requires ready intake and the existing current-check/approval gates.
+
+## Partial address assessment
+
+The optional `address_assessor` dependency on `SingleOrderConversation` runs
+before complete-order readiness. Configured routing mode injects the bounded
+actual model/Google assessment. Source observations preserve uncertainty and
+prior grounded question options. The original address remains; new evidenced
+clarifications append context unless explicitly corrected. Even when the model
+omits a clarification mutation, its accepted address evidence is retained.
+This depends on model-selected evidence and does not fix all extraction omissions.
+See [request, result, failure and freshness boundaries](address-assessment.md).
 
 ## Behavior and refusal boundaries
 

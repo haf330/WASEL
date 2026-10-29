@@ -10,6 +10,12 @@ remain simulated. See [routing configuration](docs/routing-intake.md).
 
 ## Single-order intake and natural review
 
+Configured intake now investigates partial addresses during collection, retains
+source-evidenced clarifications and uncertainty, and asks grounded place questions.
+Collection/update acknowledgements reflect actual stored changes. A natural
+completion question still requires the merchant's answer before full checks and
+summary. See [address assessment and limits](docs/address-assessment.md).
+
 `wasel_core.intake.Intake` collects partial order details in memory using a trusted
 `AccountContext`. `SingleOrderConversation` connects source-evidenced proposals
 to automatic `OrderChecker` execution and the existing exact-summary review.

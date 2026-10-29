@@ -16,7 +16,7 @@ from wasel_core.domain.records import utc_now
 from wasel_core.domain.validation import CompanyOrderValidationResult
 from wasel_core.intake.review import SingleOrderConversation
 from wasel_core.intake.semantic import ReviewUnavailable
-from wasel_core.intake.state import FIELDS, Intake, Proposal
+from wasel_core.intake.state import FIELDS, Evidence, Intake, Proposal
 from wasel_core.memory.database import MemoryConflict, MemoryNotFound
 from wasel_core.memory.transient_reviews import TransientOrderReviews
 
@@ -566,3 +566,237 @@ def test_float_tool_arguments_are_refused_before_mutation(flow, field):
         Proposal.model_validate_json(json.dumps(body))
     assert flow.intake.revision == revision
     assert flow.intake.interpretation_pending
+
+
+class CollectionAssessor:
+    def __init__(self, status="sufficient", *, stale=False):
+        self.status, self.stale, self.requests = status, stale, []
+
+    async def assess_address(self, request):
+        from wasel_core.domain.address_assessment import AddressAssessmentResult
+
+        self.requests.append(request)
+        return AddressAssessmentResult(
+            input_fingerprint="a" * 64 if self.stale else request.fingerprint(),
+            evaluated_at=utc_now(),
+            status=self.status,
+            question_kind="city" if self.status == "needs_detail" else "none",
+            evidence_references=("synthetic:place",) if self.status == "sufficient" else (),
+        )
+
+
+def test_assessment_runs_on_partial_address_without_phone_weight_or_completion(flow):
+    flow.address_assessor = CollectionAssessor()
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        intent="continue",
+        quality="needs_detail",
+    )
+    state = flow.snapshot()
+    assert state["address_assessment"]["status"] == "sufficient"
+    assert not state["complete"] and state["check_request"] is None
+    assert flow.company.calls == 0 and flow.review() is None
+    payload = flow.address_assessor.requests[0].model_dump()
+    assert not {
+        "order",
+        "customer_name",
+        "customer_phone",
+        "weight_kg",
+        "order_price",
+    }.intersection(payload)
+    assert flow.intake.address_quality == "adequate"
+
+
+def test_source_evidence_retains_omitted_clarification_and_truthful_acknowledgement(flow):
+    from wasel_core.intake.replies import collection_reply
+
+    flow.address_assessor = CollectionAssessor("needs_detail")
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    apply(
+        flow,
+        "Tower is in Test City",
+        changes=[("clarified_address", "Tower is in Test City", "addition")],
+        quality="needs_detail",
+    )
+    outcome = apply(flow, "I think it is in Test District", quality="needs_detail")
+    assert flow.intake.details["original_address"] == "Fixture Tower"
+    assert (
+        flow.intake.details["clarified_address"]
+        == "Tower is in Test City\nI think it is in Test District"
+    )
+    assert flow.intake.address_observations[-1]["excerpt"] == "I think it is in Test District"
+    assert outcome["saved_changes"]["clarified_address"] == flow.intake.details["clarified_address"]
+    reply = collection_reply(outcome["state"], outcome)
+    assert "Test District" in reply
+    assert len(flow.address_assessor.requests) == 3
+    before = flow.intake.revision
+    outcome = apply(flow, "Anything else?", quality="unknown")
+    assert not outcome["saved_changes"] and flow.intake.revision == before
+    assert "Kept in this draft" not in collection_reply(outcome["state"], outcome)
+    assert len(flow.address_assessor.requests) == 3
+
+
+def test_structured_source_assessment_excludes_unrelated_fields(flow):
+    flow.address_assessor = CollectionAssessor()
+    ready(flow)
+    payload = json.dumps(flow.address_assessor.requests[0].model_dump(mode="json"))
+    assert flow.raw["order"]["customer_name"] not in payload
+    assert flow.raw["order"]["customer_phone"] not in payload
+    assert '"order_price"' not in payload
+
+
+def test_address_assessment_is_invalidated_before_changed_address_dispatch(flow):
+    flow.address_assessor = CollectionAssessor()
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    assert flow.snapshot()["address_assessment"]
+    flow.address_assessor = CollectionAssessor(stale=True)
+    with pytest.raises(ValueError, match="does not match"):
+        apply(
+            flow,
+            "Other district",
+            changes=[("clarified_address", "Other district", "addition")],
+            quality="needs_detail",
+        )
+    assert flow.snapshot()["address_assessment"] is None
+    assert flow.intake.interpretation_pending
+    assert flow.company.calls == 0
+
+
+def test_completion_question_never_completes_or_checks_order(flow):
+    from wasel_core.intake.replies import collection_reply
+
+    flow.address_assessor = CollectionAssessor()
+    raw = flow.raw["order"]
+    outcome = apply(
+        flow,
+        json.dumps(raw),
+        changes=[(k, v, "addition") for k, v in raw.items() if k in FIELDS and v is not None],
+        intent="continue",
+        quality="needs_detail",
+    )
+    assert "Anything else to add" in collection_reply(outcome["state"], outcome)
+    assert flow.company.calls == 0 and flow.review() is None and not flow.intake.complete
+    apply(flow, "proceed", intent="finished")
+    assert flow.company.calls == 1 and flow.review().summary
+    assert flow.review().confirmation is None
+
+
+def test_assessment_failure_preserves_preexisting_address_judgment_and_partial_state(flow):
+    flow.address_assessor = CollectionAssessor("unavailable")
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="adequate",
+    )
+    assert flow.intake.details["original_address"] == "Fixture Tower"
+    assert flow.intake.address_quality == "adequate"
+    assert flow.snapshot()["address_assessment"]["status"] == "unavailable"
+    assert flow.review() is None
+
+
+def test_new_observation_retains_uncertainty_wording_and_explicit_correction_history(flow):
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    apply(
+        flow,
+        "I think Test City",
+        changes=[("clarified_address", "Test City", "addition")],
+        quality="needs_detail",
+    )
+    assert flow.intake.address_observations[-1]["excerpt"] == "I think Test City"
+    apply(
+        flow,
+        "Actually New City, not Test City",
+        changes=[("clarified_address", "New City", "correction")],
+        quality="needs_detail",
+    )
+    assert "Actually New City, not Test City" in flow.intake.details["clarified_address"]
+    assert any(o["excerpt"] == "I think Test City" for o in flow.intake.address_observations)
+
+
+def test_cached_current_assessment_retains_sufficiency(flow):
+    flow.address_assessor = CollectionAssessor()
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    turn = flow.begin_turn("phone-answer", "+12025550123")
+    proposal = proposed(flow, changes=[("customer_phone", "+12025550123", "addition")])
+    proposal.address_quality = "needs_detail"
+    proposal.address_evidence = [Evidence(message_id="merchant-0", excerpt="Fixture Tower")]
+    run(flow.apply(proposal, turn=turn))
+    assert len(flow.address_assessor.requests) == 1
+    assert flow.intake.address_quality == "adequate"
+
+
+def test_read_only_semantic_review_receives_current_address_assessment(flow):
+    flow.address_assessor = CollectionAssessor()
+    requests = []
+
+    async def reviewer(request):
+        requests.append(request)
+        raise ReviewUnavailable()
+
+    flow.semantic_reviewer = reviewer
+    ready(flow)
+    assert requests[0]["address_assessment"]["status"] == "sufficient"
+    assert (
+        requests[0]["address_assessment"]["input_fingerprint"]
+        == flow.intake.address_input().fingerprint()
+    )
+
+
+def test_place_answer_retains_which_grounded_candidate_was_asked_about(flow):
+    from wasel_core.domain.address_assessment import AddressAssessmentResult
+
+    class Choices:
+        async def assess_address(self, request):
+            return AddressAssessmentResult(
+                input_fingerprint=request.fingerprint(),
+                evaluated_at=utc_now(),
+                status="ambiguous",
+                question_kind="confirm_place",
+                options=({"reference": "synthetic:place", "label": "Fixture Tower"},),
+                evidence_references=("synthetic:place",),
+            )
+
+    flow.address_assessor = Choices()
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    apply(flow, "Yes, that place", quality="adequate")
+    observation = flow.intake.address_input().observations[-1]
+    assert observation.excerpt == "Yes, that place"
+    assert observation.question_options[0].label == "Fixture Tower"
+
+
+def test_model_tool_cannot_offer_assessment_state_as_editable_business_fields():
+    from wasel_core.intake.state import TOOL
+
+    properties = TOOL["function"]["parameters"]["properties"]
+    editable = properties["unresolved_fields"]["items"]["enum"]
+    assert "clarified_address" in editable and "order_price" in editable
+    assert "address_assessment" not in editable and "address_quality" not in editable
+    assert "address_quality" in properties["resolutions"]["items"]["properties"]["field"]["enum"]

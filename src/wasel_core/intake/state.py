@@ -21,6 +21,7 @@ from pydantic import (
 )
 
 from wasel_core.domain.accounts import AccountContext
+from wasel_core.domain.address_assessment import AddressAssessmentRequest
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_checking import OrderCheckRequest
@@ -77,6 +78,7 @@ class Proposal(Record):
     review_decision: Literal["none", "approve", "unclear", "correction"] = "none"
     review_reference: str = ""
     review_evidence: list[Evidence] = Field(default_factory=list, max_length=8)
+    response_language: Literal["en", "ar"] = "en"
 
 
 def portable_schema():
@@ -104,6 +106,17 @@ def portable_schema():
         return result
 
     result = convert(schema)
+    # Match the existing code-owned editable-field boundary in the model tool
+    # itself. Assessment/readiness state must never become editable fields.
+    for collection in ("changes", "issues"):
+        result["properties"][collection]["items"]["properties"]["field"]["enum"] = list(FIELDS)
+    result["properties"]["unresolved_fields"]["items"]["enum"] = list(FIELDS)
+    result["properties"]["resolutions"]["items"]["properties"]["field"]["enum"] = [
+        *FIELDS,
+        "intent",
+        "address_quality",
+        "review_decision",
+    ]
     result["properties"]["changes"]["items"]["properties"]["value"] = {
         "type": "string",
         "description": (
@@ -153,6 +166,9 @@ class Intake:
         self.address_quality = "unknown"
         self.address_challenged = False
         self.address_evidence = []
+        self.address_observations = []
+        self.address_question_options = ()
+        self.address_question_message_id = None
         self.revision = 0
         self.transcript = []
         self.trace = []
@@ -160,6 +176,19 @@ class Intake:
         self.history = []
         self.draft = None
         self.check_request = None
+
+    def address_input(self):
+        if not any(
+            self.details.get(f) for f in ("original_address", "clarified_address", "map_link")
+        ):
+            return None
+        return AddressAssessmentRequest(
+            original_address=self.details.get("original_address"),
+            clarified_address=self.details.get("clarified_address"),
+            map_link=self.details.get("map_link"),
+            observations=tuple(self.address_observations),
+            country_context=self.account.defaults.delivery_country,
+        )
 
     def snapshot(self):
         missing = [
@@ -248,6 +277,7 @@ class Intake:
                 "address_quality": self.address_quality,
                 "address_review": self.address_quality == "no_more_detail",
                 "address_challenged": self.address_challenged,
+                "address_observations": self.address_observations,
                 "defaults": self.account.defaults.model_dump(mode="json") | {"parcel_count": 1},
                 "canonical_order": self.draft.model_dump(mode="json") if self.draft else None,
                 "check_request": self.check_request.model_dump(mode="json")
@@ -322,6 +352,7 @@ class Intake:
                     "intent_unclear",
                     "address_quality",
                     "address_evidence",
+                    "address_observations",
                 )
             }
         )
@@ -364,6 +395,15 @@ class Intake:
                     previous = self.details.get(change.field)
                     normalized = self.normalize(change.field, change.value)
                     if (
+                        change.field == "clarified_address"
+                        and previous
+                        and normalized
+                        and change.kind == "addition"
+                        and normalized not in previous
+                    ):
+                        if previous not in normalized:
+                            normalized = previous + "\n" + normalized
+                    if (
                         previous is not None
                         and normalized != previous
                         and change.kind != "correction"
@@ -390,7 +430,12 @@ class Intake:
                     # Repeated values keep their accepted provenance; the proposal's
                     # fresh evidence remains available in the conversation trace.
                     if normalized != previous:
-                        self.evidence[change.field] = [e.model_dump() for e in change.evidence]
+                        refs = [e.model_dump() for e in change.evidence]
+                        self.evidence[change.field] = (
+                            self.evidence.get(change.field, []) + refs
+                            if change.field == "clarified_address" and change.kind == "addition"
+                            else refs
+                        )
                     self.invalid.pop(change.field, None)
                     if change.field not in proposal.unresolved_fields:
                         self.semantic.pop(change.field, None)
@@ -412,6 +457,37 @@ class Intake:
                         )
                         self.invalid[target] = reason
                     rejected.append({"field": change.field, "reason": reason})
+            # Retain exact source observations even when the model omitted a
+            # clarified_address mutation (the observed Hamra failure). These are
+            # merchant statements, not verified or normalized geographic facts.
+            refs = [
+                e
+                for c in proposal.changes
+                if c.field in accepted
+                and c.field in ("original_address", "clarified_address", "map_link")
+                for e in c.evidence
+            ]
+            if proposal.address_quality in ("adequate", "needs_detail"):
+                refs += proposal.address_evidence
+            for ref in refs:
+                # Structured source records can cite a whole JSON object. Keep
+                # only its address field spans, never identities/prices/phones.
+                excerpts = []
+                try:
+                    source_record = json.loads(ref.excerpt)
+                except (ValueError, TypeError):
+                    source_record = None
+                if isinstance(source_record, dict):
+                    excerpts = [
+                        value
+                        for field in ("original_address", "clarified_address", "map_link")
+                        if isinstance(value := source_record.get(field), str)
+                        and value in ref.excerpt
+                    ]
+                else:
+                    excerpts = [ref.excerpt]
+                for excerpt in dict.fromkeys(excerpts):
+                    self._retain_address_observation(ref.message_id, excerpt, accepted)
             for resolution in proposal.resolutions:
                 if resolution.field in FIELDS and resolution.field not in self.invalid:
                     self.semantic.pop(resolution.field, None)
@@ -448,6 +524,24 @@ class Intake:
             {"revision": self.revision, "proposal": proposal.model_dump(), "result": outcome}
         )
         return outcome
+
+    def _retain_address_observation(self, message_id, excerpt, accepted):
+        observation = {"message_id": message_id, "excerpt": excerpt}
+        if message_id == self.address_question_message_id and self.address_question_options:
+            observation["question_options"] = [
+                o.model_dump(mode="json") for o in self.address_question_options
+            ]
+        if observation in self.address_observations:
+            return
+        self.address_observations.append(observation)
+        if not self.details.get("original_address"):
+            return
+        current = self.details.get("clarified_address", "")
+        if excerpt not in current and excerpt not in self.details["original_address"]:
+            self.details["clarified_address"] = "\n".join(filter(None, (current, excerpt)))
+            self.evidence.setdefault("clarified_address", []).append(observation)
+            if "clarified_address" not in accepted:
+                accepted.append("clarified_address")
 
     def export(self):
         return {
