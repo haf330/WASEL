@@ -159,6 +159,117 @@ def test_completion_automatically_checks_and_presents_exact_summary(flow):
     assert state.confirmation is None
 
 
+def routing_flow(flow, *, fail_geography=False):
+    """Existing structured fixture through the real resolver; scripted reasoning only."""
+    from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
+    from wasel_core.geography import GeographicResolver
+    from wasel_core.geography.execution import DependencyFailure
+
+    def context(order):
+        value = json.loads(json.dumps(flow.raw["company_geography"]))
+        value["areas"][0]["assignments"][0]["route_id"] = (
+            "synthetic-heavy" if order.weight_kg > 10 else "synthetic-normal"
+        )
+        return CompanyGeoSnapshot.model_validate(value)
+
+    class Reasoning:
+        calls = 0
+
+        async def complete(self, messages, limits):
+            self.calls += 1
+            if fail_geography:
+                raise DependencyFailure("provider_unavailable")
+            inputs = json.loads(messages[1]["content"])
+            area = inputs["company_geography"]["areas"][0]
+            assignment = area["assignments"][0]
+            return json.dumps(
+                {
+                    "action": "finish",
+                    "conclusion": {
+                        "status": "resolved",
+                        "locality": area["name"],
+                        "branch_id": assignment["branch_id"],
+                        "route_id": assignment["route_id"],
+                        "evidence_references": [area["reference"], "input:original_address"],
+                    },
+                }
+            )
+
+    class NoEvidence:
+        async def lookup_evidence(self, request):
+            raise AssertionError("This scripted wiring case needs no provider")
+
+    flow.intake = Intake(flow.intake.account, require_weight=True, geography_context=context)
+    model = Reasoning()
+    flow.checker.geography = GeographicResolver(model, NoEvidence())
+    flow.geographic_model = model
+    return flow
+
+
+def test_configured_weight_required_before_any_checks_or_summary(flow):
+    routing_flow(flow)
+    assert ready(flow) is None
+    assert flow.intake.snapshot()["missing"] == ["weight_kg"]
+    assert flow.company.calls == 0 and flow.geographic_model.calls == 0
+    assert not flow.messaging.messages
+    apply(flow, "10", changes=[("weight_kg", "10", "addition")])
+    assert flow.review().checks.geo_resolution.route_id == "synthetic-normal"
+    assert flow.company.calls == 1 and flow.geographic_model.calls == 1
+
+
+def test_weight_correction_invalidates_route_summary_and_confirmation(flow):
+    routing_flow(flow)
+    flow.raw["order"]["weight_kg"] = "10"
+    original = ready(flow)
+    approve(flow)
+    assert flow.confirmation_evidence()
+    apply(flow, "11", changes=[("weight_kg", "11", "correction")])
+    updated = flow.review()
+    assert updated.summary != original.summary and updated.confirmation is None
+    assert updated.checks.geo_resolution.route_id == "synthetic-heavy"
+    assert flow.geographic_model.calls == 2
+    assert updated.checks.matches_request(flow.intake.check_request)
+    assert not original.checks.matches_request(flow.intake.check_request)
+    approve(flow)
+    assert flow.confirmation_evidence().matches_order(flow.intake.draft)
+
+
+@pytest.mark.parametrize("weight", ["0", "-1", None])
+def test_invalid_required_weight_correction_cannot_reuse_approval(flow, weight):
+    routing_flow(flow)
+    flow.raw["order"]["weight_kg"] = "1"
+    ready(flow)
+    approve(flow)
+    apply(flow, json.dumps(weight), changes=[("weight_kg", weight, "correction")])
+    assert flow.intake.snapshot()["status"] == "needs_details"
+    assert "weight_kg" in flow.intake.snapshot()["issues"]
+    assert flow.geographic_model.calls == 1
+    with pytest.raises(ReviewRefused):
+        flow.confirmation_evidence()
+
+
+def test_unchanged_weight_keeps_current_geographic_check(flow):
+    routing_flow(flow)
+    flow.raw["order"]["weight_kg"] = "1"
+    ready(flow)
+    before = flow.intake.check_request.fingerprint()
+    apply(flow, "1", changes=[("weight_kg", "1", "addition")])
+    assert flow.intake.check_request.fingerprint() == before
+    assert flow.geographic_model.calls == 1
+
+
+def test_geographic_outage_stays_nonblocking_without_fake_assignment(flow):
+    routing_flow(flow, fail_geography=True)
+    flow.raw["order"]["weight_kg"] = "1"
+    review = ready(flow)
+    assert review.checks.geo_resolution.status == "failed"
+    assert review.checks.geo_resolution.route_id is None
+    assert review.checks.needs_operations_review and not review.checks.blocks_submission
+    assert review.summary is not None
+    approve(flow)
+    assert flow.confirmation_evidence()
+
+
 def test_initial_completion_cannot_approve_new_summary(flow):
     ready(flow, decision="approve", reference=str(uuid4()))
     assert flow.review().confirmation is None

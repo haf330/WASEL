@@ -3,6 +3,7 @@
 import json
 import sqlite3
 import time
+from collections.abc import Callable
 from decimal import Decimal
 from urllib.parse import urlsplit
 
@@ -20,8 +21,14 @@ MAX_RESPONSE_BYTES = 1_000_000
 
 
 class JsonHTTP:
-    def __init__(self, client: httpx.AsyncClient) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        before_request: Callable[[str, str], None] | None = None,
+    ) -> None:
         self.client = client
+        self.before_request = before_request
 
     async def request(
         self,
@@ -45,6 +52,8 @@ class JsonHTTP:
             raise ValueError("unapproved_provider_origin")
         if context.allowance is None:
             raise ValueError("a shared usage allowance is required before network dispatch")
+        if self.before_request is not None:
+            self.before_request(method, url)
         try:
             context.allowance.reserve(upper_usd)
         except (OSError, sqlite3.Error):

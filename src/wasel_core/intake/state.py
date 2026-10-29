@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Literal
@@ -20,6 +21,7 @@ from pydantic import (
 )
 
 from wasel_core.domain.accounts import AccountContext
+from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_checking import OrderCheckRequest
 
@@ -126,9 +128,17 @@ def dump(value):
 
 
 class Intake:
-    def __init__(self, account: AccountContext):
+    def __init__(
+        self,
+        account: AccountContext,
+        *,
+        require_weight: bool = False,
+        geography_context: Callable[[CanonicalOrderDraft], CompanyGeoSnapshot] | None = None,
+    ):
         # Trusted operation context comes from the integration, never model output.
         self.account = AccountContext.model_validate_json(account.model_dump_json())
+        self.required_fields = (*REQUIRED, "weight_kg") if require_weight else REQUIRED
+        self.geography_context = geography_context
         self.id = str(uuid4())
         self.created = datetime.now(UTC)
         self.updated = self.created
@@ -152,7 +162,11 @@ class Intake:
         self.check_request = None
 
     def snapshot(self):
-        missing = [f for f in REQUIRED if f not in self.details or f in self.invalid]
+        missing = [
+            f
+            for f in self.required_fields
+            if f not in self.details or self.details[f] is None or f in self.invalid
+        ]
         issues = dict(self.semantic) | dict(self.invalid)
         if self.interpretation_pending:
             issues["interpretation"] = (
@@ -194,15 +208,22 @@ class Intake:
                         "default_currency": account.defaults.currency,
                     },
                 )
-                self.check_request = OrderCheckRequest(
-                    order=self.draft,
-                    account_context=account,
-                    country_context=account.defaults.delivery_country,
-                )
             except ValidationError as error:
                 ready = False
                 for item in error.errors(include_input=False, include_context=False):
                     issues[".".join(map(str, item["loc"])) or "order"] = item["msg"]
+            else:
+                # This is trusted local configuration, not a merchant-editable field.
+                # Context selection/configuration failures must not become questions
+                # asking the merchant to repair company data.
+                self.check_request = OrderCheckRequest(
+                    order=self.draft,
+                    account_context=account,
+                    country_context=account.defaults.delivery_country,
+                    company_geography=(
+                        self.geography_context(self.draft) if self.geography_context else None
+                    ),
+                )
         status = (
             "cancelled"
             if self.cancelled
@@ -220,6 +241,7 @@ class Intake:
                 "evidence": self.evidence,
                 "issues": issues,
                 "missing": missing,
+                "required_fields": self.required_fields,
                 "complete": self.complete,
                 "cancelled": self.cancelled,
                 "status": status,
@@ -249,7 +271,7 @@ class Intake:
         if field not in FIELDS:
             raise ValueError("Field is not editable by the agent.")
         if value is None:
-            if field in REQUIRED:
+            if field in self.required_fields:
                 raise ValueError("A required detail cannot be empty.")
             return None
         definition = CanonicalOrderDraft.model_fields[field]

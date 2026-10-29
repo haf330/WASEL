@@ -3,15 +3,20 @@
 This increment connects one transient WhatsApp-shaped order conversation to
 `OrderChecker` and the existing `OrderReviewer`. It does not connect WhatsApp,
 authenticate a sender, create a company order, or establish company API support.
-The local host uses invented data, supplied geography/company results and
-recording messaging. No geographic reasoning is run by that host.
+The local host uses invented customer data, simulated company checks and
+recording messaging. Its explicit routing mode connects actual geographic
+reasoning to a local company-derived test reference; default mode still supplies
+geographic results. See [routing setup](routing-intake.md).
 
 ## Application components
 
-- `wasel_core.intake.state.Intake(account)` owns accepted partial details,
+- `wasel_core.intake.state.Intake(account, require_weight=False, geography_context=None)` owns accepted partial details,
   source references, completion/cancellation, validation and unresolved holds.
   Account identity and defaults are supplied by trusted code, never the model.
   No currency, phone-region or delivery-country default is hardcoded here.
+  The configured local host sets `require_weight=True` for every order and injects
+  the trusted reference callback in routing mode. `required_fields` is exposed in
+  snapshots. The generic draft schema keeps optional positive `weight_kg`.
 - `Proposal` and `TOOL` define one `propose_order_changes` operation. It reports
   details/corrections, issues/resolutions, intent, address adequacy and review
   interpretation together. The code validates source membership and permitted

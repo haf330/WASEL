@@ -1,0 +1,14 @@
+# Local test integration only. The private reference is not distributed in Git.
+routing_data = "../../scratch/routing-data/wasel-routing-test-v1.json"
+geography_settings = "geography-live.toml"
+geographic_candidate = 1
+# Owner reports Talabetak approval confirmed in the 2026-10-29 discussion.
+# This is deployment configuration, not technical proof of company authorization.
+company_reference_processing_approved = true
+approval_source = "Owner report of Talabetak confirmation, 2026-10-29"
+customer_data = "invented_only"
+
+[policy]
+dual_service_group = "Beirut"
+bulky_above_kg = "10"
+candidate_limit = 8

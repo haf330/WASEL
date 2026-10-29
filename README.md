@@ -14,15 +14,16 @@ continue to merchant confirmation with the review outcome kept internal; existin
 blocking checks remain mandatory. A missing reviewer is an error. Company
 creation is excluded.
 
-The local workspace harness exercises the actual model loop with labelled
-supplied geography/company services and recording messaging. It is not a live
-WhatsApp or company connection. Current verification includes 40 connected intake
-tests, 51 workspace assertions
-and 9 host boundary tests. Real Gemini and GPT-6 Luna/Azure reviewer probes passed
+The local workspace harness can connect the actual geographic resolver through
+`examples/routing-intake.toml`, while company checks remain simulated and messaging
+is recorded locally. This mode requires positive total order weight and uses the
+owner-curated partial test reference. Missing or uncertain routing stays flagged
+for operations. See [routing setup and limits](docs/routing-intake.md).
+It is not a live WhatsApp or company connection. Real Gemini and GPT-6 Luna/Azure reviewer probes passed
 three preserved reference/error controls each; primary connected owner-wording
 probes also passed. These are narrow checks, not broad language acceptance.
 Broader multilingual accuracy, real incomplete-data retention (T001) and live
-integration remain incomplete. See [contracts, host responsibilities and limits](docs/single-order-intake.md).
+company/channel integration remain incomplete. See [contracts, host responsibilities and limits](docs/single-order-intake.md).
 
 ## Checked WhatsApp order review and confirmation
 
