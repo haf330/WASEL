@@ -20,7 +20,9 @@ geographic results. See [routing setup](routing-intake.md).
 - `Proposal` and `TOOL` define one `propose_order_changes` operation. It reports
   details/corrections, issues/resolutions, intent, address adequacy and review
   interpretation together. The code validates source membership and permitted
-  fields; quoted source evidence proves traceability, not correct interpretation.
+  fields. Bounded price/fragility attribution and instruction-negation checks now
+  refuse mismatches and hold ambiguity; broader interpretation remains unverified.
+  See [supported forms, exact provenance and failure behavior](intake-grounding.md).
 - `SingleOrderConversation(intake, checker, reviewer, recipient, conversation_id, semantic_reviewer=..., repair=...)`
   audits completed intake and every later reply after a summary exists, then
   invokes the checker and existing full-summary review when permitted. It never has a creation dependency.
@@ -221,5 +223,8 @@ Decoder follow-up: strict proposal scalar types reject float-valued tool argumen
 including integral `1.0`, before an integer coercion can bypass exact-amount
 validation. Three regressions for price, weight and parcel count fail before the
 fix and pass afterward. This does not verify source-to-normalized semantic
-equivalence or merchant decimal-scale derivation; those remain broader intake
-acceptance gaps. No new model call or prompt change is needed for this parser fix.
+equivalence or merchant decimal-scale derivation. The subsequent bounded
+[grounding increment](intake-grounding.md) closes c06/r06 for its documented forms,
+retains the first cited price scale and holds unsupported or ambiguous evidence.
+Broader language acceptance remains open. Neither deterministic fix establishes
+extractor accuracy or requires a new model call or prompt change.

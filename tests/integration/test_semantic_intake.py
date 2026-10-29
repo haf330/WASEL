@@ -93,6 +93,10 @@ def test_only_one_repair_and_recheck_then_hold(flow):
 
 
 def test_successful_repair_allows_summary_but_not_same_turn_approval(flow):
+    # A later evidenced price was omitted by the first proposal. The semantic
+    # repair must cite that actual new source rather than invent a fixture price.
+    flow.raw["order"]["order_price"] = "19"
+    old = ready(flow)
     audits = []
 
     async def audit(request):
@@ -100,12 +104,12 @@ def test_successful_repair_allows_summary_but_not_same_turn_approval(flow):
         return report(request, "order_price" if len(audits) == 1 else None)
 
     async def repair(request, result):
-        return proposed(flow, changes=[("order_price", "19", "correction")])
+        return proposed(flow, changes=[("order_price", "12.30", "correction")])
 
     flow.semantic_reviewer, flow.repair = audit, repair
-    ready(flow)
+    apply(flow, "12.30", decision="approve", reference=str(old.summary.message_reference))
     assert len(audits) == 2
-    assert flow.intake.details["order_price"] == "19"
+    assert flow.intake.details["order_price"] == "12.30"
     assert flow.review().summary and not flow.review().confirmation
 
 

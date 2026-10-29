@@ -320,6 +320,7 @@ def test_mixed_correction_and_approval_requires_new_summary(flow):
     old = ready(flow)
     apply(
         flow,
+        "18.4500",
         changes=[("order_price", "18.4500", "correction")],
         decision="approve",
         reference=str(old.summary.message_reference),
@@ -463,7 +464,7 @@ def test_checker_interruption_leaves_flow_gated(flow):
     ready(flow)
     flow.company.fail = True
     with pytest.raises(RuntimeError, match="test interruption"):
-        apply(flow, changes=[("order_price", "17", "correction")])
+        apply(flow, "17", changes=[("order_price", "17", "correction")])
     assert flow.intake.interpretation_pending
     assert flow.review().checks is None
     with pytest.raises(ReviewRefused):

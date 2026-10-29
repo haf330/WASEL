@@ -10,6 +10,12 @@ remain simulated. See [routing configuration](docs/routing-intake.md).
 
 ## Single-order intake and natural review
 
+Intake now checks price and fragility against bounded supported source wording
+and detects clipped negation in fragility and address-carried delivery instructions.
+Exact quotes remain unchanged; mismatches and ambiguity hold affected fields even
+when an older value or default exists. Equivalent decimals and evidenced zero stay
+valid. See [supported forms and limitations](docs/intake-grounding.md).
+
 Configured intake now investigates partial addresses during collection, retains
 source-evidenced clarifications and uncertainty, and asks grounded place questions.
 Questions stay in conversation observations; only explicitly asserted address

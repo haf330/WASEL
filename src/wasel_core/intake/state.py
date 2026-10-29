@@ -25,6 +25,7 @@ from wasel_core.domain.address_assessment import AddressAssessmentRequest
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_checking import OrderCheckRequest
+from wasel_core.intake.grounding import grounded_value
 
 FIELDS = tuple(
     n
@@ -296,12 +297,19 @@ class Intake:
         )
 
     def check_evidence(self, refs):
-        messages = {m["id"]: m["text"] for m in self.transcript if m["role"] == "merchant"}
         if not refs:
-            raise ValueError("Source evidence is required.")
+            raise ValueError("Invalid evidence: source evidence is required.")
+        sources = []
         for ref in refs:
-            if ref.message_id not in messages or ref.excerpt not in messages[ref.message_id]:
-                raise ValueError("Evidence must quote an actual message in this conversation.")
+            messages = [m for m in self.transcript if m["id"] == ref.message_id]
+            if len(messages) != 1 or messages[0]["role"] != "merchant":
+                raise ValueError("Invalid evidence: quote needs one actual merchant source.")
+            if ref.excerpt not in messages[0]["text"]:
+                raise ValueError(
+                    "Invalid evidence: Evidence must quote an actual message verbatim."
+                )
+            sources.append((messages[0]["text"], ref.excerpt))
+        return sources
 
     def normalize(self, field, value):
         if field not in FIELDS:
@@ -365,10 +373,10 @@ class Intake:
     def apply(self, proposal: Proposal):
         if self.cancelled:
             raise ValueError("This conversation is cancelled; start a new conversation.")
-        # Validate all references before any state mutation.
+        # Shared interpretation references are atomic; field failures use field holds.
         if len({c.field for c in proposal.changes}) != len(proposal.changes):
             raise ValueError("A field can appear only once per proposal.")
-        for item in [*proposal.changes, *proposal.issues, *proposal.resolutions]:
+        for item in [*proposal.issues, *proposal.resolutions]:
             self.check_evidence(item.evidence)
         if proposal.intent != "no_change":
             self.check_evidence(proposal.intent_evidence)
@@ -408,6 +416,16 @@ class Intake:
                         raise ValueError("Merchant intent for this field remains unresolved.")
                     previous = self.details.get(change.field)
                     normalized = self.normalize(change.field, change.value)
+                    sources = self.check_evidence(change.evidence)
+                    proposed_currency = next(
+                        (c.value for c in proposal.changes if c.field == "currency"),
+                        self.details.get("currency", self.account.defaults.currency),
+                    )
+                    if proposed_currency is None:
+                        proposed_currency = self.account.defaults.currency
+                    normalized = grounded_value(
+                        change.field, normalized, sources, currency=proposed_currency
+                    )
                     if (
                         change.field == "clarified_address"
                         and previous
@@ -488,6 +506,13 @@ class Intake:
                 (ref, True) for ref in proposal.address_statements
             ]
             for ref, asserted in entries:
+                if asserted:
+                    try:
+                        grounded_value("clarified_address", ref.excerpt, self.check_evidence([ref]))
+                    except ValueError as error:
+                        self.invalid["clarified_address"] = str(error)
+                        rejected.append({"field": "clarified_address", "reason": str(error)})
+                        continue
                 # Structured source records can cite a whole JSON object. Keep
                 # only its address field spans, never identities/prices/phones.
                 excerpts = []

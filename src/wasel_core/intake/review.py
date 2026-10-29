@@ -206,7 +206,7 @@ class SingleOrderConversation:
         previous_revision = self.intake.revision
         previous_details = deepcopy(self.intake.details)
         was_semantic_hold = self.semantic_hold
-        # This call validates all source references before accepting any mutations.
+        # Shared interpretation references are atomic; invalid fields retain holds.
         outcome = self.intake.apply(proposal)
         await self._assess_address(turn)
         changed = self.intake.revision != previous_revision
