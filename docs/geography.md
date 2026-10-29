@@ -1,8 +1,11 @@
 # Stage 1 address resolver
 
-The execution code exists. Offline checks verify its boundaries and failure handling.
-**Live reasoning, model selection and Google integration remain unverified.** This
-checkpoint is not Stage 1 acceptance or production readiness.
+The execution code exists. Real OpenRouter screening and Google connector checks
+have now run with synthetic inputs. See [evaluation evidence](geography-evaluation.md)
+for the selected endpoint, measured results and remaining acceptance gaps. The
+[contextual development report](geography-development.md) records the later small
+pilot and one targeted partial-field correction. This
+local development checkpoint does not establish production readiness.
 
 ## Text files and console output
 
@@ -28,6 +31,13 @@ known-country consistency, supplied identifier combinations and available eviden
 references. These checks cannot prove that a destination belongs to a company area.
 The trusted caller must supply verified, applicable company data. There is no real
 company-data loader. The example company assignments are invented test data.
+
+Prompt `wasel-geography-v4` assesses city/town, neighborhood, street, named place,
+relative directions, local terminology and transliteration together. An explicit
+city label or exact building is unnecessary when combined clues establish useful
+geography. A broad town/city plus generic floor/door details is insufficient even
+when routing fields are known. A reference landmark is not the customer's doorstep.
+Search limits and missing website entries do not prove absence or uniqueness.
 
 Resolved requires locality, branch and route. Uncertainty returns unresolved with
 review reasons and supported partial fields. Necessary technical failure returns
@@ -70,25 +80,46 @@ usage is recorded when supplied. Source compatibility must be checked before usi
 
 ## Evidence boundaries
 
-Text uses Places Autocomplete (New), with hard `includedRegionCodes` when country
-is known, followed by Place Details (New). Details request only ID, display name,
-formatted address, address components, location and Google Maps URI. Every returned
-finding must satisfy the requested known country. With the default four-request
-ceiling, autocomplete plus three details can produce an **incomplete** result;
-five findings is a ceiling, not a promise of completeness or exhaustive search.
+The CLI uses `GroundedGoogleEvidenceProvider`. Text first uses Places Autocomplete
+(New), with hard `includedRegionCodes` when country is known, then Place Details
+(New) to verify country and identity. These ordinary Places observations remain
+internal validation data. The model receives an unchanged Maps Grounding Lite
+summary and its associated verified source references. Every associated source
+must pass identity, country and attribution checks before that summary is exposed.
+Additional source IDs require additional country checks within the same limits.
+Five findings is a ceiling, not a promise of completeness or exhaustive search.
 
 Supported link parsers identify explicit destination-coordinate search queries
 and submit standard unique-place `/maps/place/…` or `maps.app.goo.gl/…` URLs to the
 official Maps Tools Resolution API. Coordinates use Geocoding API reverse lookup;
 its returned country is checked, and the original point is preserved. Legacy
-`https://maps.google.com/?q=LAT,LNG` parsing also exists but is not live verified.
+`https://maps.google.com/?q=LAT,LNG` parsing also exists; the live probe returned
+bounded partial evidence. See the evaluation report for the exact limitations.
 Viewport `@LAT,LNG`, map centers, general search links, other hosts and non-unique
 places are unsupported. No arbitrary supplied URL is fetched and no Maps HTML is
 scraped. Foreign points are not moved into the requested country. Unsupported
 links are nonblocking when other evidence independently suffices.
 
-Actual country behavior, URL families, endpoint access, content handling and
-attribution still require live verification. Official endpoint references:
+Grounding Lite's region hint alone is not a hard country restriction. Independent
+country checks enforce that boundary. A unique-place link must retain its target
+among the grounded sources; nearby sources cannot silently replace it. Reverse
+lookup retains the original supplied coordinates. A service can resolve a URL yet
+fail to return usable grounded evidence; that remains an explicit limitation.
+
+The four-HTTP-request ceiling includes resolution, reverse lookup, details,
+grounding and additional country checks. Successful intermediate responses can be
+reused during a temporary retry of that same logical lookup. Nothing is reused
+between evaluations. All related sources must fit the limits; the adapter does
+not truncate a summary into an unsupported single-place claim.
+
+The CLI prints `source_attribution` alongside the unchanged `GeoResolution`.
+It includes Google Maps links and supplied attribution. Other result presenters
+must connect the resolver's separate attribution callback and display the sources
+with the result. This metadata is transient and absent from routine diagnostics.
+Raw Google evidence is not archived.
+
+Verified examples and remaining URL limitations are listed in the evaluation
+evidence. Official endpoint references:
 [Autocomplete](https://developers.google.com/maps/documentation/places/web-service/place-autocomplete),
 [Place Details](https://developers.google.com/maps/documentation/places/web-service/place-details),
 [reverse geocoding](https://developers.google.com/maps/documentation/geocoding/requests-reverse-geocoding),
@@ -111,7 +142,9 @@ Run commands from the application checkout. Use Python 3.12+ and `uv sync --lock
    `examples/geography.toml`. The model ID and provider routing slug must support
    strict JSON-schema output and ZDR. Automatic fallback is disabled. If the
    returned provider display name differs from its routing slug, set the exact
-   verified `response_provider` value. No model has been selected by this checkpoint.
+   verified `response_provider` value. The reviewed synthetic campaign uses
+   `examples/geography-live.toml`; candidate 1 was selected through screening.
+   Recheck its dated endpoint metadata and prices before another campaign.
 4. Verify current input/output price ceilings, Google SKU upper bounds, provider
    privacy settings and permitted evidence/prompt handling. Replace the template's
    price placeholders, set actual `pricing_checked_at`, and set
@@ -140,17 +173,27 @@ uv run python -m wasel_runtime.geography --settings examples/geography.toml budg
 The accepted initial usage allowance is US$10 total. The SQLite ledger atomically
 reserves conservative upper bounds before every HTTP dispatch, including retries
 and uncertain outcomes. It never refunds reservations and refuses to overwrite an
-existing ledger. This may stop the campaign before $10 of actual charges. It is a
-local allowance based on verified configured bounds, not a guarantee about remote
-billing. No purchase, subscription or automatic top-up is implemented.
+existing ledger. This may stop the campaign before $10 of actual charges. A reservation is local
+bookkeeping. It does not hold or deduct money from OpenRouter credit or Google.
+OpenRouter charges model usage; Google bills its API usage separately. The model's
+reported cost is recorded when returned; Google's actual invoice is not available
+through this ledger. No purchase, subscription or automatic top-up is implemented.
 
 After setup and reference review, these commands make real external calls:
 
 ```sh
 uv run python -m wasel_runtime.geography --settings examples/geography.toml --credentials-file .env resolve --request examples/geography/request.json --candidate 0 --synthetic-input
 uv run python -m wasel_runtime.geography --settings examples/geography.toml --credentials-file .env screen --suite examples/geography/screening.json --output output/geo-screen.json --synthetic-input
+uv run python -m wasel_runtime.geography --settings examples/geography-live.toml --credentials-file .env pilot --suite examples/geography/development.json --candidate 1 --output output/geo-development.json --synthetic-input
 uv run python -m wasel_runtime.geography --settings examples/geography.toml --credentials-file .env evaluate --suite examples/geography/final.json --screening-report output/geo-screen.json --candidate 0 --output output/geo-final.json --synthetic-input
 ```
+
+`pilot` accepts only a reviewed `development` suite. It runs one configured endpoint
+once per case, without screening other endpoints or consuming final cases. The
+five-case [development review](../examples/geography/DEVELOPMENT_REVIEW.md) records
+the expected outcomes and invented mappings. Pilot results never count as final
+acceptance, even if every case matches. Recheck selected endpoint settings and
+prices before calls; the same persistent campaign allowance applies.
 
 Use a fresh report filename for each campaign step; existing report files cannot
 be overwritten. Screening runs each configured endpoint once per screening case;
@@ -174,6 +217,11 @@ usage and conservative spending reservations. They omit raw addresses, queries,
 prompts, completions, provider bodies and credentials. Unknown usage stays unknown.
 Expected diagnostic filesystem failure warns without invalidating geography;
 missing required diagnostics cannot count toward acceptance.
+
+Run JSONL reports now include the actual `GeoResolution` under `result`, alongside
+its fingerprint and score. This permits inspecting actual returned fields rather
+than only pass/fail comparisons. It includes no raw model response or provider
+evidence summary. Older reports are unchanged and cannot recover omitted fields.
 
 Run reports include correctness, critical errors, consistency, time percentiles,
 reliability, evidence and token/cache/cost measures. Raw provider evidence content
@@ -203,3 +251,23 @@ calls. Budget tests use real SQLite files and concurrent writers. Existing simul
 integration tests require local loopback socket access. The shipped screening
 (3 cases) and final starter (32 cases) files validate structurally, have separate
 inputs and keep independent review **false**. They are not completed live evidence.
+
+## Reviewed synthetic campaign
+
+The reviewed suites are separate from the original unreviewed starter fixtures.
+`examples/geography/REFERENCE_REVIEW.md` records primary geographic sources,
+invented company policy, the hold-out method and sample limitations. Screening
+uses six cases and three explicit endpoints. The final suite has 35 distinct
+inputs, three fresh runs each. The selected endpoint is candidate 1 in the dated
+live settings. To reproduce in a future separately approved campaign, recheck
+endpoint/pricing/privacy settings and use fresh output paths:
+
+```sh
+uv run python -m wasel_runtime.geography --settings examples/geography-live.toml --credentials-file .env screen --suite examples/geography/screening-reviewed.json --output output/reviewed-screen.json --synthetic-input
+uv run python -m wasel_runtime.geography --settings examples/geography-live.toml --credentials-file .env evaluate --suite examples/geography/final-reviewed.json --screening-report output/reviewed-screen.json --candidate 1 --output output/reviewed-final.json --synthetic-input
+```
+
+Do not initialize another ledger to evade the shared campaign allowance. These
+commands incur new usage. The original campaign's observed results, including
+failures, are in the evaluation evidence. Reusing these now-observed final cases
+is a regression check, not a new untouched hold-out evaluation.

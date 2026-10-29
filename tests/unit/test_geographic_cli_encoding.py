@@ -115,10 +115,20 @@ def test_resolve_preserves_arabic_request(
     assert offline_resolver[0].order.original_address == order["original_address"]
 
 
-@pytest.mark.parametrize("command,purpose", [("screen", "screening"), ("evaluate", "final")])
+@pytest.mark.parametrize(
+    "command,purpose", [("screen", "screening"), ("pilot", "development"), ("evaluate", "final")]
+)
 def test_evaluation_reads_and_writes_utf8_with_legacy_defaults(
     command, purpose, tmp_path, offline_settings, offline_resolver, legacy_file_encoding
 ):
+    candidate = 0
+    if command == "pilot":
+        original = offline_settings.candidates[0].model_dump()
+        offline_settings = GeoSettings.model_validate(
+            offline_settings.model_dump()
+            | {"candidates": [original | {"model": f"fixture/model-{i}"} for i in range(3)]}
+        )
+        candidate = 1
     data = json.loads(Path(f"examples/geography/{purpose}.json").read_text(encoding="utf-8"))
     data |= {"reference": "ملف التقييم", "independent_reference_reviewed": True}
     # Reviewed flags are synthetic test setup, not a review of the real reference facts.
@@ -156,7 +166,7 @@ def test_evaluation_reads_and_writes_utf8_with_legacy_defaults(
     output = tmp_path / "report.json"
     args = argparse.Namespace(
         command=command,
-        candidate=0,
+        candidate=candidate,
         suite=suite_file,
         output=output,
         screening_report=screening_file,
@@ -164,7 +174,7 @@ def test_evaluation_reads_and_writes_utf8_with_legacy_defaults(
     result = asyncio.run(cli.live_command(args, offline_settings))
     assert result["suite"] == "ملف التقييم"
     assert json.loads(output.read_text(encoding="utf-8"))["suite"] == result["suite"]
-    repetitions = 1 if command == "screen" else 3
+    repetitions = 3 if command == "evaluate" else 1
     expected_addresses = [
         case.request.order.original_address for case in suite.cases for _ in range(repetitions)
     ]
@@ -172,6 +182,33 @@ def test_evaluation_reads_and_writes_utf8_with_legacy_defaults(
     assert len(output.with_suffix(".runs.jsonl").read_text(encoding="utf-8").splitlines()) == len(
         expected_addresses
     )
+    runs = [
+        json.loads(line)
+        for line in output.with_suffix(".runs.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert all(run["result"]["status"] == "unresolved" for run in runs)
+    assert all("original_address" not in run["result"] for run in runs)
+    if command == "pilot":
+        assert len(result["candidates"]) == 1
+        assert result["candidates"][0]["model"] == "fixture/model-1"
+        assert result["candidates"][0]["summary"]["repetitions"] == 1
+        assert not result["candidates"][0]["summary"]["acceptance_passed"]
+
+
+@pytest.mark.parametrize("purpose", ["screening", "final"])
+def test_pilot_rejects_non_development_inputs_before_resolver_calls(
+    purpose, tmp_path, offline_settings, offline_resolver
+):
+    data = json.loads(Path(f"examples/geography/{purpose}.json").read_text(encoding="utf-8"))
+    data["independent_reference_reviewed"] = True
+    suite_file = tmp_path / "suite.json"
+    suite_file.write_text(json.dumps(data), encoding="utf-8")
+    output = tmp_path / "report.json"
+    args = argparse.Namespace(command="pilot", candidate=0, suite=suite_file, output=output)
+    with pytest.raises(ValueError, match="pilot_requires_development_suite"):
+        asyncio.run(cli.live_command(args, offline_settings))
+    assert not offline_resolver
+    assert not output.exists()
 
 
 def test_json_console_preserves_arabic_on_legacy_stdout(monkeypatch):

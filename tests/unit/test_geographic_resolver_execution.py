@@ -118,7 +118,10 @@ def test_resolve_preserves_input_minimizes_model_data_and_returns_existing_contr
         "map_link",
         "country_context",
         "company_geography",
+        "available_evidence_references",
     }
+    assert "input:original_address" in sent["available_evidence_references"]
+    assert "fixture:area" in sent["available_evidence_references"]
     assert geo_request.order.customer_phone not in json.dumps(model.messages)
     assert reports[0]["model_attempts"] == 1
     assert not result.needs_operations_review
@@ -347,3 +350,21 @@ def test_concurrent_evaluations_have_separate_contexts_and_no_cross_run_cache(ge
         assert all(r["model_attempts"] == 2 for r in reports)
 
     asyncio.run(scenario())
+
+
+def test_source_attribution_is_separate_from_result_and_routine_diagnostics(geo_request):
+    class SourceModel(Model):
+        async def complete(self, messages, context):
+            context.source_attributions["fixture:source"] = {
+                "provider": "Google Maps",
+                "url": "https://maps.google.com/?cid=123",
+                "reference": "fixture:source",
+            }
+            return await super().complete(messages, context)
+
+    sources = []
+    result, reports = run(geo_request, SourceModel(finish()), attribution=sources.append)
+    assert result.status == "resolved"
+    assert sources[0]["sources"][0]["url"] == "https://maps.google.com/?cid=123"
+    assert "cid=123" not in json.dumps(reports)
+    assert not hasattr(result, "sources")

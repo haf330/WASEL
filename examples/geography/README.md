@@ -1,5 +1,14 @@
 # Unreviewed geographic evaluation starters
 
+## Current contextual development pilot
+
+`development.json` is a separate five-case reviewed development suite. Use `pilot`
+with one explicit candidate to run each case once. Exact customer inputs, reference
+limits and invented company assignments are documented in
+[DEVELOPMENT_REVIEW.md](DEVELOPMENT_REVIEW.md). It is not a final acceptance suite.
+The historical starter/reviewed suites below are preserved; they have not been
+replaced, silently rescored or rerun by this increment.
+
 `request.json` is one synthetic request. `screening.json` has three cases and
 `final.json` has 32 distinct geographic inputs. Company areas, identifiers and
 assignments are invented test policy, not Talabetak data. Landmark/locality facts
@@ -20,4 +29,16 @@ explicit city. Provider fault handling is tested separately with controlled HTTP
 
 See [the setup and acceptance guide](../../docs/geography.md). Keep live reports
 under ignored `output/`, not beside these versioned fixtures. After screening,
-select an endpoint before using held-out final results. No live calls have run.
+select an endpoint before using held-out final results. These original starter suites remain unreviewed.
+
+
+## Reviewed live suites
+
+`screening-reviewed.json` supplies six reviewed screening cases. The separate
+`final-reviewed.json` supplies 35 held-out cases, three fresh runs each. Both use
+invented company policy. See [reference review](REFERENCE_REVIEW.md) for primary
+geographic sources and expected-outcome rationale, and
+[live evaluation evidence](../../docs/geography-evaluation.md) for observed failures
+and results. The reviewed final inputs are now observed; future use is regression
+testing, not a new untouched hold-out evaluation. The original starters above
+remain unchanged with review flags false.

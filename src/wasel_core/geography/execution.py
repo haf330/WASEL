@@ -76,6 +76,8 @@ class EvaluationContext:
     evidence_attempts: int = 0
     evidence_http_requests: int = 0
     events: list[dict] = field(default_factory=list)
+    # Ephemeral display metadata, deliberately excluded from routine diagnostics.
+    source_attributions: dict[str, dict] = field(default_factory=dict)
 
     def remaining(self, cap: float | None = None) -> float:
         remaining = self.limits.total_seconds - (time.monotonic() - self.started)

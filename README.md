@@ -71,11 +71,25 @@ Python examples. Live geographic/company acceptance remains incomplete.
 
 The bounded geographic resolver, OpenRouter/Google connectors, configurable limits,
 safe diagnostics, shared usage ledger and local resolve/screen/evaluate commands
-are implemented. **Live reasoning and integration verification remain pending.**
-Stage 1 acceptance remains incomplete. Published checkpoint verification passed 830 tests, lint/formatting,
-eleven README examples and an offline package build. See [setup, behavior and completion criteria](docs/geography.md)
-for the exact keys, Google services and commands. The supplied reference suites
-require independent review. No real company mappings or production readiness are claimed.
+are implemented. Real model screening and Google checks have now run. Candidate 1
+(`google/gemini-3.7-flash` through `google-vertex/global`) was selected from three
+explicit endpoints. Google evidence uses verified Grounding Lite summaries with
+source links in local output. Existing geographic contracts remain unchanged.
+
+Combined with completed shared-main changes, local checks pass 911 tests,
+lint/formatting and eleven README examples. See
+[behavior and setup](docs/geography.md), [evaluation results and limitations](docs/geography-evaluation.md)
+and [reference review](examples/geography/REFERENCE_REVIEW.md). Live acceptance
+and unsupported URL limitations are reported there. No real company mappings,
+customer-data approval, intake/submission integration or production readiness are claimed.
+
+The contextual development increment adds prompt `wasel-geography-v4` and a
+`pilot` command: one selected endpoint, one fresh run per reviewed development
+case, with actual returned geographic fields in the run report. The five cases
+use explicitly invented company mappings. See the
+[development references](examples/geography/DEVELOPMENT_REVIEW.md) and
+[pilot command](docs/geography.md). A development pilot is not final acceptance. The [development report](docs/geography-development.md)
+records 4/5 matches under v3 and one targeted partial-field match under v4.
 
 The geographic UTF-8 correction passed 835 tests, lint/formatting and eleven README
 examples. Geographic command files and saved reports use UTF-8 explicitly,
@@ -98,7 +112,7 @@ because its output contains Arabic. Five offline regressions reproduce the origi
 failures and pass after the correction; the combined suite passes 840 tests, lint,
 formatting and eleven README examples. Synthetic-data and permission rules are unchanged.
 
-Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP and the GitHub check workflow are implemented below. The existing contract examples below describe record construction, not those future executions. 710 tests, eleven README examples and Ruff checks pass in a clean locked environment and against the built wheel. Stage 1 execution code is described above; no live LLM call has been verified.
+Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP and the GitHub check workflow are implemented below. The existing contract examples below describe record construction, not those future executions. 710 tests, eleven README examples and Ruff checks pass in a clean locked environment and against the built wheel. Stage 1 live development evidence is described above and in the linked evaluation report.
 
 WASEL is a logistics operations application under development. Each delivery company will run a separate deployment with a reusable core, company-specific adapters, and separate operational data and credentials. Talabetak is the first intended integration.
 
@@ -118,7 +132,7 @@ Draft snapshots are immutable and reject unknown fields. Source references ident
 
 Unresolved and failed results require reason codes and preserve supported partial information. A failed result requires a technical reason (`provider_unavailable` or `lookup_error`); it need not invent a geographic problem. Technical failure alone uses `failed`. Other codes are `insufficient_address`, `ambiguous_destination`, `conflicting_evidence`, `missing_mapping`, and `outside_coverage`. Resolved results have no failure/review reasons. `needs_operations_review` is derived from status. These results do not block draft validation; a draft can exist without any geographic result. Absence means not evaluated yet. Sending review flags to operations remains unimplemented.
 
-Results require the actual evaluation timestamp, normalized to UTC, and optionally retain evidence references and a company-mapping version. They do not contain coordinates, alternative destinations, confidence scores, raw provider/LLM responses, or free-text operations notes. Address text and the map link remain on the order. This record is a data contract. The Stage 1 resolver now consumes it as described above; correctness still needs live evaluation. A future intake workflow must show substantive destination corrections in the order confirmation.
+Results require the actual evaluation timestamp, normalized to UTC, and optionally retain evidence references and a company-mapping version. They do not contain coordinates, alternative destinations, confidence scores, raw provider/LLM responses, or free-text operations notes. Address text and the map link remain on the order. This record is a data contract. The Stage 1 resolver now consumes it as described above; sample correctness is measured separately in the Stage 1 evaluation report. A future intake workflow must show substantive destination corrections in the order confirmation.
 
 `OrderCaseFile` validates an immutable record containing a complete order snapshot, explicit country context (including `None` when unknown), an optional matching geographic result, optional confirmation/submission records, an optional official company order number, and UTC case timestamps. The nested draft UUID is the case identity. No separate case ID or batch ID is generated. `needs_operations_review` is derived and true for missing, unresolved, or failed current geography; these conditions do not block the contract.
 
@@ -130,7 +144,7 @@ Attempted WASEL submission requires matching confirmation on the case. Acceptanc
 
 The submission retains its own immutable order, optional geographic result, and country context independently of later current routing conclusions. This preserves the core inputs used for that request. Real adapters must preserve exact translated company parameters without credentials. The separate synthetic submission journal now stores translated parameter JSON. No real company lookup, creation retry workflow or company duplicate-prevention guarantee is implemented. Request-reference reuse and history are future workflow responsibilities. Construct validated replacement records for changes; `model_copy(update=...)` does not run Pydantic validation.
 
-A company-created website order may have an official company number without WASEL confirmation or submission records. `submission_status` then reports `not_attempted` **by WASEL**, even though the company order exists. The intended website integration calls shared WASEL checks before company-owned creation, then reports the creation result or supports lookup to link the official number. No website connection or callback is implemented. Synthetic persistence exists; Stage 1 reasoning code still needs live verification. Incomplete-input retention remains unresolved.
+A company-created website order may have an official company number without WASEL confirmation or submission records. `submission_status` then reports `not_attempted` **by WASEL**, even though the company order exists. The intended website integration calls shared WASEL checks before company-owned creation, then reports the creation result or supports lookup to link the official number. No website connection or callback is implemented. Synthetic persistence exists; Stage 1 live sample evidence is documented separately. Incomplete-input retention remains unresolved.
 
 ## Complete-case storage contract
 
@@ -669,7 +683,7 @@ can later be exposed as an agent tool; real-company lookup execution is unimplem
 lookup, and safe retry support remain unverified. Company-owned website creation stays in its own path.
 
 These constructors execute no I/O. Separate synthetic SQLite and simulator implementations are
-described below; real adapters, agent tools and intake/recovery workflows remain absent; the Stage 1 reasoning code above is not yet live verified. Authentication and raw company payloads remain outside these records.
+described below; real adapters, agent tools and intake/recovery workflows remain absent; the Stage 1 live sample evidence is documented separately. Authentication and raw company payloads remain outside these records.
 
 ## Company-creation record example
 
@@ -874,7 +888,7 @@ python -m wasel_runtime --settings examples/simulator.toml sim-permissions --act
 python -m wasel_runtime --settings examples/simulator.toml sim-reset
 ```
 
-Reset clears fake company orders/permission overrides/finality and resets simulated time; it changes the `SIM-<namespace>-<sequence>` order-number namespace. It never touches WASEL's application database. Reset is not a way to resolve a real uncertain submission. Both database files are ignored by Git. Accounts/scenarios are startup snapshots; edit the separate JSON resources and restart to load changes. Permission overrides and forward clock changes can be applied while running and survive restart. No browser control page, live-company connector, geographic reasoning or channel webhook exists.
+Reset clears fake company orders/permission overrides/finality and resets simulated time; it changes the `SIM-<namespace>-<sequence>` order-number namespace. It never touches WASEL's application database. Reset is not a way to resolve a real uncertain submission. Both database files are ignored by Git. Accounts/scenarios are startup snapshots; edit the separate JSON resources and restart to load changes. Permission overrides and forward clock changes can be applied while running and survive restart. No browser control page, live-company connector or channel webhook exists. Geographic reasoning is available separately through the Stage 1 tools.
 
 Use `SimulatorHTTPClient("http://127.0.0.1:8765", scenario="normal")` from `wasel_runtime.simulator.client`. Await its existing `resolve_account_context`, `validate_order`, `create_order` and `lookup_order` methods with the corresponding existing domain requests. HTTP paths are `/v1/accounts/resolve`, `/v1/orders/validate`, `/v1/orders/create` and `/v1/orders/lookup`; requests use JSON, and responses explicitly contain `simulated: true` plus `data` or an error with stable `code`/`message`. `/health` reports readiness. Non-loopback origins, proxies and redirects are excluded. Request/response bodies are limited to one MiB; this is a local implementation limit, not a company rule.
 
