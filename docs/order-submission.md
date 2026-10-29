@@ -1,5 +1,11 @@
 # One initial checked-and-confirmed WhatsApp submission
 
+The separate [bounded reconciliation operation](order-reconciliation.md) now
+executes one lookup for a durably saved unknown creation. It preserves this
+workflow's original request/report/history; unfinished/interrupted creation
+recovery remains deferred. Current SQLite schema is v5; v4 below describes the
+submission increment's original migration.
+
 This slice implements one application-owned initial creation attempt with the
 synthetic company. It does not implement merchant-language interpretation,
 live WhatsApp/company integration or recovery execution. The existing normal flow
@@ -136,16 +142,19 @@ These establish local workflow behavior, not company exactly-once/idempotency.
 
 ## Remaining work
 
-The owner explicitly deferred lookup execution to the next increment, preserving
-the accepted eventual reconciliation requirement. Unknown outcomes and interrupted
+The owner originally deferred lookup execution to the next increment. The
+separate bounded operation now handles saved unknown results; broader eventual
+reconciliation remains required. Unknown outcomes and interrupted
 unfinished submissions must be reconciled before a potentially duplicate create
 or processing a subsequent instruction. A pending claim while the original call
-still runs is not a lookup trigger. The smallest next slice is a bounded lookup
-operation for a known-ended uncertain/interrupted execution using the exact saved
-request and a new operation's established account context, persisting authoritative
-found/noncreation/inconclusive evidence without creating again. Its execution and
-liveness boundary must be explicit; no automatic polling, retry or fallback policy
-is inferred here. Real correlation/visibility/finality guarantees require T007.
+still runs is not a lookup trigger. The bounded lookup operation
+uses the exact saved request and a new operation's established
+account context for durable unknown results only, persisting found/noncreation/
+inconclusive evidence without creating again. Unfinished/interrupted creations
+remain blocked pending a separate liveness/recovery protocol. Interrupted, denied
+and inconclusive investigations are temporarily blocked, with safe recovery
+explicitly required later. No automatic polling, retry or fallback policy is
+inferred. Real correlation/visibility/finality guarantees require T007.
 
 Later merchant instructions, persistent queue ownership, amendments, rejection
 correction/resubmission, live authentication/channel/company integrations, batches,

@@ -1,5 +1,39 @@
 # WASEL
 
+## Bounded reconciliation of a saved unknown creation
+
+`OrderReconciler.reconcile(review_key, account_request)` establishes one lookup
+operation using the exact saved creation request and separate current account
+context. Only durably saved unknown creation results qualify. A durable claim
+allows one caller to progress; concurrent callers and restart read its existing
+state. No creation retry or lookup replay occurs. Interrupted/denied/inconclusive
+investigations remain blocked temporarily; a separate safe-recovery protocol is
+required later.
+
+Found evidence retains the official number and reconciles a compatible current
+case to accepted with lookup provenance, preserving the original creation report
+and attempts. Authoritative noncreation remains separate from rejected/failed and
+grants no retry authority. Empty searches and failed lookup preserve uncertainty.
+Observed numbers survive result-save failures; case conflicts preserve evidence
+without overwriting another write.
+
+```bash
+uv run python -m wasel_runtime.order_reconciliation --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
+```
+
+Other synthetic scenarios: `--scenario not_created`, `inconclusive`, `denied`,
+`unavailable` or `invalid_data`. The demo uses loopback HTTP and temporary durable
+synthetic state, with structured approval and replayed geography. Application
+schema **v5** adds one reconciliation table; older files require explicit
+`db-upgrade`. See [authority, evidence, persistence and recovery boundaries](docs/order-reconciliation.md).
+Real company guarantees, unfinished creation recovery, later investigations and
+safe retries remain incomplete; T001/T007 stay open.
+
+Verification: **1,077 tests**, including **67 new reconciliation integration cases**,
+Ruff lint/format, eleven README Python examples, offline sdist/wheel builds and
+built-wheel found/noncreation/inconclusive loopback demonstrations pass locally.
+These checks establish local behavior, not real company guarantees.
+
 ## Confirmed-order submission: one initial synthetic attempt
 
 `OrderSubmitter.submit(review_key)` advances a saved, checked and confirmed
@@ -13,8 +47,9 @@ Accepted results return and persist the official synthetic company number;
 rejected, definitely failed and unknown results retain distinct meanings.
 Unknown/interrupted submissions require reconciliation. If saving an observed
 acceptance fails, its official number remains available with an explicit
-persistence-unconfirmed warning. Lookup execution is deferred; no creation retry
-or polling is implemented. This is local workflow behavior, not company
+persistence-unconfirmed warning. The separate bounded reconciliation operation
+above handles saved unknown results; no creation retry or polling is implemented.
+This is local workflow behavior, not company
 idempotency or exactly-once delivery.
 
 ```bash
@@ -28,10 +63,10 @@ approval events. It reopens storage and repeats the application operation withou
 another create. It does not interpret merchant language or send messages.
 See [execution, durability and recovery boundaries](docs/order-submission.md).
 
-Application schema **v4** adds one execution table and requires explicit
-`db-upgrade` for older files. Local verification: **1,010 tests**, including 53 new
+Submission introduced schema **v4** with one execution table and explicit
+`db-upgrade` for older files. Submission-checkpoint verification: **1,010 tests**, including 53 new
 submission integration cases, pass; Ruff lint/formatting pass. Live company/channel
-integration and eventual reconciliation remain incomplete. T001/T007 stay open.
+integration and broader recovery remain incomplete. T001/T007 stay open.
 
 ## Checked WhatsApp order review and confirmation
 
@@ -52,7 +87,7 @@ uv run python -m wasel_runtime.order_review --settings examples/simulator.toml -
 This uses replayed synthetic geography, loopback company HTTP, recording messaging
 and invented structured events. It proves neither message delivery nor language
 understanding. See [inputs, evidence, failure handling and durable invalidation](docs/order-review.md).
-Review introduced schema v3; current application schema v4 requires explicit `db-upgrade` for
+Review introduced schema v3; current application schema v5 requires explicit `db-upgrade` for
 older databases. Real-data saving remains disabled. Collection, free-text
 interpretation and live integrations remain future work. The bounded synthetic
 first-attempt submission above is implemented separately.
@@ -767,9 +802,9 @@ strings. `result.matches_request(request)` checks the submission reference, that
 evaluation time at or after original confirmation and lookup-context establishment. It does not
 prove dispatch, current permission, company correlation, noncreation or duplicate prevention.
 
-Lookup results remain separate from creation results, submissions and cases. A future workflow can
-use a matching `found` result and the saved inputs to construct an accepted `OrderSubmission` and
-new validated case snapshot, retaining prior history separately. A lookup failure does not mean
+Lookup results remain separate from creation results, submissions and cases. The bounded reconciler
+uses a matching `found` result and the saved inputs to construct an accepted `OrderSubmission` and
+new validated case snapshot, retaining original history separately. A lookup failure does not mean
 creation failed, and `not_created` does not invent a rejected or technically failed creation result.
 No result automatically authorizes another create.
 
@@ -782,8 +817,9 @@ correlation, completeness, visibility, idempotency and safe retry support remain
 
 A future agent tool can accept a saved submission reference; trusted code obtains the exact request
 and operation context before calling the port. The model does not reconstruct confirmed inputs or
-receive credentials. No tool, lookup execution, authentication enforcement, retry, workflow,
-persistence, general search or amendment is implemented. Website-created orders without a WASEL
+receive credentials. The contract itself performs no execution; the bounded reconciler above adds
+synthetic lookup/persistence. Agent tools, real authentication, retries, general search and
+amendments remain incomplete. Website-created orders without a WASEL
 submission stay outside this operation and must not acquire fabricated WASEL history. No LLM-powered
 behavior is added, so these contract checks require no LLM calls.
 
