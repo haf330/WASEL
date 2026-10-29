@@ -213,3 +213,25 @@ def test_explicit_verified_provider_display_label():
     )
     _, context = invoke(lambda _: httpx.Response(200, json=reply()), endpoint=endpoint)
     assert context.events[-1]["provider"] == "FixtureProvider"
+
+
+def test_luna_azure_uses_configured_token_and_reasoning_parameters():
+    endpoint = ENDPOINT.model_copy(
+        update={
+            "model": "openai/gpt-6-luna",
+            "provider": "azure",
+            "response_provider": "Azure",
+            "token_parameter": "max_completion_tokens",
+            "reasoning_effort": "none",
+        }
+    )
+
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["max_completion_tokens"] == endpoint.max_output_tokens
+        assert "max_tokens" not in body
+        assert body["reasoning"] == {"effort": "none"}
+        assert body["provider"]["only"] == ["azure"]
+        return httpx.Response(200, json=reply(model=endpoint.model, provider="Azure"))
+
+    invoke(handler, endpoint=endpoint)

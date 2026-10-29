@@ -1,5 +1,7 @@
 # Stage 1 address resolver
 
+The active local intake deployment now selects `examples/geography-luna.toml`: GPT-6 Luna through Azure, with the original geographic ledger and limits. `examples/geography-live.toml` below preserves historical multi-candidate screening configuration; it is not the active routing-intake selection. Google evidence remains a separate geographic data service.
+
 The execution code exists. Real OpenRouter screening and Google connector checks
 have now run with synthetic inputs. See [evaluation evidence](geography-evaluation.md)
 for the selected endpoint, measured results and remaining acceptance gaps. The

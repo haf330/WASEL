@@ -1,5 +1,13 @@
 # WASEL
 
+## Current model deployment
+
+The configured local flows use GPT-6 Luna through Azure for intake, replies,
+semantic review and geographic reasoning. `examples/routing-intake.toml` selects
+`geography-luna.toml`, retaining the original geographic ledger and limits.
+Historical Gemini screening settings/reports remain separate. Company checks
+remain simulated. See [routing configuration](docs/routing-intake.md).
+
 ## Single-order intake and natural review
 
 `wasel_core.intake.Intake` collects partial order details in memory using a trusted
@@ -72,7 +80,7 @@ Python examples. Live geographic/company acceptance remains incomplete.
 
 The bounded geographic resolver, OpenRouter/Google connectors, configurable limits,
 safe diagnostics, shared usage ledger and local resolve/screen/evaluate commands
-are implemented. Real model screening and Google checks have now run. Candidate 1
+are implemented. Historical real model screening and Google checks ran. Candidate 1
 (`google/gemini-3.7-flash` through `google-vertex/global`) was selected from three
 explicit endpoints. Google evidence uses verified Grounding Lite summaries with
 source links in local output. Existing geographic contracts remain unchanged.

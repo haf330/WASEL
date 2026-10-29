@@ -4,7 +4,7 @@ import os
 import tomllib
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, Field, StrictBool, model_validator
 
@@ -23,6 +23,8 @@ class ModelEndpoint(Record):
     output_usd_per_million: Money
     max_output_tokens: Annotated[int, Field(strict=True, gt=0, le=16384)] = 2048
     max_input_bytes: Annotated[int, Field(strict=True, gt=0, le=200000)] = 60000
+    token_parameter: Literal["max_tokens", "max_completion_tokens"] = "max_tokens"
+    reasoning_effort: Literal["none"] | None = None
 
 
 class GeoSettings(Record):

@@ -47,8 +47,15 @@ Destination-detail questions remain the intake's separate responsibility.
 
 ## Local configuration
 
+The active intake, reply, semantic audit and geographic flows use
+`openai/gpt-6-luna` through the fixed `azure` route. Geographic endpoint settings
+select `max_completion_tokens` and reasoning effort `none`. Historical
+`geography-live.toml` screening candidates and reports are preserved; they are
+not the active routing-intake configuration. No Gemini fallback is selected.
+
+
 Use `examples/routing-intake.toml`. Paths resolve relative to that file. It points
-to the ignored local JSON and existing `geography-live.toml`; the latter retains
+to the ignored local JSON and active `geography-luna.toml`; the latter retains
 the original US$10 ledger. The example records the owner's report of Talabetak's
 external-processing approval dated 2026-10-29. This does not settle customer-data
 retention. Use invented customer inputs only. A missing reference, approval or
@@ -57,7 +64,7 @@ credential stops startup; there is no silent simulated geographic fallback.
 From the parent workspace, with its existing environment:
 
 ```bash
-uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8770
+uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8772
 ```
 
 The host retains its separate US$2 intake ledger and six model HTTP starts per

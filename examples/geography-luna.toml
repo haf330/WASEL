@@ -1,0 +1,30 @@
+# Active Luna/Azure deployment; historical screening settings remain unchanged.
+usage_ledger = "../data/geographic-usage.sqlite3"
+diagnostics_file = "../logs/geographic-diagnostics.jsonl"
+total_usage_usd = "10"
+google_request_upper_usd = "0.017"
+provider_terms_checked = true
+pricing_checked_at = "2026-10-29T00:00:00Z"
+dataset = "synthetic"
+
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "azure"
+response_provider = "Azure"
+input_usd_per_million = "0.1"
+output_usd_per_million = "0.5"
+max_output_tokens = 2048
+token_parameter = "max_completion_tokens"
+reasoning_effort = "none"
+
+[limits]
+total_seconds = 60
+model_seconds = 30
+evidence_seconds = 10
+model_attempts = 6
+output_corrections = 1
+model_retries = 1
+evidence_lookups = 4
+findings = 5
+evidence_retries = 1
+evidence_http_requests = 4

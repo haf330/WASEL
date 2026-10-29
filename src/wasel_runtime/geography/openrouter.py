@@ -44,7 +44,7 @@ class OpenRouterModel:
         payload = {
             "model": self.endpoint.model,
             "messages": messages,
-            "max_tokens": self.endpoint.max_output_tokens,
+            self.endpoint.token_parameter: self.endpoint.max_output_tokens,
             "provider": {
                 "only": [self.endpoint.provider],
                 "allow_fallbacks": False,
@@ -65,6 +65,8 @@ class OpenRouterModel:
                 },
             },
         }
+        if self.endpoint.reasoning_effort is not None:
+            payload["reasoning"] = {"effort": self.endpoint.reasoning_effort}
         while True:
             started = time.monotonic()
             try:
