@@ -34,7 +34,10 @@ The same runtime exposes a separate partial-address assessment without company
 routing candidates or complete-order fields. It investigates named places with
 Google evidence and returns sufficiency or a grounded clarification question.
 It shares original limits/ledger and the host parent model ceiling. It does not
-select a route or advance completion. The inspector separates this assessment
+select a route or advance completion. Collection grounding requests street,
+district and city where supported; displayed candidate information comes directly
+from grounded findings. A place question or inability to identify the candidate
+cannot itself grant sufficiency. The inspector separates this assessment
 from final geographic routing and simulated company checks.
 See [address assessment](address-assessment.md).
 
@@ -74,7 +77,7 @@ credential stops startup; there is no silent simulated geographic fallback.
 From the parent workspace, with its existing environment:
 
 ```bash
-uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8774
+uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8776
 ```
 
 The host retains its separate US$2 intake ledger and six model HTTP starts per

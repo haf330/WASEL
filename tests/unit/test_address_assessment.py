@@ -59,10 +59,12 @@ class Model:
         return value if isinstance(value, str) else json.dumps(value)
 
 
-def run_case(turns, evidence=None):
+def run_case(turns, evidence=None, request=None):
     evidence = evidence or Evidence()
     model = Model(turns)
-    request = AddressAssessmentRequest(original_address="Fixture Tower", country_context="LB")
+    request = request or AddressAssessmentRequest(
+        original_address="Fixture Tower", country_context="LB"
+    )
     reports = []
     assessor = AddressAssessor(
         model,
@@ -212,3 +214,33 @@ def test_inconsistent_sufficient_question_gets_precise_content_free_correction()
     assert corrections == [
         {"kind": "output_correction", "code": "conclusion:no_question_for_outcome"}
     ]
+
+
+def test_place_information_is_copied_from_known_findings_not_model_text():
+    result, *_ = run_case([lookup(), finish("needs_detail", question_kind="location_detail")])
+    assert result.place_information[0].reference == "test:place:1"
+    assert result.place_information[0].description == "Fixture Tower 1"
+    bad = finish(
+        "needs_detail",
+        question_kind="location_detail",
+        place_information=[{"reference": "test:place:1", "description": "Invented street"}],
+    )
+    result, *_ = run_case([lookup(), bad, bad])
+    assert result.status == "unavailable" and not result.place_information
+
+
+@pytest.mark.parametrize("dialogue", ["place_question", "cannot_identify"])
+def test_place_dialogue_cannot_grant_destination_sufficiency(dialogue):
+    request = AddressAssessmentRequest(
+        original_address="Fixture Tower", country_context="LB", dialogue_kind=dialogue
+    )
+    result, *_ = run_case([lookup(), finish(), finish()], request=request)
+    assert result.status == "unavailable"
+    assert not result.place_information
+
+
+def test_dialogue_kind_is_part_of_exact_request_binding():
+    result, request, *_ = run_case([lookup(), finish()])
+    assert not result.matches_request(
+        request.model_copy(update={"dialogue_kind": "place_question"})
+    )

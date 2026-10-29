@@ -21,6 +21,10 @@ from wasel_runtime.geography.google import (
 
 
 class GroundedGoogleEvidenceProvider(GoogleEvidenceProvider):
+    def __init__(self, *args, locating_information=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.locating_information = locating_information
+
     def _attempt(self, context, request, findings):
         return _GroundedAttempt(self, context, request, findings)
 
@@ -56,6 +60,11 @@ class _GroundedAttempt(_GoogleAttempt):
         query = (
             verified.label + "; address " + (verified.address_text or "") + "; place ID " + place_id
         )
+        if self.owner.locating_information:
+            query = (
+                "Where is this exact place? Include its street, district and city "
+                "when supported by Maps evidence. " + query
+            )
         arguments = {"text_query": query}
         if self.request.country_context:
             # Formatting only. Hard restriction comes from verified API evidence.

@@ -67,7 +67,51 @@ def collection_reply(state, outcome, *, language="en"):
     assessment = state.get("address_assessment")
     if state.get("address_quality") != "no_more_detail":
         kind = assessment.get("question_kind") if assessment else None
-        if kind == "place_choice":
+        dialogue = state.get("address_dialogue_kind", "none")
+        if dialogue in ("place_question", "cannot_identify"):
+            if dialogue == "place_question":
+                information = assessment.get("place_information", []) if assessment else []
+                if information:
+                    parts.append(
+                        choose(
+                            "Google Maps describes the suggested place as:",
+                            "Google Maps بيوصف المكان المقترح هيك:",
+                        )
+                    )
+                    for place in information:
+                        parts.append(place["description"])
+                        if place.get("map_link"):
+                            parts.append(
+                                choose(
+                                    "Candidate location on Google Maps: ",
+                                    "موقع المكان المقترح عـ Google Maps: ",
+                                )
+                                + str(place["map_link"])
+                            )
+                    parts.append(
+                        choose(
+                            "This describes a candidate. "
+                            "Your delivery destination still needs clarification.",
+                            "هيدا وصف للمكان المقترح. بعدنا بحاجة نحدد وجهة التسليم المقصودة.",
+                        )
+                    )
+                else:
+                    parts.append(
+                        choose(
+                            "I could not retrieve reliable location information "
+                            "for that place right now.",
+                            "ما قدرت جيب معلومات موثوقة عن موقع هالمكان هلّق.",
+                        )
+                    )
+            questions.append(
+                choose(
+                    "Could you send a map pin, a nearby street, another landmark or directions "
+                    "that identify the intended place? If you have no more useful detail, tell me.",
+                    "فيك تبعت موقع عالخريطة، شارع قريب، معلم تاني أو وصف بيدلّ على المكان المقصود؟ "
+                    "إذا ما عندك أي تفاصيل مفيدة إضافية خبرني.",
+                )
+            )
+        elif kind == "place_choice":
             options = " / ".join("«" + option["label"] + "»" for option in assessment["options"])
             questions.append(choose("Which place do you mean: ", "أي مكان بتقصد: ") + options + "؟")
         elif kind == "confirm_place":

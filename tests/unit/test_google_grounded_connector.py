@@ -41,6 +41,7 @@ def invoke(
     rpc_transient=False,
     limit=1,
     secondary_country="LB",
+    locating_information=False,
 ):
     calls = []
     attempts = 0
@@ -102,7 +103,10 @@ def invoke(
         try:
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
                 report = await GroundedGoogleEvidenceProvider(
-                    JsonHTTP(client), "fixture-key", request_upper_usd=Decimal("0.017")
+                    JsonHTTP(client),
+                    "fixture-key",
+                    request_upper_usd=Decimal("0.017"),
+                    locating_information=locating_information,
                 ).lookup_evidence(
                     GeoEvidenceRequest(
                         query="Synthetic landmark", country_context="LB", result_limit=limit
@@ -228,3 +232,15 @@ def test_foreign_secondary_source_prevents_exposing_whole_summary():
     assert not report.findings
     assert not context.source_attributions
     assert report.reason == "map_country_conflict_or_unverified"
+
+
+def test_collection_lookup_requests_location_without_exposing_raw_places_as_evidence():
+    report, context, calls = invoke(locating_information=True)
+    assert report.status == "completed"
+    rpc = next(c for c in calls if c.url.path.endswith("/mcp"))
+    query = json.loads(rpc.content)["params"]["arguments"]["text_query"]
+    assert "street, district and city" in query
+    assert query.endswith("place ID one")
+    assert report.findings[0].label == "Unchanged grounded summary [0]"
+    assert report.findings[0].address_text is None
+    assert len(calls) == context.evidence_http_requests == 3

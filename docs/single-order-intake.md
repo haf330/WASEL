@@ -77,9 +77,13 @@ The optional `address_assessor` dependency on `SingleOrderConversation` runs
 before complete-order readiness. Configured routing mode injects the bounded
 actual model/Google assessment. Source observations preserve uncertainty and
 prior grounded question options. The original address remains; new evidenced
-clarifications append context unless explicitly corrected. Even when the model
-omits a clarification mutation, its accepted address evidence is retained.
-This depends on model-selected evidence and does not fix all extraction omissions.
+clarifications append context unless explicitly corrected. `address_evidence`
+retains observations only. Explicit `address_statements` can save source-evidenced
+locating statements when a field mutation was omitted. A question-only turn does
+not gain a field change from its adequacy evidence. Context observations alone do
+not change the business revision. `address_dialogue_kind` plus current-message
+evidence distinguishes place questions and inability to identify a candidate.
+These model classifications do not establish broad extraction accuracy.
 See [request, result, failure and freshness boundaries](address-assessment.md).
 
 ## Behavior and refusal boundaries

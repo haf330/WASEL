@@ -140,6 +140,7 @@ class IntakeGeography:
                 GroundedGoogleEvidenceProvider(
                     http,
                     google_key,
+                    locating_information=_address_only,
                     request_upper_usd=self.geography_settings.google_request_upper_usd,
                     limits=self.geography_settings.limits,
                 ),

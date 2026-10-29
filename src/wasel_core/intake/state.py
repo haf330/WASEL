@@ -75,6 +75,9 @@ class Proposal(Record):
     intent_evidence: list[Evidence]
     address_quality: Literal["unknown", "needs_detail", "adequate", "no_more_detail"]
     address_evidence: list[Evidence]
+    address_statements: list[Evidence] = Field(default_factory=list, max_length=8)
+    address_dialogue_kind: Literal["none", "place_question", "cannot_identify"] = "none"
+    address_dialogue_evidence: list[Evidence] = Field(default_factory=list, max_length=8)
     review_decision: Literal["none", "approve", "unclear", "correction"] = "none"
     review_reference: str = ""
     review_evidence: list[Evidence] = Field(default_factory=list, max_length=8)
@@ -167,6 +170,7 @@ class Intake:
         self.address_challenged = False
         self.address_evidence = []
         self.address_observations = []
+        self.address_dialogue_kind = "none"
         self.address_question_options = ()
         self.address_question_message_id = None
         self.revision = 0
@@ -187,6 +191,7 @@ class Intake:
             clarified_address=self.details.get("clarified_address"),
             map_link=self.details.get("map_link"),
             observations=tuple(self.address_observations),
+            dialogue_kind=self.address_dialogue_kind,
             country_context=self.account.defaults.delivery_country,
         )
 
@@ -278,6 +283,7 @@ class Intake:
                 "address_review": self.address_quality == "no_more_detail",
                 "address_challenged": self.address_challenged,
                 "address_observations": self.address_observations,
+                "address_dialogue_kind": self.address_dialogue_kind,
                 "defaults": self.account.defaults.model_dump(mode="json") | {"parcel_count": 1},
                 "canonical_order": self.draft.model_dump(mode="json") if self.draft else None,
                 "check_request": self.check_request.model_dump(mode="json")
@@ -352,7 +358,6 @@ class Intake:
                     "intent_unclear",
                     "address_quality",
                     "address_evidence",
-                    "address_observations",
                 )
             }
         )
@@ -377,12 +382,21 @@ class Intake:
                 raise ValueError("Review interpretation requires current merchant evidence.")
         if proposal.address_quality != "unknown":
             self.check_evidence(proposal.address_evidence)
+        if proposal.address_statements:
+            self.check_evidence(proposal.address_statements)
+        if proposal.address_dialogue_evidence or proposal.address_dialogue_kind != "none":
+            self.check_evidence(proposal.address_dialogue_evidence)
+        if proposal.address_dialogue_kind != "none":
+            latest = next(m["id"] for m in reversed(self.transcript) if m["role"] == "merchant")
+            if latest not in {r.message_id for r in proposal.address_dialogue_evidence}:
+                raise ValueError("Address dialogue requires current merchant evidence.")
         if any(f not in FIELDS for f in proposal.unresolved_fields):
             raise ValueError("Unresolved fields must be supported business fields.")
         if any(i.field not in FIELDS for i in proposal.issues):
             raise ValueError("Issue must name a supported business field.")
         before = self.order_state()
         accepted, rejected = [], []
+        self.address_dialogue_kind = proposal.address_dialogue_kind
         new_detail_issue = False
         if proposal.intent == "cancel":
             self.cancelled = True
@@ -457,9 +471,9 @@ class Intake:
                         )
                         self.invalid[target] = reason
                     rejected.append({"field": change.field, "reason": reason})
-            # Retain exact source observations even when the model omitted a
-            # clarified_address mutation (the observed Hamra failure). These are
-            # merchant statements, not verified or normalized geographic facts.
+            # Adequacy evidence and questions are conversation context. Only
+            # explicitly asserted address statements can add delivery facts when
+            # the model omitted a clarified_address mutation.
             refs = [
                 e
                 for c in proposal.changes
@@ -469,7 +483,11 @@ class Intake:
             ]
             if proposal.address_quality in ("adequate", "needs_detail"):
                 refs += proposal.address_evidence
-            for ref in refs:
+            refs += proposal.address_dialogue_evidence
+            entries = [(ref, False) for ref in refs] + [
+                (ref, True) for ref in proposal.address_statements
+            ]
+            for ref, asserted in entries:
                 # Structured source records can cite a whole JSON object. Keep
                 # only its address field spans, never identities/prices/phones.
                 excerpts = []
@@ -487,7 +505,9 @@ class Intake:
                 else:
                     excerpts = [ref.excerpt]
                 for excerpt in dict.fromkeys(excerpts):
-                    self._retain_address_observation(ref.message_id, excerpt, accepted)
+                    self._retain_address_observation(
+                        ref.message_id, excerpt, accepted, asserted=asserted
+                    )
             for resolution in proposal.resolutions:
                 if resolution.field in FIELDS and resolution.field not in self.invalid:
                     self.semantic.pop(resolution.field, None)
@@ -525,16 +545,15 @@ class Intake:
         )
         return outcome
 
-    def _retain_address_observation(self, message_id, excerpt, accepted):
+    def _retain_address_observation(self, message_id, excerpt, accepted, *, asserted=False):
         observation = {"message_id": message_id, "excerpt": excerpt}
         if message_id == self.address_question_message_id and self.address_question_options:
             observation["question_options"] = [
                 o.model_dump(mode="json") for o in self.address_question_options
             ]
-        if observation in self.address_observations:
-            return
-        self.address_observations.append(observation)
-        if not self.details.get("original_address"):
+        if observation not in self.address_observations:
+            self.address_observations.append(observation)
+        if not asserted or not self.details.get("original_address"):
             return
         current = self.details.get("clarified_address", "")
         if excerpt not in current and excerpt not in self.details["original_address"]:

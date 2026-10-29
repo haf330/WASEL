@@ -101,6 +101,7 @@ def proposed(
     reference="",
     issues=(),
     unresolved=(),
+    statements=False,
 ):
     message = next(m for m in reversed(flow.intake.transcript) if m["role"] == "merchant")
     evidence = [{"message_id": message["id"], "excerpt": message["text"]}]
@@ -119,6 +120,7 @@ def proposed(
             "intent_evidence": evidence if intent != "no_change" else [],
             "address_quality": quality,
             "address_evidence": evidence if quality != "unknown" else [],
+            "address_statements": evidence if statements else [],
             "review_decision": decision,
             "review_reference": reference,
             "review_evidence": evidence if decision != "none" else [],
@@ -625,7 +627,7 @@ def test_source_evidence_retains_omitted_clarification_and_truthful_acknowledgem
         changes=[("clarified_address", "Tower is in Test City", "addition")],
         quality="needs_detail",
     )
-    outcome = apply(flow, "I think it is in Test District", quality="needs_detail")
+    outcome = apply(flow, "I think it is in Test District", quality="needs_detail", statements=True)
     assert flow.intake.details["original_address"] == "Fixture Tower"
     assert (
         flow.intake.details["clarified_address"]
@@ -719,6 +721,7 @@ def test_new_observation_retains_uncertainty_wording_and_explicit_correction_his
         "I think Test City",
         changes=[("clarified_address", "Test City", "addition")],
         quality="needs_detail",
+        statements=True,
     )
     assert flow.intake.address_observations[-1]["excerpt"] == "I think Test City"
     apply(
@@ -726,6 +729,7 @@ def test_new_observation_retains_uncertainty_wording_and_explicit_correction_his
         "Actually New City, not Test City",
         changes=[("clarified_address", "New City", "correction")],
         quality="needs_detail",
+        statements=True,
     )
     assert "Actually New City, not Test City" in flow.intake.details["clarified_address"]
     assert any(o["excerpt"] == "I think Test City" for o in flow.intake.address_observations)
@@ -800,3 +804,179 @@ def test_model_tool_cannot_offer_assessment_state_as_editable_business_fields():
     assert "clarified_address" in editable and "order_price" in editable
     assert "address_assessment" not in editable and "address_quality" not in editable
     assert "address_quality" in properties["resolutions"]["items"]["properties"]["field"]["enum"]
+
+
+def test_question_evidence_never_becomes_a_saved_address_change(flow):
+    from wasel_core.intake.replies import collection_reply
+
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    before = dict(flow.intake.details)
+    revision = flow.intake.revision
+    outcome = apply(flow, "Where is Fixture Tower?", quality="needs_detail")
+    assert flow.intake.details == before
+    assert flow.intake.revision == revision
+    assert not outcome["saved_changes"]
+    assert "Kept in this draft" not in collection_reply(outcome["state"], outcome)
+    assert flow.intake.address_observations[-1]["excerpt"] == "Where is Fixture Tower?"
+
+
+def test_explicit_address_statements_retain_omitted_field_change(flow):
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    turn = flow.begin_turn("locality", "I think it is in Test District")
+    proposal = proposed(flow, quality="needs_detail")
+    proposal = Proposal.model_validate(
+        proposal.model_dump()
+        | {
+            "address_statements": [
+                {"message_id": "locality", "excerpt": "I think it is in Test District"}
+            ]
+        }
+    )
+    outcome = run(flow.apply(proposal, turn=turn))
+    assert outcome["saved_changes"]["clarified_address"] == "I think it is in Test District"
+    assert flow.intake.details["original_address"] == "Fixture Tower"
+
+
+def test_place_question_answers_from_evidence_without_repeating_confirmation(flow):
+    from wasel_core.intake.replies import collection_reply
+
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    turn = flow.begin_turn("where", "Where is Fixture Tower?")
+    proposal = Proposal.model_validate(
+        proposed(flow, quality="needs_detail").model_dump()
+        | {
+            "address_dialogue_kind": "place_question",
+            "address_dialogue_evidence": [
+                {"message_id": "where", "excerpt": "Where is Fixture Tower?"}
+            ],
+        }
+    )
+    outcome = run(flow.apply(proposal, turn=turn))
+    state = outcome["state"]
+    state["address_assessment"] = {
+        "status": "ambiguous",
+        "question_kind": "confirm_place",
+        "options": [{"reference": "test:place", "label": "Fixture Tower"}],
+        "place_information": [
+            {
+                "reference": "test:place",
+                "description": "Fixture Tower is on Test Street.",
+                "map_link": "https://maps.google.com/?q=fixture",
+            }
+        ],
+    }
+    reply = collection_reply(state, outcome)
+    assert "Fixture Tower is on Test Street." in reply
+    assert "https://maps.google.com/?q=fixture" in reply
+    assert "Do you mean" not in reply and "Kept in this draft" not in reply
+    assert "clarified_address" not in flow.intake.details
+
+
+def test_cannot_identify_candidate_asks_for_a_different_locating_clue(flow):
+    from wasel_core.intake.replies import collection_reply
+
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    turn = flow.begin_turn("unsure", "I do not know whether that is the place")
+    proposal = Proposal.model_validate(
+        proposed(flow, quality="needs_detail").model_dump()
+        | {
+            "address_dialogue_kind": "cannot_identify",
+            "address_dialogue_evidence": [
+                {"message_id": "unsure", "excerpt": "I do not know whether that is the place"}
+            ],
+        }
+    )
+    outcome = run(flow.apply(proposal, turn=turn))
+    state = outcome["state"]
+    state["address_assessment"] = {
+        "status": "ambiguous",
+        "question_kind": "confirm_place",
+        "options": [{"reference": "test:place", "label": "Fixture Tower"}],
+    }
+    reply = collection_reply(state, outcome)
+    assert "Do you mean" not in reply and "map pin" in reply
+    assert not flow.intake.complete and flow.review() is None
+    assert flow.intake.address_quality != "no_more_detail"
+
+
+def test_address_dialogue_requires_current_source_before_any_mutation(flow):
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    before = dict(flow.intake.details)
+    turn = flow.begin_turn("latest", "Where is that?")
+    proposal = Proposal.model_validate(
+        proposed(flow).model_dump()
+        | {
+            "address_dialogue_kind": "place_question",
+            "address_dialogue_evidence": [{"message_id": "merchant-0", "excerpt": "Fixture Tower"}],
+        }
+    )
+    with pytest.raises(ValueError, match="current merchant evidence"):
+        run(flow.apply(proposal, turn=turn))
+    assert flow.intake.details == before
+
+
+def test_unavailable_place_answer_does_not_invent_location_or_accept_candidate(flow):
+    from wasel_core.intake.replies import collection_reply
+
+    apply(
+        flow,
+        "Fixture Tower",
+        changes=[("original_address", "Fixture Tower", "addition")],
+        quality="needs_detail",
+    )
+    turn = flow.begin_turn("question", "Where is that?")
+    proposal = Proposal.model_validate(
+        proposed(flow, quality="needs_detail").model_dump()
+        | {
+            "address_dialogue_kind": "place_question",
+            "address_dialogue_evidence": [{"message_id": "question", "excerpt": "Where is that?"}],
+        }
+    )
+    outcome = run(flow.apply(proposal, turn=turn))
+    outcome["state"]["address_assessment"] = {
+        "status": "unavailable",
+        "question_kind": "none",
+        "place_information": [],
+    }
+    reply = collection_reply(outcome["state"], outcome)
+    assert "could not retrieve reliable location information" in reply
+    assert "Do you mean" not in reply
+    assert not outcome["saved_changes"] and not flow.intake.complete
+
+
+def test_unclassified_dialogue_evidence_still_requires_real_source(flow):
+    turn = flow.begin_turn("source", "Fixture Tower")
+    proposal = Proposal.model_validate(
+        proposed(flow).model_dump()
+        | {
+            "address_dialogue_evidence": [{"message_id": "invented", "excerpt": "Invented place"}],
+        }
+    )
+    with pytest.raises(ValueError):
+        run(flow.apply(proposal, turn=turn))
+    assert not flow.intake.address_observations and not flow.intake.details

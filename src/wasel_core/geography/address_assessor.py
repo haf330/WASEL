@@ -10,6 +10,7 @@ from wasel_core.domain.address_assessment import (
     AddressAssessmentRequest,
     AddressAssessmentResult,
     AddressConclusion,
+    PlaceInformation,
 )
 from wasel_core.domain.geographic_evidence import GeoEvidenceRequest
 from wasel_core.domain.records import Record, utc_now
@@ -48,6 +49,18 @@ After a merchant supplies a building and locality, do not repeat a generic stree
 request. If the finding is a hotel but they describe a different building, refine the lookup
 once, or ask whether they mean the specific grounded candidate. Incomplete lookup coverage
 does not itself make an otherwise identifiable destination insufficient.
+
+The request dialogue_kind describes the current merchant message. place_question asks
+about a suggested place; it is not a claim that this is their destination. Look up the
+named candidate with useful location information. Code will quote returned finding
+information and links; include relevant known finding IDs in evidence_references even
+when asking location_detail, so the current candidate can be described. Do not invent an
+answer in the conclusion. cannot_identify means
+the merchant cannot confirm the suggested candidate, not that they have no more address
+detail at all. Do not repeat that same confirm_place question after either message.
+Use location_detail for another useful locating clue, or investigate a different supported
+candidate. Keep uncertainty; no question or inability response grants sufficiency.
+
 """
 
 
@@ -96,9 +109,10 @@ class AddressAssessor:
         context = EvaluationContext(self.limits, self.allowance)
         token = active_evaluation.set(context)
         conclusion = AddressConclusion(status="unavailable")
+        place_information = ()
         try:
             async with asyncio.timeout(context.remaining()):
-                conclusion = await self._assess(request, context)
+                conclusion, place_information = await self._assess(request, context)
         except (DependencyFailure, TimeoutError) as error:
             context.record(
                 "failure",
@@ -108,6 +122,7 @@ class AddressAssessor:
             active_evaluation.reset(token)
         result = AddressAssessmentResult(
             **conclusion.model_dump(),
+            place_information=place_information,
             input_fingerprint=request.fingerprint(),
             evaluated_at=utc_now(),
         )
@@ -157,6 +172,8 @@ class AddressAssessor:
                     ):
                         raise ValueError("invalid_finish")
                     conclusion = turn.conclusion
+                    if request.dialogue_kind != "none" and conclusion.status == "sufficient":
+                        raise ValueError("dialogue_is_not_destination_confirmation")
                     if conclusion.status != "unavailable" and not looked_up:
                         raise ValueError("lookup_required")
                     if conclusion.status != "unavailable" and not evidence_available:
@@ -175,10 +192,23 @@ class AddressAssessor:
                     if (
                         request.clarified_address
                         and findings
+                        and request.dialogue_kind == "none"
                         and conclusion.question_kind == "location_detail"
                     ):
                         raise ValueError("specific_place_question_required")
-                    return conclusion
+                    selected = dict.fromkeys(
+                        [o.reference for o in conclusion.options]
+                        + list(conclusion.evidence_references)
+                    )
+                    information = tuple(
+                        PlaceInformation(
+                            reference=ref,
+                            description=(findings[ref].address_text or findings[ref].label)[:4000],
+                            map_link=findings[ref].map_link,
+                        )
+                        for ref in list(selected)[:5]
+                    )
+                    return conclusion, information
                 if turn.conclusion is not None:
                     raise ValueError("lookup_cannot_contain_conclusion")
                 lookup = GeoEvidenceRequest(

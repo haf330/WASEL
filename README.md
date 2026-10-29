@@ -12,7 +12,10 @@ remain simulated. See [routing configuration](docs/routing-intake.md).
 
 Configured intake now investigates partial addresses during collection, retains
 source-evidenced clarifications and uncertainty, and asks grounded place questions.
-Collection/update acknowledgements reflect actual stored changes. A natural
+Questions stay in conversation observations; only explicitly asserted address
+statements or accepted field changes add delivery facts. Place questions receive
+source-derived information/map links; uncertainty gets an alternative locating
+question. Collection/update acknowledgements reflect actual stored changes. A natural
 completion question still requires the merchant's answer before full checks and
 summary. See [address assessment and limits](docs/address-assessment.md).
 
