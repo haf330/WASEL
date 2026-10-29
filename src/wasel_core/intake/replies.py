@@ -190,3 +190,65 @@ def collection_reply(state, outcome, *, language="en"):
             )
         )
     return " ".join(parts)
+
+
+def submission_reply(outcome, *, language="en"):
+    """Pure merchant text: company evidence and local persistence remain distinct."""
+    from wasel_core.domain.reconciliation import ReconciliationOutcome
+    from wasel_core.domain.submission import SubmissionOutcome
+
+    if not isinstance(outcome, (SubmissionOutcome, ReconciliationOutcome)):
+        raise TypeError("Expected a submission or reconciliation outcome")
+    if language not in ("en", "ar"):
+        raise ValueError("Unsupported reply language")
+    ar = language == "ar"
+    result = outcome.result
+    status = outcome.status
+    if status in ("accepted", "found"):
+        text = (
+            "تم تأكيد الطلب لدى الشركة. رقم الطلب الرسمي: "
+            if ar
+            else "The company confirmed your order. Official order number: "
+        ) + result.company_order_number
+    elif status == "rejected":
+        reasons = [issue.message for issue in result.issues]
+        if result.submission.reason:
+            reasons.insert(0, result.submission.reason)
+        text = ("رفضت الشركة الطلب: " if ar else "The company rejected the order: ") + "; ".join(
+            reasons
+        )
+    elif status == "not_created":
+        text = (
+            "أكدت الشركة أن الطلب لم يُنشأ. لم تتم إعادة الإرسال. "
+            if ar
+            else "The company confirmed the order was not created. No resend was attempted. "
+        ) + result.reason
+    elif status == "failed":
+        text = (
+            "فشل إرسال الطلب ولم يتم إنشاء طلب لدى الشركة. لم تتم إعادة الإرسال."
+            if ar
+            else "Submission failed without creating an order. No resend was attempted."
+        )
+    else:
+        text = (
+            "تعذّر التحقق من نتيجة الطلب بعد. يلزم التحقق؛ لم تتم إعادة الإرسال."
+            if ar
+            else "The order outcome could not be verified yet. Verification is needed; "
+            "no resend was attempted."
+        )
+    if outcome.persistence == "unconfirmed":
+        text += (
+            " لم يتم تأكيد حفظ النتيجة محلياً؛ يلزم التحقق من السجل."
+            if ar
+            else " Saving this result locally is unconfirmed; the record needs verification."
+        )
+    elif (
+        isinstance(outcome, ReconciliationOutcome)
+        and outcome.case_application == "revision_conflict"
+    ):
+        text += (
+            " لم يتم تحديث السجل المحلي بسبب تغيير فيه؛ يلزم مراجعته."
+            if ar
+            else " The local record could not be updated because it changed; review is needed."
+        )
+    return text

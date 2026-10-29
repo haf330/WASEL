@@ -2,7 +2,8 @@
 
 This increment connects one transient WhatsApp-shaped order conversation to
 `OrderChecker` and the existing `OrderReviewer`. It does not connect WhatsApp,
-authenticate a sender, create a company order, or establish company API support.
+authenticate a sender, or establish company API support. An optional submitter
+now connects confirmed intake to the existing company-creation coordinator.
 The local host uses invented customer data, simulated company checks and
 recording messaging. Its explicit routing mode connects actual geographic
 reasoning to a local company-derived test reference; default mode still supplies
@@ -25,7 +26,9 @@ geographic results. See [routing setup](routing-intake.md).
   See [supported forms, exact provenance and failure behavior](intake-grounding.md).
 - `SingleOrderConversation(intake, checker, reviewer, recipient, conversation_id, semantic_reviewer=..., repair=...)`
   audits completed intake and every later reply after a summary exists, then
-  invokes the checker and existing full-summary review when permitted. It never has a creation dependency.
+  invokes the checker and existing full-summary review when permitted. An optional
+  `submitter=OrderSubmitter(...)` advances trusted confirmation to
+  the existing one-attempt workflow; omitting it preserves review-only behavior.
 - `instructions.md` is the runtime instruction source loaded by the local model
   host. No separate intent classifier or readiness tool exists.
 - `TransientOrderReviews` implements the existing review-store protocol in process
@@ -72,6 +75,54 @@ by these classes. The local harness enforces serialization with its request lock
    retry, resend or background recovery is supplied.
 7. Read confirmation only through `conversation.confirmation_evidence()`, which
    requires ready intake and the existing current-check/approval gates.
+
+## Optional automatic submission and merchant outcome
+
+Configure the reviewer with `SQLiteOrderReviews(database)` and the submitter with
+`SQLiteSubmissions(database)` using the **same** synthetic schema-v5 database.
+Pass that submitter to `SingleOrderConversation(..., submitter=submitter)`.
+The transient development review store remains appropriate only without submission;
+there is no copying of transient reviews or second confirmation implementation.
+Complete reviews persist in the existing table; incomplete intake/transcripts do not
+become durable. Real-data storage stays disabled under the existing T001 boundary.
+
+After a proposal establishes the full conversation-level confirmed state, `apply`
+calls `confirmation_evidence()`, then `await submitter.submit(key)` without another
+merchant command. Current-check, partial-input, pending interpretation/semantic and
+correction holds remain required. SQLite owns the atomic claim and no-resend rules.
+Beginning submission closes this intake to further turns; later instructions and
+amendments remain outside this workflow. A submission exception is visible and
+leaves this conversation closed for verification; it never authorizes replay.
+
+`submission_reply(outcome, language="en" | "ar")` is pure formatting for
+`SubmissionOutcome` or `ReconciliationOutcome`. Acceptance/found reports the official
+number. Rejection includes the supplied safe company reasons. Other outcomes report
+failure or outstanding verification without inventing a number. Authoritative
+`not_created` is distinct from a negative/inconclusive search. Unconfirmed local
+persistence and a found-result case revision conflict are disclosed separately from
+the company evidence; they do not erase an observed official number.
+
+`await conversation.report(outcome, language="en")` sends through the reviewer's
+existing `MessagingPort` to this conversation's recipient. Automatic submission uses
+the accepted proposal's response language. Reconciliation remains an explicit existing
+operation; its returned outcome can be passed to `report`. Reporting never submits.
+Each exact outcome is attempted once in this conversation instance, including when
+sending fails, raises, or returns an unknown/mismatched acknowledgment. Send reports
+are validated for message binding and do not prove delivery. This small seam adds no
+durable reply outbox: channel deduplication/receipts across restart remain the host's
+responsibility, and restart does not automatically report or resubmit.
+
+The `review.submission_status` snapshot reports the returned execution status, or
+`unfinished` while a submission is unresolved. `company_creation_attempted` becomes
+unknown (`null`) once submission starts: entering the coordinator alone cannot prove
+that an external call happened.
+
+The focused `tests/integration/test_intake_submission.py` exercises invented merchant
+messages, exact-source proposals, actual checking/review, SQLite confirmation/claim,
+synthetic company creation, the official-number reply, and no-resend boundaries.
+Scripted semantic verdicts establish wiring, not LLM extraction accuracy or real
+WhatsApp/company delivery. The local preview host remains review-only unless its
+composition explicitly supplies a submitter.
 
 ## Partial address assessment
 
@@ -154,7 +205,8 @@ linked to input, checking request and exact summary; never fabricate a passed
 review. Review mechanics stay out of merchant replies. Credential, budget and
 full-context guards stop processing, without fallback or silent truncation.
 A technical outage cannot erase a finding or waive company/blocking/input checks.
-No company submission policy is established by this local confirmation.
+Company submission remains governed by the existing durable submission coordinator;
+local confirmation grants no retry or recovery authority.
 
 The workspace host exposes configurable primary/backup model and route flags,
 with current Gemini primary and provisional GPT-6 Luna/Azure backup. It verifies

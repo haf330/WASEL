@@ -1,14 +1,15 @@
-"""Connect transient intake to existing checking/review, without creation authority."""
+"""Connect transient intake to checking/review and optional durable submission."""
 
 from copy import deepcopy
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
 
 from wasel_core.checking import OrderChecker, OrderReviewer, ReviewRefused
-from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.domain.messaging import MessageRecipient, MessageSendResult, TextMessage
 from wasel_core.domain.order_review import SummaryReply
 from wasel_core.domain.records import Timestamp, utc_now
+from wasel_core.intake.replies import submission_reply
 from wasel_core.intake.semantic import ReviewUnavailable, audit_request
 from wasel_core.intake.state import Intake, Proposal
 
@@ -18,7 +19,8 @@ class SingleOrderConversation:
 
     The host owns synchronization, message IDs and model execution. It must call
     begin_turn before interpretation, then apply with that returned state token.
-    No transcript/incomplete-input persistence or external company creation exists.
+    No transcript/incomplete-input persistence exists. Optional submission delegates
+    creation authority to the existing durable coordinator.
     """
 
     def __init__(
@@ -32,9 +34,14 @@ class SingleOrderConversation:
         semantic_reviewer=None,
         repair=None,
         address_assessor=None,
+        submitter=None,
     ):
         if recipient.channel != "whatsapp":
             raise ValueError("single-order conversation review is WhatsApp-only")
+        self.submitter = submitter
+        self.submission_started = False
+        self.submission_outcome = None
+        self.outcome_reports = {}
         self.intake = intake
         self.checker = checker
         self.reviewer = reviewer
@@ -60,6 +67,8 @@ class SingleOrderConversation:
         return self.reviewer.store.load(self.key) if self.key else None
 
     def begin_turn(self, message_id: str, text: str, *, occurred_at=None):
+        if self.submission_started:
+            raise ReviewRefused("submission_started")
         if self.intake.cancelled:
             raise ValueError("Conversation is cancelled")
         if not text.strip() or any(m["id"] == message_id for m in self.intake.transcript):
@@ -156,7 +165,12 @@ class SingleOrderConversation:
             "confirmation": review.confirmation.model_dump(mode="json") if usable else None,
             "notice": self.review_notice,
             "correction_pending": self.correction_pending,
-            "company_creation_attempted": False,
+            "company_creation_attempted": None if self.submission_started else False,
+            "submission_status": self.submission_outcome.status
+            if self.submission_outcome
+            else "unfinished"
+            if self.submission_started
+            else "not_started",
         }
         return state
 
@@ -189,13 +203,48 @@ class SingleOrderConversation:
             self.reviewer.invalidate_checks(review.key, "Interpretation or execution failed")
 
     async def apply(self, proposal: Proposal, *, turn: int):
+        if self.submission_started:
+            raise ReviewRefused("submission_started")
         if turn != self.turn or not self.intake.interpretation_pending:
             raise ValueError("Stale or already applied interpretation")
         try:
-            return await self._apply(proposal, turn=turn)
+            outcome = await self._apply(proposal, turn=turn)
         except BaseException:
             self.fail_turn()
             raise
+        # Sending failures must not invalidate or repeat an already claimed submission.
+        if self.submitter is not None and self.snapshot()["review"]["status"] == "confirmed":
+            self.confirmation_evidence()
+            self.submission_started = True
+            self.submission_outcome = await self.submitter.submit(self.key)
+            await self.report(self.submission_outcome, language=proposal.response_language)
+            outcome["state"]["review"] = self.snapshot()["review"]
+        return outcome
+
+    async def report(self, outcome, *, language="en"):
+        """Send one observation once per process; never retry or grant creation authority.
+
+        The host owns durable channel receipt/deduplication across restarts.
+        """
+        if self.key is None or outcome.execution.key != self.key:
+            raise ReviewRefused("outcome_review_mismatch")
+        text = submission_reply(outcome, language=language)
+        fingerprint = outcome.fingerprint()
+        if fingerprint in self.outcome_reports:
+            return self.outcome_reports[fingerprint]
+        message = TextMessage(
+            message_reference=uuid4(),
+            recipient=self.recipient,
+            conversation_id=self.conversation_id,
+            text=text,
+        )
+        # Record the attempt before I/O; unknown/failed sends do not automatically resend.
+        self.outcome_reports[fingerprint] = None
+        result = MessageSendResult.model_validate(await self.reviewer.messaging.send_text(message))
+        if not result.matches_request(message):
+            raise ValueError("Outcome message result does not match request")
+        self.outcome_reports[fingerprint] = result
+        return result
 
     async def _apply(self, proposal: Proposal, *, turn: int):
         if turn != self.turn or not self.intake.interpretation_pending:

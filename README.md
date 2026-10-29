@@ -1,5 +1,24 @@
 # WASEL
 
+## Confirmed intake through merchant outcome
+
+`SingleOrderConversation(..., submitter=OrderSubmitter(...))` now automatically hands
+fully confirmed intake to the existing one-attempt submission coordinator and sends
+an English/Arabic merchant outcome through `MessagingPort`. Configure
+`SQLiteOrderReviews` and `SQLiteSubmissions` with the same schema-v5 synthetic database;
+no tables or migration were added. All conversation readiness holds remain enforced.
+Acceptance/found includes the official order number; rejection includes company
+reasons; uncertainty/failure never fabricates a number or triggers a resend.
+Unconfirmed local saving or a found-result case conflict is reported separately.
+
+`submission_reply` is a pure formatter; `conversation.report(outcome)` also accepts
+an explicit reconciliation result. Sending failure never repeats company creation.
+Intake closes when submission starts; later instructions/amendments remain future work.
+Reply-attempt deduplication is local to the conversation instance; restart/channel
+receipt handling remains a host responsibility. Omitting `submitter` keeps the local
+preview review-only. Offline integration proves the connected synthetic path, not
+live WhatsApp delivery or language accuracy. See [composition and limits](docs/single-order-intake.md#optional-automatic-submission-and-merchant-outcome).
+
 ## Explicit application of saved found evidence
 
 Trusted application code can call `apply_saved_found(store, review_key, account_context)`
@@ -993,7 +1012,7 @@ Case identity is globally unique, reads/replacements are merchant-scoped, and re
 
 Operation memory retains exact caller-selected messages associated with an open conversation. It does not classify unrelated messages or execute intake. Call `append_message` and use its Boolean receipt result, or use `claim_message` for a body-free receipt path; do not preclaim an ID and then expect `append_message` to store it. Identity scope includes channel, integration, sender and message ID. Receipt claims alone are not exactly-once execution of an external action. Deleting message bodies keeps receipt tombstones, order records and metadata audit entries.
 
-Save `SubmissionJournal` before recording `SubmissionAttempt` events. Original request/translated parameter JSON remain immutable; never supply credentials. Journals preserve claims and inputs, not proof that bytes reached a company. The separate submission workflow above atomically adds dispatch ownership and executes one initial call; these general journal methods alone grant no execution authority. Retry, lookup/reconciliation execution and automatic deletion scheduling remain unimplemented. Individual order deletion and delivery-problem persistence are outside Stage 0.
+Save `SubmissionJournal` before recording `SubmissionAttempt` events. Original request/translated parameter JSON remain immutable; never supply credentials. Journals preserve claims and inputs, not proof that bytes reached a company. The separate submission workflow above atomically adds dispatch ownership and executes one initial call; these general journal methods alone grant no execution authority. Creation retry and automatic deletion scheduling remain unimplemented; bounded reconciliation is implemented separately above. Individual order deletion and delivery-problem persistence are outside Stage 0.
 
 ## Local synthetic company simulator
 
@@ -1025,6 +1044,11 @@ In the protected profile identical requests reuse a fake order number; changing 
 Extension points: add scenario data without changing transport, add capabilities in separate `wasel_runtime/simulator/` modules, and add a route/client method for a new port. Keep source-backed real-company adapters separate. Large-traffic throughput, PostgreSQL support and production hosting are not tested or implemented.
 
 ## Verification and continuous checks
+
+On Windows, set `$env:PYTHONUTF8 = "1"` before verification so existing Arabic
+fixtures and source files are read as UTF-8. The consolidated checkpoint passes
+1,364 offline tests, including 27 intake-to-submission integration cases; eleven
+README Python examples and Ruff lint/format checks pass.
 
 The GitHub workflow in `.github/workflows/checks.yml` runs on pushes and pull requests, with read-only repository permissions, Python 3.12/3.13, pinned action revisions, uv 0.11.24 and locked dependencies. It runs lint, formatting, tests, README examples and a package build. It uses invented data and loopback HTTP, with no company, WhatsApp or LLM credentials. Workflow configuration does not prove a successful run; inspect the actual GitHub check result.
 
