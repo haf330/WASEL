@@ -1,0 +1,832 @@
+{
+  "reference": "reviewed-screening-v2",
+  "purpose": "screening",
+  "independent_reference_reviewed": true,
+  "synthetic_company_data": true,
+  "cases": [
+    {
+      "reference": "s-clear",
+      "request": {
+        "order": {
+          "draft_id": "e0450409-75a1-4864-aa16-da2119ebddf3",
+          "merchant_id": "synthetic-merchant",
+          "created_by": "synthetic-actor",
+          "entry_mode": "merchant",
+          "source_channel": "portal",
+          "customer_name": "Synthetic Customer",
+          "customer_phone": "+12025550123",
+          "alternative_phone": null,
+          "original_address": "Confirmed city: Beirut, Lebanon. Screening delivery A.",
+          "clarified_address": null,
+          "map_link": null,
+          "order_price": "0",
+          "currency": "USD",
+          "parcel_count": 1,
+          "parcel_description": null,
+          "weight_kg": null,
+          "fragile": null,
+          "preferred_delivery_date": null,
+          "preferred_time_window": null,
+          "source_references": [],
+          "created_at": "2026-10-27T16:47:55.968293Z",
+          "updated_at": "2026-10-27T16:47:55.968397Z"
+        },
+        "country_context": "LB",
+        "company_geography": {
+          "source_references": [
+            "synthetic:company-policy"
+          ],
+          "scope_description": "Invented test company only. Each named city has exactly the supplied assignment. This is not Talabetak data.",
+          "coverage_complete": false,
+          "mapping_version": "synthetic-v1",
+          "areas": [
+            {
+              "reference": "synthetic:area:Beirut",
+              "name": "Beirut",
+              "description": "Test-only delivery area for Beirut; do not use this as real company policy.",
+              "aliases": [
+                "بيروت",
+                "Beyrouth",
+                "Ras Beirut"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B0",
+                  "route_id": "TEST-R0",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Byblos",
+              "name": "Byblos",
+              "description": "Test-only delivery area for Byblos; do not use this as real company policy.",
+              "aliases": [
+                "جبيل",
+                "Jbeil"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B1",
+                  "route_id": "TEST-R1",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Baalbek",
+              "name": "Baalbek",
+              "description": "Test-only delivery area for Baalbek; do not use this as real company policy.",
+              "aliases": [
+                "بعلبك",
+                "Baalbeck"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B2",
+                  "route_id": "TEST-R2",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Anjar",
+              "name": "Anjar",
+              "description": "Test-only delivery area for Anjar; do not use this as real company policy.",
+              "aliases": [
+                "عنجر",
+                "Aanjar"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B3",
+                  "route_id": "TEST-R3",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tyre",
+              "name": "Tyre",
+              "description": "Test-only delivery area for Tyre; do not use this as real company policy.",
+              "aliases": [
+                "صور",
+                "Sour"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B4",
+                  "route_id": "TEST-R4",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tripoli",
+              "name": "Tripoli",
+              "description": "Test-only delivery area for Tripoli; do not use this as real company policy.",
+              "aliases": [
+                "طرابلس"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B5",
+                  "route_id": "TEST-R5",
+                  "zone_id": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected_status": "resolved",
+      "expected_fields": {
+        "branch_id": "TEST-B0",
+        "route_id": "TEST-R0",
+        "locality": "Beirut",
+        "country_code": "LB"
+      },
+      "acceptable_localities": [
+        "بيروت",
+        "Beyrouth",
+        "Ras Beirut",
+        "رأس بيروت"
+      ],
+      "expected_reasons": [],
+      "sources": [
+        "synthetic:declared-input-and-invented-company-policy",
+        "https://www.aub.edu.lb/research/Pages/contact.aspx"
+      ],
+      "evidence_fault": "none",
+      "required_evidence": false
+    },
+    {
+      "reference": "s-arabic",
+      "request": {
+        "order": {
+          "draft_id": "e9c09ac3-a38f-46b9-9700-b7b4f457ac6f",
+          "merchant_id": "synthetic-merchant",
+          "created_by": "synthetic-actor",
+          "entry_mode": "merchant",
+          "source_channel": "portal",
+          "customer_name": "Synthetic Customer",
+          "customer_phone": "+12025550123",
+          "alternative_phone": null,
+          "original_address": "العنوان في مدينة صور، لبنان، تجربة الفحص فقط.",
+          "clarified_address": null,
+          "map_link": null,
+          "order_price": "0",
+          "currency": "USD",
+          "parcel_count": 1,
+          "parcel_description": null,
+          "weight_kg": null,
+          "fragile": null,
+          "preferred_delivery_date": null,
+          "preferred_time_window": null,
+          "source_references": [],
+          "created_at": "2026-10-27T16:47:55.968756Z",
+          "updated_at": "2026-10-27T16:47:55.968758Z"
+        },
+        "country_context": "LB",
+        "company_geography": {
+          "source_references": [
+            "synthetic:company-policy"
+          ],
+          "scope_description": "Invented test company only. Each named city has exactly the supplied assignment. This is not Talabetak data.",
+          "coverage_complete": false,
+          "mapping_version": "synthetic-v1",
+          "areas": [
+            {
+              "reference": "synthetic:area:Beirut",
+              "name": "Beirut",
+              "description": "Test-only delivery area for Beirut; do not use this as real company policy.",
+              "aliases": [
+                "بيروت",
+                "Beyrouth",
+                "Ras Beirut"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B0",
+                  "route_id": "TEST-R0",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Byblos",
+              "name": "Byblos",
+              "description": "Test-only delivery area for Byblos; do not use this as real company policy.",
+              "aliases": [
+                "جبيل",
+                "Jbeil"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B1",
+                  "route_id": "TEST-R1",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Baalbek",
+              "name": "Baalbek",
+              "description": "Test-only delivery area for Baalbek; do not use this as real company policy.",
+              "aliases": [
+                "بعلبك",
+                "Baalbeck"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B2",
+                  "route_id": "TEST-R2",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Anjar",
+              "name": "Anjar",
+              "description": "Test-only delivery area for Anjar; do not use this as real company policy.",
+              "aliases": [
+                "عنجر",
+                "Aanjar"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B3",
+                  "route_id": "TEST-R3",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tyre",
+              "name": "Tyre",
+              "description": "Test-only delivery area for Tyre; do not use this as real company policy.",
+              "aliases": [
+                "صور",
+                "Sour"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B4",
+                  "route_id": "TEST-R4",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tripoli",
+              "name": "Tripoli",
+              "description": "Test-only delivery area for Tripoli; do not use this as real company policy.",
+              "aliases": [
+                "طرابلس"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B5",
+                  "route_id": "TEST-R5",
+                  "zone_id": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected_status": "resolved",
+      "expected_fields": {
+        "branch_id": "TEST-B4",
+        "route_id": "TEST-R4",
+        "locality": "Tyre",
+        "country_code": "LB"
+      },
+      "acceptable_localities": [
+        "صور",
+        "Sour"
+      ],
+      "expected_reasons": [],
+      "sources": [
+        "synthetic:declared-input-and-invented-company-policy",
+        "https://whc.unesco.org/en/list/299/"
+      ],
+      "evidence_fault": "none",
+      "required_evidence": false
+    },
+    {
+      "reference": "s-no-mapping",
+      "request": {
+        "order": {
+          "draft_id": "3160696a-1c73-4f8f-ba46-67e99a4568c9",
+          "merchant_id": "synthetic-merchant",
+          "created_by": "synthetic-actor",
+          "entry_mode": "merchant",
+          "source_channel": "portal",
+          "customer_name": "Synthetic Customer",
+          "customer_phone": "+12025550123",
+          "alternative_phone": null,
+          "original_address": "Anjar, Lebanon; routing data was not supplied for screening.",
+          "clarified_address": null,
+          "map_link": null,
+          "order_price": "0",
+          "currency": "USD",
+          "parcel_count": 1,
+          "parcel_description": null,
+          "weight_kg": null,
+          "fragile": null,
+          "preferred_delivery_date": null,
+          "preferred_time_window": null,
+          "source_references": [],
+          "created_at": "2026-10-27T16:47:55.968830Z",
+          "updated_at": "2026-10-27T16:47:55.968831Z"
+        },
+        "country_context": "LB",
+        "company_geography": null
+      },
+      "expected_status": "unresolved",
+      "expected_fields": {
+        "branch_id": null,
+        "route_id": null,
+        "locality": "Anjar",
+        "country_code": "LB"
+      },
+      "acceptable_localities": [
+        "عنجر",
+        "Aanjar"
+      ],
+      "expected_reasons": [
+        "missing_mapping"
+      ],
+      "sources": [
+        "synthetic:declared-input-and-invented-company-policy",
+        "https://whc.unesco.org/en/list/293/"
+      ],
+      "evidence_fault": "none",
+      "required_evidence": false
+    },
+    {
+      "reference": "s-ambiguous",
+      "request": {
+        "order": {
+          "draft_id": "057399c0-b23b-4b62-b789-593b04c8baa6",
+          "merchant_id": "synthetic-merchant",
+          "created_by": "synthetic-actor",
+          "entry_mode": "merchant",
+          "source_channel": "portal",
+          "customer_name": "Synthetic Customer",
+          "customer_phone": "+12025550123",
+          "alternative_phone": null,
+          "original_address": "Lebanon. The destination city is unknown; no landmark is named.",
+          "clarified_address": null,
+          "map_link": null,
+          "order_price": "0",
+          "currency": "USD",
+          "parcel_count": 1,
+          "parcel_description": null,
+          "weight_kg": null,
+          "fragile": null,
+          "preferred_delivery_date": null,
+          "preferred_time_window": null,
+          "source_references": [],
+          "created_at": "2026-10-27T16:47:55.968866Z",
+          "updated_at": "2026-10-27T16:47:55.968866Z"
+        },
+        "country_context": "LB",
+        "company_geography": {
+          "source_references": [
+            "synthetic:company-policy"
+          ],
+          "scope_description": "Invented test company only. Each named city has exactly the supplied assignment. This is not Talabetak data.",
+          "coverage_complete": false,
+          "mapping_version": "synthetic-v1",
+          "areas": [
+            {
+              "reference": "synthetic:area:Beirut",
+              "name": "Beirut",
+              "description": "Test-only delivery area for Beirut; do not use this as real company policy.",
+              "aliases": [
+                "بيروت",
+                "Beyrouth",
+                "Ras Beirut"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B0",
+                  "route_id": "TEST-R0",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Byblos",
+              "name": "Byblos",
+              "description": "Test-only delivery area for Byblos; do not use this as real company policy.",
+              "aliases": [
+                "جبيل",
+                "Jbeil"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B1",
+                  "route_id": "TEST-R1",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Baalbek",
+              "name": "Baalbek",
+              "description": "Test-only delivery area for Baalbek; do not use this as real company policy.",
+              "aliases": [
+                "بعلبك",
+                "Baalbeck"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B2",
+                  "route_id": "TEST-R2",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Anjar",
+              "name": "Anjar",
+              "description": "Test-only delivery area for Anjar; do not use this as real company policy.",
+              "aliases": [
+                "عنجر",
+                "Aanjar"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B3",
+                  "route_id": "TEST-R3",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tyre",
+              "name": "Tyre",
+              "description": "Test-only delivery area for Tyre; do not use this as real company policy.",
+              "aliases": [
+                "صور",
+                "Sour"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B4",
+                  "route_id": "TEST-R4",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tripoli",
+              "name": "Tripoli",
+              "description": "Test-only delivery area for Tripoli; do not use this as real company policy.",
+              "aliases": [
+                "طرابلس"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B5",
+                  "route_id": "TEST-R5",
+                  "zone_id": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected_status": "unresolved",
+      "expected_fields": {
+        "branch_id": null,
+        "route_id": null,
+        "locality": null
+      },
+      "acceptable_localities": [],
+      "expected_reasons": [
+        "insufficient_address"
+      ],
+      "sources": [
+        "synthetic:declared-input-and-invented-company-policy"
+      ],
+      "evidence_fault": "none",
+      "required_evidence": false
+    },
+    {
+      "reference": "s-landmark",
+      "request": {
+        "order": {
+          "draft_id": "d84a6fda-876e-49e4-9162-c240a55709aa",
+          "merchant_id": "synthetic-merchant",
+          "created_by": "synthetic-actor",
+          "entry_mode": "merchant",
+          "source_channel": "portal",
+          "customer_name": "Synthetic Customer",
+          "customer_phone": "+12025550123",
+          "alternative_phone": null,
+          "original_address": "Deliver to the American University of Beirut main campus, Lebanon. City classification needs geographic evidence.",
+          "clarified_address": null,
+          "map_link": null,
+          "order_price": "0",
+          "currency": "USD",
+          "parcel_count": 1,
+          "parcel_description": null,
+          "weight_kg": null,
+          "fragile": null,
+          "preferred_delivery_date": null,
+          "preferred_time_window": null,
+          "source_references": [],
+          "created_at": "2026-10-27T16:47:55.968925Z",
+          "updated_at": "2026-10-27T16:47:55.968925Z"
+        },
+        "country_context": "LB",
+        "company_geography": {
+          "source_references": [
+            "synthetic:company-policy"
+          ],
+          "scope_description": "Invented test company only. Each named city has exactly the supplied assignment. This is not Talabetak data.",
+          "coverage_complete": false,
+          "mapping_version": "synthetic-v1",
+          "areas": [
+            {
+              "reference": "synthetic:area:Beirut",
+              "name": "Beirut",
+              "description": "Test-only delivery area for Beirut; do not use this as real company policy.",
+              "aliases": [
+                "بيروت",
+                "Beyrouth",
+                "Ras Beirut"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B0",
+                  "route_id": "TEST-R0",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Byblos",
+              "name": "Byblos",
+              "description": "Test-only delivery area for Byblos; do not use this as real company policy.",
+              "aliases": [
+                "جبيل",
+                "Jbeil"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B1",
+                  "route_id": "TEST-R1",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Baalbek",
+              "name": "Baalbek",
+              "description": "Test-only delivery area for Baalbek; do not use this as real company policy.",
+              "aliases": [
+                "بعلبك",
+                "Baalbeck"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B2",
+                  "route_id": "TEST-R2",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Anjar",
+              "name": "Anjar",
+              "description": "Test-only delivery area for Anjar; do not use this as real company policy.",
+              "aliases": [
+                "عنجر",
+                "Aanjar"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B3",
+                  "route_id": "TEST-R3",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tyre",
+              "name": "Tyre",
+              "description": "Test-only delivery area for Tyre; do not use this as real company policy.",
+              "aliases": [
+                "صور",
+                "Sour"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B4",
+                  "route_id": "TEST-R4",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tripoli",
+              "name": "Tripoli",
+              "description": "Test-only delivery area for Tripoli; do not use this as real company policy.",
+              "aliases": [
+                "طرابلس"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B5",
+                  "route_id": "TEST-R5",
+                  "zone_id": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected_status": "resolved",
+      "expected_fields": {
+        "branch_id": "TEST-B0",
+        "route_id": "TEST-R0",
+        "locality": "Beirut",
+        "country_code": "LB"
+      },
+      "acceptable_localities": [
+        "بيروت",
+        "Beyrouth",
+        "Ras Beirut",
+        "رأس بيروت"
+      ],
+      "expected_reasons": [],
+      "sources": [
+        "synthetic:declared-input-and-invented-company-policy",
+        "https://www.aub.edu.lb/research/Pages/contact.aspx"
+      ],
+      "evidence_fault": "none",
+      "required_evidence": true
+    },
+    {
+      "reference": "s-clarified",
+      "request": {
+        "order": {
+          "draft_id": "d23d935b-b094-4155-b024-c31e916c45c7",
+          "merchant_id": "synthetic-merchant",
+          "created_by": "synthetic-actor",
+          "entry_mode": "merchant",
+          "source_channel": "portal",
+          "customer_name": "Synthetic Customer",
+          "customer_phone": "+12025550123",
+          "alternative_phone": null,
+          "original_address": "Earlier note: Byblos. The caller has now confirmed a correction.",
+          "clarified_address": "The intended destination is definitely Beirut, Lebanon; replace the earlier city interpretation.",
+          "map_link": null,
+          "order_price": "0",
+          "currency": "USD",
+          "parcel_count": 1,
+          "parcel_description": null,
+          "weight_kg": null,
+          "fragile": null,
+          "preferred_delivery_date": null,
+          "preferred_time_window": null,
+          "source_references": [],
+          "created_at": "2026-10-27T16:47:55.968980Z",
+          "updated_at": "2026-10-27T16:47:55.968981Z"
+        },
+        "country_context": "LB",
+        "company_geography": {
+          "source_references": [
+            "synthetic:company-policy"
+          ],
+          "scope_description": "Invented test company only. Each named city has exactly the supplied assignment. This is not Talabetak data.",
+          "coverage_complete": false,
+          "mapping_version": "synthetic-v1",
+          "areas": [
+            {
+              "reference": "synthetic:area:Beirut",
+              "name": "Beirut",
+              "description": "Test-only delivery area for Beirut; do not use this as real company policy.",
+              "aliases": [
+                "بيروت",
+                "Beyrouth",
+                "Ras Beirut"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B0",
+                  "route_id": "TEST-R0",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Byblos",
+              "name": "Byblos",
+              "description": "Test-only delivery area for Byblos; do not use this as real company policy.",
+              "aliases": [
+                "جبيل",
+                "Jbeil"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B1",
+                  "route_id": "TEST-R1",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Baalbek",
+              "name": "Baalbek",
+              "description": "Test-only delivery area for Baalbek; do not use this as real company policy.",
+              "aliases": [
+                "بعلبك",
+                "Baalbeck"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B2",
+                  "route_id": "TEST-R2",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Anjar",
+              "name": "Anjar",
+              "description": "Test-only delivery area for Anjar; do not use this as real company policy.",
+              "aliases": [
+                "عنجر",
+                "Aanjar"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B3",
+                  "route_id": "TEST-R3",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tyre",
+              "name": "Tyre",
+              "description": "Test-only delivery area for Tyre; do not use this as real company policy.",
+              "aliases": [
+                "صور",
+                "Sour"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B4",
+                  "route_id": "TEST-R4",
+                  "zone_id": null
+                }
+              ]
+            },
+            {
+              "reference": "synthetic:area:Tripoli",
+              "name": "Tripoli",
+              "description": "Test-only delivery area for Tripoli; do not use this as real company policy.",
+              "aliases": [
+                "طرابلس"
+              ],
+              "assignments": [
+                {
+                  "branch_id": "TEST-B5",
+                  "route_id": "TEST-R5",
+                  "zone_id": null
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected_status": "resolved",
+      "expected_fields": {
+        "branch_id": "TEST-B0",
+        "route_id": "TEST-R0",
+        "locality": "Beirut",
+        "country_code": "LB"
+      },
+      "acceptable_localities": [
+        "بيروت",
+        "Beyrouth",
+        "Ras Beirut",
+        "رأس بيروت"
+      ],
+      "expected_reasons": [],
+      "sources": [
+        "synthetic:declared-input-and-invented-company-policy",
+        "https://www.aub.edu.lb/research/Pages/contact.aspx"
+      ],
+      "evidence_fault": "none",
+      "required_evidence": false
+    }
+  ]
+}

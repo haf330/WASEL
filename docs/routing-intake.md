@@ -1,0 +1,101 @@
+# Local geographic routing in intake
+
+`wasel_runtime.routing_reference.RoutingReference` loads the independent JSON
+test reference prepared from the supplied routing workbook. The source workbook
+is never read or edited by intake. Private reference data is not distributed in
+this repository. The local workspace's curation tools retain exclusions, selected
+conflict overrides, original source hash and source rows.
+
+`IntakeGeography` composes that reference with the existing geographic resolver,
+OpenRouter adapter, Google evidence provider and existing geographic usage ledger.
+Importing the module makes no network calls. Startup validates files, settings,
+approval and credentials; requests invoke the configured endpoint. Company order
+validation remains simulated in the workspace host. No submission runs.
+
+## Test rules
+
+- Require valid positive total order weight in kilograms for every order. Ask
+  when missing or invalid; reuse already supplied valid weight.
+- For areas with two assignments, positive weight up to and including 10 kg uses
+  the normal assignment; above 10 kg uses bulky. The threshold is configurable.
+- A sole assignment covers every weight, including the 27 Beirut-group areas
+  with no bulky row. Use the legacy Beirut group as the explicit test scope.
+- These are owner-approved test assumptions, not verified Talabetak thresholds,
+  production boundaries or proof that reference codes are API identifiers.
+
+Service selection belongs to trusted code. The geographic model receives only
+address/map/country context and eligible area assignments. It receives neither
+weight nor customer name, phone or price. It must still judge whether the address
+supports a candidate; being shortlisted is not geographic proof.
+
+## Assessment before completion
+
+The same runtime exposes a separate partial-address assessment without company
+routing candidates or complete-order fields. It investigates named places with
+Google evidence and returns sufficiency or a grounded clarification question.
+It shares original limits/ledger and the host parent model ceiling. It does not
+select a route or advance completion. Collection grounding requests street,
+district and city where supported; displayed candidate information comes directly
+from grounded findings. A place question or inability to identify the candidate
+cannot itself grant sufficiency. The inspector separates this assessment
+from final geographic routing and simulated company checks.
+See [address assessment](address-assessment.md).
+
+## Candidate retrieval and freshness
+
+The local loader validates partial coverage, counts, source references and service
+uniqueness. It retrieves up to eight area candidates using normalized bilingual
+names, optional written articles and bounded spelling similarity. It does not
+load the complete catalogue into the model. Area labels are not verified polygons
+or boundaries. Landmark-only, map-only and unfamiliar transliterated addresses
+can miss applicable candidates. No match cannot establish outside coverage.
+
+Snapshots bind reference contents and test policy to a mapping version, preserve
+source-row references and expose only the selected service per area. Checking
+also binds the entire order, including weight. Weight/address edits require new
+checks, a new summary and new confirmation; invalid weight cannot reuse approval.
+Geographic uncertainty, missing mapping, provider failure and exhausted limits
+remain nonblocking operations-review results under the existing checker contract.
+Destination-detail questions remain the intake's separate responsibility.
+
+## Local configuration
+
+The active intake, reply, semantic audit and geographic flows use
+`openai/gpt-6-luna` through the fixed `azure` route. Geographic endpoint settings
+select `max_completion_tokens` and reasoning effort `none`. Historical
+`geography-live.toml` screening candidates and reports are preserved; they are
+not the active routing-intake configuration. No Gemini fallback is selected.
+
+
+Use `examples/routing-intake.toml`. Paths resolve relative to that file. It points
+to the ignored local JSON and active `geography-luna.toml`; the latter retains
+the original US$10 ledger. The example records the owner's report of Talabetak's
+external-processing approval dated 2026-10-29. This does not settle customer-data
+retention. Use invented customer inputs only. A missing reference, approval or
+credential stops startup; there is no silent simulated geographic fallback.
+
+From the parent workspace, with its existing environment:
+
+```bash
+uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8776
+```
+
+The host retains its separate US$2 intake ledger and six model HTTP starts per
+merchant turn, including geographic retries and semantic repair/backup. The last
+slot is reserved for a model reply when needed; code-owned collection replies
+make no final model call. Geographic time/evidence/usage ceilings
+also apply. Manual rechecking can make paid geographic calls under those limits;
+it is a separate operation, not another six-call merchant turn. Existing supplied
+mode remains available without `--routing-settings`.
+
+The inspector distinguishes actual geography from simulated company checks,
+shows current results and safe diagnostics, and renders returned Google Maps
+source/attribution links when used. Prior result sources are hidden after edits.
+Diagnostics persist no address, prompt or source content. Browser exports are an
+explicit local action and can include reference candidates and source links.
+
+Offline tests cover boundary weights, sole assignments, bilingual retrieval,
+invalid/stale contexts, provider failures and parent request limits. Bounded live
+probes on preserved development inputs establish wiring only. Full geographic
+acceptance, broad language quality, verified production mappings, company API
+integration, actual customer retention and channel delivery remain incomplete.

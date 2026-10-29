@@ -1,0 +1,179 @@
+"""Bounded attribution checks, not general Arabic/Arabizi interpretation.
+
+Interpret copies of exact quotes. Never normalize stored evidence or source text.
+Delivery instructions use the existing original/clarified address fields.
+"""
+
+import json
+import re
+from decimal import Decimal
+
+NEGATION_PATTERN = r"(?<!\w)(?:ما\s*|مش\s+|mish\s+|mesh\s+|bale\s+ma\s+|don't\s+|do\s+not\s+)$"
+_NEGATION = re.compile(NEGATION_PATTERN, re.IGNORECASE)
+_INSTRUCTION_FIELDS = {"original_address", "clarified_address"}
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫أإآ", "01234567890123456789.ااا")
+_WORDS = {
+    "صفر": "0",
+    "عشرين": "20",
+    "ثلاثين": "30",
+    "تلاتين": "30",
+    "اربعين": "40",
+    "خمسين": "50",
+    "خمسة وعشرين الف": "25000",
+    "tletin": "30",
+    "tleteen": "30",
+    "khamsa w 3eshreen alf": "25000",
+}
+_FRAGILE = {
+    "قابل للكسر": True,
+    "مش قابل للكسر": False,
+    "fragile": True,
+    "mish fragile": False,
+    "mesh fragile": False,
+    "not fragile": False,
+}
+_CURRENCY = re.compile(r"(?<!\w)(?:usd|dollars?|دولار|lbp|ليرة|ل\.ل)(?!\w)|\$", re.I)
+_LABEL = re.compile(r"^(?:order price|price|السعر|سعر الطلب|تصحيح السعر)\s*:?\s*", re.I)
+
+
+def _structured(excerpt):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Ambiguity: duplicate structured evidence keys.")
+            result[key] = value
+        return result
+
+    if not excerpt.lstrip().startswith("{"):
+        return None
+    try:
+        result = json.loads(excerpt, parse_float=Decimal, object_pairs_hook=unique)
+    except json.JSONDecodeError as error:
+        raise ValueError("Invalid evidence: unsupported structured quote.") from error
+    return result if isinstance(result, dict) else None
+
+
+def check_occurrences(text, excerpt, field):
+    """Examine every raw occurrence; evidence has no offsets to select one."""
+    starts, offset = [], 0
+    while (start := text.find(excerpt, offset)) >= 0:
+        starts.append(start)
+        offset = start + 1
+    if not starts:
+        raise ValueError("Invalid evidence: quote is not verbatim in its source.")
+    if field == "fragile" or field in _INSTRUCTION_FIELDS:
+        negated = [
+            bool(_NEGATION.search(text[:start]))
+            or field == "fragile"
+            and bool(re.search(r"(?<!\w)not\s+$", text[:start], re.I))
+            for start in starts
+        ]
+        if any(negated):
+            if not all(negated):
+                raise ValueError(
+                    "Ambiguity: identical excerpts have conflicting negation contexts."
+                )
+            raise ValueError("Invalid evidence: excerpt clips preceding negation.")
+    if field in ("fragile", "order_price"):
+        for start in starts:
+            end = start + len(excerpt)
+            if (
+                start
+                and re.match(r"\w", excerpt[0])
+                and re.match(r"\w", text[start - 1])
+                or end < len(text)
+                and re.match(r"\w", excerpt[-1])
+                and re.match(r"\w", text[end])
+                or field == "order_price"
+                and (
+                    start > 1
+                    and text[start - 1] in ".,٫٬"
+                    and text[start - 2].isdigit()
+                    or end + 1 < len(text)
+                    and text[end] in ".,٫٬"
+                    and text[end + 1].isdigit()
+                )
+            ):
+                raise ValueError("Invalid evidence: excerpt cuts a word or numeric token.")
+
+
+def _price(excerpt):
+    text = " ".join(excerpt.translate(_DIGITS).casefold().split())
+    currencies = {
+        "USD" if token in ("usd", "$", "dollar", "dollars", "دولار") else "LBP"
+        for token in _CURRENCY.findall(text)
+    }
+    if len(currencies) > 1:
+        raise ValueError("Ambiguity: conflicting currencies in price evidence.")
+    text = _LABEL.sub("", _CURRENCY.sub("", text)).strip()
+    if text in _WORDS:
+        return Decimal(_WORDS[text]), currencies
+    if "٬" in text:
+        if not re.fullmatch(r"\d{1,3}(?:٬\d{3})+(?:\.\d+)?", text):
+            raise ValueError("Ambiguity: invalid thousands grouping in price evidence.")
+        text = text.replace("٬", "")
+    if "," in text or len(re.findall(r"(?<!\w)\d+(?:\.\d+)?(?!\w)", text)) > 1:
+        raise ValueError("Ambiguity: separators or multiple candidate amounts need clarification.")
+    if not re.fullmatch(r"-?\d+(?:\.\d+)?", text):
+        raise ValueError("Invalid evidence: unsupported price wording.")
+    return Decimal(text), currencies
+
+
+def grounded_value(field, value, sources, *, currency=None):
+    """Return an attributed value or an existing reducer-compatible ValueError."""
+    if field not in {"order_price", "fragile", *_INSTRUCTION_FIELDS}:
+        return value
+    amounts, currencies = [], set()
+    for text, excerpt in sources:
+        check_occurrences(text, excerpt, field)
+        record = _structured(excerpt)
+        quote = excerpt
+        if record is not None:
+            if field not in record:
+                raise ValueError(
+                    "Invalid evidence: structured quote does not attribute this field."
+                )
+            quote = record[field]
+        if field == "order_price":
+            if isinstance(quote, bool) or not isinstance(quote, (str, int, Decimal)):
+                raise ValueError("Invalid evidence: unsupported cited price.")
+            amount, units = _price(str(quote))
+            # A numeric-only quote must not select a convenient occurrence when
+            # adjacent explicit units disagree. Do not scan unrelated numbers.
+            if record is None:
+                for match in re.finditer(re.escape(excerpt), text):
+                    before = list(_CURRENCY.finditer(text[: match.start()]))
+                    before = before[-1] if before else None
+                    if before and not text[before.end() : match.start()].strip():
+                        units.update(_price("0 " + before.group())[1])
+                    after = _CURRENCY.match(text[match.end() :].lstrip())
+                    if after:
+                        units.update(_price("0 " + after.group())[1])
+            if record is not None and record.get("currency") is not None:
+                if record["currency"] not in ("USD", "LBP"):
+                    raise ValueError("Invalid evidence: unsupported cited currency.")
+                units.add(record["currency"])
+            amounts.append(amount)
+            currencies.update(units)
+        elif field == "fragile":
+            if record is not None and (isinstance(quote, bool) or quote is None):
+                expected = quote
+            elif isinstance(quote, str) and " ".join(quote.casefold().split()) in _FRAGILE:
+                expected = _FRAGILE[" ".join(quote.casefold().split())]
+            else:
+                raise ValueError("Invalid evidence: unsupported fragility wording.")
+            amounts.append(expected)
+        elif re.search(NEGATION_PATTERN.removesuffix("$"), str(quote), re.I):
+            if not isinstance(quote, str) or not isinstance(value, str) or quote not in value:
+                raise ValueError("Invalid evidence: preserve full negated instructions verbatim.")
+    if field in ("order_price", "fragile"):
+        if len(set(amounts)) != 1 or len(currencies) > 1:
+            raise ValueError("Ambiguity: conflicting cited values or currencies.")
+        if currencies and currency is not None and currency not in currencies:
+            raise ValueError("Ambiguity: cited currency conflicts with the order currency.")
+        if amounts[0] != (Decimal(value) if field == "order_price" else value):
+            raise ValueError(f"Invalid evidence: proposed {field} differs from its cited value.")
+        # Keep the first cited representation and the caller's evidence ordering.
+        return str(amounts[0]) if field == "order_price" else value
+    return value

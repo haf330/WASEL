@@ -1,0 +1,336 @@
+"""Offline supplied proposals; c06/r06 texts from tracked span-grounding references."""
+
+from decimal import Decimal
+
+import pytest
+from test_single_order_intake import apply, approve, proposed, ready, run
+from test_single_order_intake import flow as intake_flow
+
+from wasel_core.checking import ReviewRefused
+from wasel_core.intake.state import Evidence, Intake, Proposal
+
+flow = intake_flow
+
+
+def change(intake, field, value, text, *, excerpt=None, kind="addition", refs=None):
+    message_id = f"source-{len(intake.transcript)}"
+    intake.transcript.append({"id": message_id, "role": "merchant", "text": text})
+    evidence = refs or [dict(message_id=message_id, excerpt=excerpt or text)]
+    return intake.apply(
+        Proposal(
+            changes=[dict(field=field, value=value, kind=kind, evidence=evidence)],
+            issues=[],
+            unresolved_fields=[],
+            resolutions=[],
+            intent="no_change",
+            intent_evidence=[],
+            address_quality="unknown",
+            address_evidence=[],
+        )
+    )
+
+
+def reference(flow, case, *, wrong=False):
+    account = flow.intake.account.model_dump(mode="json")
+    account["defaults"].update(
+        currency="USD", currency_source="company", phone_region="LB", phone_region_source="company"
+    )
+    intake = Intake(type(flow.intake.account).model_validate(account))
+    if case == "c06":
+        texts = [
+            "طلب لـLina Mansour، +961 76 444 444",
+            "جبيل، حي مار يوحنا، بناية البحر",
+            "السعر 18.4500 متل عملة حسابي",
+            "done entering, please check",
+        ]
+        slots = [
+            ("customer_name", "Lina Mansour", 1, "Lina Mansour"),
+            ("customer_phone", "+96176444444", 1, "+961 76 444 444"),
+            ("original_address", texts[1], 2, texts[1]),
+            ("order_price", "999" if wrong else "18.4500", 3, "18.4500"),
+        ]
+    else:
+        texts = [
+            "طلب لسارة ناصر 71 111 111، بيروت، الحمرا، بناية الأرز؛ 30 USD",
+            "الغرض مش قابل للكسر",
+            "هيدي كل التفاصيل",
+        ]
+        slots = [
+            ("customer_name", "سارة ناصر", 1, "سارة ناصر"),
+            ("customer_phone", "+96171111111", 1, "71 111 111"),
+            ("original_address", "بيروت، الحمرا، بناية الأرز", 1, "بيروت، الحمرا، بناية الأرز"),
+            ("order_price", "30", 1, "30"),
+            ("currency", "USD", 1, "USD"),
+            ("fragile", wrong, 2, "قابل للكسر" if wrong else "مش قابل للكسر"),
+        ]
+    intake.transcript = [dict(id=f"m{i}", role="merchant", text=t) for i, t in enumerate(texts, 1)]
+    proposal = Proposal(
+        changes=[
+            dict(field=f, value=v, kind="addition", evidence=[dict(message_id=f"m{i}", excerpt=e)])
+            for f, v, i, e in slots
+        ],
+        issues=[],
+        unresolved_fields=[],
+        resolutions=[],
+        intent="finished",
+        intent_evidence=[dict(message_id=f"m{len(texts)}", excerpt=texts[-1])],
+        address_quality="adequate",
+        address_evidence=[
+            dict(message_id=f"m{i}", excerpt=e) for f, _, i, e in slots if f == "original_address"
+        ],
+    )
+    return intake, intake.apply(proposal)
+
+
+@pytest.mark.parametrize("case,field", [("c06", "order_price"), ("r06", "fragile")])
+def test_exact_tracked_probes_and_unchanged_controls(flow, case, field):
+    _, control = reference(flow, case)
+    assert control["state"]["status"] == "ready_for_checking"
+    intake, bad = reference(flow, case, wrong=True)
+    assert field not in bad["accepted"] and field in intake.invalid
+    assert bad["state"]["canonical_order"] is None
+    assert bad["state"]["check_request"] is None
+
+
+@pytest.mark.parametrize(
+    "quote,value",
+    [
+        ("18.4500", "18.45"),
+        ("٠", "0"),
+        ("صفر", "0"),
+        ("٣٠٫٥٠", "30.50"),
+        ("٢٥٬٠٠٠", "25000"),
+        ("ثلاثين دولار", "30"),
+        ("خمسة وعشرين ألف", "25000"),
+        ("tletin dollar", "30"),
+        ("khamsa w 3eshreen alf", "25000"),
+    ],
+)
+def test_supported_prices_are_exact_and_quotes_unchanged(flow, quote, value):
+    result = change(flow.intake, "order_price", value, quote)
+    assert result["accepted"] == ["order_price"]
+    assert Decimal(flow.intake.details["order_price"]) == Decimal(value)
+    assert flow.intake.evidence["order_price"][0]["excerpt"] == quote
+    assert flow.intake.transcript[-1]["text"] == quote
+    if quote == "18.4500":
+        assert flow.intake.details["order_price"] == "18.4500"
+
+
+@pytest.mark.parametrize(
+    "quote,value,reason",
+    [
+        ("18.4500", "999", "Invalid evidence"),
+        ("18.4500", "0", "Invalid evidence"),
+        ("حوالي عشرين", "20", "Invalid evidence"),
+        ("1,000", "1000", "Ambiguity"),
+        ("18,45", "18.45", "Ambiguity"),
+        ("20 or 30", "20", "Ambiguity"),
+        ("20 USD LBP", "20", "Ambiguity"),
+    ],
+)
+def test_unsupported_mismatched_and_ambiguous_prices_hold(flow, quote, value, reason):
+    result = change(flow.intake, "order_price", value, quote)
+    assert not result["accepted"] and reason in result["rejected"][0]["reason"]
+    assert "order_price" in flow.intake.invalid
+
+
+def test_conflicting_price_references_and_currency_hold(flow):
+    intake = flow.intake
+    intake.transcript = [
+        dict(id="a", role="merchant", text="20 USD"),
+        dict(id="b", role="merchant", text="30 USD"),
+    ]
+    refs = [dict(message_id="a", excerpt="20 USD"), dict(message_id="b", excerpt="30 USD")]
+    outcome = change(intake, "order_price", "20", "done", refs=refs)
+    assert "Ambiguity" in outcome["rejected"][0]["reason"]
+    intake.details["currency"] = "LBP"
+    outcome = change(intake, "order_price", "20", "20 USD", kind="correction")
+    assert "Ambiguity" in outcome["rejected"][0]["reason"]
+
+
+@pytest.mark.parametrize(
+    "quote,value",
+    [("قابل للكسر", True), ("مش قابل للكسر", False), ("fragile", True), ("mish fragile", False)],
+)
+def test_bounded_fragility_statements(flow, quote, value):
+    assert change(flow.intake, "fragile", value, quote)["accepted"] == ["fragile"]
+    assert flow.intake.details["fragile"] is value
+
+
+@pytest.mark.parametrize(
+    "quote,value", [("مش قابل للكسر", True), ("قابل للكسر", False), ("يمكن قابل للكسر", True)]
+)
+def test_fragility_mismatch_or_unknown_wording_holds(flow, quote, value):
+    assert change(flow.intake, "fragile", value, quote)["rejected"]
+    assert "fragile" in flow.intake.invalid
+
+
+@pytest.mark.parametrize("prefix", ["مش ", "ما", "mish ", "mesh ", "bale ma ", "don't ", "do not "])
+@pytest.mark.parametrize(
+    "field,quote,value",
+    [("fragile", "قابل للكسر", True), ("clarified_address", "ring the bell", "ring the bell")],
+)
+def test_clipped_negation_uses_actual_occurrence(flow, prefix, field, quote, value):
+    result = change(flow.intake, field, value, prefix + quote, excerpt=quote)
+    assert "Invalid evidence" in result["rejected"][0]["reason"]
+
+
+@pytest.mark.parametrize("text", ["ما تدق عالجرس", "bale ma tde2", "don't ring the bell"])
+def test_full_negated_instructions_stay_verbatim_in_existing_address_field(flow, text):
+    assert change(flow.intake, "clarified_address", text, text)["accepted"]
+    assert flow.intake.details["clarified_address"] == text
+
+
+def test_repeated_excerpt_with_conflicting_context_is_ambiguous(flow):
+    for text in ("قابل للكسر؛ مش قابل للكسر", "مش قابل للكسر؛ قابل للكسر"):
+        result = change(flow.intake, "fragile", True, text, excerpt="قابل للكسر")
+        assert "Ambiguity" in result["rejected"][0]["reason"]
+
+
+@pytest.mark.parametrize("text,quote", [("118.4500", "18.4500"), ("18.4500", "18.45")])
+def test_numeric_token_clipping_is_not_a_price_occurrence(flow, text, quote):
+    assert change(flow.intake, "order_price", quote, text, excerpt=quote)["rejected"]
+
+
+@pytest.mark.parametrize("damage", ["nonverbatim", "unknown_source", "outgoing", "duplicate_id"])
+def test_bad_provenance_holds_correction_without_losing_valid_sibling(flow, damage):
+    ready(flow)
+    turn = flow.begin_turn("correction", "18.4500")
+    proposal = proposed(
+        flow,
+        changes=[
+            ("order_price", "18.4500", "correction"),
+            ("parcel_description", "Synthetic box", "addition"),
+        ],
+    )
+    flow.intake.transcript.append(dict(id="box-source", role="merchant", text="Synthetic box"))
+    proposal.changes[1].evidence = [Evidence(message_id="box-source", excerpt="Synthetic box")]
+    if damage == "nonverbatim":
+        proposal.changes[0].evidence[0].excerpt = "١٨٫٤٥٠٠"
+    elif damage == "unknown_source":
+        proposal.changes[0].evidence[0].message_id = "other-conversation"
+    elif damage == "outgoing":
+        flow.intake.transcript.append(dict(id="outgoing", role="assistant", text="18.4500"))
+        proposal.changes[0].evidence[0].message_id = "outgoing"
+    else:
+        flow.intake.transcript.append(dict(id="correction", role="merchant", text="999"))
+    result = run(flow.apply(proposal, turn=turn))
+    assert result["rejected"] and "order_price" in flow.intake.invalid
+    assert "parcel_description" in result["accepted"]
+    assert flow.intake.details["order_price"] == "12.30"
+    assert flow.intake.check_request is None
+
+
+@pytest.mark.parametrize("invalid_value", ["999", "0"])
+def test_invalid_correction_survives_omission_completion_and_defaults_then_repairs(
+    flow, invalid_value
+):
+    ready(flow)
+    approve(flow)
+    old_revision = flow.intake.revision
+    result = apply(flow, "18.4500", changes=[("order_price", invalid_value, "correction")])
+    assert result["rejected"] and flow.intake.revision > old_revision
+    for text, options in [("done", {"intent": "finished"}), ("ok", {})]:
+        apply(flow, text, **options)
+        assert flow.intake.snapshot()["canonical_order"] is None
+        with pytest.raises(ReviewRefused):
+            flow.confirmation_evidence()
+    apply(flow, "18.4500", changes=[("order_price", "18.45", "correction")])
+    assert not flow.intake.invalid and flow.review().summary
+    assert flow.review().confirmation is None
+    approve(flow)
+    assert flow.confirmation_evidence().matches_order(flow.intake.draft)
+
+
+def test_evidenced_zero_remains_ready_without_currency(flow):
+    flow.raw["order"]["order_price"] = "0"
+    flow.raw["order"]["currency"] = None
+    ready(flow)
+    assert flow.intake.draft.order_price == 0 and flow.intake.draft.currency is None
+    assert flow.review().summary
+
+
+def test_repeated_numeric_quotes_with_conflicting_adjacent_currencies_hold(flow):
+    result = change(flow.intake, "order_price", "20", "20 USD or 20 LBP", excerpt="20")
+    assert "Ambiguity" in result["rejected"][0]["reason"]
+
+
+def test_currency_clear_cannot_hide_conflicting_price_evidence_behind_default(flow):
+    defaults = flow.intake.account.defaults.model_dump(mode="json")
+    defaults.update(currency="LBP", currency_source="company")
+    flow.intake.account = type(flow.intake.account).model_validate(
+        flow.intake.account.model_dump(mode="json") | {"defaults": defaults}
+    )
+    turn = flow.begin_turn("units", "20 USD")
+    result = run(
+        flow.apply(
+            proposed(
+                flow, changes=[("order_price", "20", "addition"), ("currency", None, "correction")]
+            ),
+            turn=turn,
+        )
+    )
+    assert "order_price" in flow.intake.invalid and result["rejected"]
+
+
+def test_full_negative_instruction_cannot_be_rewritten_as_positive(flow):
+    result = change(flow.intake, "clarified_address", "ring the bell", "don't ring the bell")
+    assert "Invalid evidence" in result["rejected"][0]["reason"]
+
+
+def test_asserted_instruction_cannot_bypass_occurrence_guard(flow):
+    turn = flow.begin_turn("instruction", "bale ma tde2")
+    proposal = proposed(flow)
+    proposal.address_statements = [Evidence(message_id="instruction", excerpt="tde2")]
+    result = run(flow.apply(proposal, turn=turn))
+    assert result["rejected"] and "clarified_address" in flow.intake.invalid
+    assert "clarified_address" not in flow.intake.details
+
+
+def test_conflicting_structured_keys_are_ambiguous(flow):
+    result = change(flow.intake, "order_price", "20", '{"order_price":"20","order_price":"30"}')
+    assert "Ambiguity" in result["rejected"][0]["reason"]
+
+
+def test_equivalent_sources_preserve_first_representation_and_evidence_order(flow):
+    intake = flow.intake
+    intake.transcript = [
+        dict(id="first", role="merchant", text="18.4500"),
+        dict(id="second", role="merchant", text="18.45"),
+    ]
+    refs = [dict(message_id="first", excerpt="18.4500"), dict(message_id="second", excerpt="18.45")]
+    assert change(intake, "order_price", "18.45", "done", refs=refs)["accepted"]
+    assert intake.details["order_price"] == "18.4500"
+    assert intake.evidence["order_price"] == refs
+
+
+def test_supported_english_negative_cannot_be_clipped(flow):
+    assert change(flow.intake, "fragile", False, "not fragile")["accepted"]
+    result = change(
+        flow.intake, "fragile", True, "not fragile", excerpt="fragile", kind="correction"
+    )
+    assert result["rejected"] and flow.intake.details["fragile"] is False
+
+
+def test_interpretation_whitespace_does_not_change_quote(flow):
+    quote = "مش  قابل للكسر"
+    assert change(flow.intake, "fragile", False, quote)["accepted"]
+    assert flow.intake.evidence["fragile"][0]["excerpt"] == quote
+
+
+def test_missing_input_and_invalid_evidence_remain_distinct(flow):
+    assert "order_price" in flow.intake.snapshot()["missing"] and not flow.intake.invalid
+    result = change(flow.intake, "order_price", "999", "18.4500")
+    assert "Invalid evidence" in result["state"]["issues"]["order_price"]
+
+
+def test_invalid_fragility_correction_cannot_reuse_previous_approval(flow):
+    flow.raw["order"]["fragile"] = False
+    ready(flow)
+    approve(flow)
+    apply(flow, "مش قابل للكسر", changes=[("fragile", True, "correction")])
+    assert flow.intake.details["fragile"] is False and "fragile" in flow.intake.invalid
+    apply(flow, "done", intent="finished")
+    assert flow.intake.check_request is None
+    with pytest.raises(ReviewRefused):
+        flow.confirmation_evidence()

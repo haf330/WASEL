@@ -1,0 +1,202 @@
+"""Local curated company reference and code-owned service selection; no model/I/O calls."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import unicodedata
+from collections import defaultdict
+from decimal import Decimal
+from difflib import SequenceMatcher, get_close_matches
+from pathlib import Path
+from types import MappingProxyType
+from typing import Annotated, Literal
+
+from pydantic import Field, StrictBool, model_validator
+
+from wasel_core.domain.geographic_resolution import (
+    CompanyGeoArea,
+    CompanyGeoAssignment,
+    CompanyGeoSnapshot,
+)
+from wasel_core.domain.models import CanonicalOrderDraft
+from wasel_core.domain.records import Record, Text
+
+
+class RoutingPolicy(Record):
+    dual_service_group: Text
+    bulky_above_kg: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
+    candidate_limit: Annotated[int, Field(strict=True, ge=1, le=20)] = 8
+
+
+class RoutingAssignment(Record):
+    reference: Text
+    area: Text
+    area_context: Text
+    service: Literal["normal", "bulky"]
+    branch_id: Text
+    branch_name: Text
+    route_id: Text
+    route_name: Text
+    source_row: Annotated[int, Field(strict=True, ge=2)]
+
+
+class RoutingData(Record):
+    version: Text
+    status: Literal["owner_curated_test_reference"]
+    source_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    source_sheet: Text
+    coverage_complete: StrictBool
+    policy: dict
+    counts: dict[str, int]
+    assignments: Annotated[tuple[RoutingAssignment, ...], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def check_reference(self):
+        if self.coverage_complete:
+            raise ValueError("Curated test reference must remain partial")
+        references = [item.reference for item in self.assignments]
+        if len(references) != len(set(references)):
+            raise ValueError("Duplicate routing source reference")
+        if self.counts.get("retained_assignments") != len(self.assignments):
+            raise ValueError("Routing assignment count does not match metadata")
+        areas = {(item.area_context, item.area) for item in self.assignments}
+        if self.counts.get("retained_areas") != len(areas):
+            raise ValueError("Routing area count does not match metadata")
+        return self
+
+
+def normalized(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text).casefold()
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    text = text.translate(
+        str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه", "ـ": ""})
+    )
+    return " ".join(re.findall(r"[^\W_]+", text, flags=re.UNICODE))
+
+
+def name_variants(name: str) -> tuple[str, ...]:
+    parts = re.split(r"\s+-\s+", name)
+    # Optional written articles improve retrieval, not geographic authority.
+    variants = [name, *parts]
+    for part in parts:
+        variants.append(re.sub(r"^(?:el|al)[ -]+", "", part, flags=re.IGNORECASE))
+        if part.startswith("ال") and len(part) > 4:
+            variants.append(part[2:])
+    return tuple(dict.fromkeys(variants))
+
+
+class RoutingReference:
+    """Immutable startup data; fresh partial company snapshot for each supplied order.
+
+    Candidate retrieval is a bounded local name search, not geographic evidence,
+    verified aliases or a completeness guarantee. The geographic resolver still
+    interprets text/links/evidence jointly and may return partial/unresolved data.
+    """
+
+    def __init__(self, data: RoutingData, policy: RoutingPolicy):
+        self.data = data
+        self.policy = policy
+        groups = defaultdict(dict)
+        aliases = defaultdict(set)
+        for item in data.assignments:
+            key = (item.area_context, item.area)
+            if item.service in groups[key]:
+                raise ValueError("More than one routing assignment for an area/service")
+            groups[key][item.service] = item
+            for variant in name_variants(item.area):
+                alias = normalized(variant)
+                if len(alias) >= 3:
+                    aliases[alias].add(key)
+        for (context, _), assignments in groups.items():
+            if "normal" not in assignments:
+                raise ValueError("Every curated area requires a normal assignment")
+            if "bulky" in assignments and context != policy.dual_service_group:
+                raise ValueError("Dual-service assignment outside configured test scope")
+        self.groups = MappingProxyType(
+            {key: MappingProxyType(value) for key, value in groups.items()}
+        )
+        self.aliases = MappingProxyType({key: frozenset(value) for key, value in aliases.items()})
+        self.alias_names = tuple(sorted(aliases))
+        binding = json.dumps(
+            {"data": data.model_dump(mode="json"), "policy": policy.model_dump(mode="json")},
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        self.version = data.version + ":" + hashlib.sha256(binding.encode()).hexdigest()
+
+    @classmethod
+    def load(cls, path: Path, policy: RoutingPolicy):
+        if path.stat().st_size > 8 * 1024 * 1024:
+            raise ValueError("Routing reference exceeds the local input limit")
+        return cls(RoutingData.model_validate_json(path.read_text(encoding="utf-8")), policy)
+
+    def _candidates(self, text: str):
+        query = normalized(text)
+        padded = " " + query + " "
+        hits = {}
+        for alias, keys in self.aliases.items():
+            if " " + alias + " " in padded:
+                for key in keys:
+                    hits[key] = max(hits.get(key, (0, 0)), (1.0, len(alias)))
+        if not hits:
+            words = query.split()
+            # Bound CPU work independently of a model's context limit.
+            phrases = {
+                " ".join(words[start : start + count])
+                for start in range(min(len(words), 60))
+                for count in range(1, 5)
+                if start + count <= len(words)
+            }
+            for phrase in sorted(phrases):
+                if len(phrase) < 4:
+                    continue
+                for alias in get_close_matches(phrase, self.alias_names, n=3, cutoff=0.76):
+                    score = (SequenceMatcher(None, phrase, alias).ratio(), len(alias))
+                    for key in self.aliases[alias]:
+                        hits[key] = max(hits.get(key, (0, 0)), score)
+        return sorted(hits, key=lambda key: (-hits[key][0], -hits[key][1], key))[
+            : self.policy.candidate_limit
+        ]
+
+    def snapshot_for(self, order: CanonicalOrderDraft) -> CompanyGeoSnapshot:
+        if order.weight_kg is None:
+            raise ValueError("Valid total order weight is required before routing")
+        text = " ".join(
+            value for value in (order.original_address, order.clarified_address) if value
+        )
+        areas = []
+        for key in self._candidates(text):
+            assignments = self.groups[key]
+            service = "bulky" if order.weight_kg > self.policy.bulky_above_kg else "normal"
+            item = assignments[service] if len(assignments) == 2 else assignments["normal"]
+            areas.append(
+                CompanyGeoArea(
+                    reference=item.reference,
+                    name=item.area,
+                    aliases=name_variants(item.area),
+                    description=(
+                        f"Legacy group: {item.area_context}. Applicable test assignment: "
+                        f"{item.route_name}. Sole routes cover all weights; dual-service "
+                        "eligibility is selected by trusted code. Source labels are not "
+                        "verified geographic boundaries."
+                    ),
+                    assignments=(
+                        CompanyGeoAssignment(branch_id=item.branch_id, route_id=item.route_id),
+                    ),
+                )
+            )
+        return CompanyGeoSnapshot(
+            source_references=(f"curated-reference:{self.data.source_sha256}",),
+            scope_description=(
+                "Owner-curated company reference for local development. "
+                "Partial local name-search candidates selected for this address "
+                "and weight; alternatives may be absent. No match does not mean "
+                "outside coverage. Test overrides do not establish live policy."
+            ),
+            coverage_complete=False,
+            mapping_version=self.version,
+            areas=tuple(areas),
+        )

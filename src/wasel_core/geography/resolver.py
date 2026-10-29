@@ -39,12 +39,14 @@ class GeographicResolver:
         limits: GeographicLimits | None = None,
         allowance: UsageAllowance | None = None,
         diagnostics: Callable[[dict], None] | None = None,
+        attribution: Callable[[dict], None] | None = None,
     ) -> None:
         self.model = model
         self.evidence = evidence
         self.limits = limits or GeographicLimits()
         self.allowance = allowance
         self.diagnostics = diagnostics
+        self.attribution = attribution
 
     async def resolve_geography(self, request: GeoResolutionRequest) -> GeoResolution:
         context = EvaluationContext(self.limits, self.allowance)
@@ -60,6 +62,8 @@ class GeographicResolver:
             result = self._technical_result(request, context, code)
         finally:
             active_evaluation.reset(token)
+            if self.attribution is not None and result is not None:
+                self.attribution({"sources": list(context.source_attributions.values())})
             # Expected filesystem/serialization trouble must not change geography.
             # Programming errors/cancellation remain visible, including in sinks.
             if self.diagnostics is not None:
@@ -113,6 +117,14 @@ class GeographicResolver:
         if request.company_geography:
             available.update(request.company_geography.source_references)
             available.update(a.reference for a in request.company_geography.areas)
+        if request.country_context:
+            available.add("input:country_context")
+        # Expose the exact input reference vocabulary. An instruction to cite
+        # available IDs is unusable if those IDs are hidden from the model.
+        messages[1]["content"] = json.dumps(
+            geographic_input | {"available_evidence_references": sorted(available)},
+            ensure_ascii=False,
+        )
         # Context holds a validated checkpoint, never an unvalidated model fragment.
         context.checkpoint = None
         looked_up: set[str] = set()
@@ -156,8 +168,28 @@ class GeographicResolver:
                 code = "invalid_model_output"
                 if isinstance(error, ValidationError):
                     code += ":" + ",".join(str(e["type"]) for e in error.errors())[:200]
-                messages.append({"role": "user", "content": code + "; correct your next action."})
+                elif str(error) in {
+                    "result_constraint_violation",
+                    "unknown_evidence_reference",
+                    "invalid_partial_checkpoint",
+                    "lookup_link_must_equal_supplied_link",
+                    "duplicate_lookup_within_evaluation",
+                }:
+                    code += ":" + str(error)
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": json.dumps(
+                            {
+                                "validation_error": code,
+                                "available_evidence_references": sorted(available),
+                                "instruction": "Use only available reference IDs.",
+                            }
+                        ),
+                    }
+                )
                 continue
+            messages.append({"role": "assistant", "content": raw})
             context.start_lookup()
             looked_up.add(evidence_request.fingerprint())
             try:

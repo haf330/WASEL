@@ -221,6 +221,38 @@ def test_shipped_reference_suites_are_valid_but_require_independent_review():
         assert not suite.independent_reference_reviewed
 
 
+@pytest.mark.parametrize("has_source", [False, True])
+def test_landmark_scoring_requires_external_source_even_with_correct_fields(has_source):
+    from datetime import UTC, datetime
+
+    from wasel_core.domain.geo import GeoResolution
+    from wasel_runtime.geography.evaluation import score_case
+
+    suite = ReferenceSuite.model_validate_json(
+        Path("examples/geography/screening-reviewed.json").read_text()
+    )
+    case = next(case for case in suite.cases if case.required_evidence)
+    snapshot = case.request.company_geography
+    references = (*snapshot.source_references, *(area.reference for area in snapshot.areas))
+    if has_source:
+        references += ("google:place:controlled-source",)
+    result = GeoResolution(
+        draft_id=case.request.order.draft_id,
+        input_fingerprint=GeoResolution.fingerprint_for(
+            case.request.order, country_code=case.request.country_context
+        ),
+        status="resolved",
+        evaluated_at=datetime.now(UTC),
+        mapping_version=snapshot.mapping_version,
+        evidence_references=references,
+        **case.expected_fields,
+    )
+    score = score_case(case, result)
+    assert score["evidence_correct"] is has_source
+    assert score["correct"] is has_source
+    assert bool(score["critical_errors"]) is not has_source
+
+
 @pytest.mark.parametrize(
     "wrong_resolved,critical,missing_diagnostic,expected",
     [

@@ -71,9 +71,9 @@ There is no mandatory separate read/display receipt or presentation assertion.
 Messaging acceptance, delivery and read events alone never create approval. A
 bare uncorrelated "yes" cannot be accepted by this workflow. This does not require
 a particular keyword or platform reply feature: the integration must establish
-unambiguous association and intent using a mechanism it actually supports. That
-production mechanism, sender authentication and language interpretation are not
-implemented or verified here. Supplied assertions cannot prove that the intended
+unambiguous association and intent using a mechanism it actually supports. The single-order intake coordinator can now translate a source-evidenced model
+interpretation into this record with a code-owned current-summary binding. Live
+channel sender authentication and company integration remain unimplemented. Supplied assertions cannot prove that the intended
 human actually viewed the message.
 
 A matching correlated approval can settle a missing/unknown send acknowledgment;
@@ -134,3 +134,11 @@ including restart, migration, correction, binding, concurrency, rollback and los
 commit acknowledgment. It establishes neither natural-language understanding nor
 production authority. No message collection, incomplete-input storage, company
 creation/recovery, batches, new framework or resolver/provider change is added.
+
+## Connected transient intake
+
+`SingleOrderConversation` now connects partial intake, automatic checking and this
+review workflow. The local invented-data host uses natural approval interpretation
+through one proposal operation. See [single-order intake](single-order-intake.md).
+The standalone demonstration above still uses invented structured events. Its
+historical verification does not establish conversational accuracy.

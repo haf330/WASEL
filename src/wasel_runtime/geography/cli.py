@@ -18,7 +18,7 @@ from wasel_core.domain.geographic_resolution import GeoResolutionRequest
 from wasel_core.geography.reasoning import PROMPT_VERSION, SYSTEM_PROMPT
 from wasel_core.geography.resolver import GeographicResolver, configuration_fingerprint
 from wasel_runtime.geography.evaluation import ReferenceSuite, score_case, summarize
-from wasel_runtime.geography.google import GoogleEvidenceProvider
+from wasel_runtime.geography.grounding import GroundedGoogleEvidenceProvider
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel
 from wasel_runtime.geography.settings import (
@@ -53,10 +53,10 @@ class FaultEvidence:
         )
 
 
-def make_resolver(settings, endpoint, http, ledger, captures, *, fault="none"):
+def make_resolver(settings, endpoint, http, ledger, captures, *, fault="none", attributions=None):
     openrouter_key, google_key = credentials()
     model = OpenRouterModel(http, openrouter_key, endpoint)
-    google = GoogleEvidenceProvider(
+    google = GroundedGoogleEvidenceProvider(
         http,
         google_key,
         request_upper_usd=settings.google_request_upper_usd,
@@ -84,6 +84,7 @@ def make_resolver(settings, endpoint, http, ledger, captures, *, fault="none"):
         limits=settings.limits,
         allowance=ledger,
         diagnostics=diagnostics,
+        attribution=attributions.append if attributions is not None else None,
     )
 
 
@@ -96,12 +97,21 @@ async def live_command(args, settings):
             request = GeoResolutionRequest.model_validate_json(
                 args.request.read_text(encoding="utf-8")
             )
-            captured = []
+            captured, attributions = [], []
             resolver = make_resolver(
-                settings, settings.candidates[args.candidate], http, ledger, captured
+                settings,
+                settings.candidates[args.candidate],
+                http,
+                ledger,
+                captured,
+                attributions=attributions,
             )
             result = await resolver.resolve_geography(request)
-            return {"result": result.model_dump(mode="json"), "diagnostic_saved": bool(captured)}
+            return {
+                "result": result.model_dump(mode="json"),
+                "diagnostic_saved": bool(captured),
+                "source_attribution": attributions[-1] if attributions else {"sources": []},
+            }
         suite = ReferenceSuite.model_validate_json(args.suite.read_text(encoding="utf-8"))
         report_paths = {args.output.resolve(), args.output.with_suffix(".runs.jsonl").resolve()}
         if report_paths.intersection(
@@ -117,6 +127,8 @@ async def live_command(args, settings):
             raise ValueError("independent_reference_review_required")
         if args.command == "screen" and suite.purpose != "screening":
             raise ValueError("screening_must_not_use_final_cases")
+        if args.command == "pilot" and suite.purpose != "development":
+            raise ValueError("pilot_requires_development_suite")
         if args.command == "evaluate" and suite.purpose != "final":
             raise ValueError("final_evaluation_requires_held_out_suite")
         if args.command == "evaluate":
@@ -150,7 +162,7 @@ async def live_command(args, settings):
             else (settings.candidates[args.candidate],)
         )
         candidates = []
-        repetitions = 1 if args.command == "screen" else 3
+        repetitions = 3 if args.command == "evaluate" else 1
         for endpoint in endpoints:
             runs = []
             for case in suite.cases:
@@ -173,6 +185,7 @@ async def live_command(args, settings):
                         "repeat": repeat + 1,
                         "score": score,
                         "result_fingerprint": fingerprint,
+                        "result": result.model_dump(mode="json"),
                         "diagnostic_saved": bool(captured),
                         "diagnostic": captured[-1] if captured else None,
                     }
@@ -229,7 +242,7 @@ def parser():
     resolve.add_argument("--request", type=Path, required=True)
     resolve.add_argument("--candidate", type=int, choices=range(3), default=0)
     resolve.add_argument("--synthetic-input", action="store_true", required=True)
-    for name in ("screen", "evaluate"):
+    for name in ("screen", "pilot", "evaluate"):
         command = commands.add_parser(name)
         command.add_argument("--suite", type=Path, required=True)
         command.add_argument("--output", type=Path, required=True)

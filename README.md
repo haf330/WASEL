@@ -102,6 +102,54 @@ Submission introduced schema **v4** with one execution table and explicit
 submission integration cases, pass; Ruff lint/formatting pass. Live company/channel
 integration and broader recovery remain incomplete. T001/T007 stay open.
 
+## Current model deployment
+
+The configured local flows use GPT-6 Luna through Azure for intake, replies,
+semantic review and geographic reasoning. `examples/routing-intake.toml` selects
+`geography-luna.toml`, retaining the original geographic ledger and limits.
+Historical Gemini screening settings/reports remain separate. Company checks
+remain simulated. See [routing configuration](docs/routing-intake.md).
+
+## Single-order intake and natural review
+
+Intake now checks price and fragility against bounded supported source wording
+and detects clipped negation in fragility and address-carried delivery instructions.
+Exact quotes remain unchanged; mismatches and ambiguity hold affected fields even
+when an older value or default exists. Equivalent decimals and evidenced zero stay
+valid. See [supported forms and limitations](docs/intake-grounding.md).
+
+Configured intake now investigates partial addresses during collection, retains
+source-evidenced clarifications and uncertainty, and asks grounded place questions.
+Questions stay in conversation observations; only explicitly asserted address
+statements or accepted field changes add delivery facts. Place questions receive
+source-derived information/map links; uncertainty gets an alternative locating
+question. Collection/update acknowledgements reflect actual stored changes. A natural
+completion question still requires the merchant's answer before full checks and
+summary. See [address assessment and limits](docs/address-assessment.md).
+
+`wasel_core.intake.Intake` collects partial order details in memory using a trusted
+`AccountContext`. `SingleOrderConversation` connects source-evidenced proposals
+to automatic `OrderChecker` execution and the existing exact-summary review.
+Ordinary contextual chat approval needs no keyword or button. Code binds it to
+the current pre-turn summary and checks; corrections require new review.
+Completed intake and later replies pass through an injected read-only semantic
+review before summary/confirmation. Findings return to intake for one repair
+and re-review or merchant clarification. Bounded technical reviewer outages may
+continue to merchant confirmation with the review outcome kept internal; existing
+blocking checks remain mandatory. A missing reviewer is an error. Company
+creation is excluded.
+
+The local workspace harness can connect the actual geographic resolver through
+`examples/routing-intake.toml`, while company checks remain simulated and messaging
+is recorded locally. This mode requires positive total order weight and uses the
+owner-curated partial test reference. Missing or uncertain routing stays flagged
+for operations. See [routing setup and limits](docs/routing-intake.md).
+It is not a live WhatsApp or company connection. Real Gemini and GPT-6 Luna/Azure reviewer probes passed
+three preserved reference/error controls each; primary connected owner-wording
+probes also passed. These are narrow checks, not broad language acceptance.
+Broader multilingual accuracy, real incomplete-data retention (T001) and live
+company/channel integration remain incomplete. See [contracts, host responsibilities and limits](docs/single-order-intake.md).
+
 ## Checked WhatsApp order review and confirmation
 
 `OrderReviewer` now sends a readable full summary for one complete checked
@@ -121,10 +169,7 @@ uv run python -m wasel_runtime.order_review --settings examples/simulator.toml -
 This uses replayed synthetic geography, loopback company HTTP, recording messaging
 and invented structured events. It proves neither message delivery nor language
 understanding. See [inputs, evidence, failure handling and durable invalidation](docs/order-review.md).
-Review introduced schema v3; current application schema v5 requires explicit `db-upgrade` for
-older databases. Real-data saving remains disabled. Collection, free-text
-interpretation and live integrations remain future work. The bounded synthetic
-first-attempt submission above is implemented separately.
+Review introduced schema v3; current application schema v5 requires explicit `db-upgrade` for older databases. Real-data saving remains disabled. Transient collection/contextual interpretation and synthetic submission are implemented separately; live integrations remain incomplete.
 
 ## Shared complete-order checking
 
@@ -133,7 +178,7 @@ structured order with established account/country/company context. It invokes th
 existing geographic interface, then company validation for WhatsApp. Portal and
 warehouse entry retain company-owned company checks. Exact-input-bound reports
 preserve partial findings, company blocking and separate nonblocking geographic
-review. This adds no collection, confirmation, storage or creation workflow.
+review. The checker itself does not collect details, confirm, store cases or create orders.
 
 Run the invented-data demo from this repository after setup:
 
@@ -151,11 +196,25 @@ Python examples. Live geographic/company acceptance remains incomplete.
 
 The bounded geographic resolver, OpenRouter/Google connectors, configurable limits,
 safe diagnostics, shared usage ledger and local resolve/screen/evaluate commands
-are implemented. **Live reasoning and integration verification remain pending.**
-Stage 1 acceptance remains incomplete. Published checkpoint verification passed 830 tests, lint/formatting,
-eleven README examples and an offline package build. See [setup, behavior and completion criteria](docs/geography.md)
-for the exact keys, Google services and commands. The supplied reference suites
-require independent review. No real company mappings or production readiness are claimed.
+are implemented. Historical real model screening and Google checks ran. Candidate 1
+(`google/gemini-3.7-flash` through `google-vertex/global`) was selected from three
+explicit endpoints. Google evidence uses verified Grounding Lite summaries with
+source links in local output. Existing geographic contracts remain unchanged.
+
+Combined with completed shared-main changes, local checks pass 911 tests,
+lint/formatting and eleven README examples. See
+[behavior and setup](docs/geography.md), [evaluation results and limitations](docs/geography-evaluation.md)
+and [reference review](examples/geography/REFERENCE_REVIEW.md). Live acceptance
+and unsupported URL limitations are reported there. No real company mappings,
+customer-data approval, intake/submission integration or production readiness are claimed.
+
+The contextual development increment adds prompt `wasel-geography-v4` and a
+`pilot` command: one selected endpoint, one fresh run per reviewed development
+case, with actual returned geographic fields in the run report. The five cases
+use explicitly invented company mappings. See the
+[development references](examples/geography/DEVELOPMENT_REVIEW.md) and
+[pilot command](docs/geography.md). A development pilot is not final acceptance. The [development report](docs/geography-development.md)
+records 4/5 matches under v3 and one targeted partial-field match under v4.
 
 The geographic UTF-8 correction passed 835 tests, lint/formatting and eleven README
 examples. Geographic command files and saved reports use UTF-8 explicitly,
@@ -178,7 +237,7 @@ because its output contains Arabic. Five offline regressions reproduce the origi
 failures and pass after the correction; the combined suite passes 840 tests, lint,
 formatting and eleven README examples. Synthetic-data and permission rules are unchanged.
 
-Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP and the GitHub check workflow are implemented below. The existing contract examples below describe record construction, not those future executions. 710 tests, eleven README examples and Ruff checks pass in a clean locked environment and against the built wheel. Stage 1 execution code is described above; no live LLM call has been verified.
+Synthetic durable SQLite memory and admin commands are implemented below. Simulator/HTTP and the GitHub check workflow are implemented below. The existing contract examples below describe record construction, not those future executions. 710 tests, eleven README examples and Ruff checks pass in a clean locked environment and against the built wheel. Stage 1 live development evidence is described above and in the linked evaluation report.
 
 WASEL is a logistics operations application under development. Each delivery company will run a separate deployment with a reusable core, company-specific adapters, and separate operational data and credentials. Talabetak is the first intended integration.
 
@@ -198,7 +257,7 @@ Draft snapshots are immutable and reject unknown fields. Source references ident
 
 Unresolved and failed results require reason codes and preserve supported partial information. A failed result requires a technical reason (`provider_unavailable` or `lookup_error`); it need not invent a geographic problem. Technical failure alone uses `failed`. Other codes are `insufficient_address`, `ambiguous_destination`, `conflicting_evidence`, `missing_mapping`, and `outside_coverage`. Resolved results have no failure/review reasons. `needs_operations_review` is derived from status. These results do not block draft validation; a draft can exist without any geographic result. Absence means not evaluated yet. Sending review flags to operations remains unimplemented.
 
-Results require the actual evaluation timestamp, normalized to UTC, and optionally retain evidence references and a company-mapping version. They do not contain coordinates, alternative destinations, confidence scores, raw provider/LLM responses, or free-text operations notes. Address text and the map link remain on the order. This record is a data contract. The Stage 1 resolver now consumes it as described above; correctness still needs live evaluation. A future intake workflow must show substantive destination corrections in the order confirmation.
+Results require the actual evaluation timestamp, normalized to UTC, and optionally retain evidence references and a company-mapping version. They do not contain coordinates, alternative destinations, confidence scores, raw provider/LLM responses, or free-text operations notes. Address text and the map link remain on the order. This record is a data contract. The Stage 1 resolver now consumes it as described above; sample correctness is measured separately in the Stage 1 evaluation report. A future intake workflow must show substantive destination corrections in the order confirmation.
 
 `OrderCaseFile` validates an immutable record containing a complete order snapshot, explicit country context (including `None` when unknown), an optional matching geographic result, optional confirmation/submission records, an optional official company order number, and UTC case timestamps. The nested draft UUID is the case identity. No separate case ID or batch ID is generated. `needs_operations_review` is derived and true for missing, unresolved, or failed current geography; these conditions do not block the contract.
 
@@ -210,7 +269,7 @@ Attempted WASEL submission requires matching confirmation on the case. Acceptanc
 
 The submission retains its own immutable order, optional geographic result, and country context independently of later current routing conclusions. This preserves the core inputs used for that request. Real adapters must preserve exact translated company parameters without credentials. The separate synthetic submission journal now stores translated parameter JSON. No real company lookup, creation retry workflow or company duplicate-prevention guarantee is implemented. Request-reference reuse and history are future workflow responsibilities. Construct validated replacement records for changes; `model_copy(update=...)` does not run Pydantic validation.
 
-A company-created website order may have an official company number without WASEL confirmation or submission records. `submission_status` then reports `not_attempted` **by WASEL**, even though the company order exists. The intended website integration calls shared WASEL checks before company-owned creation, then reports the creation result or supports lookup to link the official number. No website connection or callback is implemented. Synthetic persistence exists; Stage 1 reasoning code still needs live verification. Incomplete-input retention remains unresolved.
+A company-created website order may have an official company number without WASEL confirmation or submission records. `submission_status` then reports `not_attempted` **by WASEL**, even though the company order exists. The intended website integration calls shared WASEL checks before company-owned creation, then reports the creation result or supports lookup to link the official number. No website connection or callback is implemented. Synthetic persistence exists; Stage 1 live sample evidence is documented separately. Incomplete-input retention remains unresolved.
 
 ## Complete-case storage contract
 
@@ -749,7 +808,7 @@ can later be exposed as an agent tool; real-company lookup execution is unimplem
 lookup, and safe retry support remain unverified. Company-owned website creation stays in its own path.
 
 These constructors execute no I/O. Separate synthetic SQLite and simulator implementations are
-described below; real adapters, agent tools and intake/recovery workflows remain absent; the Stage 1 reasoning code above is not yet live verified. Authentication and raw company payloads remain outside these records.
+described below; real adapters, agent tools and intake/recovery workflows remain absent; the Stage 1 live sample evidence is documented separately. Authentication and raw company payloads remain outside these records.
 
 ## Company-creation record example
 
@@ -955,7 +1014,7 @@ python -m wasel_runtime --settings examples/simulator.toml sim-permissions --act
 python -m wasel_runtime --settings examples/simulator.toml sim-reset
 ```
 
-Reset clears fake company orders/permission overrides/finality and resets simulated time; it changes the `SIM-<namespace>-<sequence>` order-number namespace. It never touches WASEL's application database. Reset is not a way to resolve a real uncertain submission. Both database files are ignored by Git. Accounts/scenarios are startup snapshots; edit the separate JSON resources and restart to load changes. Permission overrides and forward clock changes can be applied while running and survive restart. No browser control page, live-company connector, geographic reasoning or channel webhook exists.
+Reset clears fake company orders/permission overrides/finality and resets simulated time; it changes the `SIM-<namespace>-<sequence>` order-number namespace. It never touches WASEL's application database. Reset is not a way to resolve a real uncertain submission. Both database files are ignored by Git. Accounts/scenarios are startup snapshots; edit the separate JSON resources and restart to load changes. Permission overrides and forward clock changes can be applied while running and survive restart. No browser control page, live-company connector or channel webhook exists. Geographic reasoning is available separately through the Stage 1 tools.
 
 Use `SimulatorHTTPClient("http://127.0.0.1:8765", scenario="normal")` from `wasel_runtime.simulator.client`. Await its existing `resolve_account_context`, `validate_order`, `create_order` and `lookup_order` methods with the corresponding existing domain requests. HTTP paths are `/v1/accounts/resolve`, `/v1/orders/validate`, `/v1/orders/create` and `/v1/orders/lookup`; requests use JSON, and responses explicitly contain `simulated: true` plus `data` or an error with stable `code`/`message`. `/health` reports readiness. Non-loopback origins, proxies and redirects are excluded. Request/response bodies are limited to one MiB; this is a local implementation limit, not a company rule.
 

@@ -1,0 +1,105 @@
+# Bounded intake source grounding
+
+`intake/grounding.py` validates values inside the existing partial `Intake.apply`
+reducer. It does not extract orders, replace `Proposal`/`Change`/`Evidence`, or
+replace the semantic reviewer, checker, completion or confirmation gates.
+
+Every quote must be an exact substring of one uniquely identified merchant
+message in this intake transcript. Assistant/unknown/duplicate source IDs are
+refused. Trusted host conversation/merchant/account/turn binding remains required;
+this check does not authenticate senders. Sender references remain opaque IDs.
+Source text, quotes and evidence order are preserved. No normalized span matching
+or offset reconstruction is supported.
+
+## Supported price forms
+
+Supported numeric quotes are exact Decimal integers or decimals with `.` or Arabic
+`٫` as the decimal separator, using ASCII, Arabic-Indic or Persian digits. Arabic
+`٬` thousands groups require one to three initial digits and groups of exactly
+three. ASCII commas are ambiguous and held, including `1,000` and `18,45`.
+Scientific notation, approximate amounts, unknown words, malformed separators and
+multiple candidate amounts within a quote are held. No rounding, exchange rates,
+account rules or monetary thresholds are inferred. Explicit evidenced zero is valid.
+
+The complete bounded word vocabulary is:
+
+| Words | Decimal |
+| --- | --- |
+| صفر | 0 |
+| عشرين | 20 |
+| ثلاثين, تلاتين, tletin, tleteen | 30 |
+| أربعين | 40 |
+| خمسين | 50 |
+| خمسة وعشرين الف, خمسة وعشرين ألف, khamsa w 3eshreen alf | 25000 |
+
+Interpretation folds case, whitespace and Arabic alef variants on a copy only.
+Optional leading labels are `order price`, `price`, `السعر`, `سعر الطلب` or
+`تصحيح السعر`, with an optional colon. Supported explicit currency tokens are
+`USD`, `$`, `dollar`, `dollars`, `دولار`, `LBP`, `ليرة`, `ل.ل`. `alf`/`الف` alone
+does not infer currency. A cited currency must agree with the effective explicit
+or trusted default currency. Conflicting quoted/adjacent currencies hold the price;
+removing an explicit currency cannot bypass a conflicting trusted default.
+Unrelated numbers elsewhere in a message are not automatically treated as prices.
+
+Existing structured input remains supported: an exact complete JSON object quote
+must contain the corresponding canonical field; its price is parsed without
+floating-point conversion. Duplicate keys are ambiguous. A structured `currency`
+must be USD/LBP. This uses the established structured-fixture input path, not a new
+extractor schema or conversation pipeline.
+
+Proposed and cited amounts must be numerically equal: `999` citing `18.4500` fails;
+`18.45` citing `18.4500` passes and retains `18.4500`. Equivalent multiple references
+retain the first cited decimal representation and original evidence order.
+Conflicting reference values are ambiguous. Quotes cannot cut a word/numeric token.
+
+## Fragility and instruction negation
+
+The complete phrase recognizer supports `قابل للكسر`/`fragile` as true and
+`مش قابل للكسر`/`mish fragile`/`mesh fragile`/`not fragile` as false. Case and
+whitespace are interpreted on a copy. Exact JSON boolean/null field values retain
+the existing structured path. Other wording is unsupported; this recognizer does
+not understand arbitrary Arabic, Arabizi or English. Supported wording that
+disagrees with the proposed boolean is invalid evidence.
+
+Each actual raw occurrence is checked against the experiment's bounded prefix:
+
+```text
+(?<!\w)(?:ما\s*|مش\s+|mish\s+|mesh\s+|bale\s+ma\s+|don't\s+|do\s+not\s+)$
+```
+
+Fragility also checks bare `not` because `not fragile` is a supported full phrase.
+An omitted prefix invalidates the evidence. Identical excerpts in both negated and
+unnegated contexts are ambiguous; no convenient first/last occurrence is selected.
+This bounded guard does not cover every negation, punctuation, quotation, scope or
+linguistic construction.
+
+The application has no separate `delivery_instructions` field. Instruction text
+continues through `original_address`/`clarified_address`. The same guard covers
+these carriers and explicit `address_statements`; full supported negated wording
+must remain verbatim in the proposed address. It is never rewritten into a positive
+instruction. The experiment's flat instruction slot is not added to the schema.
+
+## Failure and verification boundaries
+
+Missing input retains the existing `missing`/readiness behavior. Per-field
+`rejected` reasons and `issues` distinguish `Invalid evidence: ...` from
+`Ambiguity: ...`. Invalid evidence includes non-verbatim or unsupported attribution,
+value mismatch, source identity failure and clipped negation. Ambiguity includes
+conflicting references, separators/amounts/currencies and conflicting occurrences.
+
+A rejected field retains its existing `invalid` hold, even when an earlier valid
+value remains for reference. Valid independent changes still apply. Omission,
+completion, semantic resolution/pass and trusted defaults cannot clear this hold.
+Only a subsequent valid evidenced change clears it. Shared intent/review/address
+judgment evidence retains its atomic prevalidation and failed-turn behavior.
+Changed/held state invalidates checking and confirmation through the existing
+coordinator; valid corrections require a new summary and subsequent confirmation.
+
+Tests reproduce the tracked c06/r06 messages and exercise exact values, zero,
+language bounds, ambiguity, provenance, correction holds and synthetic downstream
+checker/review behavior. The unchanged historical alignment probe also runs against
+the application source. All verification is offline; the complete repository suite
+uses local synthetic HTTP where already required, with external sockets/DNS blocked.
+No actual LLM, Google or company call is needed or made for this deterministic slice.
+These checks do not establish general semantic correctness, extractor accuracy,
+live integration or production readiness. T001/T007 remain unresolved.
