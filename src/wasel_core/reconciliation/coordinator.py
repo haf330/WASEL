@@ -2,10 +2,14 @@
 
 from pydantic import ValidationError
 
-from wasel_core.domain.accounts import AccountContextRequest, AccountContextResult
+from wasel_core.domain.accounts import AccountContext, AccountContextRequest, AccountContextResult
 from wasel_core.domain.lookup import CompanyOrderLookupResult
 from wasel_core.domain.order_review import ReviewKey
-from wasel_core.domain.reconciliation import ReconciliationOutcome
+from wasel_core.domain.reconciliation import (
+    ReconciliationOutcome,
+    ReconciliationRefused,
+    SavedFoundApplicationOutcome,
+)
 from wasel_core.domain.records import utc_now
 from wasel_core.memory.database import MemoryFailure
 from wasel_core.ports.accounts import AccountContextPort
@@ -115,6 +119,38 @@ class OrderReconciler:
             warning=(
                 "Lookup evidence saved; case revision conflict; separate recovery required"
                 if execution.case_application == "revision_conflict"
+                and execution.saved_found_application is None
                 else None
             ),
+        )
+
+
+async def apply_saved_found(
+    store: ReconciliationStore, key: ReviewKey, context: AccountContext, *, clock=utc_now
+) -> SavedFoundApplicationOutcome:
+    """Explicit local application using this operation's already established authority.
+
+    Trusted integration supplies context by existing account conventions; creating
+    a record does not authenticate anyone. No company dependency is called here.
+    """
+    key = ReviewKey.model_validate_json(key.model_dump_json())
+    context = AccountContext.model_validate_json(context.model_dump_json())
+    if context.merchant_id != key.merchant_id or context.checked_at > clock():
+        raise ValueError("application requires established exact-merchant account context")
+    execution = store.load(key)
+    if execution is None:
+        raise ReconciliationRefused("reconciliation_not_found")
+    if execution.result is None or execution.result.status != "found":
+        raise ReconciliationRefused("saved_found_required")
+    try:
+        current = store.load_case(key)
+        return store.apply_found(execution, current.revision, context, clock())
+    except MemoryFailure as error:
+        return SavedFoundApplicationOutcome(
+            execution=execution,
+            status="unconfirmed",
+            persistence="unconfirmed",
+            warning=f"Saved found case/provenance persistence unconfirmed ({error.code}); "
+            "retain saved official number; inspect durable state on explicit later call; "
+            "no creation or lookup authorized",
         )

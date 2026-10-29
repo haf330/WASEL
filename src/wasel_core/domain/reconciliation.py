@@ -1,12 +1,13 @@
 """One bounded investigation; separate company evidence from creation history."""
 
+import hashlib
 from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
-from wasel_core.domain.accounts import AccountContextRequest, AccountContextResult
+from wasel_core.domain.accounts import AccountContext, AccountContextRequest, AccountContextResult
 from wasel_core.domain.lookup import CompanyOrderLookupRequest, CompanyOrderLookupResult
-from wasel_core.domain.records import Record, Text, Timestamp
+from wasel_core.domain.records import Fingerprint, Record, Text, Timestamp
 from wasel_core.domain.submission import SubmissionExecution
 
 
@@ -14,6 +15,28 @@ class ReconciliationRefused(ValueError):
     def __init__(self, code: str):
         self.code = code
         super().__init__(code)
+
+
+class SavedFoundApplication(Record):
+    """Receipt for one local transition; the original lookup conflict stays history."""
+
+    result_fingerprint: Fingerprint
+    account_context: AccountContext
+    applied_at: Timestamp
+    expected_revision: int = Field(strict=True, gt=0)
+    applied_revision: int = Field(strict=True, gt=0)
+
+    @staticmethod
+    def fingerprint_for(result: CompanyOrderLookupResult) -> str:
+        return hashlib.sha256(result.model_dump_json().encode()).hexdigest()
+
+    @model_validator(mode="after")
+    def check_receipt(self) -> Self:
+        if self.applied_revision != self.expected_revision + 1:
+            raise ValueError("application must increment its expected revision")
+        if self.applied_at < self.account_context.checked_at:
+            raise ValueError("application cannot precede established authority")
+        return self
 
 
 class ReconciliationExecution(Record):
@@ -36,6 +59,7 @@ class ReconciliationExecution(Record):
     interrupted_at: Timestamp | None = None
     case_application: Literal["not_applied", "applied", "revision_conflict"] = "not_applied"
     applied_revision: int | None = Field(default=None, strict=True, gt=0)
+    saved_found_application: SavedFoundApplication | None = None
 
     @property
     def key(self):
@@ -96,7 +120,45 @@ class ReconciliationExecution(Record):
             raise ValueError("only applied case requires its resulting revision")
         if self.applied_revision is not None and self.applied_revision != self.case_revision + 1:
             raise ValueError("case application must increment the claimed revision")
+        receipt = self.saved_found_application
+        if receipt is not None and (
+            not found
+            or self.case_application != "revision_conflict"
+            or receipt.result_fingerprint != SavedFoundApplication.fingerprint_for(self.result)
+            or receipt.account_context.merchant_id != self.key.merchant_id
+            or receipt.applied_at < self.result.evaluated_at
+            or receipt.expected_revision < self.case_revision
+        ):
+            raise ValueError("application receipt must bind the saved found conflict")
         return self
+
+
+class SavedFoundApplicationOutcome(Record):
+    execution: ReconciliationExecution
+    status: Literal[
+        "applied", "already_applied", "revision_conflict", "incompatible", "unconfirmed"
+    ]
+    persistence: Literal["confirmed", "unconfirmed"] = "confirmed"
+    case_revision: int | None = Field(default=None, strict=True, gt=0)
+    warning: Text | None = None
+
+    @model_validator(mode="after")
+    def check_outcome(self) -> Self:
+        if self.execution.result is None or self.execution.result.status != "found":
+            raise ValueError("application outcomes require saved found evidence")
+        if (self.status == "unconfirmed") != (self.persistence == "unconfirmed"):
+            raise ValueError("unconfirmed writes cannot claim application")
+        if self.status in ("revision_conflict", "incompatible", "unconfirmed") and not self.warning:
+            raise ValueError("unresolved application requires a warning")
+        if self.status in ("applied", "already_applied") and self.case_revision is None:
+            raise ValueError("confirmed application requires current case revision")
+        if self.status == "applied" and self.execution.saved_found_application is None:
+            raise ValueError("new application requires durable provenance")
+        return self
+
+    @property
+    def company_order_number(self) -> str:
+        return self.execution.result.company_order_number
 
 
 class ReconciliationOutcome(Record):
@@ -145,12 +207,18 @@ class ReconciliationOutcome(Record):
 
     @property
     def case_application(self) -> str:
-        return self.execution.case_application if self.persistence == "confirmed" else "unconfirmed"
+        if self.persistence != "confirmed":
+            return "unconfirmed"
+        return (
+            "applied"
+            if self.execution.saved_found_application is not None
+            else self.execution.case_application
+        )
 
     @property
     def uncertainty_remaining(self) -> bool:
         return (
             self.persistence != "confirmed"
             or self.status not in ("found", "not_created")
-            or self.execution.case_application == "revision_conflict"
+            or self.case_application == "revision_conflict"
         )

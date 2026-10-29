@@ -2,10 +2,11 @@
 
 from typing import Protocol
 
-from wasel_core.domain.accounts import AccountContextRequest, AccountContextResult
+from wasel_core.domain.accounts import AccountContext, AccountContextRequest, AccountContextResult
+from wasel_core.domain.case_storage import StoredOrderCase
 from wasel_core.domain.lookup import CompanyOrderLookupResult
 from wasel_core.domain.order_review import ReviewKey
-from wasel_core.domain.reconciliation import ReconciliationExecution
+from wasel_core.domain.reconciliation import ReconciliationExecution, SavedFoundApplicationOutcome
 from wasel_core.domain.records import Timestamp
 
 
@@ -39,3 +40,19 @@ class ReconciliationStore(Protocol):
         ...
 
     def interrupt(self, execution: ReconciliationExecution, at: Timestamp) -> None: ...
+
+    def load_case(self, key: ReviewKey) -> StoredOrderCase: ...
+
+    def apply_found(
+        self,
+        execution: ReconciliationExecution,
+        expected_revision: int,
+        context: AccountContext,
+        at: Timestamp,
+    ) -> SavedFoundApplicationOutcome:
+        """Reinspect durable source/current case; atomically compare and apply with receipt/audit.
+
+        A matching accepted case is a read-only success. A changed revision is an
+        honest conflict. No creation or lookup claim/state is reopened or erased.
+        """
+        ...

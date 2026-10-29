@@ -161,3 +161,11 @@ correction/resubmission, live authentication/channel/company integrations, batch
 operations delivery and retry/polling policy remain separate. Geography remains
 paused. This increment does not modify reserved intake/reviewer modules, run an
 LLM/Google call, settle T001/T007, or claim production-ready submission/recovery.
+
+## Saved found evidence after a case conflict
+
+The separate `apply_saved_found` reconciliation operation may explicitly apply an
+already durable validated found/conflict result to a compatible current case. It
+makes no company calls and preserves this submission's original unknown report,
+attempts and frozen request. Failed/uncertain local writes retain the saved number
+and grant no resend authority. See the [bounded application contract](order-reconciliation.md#explicit-local-application-after-a-saved-conflict).

@@ -1,5 +1,39 @@
 # WASEL
 
+## Explicit application of saved found evidence
+
+Trusted application code can call `apply_saved_found(store, review_key, account_context)`
+from `wasel_core.reconciliation`. It uses already established merchant-scoped account
+authority and durable validated found evidence originally saved after a case revision
+conflict. It performs **zero creation, lookup or account calls**. No merchant command
+or confirmation step is added.
+
+The current case must preserve the exact order, confirmation, country and original
+unknown submission. A later current geography is retained. A conflicting number or
+incompatible state blocks application. One SQLite transaction compares the revision
+and saves acceptance, an application receipt and audit together. Matching repeats
+are harmless; a second race returns a conflict. The original lookup conflict,
+unknown creation report, frozen request and attempts stay intact. Failed or uncertain
+writes return the saved official number with a warning; an explicit later call reads
+durable state. Startup does nothing automatically.
+
+```bash
+uv run python -m wasel_runtime.saved_found_application --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
+```
+
+This offline demo uses in-process synthetic services and temporary durable SQLite.
+Its setup creates one unknown submission and one saved found/conflict result;
+the application phase reports zero company calls and a stable repeat after restart.
+Schema v5 is unchanged: a validated optional receipt lives in the existing
+reconciliation row. Use the updated runtime for enriched records. See the
+[eligibility, authority and failure contract](docs/order-reconciliation.md#explicit-local-application-after-a-saved-conflict).
+Broader creation/investigation recovery, retries, real company finality and T001/T007
+remain incomplete. This branch is separate from the intake implementation and main.
+
+Verified offline: **1,141 tests**, including **64 saved-found application cases**,
+Ruff lint/format, eleven README Python examples, source/wheel builds and the
+built-wheel zero-call demonstration pass. Tests establish local behavior only.
+
 ## Bounded reconciliation of a saved unknown creation
 
 `OrderReconciler.reconcile(review_key, account_request)` establishes one lookup

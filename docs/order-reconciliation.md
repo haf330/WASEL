@@ -73,9 +73,10 @@ recording. A hard crash may leave only the claim or prepared request. Neither
 that record nor restart grants replay authority. Denied, unavailable, invalid and
 inconclusive investigations are also retained without another attempt.
 
-**This is a temporary safety boundary for this increment.** A separate safe-recovery
-protocol must later define repeat investigations, interrupted work and result
-reapplication. The single-claim rule in this schema does not settle the future
+**This is a temporary safety boundary.** A separate safe-recovery
+protocol must later define repeat investigations and interrupted work. Only local
+application of an already saved found/conflict result is implemented below.
+The single-claim rule in this schema does not settle the future
 recovery protocol. No automatic polling or restart worker exists.
 
 ## Evidence, current case and failures
@@ -111,7 +112,8 @@ reconciliation reads the actual current revision independently.
 
 If the case revision changes during lookup, save the found evidence/number with
 `case_application="revision_conflict"` and a warning, without overwriting the case.
-There is no automatic reapplication. If result persistence fails or commitment is
+There is no automatic reapplication. The explicit local operation below may apply
+eligible saved found evidence. If result persistence fails or commitment is
 uncertain, return the valid observed result/number with `persistence="unconfirmed"`
 and an explicit warning. The transaction may have committed; a later read reports
 what was saved and never repeats lookup. Local write failure never establishes
@@ -125,7 +127,91 @@ the operation unresolved. Derived properties are not stored JSON fields; the dem
 emits them explicitly. `OrderSubmitter` continues to return its original creation
 report; consume reconciliation evidence/current case for the established outcome.
 
-## Runnable synthetic demonstration
+## Explicit local application after a saved conflict
+
+Trusted application code calls `await apply_saved_found(store, key, context)`, imported
+from `wasel_core.reconciliation`, using the existing `SQLiteReconciliations` store.
+`key` is the merchant/draft `ReviewKey`; `context` is an established `AccountContext`
+for this operation. The caller's trusted integration establishes actual authority by
+existing application conventions. Creating a context record or matching identifiers
+does not authenticate anyone. Staff can use their own established context for the
+selected merchant. Foreign-merchant or future context is refused. There is no new
+authentication endpoint or invented expiration policy. The operation has no company
+dependency and makes zero account, creation and lookup calls.
+
+Evidence comes only from storage. The store revalidates the completed lookup,
+original submission, immutable journal and attempts, exact original request/reference,
+merchant/case identity, lookup account context, full fingerprint and chronology.
+Only saved `found` evidence with its official number and original
+`case_application="revision_conflict"` can cause a transition. An observed number
+whose result did not commit, incomplete/interrupted claims, noncreation,
+inconclusive, denied, unavailable and invalid reports are ineligible. If an uncertain
+original result write actually committed, an explicit read may establish eligibility;
+the caller's in-memory observation never does. Caller replacement evidence/numbers
+are not inputs.
+
+Compatibility requires the full current order, including exact decimal representation
+and metadata, original confirmation, country context and complete original unknown
+submission snapshot. Equal identifiers alone are insufficient. Current geography may
+have advanced under the existing case contract and is preserved; submitted geography
+remains frozen. A conflicting number, changed submission/request/business state,
+country or approval is incompatible. Application time cannot regress the case.
+An exactly matching accepted submission/number returns `already_applied` without
+changing the case or inventing a receipt. This includes found evidence originally
+applied by the first lookup. Once a receipt exists, reverting the case cannot authorize
+a second application transition.
+
+The operation reads the current revision, then reinspects source and case under the
+existing SQLite write transaction. A concurrent matching application is harmless;
+another revision change returns `revision_conflict`, without overwrite or hidden retry.
+The conditional update includes the expected revision. Case acceptance, a single
+validated `SavedFoundApplication` receipt and metadata audit commit together. The
+receipt remains in the existing reconciliation JSON row and contains a fingerprint
+of the full saved result (including its reference/number), established actor context,
+application time and before/after revisions. Schema v5 and tables are unchanged;
+old rows load with no receipt. Older binaries do not understand enriched records;
+use the updated runtime. No new claim, table, lock service or recovery state machine
+is added.
+
+Original `ReconciliationExecution.case_application` stays `revision_conflict` as
+history; its original result and all creation evidence remain unchanged. A subsequent
+reconciliation read derives effective `case_application="applied"` from the receipt.
+The new operation returns `SavedFoundApplicationOutcome` with `status` (`applied`,
+`already_applied`, `revision_conflict`, `incompatible` or `unconfirmed`), persistence,
+saved official number, execution/receipt, current revision when known and warning.
+Ineligible/missing evidence raises `ReconciliationRefused`; invalid authority raises
+`ValueError`. Storage failure before evidence can be read raises its existing storage
+error, with no fabricated number. Failure after loading valid evidence returns its
+number and `persistence="unconfirmed"`, never an inferred rollback or success.
+Cancellation/programming errors propagate.
+
+No startup action exists. After interruption or unknown acknowledgment, an explicit
+later call reads durable state: committed acceptance returns `already_applied`; an
+uncommitted update can be attempted only if still eligible and compatible. No
+partial-commit boundary separates case, receipt and audit. Local failure never proves
+noncreation, reopens dispatch or grants creation/lookup permission. Broad recovery of
+unfinished creation or unsuccessful investigations remains visibly incomplete.
+
+Run the offline demonstration:
+
+```bash
+uv run python -m wasel_runtime.saved_found_application --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
+uv run pytest tests/integration/test_saved_found_application.py -q
+```
+
+Setup uses actual in-process synthetic checking/account/creation/lookup services and
+durable SQLite, replayed geography and structured synthetic approval. It establishes
+one saved unknown and found/conflict before measuring the local application phase's
+zero company calls. Integration tests cover concurrency, stable repeats, current-case
+compatibility, exact binding, ineligible outcomes, hard stops, cancellation, write
+rollback and unknown acknowledgment with/without commitment. They establish local
+behavior, never real company finality or exactly-once delivery.
+
+The saved-found application increment passes 64 new integration cases; all 1,141
+tests, Ruff lint/format, eleven README examples, offline source/wheel builds and a
+built-wheel zero-call demonstration pass. No live or remote-CI result is inferred.
+
+## Runnable synthetic lookup demonstration
 
 From the application directory after the README environment setup:
 
@@ -150,7 +236,7 @@ behavior, not company guarantees or exactly-once delivery. The full 1,077-test
 suite, Ruff, eleven README examples, offline packages and built-wheel
 found/noncreation/inconclusive demonstrations pass locally.
 
-Unfinished creation recovery, subsequent investigations, result reapplication,
+Unfinished creation recovery, subsequent investigations, broader result recovery,
 safe creation retries, later-instruction queues, amendments, rejection correction,
 real company/channel integration and T001/T007 remain incomplete. This operation
 does not change intake/reviewer/geography ownership or run model/Google calls.

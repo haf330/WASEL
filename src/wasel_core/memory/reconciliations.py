@@ -3,7 +3,12 @@
 from wasel_core.domain.cases import OrderCaseFile, OrderSubmission
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
 from wasel_core.domain.memory import AuditEntry, SubmissionAttempt
-from wasel_core.domain.reconciliation import ReconciliationExecution, ReconciliationRefused
+from wasel_core.domain.reconciliation import (
+    ReconciliationExecution,
+    ReconciliationRefused,
+    SavedFoundApplication,
+    SavedFoundApplicationOutcome,
+)
 from wasel_core.memory.cases import decode_case, insert_audit
 from wasel_core.memory.database import InvalidMemory, MemoryConflict, SQLiteDatabase
 from wasel_core.memory.operations import decode
@@ -78,6 +83,123 @@ class SQLiteReconciliations:
         if row is None:
             raise InvalidMemory("saved submission case is missing")
         return decode_case(row)
+
+    def load_case(self, key):
+        with self.database.transaction() as con:
+            return self._case(con, key)
+
+    @staticmethod
+    def _accepted_submission(execution):
+        original = execution.submission.journal.request
+        return OrderSubmission(
+            status="accepted",
+            submission_reference=original.submission_reference,
+            submitted_order=original.order,
+            submitted_geo_resolution=original.geo_resolution,
+            country_context=original.country_context,
+            recorded_at=execution.result.evaluated_at,
+        )
+
+    def apply_found(self, execution, expected_revision, context, at):
+        with self.database.transaction(write=True) as con:
+            current = self._load(con, execution.key)
+            if current is None or (
+                current.model_dump(mode="json", exclude={"saved_found_application"})
+                != execution.model_dump(mode="json", exclude={"saved_found_application"})
+            ):
+                raise InvalidMemory("saved lookup source changed before application")
+            if current.result is None or current.result.status != "found":
+                raise ReconciliationRefused("saved_found_required")
+            if context.merchant_id != current.key.merchant_id or context.checked_at > at:
+                raise ValueError("application requires established exact-merchant context")
+            stored = self._case(con, current.key)
+            case, original = stored.case, current.submission.journal.request
+
+            def outcome(status, warning=None):
+                return SavedFoundApplicationOutcome(
+                    execution=current, status=status, case_revision=stored.revision, warning=warning
+                )
+
+            same_inputs = (
+                exact(case.order, original.order)
+                and case.confirmation == original.confirmation
+                and case.country_context == original.country_context
+            )
+            accepted = self._accepted_submission(current)
+            if (
+                same_inputs
+                and case.company_order_number == current.result.company_order_number
+                and case.submission is not None
+                and exact(case.submission, accepted)
+            ):
+                receipt_revision = (
+                    current.saved_found_application.applied_revision
+                    if current.saved_found_application is not None
+                    else current.applied_revision
+                )
+                if receipt_revision is not None and stored.revision < receipt_revision:
+                    raise InvalidMemory("case revision precedes saved application provenance")
+                return outcome("already_applied")
+            if stored.revision != expected_revision:
+                return outcome("revision_conflict", "Current case changed; no overwrite or retry")
+            if (
+                current.case_application != "revision_conflict"
+                or current.saved_found_application is not None
+                or not same_inputs
+                or not self._compatible(case, current.submission)
+                or at < max(case.updated_at, current.result.evaluated_at)
+            ):
+                return outcome(
+                    "incompatible",
+                    "Current case is incompatible with saved found evidence; "
+                    "official number retained; no creation or lookup authorized",
+                )
+            receipt = SavedFoundApplication(
+                result_fingerprint=SavedFoundApplication.fingerprint_for(current.result),
+                account_context=context,
+                applied_at=at,
+                expected_revision=stored.revision,
+                applied_revision=stored.revision + 1,
+            )
+            replacement = ReconciliationExecution.model_validate(
+                current.model_dump() | {"saved_found_application": receipt}
+            )
+            updated = OrderCaseFile.model_validate(
+                case.model_dump()
+                | {
+                    "submission": accepted,
+                    "company_order_number": current.result.company_order_number,
+                    "updated_at": at,
+                }
+            )
+            changed = con.execute(
+                "UPDATE cases SET revision=?,payload=? "
+                "WHERE draft_id=? AND merchant_id=? AND revision=?",
+                (
+                    receipt.applied_revision,
+                    updated.model_dump_json(),
+                    str(current.key.draft_id),
+                    current.key.merchant_id,
+                    expected_revision,
+                ),
+            )
+            if changed.rowcount != 1:
+                raise MemoryConflict("case revision changed; no application committed")
+            self._write(con, replacement)
+            insert_audit(
+                con,
+                AuditEntry(
+                    merchant_id=current.key.merchant_id,
+                    actor_reference=context.actor_id,
+                    action="reconciliation.saved_found_applied",
+                    outcome="applied",
+                    subject_reference=str(original.submission_reference),
+                    recorded_at=at,
+                ),
+            )
+        return SavedFoundApplicationOutcome(
+            execution=replacement, status="applied", case_revision=receipt.applied_revision
+        )
 
     @staticmethod
     def _compatible(case, submission):
