@@ -49,17 +49,26 @@ class GeographicResolver:
         self.attribution = attribution
 
     async def resolve_geography(self, request: GeoResolutionRequest) -> GeoResolution:
+        result, _ = await self._resolve(request, None)
+        return result
+
+    async def resolve_with_context(self, request: GeoResolutionRequest, company_search):
+        """Return the result and the actual company snapshot used to validate it."""
+        return await self._resolve(request, company_search)
+
+    async def _resolve(self, request, company_search):
         context = EvaluationContext(self.limits, self.allowance)
         token = active_evaluation.set(context)
+        context.company_request = request
         result = None
         diagnostic_failure = False
         try:
             async with asyncio.timeout(context.remaining()):
-                result = await self._evaluate(request, context)
+                result = await self._evaluate(request, context, company_search)
         except (DependencyFailure, TimeoutError) as error:
             code = error.code if isinstance(error, DependencyFailure) else "evaluation_timeout"
             context.record("failure", code=code)
-            result = self._technical_result(request, context, code)
+            result = self._technical_result(context.company_request, context, code)
         finally:
             active_evaluation.reset(token)
             if self.attribution is not None and result is not None:
@@ -91,9 +100,11 @@ class GeographicResolver:
                 import warnings
 
                 warnings.warn("geographic_diagnostic_write_failed", RuntimeWarning, stacklevel=2)
-        return result
+        return result, context.company_request.company_geography
 
-    async def _evaluate(self, request: GeoResolutionRequest, context: EvaluationContext):
+    async def _evaluate(
+        self, request: GeoResolutionRequest, context: EvaluationContext, company_search
+    ):
         order = request.order
         geographic_input = {
             "original_address": order.original_address,
@@ -203,6 +214,20 @@ class GeographicResolver:
                     raise DependencyFailure("invalid_evidence_binding")
                 available.update(f.reference for f in report.findings)
                 payload = report.model_dump(mode="json")
+                if company_search is not None and report.findings:
+                    snapshot = company_search(request, report.findings)
+                    request = GeoResolutionRequest.model_validate(
+                        request.model_dump() | {"company_geography": snapshot}
+                    )
+                    context.company_request = request
+                    available.update(request.company_geography.source_references)
+                    available.update(a.reference for a in request.company_geography.areas)
+                    payload = payload | {
+                        "company_geography_after_evidence": request.company_geography.model_dump(
+                            mode="json"
+                        ),
+                        "available_evidence_references": sorted(available),
+                    }
                 context.record(
                     "evidence",
                     status=report.status.value,

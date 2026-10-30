@@ -368,3 +368,47 @@ def test_source_attribution_is_separate_from_result_and_routine_diagnostics(geo_
     assert sources[0]["sources"][0]["url"] == "https://maps.google.com/?cid=123"
     assert "cid=123" not in json.dumps(reports)
     assert not hasattr(result, "sources")
+
+
+def test_evidence_research_adds_company_context_and_validates_result(geo_request):
+    extra = CompanyGeoArea(
+        reference="fixture:more-specific",
+        name="Fixture Area Alpha",
+        assignments=(CompanyGeoAssignment(branch_id="B2", route_id="R2"),),
+    )
+    seen = []
+
+    def search(request, findings):
+        seen.append(findings[0].reference)
+        return request.company_geography.model_copy(
+            update={"areas": (*request.company_geography.areas, extra)}
+        )
+
+    model = Model(
+        {"action": "lookup", "query": "Fixture Area Alpha"},
+        finish(
+            branch_id="B2",
+            route_id="R2",
+            evidence_references=["fixture:geographic-source", "fixture:more-specific"],
+        ),
+    )
+    resolver = GeographicResolver(model, Evidence())
+    result, snapshot = asyncio.run(resolver.resolve_with_context(geo_request, search))
+    assert seen == ["fixture:geographic-source"]
+    assert not geo_request.accepts_result(result)
+    enriched = geo_request.model_copy(update={"company_geography": snapshot})
+    assert enriched.accepts_result(result)
+    assert result.status == "resolved"
+    assert "fixture:more-specific" in model.messages[1][-1]["content"]
+
+
+def test_failed_evidence_never_produces_new_candidates(geo_request):
+    seen = []
+    model = Model({"action": "lookup", "query": "Fixture Area Alpha"}, finish())
+    resolver = GeographicResolver(model, Evidence(fail=True))
+    result, snapshot = asyncio.run(
+        resolver.resolve_with_context(geo_request, lambda *args: seen.append(args))
+    )
+    assert seen == []
+    assert snapshot == geo_request.company_geography
+    assert geo_request.accepts_result(result)

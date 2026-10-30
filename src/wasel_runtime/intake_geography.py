@@ -97,8 +97,20 @@ class IntakeGeography:
             request, before_model=before_model, diagnostics=diagnostics, attribution=attribution
         )
 
+    async def resolve_with_context(self, request, **callbacks):
+        if request.company_geography != self.reference.snapshot_for(request.order):
+            raise ValueError("Routing context does not match the configured reference and order")
+        return await self._run(request, _with_context=True, **callbacks)
+
     async def _run(
-        self, request, *, before_model=None, diagnostics=None, attribution=None, _address_only=False
+        self,
+        request,
+        *,
+        before_model=None,
+        diagnostics=None,
+        attribution=None,
+        _address_only=False,
+        _with_context=False,
     ):
         openrouter_key, google_key = credentials()
 
@@ -144,7 +156,7 @@ class IntakeGeography:
                 GroundedGoogleEvidenceProvider(
                     http,
                     google_key,
-                    locating_information=_address_only,
+                    locating_information=_address_only or _with_context,
                     request_upper_usd=self.geography_settings.google_request_upper_usd,
                     limits=self.geography_settings.limits,
                 ),
@@ -153,11 +165,25 @@ class IntakeGeography:
                 diagnostics=report,
                 attribution=attribution,
             )
-            return (
-                await resolver.assess_address(request)
-                if _address_only
-                else await resolver.resolve_geography(request)
-            )
+            if _address_only:
+                return await resolver.assess_address(request)
+            if _with_context:
+
+                def search(current, findings):
+                    text = " ".join(
+                        value
+                        for finding in findings
+                        for value in (finding.label, finding.address_text, finding.locality)
+                        if value
+                    )
+                    found = self.reference.snapshot_for(current.order, evidence_text=text)
+                    existing = {area.reference: area for area in current.company_geography.areas}
+                    for area in found.areas:
+                        existing.setdefault(area.reference, area)
+                    return found.model_copy(update={"areas": tuple(existing.values())})
+
+                return await resolver.resolve_with_context(request, search)
+            return await resolver.resolve_geography(request)
 
     async def assess_address(self, request, **callbacks):
         from wasel_core.domain.address_assessment import AddressAssessmentRequest

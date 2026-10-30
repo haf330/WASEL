@@ -135,3 +135,46 @@ def test_notification_claim_survives_restart_without_resend(tmp_path, ready, dat
     asyncio.run(jobs.run_pending())
     assert not orders(company)
     assert jobs.jobs()[0]["phase"] == "notification_claimed"
+
+
+def test_background_checks_use_and_save_the_expanded_company_snapshot(
+    tmp_path, ready, database, company
+):
+    from wasel_core.domain.geographic_resolution import CompanyGeoArea, CompanyGeoAssignment
+
+    jobs, review = processor(tmp_path, ready, database, company)
+
+    class Expanded:
+        async def resolve_with_context(self, request):
+            area = CompanyGeoArea(
+                reference="fixture:new-area",
+                name="Specific place",
+                assignments=(CompanyGeoAssignment(branch_id="B2", route_id="R2"),),
+            )
+            snapshot = request.company_geography.model_copy(
+                update={"areas": (*request.company_geography.areas, area)}
+            )
+            result = GeoResolution(
+                draft_id=request.order.draft_id,
+                input_fingerprint=GeoResolution.fingerprint_for(
+                    request.order, country_code=request.country_context
+                ),
+                evaluated_at=utc_now(),
+                status="resolved",
+                locality="Specific place",
+                branch_id="B2",
+                route_id="R2",
+                mapping_version=snapshot.mapping_version,
+                evidence_references=("fixture:new-area", "fixture:google"),
+            )
+            assert not request.accepts_result(result)
+            return result, snapshot
+
+    jobs.checker = OrderChecker(Expanded(), company)
+    jobs.enqueue(review.key)
+    asyncio.run(jobs.run_pending())
+    assert jobs.jobs()[0]["phase"] == "done"
+    saved = jobs.reviewer.store.load(review.key)
+    assert saved.checks.geo_resolution.route_id == "R2"
+    assert saved.request.geographic_request().accepts_result(saved.checks.geo_resolution)
+    assert jobs.submitter.store.load(review.key).journal.request.geo_resolution.route_id == "R2"

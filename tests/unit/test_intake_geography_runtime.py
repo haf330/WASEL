@@ -209,3 +209,59 @@ def test_read_only_lookup_has_no_reasoning_model_and_binds_result(runtime_settin
     assert result.matches_request(request)
     assert diagnostics[0]["model_attempts"] == 0
     assert runtime.ledger.reserved_usd == 0
+
+
+def test_runtime_research_returns_the_real_reference_snapshot(
+    runtime_settings, sample_order, monkeypatch
+):
+    from wasel_core.domain.geographic_evidence import GeoEvidenceFinding, GeoEvidenceResult
+    from wasel_core.domain.records import utc_now
+    from wasel_runtime.geography.grounding import GroundedGoogleEvidenceProvider
+    from wasel_runtime.geography.openrouter import OpenRouterModel
+
+    runtime = IntakeGeography(runtime_settings)
+    order = sample_order.model_copy(
+        update={"original_address": "Unrecognized landmark", "weight_kg": Decimal("1")}
+    )
+    request = GeoResolutionRequest(
+        order=order, country_context="LB", company_geography=runtime.reference.snapshot_for(order)
+    )
+    assert not request.company_geography.areas
+    turns = iter(
+        [
+            {"action": "lookup", "query": "Unrecognized landmark"},
+            {
+                "action": "finish",
+                "conclusion": {
+                    "status": "resolved",
+                    "locality": "Fixture Area Alpha",
+                    "branch_id": "B-test",
+                    "route_id": "R-test",
+                    "evidence_references": ["google:fixture", "test:row:2"],
+                },
+            },
+        ]
+    )
+
+    async def model(self, messages, context):
+        return json.dumps(next(turns))
+
+    async def evidence(self, request):
+        return GeoEvidenceResult(
+            provider="test",
+            input_fingerprint=request.fingerprint(),
+            retrieved_at=utc_now(),
+            status="completed",
+            findings=(
+                GeoEvidenceFinding(
+                    reference="google:fixture", label="Fixture Area Alpha", country_code="LB"
+                ),
+            ),
+        )
+
+    monkeypatch.setattr(OpenRouterModel, "complete", model)
+    monkeypatch.setattr(GroundedGoogleEvidenceProvider, "lookup_evidence", evidence)
+    result, snapshot = asyncio.run(runtime.resolve_with_context(request))
+    assert [area.reference for area in snapshot.areas] == ["test:row:2"]
+    assert request.model_copy(update={"company_geography": snapshot}).accepts_result(result)
+    assert not request.accepts_result(result)

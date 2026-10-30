@@ -20,6 +20,17 @@ amounts/currencies remain blocked. Evidence is required for intent and approval.
 A focused real-model run passed for the observed wording; broad language accuracy
 and repeated malformed model actions remain unproven.
 
+## Evidence-assisted company-area search
+
+The configured confirmed-order background flow can search the partial company
+reference again using returned Google geographic findings. It keeps the original
+candidates and checks any resulting assignment against the expanded snapshot before
+saving the result. Google does not supply company routes. The model decides when to
+request evidence; that decision can fail, and provider failures or ambiguity may leave
+the result unresolved. Controlled tests cover this path; successful live retrieval of
+an additional company area is not yet verified. The reference is a test dataset, not
+verified production mapping. See [routing setup](docs/routing-intake.md).
+
 ## Confirm first, process geography in the background
 
 The new experimental intake-only profile collects required fields and presents a

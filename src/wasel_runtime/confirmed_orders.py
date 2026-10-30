@@ -128,7 +128,20 @@ class ConfirmedOrders:
                 request = request.model_copy(
                     update={"company_geography": self.geography_context(request.order)}
                 )
-            checks = await self.checker.check_order(request)
+            checker = self.checker
+            if hasattr(checker.geography, "resolve_with_context"):
+                geo, snapshot = await checker.geography.resolve_with_context(
+                    request.geographic_request()
+                )
+                request = request.model_copy(update={"company_geography": snapshot})
+                from wasel_core.checking import OrderChecker
+
+                class EvaluatedGeography:
+                    async def resolve_geography(self, _request):
+                        return geo
+
+                checker = OrderChecker(EvaluatedGeography(), checker.company_validation)
+            checks = await checker.check_order(request)
             geo = checks.geo_resolution
             if geo.status == "failed":
                 # Keep partial findings and technical reasons; the external status is unresolved.

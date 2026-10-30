@@ -182,3 +182,21 @@ def test_file_loader_and_bounded_context(tmp_path, sample_order):
         }
     )
     assert len(catalog.snapshot_for(order).areas) == 3
+
+
+def test_evidence_research_preserves_initial_candidate_and_adds_reference_area(sample_order):
+    ref = reference(
+        payload(
+            assignment(2, area="Broad City"),
+            assignment(4, area="Specific Place"),
+        )
+    )
+    order = sample_order.model_copy(
+        update={"original_address": "Broad City, mysterious landmark", "weight_kg": Decimal("1")}
+    )
+    initial = ref.snapshot_for(order)
+    expanded = ref.snapshot_for(order, evidence_text="Specific Place, Broad City")
+    assert [a.reference for a in initial.areas] == ["test-source:2"]
+    assert {a.reference for a in expanded.areas} == {"test-source:2", "test-source:4"}
+    assert expanded.mapping_version == initial.mapping_version
+    assert not expanded.coverage_complete

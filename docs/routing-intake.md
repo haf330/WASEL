@@ -41,6 +41,19 @@ Complete-order routing remains a separate operation after explicit completion.
 The older partial-address assessor remains optional for other callers.
 See [tools and limits](address-assessment.md).
 
+## Background evidence-assisted re-search
+
+In the confirmed-order background composition, the resolver may request Google
+when candidates are missing or a more-specific place is unexplained. Returned,
+validated finding text is used to search the same local reference again; initial
+candidates remain available. Each search is bounded by the configured candidate
+limit and existing geographic lookup limits. Only eligible assignments from the
+reference can be used. The expanded snapshot accompanies the result through checking
+and durable review, so a newly found route remains subject to the same validation.
+Google text and candidate matches do not prove the intended destination. Model
+selection is not deterministic; a failed or ambiguous lookup can leave the order
+unresolved. Successful live evidence-to-new-area retrieval is not yet verified.
+
 ## Candidate retrieval and freshness
 
 The local loader validates partial coverage, counts, source references and service

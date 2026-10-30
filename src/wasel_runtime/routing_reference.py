@@ -161,14 +161,19 @@ class RoutingReference:
             : self.policy.candidate_limit
         ]
 
-    def snapshot_for(self, order: CanonicalOrderDraft) -> CompanyGeoSnapshot:
+    def snapshot_for(
+        self, order: CanonicalOrderDraft, *, evidence_text: str | None = None
+    ) -> CompanyGeoSnapshot:
         if order.weight_kg is None:
             raise ValueError("Valid total order weight is required before routing")
         text = " ".join(
             value for value in (order.original_address, order.clarified_address) if value
         )
+        keys = self._candidates(text)
+        if evidence_text:
+            keys = list(dict.fromkeys((*keys, *self._candidates(evidence_text))))
         areas = []
-        for key in self._candidates(text):
+        for key in keys:
             assignments = self.groups[key]
             service = "bulky" if order.weight_kg > self.policy.bulky_above_kg else "normal"
             item = assignments[service] if len(assignments) == 2 else assignments["normal"]
