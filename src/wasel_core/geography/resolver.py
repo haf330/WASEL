@@ -40,6 +40,7 @@ class GeographicResolver:
         allowance: UsageAllowance | None = None,
         diagnostics: Callable[[dict], None] | None = None,
         attribution: Callable[[dict], None] | None = None,
+        trace: Callable[[dict], None] | None = None,
     ) -> None:
         self.model = model
         self.evidence = evidence
@@ -47,6 +48,15 @@ class GeographicResolver:
         self.allowance = allowance
         self.diagnostics = diagnostics
         self.attribution = attribution
+        self.trace = trace
+
+    def _trace(self, event):
+        if self.trace is not None:
+            try:
+                self.trace(event)
+            except Exception:
+                # Optional inspection must never change the geographic result.
+                pass
 
     async def resolve_geography(self, request: GeoResolutionRequest) -> GeoResolution:
         result, _ = await self._resolve(request, None)
@@ -60,6 +70,7 @@ class GeographicResolver:
         context = EvaluationContext(self.limits, self.allowance)
         token = active_evaluation.set(context)
         context.company_request = request
+        context.trace_google = self._trace
         result = None
         diagnostic_failure = False
         try:
@@ -68,8 +79,16 @@ class GeographicResolver:
         except (DependencyFailure, TimeoutError) as error:
             code = error.code if isinstance(error, DependencyFailure) else "evaluation_timeout"
             context.record("failure", code=code)
+            self._trace({"kind": "failure", "code": code})
             result = self._technical_result(context.company_request, context, code)
         finally:
+            self._trace(
+                {
+                    "kind": "finished",
+                    "result": result.model_dump(mode="json") if result is not None else None,
+                    "evaluation_reference": context.reference,
+                }
+            )
             active_evaluation.reset(token)
             if self.attribution is not None and result is not None:
                 self.attribution({"sources": list(context.source_attributions.values())})
@@ -117,6 +136,14 @@ class GeographicResolver:
                 else None
             ),
         }
+        self._trace(
+            {
+                "kind": "started",
+                "evaluation_reference": context.reference,
+                "prompt_version": PROMPT_VERSION,
+                "company_geography": geographic_input["company_geography"],
+            }
+        )
         # No full order, identities, contact numbers, prices or credentials reach the model.
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -144,6 +171,7 @@ class GeographicResolver:
             raw = await self.model.complete(messages, context)
             try:
                 turn = ReasoningTurn.model_validate_json(raw)
+                self._trace({"kind": "model_action", "action": turn.model_dump(mode="json")})
                 if turn.action == "finish":
                     result = self._result(request, turn.conclusion)
                     if not request.accepts_result(result):
@@ -172,9 +200,6 @@ class GeographicResolver:
                 if evidence_request.fingerprint() in looked_up:
                     raise ValueError("duplicate_lookup_within_evaluation")
             except (ValidationError, ValueError) as error:
-                if context.corrections >= self.limits.output_corrections:
-                    raise DependencyFailure("invalid_model_output") from None
-                context.corrections += 1
                 # Only safe error codes/field names, never echoed values/raw completions.
                 code = "invalid_model_output"
                 if isinstance(error, ValidationError):
@@ -187,6 +212,10 @@ class GeographicResolver:
                     "duplicate_lookup_within_evaluation",
                 }:
                     code += ":" + str(error)
+                self._trace({"kind": "invalid_action", "code": code})
+                if context.corrections >= self.limits.output_corrections:
+                    raise DependencyFailure("invalid_model_output") from None
+                context.corrections += 1
                 messages.append(
                     {
                         "role": "user",
@@ -214,12 +243,28 @@ class GeographicResolver:
                     raise DependencyFailure("invalid_evidence_binding")
                 available.update(f.reference for f in report.findings)
                 payload = report.model_dump(mode="json")
+                self._trace(
+                    {
+                        "kind": "evidence_result",
+                        "request": evidence_request.model_dump(mode="json"),
+                        "status": report.status.value,
+                        "reason": report.reason,
+                        "findings": [f.model_dump(mode="json") for f in report.findings],
+                        "sources": list(context.source_attributions.values()),
+                    }
+                )
                 if company_search is not None and report.findings:
                     snapshot = company_search(request, report.findings)
                     request = GeoResolutionRequest.model_validate(
                         request.model_dump() | {"company_geography": snapshot}
                     )
                     context.company_request = request
+                    self._trace(
+                        {
+                            "kind": "company_research",
+                            "company_geography": request.company_geography.model_dump(mode="json"),
+                        }
+                    )
                     available.update(request.company_geography.source_references)
                     available.update(a.reference for a in request.company_geography.areas)
                     payload = payload | {
@@ -238,6 +283,16 @@ class GeographicResolver:
                 code = error.code if isinstance(error, DependencyFailure) else "evidence_timeout"
                 context.record("evidence", status="failed", code=code)
                 payload = {"status": "temporarily_unavailable", "reason": code, "findings": []}
+                self._trace(
+                    {
+                        "kind": "evidence_result",
+                        "request": evidence_request.model_dump(mode="json"),
+                        "status": "temporarily_unavailable",
+                        "reason": code,
+                        "findings": [],
+                        "sources": [],
+                    }
+                )
             # Evidence is explicitly untrusted input. It is not inserted as system text.
             messages.append(
                 {

@@ -41,6 +41,18 @@ Complete-order routing remains a separate operation after explicit completion.
 The older partial-address assessor remains optional for other callers.
 See [tools and limits](address-assessment.md).
 
+## Inspecting background geographic runs
+
+When the local synthetic playground enables tracing, the resolver sends bounded
+per-evaluation events to an optional in-memory inspection callback. The host binds
+those events to the confirmed order and exposes the actual model actions, company
+candidates, Google response shape and lookup outcomes, and the final result. It
+shows validated Google summaries during the active session with their source links.
+The explicit conversation export keeps trace metadata and source references, but
+omits Google finding content. No raw provider payload, prompt, credentials or raw
+model response is added to routine diagnostics. Traces cannot be reconstructed
+for earlier runs or after process restart. Trace-sink failures do not change routing.
+
 ## Background evidence-assisted re-search
 
 In the confirmed-order background composition, the resolver may request Google

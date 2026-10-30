@@ -107,6 +107,18 @@ class _GroundedAttempt(_GoogleAttempt):
         if not isinstance(payload, dict):
             raise DependencyFailure("invalid_grounding_payload")
         places, summary = payload.get("places"), payload.get("summary")
+        trace = getattr(self.context, "trace_google", None)
+        if trace is not None:
+            trace(
+                {
+                    "kind": "google_grounding_response",
+                    "has_summary": isinstance(summary, str) and bool(summary.strip()),
+                    "place_count": len(places) if isinstance(places, list) else None,
+                    "response_keys": sorted(payload),
+                    "query_contains_place_id": True,
+                    "query_requests_location_details": self.owner.locating_information,
+                }
+            )
         if (
             not isinstance(places, list)
             or not places

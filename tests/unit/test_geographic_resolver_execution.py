@@ -412,3 +412,42 @@ def test_failed_evidence_never_produces_new_candidates(geo_request):
     assert seen == []
     assert snapshot == geo_request.company_geography
     assert geo_request.accepts_result(result)
+
+
+def test_trace_shows_actions_evidence_and_result_without_changing_decision(geo_request):
+    events = []
+    model = Model(
+        {"action": "lookup", "query": "Fixture Area Alpha"},
+        finish(evidence_references=["fixture:geographic-source", "fixture:area"]),
+    )
+    resolver = GeographicResolver(model, Evidence(), trace=events.append)
+    result = asyncio.run(resolver.resolve_geography(geo_request))
+    assert geo_request.accepts_result(result)
+    assert [event["kind"] for event in events] == [
+        "started",
+        "model_action",
+        "evidence_result",
+        "model_action",
+        "finished",
+    ]
+    evidence = events[2]
+    assert evidence["request"]["query"] == "Fixture Area Alpha"
+    assert evidence["status"] == "completed"
+    assert evidence["findings"][0]["label"] == "Fixture Area Alpha"
+    assert events[-1]["result"]["status"] == "resolved"
+
+
+def test_trace_shows_empty_google_result_and_sink_failure_is_nonblocking(geo_request):
+    events = []
+    model = Model({"action": "lookup", "query": "Fixture Area Alpha"}, finish())
+    resolver = GeographicResolver(model, Evidence(fail=True), trace=events.append)
+    result = asyncio.run(resolver.resolve_geography(geo_request))
+    lookup = next(event for event in events if event["kind"] == "evidence_result")
+    assert lookup["reason"] == "temporarily_unavailable" and lookup["findings"] == []
+    assert geo_request.accepts_result(result)
+
+    def broken(_):
+        raise RuntimeError("trace sink unavailable")
+
+    resolver = GeographicResolver(Model(finish()), Evidence(), trace=broken)
+    assert geo_request.accepts_result(asyncio.run(resolver.resolve_geography(geo_request)))

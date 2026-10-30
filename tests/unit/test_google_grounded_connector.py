@@ -42,6 +42,7 @@ def invoke(
     limit=1,
     secondary_country="LB",
     locating_information=False,
+    trace=None,
 ):
     calls = []
     attempts = 0
@@ -99,6 +100,7 @@ def invoke(
 
     async def run():
         context = EvaluationContext(GeographicLimits(), UsageAllowance())
+        context.trace_google = trace
         token = active_evaluation.set(context)
         try:
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -244,3 +246,19 @@ def test_collection_lookup_requests_location_without_exposing_raw_places_as_evid
     assert report.findings[0].label == "Unchanged grounded summary [0]"
     assert report.findings[0].address_text is None
     assert len(calls) == context.evidence_http_requests == 3
+
+
+def test_empty_grounding_exposes_response_shape_without_provider_content():
+    events = []
+    report, _, _ = invoke(payload={}, trace=events.append)
+    assert report.reason == "ambiguous_or_invalid_grounding"
+    assert events == [
+        {
+            "kind": "google_grounding_response",
+            "has_summary": False,
+            "place_count": None,
+            "response_keys": [],
+            "query_contains_place_id": True,
+            "query_requests_location_details": False,
+        }
+    ]

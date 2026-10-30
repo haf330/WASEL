@@ -20,6 +20,17 @@ amounts/currencies remain blocked. Evidence is required for intent and approval.
 A focused real-model run passed for the observed wording; broad language accuracy
 and repeated malformed model actions remain unproven.
 
+## Geographic run tracing
+
+The local synthetic playground can inspect a confirmed order's background resolver
+actions, eligible company candidates, Google response shape/status and validated
+summaries with source links, plus the final result and safe diagnostics. These
+bounded traces are in memory for the current process and do not expose private model
+reasoning. Explicit conversation exports include trace metadata and references but
+omit Google finding summaries. Previous sessions and restart cannot recover traces.
+No raw provider response or credentials are written to routine diagnostics. The
+trace observes existing routing behavior; it does not establish geographic accuracy.
+
 ## Evidence-assisted company-area search
 
 The configured confirmed-order background flow can search the partial company

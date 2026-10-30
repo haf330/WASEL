@@ -111,6 +111,7 @@ class IntakeGeography:
         attribution=None,
         _address_only=False,
         _with_context=False,
+        trace=None,
     ):
         openrouter_key, google_key = credentials()
 
@@ -164,6 +165,7 @@ class IntakeGeography:
                 allowance=self.ledger,
                 diagnostics=report,
                 attribution=attribution,
+                **({"trace": trace} if not _address_only else {}),
             )
             if _address_only:
                 return await resolver.assess_address(request)
