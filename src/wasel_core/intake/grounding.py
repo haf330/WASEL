@@ -126,6 +126,16 @@ def _price(excerpt):
     return Decimal(text), currencies
 
 
+def normalize_currency_price(value, *, currency=None):
+    """Parse a currency-bearing proposal without relaxing cited-value validation."""
+    if not isinstance(value, str) or not _CURRENCY.search(value):
+        return value, None
+    amount, units = _price(value)
+    if units and currency is not None and currency not in units:
+        raise ValueError("Ambiguity: proposed currency conflicts with the order currency.")
+    return str(amount), next(iter(units), None)
+
+
 def grounded_value(field, value, sources, *, currency=None):
     """Return an attributed value or an existing reducer-compatible ValueError."""
     if field not in {"order_price", "fragile", *_INSTRUCTION_FIELDS}:

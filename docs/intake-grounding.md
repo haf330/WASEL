@@ -1,5 +1,11 @@
 # Bounded intake source grounding
 
+Currency-bearing price proposals such as `20$` are normalized to a decimal
+amount before existing source grounding. The parsed proposed currency is checked
+against any current/proposed currency and against cited evidence; it does not
+establish an ungrounded currency default. Conflicting or unsupported values remain
+blocked. Exact decimal precision is preserved.
+
 `intake/grounding.py` validates values inside the existing partial `Intake.apply`
 reducer. It does not extract orders, replace `Proposal`/`Change`/`Evidence`, or
 replace the semantic reviewer, checker, completion or confirmation gates.

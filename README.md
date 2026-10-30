@@ -1,5 +1,16 @@
 # WASEL
 
+## Natural confirmation and currency-bearing price proposals
+
+In the intake-only profile, the model is instructed to interpret a contextually
+clear “perfect” after the presented summary as approval, while preserving the
+existing exact-summary, actor and correction gates. When the model proposes a
+currency-bearing price such as `20$`, intake parses the amount and still checks
+it against the cited merchant evidence and applicable currency. Conflicting
+amounts/currencies remain blocked. Evidence is required for intent and approval.
+A focused real-model run passed for the observed wording; broad language accuracy
+and repeated malformed model actions remain unproven.
+
 ## Confirm first, process geography in the background
 
 The new experimental intake-only profile collects required fields and presents a

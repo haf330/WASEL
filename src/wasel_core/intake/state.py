@@ -27,7 +27,7 @@ from wasel_core.domain.geographic_evidence import GeoEvidenceFinding
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_checking import OrderCheckRequest
-from wasel_core.intake.grounding import grounded_value
+from wasel_core.intake.grounding import grounded_value, normalize_currency_price
 
 FIELDS = tuple(
     n
@@ -537,7 +537,6 @@ class Intake:
                     if change.field in proposal.unresolved_fields:
                         raise ValueError("Merchant intent for this field remains unresolved.")
                     previous = self.details.get(change.field)
-                    normalized = self.normalize(change.field, change.value)
                     sources = self.check_evidence(change.evidence)
                     proposed_currency = next(
                         (c.value for c in proposal.changes if c.field == "currency"),
@@ -545,6 +544,14 @@ class Intake:
                     )
                     if proposed_currency is None:
                         proposed_currency = self.account.defaults.currency
+                    proposed_value = change.value
+                    if change.field == "order_price":
+                        proposed_value, proposal_currency = normalize_currency_price(
+                            proposed_value, currency=proposed_currency
+                        )
+                        if proposed_currency is None:
+                            proposed_currency = proposal_currency
+                    normalized = self.normalize(change.field, proposed_value)
                     normalized = grounded_value(
                         change.field, normalized, sources, currency=proposed_currency
                     )

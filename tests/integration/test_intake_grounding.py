@@ -461,3 +461,19 @@ def test_baseline_hardening_final_price_label_preserves_conflict_mismatch_and_wo
 def test_baseline_hardening_final_price_label_does_not_scan_uncited_amounts():
     text = PRICE + "؛ 25 LBP"
     assert grounded_value("order_price", "21", [(text, PRICE)], currency="USD") == "21"
+
+
+def test_currency_marked_proposal_accepts_exact_cited_price(flow):
+    result = change(flow.intake, "order_price", "20$", "20$")
+    assert result["accepted"] == ["order_price"]
+    assert flow.intake.details["order_price"] == "20"
+
+
+def test_currency_marked_proposal_cannot_override_cited_amount(flow):
+    result = change(flow.intake, "order_price", "21$", "20$")
+    assert not result["accepted"] and result["rejected"]
+
+
+def test_currency_marked_proposal_cannot_override_cited_currency(flow):
+    result = change(flow.intake, "order_price", "20 LBP", "20$")
+    assert not result["accepted"] and result["rejected"]
