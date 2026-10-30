@@ -1076,18 +1076,27 @@ Extension points: add scenario data without changing transport, add capabilities
 
 The offline Talabetak candidate baseline adds 96 sanitized operational/negative
 cases in `tests/fixtures/talabetak_candidate_baseline.json`. Standard pytest uses
-only its 11-area / 14-assignment slice and asserts frozen observations plus
-contract invariants. Desired outcomes remain separate: a passing suite does not
-mean all operational targets pass. No runtime code changes are involved.
+only its 11-area / 14-assignment slice and asserts explicit current expectations
+plus contract invariants. Historical `observed_baseline` values stay unchanged;
+only six reviewed cases add `current_baseline`. Desired outcomes remain separate:
+a passing suite does not mean all operational targets pass.
 From this application directory, run
 `uv run --offline python scripts/talabetak_candidate_baseline.py`
-to print disaggregated JSON measurements.
+to print disaggregated JSON measurements, including historical gaps, resolved
+historical gaps, remaining gaps and any unexpected baseline differences.
 An explicit `--full-reference PATH` opts into a separately reported local
 2,525-area catalog; CI never reads it automatically. Evaluation blocks sockets
 and DNS and calls no model/provider. Sources are labelled owner-curated v7 draft
-test reference, never verified production authority. Known gaps include full
-Arabic price/fragility wording, prohibition clipping, bare foreign phone digits
-and partial or extra routing candidates. No private source workbook is required.
+test reference, never verified production authority. Bounded grounding now accepts
+`الطرد قابل للكسر` and `السعر النهائي 21$`, and rejects `ممنوع`/`عدم` clips or
+positive rewrites of fully cited prohibitions. F2 progresses from 1/2 to 2/2,
+F3 from 4/8 to 8/8, and M3 from 1/3 to 2/3. Bare foreign phone digits, uncited
+cross-field price conflicts and partial/extra routing candidates remain open.
+No general Arabic interpretation or uncited-field scan is added; see
+[supported forms and guards](docs/intake-grounding.md). No private source workbook is required.
+This bounded follow-up passes 1,542 offline tests (45 focused additions), Ruff
+lint/format and all eleven README Python examples. Validation makes no external
+network, LLM or Google calls; existing synthetic HTTP tests use local loopback.
 
 On Windows, set `$env:PYTHONUTF8 = "1"` before verification so existing Arabic
 fixtures and source files are read as UTF-8. The consolidated checkpoint passes

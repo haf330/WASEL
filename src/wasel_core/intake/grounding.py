@@ -8,7 +8,10 @@ import json
 import re
 from decimal import Decimal
 
-NEGATION_PATTERN = r"(?<!\w)(?:ما\s*|مش\s+|mish\s+|mesh\s+|bale\s+ma\s+|don't\s+|do\s+not\s+)$"
+NEGATION_PATTERN = (
+    r"(?<!\w)(?:ما\s*|مش\s+|(?:ممنوع|عدم)(?!\w)\s+|"
+    r"mish\s+|mesh\s+|bale\s+ma\s+|don't\s+|do\s+not\s+)$"
+)
 _NEGATION = re.compile(NEGATION_PATTERN, re.IGNORECASE)
 _INSTRUCTION_FIELDS = {"original_address", "clarified_address"}
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫أإآ", "01234567890123456789.ااا")
@@ -25,6 +28,7 @@ _WORDS = {
     "khamsa w 3eshreen alf": "25000",
 }
 _FRAGILE = {
+    "الطرد قابل للكسر": True,
     "قابل للكسر": True,
     "مش قابل للكسر": False,
     "fragile": True,
@@ -33,7 +37,9 @@ _FRAGILE = {
     "not fragile": False,
 }
 _CURRENCY = re.compile(r"(?<!\w)(?:usd|dollars?|دولار|lbp|ليرة|ل\.ل)(?!\w)|\$", re.I)
-_LABEL = re.compile(r"^(?:order price|price|السعر|سعر الطلب|تصحيح السعر)\s*:?\s*", re.I)
+_LABEL = re.compile(
+    r"^(?:order price|price|السعر النهائي(?!\w)|السعر|سعر الطلب|تصحيح السعر)\s*:?\s*", re.I
+)
 
 
 def _structured(excerpt):

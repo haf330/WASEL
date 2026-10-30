@@ -33,7 +33,7 @@ The complete bounded word vocabulary is:
 | خمسة وعشرين الف, خمسة وعشرين ألف, khamsa w 3eshreen alf | 25000 |
 
 Interpretation folds case, whitespace and Arabic alef variants on a copy only.
-Optional leading labels are `order price`, `price`, `السعر`, `سعر الطلب` or
+Optional leading labels are `order price`, `price`, `السعر النهائي`, `السعر`, `سعر الطلب` or
 `تصحيح السعر`, with an optional colon. Supported explicit currency tokens are
 `USD`, `$`, `dollar`, `dollars`, `دولار`, `LBP`, `ليرة`, `ل.ل`. `alf`/`الف` alone
 does not infer currency. A cited currency must agree with the effective explicit
@@ -54,7 +54,7 @@ Conflicting reference values are ambiguous. Quotes cannot cut a word/numeric tok
 
 ## Fragility and instruction negation
 
-The complete phrase recognizer supports `قابل للكسر`/`fragile` as true and
+The complete phrase recognizer supports `الطرد قابل للكسر`/`قابل للكسر`/`fragile` as true and
 `مش قابل للكسر`/`mish fragile`/`mesh fragile`/`not fragile` as false. Case and
 whitespace are interpreted on a copy. Exact JSON boolean/null field values retain
 the existing structured path. Other wording is unsupported; this recognizer does
@@ -64,7 +64,7 @@ disagrees with the proposed boolean is invalid evidence.
 Each actual raw occurrence is checked against the experiment's bounded prefix:
 
 ```text
-(?<!\w)(?:ما\s*|مش\s+|mish\s+|mesh\s+|bale\s+ma\s+|don't\s+|do\s+not\s+)$
+(?<!\w)(?:ما\s*|مش\s+|(?:ممنوع|عدم)(?!\w)\s+|mish\s+|mesh\s+|bale\s+ma\s+|don't\s+|do\s+not\s+)$
 ```
 
 Fragility also checks bare `not` because `not fragile` is a supported full phrase.
@@ -78,6 +78,12 @@ continues through `original_address`/`clarified_address`. The same guard covers
 these carriers and explicit `address_statements`; full supported negated wording
 must remain verbatim in the proposed address. It is never rewritten into a positive
 instruction. The experiment's flat instruction slot is not added to the schema.
+
+`ممنوع` and `عدم` are whole-word prohibition markers. For example, the full
+`ممنوع فتح الطرد` and `الرجاء عدم فتح الكيس قبل الدفع` remain valid instructions;
+citing only `فتح الطرد` or `فتح الكيس قبل الدفع` from those sources is rejected.
+Fully citing either instruction also cannot justify a proposed address that drops
+its prohibition. Embedded marker substrings do not trigger the guard.
 
 ## Failure and verification boundaries
 

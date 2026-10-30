@@ -155,23 +155,43 @@ def evaluate(fixture, catalog, label):
         measured = metrics(case, observed)
         frozen = (
             case.get("observed_full_reference", case["observed_baseline"])
-            if (label == "opt_in_full_2525")
+            if label == "opt_in_full_2525"
             else case["observed_baseline"]
         )
+        current = case.get("current_baseline", frozen)
+        historical_metrics = metrics(case, frozen)
         rows.append(
             {
                 "id": case["id"],
                 "bucket": case["bucket"],
                 "observed": observed,
+                "historical_observation": frozen,
                 "matches_frozen_baseline": observed == frozen,
+                "current_baseline": current,
+                "matches_current_baseline": observed == current,
+                "historical_metrics": historical_metrics,
                 "metrics": measured,
             }
         )
         group = buckets.setdefault(
-            case["bucket"], {"cases": 0, "desired_hits": 0, "known_gap_ids": [], "metrics": {}}
+            case["bucket"],
+            {
+                "cases": 0,
+                "desired_hits": 0,
+                "historical_desired_hits": 0,
+                "historical_gap_ids": [],
+                "historical_gaps_resolved": [],
+                "known_gap_ids": [],
+                "metrics": {},
+            },
         )
         group["cases"] += 1
         group["desired_hits"] += measured["desired_hit"]
+        group["historical_desired_hits"] += historical_metrics["desired_hit"]
+        if not historical_metrics["desired_hit"]:
+            group["historical_gap_ids"].append(case["id"])
+            if measured["desired_hit"]:
+                group["historical_gaps_resolved"].append(case["id"])
         if not measured["desired_hit"]:
             group["known_gap_ids"].append(case["id"])
         for name, value in measured.items():
@@ -188,6 +208,14 @@ def evaluate(fixture, catalog, label):
         "areas": len(catalog.groups),
         "candidate_limit_k": catalog.policy.candidate_limit,
         "authority": "owner_curated_test_reference",
+        "historical_application_commit": fixture["baseline_application_commit"],
+        "historical_gap_ids": [i for g in buckets.values() for i in g["historical_gap_ids"]],
+        "historical_gaps_resolved": [
+            i for g in buckets.values() for i in g["historical_gaps_resolved"]
+        ],
+        "remaining_gaps": [i for g in buckets.values() for i in g["known_gap_ids"]],
+        "historical_difference_ids": [r["id"] for r in rows if not r["matches_frozen_baseline"]],
+        "unexpected_difference_ids": [r["id"] for r in rows if not r["matches_current_baseline"]],
         "buckets": buckets,
         "cases": rows,
     }
@@ -211,6 +239,8 @@ def main():
             label = "minimal_ci_slice"
         report = evaluate(fixture, reference(data, fixture["routing_policy"]), label)
     print(json.dumps(report, ensure_ascii=False, indent=2))
+    if report["unexpected_difference_ids"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

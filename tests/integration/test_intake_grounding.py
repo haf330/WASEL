@@ -1,5 +1,6 @@
 """Offline supplied proposals; c06/r06 texts from tracked span-grounding references."""
 
+import json
 from decimal import Decimal
 
 import pytest
@@ -7,6 +8,7 @@ from test_single_order_intake import apply, approve, proposed, ready, run
 from test_single_order_intake import flow as intake_flow
 
 from wasel_core.checking import ReviewRefused
+from wasel_core.intake.grounding import grounded_value
 from wasel_core.intake.state import Evidence, Intake, Proposal
 
 flow = intake_flow
@@ -334,3 +336,128 @@ def test_invalid_fragility_correction_cannot_reuse_previous_approval(flow):
     assert flow.intake.check_request is None
     with pytest.raises(ReviewRefused):
         flow.confirmation_evidence()
+
+
+BADGE = "الطرد قابل للكسر"
+PRICE = "السعر النهائي 21$"
+INSTRUCTIONS = [
+    ("ممنوع فتح الطرد", "فتح الطرد"),
+    ("الرجاء عدم فتح الكيس قبل الدفع", "فتح الكيس قبل الدفع"),
+]
+
+
+def test_baseline_hardening_full_badge_grounds_true():
+    assert grounded_value("fragile", True, [(BADGE, BADGE)]) is True
+
+
+def test_baseline_hardening_final_price_label_grounds_exact_value_and_currency():
+    assert grounded_value("order_price", "21", [(PRICE, PRICE)], currency="USD") == "21"
+
+
+@pytest.mark.parametrize("field", ["original_address", "clarified_address"])
+@pytest.mark.parametrize("full,clip", INSTRUCTIONS)
+def test_baseline_hardening_prohibition_clips_are_rejected(field, full, clip):
+    assert grounded_value(field, full, [(full, full)]) == full
+    with pytest.raises(ValueError, match="excerpt clips preceding negation"):
+        grounded_value(field, clip, [(full, clip)])
+
+
+@pytest.mark.parametrize("field", ["original_address", "clarified_address"])
+@pytest.mark.parametrize("full,clip", INSTRUCTIONS)
+def test_baseline_hardening_fully_cited_prohibition_cannot_be_rewritten_as_positive(
+    field, full, clip
+):
+    with pytest.raises(ValueError, match="preserve full negated instructions verbatim"):
+        grounded_value(field, clip, [(full, full)])
+
+
+@pytest.mark.parametrize("field", ["original_address", "clarified_address"])
+@pytest.mark.parametrize("full,clip", INSTRUCTIONS)
+@pytest.mark.parametrize("reverse", [False, True])
+def test_baseline_hardening_every_prohibition_occurrence_is_checked(field, full, clip, reverse):
+    text = "؛ ".join([clip, full] if reverse else [full, clip])
+    with pytest.raises(ValueError, match="identical excerpts have conflicting negation contexts"):
+        grounded_value(field, clip, [(text, clip)])
+    with pytest.raises(ValueError, match="excerpt clips preceding negation"):
+        grounded_value(field, clip, [(full + "؛ " + full, clip)])
+
+
+@pytest.mark.parametrize("field", ["original_address", "clarified_address"])
+@pytest.mark.parametrize("token", ["ممنوع", "عدم"])
+def test_baseline_hardening_prohibition_markers_are_whole_words(field, token):
+    clip = "فتح الطرد"
+    for text in (token + "ية " + clip, "ب" + token + " " + clip):
+        assert grounded_value(field, clip, [(text, clip)]) == clip
+        # A marker embedded in another word must not force full-quote preservation.
+        assert grounded_value(field, clip, [(text, text)]) == clip
+    text = token + "\n" + clip
+    with pytest.raises(ValueError, match="excerpt clips preceding negation"):
+        grounded_value(field, clip, [(text, clip)])
+
+
+@pytest.mark.parametrize("field", ["original_address", "clarified_address"])
+@pytest.mark.parametrize("full,clip", INSTRUCTIONS)
+def test_baseline_hardening_structured_instruction_cannot_discard_prohibition(field, full, clip):
+    quote = json.dumps({field: full}, ensure_ascii=False)
+    assert grounded_value(field, full, [(quote, quote)]) == full
+    with pytest.raises(ValueError, match="preserve full negated instructions verbatim"):
+        grounded_value(field, clip, [(quote, quote)])
+
+
+@pytest.mark.parametrize("prefix", ["مش ", "ما ", "not "])
+def test_baseline_hardening_full_badge_retains_clipped_negation_guard(prefix):
+    with pytest.raises(ValueError, match="excerpt clips preceding negation"):
+        grounded_value("fragile", True, [(prefix + BADGE, BADGE)])
+
+
+@pytest.mark.parametrize(
+    "text,excerpt,value",
+    [
+        (BADGE, BADGE, False),
+        ("غير " + BADGE, "غير " + BADGE, True),
+        ("س" + BADGE, BADGE, True),
+        (BADGE + "ية", BADGE, True),
+        (BADGE, "الطرد  قابل للكسر", True),
+    ],
+)
+def test_baseline_hardening_badge_does_not_accept_mismatch_unknown_wording_or_malformed_evidence(
+    text, excerpt, value
+):
+    with pytest.raises(ValueError):
+        grounded_value("fragile", value, [(text, excerpt)])
+
+
+def test_baseline_hardening_repeated_full_badge_keeps_conflicting_occurrences_ambiguous():
+    with pytest.raises(ValueError, match="conflicting negation contexts"):
+        grounded_value("fragile", True, [(BADGE + "؛ مش " + BADGE, BADGE)])
+
+
+@pytest.mark.parametrize(
+    "sources,value,currency,reason",
+    [
+        ([(PRICE, PRICE)], "25", "USD", "differs from its cited value"),
+        ([(PRICE, PRICE)], "21", "LBP", "currency conflicts"),
+        ([(PRICE, PRICE), ("25$", "25$")], "21", "USD", "conflicting cited values"),
+        ([(PRICE, PRICE), ("21 LBP", "21 LBP")], "21", "USD", "conflicting cited values"),
+        ([(PRICE, "السعر النهائي 25$")], "25", "USD", "not verbatim"),
+        ([("السعر النهائي 21$ LBP", "السعر النهائي 21$ LBP")], "21", "USD", "currencies"),
+        ([("السعر النهائي 21$ أو 25$", "السعر النهائي 21$ أو 25$")], "21", "USD", "amounts"),
+        ([("السعر النهائي21$", "السعر النهائي21$")], "21", "USD", "unsupported price"),
+        (
+            [("السعر النهائي تقريبا 21$", "السعر النهائي تقريبا 21$")],
+            "21",
+            "USD",
+            "unsupported price",
+        ),
+    ],
+)
+def test_baseline_hardening_final_price_label_preserves_conflict_mismatch_and_wording_guards(
+    sources, value, currency, reason
+):
+    with pytest.raises(ValueError, match=reason):
+        grounded_value("order_price", value, sources, currency=currency)
+
+
+def test_baseline_hardening_final_price_label_does_not_scan_uncited_amounts():
+    text = PRICE + "؛ 25 LBP"
+    assert grounded_value("order_price", "21", [(text, PRICE)], currency="USD") == "21"

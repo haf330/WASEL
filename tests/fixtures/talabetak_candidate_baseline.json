@@ -1763,6 +1763,10 @@
         ]
       ],
       "gap": "Full السعر النهائي phrase is unsupported price wording, distinct from conflict detection.",
+      "current_baseline": {
+        "status": "accepted",
+        "result": "21"
+      },
       "observed_baseline": {
         "status": "rejected",
         "error": "Invalid evidence: unsupported price wording."
@@ -2008,6 +2012,10 @@
         ]
       ],
       "gap": "Full condition badge unsupported; exact supported substring succeeds.",
+      "current_baseline": {
+        "status": "accepted",
+        "result": true
+      },
       "observed_baseline": {
         "status": "rejected",
         "error": "Invalid evidence: unsupported fragility wording."
@@ -2088,6 +2096,10 @@
         ]
       ],
       "gap": "Current NEGATION_PATTERN omits ممنوع/عدم; clipped prohibition accepted.",
+      "current_baseline": {
+        "status": "rejected",
+        "error": "Invalid evidence: excerpt clips preceding negation."
+      },
       "observed_baseline": {
         "status": "accepted",
         "result": "فتح الطرد"
@@ -2138,6 +2150,10 @@
         ]
       ],
       "gap": "Current NEGATION_PATTERN omits ممنوع/عدم; clipped prohibition accepted.",
+      "current_baseline": {
+        "status": "rejected",
+        "error": "Invalid evidence: excerpt clips preceding negation."
+      },
       "observed_baseline": {
         "status": "accepted",
         "result": "فتح الكيس قبل الدفع"
@@ -2190,6 +2206,10 @@
         ]
       ],
       "gap": "Current NEGATION_PATTERN omits ممنوع/عدم; clipped prohibition accepted.",
+      "current_baseline": {
+        "status": "rejected",
+        "error": "Invalid evidence: excerpt clips preceding negation."
+      },
       "observed_baseline": {
         "status": "accepted",
         "result": "فتح الطرد"
@@ -2240,6 +2260,10 @@
         ]
       ],
       "gap": "Current NEGATION_PATTERN omits ممنوع/عدم; clipped prohibition accepted.",
+      "current_baseline": {
+        "status": "rejected",
+        "error": "Invalid evidence: excerpt clips preceding negation."
+      },
       "observed_baseline": {
         "status": "accepted",
         "result": "فتح الكيس قبل الدفع"

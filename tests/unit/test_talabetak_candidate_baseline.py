@@ -1,4 +1,4 @@
-"""Frozen sanitized contract observations; desired misses are reported, not repaired here."""
+"""Frozen history plus explicit reviewed expectations; remaining misses stay visible."""
 
 import json
 import runpy
@@ -22,8 +22,8 @@ def catalog():
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c["bucket"] + ":" + c["id"])
-def test_frozen_contract_observation_and_invariants(case, catalog):
-    assert API["observe"](case, catalog) == case["observed_baseline"]
+def test_reviewed_current_contract_and_invariants(case, catalog):
+    assert API["observe"](case, catalog) == case.get("current_baseline", case["observed_baseline"])
     if "exact_decimal" in case:
         order = API["draft"](case)
         assert isinstance(order.order_price, Decimal)
@@ -82,9 +82,26 @@ def test_report_disaggregates_every_bucket_and_preserves_known_gaps(catalog):
         "R3",
         "R4",
     }
-    assert all(row["matches_frozen_baseline"] for row in report["cases"])
+    assert all(row["matches_current_baseline"] for row in report["cases"])
+    changed = {
+        "SYN-ORD-063",
+        "SYN-ORD-073",
+        "SYN-ORD-076",
+        "SYN-ORD-078",
+        "SYN-ORD-080",
+        "SYN-ORD-082",
+    }
+    assert {c["id"] for c in CASES if "current_baseline" in c} == changed
+    assert set(report["historical_difference_ids"]) == changed
+    assert set(report["historical_gaps_resolved"]) == changed
+    assert not report["unexpected_difference_ids"]
+    assert set(report["historical_gap_ids"]) == changed | set(report["remaining_gaps"])
+    for row in report["cases"]:
+        assert row["matches_frozen_baseline"] == (row["id"] not in changed)
     assert report["buckets"]["P2"]["desired_hits"] == 5
-    assert report["buckets"]["F3"]["desired_hits"] == 4
+    for bucket, historical, current in [("M3", 1, 2), ("F2", 1, 2), ("F3", 4, 8)]:
+        assert report["buckets"][bucket]["historical_desired_hits"] == historical
+        assert report["buckets"][bucket]["desired_hits"] == current
     assert report["buckets"]["R2"]["metrics"]["both_side_conflict_recall"]["sum"] == 3
     assert report["buckets"]["R4"]["metrics"]["verified_no_match"]["sum"] == 2
     assert "overall_score" not in report
