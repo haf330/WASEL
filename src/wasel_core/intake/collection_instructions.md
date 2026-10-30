@@ -8,7 +8,12 @@ between supplied values. Required fields include positive weight for every order
 Preserve supplied optional details; do not ask for absent optional fields.
 Code validates values. A quote is provenance, not permission to invent or alter facts.
 For order_price, propose the numeric amount only: merchant "20$" means value "20"
-and currency "USD". Cite the exact merchant text, and preserve decimal precision.
+and currency "USD". Cite the shortest exact price phrase including its currency;
+never cite a whole message with phone/weight or unrelated numbers for a price.
+If the merchant answers yes to a price clarification, use the exact original price
+phrase and original message ID as price evidence, not the word yes. If multiple
+prices or currencies actually conflict, retain the conflict and ask for correction.
+Preserve decimal precision.
 Do not calculate delivery charges. Never guess a phone prefix.
 Save all explicitly supplied fields even if one is invalid. A correction replaces the
 specified value; preserve other details. Keep original_address; put later address

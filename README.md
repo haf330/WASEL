@@ -1,5 +1,14 @@
 # WASEL
 
+## Price evidence in intake
+
+The intake-only instructions ask the model to cite the exact price phrase rather
+than an entire order containing unrelated numbers. When a merchant answers a price
+clarification, the model is instructed to refer back to the original price evidence.
+The source, amount and currency checks remain unchanged. The local host provides
+one targeted correction within the existing turn budget; repeated invalid model
+actions can still require clarification. No broad language-accuracy claim follows.
+
 ## Natural confirmation and currency-bearing price proposals
 
 In the intake-only profile, the model is instructed to interpret a contextually
