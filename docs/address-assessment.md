@@ -1,74 +1,74 @@
-# Address assessment during collection
+# Geographic understanding during collection
 
-`AddressAssessor.assess_address` assesses a partial address before the order is
-complete. It is separate from complete-order geographic routing. The configured
-`IntakeGeography.assess_address` uses Luna/Azure and Google evidence with the
-original geographic ledger, provider settings and evaluation ceilings.
+The active local host gives the conversational model two tools: `lookup_address`
+for read-only geographic evidence and `propose_order_changes` for source-evidenced
+state changes. The model reads the visible conversation, decides whether a lookup
+is needed, interprets questions and references, and writes the natural reply from
+the actual accepted result. Code validates sources, values, country, presentation
+binding, completion and approval. Model-written wording is not proof of a mutation
+or of geographic accuracy; inspect `saved_changes` and current state.
 
-The immutable request contains only original/clarified address, chronological
-merchant address observations, supplied map link and trusted nullable country
-context and current dialogue kind. Observations retain uncertainty and the grounded
-place options to which a merchant answers. They are conversation context, not
-asserted delivery facts. `address_evidence` alone never edits the address;
-`address_statements` explicitly identifies source-evidenced locating statements
-that can retain an omitted clarification change. Questions and an inability to
-identify a candidate must not be labelled as statements. This distinction is
-interpreted by the intake model and still needs broader language acceptance.
-The request contains no fabricated complete order, customer identity,
-phone, price, weight, company assignments or routing authority. Structured source
-objects are reduced to address fields before observations enter the request.
-Plain-text excerpts still depend on the intake model selecting relevant evidence.
+`AddressLookup` accepts a necessary place query or a known map link with merchant
+source excerpts. Trusted account context supplies the country. It cannot edit the
+order, country or route. `IntakeGeography.lookup_evidence` uses the existing Google
+provider, geographic ledger, deadline, evidence limits and source-country checks,
+without an inner reasoning-model call. Its input excludes identity, phone, price,
+weight and company assignments. Selecting relevant query text remains a model
+responsibility; quoted source evidence alone does not prove relevance.
 
-The result includes code-owned `place_information`: descriptions and map links
-copied from selected known provider findings (up to five, 4000 characters each).
-This field is absent from the reasoning model's output schema. Models can select
-known finding IDs but cannot write the displayed description. This describes a
-candidate, not a merchant-confirmed destination. Current-input binding includes
-the dialogue kind.
+The host displays actual finding labels and map links, records their presentation
+ID and exposes them to the model. The model must keep a place question separate from destination selection.
+A positive reference can select a known finding only from a presentation visible
+before that merchant message, with its matching ID, map link and current merchant
+evidence. A lookup returned during the same turn cannot be affirmed retroactively.
+The guard validates provenance, not affirmative meaning. A real probe selected a
+place from a question, so this behavioral requirement is not reliably satisfied.
+Selection stores the supported map link and provenance; it never finishes the
+order or approves a summary. Repeated identification of the same selection does
+not add address text. A later address change clears selected-place metadata.
 
-The result is sufficient, needs_detail, ambiguous or unavailable. It binds the
-entire partial input and records evaluation time. Successful conclusions require
-an actual country-scoped lookup. Sufficient results cite returned findings;
-confirmation/choice questions use known finding IDs and labels quoted from those
-findings. A plausible hotel is not silently accepted as a differently described
-building. Evidence failure is unavailable, not proof of an invalid destination.
-These consistency guards do not prove the model's geographic judgment is true.
+The bounded host plans at most three model steps, with at most two lookups. One
+local proposal-validation correction may use a remaining planning step, without
+another lookup. Structural failures stop before application. Exhausted field
+source failures retain existing per-field holds and independent valid facts. All
+reasoning, semantic review, repair and final reply share the existing six-model-
+HTTP-start ceiling. A geographic model guard preserves the final reply slot.
+Transport retry policy, output/time limits and original usage ledgers are unchanged.
+Only `changes` is mandatory in the active proposal; unchanged metadata is omitted.
+Hidden legacy dialogue fields are not accepted by the active decoder. Identical
+complete validated proposal copies dispatch once; conflicting or malformed copies
+fail. Conditional source requirements identify the missing evidence field.
 
-`SingleOrderConversation(..., address_assessor=...)` runs this optional port after
-applying the evidenced proposal. It can run while phone, weight or completion is
-missing. Unchanged non-unavailable results are reused; changed address, map,
-country or observations invalidate them. Stale returned results are refused.
-Unavailable assessments may retry on a later turn and do not downgrade an existing
-intake adequacy judgment. The accepted explicit-no-more-detail fallback remains.
+Planning and replies receive the full visible conversation plus current state.
+Their state projection keeps current semantic status, latest audit and evidence
+for outstanding findings, while full audit history remains with semantic review.
+Replies receive the actual settled result.
+Duplicate planning exchanges, nested repair snapshots and derived canonical-order /
+company-check request payloads are excluded from this reply projection. Accepted
+details, provenance, missing fields, issues, review and summary remain. The 48 KB
+request ceiling still fails visibly; no merchant message is silently truncated.
 
-A sufficient result permits attempted checking; it does not complete the order.
-Explicit merchant completion and all other required details still gate semantic
-review, complete-order checking, full summary and later confirmation. Semantic
-review receives the current bound assessment to avoid mechanically demanding a
-street after a usable landmark was identified. Route selection still uses the
-separate complete-order operation and configured service policy.
+Explicit merchant completion and all required facts still gate semantic review,
+complete-order geographic routing, simulated company checking and the full summary.
+Later approval must bind that exact prior summary. The preview has no submitter.
+Unavailable Google evidence is not proof of an invalid address or noncoverage.
 
-The workspace host shares its six model-start ceiling with this operation and
-retains the existing 48 KB host context limit. Collection/update replies are
-constructed from actual stored changes, missing fields and current assessment.
-A source-evidenced `place_question` receives the current provider description and
-map link, or an explicit unavailable-information reply. `cannot_identify` asks for
-a map pin, another landmark, nearby street or directions instead of repeating the
-same candidate confirmation. Neither kind grants sufficiency or the accepted
-no-more-detail fallback. An explicit completion answer is still needed. The
-configured collection lookup requests locating information from Google; only
-unchanged grounded output with verified source/country binding reaches the model.
-Ordinary Places validation data remains internal. This query refinement is scoped
-to collection assessment; complete-order routing uses the existing query behavior.
-Pure review replies retain the existing model path. No completion, approval, company submission
-or successful operations delivery is inferred from an acknowledgement.
+The optional `AddressAssessor.assess_address` port and older typed dialogue fields
+remain available for existing callers. The active host no longer injects that
+sidecar or calls fixed `collection_reply` templates. Its partial-assessment contract
+remains separate from complete-order routing; legacy fixtures are compatibility
+checks, not evidence of active model understanding.
 
-The adapter validates a single action, or identical repeated JSON actions returned
-by the provider, before dispatching once. Conflicting copies, wrappers and unknown
-fields fail within the existing single output-correction limit. Safe diagnostics
-record counts/status/codes, not address text or raw outputs. Google source links
-remain ephemeral for inspection; explicit browser exports can include them.
+The latest authorized seven-turn live probe **fails**: initial address omitted,
+a question caused selection, and completion/approval exceeded the unchanged context
+limit (57,110 / 66,274 bytes). Earlier focused runs correctly handled questions,
+selection and repeated references, and one reached a full summary; none establishes
+a passing full flow. Natural wording also incorrectly asked for extra address
+detail or acknowledged unchanged fields as newly saved. These are unresolved
+implementation/evaluation gaps, not company-policy blockers. Do not treat this
+experimental wiring as a reliable intake release.
 
-Offline regressions and a bounded real-model/Google replay establish this wiring.
-They do not establish broad language/geographic accuracy, production mappings,
-real customer retention, live channels or company integration.
+Offline checks establish boundaries and bounded real replays exercise contextual
+questions/references. Broad language accuracy, production reference authority,
+real customer retention, live channels and company integration remain incomplete.
+See the workspace increment record for passing and failed live probes.

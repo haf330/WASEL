@@ -137,14 +137,20 @@ Exact quotes remain unchanged; mismatches and ambiguity hold affected fields eve
 when an older value or default exists. Equivalent decimals and evidenced zero stay
 valid. See [supported forms and limitations](docs/intake-grounding.md).
 
-Configured intake now investigates partial addresses during collection, retains
-source-evidenced clarifications and uncertainty, and asks grounded place questions.
-Questions stay in conversation observations; only explicitly asserted address
-statements or accepted field changes add delivery facts. Place questions receive
-source-derived information/map links; uncertainty gets an alternative locating
-question. Collection/update acknowledgements reflect actual stored changes. A natural
-completion question still requires the merchant's answer before full checks and
-summary. See [address assessment and limits](docs/address-assessment.md).
+The local host now lets Luna interpret full conversation context, request read-only
+Google place evidence and propose source-evidenced changes. It writes natural
+replies from actual accepted results. The model is instructed to keep questions and repeated references separate from
+address facts. Live compliance is inconsistent. Positive selection binds a previously displayed finding
+and current merchant evidence; selection, order completion and later summary
+approval remain separate. Code owns source/value validation and workflow gates;
+model wording is not proof of a saved change. The existing six-start/48 KB and
+usage limits remain. See [geographic tools and limits](docs/address-assessment.md).
+
+Current bounded wiring checks pass: 1,388 application tests, 21 scripted host tests,
+54 fixture assertions, Ruff, eleven README examples and package builds. The latest
+real seven-turn replay fails initial retention, question/selection semantics and
+context size during completion/approval. This redesign is experimental; a passing
+end-to-end conversation and broad language accuracy are still incomplete.
 
 `wasel_core.intake.Intake` collects partial order details in memory using a trusted
 `AccountContext`. `SingleOrderConversation` connects source-evidenced proposals

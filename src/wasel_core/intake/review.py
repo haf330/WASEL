@@ -77,6 +77,7 @@ class SingleOrderConversation:
             occurred_at if occurred_at is not None else utc_now()
         )
         self.turn += 1
+        self.intake.begin_place_turn()
         request = self.intake.address_input()
         assessment = self.address_assessment
         self.intake.address_question_message_id = message_id

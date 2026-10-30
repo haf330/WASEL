@@ -28,18 +28,16 @@ address/map/country context and eligible area assignments. It receives neither
 weight nor customer name, phone or price. It must still judge whether the address
 supports a candidate; being shortlisted is not geographic proof.
 
-## Assessment before completion
+## Evidence before completion
 
-The same runtime exposes a separate partial-address assessment without company
-routing candidates or complete-order fields. It investigates named places with
-Google evidence and returns sufficiency or a grounded clarification question.
-It shares original limits/ledger and the host parent model ceiling. It does not
-select a route or advance completion. Collection grounding requests street,
-district and city where supported; displayed candidate information comes directly
-from grounded findings. A place question or inability to identify the candidate
-cannot itself grant sufficiency. The inspector separates this assessment
-from final geographic routing and simulated company checks.
-See [address assessment](address-assessment.md).
+The active host lets the conversational model call read-only Google evidence
+through `IntakeGeography.lookup_evidence`. It uses the existing ledger, limits and
+country/source guards, without an inner reasoning call. Actual findings are
+presented as candidate information; selection requires current merchant evidence
+and an exact prior presentation. Selection never advances completion or approval.
+Complete-order routing remains a separate operation after explicit completion.
+The older partial-address assessor remains optional for other callers.
+See [tools and limits](address-assessment.md).
 
 ## Candidate retrieval and freshness
 
@@ -77,7 +75,7 @@ credential stops startup; there is no silent simulated geographic fallback.
 From the parent workspace, with its existing environment:
 
 ```bash
-uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8776
+uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8778
 ```
 
 The host retains its separate US$2 intake ledger and six model HTTP starts per

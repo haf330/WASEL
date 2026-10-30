@@ -48,11 +48,10 @@ by these classes. The local harness enforces serialization with its request lock
    A trusted channel may supply timezone-aware `occurred_at`; omission records
    local receipt time. Confirmation uses that captured event time, not inference
    completion time. An event older than the summary cannot approve it.
-2. Provide `conversation.snapshot()` and the visible conversation to the model,
-   with the runtime instructions and single proposal schema. The local host uses
-   one forced proposal call, the required semantic review path when applicable,
-   and a code-owned collection/update reply. Pure review turns retain the
-   subsequent natural-reply model call.
+2. Provide `conversation.snapshot()` and the full visible conversation to the model.
+   The local host offers a read-only geographic lookup and the proposal tool in a
+   bounded planning loop. Code validates a proposal before applying it once.
+   Semantic review still runs when required; all normal replies use the model.
 3. Validate the returned `Proposal`, then
    `await conversation.apply(proposal, turn=turn)`. A stale/already applied turn
    is refused. Independent valid details are retained; invalid explicit
@@ -60,12 +59,11 @@ by these classes. The local harness enforces serialization with its request lock
 4. Display the exact `review.summary.text` when present. The local host also puts
    that full summary in the visible transcript. Send reports and model output do
    not prove a human viewed it. A real channel needs actual trusted provenance.
-5. Use `collection_reply(snapshot, outcome, language=...)` for collection/update
-   turns; it acknowledges only `outcome.saved_changes`. Its `None` result retains
-   the existing pure-review model reply path. Mark
-   `intake.address_challenged = True` only after the host actually returns an
-   address clarification opportunity. This marker alone does not prove the
-   wording was a sufficient question.
+5. Generate the natural reply from the actual accepted outcome, including
+   `saved_changes`, missing fields and issues. The legacy `collection_reply`
+   helper remains available but is not used by the active host. Mark
+   `intake.address_challenged = True` only after returning an address clarification
+   opportunity; the marker does not prove semantic quality.
 6. On interpretation failure/cancellation call `conversation.fail_turn()`; failed
    coordinator execution also gates itself. Prepared/unknown summary sends and
    historical approval remain recorded while their use is gated; interpretation
@@ -124,20 +122,15 @@ Scripted semantic verdicts establish wiring, not LLM extraction accuracy or real
 WhatsApp/company delivery. The local preview host remains review-only unless its
 composition explicitly supplies a submitter.
 
-## Partial address assessment
+## Geographic understanding during collection
 
-The optional `address_assessor` dependency on `SingleOrderConversation` runs
-before complete-order readiness. Configured routing mode injects the bounded
-actual model/Google assessment. Source observations preserve uncertainty and
-prior grounded question options. The original address remains; new evidenced
-clarifications append context unless explicitly corrected. `address_evidence`
-retains observations only. Explicit `address_statements` can save source-evidenced
-locating statements when a field mutation was omitted. A question-only turn does
-not gain a field change from its adequacy evidence. Context observations alone do
-not change the business revision. `address_dialogue_kind` plus current-message
-evidence distinguishes place questions and inability to identify a candidate.
-These model classifications do not establish broad extraction accuracy.
-See [request, result, failure and freshness boundaries](address-assessment.md).
+The active host uses model-selected read-only Google evidence, source-bound place
+selection and a model-written reply. A selected prior finding can supply a map
+link without the merchant typing its URL. Current merchant evidence and the exact
+prior presentation are required. Questions cannot select destinations; selection
+cannot finish an order or approve its summary. Legacy optional `address_assessor`
+and typed dialogue fields remain compatible but are not active host dependencies.
+See [tools, limits and failure boundaries](address-assessment.md).
 
 ## Behavior and refusal boundaries
 

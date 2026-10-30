@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from copy import deepcopy
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Literal
@@ -22,6 +23,7 @@ from pydantic import (
 
 from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.address_assessment import AddressAssessmentRequest
+from wasel_core.domain.geographic_evidence import GeoEvidenceFinding
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_checking import OrderCheckRequest
@@ -69,13 +71,32 @@ class Issue(Record):
 
 class Proposal(Record):
     changes: list[Change] = Field(max_length=25)
-    issues: list[Issue] = Field(max_length=20)
-    unresolved_fields: list[str] = Field(max_length=20)
-    resolutions: list[Issue] = Field(max_length=20)
-    intent: Literal["continue", "finished", "cancel", "unclear", "no_change"]
-    intent_evidence: list[Evidence]
-    address_quality: Literal["unknown", "needs_detail", "adequate", "no_more_detail"]
-    address_evidence: list[Evidence]
+    issues: list[Issue] = Field(default_factory=list, max_length=20)
+    unresolved_fields: list[str] = Field(default_factory=list, max_length=20)
+    resolutions: list[Issue] = Field(default_factory=list, max_length=20)
+    intent: Literal["continue", "finished", "cancel", "unclear", "no_change"] = Field(
+        default="no_change",
+        description=(
+            "Entry progress, not whether this message was understood. finished requires an "
+            "explicit current merchant statement that order entry is done. An initial order "
+            "request, place question or candidate selection does not finish entry. Omit "
+            "unchanged progress, including answers to previously requested missing fields."
+        ),
+    )
+    intent_evidence: list[Evidence] = Field(
+        default_factory=list,
+        description=(
+            "Exact current merchant source for a completion/cancellation change; "
+            "omit with unchanged intent."
+        ),
+    )
+    address_quality: Literal["unknown", "needs_detail", "adequate", "no_more_detail"] = "unknown"
+    address_evidence: list[Evidence] = Field(
+        default_factory=list,
+        description=(
+            "Exact merchant address/selection source when changing adequacy; omit when unchanged."
+        ),
+    )
     address_statements: list[Evidence] = Field(default_factory=list, max_length=8)
     address_dialogue_kind: Literal["none", "place_question", "cannot_identify"] = "none"
     address_dialogue_evidence: list[Evidence] = Field(default_factory=list, max_length=8)
@@ -83,13 +104,44 @@ class Proposal(Record):
     review_reference: str = ""
     review_evidence: list[Evidence] = Field(default_factory=list, max_length=8)
     response_language: Literal["en", "ar"] = "en"
+    place_reference: str = Field(
+        default="",
+        description=(
+            "Exact prior presented place reference when the merchant identifies it; "
+            "empty string when unused, never null."
+        ),
+    )
+    place_presentation: str = Field(
+        default="",
+        description=(
+            "Matching prior presentation ID for place_reference; "
+            "empty string when unused, never null."
+        ),
+    )
+    place_evidence: list[Evidence] = Field(
+        default_factory=list,
+        max_length=8,
+        description=(
+            "Current merchant source quotes for place selection; "
+            "empty array when unused, never null."
+        ),
+    )
 
 
 def portable_schema():
     """Inline Pydantic references and keep the portable function-schema subset."""
     schema = Proposal.model_json_schema()
     definitions = schema.get("$defs", {})
-    allowed = {"type", "properties", "items", "enum", "required", "description"}
+    allowed = {
+        "type",
+        "properties",
+        "items",
+        "enum",
+        "required",
+        "description",
+        "minItems",
+        "maxItems",
+    }
 
     def convert(node):
         if isinstance(node, list):
@@ -110,6 +162,9 @@ def portable_schema():
         return result
 
     result = convert(schema)
+    # These fields remain readable for old typed fixtures, not a live message taxonomy.
+    for name in ("address_dialogue_kind", "address_dialogue_evidence", "address_statements"):
+        result["properties"].pop(name, None)
     # Match the existing code-owned editable-field boundary in the model tool
     # itself. Assessment/readiness state must never become editable fields.
     for collection in ("changes", "issues"):
@@ -172,6 +227,11 @@ class Intake:
         self.address_evidence = []
         self.address_observations = []
         self.address_dialogue_kind = "none"
+        self.presented_places = {}
+        self.place_presentation = ""
+        self.selectable_places = {}
+        self.selectable_presentation = ""
+        self.selected_place = None
         self.address_question_options = ()
         self.address_question_message_id = None
         self.revision = 0
@@ -181,6 +241,44 @@ class Intake:
         self.history = []
         self.draft = None
         self.check_request = None
+
+    def present_places(self, findings, *, presentation_reference):
+        """Trusted host records evidence it actually displays, not an accepted destination."""
+        values = tuple(GeoEvidenceFinding.model_validate(f) for f in findings)
+        if not presentation_reference or len(values) > 5:
+            raise ValueError("A bounded place presentation reference is required")
+        if len({f.reference for f in values}) != len(values):
+            raise ValueError("Place references must be distinct")
+        country = self.account.defaults.delivery_country
+        if country and any(f.country_code != country for f in values):
+            raise ValueError("Place presentation does not match the trusted country")
+        self.presented_places = {f.reference: f for f in values}
+        self.place_presentation = presentation_reference
+
+    def begin_place_turn(self):
+        # Only evidence visible before this merchant message can be affirmed by it.
+        self.selectable_places = dict(self.presented_places)
+        self.selectable_presentation = self.place_presentation
+
+    def _validate_place_selection(self, proposal):
+        if not proposal.place_reference:
+            if proposal.place_presentation or proposal.place_evidence:
+                raise ValueError("Place evidence requires a selected reference")
+            return None
+        self.check_evidence(proposal.place_evidence)
+        latest = next(m["id"] for m in reversed(self.transcript) if m["role"] == "merchant")
+        if latest not in {e.message_id for e in proposal.place_evidence}:
+            raise ValueError("Place selection requires current merchant evidence")
+        place = self.selectable_places.get(proposal.place_reference)
+        if not place or proposal.place_presentation != self.selectable_presentation:
+            raise ValueError("Place selection must match evidence presented before this turn")
+        if not place.map_link:
+            raise ValueError("Selected place has no supported location link")
+        if any(
+            c.field == "map_link" and str(c.value) != str(place.map_link) for c in proposal.changes
+        ):
+            raise ValueError("Selected place conflicts with the proposed location link")
+        return place
 
     def address_input(self):
         if not any(
@@ -285,6 +383,11 @@ class Intake:
                 "address_challenged": self.address_challenged,
                 "address_observations": self.address_observations,
                 "address_dialogue_kind": self.address_dialogue_kind,
+                "presented_places": [
+                    f.model_dump(mode="json") for f in self.presented_places.values()
+                ],
+                "place_presentation": self.place_presentation,
+                "selected_place": self.selected_place,
                 "defaults": self.account.defaults.model_dump(mode="json") | {"parcel_count": 1},
                 "canonical_order": self.draft.model_dump(mode="json") if self.draft else None,
                 "check_request": self.check_request.model_dump(mode="json")
@@ -366,9 +469,22 @@ class Intake:
                     "intent_unclear",
                     "address_quality",
                     "address_evidence",
+                    "selected_place",
                 )
             }
         )
+
+    def preview(self, proposal: Proposal):
+        """Run the same local validation on isolated state, without ports or a real mutation."""
+        shadow = Intake(
+            self.account,
+            require_weight="weight_kg" in self.required_fields,
+            geography_context=self.geography_context,
+        )
+        for name in vars(shadow):
+            value = getattr(self, name)
+            setattr(shadow, name, value if callable(value) else deepcopy(value))
+        return shadow.apply(proposal)
 
     def apply(self, proposal: Proposal):
         if self.cancelled:
@@ -402,6 +518,7 @@ class Intake:
             raise ValueError("Unresolved fields must be supported business fields.")
         if any(i.field not in FIELDS for i in proposal.issues):
             raise ValueError("Issue must name a supported business field.")
+        selected = self._validate_place_selection(proposal)
         before = self.order_state()
         accepted, rejected = [], []
         self.address_dialogue_kind = proposal.address_dialogue_kind
@@ -476,6 +593,8 @@ class Intake:
                         and normalized != previous
                     ):
                         self.address_quality = "unknown"
+                        if selected is None:
+                            self.selected_place = None
                     accepted.append(change.field)
                 except (ValueError, ValidationError) as error:
                     # A rejected attempt gates the field, even if an old valid value remains.
@@ -489,6 +608,24 @@ class Intake:
                         )
                         self.invalid[target] = reason
                     rejected.append({"field": change.field, "reason": reason})
+            if selected is not None:
+                location = str(selected.map_link)
+                if self.details.get("map_link") != location:
+                    self.details["map_link"] = location
+                    self.address_quality = "unknown"
+                    self.evidence["map_link"] = [e.model_dump() for e in proposal.place_evidence]
+                    accepted.append("map_link")
+                self.invalid.pop("map_link", None)
+                if (
+                    not self.selected_place
+                    or self.selected_place["reference"] != selected.reference
+                    or self.selected_place["map_link"] != location
+                    or self.selected_place["presentation_reference"] != proposal.place_presentation
+                ):
+                    self.selected_place = selected.model_dump(mode="json") | {
+                        "presentation_reference": proposal.place_presentation,
+                        "merchant_evidence": [e.model_dump() for e in proposal.place_evidence],
+                    }
             # Adequacy evidence and questions are conversation context. Only
             # explicitly asserted address statements can add delivery facts when
             # the model omitted a clarified_address mutation.
@@ -578,7 +715,13 @@ class Intake:
             ]
         if observation not in self.address_observations:
             self.address_observations.append(observation)
-        if not asserted or not self.details.get("original_address"):
+        if not asserted:
+            return
+        if not self.details.get("original_address"):
+            self.details["original_address"] = excerpt
+            self.evidence["original_address"] = [observation]
+            if "original_address" not in accepted:
+                accepted.append("original_address")
             return
         current = self.details.get("clarified_address", "")
         if excerpt not in current and excerpt not in self.details["original_address"]:

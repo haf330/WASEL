@@ -981,3 +981,131 @@ def test_unclassified_dialogue_evidence_still_requires_real_source(flow):
     with pytest.raises(ValueError):
         run(flow.apply(proposal, turn=turn))
     assert not flow.intake.address_observations and not flow.intake.details
+
+
+def test_active_tool_does_not_require_message_category_classification():
+    from wasel_core.intake.state import TOOL
+
+    properties = TOOL["function"]["parameters"]["properties"]
+    assert "address_dialogue_kind" not in properties
+    assert "address_dialogue_evidence" not in properties
+
+
+def test_explicit_first_address_statement_initializes_original_address(flow):
+    turn = flow.begin_turn("initial-address", "Fixture Tower")
+    proposal = Proposal.model_validate(
+        proposed(flow, quality="needs_detail").model_dump()
+        | {
+            "address_statements": [{"message_id": "initial-address", "excerpt": "Fixture Tower"}],
+        }
+    )
+    outcome = run(flow.apply(proposal, turn=turn))
+    assert outcome["saved_changes"]["original_address"] == "Fixture Tower"
+    assert flow.intake.details["original_address"] == "Fixture Tower"
+
+
+def offer_fixture_place(flow, reference="card-1"):
+    from wasel_core.domain.geographic_evidence import GeoEvidenceFinding
+
+    place = GeoEvidenceFinding(
+        reference="synthetic:place",
+        label="Fixture Tower, Test Street, Test City",
+        country_code="LB",
+        map_link="https://maps.google.com/?cid=123",
+    )
+    flow.intake.present_places((place,), presentation_reference=reference)
+    return place
+
+
+def test_place_selection_binds_prior_presented_source_without_completing_order(flow):
+    place = offer_fixture_place(flow)
+    turn = flow.begin_turn("selection", "That is the one")
+    proposal = Proposal.model_validate(
+        proposed(flow, quality="adequate").model_dump()
+        | {
+            "place_reference": place.reference,
+            "place_presentation": "card-1",
+            "place_evidence": [{"message_id": "selection", "excerpt": "That is the one"}],
+        }
+    )
+    run(flow.apply(proposal, turn=turn))
+    assert str(flow.intake.details["map_link"]) == str(place.map_link)
+    assert flow.snapshot()["selected_place"]["reference"] == place.reference
+    assert not flow.intake.complete and flow.review() is None
+
+
+def test_preview_and_repeated_selection_preserve_real_state_and_revision(flow):
+    place = offer_fixture_place(flow)
+    flow.intake.address_quality = "adequate"
+    turn = flow.begin_turn("selection", "That is the one")
+    proposal = Proposal.model_validate(
+        {
+            "changes": [],
+            "place_reference": place.reference,
+            "place_presentation": "card-1",
+            "place_evidence": [{"message_id": "selection", "excerpt": "That is the one"}],
+        }
+    )
+    before = flow.intake.snapshot()
+    assert flow.intake.preview(proposal)["state"]["details"]["map_link"] == str(place.map_link)
+    assert flow.intake.snapshot() == before
+    run(flow.apply(proposal, turn=turn))
+    assert flow.intake.address_quality == "unknown"
+    revision = flow.intake.revision
+    turn = flow.begin_turn("repeat", "Same place")
+    repeated = proposal.model_copy(
+        update={"place_evidence": [Evidence(message_id="repeat", excerpt="Same place")]}
+    )
+    run(flow.apply(repeated, turn=turn))
+    assert flow.intake.revision == revision
+    turn = flow.begin_turn("correction", "Actually use Other Tower")
+    correction = Proposal.model_validate(
+        {
+            "changes": [
+                {
+                    "field": "original_address",
+                    "value": "Other Tower",
+                    "kind": "addition",
+                    "evidence": [{"message_id": "correction", "excerpt": "Other Tower"}],
+                }
+            ]
+        }
+    )
+    run(flow.apply(correction, turn=turn))
+    assert flow.intake.selected_place is None
+
+
+@pytest.mark.parametrize(
+    "mode", ["invented", "stale_presentation", "not_yet_presented", "old_evidence"]
+)
+def test_unsupported_place_selection_is_rejected_before_mutation(flow, mode):
+    place = offer_fixture_place(flow)
+    old = flow.begin_turn("old", "Old statement")
+    run(flow.apply(proposed(flow), turn=old))
+    turn = flow.begin_turn("selection", "That is the one")
+    if mode == "not_yet_presented":
+        flow.intake.present_places(
+            (place.model_copy(update={"reference": "synthetic:new"}),),
+            presentation_reference="new-card",
+        )
+    proposal = Proposal.model_validate(
+        proposed(flow).model_dump()
+        | {
+            "place_reference": "invented"
+            if mode == "invented"
+            else "synthetic:new"
+            if mode == "not_yet_presented"
+            else place.reference,
+            "place_presentation": "stale"
+            if mode == "stale_presentation"
+            else "new-card"
+            if mode == "not_yet_presented"
+            else "card-1",
+            "place_evidence": [{"message_id": "old", "excerpt": "Old statement"}]
+            if mode == "old_evidence"
+            else [{"message_id": "selection", "excerpt": "That is the one"}],
+        }
+    )
+    with pytest.raises(ValueError):
+        run(flow.apply(proposal, turn=turn))
+    assert not flow.intake.details and not flow.intake.complete
