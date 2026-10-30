@@ -126,8 +126,13 @@ composition explicitly supplies a submitter.
 
 The active host uses model-selected read-only Google evidence, source-bound place
 selection and a model-written reply. A selected prior finding can supply a map
-link without the merchant typing its URL. Current merchant evidence and the exact
-prior presentation are required. Questions cannot select destinations; selection
+link without the merchant typing its URL. Unsearched unresolved locating clues
+require an evidence step before the final proposal. Luna forms the query; the host
+does not infer a destination from the search. Unchanged attempts are reused for
+this handoff, and exhausted planning fails visibly without an extra call.
+Current merchant evidence and the exact prior presentation are required to select
+a finding. The model must not treat a question as selection; the source/presentation
+guard cannot prove affirmative meaning. Selection
 cannot finish an order or approve its summary. Legacy optional `address_assessor`
 and typed dialogue fields remain compatible but are not active host dependencies.
 See [tools, limits and failure boundaries](address-assessment.md).

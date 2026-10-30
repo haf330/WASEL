@@ -146,11 +146,16 @@ approval remain separate. Code owns source/value validation and workflow gates;
 model wording is not proof of a saved change. The existing six-start/48 KB and
 usage limits remain. See [geographic tools and limits](docs/address-assessment.md).
 
-Current bounded wiring checks pass: 1,388 application tests, 21 scripted host tests,
-54 fixture assertions, Ruff, eleven README examples and package builds. The latest
-real seven-turn replay fails initial retention, question/selection semantics and
-context size during completion/approval. This redesign is experimental; a passing
-end-to-end conversation and broad language accuracy are still incomplete.
+Search-before-clarification now has a host backstop: unresolved source clues must
+receive one bounded geographic evidence attempt before another generic locating
+request. Luna forms the query; unchanged locating context is not searched again
+automatically. The handoff shares the original planning and usage limits. A focused
+address-only live replay returned a candidate without selecting or completing.
+This does not close earlier retention, selection-meaning or completion/context gaps.
+
+Current offline checks: 1,388 application tests, 29 scripted host tests, 54 fixture
+assertions, Ruff, eleven README examples and packages. Broad end-to-end conversation
+acceptance remains incomplete; see [scope and failure boundaries](docs/address-assessment.md).
 
 `wasel_core.intake.Intake` collects partial order details in memory using a trusted
 `AccountContext`. `SingleOrderConversation` connects source-evidenced proposals

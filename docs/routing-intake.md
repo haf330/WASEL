@@ -31,7 +31,9 @@ supports a candidate; being shortlisted is not geographic proof.
 ## Evidence before completion
 
 The active host lets the conversational model call read-only Google evidence
-through `IntakeGeography.lookup_evidence`. It uses the existing ledger, limits and
+through `IntakeGeography.lookup_evidence`. Unsearched unresolved source clues now
+trigger a required lookup before further generic locating questions; repeated
+unchanged context does not force another attempt. It uses the existing ledger, limits and
 country/source guards, without an inner reasoning call. Actual findings are
 presented as candidate information; selection requires current merchant evidence
 and an exact prior presentation. Selection never advances completion or approval.
@@ -75,7 +77,7 @@ credential stops startup; there is no silent simulated geographic fallback.
 From the parent workspace, with its existing environment:
 
 ```bash
-uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8778
+uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8779
 ```
 
 The host retains its separate US$2 intake ledger and six model HTTP starts per

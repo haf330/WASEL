@@ -27,6 +27,24 @@ Selection stores the supported map link and provenance; it never finishes the
 order or approves a summary. Repeated identification of the same selection does
 not add address text. A later address change clears selected-place metadata.
 
+Before another generic locating request, the host now requires an evidence attempt
+when the current or proposed address needs detail, source clues exist, and no
+supported place is selected. It checks the proposal on isolated state first.
+If this locating context has no recorded attempt and no lookup ran this turn, the
+host returns an unapplied handoff and forces `lookup_address` as the next tool.
+Luna forms the necessary query from merchant context. Code neither invents a
+query nor selects a result. The final proposal follows the returned evidence.
+
+This uses the existing three planning steps: proposal, required lookup, final
+proposal. It adds no step or transport retry. If prior correction used the space
+needed for lookup plus final proposal, the turn fails visibly before application.
+Shared six-start and all geographic/provider/context limits remain. A changed
+country, address/map or distinct locating observation allows a new forced attempt;
+unrelated order changes or repeated identical source wording do not. Empty or
+unavailable evidence records an attempt, so unchanged context does not trigger an
+automatic retry. An explicitly model-chosen later lookup is still possible.
+Cancellation and already selected supported places do not trigger this handoff.
+
 The bounded host plans at most three model steps, with at most two lookups. One
 local proposal-validation correction may use a remaining planning step, without
 another lookup. Structural failures stop before application. Exhausted field
