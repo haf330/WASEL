@@ -35,9 +35,12 @@ class SingleOrderConversation:
         repair=None,
         address_assessor=None,
         submitter=None,
+        confirmed_handler=None,
     ):
         if recipient.channel != "whatsapp":
             raise ValueError("single-order conversation review is WhatsApp-only")
+        self.confirmed_handler = confirmed_handler
+        self.confirmed_saved = False
         self.submitter = submitter
         self.submission_started = False
         self.submission_outcome = None
@@ -67,7 +70,7 @@ class SingleOrderConversation:
         return self.reviewer.store.load(self.key) if self.key else None
 
     def begin_turn(self, message_id: str, text: str, *, occurred_at=None):
-        if self.submission_started:
+        if self.submission_started or self.confirmed_saved:
             raise ReviewRefused("submission_started")
         if self.intake.cancelled:
             raise ValueError("Conversation is cancelled")
@@ -204,7 +207,7 @@ class SingleOrderConversation:
             self.reviewer.invalidate_checks(review.key, "Interpretation or execution failed")
 
     async def apply(self, proposal: Proposal, *, turn: int):
-        if self.submission_started:
+        if self.submission_started or self.confirmed_saved:
             raise ReviewRefused("submission_started")
         if turn != self.turn or not self.intake.interpretation_pending:
             raise ValueError("Stale or already applied interpretation")
@@ -213,8 +216,19 @@ class SingleOrderConversation:
         except BaseException:
             self.fail_turn()
             raise
+        if (
+            self.confirmed_handler is not None
+            and self.snapshot()["review"]["status"] == "confirmed"
+        ):
+            self.confirmation_evidence()
+            self.confirmed_handler(self.key, proposal.response_language)
+            self.confirmed_saved = True
         # Sending failures must not invalidate or repeat an already claimed submission.
-        if self.submitter is not None and self.snapshot()["review"]["status"] == "confirmed":
+        if (
+            self.confirmed_handler is None
+            and self.submitter is not None
+            and self.snapshot()["review"]["status"] == "confirmed"
+        ):
             self.confirmation_evidence()
             self.submission_started = True
             self.submission_outcome = await self.submitter.submit(self.key)
@@ -258,7 +272,8 @@ class SingleOrderConversation:
         was_semantic_hold = self.semantic_hold
         # Shared interpretation references are atomic; invalid fields retain holds.
         outcome = self.intake.apply(proposal)
-        await self._assess_address(turn)
+        if not self.intake.defer_geography:
+            await self._assess_address(turn)
         changed = self.intake.revision != previous_revision
         correction = proposal.review_decision == "correction"
         if changed or correction:
@@ -270,8 +285,10 @@ class SingleOrderConversation:
             )
         elif changed or proposal.intent == "finished":
             self.correction_pending = False
-        needs_audit = not self.intake.cancelled and (
-            self.intake.complete or self.summary_was_presented or was_semantic_hold
+        needs_audit = (
+            not self.intake.defer_geography
+            and not self.intake.cancelled
+            and (self.intake.complete or self.summary_was_presented or was_semantic_hold)
         )
         if needs_audit and self.semantic_reviewer is None:
             raise ValueError("Semantic reviewer is not configured")

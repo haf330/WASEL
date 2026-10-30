@@ -22,7 +22,10 @@ class OrderChecker:
         self,
         geography: GeographicResolutionPort,
         company_validation: CompanyOrderValidationPort | None = None,
+        *,
+        defer_geography: bool = False,
     ):
+        self.defer_geography = defer_geography
         self.geography = geography
         self.company_validation = company_validation
 
@@ -33,7 +36,22 @@ class OrderChecker:
             raise ValueError("WhatsApp checking requires a company-validation adapter")
 
         geographic_request = request.geographic_request()
-        raw_geography = await self.geography.resolve_geography(geographic_request)
+        raw_geography = (
+            GeoResolution(
+                draft_id=request.order.draft_id,
+                input_fingerprint=GeoResolution.fingerprint_for(
+                    request.order, country_code=request.country_context
+                ),
+                evaluated_at=utc_now(),
+                status="unresolved",
+                reasons=("missing_mapping",),
+                mapping_version=request.company_geography.mapping_version
+                if request.company_geography
+                else None,
+            )
+            if self.defer_geography
+            else await self.geography.resolve_geography(geographic_request)
+        )
         try:
             geography = GeoResolution.model_validate(
                 raw_geography.model_dump(warnings=False)

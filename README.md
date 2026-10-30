@@ -1,5 +1,23 @@
 # WASEL
 
+## Confirm first, process geography in the background
+
+The new experimental intake-only profile collects required fields and presents a
+summary without geographic questions or waiting for the resolver. Confirmed orders
+are saved in WASEL; durable background jobs attach geographic findings, submit one
+combined order/result to the local synthetic company and record a later outcome
+notification. Unresolved results retain reliable partial fields. The existing
+submission claim prevents automatic duplicate creation on restart.
+
+See [behavior, recovery limits and simulated integrations](docs/confirmed-background-orders.md).
+`wasel_core.intake.Intake(..., defer_geography=True)` removes geographic adequacy
+from readiness; compose `OrderChecker(..., defer_geography=True)` for collection.
+`SingleOrderConversation(..., confirmed_handler=jobs.enqueue)` durably schedules
+post-confirmation work through `wasel_runtime.confirmed_orders.ConfirmedOrders`.
+The application database stays schema v5; the explicit synthetic job database is
+separate. Real adapters, broad language/geography acceptance, amendments, blocked-job
+recovery and notification receipt/retry orchestration remain incomplete.
+
 ## Confirmed intake through merchant outcome
 
 `SingleOrderConversation(..., submitter=OrderSubmitter(...))` now automatically hands

@@ -98,6 +98,28 @@ class OrderReviewer:
         checks = OrderCheckResult.model_validate_json(checks.model_dump_json())
         return self._save(pending, checks=checks, invalidation_reason=None)
 
+    def attach_background_checks(self, key, checks, *, expected_revision):
+        """Attach post-confirmation geography without changing the approved order.
+
+        Only company mapping context and matching check results may change. An
+        observed revision conflict never overwrites another writer's correction.
+        """
+        current = self.store.load(key)
+        checks = OrderCheckResult.model_validate_json(checks.model_dump_json())
+        if current.revision != expected_revision:
+            raise ReviewRefused("review_changed")
+        if not current.confirmation_usable:
+            raise ReviewRefused("confirmation_required")
+        if (
+            checks.request.order != current.request.order
+            or checks.request.account_context != current.request.account_context
+            or checks.request.country_context != current.request.country_context
+        ):
+            raise ReviewRefused("confirmed_inputs_changed")
+        if checks.blocks_submission:
+            raise ReviewRefused("blocking_checks")
+        return self._save(current, request=checks.request, checks=checks, invalidation_reason=None)
+
     async def send_summary(self, key: ReviewKey) -> OrderReview:
         current = self.store.load(key)
         self._checked(current)

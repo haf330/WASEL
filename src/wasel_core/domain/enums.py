@@ -40,6 +40,7 @@ class GeoResolutionStatus(StrEnum):
 
 
 class GeoResolutionReason(StrEnum):
+    EVALUATION_INCOMPLETE = "evaluation_incomplete"
     INSUFFICIENT_ADDRESS = "insufficient_address"
     AMBIGUOUS_DESTINATION = "ambiguous_destination"
     CONFLICTING_EVIDENCE = "conflicting_evidence"

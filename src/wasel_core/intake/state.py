@@ -205,9 +205,11 @@ class Intake:
         account: AccountContext,
         *,
         require_weight: bool = False,
+        defer_geography: bool = False,
         geography_context: Callable[[CanonicalOrderDraft], CompanyGeoSnapshot] | None = None,
     ):
         # Trusted operation context comes from the integration, never model output.
+        self.defer_geography = defer_geography
         self.account = AccountContext.model_validate_json(account.model_dump_json())
         self.required_fields = (*REQUIRED, "weight_kg") if require_weight else REQUIRED
         self.geography_context = geography_context
@@ -308,8 +310,10 @@ class Intake:
             )
         if self.intent_unclear:
             issues["intent"] = "Clarify whether the merchant has finished or is still entering."
-        if self.address_quality in ("unknown", "needs_detail") and self.details.get(
-            "original_address"
+        if (
+            not self.defer_geography
+            and self.address_quality in ("unknown", "needs_detail")
+            and self.details.get("original_address")
         ):
             issues["address_detail"] = (
                 "Ask for useful destination detail within the city/town/area."
@@ -479,6 +483,7 @@ class Intake:
         shadow = Intake(
             self.account,
             require_weight="weight_kg" in self.required_fields,
+            defer_geography=self.defer_geography,
             geography_context=self.geography_context,
         )
         for name in vars(shadow):
