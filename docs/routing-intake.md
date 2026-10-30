@@ -53,6 +53,20 @@ omits Google finding content. No raw provider payload, prompt, credentials or ra
 model response is added to routine diagnostics. Traces cannot be reconstructed
 for earlier runs or after process restart. Trace-sink failures do not change routing.
 
+## Source-bound clues and Google context
+
+For background orders, the model proposes exact excerpts from the original or
+clarified address, classifying area, street, landmark or other details. Code checks
+source membership, searches area clues individually and keeps candidates bounded.
+The Google text query joins the selected geographic excerpts; classified other
+details are omitted, and common floor expressions are rejected from geographic
+excerpts. This is not a guarantee against omitted clues or every floor spelling.
+The full saved address remains unchanged. A specific clue that is unsupported or
+introduces a new candidate triggers bounded geographic evidence; if a broad
+assignment still ignores it, code returns unresolved. Exact and fuzzy candidates
+are evidence for consideration, not proof of destination. Google sources must pass
+identity, country and attribution checks and cannot invent company assignments.
+
 ## Background evidence-assisted re-search
 
 In the confirmed-order background composition, the resolver may request Google

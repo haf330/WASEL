@@ -42,6 +42,7 @@ def invoke(
     limit=1,
     secondary_country="LB",
     locating_information=False,
+    natural_text_query=False,
     trace=None,
 ):
     calls = []
@@ -70,7 +71,11 @@ def invoke(
                 return httpx.Response(
                     200, json={"jsonrpc": "2.0", "id": body["id"], "error": {"code": -32603}}
                 )
-            place_id = body["params"]["arguments"]["text_query"].rsplit(" ", 1)[-1]
+            place_id = (
+                "one"
+                if natural_text_query
+                else body["params"]["arguments"]["text_query"].rsplit(" ", 1)[-1]
+            )
             return httpx.Response(
                 200,
                 json={
@@ -109,6 +114,7 @@ def invoke(
                     "fixture-key",
                     request_upper_usd=Decimal("0.017"),
                     locating_information=locating_information,
+                    natural_text_query=natural_text_query,
                 ).lookup_evidence(
                     GeoEvidenceRequest(
                         query="Synthetic landmark", country_context="LB", result_limit=limit
@@ -262,3 +268,26 @@ def test_empty_grounding_exposes_response_shape_without_provider_content():
             "query_requests_location_details": False,
         }
     ]
+
+
+def test_natural_grounding_search_preserves_whole_supplied_query():
+    report, _, calls = invoke(natural_text_query=True, locating_information=True)
+    rpc = next(call for call in calls if call.url.path.endswith("/mcp"))
+    query = json.loads(rpc.content)["params"]["arguments"]["text_query"]
+    assert query == "Synthetic landmark"
+    assert report.status == "completed"
+    assert report.findings[0].country_code == "LB"
+
+
+def test_natural_search_checks_country_before_exposing_source():
+    report, _, calls = invoke(natural_text_query=True, country="FR")
+    assert report.status == "unsupported_input"
+    assert report.findings == ()
+    assert sum(c.url.path.endswith("/mcp") for c in calls) == 1
+    assert any(c.url.path.endswith("/one") for c in calls)
+
+
+def test_natural_search_never_uses_raw_places_when_summary_is_empty():
+    report, _, _ = invoke(natural_text_query=True, payload={})
+    assert report.reason == "ambiguous_or_invalid_grounding"
+    assert report.findings == ()

@@ -161,6 +161,18 @@ class RoutingReference:
             : self.policy.candidate_limit
         ]
 
+    def references_for(self, order: CanonicalOrderDraft, text: str) -> tuple[str, ...]:
+        """Return only source rows retrieved for this individual clue."""
+        if order.weight_kg is None:
+            raise ValueError("Valid total order weight is required before routing")
+        service = "bulky" if order.weight_kg > self.policy.bulky_above_kg else "normal"
+        result = []
+        for key in self._candidates(text):
+            assignments = self.groups[key]
+            item = assignments[service] if len(assignments) == 2 else assignments["normal"]
+            result.append(item.reference)
+        return tuple(result)
+
     def snapshot_for(
         self, order: CanonicalOrderDraft, *, evidence_text: str | None = None
     ) -> CompanyGeoSnapshot:

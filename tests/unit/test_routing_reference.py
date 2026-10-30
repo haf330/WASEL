@@ -200,3 +200,18 @@ def test_evidence_research_preserves_initial_candidate_and_adds_reference_area(s
     assert {a.reference for a in expanded.areas} == {"test-source:2", "test-source:4"}
     assert expanded.mapping_version == initial.mapping_version
     assert not expanded.coverage_complete
+
+
+def test_individual_clue_search_finds_specific_area_despite_broad_exact_match(sample_order):
+    ref = reference(
+        payload(
+            assignment(2, area="Broad City"),
+            assignment(4, area="Specific Place"),
+        )
+    )
+    order = sample_order.model_copy(
+        update={"original_address": "Broad City, Specific Plase", "weight_kg": Decimal("1")}
+    )
+    assert ref.references_for(order, "Broad City") == ("test-source:2",)
+    assert "test-source:4" in ref.references_for(order, "Specific Plase")
+    assert "test-source:4" not in {a.reference for a in ref.snapshot_for(order).areas}

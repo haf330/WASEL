@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -28,6 +29,41 @@ from wasel_core.geography.reasoning import (
     ReasoningTurn,
 )
 from wasel_core.ports.geographic_evidence import GeographicEvidenceProviderPort
+
+FLOOR_DETAIL = re.compile(
+    r"(?i)\b(?:floor|floors|etage|étage)\b\s*[:#-]?\s*\w*"
+    r"|\b(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth)\s+floor\b"
+    r"|(?:ال)?طابق\s*\w*|الدور\s*\w*"
+)
+
+
+def overlaps_floor_detail(source: str, excerpt: str) -> bool:
+    spans = [match.span() for match in FLOOR_DETAIL.finditer(source)]
+    return any(
+        start < floor_end and floor_start < start + len(excerpt)
+        for floor_start, floor_end in spans
+        for start in (match.start() for match in re.finditer(re.escape(excerpt), source))
+    )
+
+
+def parse_reasoning_turn(raw: str):
+    """Accept repeated identical complete JSON actions, never conflicting actions."""
+    try:
+        return ReasoningTurn.model_validate_json(raw), False
+    except ValidationError as original:
+        decoder = json.JSONDecoder()
+        rest = raw.strip()
+        values = []
+        try:
+            while rest and len(values) < 8:
+                value, offset = decoder.raw_decode(rest)
+                values.append(value)
+                rest = rest[offset:].lstrip()
+        except ValueError:
+            raise original from None
+        if rest or len(values) < 2 or any(value != values[0] for value in values[1:]):
+            raise original
+        return ReasoningTurn.model_validate(values[0]), True
 
 
 class GeographicResolver:
@@ -62,11 +98,13 @@ class GeographicResolver:
         result, _ = await self._resolve(request, None)
         return result
 
-    async def resolve_with_context(self, request: GeoResolutionRequest, company_search):
+    async def resolve_with_context(
+        self, request: GeoResolutionRequest, company_search, *, clue_search=None
+    ):
         """Return the result and the actual company snapshot used to validate it."""
-        return await self._resolve(request, company_search)
+        return await self._resolve(request, company_search, clue_search)
 
-    async def _resolve(self, request, company_search):
+    async def _resolve(self, request, company_search, clue_search=None):
         context = EvaluationContext(self.limits, self.allowance)
         token = active_evaluation.set(context)
         context.company_request = request
@@ -75,7 +113,7 @@ class GeographicResolver:
         diagnostic_failure = False
         try:
             async with asyncio.timeout(context.remaining()):
-                result = await self._evaluate(request, context, company_search)
+                result = await self._evaluate(request, context, company_search, clue_search)
         except (DependencyFailure, TimeoutError) as error:
             code = error.code if isinstance(error, DependencyFailure) else "evaluation_timeout"
             context.record("failure", code=code)
@@ -122,7 +160,7 @@ class GeographicResolver:
         return result, context.company_request.company_geography
 
     async def _evaluate(
-        self, request: GeoResolutionRequest, context: EvaluationContext, company_search
+        self, request: GeoResolutionRequest, context: EvaluationContext, company_search, clue_search
     ):
         order = request.order
         geographic_input = {
@@ -145,8 +183,24 @@ class GeographicResolver:
             }
         )
         # No full order, identities, contact numbers, prices or credentials reach the model.
+        clue_instruction = (
+            """
+Return exactly ONE JSON object per response. Never output multiple JSON objects.
+Your FIRST action must be action="clues" and provide clues as exact text excerpts
+from the supplied address. Set query, map_link, and conclusion to null for this action.
+Classify each excerpt as broad_area, specific_area, street, landmark, or other.
+Use other for floors, apartments, recipient names and delivery instructions that do
+not help identify the location. Keep all relevant city, area, street and landmark
+context. Never invent or rewrite a clue; select its original_address or
+clarified_address source. Code uses these excerpts for company searching and builds
+the Google text query from all geographic excerpts together. On later actions use
+clues=null. A candidate match does not establish geographic truth.
+"""
+            if clue_search is not None
+            else ""
+        )
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": SYSTEM_PROMPT + clue_instruction},
             {"role": "user", "content": json.dumps(geographic_input, ensure_ascii=False)},
         ]
         available = {"input:original_address"}
@@ -166,20 +220,138 @@ class GeographicResolver:
         # Context holds a validated checkpoint, never an unvalidated model fragment.
         context.checkpoint = None
         looked_up: set[str] = set()
+        clues_ready = clue_search is None
+        geographic_query = None
+        specific_matches = []
+        text_searched = False
+        evidence_area_refs = set()
+        evidence_finding_refs = set()
         while True:
             context.start_model()
             raw = await self.model.complete(messages, context)
             try:
-                turn = ReasoningTurn.model_validate_json(raw)
+                turn, repeated = parse_reasoning_turn(raw)
+                if repeated:
+                    raw = turn.model_dump_json()
+                    self._trace({"kind": "normalized_identical_actions"})
                 self._trace({"kind": "model_action", "action": turn.model_dump(mode="json")})
+                if not clues_ready:
+                    if turn.action != "clues" or turn.clues is None:
+                        raise ValueError("address_clues_required")
+                    for clue in turn.clues:
+                        source = getattr(order, clue.source)
+                        if not clue.text.strip() or source is None or clue.text not in source:
+                            raise ValueError("address_clue_not_in_source")
+                    relevant = [clue for clue in turn.clues if clue.kind != "other"]
+                    if any(
+                        overlaps_floor_detail(getattr(order, clue.source), clue.text)
+                        for clue in relevant
+                    ):
+                        raise ValueError("non_geographic_floor_in_clue")
+                    geographic_query = (
+                        ", ".join(dict.fromkeys(clue.text for clue in relevant)) or None
+                    )
+                    if geographic_query and len(geographic_query) > 2000:
+                        raise ValueError("address_clues_too_long")
+                    areas = [
+                        clue for clue in relevant if clue.kind in {"broad_area", "specific_area"}
+                    ]
+                    if len(areas) > 8 or any(
+                        len(clue.text) > 160 or len(clue.text.split()) > 8 for clue in areas
+                    ):
+                        raise ValueError("address_clues_search_limit")
+                    initial_refs = {area.reference for area in request.company_geography.areas}
+                    snapshot, matches = clue_search(request, areas)
+                    if len(matches) != len(areas):
+                        raise ValueError("invalid_clue_search")
+                    request = GeoResolutionRequest.model_validate(
+                        request.model_dump() | {"company_geography": snapshot}
+                    )
+                    context.company_request = request
+                    available.update(snapshot.source_references)
+                    available.update(area.reference for area in snapshot.areas)
+                    specific_matches = [
+                        set(refs)
+                        for clue, refs in zip(areas, matches, strict=True)
+                        if clue.kind == "specific_area"
+                    ]
+                    clues_ready = True
+                    self._trace(
+                        {
+                            "kind": "address_clues",
+                            "clues": [c.model_dump(mode="json") for c in turn.clues],
+                            "company_geography": snapshot.model_dump(mode="json"),
+                        }
+                    )
+                    messages.append({"role": "assistant", "content": raw})
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": json.dumps(
+                                {
+                                    "company_geography_after_clues": snapshot.model_dump(
+                                        mode="json"
+                                    ),
+                                    "available_evidence_references": sorted(available),
+                                },
+                                ensure_ascii=False,
+                            ),
+                        }
+                    )
+                    needs_evidence_now = not snapshot.areas or any(
+                        not refs or bool(refs - initial_refs) for refs in specific_matches
+                    )
+                    if needs_evidence_now and geographic_query:
+                        self._trace({"kind": "specific_clue_gate", "action": "lookup"})
+                        turn = ReasoningTurn(action="lookup", query=geographic_query)
+                        raw = turn.model_dump_json()
+                    else:
+                        continue
+                if turn.action == "clues":
+                    raise ValueError("duplicate_address_clues")
                 if turn.action == "finish":
                     result = self._result(request, turn.conclusion)
                     if not request.accepts_result(result):
                         raise ValueError("result_constraint_violation")
                     if not set(result.evidence_references) <= available:
                         raise ValueError("unknown_evidence_reference")
-                    context.checkpoint = result
-                    return result
+                    evidence_support = bool(
+                        evidence_area_refs.intersection(result.evidence_references)
+                        and evidence_finding_refs.intersection(result.evidence_references)
+                    )
+                    unsupported_specific = any(
+                        not refs.intersection(result.evidence_references)
+                        and not (not refs and evidence_support)
+                        for refs in specific_matches
+                    )
+                    needs_evidence = unsupported_specific or (
+                        request.company_geography is not None
+                        and not request.company_geography.areas
+                    )
+                    if (
+                        clue_search is not None
+                        and needs_evidence
+                        and geographic_query
+                        and not text_searched
+                    ):
+                        self._trace({"kind": "specific_clue_gate", "action": "lookup"})
+                        turn = ReasoningTurn(action="lookup", query=geographic_query)
+                        raw = turn.model_dump_json()
+                    elif result.status.value == "resolved" and unsupported_specific:
+                        self._trace({"kind": "specific_clue_gate", "action": "unresolved"})
+                        result = self._result(
+                            request,
+                            Conclusion(
+                                status="unresolved",
+                                country_code=result.country_code,
+                                reasons=(Reason.AMBIGUOUS_DESTINATION,),
+                            ),
+                        )
+                        context.checkpoint = result
+                        return result
+                    else:
+                        context.checkpoint = result
+                        return result
                 if turn.conclusion is not None:
                     partial = self._result(request, turn.conclusion)
                     if partial.status.value == "resolved" or not request.accepts_result(partial):
@@ -188,7 +360,11 @@ class GeographicResolver:
                         raise ValueError("unknown_evidence_reference")
                     context.checkpoint = partial
                 evidence_request = GeoEvidenceRequest(
-                    query=turn.query,
+                    query=(
+                        geographic_query
+                        if clue_search is not None and turn.query is not None
+                        else turn.query
+                    ),
                     map_link=turn.map_link,
                     country_context=request.country_context,
                     result_limit=self.limits.findings,
@@ -210,6 +386,13 @@ class GeographicResolver:
                     "invalid_partial_checkpoint",
                     "lookup_link_must_equal_supplied_link",
                     "duplicate_lookup_within_evaluation",
+                    "address_clues_required",
+                    "address_clue_not_in_source",
+                    "address_clues_too_long",
+                    "address_clues_search_limit",
+                    "non_geographic_floor_in_clue",
+                    "invalid_clue_search",
+                    "duplicate_address_clues",
                 }:
                     code += ":" + str(error)
                 self._trace({"kind": "invalid_action", "code": code})
@@ -232,6 +415,8 @@ class GeographicResolver:
             messages.append({"role": "assistant", "content": raw})
             context.start_lookup()
             looked_up.add(evidence_request.fingerprint())
+            if evidence_request.query is not None:
+                text_searched = True
             try:
                 async with asyncio.timeout(
                     context.remaining(
@@ -254,7 +439,14 @@ class GeographicResolver:
                     }
                 )
                 if company_search is not None and report.findings:
+                    previous_refs = {area.reference for area in request.company_geography.areas}
                     snapshot = company_search(request, report.findings)
+                    evidence_area_refs.update(
+                        area.reference
+                        for area in snapshot.areas
+                        if area.reference not in previous_refs
+                    )
+                    evidence_finding_refs.update(finding.reference for finding in report.findings)
                     request = GeoResolutionRequest.model_validate(
                         request.model_dump() | {"company_geography": snapshot}
                     )

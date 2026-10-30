@@ -451,3 +451,122 @@ def test_trace_shows_empty_google_result_and_sink_failure_is_nonblocking(geo_req
 
     resolver = GeographicResolver(Model(finish()), Evidence(), trace=broken)
     assert geo_request.accepts_result(asyncio.run(resolver.resolve_geography(geo_request)))
+
+
+def test_clue_gate_searches_full_location_context_and_omits_floor(geo_request):
+    order = geo_request.order.model_copy(
+        update={"original_address": "Broad City, Specific Place, Cedar Street, floor 3"}
+    )
+    request = geo_request.model_copy(update={"order": order})
+    evidence = Evidence(fail=True)
+    trace = []
+    clues = [
+        {"text": "Broad City", "source": "original_address", "kind": "broad_area"},
+        {"text": "Specific Place", "source": "original_address", "kind": "specific_area"},
+        {"text": "Cedar Street", "source": "original_address", "kind": "street"},
+        {"text": "floor 3", "source": "original_address", "kind": "other"},
+    ]
+    model = Model(
+        {"action": "clues", "clues": clues},
+        finish(),
+        finish(),
+    )
+    resolver = GeographicResolver(model, evidence, trace=trace.append)
+    result, snapshot = asyncio.run(
+        resolver.resolve_with_context(
+            request,
+            lambda req, findings: req.company_geography,
+            clue_search=lambda req, items: (req.company_geography, [("fixture:area",), ()]),
+        )
+    )
+    assert evidence.requests[0].query == "Broad City, Specific Place, Cedar Street"
+    assert "floor" not in evidence.requests[0].query
+    assert result.status == "unresolved" and result.route_id is None
+    assert request.model_copy(update={"company_geography": snapshot}).accepts_result(result)
+    assert any(e["kind"] == "specific_clue_gate" for e in trace)
+
+
+def test_clue_extraction_rejects_words_not_in_the_address(geo_request):
+    wrong = {
+        "action": "clues",
+        "clues": [
+            {"text": "Invented Place", "source": "original_address", "kind": "specific_area"}
+        ],
+    }
+    resolver = GeographicResolver(Model(wrong, wrong), Evidence())
+    result, _ = asyncio.run(
+        resolver.resolve_with_context(
+            geo_request,
+            lambda req, findings: req.company_geography,
+            clue_search=lambda req, clues: (req.company_geography, []),
+        )
+    )
+    assert result.status == "failed"
+    assert result.route_id is None
+
+
+def test_floor_misclassified_as_geographic_is_rejected(geo_request):
+    order = geo_request.order.model_copy(update={"original_address": "Broad City, floor 3"})
+    request = geo_request.model_copy(update={"order": order})
+    invalid = {
+        "action": "clues",
+        "clues": [
+            {"text": "Broad City, floor 3", "source": "original_address", "kind": "landmark"}
+        ],
+    }
+    evidence = Evidence()
+    resolver = GeographicResolver(Model(invalid, invalid), evidence)
+    result, _ = asyncio.run(
+        resolver.resolve_with_context(
+            request,
+            lambda req, findings: req.company_geography,
+            clue_search=lambda req, clues: (req.company_geography, []),
+        )
+    )
+    assert result.status == "failed" and not evidence.requests
+
+
+def test_identical_repeated_actions_are_normalized_without_accepting_conflicts():
+    from pydantic import ValidationError
+
+    from wasel_core.geography.resolver import parse_reasoning_turn
+
+    first = {"action": "lookup", "query": "Specific Place"}
+    identical = json.dumps(first) + "\n" + json.dumps(first)
+    parsed, normalized = parse_reasoning_turn(identical)
+    assert normalized and parsed.query == "Specific Place"
+    for bad in (identical + " trailing", json.dumps(first) + json.dumps(finish())):
+        with pytest.raises(ValidationError):
+            parse_reasoning_turn(bad)
+
+
+@pytest.mark.parametrize(
+    ("source", "excerpt"),
+    [
+        ("Broad City floor 3", "3"),
+        ("Broad City 3rd floor", "3rd"),
+        ("طرابلس الطابق الثالث", "الثالث"),
+        ("Broad City étage 3", "3"),
+    ],
+)
+def test_floor_substrings_are_not_allowed_as_geographic_clues(source, excerpt):
+    from wasel_core.geography.resolver import overlaps_floor_detail
+
+    assert overlaps_floor_detail(source, excerpt)
+
+
+def test_excessive_area_clues_fail_safely_without_running_search(geo_request):
+    item = {"text": "Fixture", "source": "original_address", "kind": "specific_area"}
+    turn = {"action": "clues", "clues": [item] * 9}
+    evidence = Evidence()
+    searches = []
+    resolver = GeographicResolver(Model(turn, turn), evidence)
+    result, _ = asyncio.run(
+        resolver.resolve_with_context(
+            geo_request,
+            lambda req, findings: req.company_geography,
+            clue_search=lambda req, clues: searches.append(clues),
+        )
+    )
+    assert result.status == "failed"
+    assert not searches and not evidence.requests

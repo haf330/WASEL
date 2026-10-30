@@ -229,7 +229,16 @@ def test_runtime_research_returns_the_real_reference_snapshot(
     assert not request.company_geography.areas
     turns = iter(
         [
-            {"action": "lookup", "query": "Unrecognized landmark"},
+            {
+                "action": "clues",
+                "clues": [
+                    {
+                        "text": "Unrecognized landmark",
+                        "source": "original_address",
+                        "kind": "landmark",
+                    }
+                ],
+            },
             {
                 "action": "finish",
                 "conclusion": {

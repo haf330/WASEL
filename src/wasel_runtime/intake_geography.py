@@ -158,6 +158,7 @@ class IntakeGeography:
                     http,
                     google_key,
                     locating_information=_address_only or _with_context,
+                    natural_text_query=_with_context,
                     request_upper_usd=self.geography_settings.google_request_upper_usd,
                     limits=self.geography_settings.limits,
                 ),
@@ -181,10 +182,30 @@ class IntakeGeography:
                     found = self.reference.snapshot_for(current.order, evidence_text=text)
                     existing = {area.reference: area for area in current.company_geography.areas}
                     for area in found.areas:
-                        existing.setdefault(area.reference, area)
+                        if area.reference in existing or len(existing) < 32:
+                            existing.setdefault(area.reference, area)
                     return found.model_copy(update={"areas": tuple(existing.values())})
 
-                return await resolver.resolve_with_context(request, search)
+                def search_clues(current, clues):
+                    existing = {area.reference: area for area in current.company_geography.areas}
+                    matches = []
+                    for clue in clues:
+                        references = self.reference.references_for(current.order, clue.text)
+                        found = self.reference.snapshot_for(current.order, evidence_text=clue.text)
+                        for area in found.areas:
+                            if area.reference in references and (
+                                area.reference in existing or len(existing) < 32
+                            ):
+                                existing.setdefault(area.reference, area)
+                        matches.append(tuple(ref for ref in references if ref in existing))
+                    snapshot = current.company_geography.model_copy(
+                        update={"areas": tuple(existing.values())}
+                    )
+                    return snapshot, matches
+
+                return await resolver.resolve_with_context(
+                    request, search, clue_search=search_clues
+                )
             return await resolver.resolve_geography(request)
 
     async def assess_address(self, request, **callbacks):

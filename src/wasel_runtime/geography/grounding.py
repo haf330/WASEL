@@ -21,9 +21,10 @@ from wasel_runtime.geography.google import (
 
 
 class GroundedGoogleEvidenceProvider(GoogleEvidenceProvider):
-    def __init__(self, *args, locating_information=False, **kwargs):
+    def __init__(self, *args, locating_information=False, natural_text_query=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.locating_information = locating_information
+        self.natural_text_query = natural_text_query
 
     def _attempt(self, context, request, findings):
         return _GroundedAttempt(self, context, request, findings)
@@ -48,6 +49,12 @@ def _source_url(value):
 
 
 class _GroundedAttempt(_GoogleAttempt):
+    async def run(self):
+        if self.owner.natural_text_query and self.request.query is not None:
+            await self.ground(self.request.query, place_id=None, original_country=None)
+        else:
+            await super().run()
+
     async def add_finding(self, value, *, legacy=False, coordinates=None):
         before = len(self.findings)
         await super().add_finding(value, legacy=legacy, coordinates=coordinates)
@@ -65,11 +72,21 @@ class _GroundedAttempt(_GoogleAttempt):
                 "Where is this exact place? Include its street, district and city "
                 "when supported by Maps evidence. " + query
             )
+        await self.ground(
+            query,
+            place_id=place_id,
+            original_country=verified.country_code,
+            legacy=legacy,
+            coordinates=coordinates,
+        )
+
+    async def ground(self, query, *, place_id, original_country, legacy=False, coordinates=None):
         arguments = {"text_query": query}
         if self.request.country_context:
             # Formatting only. Hard restriction comes from verified API evidence.
             arguments["region_code"] = self.request.country_context
-        response = self.progress.get("grounding:" + place_id)
+        progress_key = "grounding:" + (place_id or "natural-text")
+        response = self.progress.get(progress_key)
         if response is None:
             response = await self.call(
                 "POST",
@@ -87,7 +104,7 @@ class _GroundedAttempt(_GoogleAttempt):
             error = response["error"]
             code = error.get("code") if isinstance(error, dict) else None
             raise DependencyFailure("grounding_rpc_failure", temporary=code == -32603)
-        self.progress["grounding:" + place_id] = response
+        self.progress[progress_key] = response
         result = response.get("result")
         if not isinstance(result, dict) or result.get("isError"):
             raise DependencyFailure("invalid_grounding_tool_result")
@@ -115,8 +132,10 @@ class _GroundedAttempt(_GoogleAttempt):
                     "has_summary": isinstance(summary, str) and bool(summary.strip()),
                     "place_count": len(places) if isinstance(places, list) else None,
                     "response_keys": sorted(payload),
-                    "query_contains_place_id": True,
-                    "query_requests_location_details": self.owner.locating_information,
+                    "query_contains_place_id": place_id is not None,
+                    "query_requests_location_details": (
+                        self.owner.locating_information and place_id is not None
+                    ),
                 }
             )
         if (
@@ -149,7 +168,7 @@ class _GroundedAttempt(_GoogleAttempt):
             raise DependencyFailure("grounding_findings_limit")
         pending, attributions = [], {}
         for source, source_id in zip(places, source_ids, strict=True):
-            country = await self.country_for(source_id, place_id, verified.country_code)
+            country = await self.country_for(source_id, place_id, original_country)
             finding, attribution = self.translate_source(
                 source, summary, country, coordinates if legacy else None
             )

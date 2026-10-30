@@ -20,6 +20,17 @@ amounts/currencies remain blocked. Evidence is required for intent and approval.
 A focused real-model run passed for the observed wording; broad language accuracy
 and repeated malformed model actions remain unproven.
 
+## Clue-based background search
+
+The configured background resolver identifies source-bound address clues and
+searches candidate company areas separately for broad and specific place phrases.
+It combines relevant geographic excerpts for Google and excludes recognized
+non-location floor details while retaining the full saved order address. It verifies
+returned source countries and routes against the partial company reference and keeps
+uncertain results unresolved. Extraction and floor filtering are not exhaustive.
+A limited live synthetic run succeeded; production mappings and broad geographic
+accuracy remain unverified. See [routing setup](docs/routing-intake.md).
+
 ## Geographic run tracing
 
 The local synthetic playground can inspect a confirmed order's background resolver
