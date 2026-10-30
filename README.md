@@ -1056,6 +1056,21 @@ Extension points: add scenario data without changing transport, add capabilities
 
 ## Verification and continuous checks
 
+The offline Talabetak candidate baseline adds 96 sanitized operational/negative
+cases in `tests/fixtures/talabetak_candidate_baseline.json`. Standard pytest uses
+only its 11-area / 14-assignment slice and asserts frozen observations plus
+contract invariants. Desired outcomes remain separate: a passing suite does not
+mean all operational targets pass. No runtime code changes are involved.
+From this application directory, run
+`uv run --offline python scripts/talabetak_candidate_baseline.py`
+to print disaggregated JSON measurements.
+An explicit `--full-reference PATH` opts into a separately reported local
+2,525-area catalog; CI never reads it automatically. Evaluation blocks sockets
+and DNS and calls no model/provider. Sources are labelled owner-curated v7 draft
+test reference, never verified production authority. Known gaps include full
+Arabic price/fragility wording, prohibition clipping, bare foreign phone digits
+and partial or extra routing candidates. No private source workbook is required.
+
 On Windows, set `$env:PYTHONUTF8 = "1"` before verification so existing Arabic
 fixtures and source files are read as UTF-8. The consolidated checkpoint passes
 1,364 offline tests, including 27 intake-to-submission integration cases; eleven

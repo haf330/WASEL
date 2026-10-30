@@ -1,0 +1,3375 @@
+{
+  "schema_version": 1,
+  "baseline_application_commit": "5e126b30750963ff805734102b2f661346288c5f",
+  "sources": [
+    {
+      "filename": "Talabetak_Delivery__Orders_-_2026-10-29T132411.900.xlsx",
+      "sha256": "3909c4c5edf986a6e4dc2e8a3ac1b0a90555b7e036922b21844155a0296a40c3",
+      "bytes": 25766
+    },
+    {
+      "filename": "orders_timeline_4_samples.pptx",
+      "sha256": "07305774b765920ae14e30d577e676329dfe4c344c2c9f154f48833d0e066ad5",
+      "bytes": 544719
+    },
+    {
+      "filename": "Talabetak_Route_Plan_v7.xlsx",
+      "sha256": "99b201e50efdc639d850f149fe6f33e08601531c119b52adf66ed760ebf65b30",
+      "bytes": 254437
+    }
+  ],
+  "privacy": "All identities, order IDs and subscriber digits independently synthetic, never contact. No building/floor/apartment/private directions retained. Negative controls and extrapolations labelled separately.",
+  "route_authority": {
+    "status": "owner_curated_test_reference",
+    "source": "v7 Notes!A1",
+    "draft_date": "2026-10-18",
+    "T006": "open"
+  },
+  "source_corrections": [
+    "El Marj source row 2000 is BQ04/BQA-WH1, not task example BQ02.",
+    "جبل محسن source row 2575 is TR05/TRI-WH1, not task example TR02.",
+    "Tripoli source row 2918 is retained TR09; Dam Wal Farz row 2573 is retained TR05. Neither is Check-excluded in this workbook."
+  ],
+  "routing_policy": {
+    "dual_service_group": "Beirut",
+    "bulky_above_kg": "10",
+    "candidate_limit": 8
+  },
+  "routing_reference": {
+    "version": "talabetak-sanitized-ci-slice-v1",
+    "status": "owner_curated_test_reference",
+    "source_sha256": "99b201e50efdc639d850f149fe6f33e08601531c119b52adf66ed760ebf65b30",
+    "source_sheet": "Area to route",
+    "coverage_complete": false,
+    "policy": {
+      "warning_filter": "Remove all assignments for any area/context with a nonblank Check cell",
+      "ordinary_conflict": "Lowest numeric route suffix within the same family and warehouse",
+      "service_separation": "Keep normal and bulky assignments distinct",
+      "area_context": "Original legacy grouping; not a verified geographic boundary",
+      "no_match": "Unresolved; no outside-coverage inference",
+      "authority": "Test overrides, not confirmed active Talabetak routing",
+      "weight_basis": "total_order_kg_assumed_for_testing",
+      "bulky_above_kg": "10",
+      "weight_required_all_orders": true
+    },
+    "counts": {
+      "retained_areas": 11,
+      "retained_assignments": 14
+    },
+    "assignments": [
+      {
+        "reference": "wasel-routing-test-v1:source-row-166",
+        "area": "Mansouriye - منصورية",
+        "area_context": "Maten",
+        "service": "normal",
+        "branch_id": "BEY-WH2",
+        "branch_name": "Beirut Cars",
+        "route_id": "BC02",
+        "route_name": "Mansouriye · Mazraat Yachoua · Bsalim",
+        "source_row": 166
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-321",
+        "area": "Hasbaiya el Metn - حاصبيّا المتن",
+        "area_context": "Alley",
+        "service": "normal",
+        "branch_id": "BEY-WH2",
+        "branch_name": "Beirut Cars",
+        "route_id": "BC04",
+        "route_name": "Hasbaiya el Metn · Broumana · Deir Mar Chaaya",
+        "source_row": 321
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-431",
+        "area": "Baabda - بعبدا",
+        "area_context": "Beirut",
+        "service": "normal",
+        "branch_id": "BEY-WH2",
+        "branch_name": "Beirut Cars",
+        "route_id": "BC08",
+        "route_name": "Baabda · Hadet · Hazmiye",
+        "source_row": 431
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-500",
+        "area": "Achrafiye - الاشرفية",
+        "area_context": "Beirut",
+        "service": "bulky",
+        "branch_id": "BEY-WH2",
+        "branch_name": "Beirut Cars",
+        "route_id": "BC12",
+        "route_name": "Beirut East (bulky and heavy parcels)",
+        "source_row": 500
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-505",
+        "area": "Daoura - دورة",
+        "area_context": "Beirut",
+        "service": "bulky",
+        "branch_id": "BEY-WH2",
+        "branch_name": "Beirut Cars",
+        "route_id": "BC12",
+        "route_name": "Beirut East (bulky and heavy parcels)",
+        "source_row": 505
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-615",
+        "area": "Jnah - جناح",
+        "area_context": "Beirut",
+        "service": "bulky",
+        "branch_id": "BEY-WH2",
+        "branch_name": "Beirut Cars",
+        "route_id": "BC14",
+        "route_name": "Dahye (bulky and heavy parcels)",
+        "source_row": 615
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-2",
+        "area": "Achrafiye - الاشرفية",
+        "area_context": "Beirut",
+        "service": "normal",
+        "branch_id": "BEY-WH3",
+        "branch_name": "Beirut Moto",
+        "route_id": "BM01",
+        "route_name": "Achrafiye · Gemmayze · Mar Mkhayel",
+        "source_row": 2
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-21",
+        "area": "Daoura - دورة",
+        "area_context": "Beirut",
+        "service": "normal",
+        "branch_id": "BEY-WH3",
+        "branch_name": "Beirut Moto",
+        "route_id": "BM02",
+        "route_name": "Borj Hammoud · Daoura · En Nabaa",
+        "source_row": 21
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-89",
+        "area": "Jnah - جناح",
+        "area_context": "Beirut",
+        "service": "normal",
+        "branch_id": "BEY-WH3",
+        "branch_name": "Beirut Moto",
+        "route_id": "BM09",
+        "route_name": "Jnah · El Ouzaai · Bir Hassan",
+        "source_row": 89
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-2000",
+        "area": "El Marj - المرج",
+        "area_context": "Riyaq",
+        "service": "normal",
+        "branch_id": "BQA-WH1",
+        "branch_name": "Bekaa",
+        "route_id": "BQ04",
+        "route_name": "Bar Elias · Majdel Anjar · El Marj",
+        "source_row": 2000
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-1569",
+        "area": "Sour - صور",
+        "area_context": "Sour",
+        "service": "normal",
+        "branch_id": "GHA-WH1",
+        "branch_name": "Ghazieh",
+        "route_id": "GZ06",
+        "route_name": "Sour · Sour El Houch · Chaqra",
+        "source_row": 1569
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-2573",
+        "area": "Dam Wal Farz - الضم و الفرز",
+        "area_context": "Tripoli",
+        "service": "normal",
+        "branch_id": "TRI-WH1",
+        "branch_name": "Tripoli",
+        "route_id": "TR05",
+        "route_name": "Abou Samra · Qoubbe · El Beddaoui",
+        "source_row": 2573
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-2575",
+        "area": "جبل محسن",
+        "area_context": "Tripoli",
+        "service": "normal",
+        "branch_id": "TRI-WH1",
+        "branch_name": "Tripoli",
+        "route_id": "TR05",
+        "route_name": "Abou Samra · Qoubbe · El Beddaoui",
+        "source_row": 2575
+      },
+      {
+        "reference": "wasel-routing-test-v1:source-row-2918",
+        "area": "Tripoli - طرابلس",
+        "area_context": "Tripoli",
+        "service": "normal",
+        "branch_id": "TRI-WH1",
+        "branch_name": "Tripoli",
+        "route_id": "TR09",
+        "route_name": "MINA 1 · El Mina · Dahr AlAin",
+        "source_row": 2918
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "SYN-ORD-001",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+9613234567"
+      },
+      "inputs": {
+        "customer_phone": "03234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+9613234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-002",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+9613234567"
+      },
+      "inputs": {
+        "customer_phone": "961 3234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+9613234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-003",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+9613234567"
+      },
+      "inputs": {
+        "customer_phone": "009613234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+9613234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-004",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+9613234567"
+      },
+      "inputs": {
+        "customer_phone": "+9613234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+9613234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-005",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96170234567"
+      },
+      "inputs": {
+        "customer_phone": "70234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-006",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96170234567"
+      },
+      "inputs": {
+        "customer_phone": "961 70234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-007",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96170234567"
+      },
+      "inputs": {
+        "customer_phone": "0096170234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-008",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96170234567"
+      },
+      "inputs": {
+        "customer_phone": "+96170234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-009",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96171234567"
+      },
+      "inputs": {
+        "customer_phone": "71234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96171234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-010",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96171234567"
+      },
+      "inputs": {
+        "customer_phone": "961 71234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96171234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-011",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96171234567"
+      },
+      "inputs": {
+        "customer_phone": "0096171234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96171234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-012",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96171234567"
+      },
+      "inputs": {
+        "customer_phone": "+96171234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96171234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-013",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96176123456"
+      },
+      "inputs": {
+        "customer_phone": "76123456"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96176123456",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-014",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96176123456"
+      },
+      "inputs": {
+        "customer_phone": "961 76123456"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96176123456",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-015",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96176123456"
+      },
+      "inputs": {
+        "customer_phone": "0096176123456"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96176123456",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-016",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96176123456"
+      },
+      "inputs": {
+        "customer_phone": "+96176123456"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96176123456",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-017",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96178823456"
+      },
+      "inputs": {
+        "customer_phone": "78823456"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96178823456",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-018",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96178823456"
+      },
+      "inputs": {
+        "customer_phone": "961 78823456"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96178823456",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-019",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96178823456"
+      },
+      "inputs": {
+        "customer_phone": "0096178823456"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96178823456",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-020",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96178823456"
+      },
+      "inputs": {
+        "customer_phone": "+96178823456"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96178823456",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-021",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96179234567"
+      },
+      "inputs": {
+        "customer_phone": "79234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96179234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-022",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96179234567"
+      },
+      "inputs": {
+        "customer_phone": "961 79234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96179234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-023",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96179234567"
+      },
+      "inputs": {
+        "customer_phone": "0096179234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96179234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-024",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96179234567"
+      },
+      "inputs": {
+        "customer_phone": "+96179234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96179234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-025",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96181234567"
+      },
+      "inputs": {
+        "customer_phone": "81234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96181234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-026",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96181234567"
+      },
+      "inputs": {
+        "customer_phone": "961 81234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96181234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-027",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96181234567"
+      },
+      "inputs": {
+        "customer_phone": "0096181234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96181234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-028",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+96181234567"
+      },
+      "inputs": {
+        "customer_phone": "+96181234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96181234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-029",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+9611234567"
+      },
+      "inputs": {
+        "customer_phone": "01234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+9611234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-030",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+9611234567"
+      },
+      "inputs": {
+        "customer_phone": "961 1234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+9611234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-031",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+9611234567"
+      },
+      "inputs": {
+        "customer_phone": "009611234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+9611234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-032",
+      "bucket": "P1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+9611234567"
+      },
+      "inputs": {
+        "customer_phone": "+9611234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+9611234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-033",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+254712345678"
+      },
+      "inputs": {
+        "customer_phone": "+254712345678"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+254712345678",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-034",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+254712345678"
+      },
+      "inputs": {
+        "customer_phone": "254712345678"
+      },
+      "gap": "Bare export foreign digits are rejected under phone_region=LB; international + form is accepted.",
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-035",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+8801712345678"
+      },
+      "inputs": {
+        "customer_phone": "+8801712345678"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+8801712345678",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-036",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+8801712345678"
+      },
+      "inputs": {
+        "customer_phone": "8801712345678"
+      },
+      "gap": "Bare export foreign digits are rejected under phone_region=LB; international + form is accepted.",
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-037",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+212612345678"
+      },
+      "inputs": {
+        "customer_phone": "+212612345678"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+212612345678",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-038",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+212612345678"
+      },
+      "inputs": {
+        "customer_phone": "212612345678"
+      },
+      "gap": "Bare export foreign digits are rejected under phone_region=LB; international + form is accepted.",
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-039",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+447400123456"
+      },
+      "inputs": {
+        "customer_phone": "+447400123456"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+447400123456",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-040",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+447400123456"
+      },
+      "inputs": {
+        "customer_phone": "447400123456"
+      },
+      "gap": "Bare export foreign digits are rejected under phone_region=LB; international + form is accepted.",
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-041",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+251911234567"
+      },
+      "inputs": {
+        "customer_phone": "+251911234567"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+251911234567",
+          "order_price": "0",
+          "currency": null
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-042",
+      "bucket": "P2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!E3:E103",
+        "transformation": "Independent synthetic subscriber digits; retain country/prefix/length shape only."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "phone": "+251911234567"
+      },
+      "inputs": {
+        "customer_phone": "251911234567"
+      },
+      "gap": "Bare export foreign digits are rejected under phone_region=LB; international + form is accepted.",
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-043",
+      "bucket": "P3",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "inputs": {
+        "customer_phone": "+96100123456"
+      },
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-044",
+      "bucket": "P3",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "inputs": {
+        "customer_phone": "+96172123456"
+      },
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-045",
+      "bucket": "P3",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "inputs": {
+        "customer_phone": "70123"
+      },
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-046",
+      "bucket": "P3",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "inputs": {
+        "customer_phone": "701234567890"
+      },
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-047",
+      "bucket": "P3",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "inputs": {
+        "customer_phone": "not a phone"
+      },
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, provide one phone number using digits and phone punctuation"
+      }
+    },
+    {
+      "id": "SYN-ORD-048",
+      "bucket": "P3",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "inputs": {
+        "customer_phone": "+96131234567"
+      },
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, phone number does not match a valid numbering pattern"
+      }
+    },
+    {
+      "id": "SYN-ORD-049",
+      "bucket": "M1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "amount": "15.00",
+        "currency": "USD"
+      },
+      "inputs": {
+        "order_price": "15.00",
+        "currency": "USD"
+      },
+      "exact_decimal": "15.00",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170123456",
+          "order_price": "15.00",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-050",
+      "bucket": "M1",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "15.00"
+      },
+      "field": "order_price",
+      "value": "15.00",
+      "currency": "USD",
+      "sources": [
+        [
+          "15.00 USD",
+          "15.00 USD"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "15.00"
+      }
+    },
+    {
+      "id": "SYN-ORD-051",
+      "bucket": "M1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "amount": "28.00",
+        "currency": "USD"
+      },
+      "inputs": {
+        "order_price": "28.00",
+        "currency": "USD"
+      },
+      "exact_decimal": "28.00",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170123456",
+          "order_price": "28.00",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-052",
+      "bucket": "M1",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "28.00"
+      },
+      "field": "order_price",
+      "value": "28.00",
+      "currency": "USD",
+      "sources": [
+        [
+          "28.00 USD",
+          "28.00 USD"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "28.00"
+      }
+    },
+    {
+      "id": "SYN-ORD-053",
+      "bucket": "M1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "amount": "110.50",
+        "currency": "USD"
+      },
+      "inputs": {
+        "order_price": "110.50",
+        "currency": "USD"
+      },
+      "exact_decimal": "110.50",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170123456",
+          "order_price": "110.50",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-054",
+      "bucket": "M1",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "110.50"
+      },
+      "field": "order_price",
+      "value": "110.50",
+      "currency": "USD",
+      "sources": [
+        [
+          "110.50 USD",
+          "110.50 USD"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "110.50"
+      }
+    },
+    {
+      "id": "SYN-ORD-055",
+      "bucket": "M1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!H3:H103",
+        "transformation": "Preserve 540000 LBP amount; identities omitted."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "amount": "540000",
+        "currency": "LBP"
+      },
+      "inputs": {
+        "order_price": "540000",
+        "currency": "LBP"
+      },
+      "exact_decimal": "540000",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170123456",
+          "order_price": "540000",
+          "currency": "LBP"
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-056",
+      "bucket": "M1",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!H3:H103",
+        "transformation": "Preserve 540000 LBP amount; identities omitted."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "540000"
+      },
+      "field": "order_price",
+      "value": "540000",
+      "currency": "LBP",
+      "sources": [
+        [
+          "540000 LBP",
+          "540000 LBP"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "540000"
+      }
+    },
+    {
+      "id": "SYN-ORD-057",
+      "bucket": "M2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!H30:I30,X30",
+        "transformation": "With Return zero-price structure; USD/LBP denomination controls synthetic."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "inputs": {
+        "order_price": "0.00",
+        "currency": "USD"
+      },
+      "exact_decimal": "0.00",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170123456",
+          "order_price": "0.00",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-058",
+      "bucket": "M2",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!H30:I30,X30",
+        "transformation": "With Return zero-price structure; USD/LBP denomination controls synthetic."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "0.00"
+      },
+      "field": "order_price",
+      "value": "0.00",
+      "currency": "USD",
+      "sources": [
+        [
+          "0.00 USD",
+          "0.00 USD"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "0.00"
+      }
+    },
+    {
+      "id": "SYN-ORD-059",
+      "bucket": "M2",
+      "contract": "draft",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!H30:I30,X30",
+        "transformation": "With Return zero-price structure; USD/LBP denomination controls synthetic."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "amount": "0",
+        "currency": "LBP"
+      },
+      "inputs": {
+        "order_price": "0",
+        "currency": "LBP"
+      },
+      "exact_decimal": "0",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170123456",
+          "order_price": "0",
+          "currency": "LBP"
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-060",
+      "bucket": "M2",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!H30:I30,X30",
+        "transformation": "With Return zero-price structure; USD/LBP denomination controls synthetic."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "0"
+      },
+      "field": "order_price",
+      "value": "0",
+      "currency": "LBP",
+      "sources": [
+        [
+          "0 LBP",
+          "0 LBP"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "0"
+      }
+    },
+    {
+      "id": "SYN-ORD-061",
+      "bucket": "M1",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "amount": "28.00",
+        "currency": "USD"
+      },
+      "inputs": {
+        "order_price": "28.00"
+      },
+      "context": {
+        "default_currency": "USD"
+      },
+      "exact_decimal": "28.00",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+96170123456",
+          "order_price": "28.00",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-062",
+      "bucket": "M3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "field": "order_price",
+      "value": "25",
+      "currency": "USD",
+      "sources": [
+        [
+          "25$",
+          "25$"
+        ],
+        [
+          "21$",
+          "21$"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Ambiguity: conflicting cited values or currencies."
+      }
+    },
+    {
+      "id": "SYN-ORD-063",
+      "bucket": "M3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "21"
+      },
+      "field": "order_price",
+      "value": "21",
+      "currency": "USD",
+      "sources": [
+        [
+          "السعر النهائي 21$",
+          "السعر النهائي 21$"
+        ]
+      ],
+      "gap": "Full السعر النهائي phrase is unsupported price wording, distinct from conflict detection.",
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Invalid evidence: unsupported price wording."
+      }
+    },
+    {
+      "id": "SYN-ORD-064",
+      "bucket": "M3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "field": "order_price",
+      "value": "25",
+      "currency": "USD",
+      "sources": [
+        [
+          "25$",
+          "25$"
+        ]
+      ],
+      "uncited_source_components": {
+        "delivery_note": "السعر النهائي 21$"
+      },
+      "gap": "Uncited cross-field conflicts are outside grounded_value scope.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "25"
+      }
+    },
+    {
+      "id": "SYN-ORD-065",
+      "bucket": "M4",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "inputs": {
+        "order_price": 15.0,
+        "currency": "USD"
+      },
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, use a decimal string, Decimal, or integer to preserve exact values"
+      }
+    },
+    {
+      "id": "SYN-ORD-066",
+      "bucket": "M4",
+      "contract": "draft",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "inputs": {
+        "order_price": "15.00"
+      },
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Value error, nonzero order price requires explicit or known default currency"
+      }
+    },
+    {
+      "id": "SYN-ORD-067",
+      "bucket": "M4",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "field": "order_price",
+      "value": "28",
+      "currency": "USD",
+      "sources": [
+        [
+          "25$",
+          "25$"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Invalid evidence: proposed order_price differs from its cited value."
+      }
+    },
+    {
+      "id": "SYN-ORD-068",
+      "bucket": "F1",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": true
+      },
+      "field": "fragile",
+      "value": true,
+      "sources": [
+        [
+          "قابل للكسر",
+          "قابل للكسر"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": true
+      }
+    },
+    {
+      "id": "SYN-ORD-069",
+      "bucket": "F1",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": true
+      },
+      "field": "fragile",
+      "value": true,
+      "sources": [
+        [
+          "fragile",
+          "fragile"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": true
+      }
+    },
+    {
+      "id": "SYN-ORD-070",
+      "bucket": "F1",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": false
+      },
+      "field": "fragile",
+      "value": false,
+      "sources": [
+        [
+          "مش قابل للكسر",
+          "مش قابل للكسر"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": false
+      }
+    },
+    {
+      "id": "SYN-ORD-071",
+      "bucket": "F1",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": false
+      },
+      "field": "fragile",
+      "value": false,
+      "sources": [
+        [
+          "not fragile",
+          "not fragile"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": false
+      }
+    },
+    {
+      "id": "SYN-ORD-072",
+      "bucket": "F1",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "field": "fragile",
+      "value": true,
+      "sources": [
+        [
+          "مش قابل للكسر",
+          "قابل للكسر"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Invalid evidence: excerpt clips preceding negation."
+      }
+    },
+    {
+      "id": "SYN-ORD-073",
+      "bucket": "F2",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": true
+      },
+      "field": "fragile",
+      "value": true,
+      "sources": [
+        [
+          "الطرد قابل للكسر",
+          "الطرد قابل للكسر"
+        ]
+      ],
+      "gap": "Full condition badge unsupported; exact supported substring succeeds.",
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Invalid evidence: unsupported fragility wording."
+      }
+    },
+    {
+      "id": "SYN-ORD-074",
+      "bucket": "F2",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": true
+      },
+      "field": "fragile",
+      "value": true,
+      "sources": [
+        [
+          "الطرد قابل للكسر",
+          "قابل للكسر"
+        ]
+      ],
+      "gap": null,
+      "observed_baseline": {
+        "status": "accepted",
+        "result": true
+      }
+    },
+    {
+      "id": "SYN-ORD-075",
+      "bucket": "F3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "ممنوع فتح الطرد"
+      },
+      "field": "original_address",
+      "value": "ممنوع فتح الطرد",
+      "sources": [
+        [
+          "ممنوع فتح الطرد",
+          "ممنوع فتح الطرد"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "ممنوع فتح الطرد"
+      }
+    },
+    {
+      "id": "SYN-ORD-076",
+      "bucket": "F3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "field": "original_address",
+      "value": "فتح الطرد",
+      "sources": [
+        [
+          "ممنوع فتح الطرد",
+          "فتح الطرد"
+        ]
+      ],
+      "gap": "Current NEGATION_PATTERN omits ممنوع/عدم; clipped prohibition accepted.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "فتح الطرد"
+      }
+    },
+    {
+      "id": "SYN-ORD-077",
+      "bucket": "F3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "الرجاء عدم فتح الكيس قبل الدفع"
+      },
+      "field": "original_address",
+      "value": "الرجاء عدم فتح الكيس قبل الدفع",
+      "sources": [
+        [
+          "الرجاء عدم فتح الكيس قبل الدفع",
+          "الرجاء عدم فتح الكيس قبل الدفع"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "الرجاء عدم فتح الكيس قبل الدفع"
+      }
+    },
+    {
+      "id": "SYN-ORD-078",
+      "bucket": "F3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "field": "original_address",
+      "value": "فتح الكيس قبل الدفع",
+      "sources": [
+        [
+          "الرجاء عدم فتح الكيس قبل الدفع",
+          "فتح الكيس قبل الدفع"
+        ]
+      ],
+      "gap": "Current NEGATION_PATTERN omits ممنوع/عدم; clipped prohibition accepted.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "فتح الكيس قبل الدفع"
+      }
+    },
+    {
+      "id": "SYN-ORD-079",
+      "bucket": "F3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "ممنوع فتح الطرد"
+      },
+      "field": "clarified_address",
+      "value": "ممنوع فتح الطرد",
+      "sources": [
+        [
+          "ممنوع فتح الطرد",
+          "ممنوع فتح الطرد"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "ممنوع فتح الطرد"
+      }
+    },
+    {
+      "id": "SYN-ORD-080",
+      "bucket": "F3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "field": "clarified_address",
+      "value": "فتح الطرد",
+      "sources": [
+        [
+          "ممنوع فتح الطرد",
+          "فتح الطرد"
+        ]
+      ],
+      "gap": "Current NEGATION_PATTERN omits ممنوع/عدم; clipped prohibition accepted.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "فتح الطرد"
+      }
+    },
+    {
+      "id": "SYN-ORD-081",
+      "bucket": "F3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "result": "الرجاء عدم فتح الكيس قبل الدفع"
+      },
+      "field": "clarified_address",
+      "value": "الرجاء عدم فتح الكيس قبل الدفع",
+      "sources": [
+        [
+          "الرجاء عدم فتح الكيس قبل الدفع",
+          "الرجاء عدم فتح الكيس قبل الدفع"
+        ]
+      ],
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "الرجاء عدم فتح الكيس قبل الدفع"
+      }
+    },
+    {
+      "id": "SYN-ORD-082",
+      "bucket": "F3",
+      "contract": "grounded_value",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected"
+      },
+      "field": "clarified_address",
+      "value": "فتح الكيس قبل الدفع",
+      "sources": [
+        [
+          "الرجاء عدم فتح الكيس قبل الدفع",
+          "فتح الكيس قبل الدفع"
+        ]
+      ],
+      "gap": "Current NEGATION_PATTERN omits ممنوع/عدم; clipped prohibition accepted.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": "فتح الكيس قبل الدفع"
+      }
+    },
+    {
+      "id": "SYN-ORD-083",
+      "bucket": "R1",
+      "contract": "routing",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "El Marj - المرج"
+        ],
+        "route": [
+          "BQ04",
+          "BQA-WH1"
+        ],
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "El Marj - المرج",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "timeline_samples",
+            "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+            "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+          }
+        },
+        "free_text_address": {
+          "text": "المرج",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "timeline_samples",
+            "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+            "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "timeline_samples",
+            "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+            "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "El Marj - المرج\nالمرج",
+        "clarified_address": null,
+        "weight_kg": "10"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "dual_service": false,
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "El Marj - المرج",
+              "branch_id": "BQA-WH1",
+              "route_id": "BQ04"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "El Marj - المرج",
+              "branch_id": "BQA-WH1",
+              "route_id": "BQ04"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-084",
+      "bucket": "R1",
+      "contract": "routing",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "جبل محسن"
+        ],
+        "route": [
+          "TR05",
+          "TRI-WH1"
+        ],
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Jabal Mohsen - جبل محسن",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "timeline_samples",
+            "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+            "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+          }
+        },
+        "free_text_address": {
+          "text": "جبل محسن",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "timeline_samples",
+            "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+            "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "timeline_samples",
+            "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+            "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Jabal Mohsen - جبل محسن\nجبل محسن",
+        "clarified_address": null,
+        "weight_kg": "10"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "dual_service": false,
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "جبل محسن",
+              "branch_id": "TRI-WH1",
+              "route_id": "TR05"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "جبل محسن",
+              "branch_id": "TRI-WH1",
+              "route_id": "TR05"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-085",
+      "bucket": "R1",
+      "contract": "routing",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "Achrafiye - الاشرفية"
+        ],
+        "route": [
+          "BM01",
+          "BEY-WH3"
+        ],
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Achrafiye",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "free_text_address": {
+          "text": "Achrafiye",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Achrafiye\nAchrafiye",
+        "clarified_address": null,
+        "weight_kg": "10"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "dual_service": true,
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Achrafiye - الاشرفية",
+              "branch_id": "BEY-WH3",
+              "route_id": "BM01"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Achrafiye - الاشرفية",
+              "branch_id": "BEY-WH3",
+              "route_id": "BM01"
+            },
+            {
+              "name": "El Achrafiye - أشرفية المية ومية",
+              "branch_id": "GHA-WH1",
+              "route_id": "GZ01"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-086",
+      "bucket": "R1",
+      "contract": "routing",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "Achrafiye - الاشرفية"
+        ],
+        "route": [
+          "BC12",
+          "BEY-WH2"
+        ],
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Achrafiye",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "free_text_address": {
+          "text": "الاشرفية",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Achrafiye\nالاشرفية",
+        "clarified_address": null,
+        "weight_kg": "10.001"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "dual_service": true,
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Achrafiye - الاشرفية",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC12"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Achrafiye - الاشرفية",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC12"
+            },
+            {
+              "name": "El Achrafiye - أشرفية المية ومية",
+              "branch_id": "GHA-WH1",
+              "route_id": "GZ01"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-087",
+      "bucket": "R1",
+      "contract": "routing",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "El Marj - المرج"
+        ],
+        "route": [
+          "BQ04",
+          "BQA-WH1"
+        ],
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "El Marj - المرج",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "free_text_address": {
+          "text": "المرج",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "El Marj - المرج\nالمرج",
+        "clarified_address": null,
+        "weight_kg": "11"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "El Marj - المرج",
+              "branch_id": "BQA-WH1",
+              "route_id": "BQ04"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "El Marj - المرج",
+              "branch_id": "BQA-WH1",
+              "route_id": "BQ04"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-088",
+      "bucket": "R2",
+      "contract": "routing",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!Q49,U49,W49",
+        "transformation": "Only locality clues retained; exact private directions stripped."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "Baabda - بعبدا",
+          "Jnah - جناح"
+        ],
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Beirut Baabda - بعبدا",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "orders_export",
+            "location": "Sheet1!Q49,U49,W49",
+            "transformation": "Only locality clues retained; exact private directions stripped."
+          }
+        },
+        "free_text_address": {
+          "text": "Jnah",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "orders_export",
+            "location": "Sheet1!Q49,U49,W49",
+            "transformation": "Only locality clues retained; exact private directions stripped."
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "orders_export",
+            "location": "Sheet1!Q49,U49,W49",
+            "transformation": "Only locality clues retained; exact private directions stripped."
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Beirut Baabda - بعبدا\nJnah",
+        "clarified_address": null,
+        "weight_kg": "1"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Baabda - بعبدا",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC08"
+            },
+            {
+              "name": "Jnah - جناح",
+              "branch_id": "BEY-WH3",
+              "route_id": "BM09"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Baabda - بعبدا",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC08"
+            },
+            {
+              "name": "Jnah - جناح",
+              "branch_id": "BEY-WH3",
+              "route_id": "BM09"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-089",
+      "bucket": "R2",
+      "contract": "routing",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!Q5,U5,W5",
+        "transformation": "Only locality clues retained; exact private directions stripped."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "Hasbaiya el Metn - حاصبيّا المتن",
+          "Daoura - دورة"
+        ],
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Alley Hasbaiya el Metn - حاصبيّا المتن",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "orders_export",
+            "location": "Sheet1!Q5,U5,W5",
+            "transformation": "Only locality clues retained; exact private directions stripped."
+          }
+        },
+        "free_text_address": {
+          "text": "Dora Highway",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "orders_export",
+            "location": "Sheet1!Q5,U5,W5",
+            "transformation": "Only locality clues retained; exact private directions stripped."
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "orders_export",
+            "location": "Sheet1!Q5,U5,W5",
+            "transformation": "Only locality clues retained; exact private directions stripped."
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Alley Hasbaiya el Metn - حاصبيّا المتن\nDora Highway",
+        "clarified_address": null,
+        "weight_kg": "1"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Hasbaiya el Metn - حاصبيّا المتن",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC04"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Hasbaiya el Metn - حاصبيّا المتن",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC04"
+            },
+            {
+              "name": "Hasbaiya - حاصبيّا",
+              "branch_id": "BQA-WH1",
+              "route_id": "BQ07"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-090",
+      "bucket": "R2",
+      "contract": "routing",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "orders_export",
+        "location": "Sheet1!Q63,U63,W63",
+        "transformation": "Only locality clues retained; exact private directions stripped."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "Mansouriye - منصورية",
+          "Sour - صور"
+        ],
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Mount Lebanon Mansouriye - منصورية",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "orders_export",
+            "location": "Sheet1!Q63,U63,W63",
+            "transformation": "Only locality clues retained; exact private directions stripped."
+          }
+        },
+        "free_text_address": {
+          "text": "sour hay ramel",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "orders_export",
+            "location": "Sheet1!Q63,U63,W63",
+            "transformation": "Only locality clues retained; exact private directions stripped."
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "orders_export",
+            "location": "Sheet1!Q63,U63,W63",
+            "transformation": "Only locality clues retained; exact private directions stripped."
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Mount Lebanon Mansouriye - منصورية\nsour hay ramel",
+        "clarified_address": null,
+        "weight_kg": "1"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Mansouriye - منصورية",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC02"
+            },
+            {
+              "name": "Sour - صور",
+              "branch_id": "GHA-WH1",
+              "route_id": "GZ06"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Mansouriye - منصورية",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC02"
+            },
+            {
+              "name": "Sour - صور",
+              "branch_id": "GHA-WH1",
+              "route_id": "GZ06"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-091",
+      "bucket": "R2",
+      "contract": "routing",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "Mansouriye - منصورية",
+          "Sour - صور"
+        ],
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Mount Lebanon Mansouriye - منصورية",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "free_text_address": {
+          "text": "",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "delivery_note": {
+          "text": "sour hay ramel",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Mount Lebanon Mansouriye - منصورية",
+        "clarified_address": "sour hay ramel",
+        "weight_kg": "1"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "gap": "Synthetic relocation of the export free-text locality to delivery_note explicitly tests clarified_address projection.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Mansouriye - منصورية",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC02"
+            },
+            {
+              "name": "Sour - صور",
+              "branch_id": "GHA-WH1",
+              "route_id": "GZ06"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Mansouriye - منصورية",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC02"
+            },
+            {
+              "name": "Sour - صور",
+              "branch_id": "GHA-WH1",
+              "route_id": "GZ06"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-092",
+      "bucket": "R3",
+      "contract": "routing",
+      "provenance": {
+        "kind": "sanitized_operational_pattern",
+        "source": "timeline_samples",
+        "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+        "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "coverage_complete": false,
+        "forbidden_route": "TR01",
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Tripoli - طرابلس",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "timeline_samples",
+            "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+            "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+          }
+        },
+        "free_text_address": {
+          "text": "Dam w Farez",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "timeline_samples",
+            "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+            "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "sanitized_operational_pattern",
+            "source": "timeline_samples",
+            "location": "ppt/media/image1.tmp through image9.tmp (all four supplied slides)",
+            "transformation": "Retain locality/condition/price only; remove all identity, building and private directions."
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Tripoli - طرابلس\nDam w Farez",
+        "clarified_address": null,
+        "weight_kg": "1"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "gap": "Requested TR01 exclusion premise is not in verified v7: Tripoli is retained on TR09, Dam Wal Farz on TR05. Measure returned candidates; no empty-candidate assumption.",
+      "forbidden_route": "TR01",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Tripoli - طرابلس",
+              "branch_id": "TRI-WH1",
+              "route_id": "TR09"
+            }
+          ]
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Tripoli - طرابلس",
+              "branch_id": "TRI-WH1",
+              "route_id": "TR09"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-093",
+      "bucket": "R3",
+      "contract": "routing",
+      "provenance": {
+        "kind": "verified_Check_excluded_control",
+        "source": "route_plan_v7",
+        "location": "Area to route!G142,P142"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "coverage_complete": false,
+        "excluded_area": "Beirut Central District - وسط بيروت",
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Beirut Central District - وسط بيروت",
+          "provenance": {
+            "kind": "verified_Check_excluded_control",
+            "source": "route_plan_v7",
+            "location": "Area to route!G142,P142"
+          }
+        },
+        "free_text_address": {
+          "text": "",
+          "provenance": {
+            "kind": "verified_Check_excluded_control",
+            "source": "route_plan_v7",
+            "location": "Area to route!G142,P142"
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "verified_Check_excluded_control",
+            "source": "route_plan_v7",
+            "location": "Area to route!G142,P142"
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Beirut Central District - وسط بيروت",
+        "clarified_address": null,
+        "weight_kg": "1"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "excluded_area": "Beirut Central District - وسط بيروت",
+      "excluded_assignment": {
+        "route_id": "BM14",
+        "branch_id": "BEY-WH3"
+      },
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": []
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Ras Beirut - راس بيروت",
+              "branch_id": "BEY-WH3",
+              "route_id": "BM13"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-094",
+      "bucket": "R4",
+      "contract": "routing",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "no_match": true,
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "free_text_address": {
+          "text": "zxqvjk 998877665544",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "zxqvjk 998877665544",
+        "clarified_address": null,
+        "weight_kg": "1"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": []
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": []
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-095",
+      "bucket": "R4",
+      "contract": "routing",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "accepted",
+        "no_match": true,
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "free_text_address": {
+          "text": "qqxxzzvv kkqqxxvv",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "qqxxzzvv kkqqxxvv",
+        "clarified_address": null,
+        "weight_kg": "1"
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "observed_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": []
+        }
+      },
+      "observed_full_reference": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": []
+        }
+      }
+    },
+    {
+      "id": "SYN-ORD-096",
+      "bucket": "R4",
+      "contract": "routing",
+      "provenance": {
+        "kind": "independent_synthetic_control",
+        "source": "owner task specification"
+      },
+      "desired_outcome": {
+        "status": "rejected",
+        "authority": "owner_curated_test_reference"
+      },
+      "source_components": {
+        "dropdown_locality": {
+          "text": "Achrafiye",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "free_text_address": {
+          "text": "Achrafiye",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        },
+        "delivery_note": {
+          "text": "",
+          "provenance": {
+            "kind": "independent_synthetic_control",
+            "source": "owner task specification"
+          }
+        }
+      },
+      "projection": {
+        "original_address": "dropdown_locality + newline + free_text_address (nonempty components)",
+        "clarified_address": "delivery_note or None"
+      },
+      "inputs": {
+        "original_address": "Achrafiye\nAchrafiye",
+        "clarified_address": null,
+        "weight_kg": null
+      },
+      "weight_provenance": "Explicit synthetic kg; Size=1X is not weight.",
+      "observed_baseline": {
+        "status": "rejected",
+        "error": "Valid total order weight is required before routing"
+      },
+      "observed_full_reference": {
+        "status": "rejected",
+        "error": "Valid total order weight is required before routing"
+      }
+    }
+  ]
+}
