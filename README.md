@@ -1257,3 +1257,25 @@ uv build --offline
 For iCloud checkouts, use the external environment setup described earlier rather than relying on an in-tree environment. Local verification passed 710 tests, eleven README examples, lint/format checks, an offline locked clean install, an sdist/wheel build and imports/tests from the installed wheel. Local socket tests require loopback socket permission. Do not skip these tests and claim HTTP compatibility.
 
 Pass a trusted `actor_reference` when constructing either SQLite storage adapter to attribute storage audit actions. If omitted, the explicit value is `storage:unattributed`; the order creator is not assumed to be the person writing memory. Supplied actor references are audit claims, not authentication. A real deployment still needs verified integrations, permission enforcement, retention/T001 decisions and actual workflow/LLM evaluation.
+
+## Company-first resolver integration — 2026-10-31
+
+Implemented: company retrieval compares area names, legacy city context and route
+labels; fuzzy area candidates remain available beside exact broad matches. Model
+clues retain exact source excerpts and may carry up to four bounded search variants.
+Variants are unverified search hypotheses and do not edit the saved address. The model
+compares combined company context before choosing a Google lookup; clue labels alone
+no longer force an initial lookup. Focused model lookup questions are preserved with
+useful address context. Existing source, country, assignment, clue-relationship,
+parcel-service eligibility and partial/unresolved gates remain in force.
+
+Open work: Google fallback has not demonstrated an independently verified successful
+company-area disambiguation. Existing Google grounded evidence adapter remains; the
+experimental direct Places and nearby search programs are not production adapters.
+Do not interpret a place address as company coverage. Candidate noise, model action
+reliability, shortlist completeness and weak-spelling stability need further work.
+Unknown parcel category still cannot select a normal route in a dual-service area.
+An integrated synthetic Marj probe returned unresolved, retaining locality and Bekaa
+branch with route omitted. This is integration evidence, not geographic acceptance.
+Verification: application suite 1,756 tests passed; routing baseline keeps historical
+observations and records one current retrieval change (092 adds the specific fuzzy district). General geography acceptance remains incomplete.

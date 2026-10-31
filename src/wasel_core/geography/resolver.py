@@ -199,6 +199,8 @@ Return exactly ONE JSON object per response. Never output multiple JSON objects.
 Your FIRST action must be action="clues" and provide clues as exact text excerpts
 from the supplied address. Set query, map_link, and conclusion to null for this action.
 Classify each excerpt as broad_area, specific_area, street, landmark, or other.
+Optionally provide up to four search_variants with plausible spellings or transliterations.
+Keep text verbatim; variants are unverified search hypotheses, never corrected address data.
 Use other for floors, apartments, recipient names and delivery instructions that do
 not help identify the location. Keep all relevant city, area, street and landmark
 context. Never invent or rewrite a clue; select its original_address or
@@ -273,6 +275,11 @@ delivery locality unless evidence supports that relationship.
                         raise ValueError("address_clues_required")
                     for clue in turn.clues:
                         source = getattr(order, clue.source)
+                        if any(
+                            not v.strip() or len(v) > 160 or overlaps_floor_detail(v, v)
+                            for v in clue.search_variants
+                        ):
+                            raise ValueError("invalid_search_variant")
                         if not clue.text.strip() or source is None or clue.text not in source:
                             raise ValueError("address_clue_not_in_source")
                     relevant = [clue for clue in turn.clues if clue.kind != "other"]
@@ -293,7 +300,6 @@ delivery locality unless evidence supports that relationship.
                         len(clue.text) > 160 or len(clue.text.split()) > 8 for clue in areas
                     ):
                         raise ValueError("address_clues_search_limit")
-                    initial_refs = {area.reference for area in request.company_geography.areas}
                     snapshot, matches = clue_search(request, areas)
                     if len(matches) != len(areas):
                         raise ValueError("invalid_clue_search")
@@ -336,18 +342,9 @@ delivery locality unless evidence supports that relationship.
                             ),
                         }
                     )
-                    needs_evidence_now = not snapshot.areas or any(
-                        not item["candidate_references"]
-                        or bool(set(item["candidate_references"]) - initial_refs)
-                        for item in area_clue_matches
-                        if item["clue"]["kind"] == "specific_area"
-                    )
-                    if needs_evidence_now and geographic_query:
-                        self._trace({"kind": "specific_clue_gate", "action": "lookup"})
-                        turn = ReasoningTurn(action="lookup", query=geographic_query)
-                        raw = turn.model_dump_json()
-                    else:
-                        continue
+                    # The model compares the whole company context before deciding
+                    # whether weak, absent or conflicting candidates need Google.
+                    continue
                 if turn.action == "clues":
                     raise ValueError("duplicate_address_clues")
                 if turn.action == "finish":
@@ -554,13 +551,15 @@ delivery locality unless evidence supports that relationship.
                     if area is None or len(area.name) > 300:
                         raise ValueError("invalid_candidate_lookup")
                     candidate_name = area.name
+                if turn.query and overlaps_floor_detail(turn.query, turn.query):
+                    raise ValueError("non_geographic_floor_in_clue")
                 search_query = turn.query
                 if clue_search is not None and turn.query is not None:
-                    search_query = geographic_query
+                    search_query = f"Address context: {geographic_query}. Question: {turn.query}"
                     if candidate_name:
                         search_query = (
                             f"Locate candidate area {candidate_name}; compare its location "
-                            f"with this address context: {geographic_query}"
+                            f"with this address context: {geographic_query}. Question: {turn.query}"
                         )
                 evidence_request = GeoEvidenceRequest(
                     query=search_query,

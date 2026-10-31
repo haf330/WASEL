@@ -139,38 +139,68 @@ class RoutingReference:
             raise ValueError("Routing reference exceeds the local input limit")
         return cls(RoutingData.model_validate_json(path.read_text(encoding="utf-8")), policy)
 
-    def _candidates(self, text: str):
+    def _candidates(self, text: str, *, include_context: bool = False):
         query = normalized(text)
         padded = " " + query + " "
-        hits = {}
-        for alias, keys in self.aliases.items():
+        words = query.split()[:60]
+        phrases = {
+            " ".join(words[i : i + n])
+            for i in range(len(words))
+            for n in range(1, 5)
+            if i + n <= len(words)
+        }
+        # Area identity outranks context. Context and route labels corroborate,
+        # but cannot make a broad group suppress a specific fuzzy area candidate.
+        covered = set()
+        for alias in self.alias_names:
             if " " + alias + " " in padded:
-                for key in keys:
-                    hits[key] = max(hits.get(key, (0, 0)), (1.0, len(alias)))
-        if not hits:
-            words = query.split()
-            # Bound CPU work independently of a model's context limit.
-            phrases = {
-                " ".join(words[start : start + count])
-                for start in range(min(len(words), 60))
-                for count in range(1, 5)
-                if start + count <= len(words)
-            }
-            for phrase in sorted(phrases):
-                if len(phrase) < 4:
-                    continue
-                for alias in get_close_matches(phrase, self.alias_names, n=3, cutoff=0.76):
-                    score = (SequenceMatcher(None, phrase, alias).ratio(), len(alias))
-                    for key in self.aliases[alias]:
-                        hits[key] = max(hits.get(key, (0, 0)), score)
-        return sorted(hits, key=lambda key: (-hits[key][0], -hits[key][1], key))[
+                covered.update(alias.split())
+        phrases = {p for p in phrases if not set(p.split()) <= covered}
+        fuzzy = {}
+        for phrase in sorted(phrases):
+            if len(phrase) < 5:
+                continue
+            for alias in get_close_matches(phrase, self.alias_names, n=3, cutoff=0.80):
+                for key in self.aliases[alias]:
+                    fuzzy[key] = max(
+                        fuzzy.get(key, 0.0), SequenceMatcher(None, phrase, alias).ratio()
+                    )
+        hits = {}
+        for key, services in self.groups.items():
+            item = services["normal"]
+            area_exact = max(
+                (
+                    len(a)
+                    for a in map(normalized, name_variants(item.area))
+                    if len(a) >= 3 and " " + a + " " in padded
+                ),
+                default=0,
+            )
+            area_fuzzy = fuzzy.get(key, 0.0)
+            city = normalized(item.area_context)
+            context = len(city) >= 3 and " " + city + " " in padded
+            route = any(
+                len(a) >= 3 and " " + a + " " in padded
+                for part in re.split(r"\s*·\s*", item.route_name)
+                for a in map(normalized, name_variants(part))
+            )
+            if area_exact or area_fuzzy >= 0.80 or route or (include_context and context):
+                hits[key] = (
+                    bool(area_exact),
+                    area_fuzzy >= 0.80,
+                    context,
+                    route,
+                    area_exact,
+                    area_fuzzy,
+                )
+        return sorted(hits, key=lambda k: (tuple(-float(x) for x in hits[k]), k))[
             : self.policy.candidate_limit
         ]
 
     def references_for(self, order: CanonicalOrderDraft, text: str) -> tuple[str, ...]:
         """Return only source rows retrieved for this individual clue."""
         result = []
-        for key in self._candidates(text):
+        for key in self._candidates(text, include_context=True):
             assignments = self.groups[key]
             item = self._eligible(order, assignments) or assignments["normal"]
             result.append(item.reference)

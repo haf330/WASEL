@@ -3247,6 +3247,24 @@
             }
           ]
         }
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Tripoli - طرابلس",
+              "branch_id": "TRI-WH1",
+              "route_id": "TR09"
+            },
+            {
+              "name": "Dam Wal Farz - الضم و الفرز",
+              "branch_id": "TRI-WH1",
+              "route_id": "TR05"
+            }
+          ]
+        }
       }
     },
     {

@@ -191,8 +191,11 @@ class IntakeGeography:
                     existing = {area.reference: area for area in current.company_geography.areas}
                     matches = []
                     for clue in clues:
-                        references = self.reference.references_for(current.order, clue.text)
-                        found = self.reference.snapshot_for(current.order, evidence_text=clue.text)
+                        search_text = ", ".join((clue.text, *clue.search_variants))
+                        references = self.reference.references_for(current.order, search_text)
+                        found = self.reference.snapshot_for(
+                            current.order, evidence_text=search_text
+                        )
                         for area in found.areas:
                             if area.reference in references and (
                                 area.reference in existing or len(existing) < 32

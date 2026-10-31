@@ -224,7 +224,7 @@ def test_individual_clue_search_finds_specific_area_despite_broad_exact_match(sa
     )
     assert ref.references_for(order, "Broad City") == ("test-source:2",)
     assert "test-source:4" in ref.references_for(order, "Specific Plase")
-    assert "test-source:4" not in {a.reference for a in ref.snapshot_for(order).areas}
+    assert "test-source:4" in {a.reference for a in ref.snapshot_for(order).areas}
 
 
 @pytest.mark.parametrize("service", [None, *ParcelService])
@@ -288,3 +288,17 @@ def test_new_selection_invalidates_former_weight_policy_mapping_version(sample_o
     assert ref.version != old_version
     # The old config keyword is accepted, documented as ignored, never a fallback.
     assert RoutingPolicy(dual_service_group="Test group").bulky_above_kg is None
+
+
+def test_company_context_corrobates_same_named_areas(sample_order):
+    first = assignment(2, area="Marj", context="Riyaq")
+    first["route_name"] = "Marj · Bar Elias"
+    second = assignment(4, area="Marj", context="Keserwan")
+    ref = reference(payload(first, second))
+    assert ref._candidates("Riyaq, Marj")[0] == ("Riyaq", "Marj")
+    assert ref.references_for(sample_order, "Bar Elias") == ("test-source:2",)
+
+
+def test_exact_city_does_not_hide_fuzzy_specific_area():
+    ref = reference(payload(assignment(2, area="Broad City"), assignment(4, area="Specific Place")))
+    assert ("Test group", "Specific Place") in ref._candidates("Broad City, Specific Plase")

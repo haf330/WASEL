@@ -77,6 +77,7 @@ def test_report_disaggregates_every_bucket_and_preserves_known_gaps(catalog):
         "R4",
     }
     assert all(row["matches_current_baseline"] for row in report["cases"])
+    retrieval_revisions = {"SYN-ORD-092"}
     changed = {
         "SYN-ORD-034",
         "SYN-ORD-036",
@@ -92,14 +93,20 @@ def test_report_disaggregates_every_bucket_and_preserves_known_gaps(catalog):
         "SYN-ORD-082",
     }
     policy_revisions = {"SYN-ORD-085", "SYN-ORD-086", "SYN-ORD-088", "SYN-ORD-096"}
-    assert {c["id"] for c in CASES if "current_baseline" in c} == changed | policy_revisions
-    assert set(report["historical_difference_ids"]) == changed | policy_revisions
+    assert {
+        c["id"] for c in CASES if "current_baseline" in c
+    } == changed | policy_revisions | retrieval_revisions
+    assert (
+        set(report["historical_difference_ids"]) == changed | policy_revisions | retrieval_revisions
+    )
     assert set(report["policy_revision_ids"]) == policy_revisions
     assert set(report["historical_gaps_resolved"]) == changed
     assert not report["unexpected_difference_ids"]
     assert set(report["historical_gap_ids"]) == changed | set(report["remaining_gaps"])
     for row in report["cases"]:
-        assert row["matches_frozen_baseline"] == (row["id"] not in changed | policy_revisions)
+        assert row["matches_frozen_baseline"] == (
+            row["id"] not in changed | policy_revisions | retrieval_revisions
+        )
     assert set(report["remaining_gaps"]) == {"SYN-ORD-089"}
     contextual = next(row for row in report["cases"] if row["id"] == "SYN-ORD-064")
     assert contextual["measurement_scope"] == "grounded_value_with_supplied_price_context"

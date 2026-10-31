@@ -468,6 +468,7 @@ def test_clue_gate_searches_full_location_context_and_omits_floor(geo_request):
     ]
     model = Model(
         {"action": "clues", "clues": clues},
+        {"action": "lookup", "query": "Broad City, Specific Place, Cedar Street"},
         finish(),
         finish(),
     )
@@ -479,11 +480,11 @@ def test_clue_gate_searches_full_location_context_and_omits_floor(geo_request):
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",), ()]),
         )
     )
-    assert evidence.requests[0].query == "Broad City, Specific Place, Cedar Street"
+    assert "Broad City, Specific Place, Cedar Street" in evidence.requests[0].query
     assert "floor" not in evidence.requests[0].query
     assert result.status == "unresolved" and result.route_id is None
     assert request.model_copy(update={"company_geography": snapshot}).accepts_result(result)
-    assert any(e["kind"] == "specific_clue_gate" for e in trace)
+    assert any(e["kind"] == "address_clues" for e in trace)
 
 
 @pytest.mark.parametrize(
@@ -513,7 +514,13 @@ def test_gate_requires_evidence_for_relationship_to_different_area(
     ]
     events = []
     resolver = GeographicResolver(
-        Model({"action": "clues", "clues": clues}, result_action), Evidence(), trace=events.append
+        Model(
+            {"action": "clues", "clues": clues},
+            {"action": "lookup", "query": "Broad City, Specific Place"},
+            result_action,
+        ),
+        Evidence(),
+        trace=events.append,
     )
     result, _ = asyncio.run(
         resolver.resolve_with_context(
@@ -589,7 +596,12 @@ def test_candidate_followups_use_company_name_and_all_location_context(geo_reque
     events = []
     evidence = Evidence()
     resolver = GeographicResolver(
-        Model({"action": "clues", "clues": clues}, followup, comparison),
+        Model(
+            {"action": "clues", "clues": clues},
+            {"action": "lookup", "query": "Broad City, Specific Place"},
+            followup,
+            comparison,
+        ),
         evidence,
         trace=events.append,
     )
@@ -602,7 +614,7 @@ def test_candidate_followups_use_company_name_and_all_location_context(geo_reque
     )
     assert result.status == "unresolved"
     assert len(evidence.requests) == 2
-    assert evidence.requests[0].query == "Broad City, Specific Place"
+    assert "Broad City, Specific Place" in evidence.requests[0].query
     assert "Fixture operational area" in evidence.requests[1].query
     assert "Broad City, Specific Place" in evidence.requests[1].query
     assert "floor" not in evidence.requests[1].query
@@ -945,7 +957,11 @@ def test_initial_clues_survive_premature_actions_without_executing_them(geo_requ
     raw = "\n".join(json.dumps(item) for item in (first, premature, finish()))
     trace = []
     evidence = Evidence()
-    resolver = GeographicResolver(Model(raw, finish()), evidence, trace=trace.append)
+    resolver = GeographicResolver(
+        Model(raw, {"action": "lookup", "query": "Specific Place"}, finish()),
+        evidence,
+        trace=trace.append,
+    )
     result, _ = asyncio.run(
         resolver.resolve_with_context(
             request,
@@ -953,7 +969,9 @@ def test_initial_clues_survive_premature_actions_without_executing_them(geo_requ
             clue_search=lambda req, items: (req.company_geography, [()]),
         )
     )
-    assert [r.query for r in evidence.requests] == ["Specific Place"]
+    assert len(evidence.requests) == 1
+    assert "Specific Place" in evidence.requests[0].query
+    assert "Imaginary" not in evidence.requests[0].query
     assert result.status == "unresolved"
     assert any(event["kind"] == "discarded_premature_actions" for event in trace)
 
@@ -1011,3 +1029,29 @@ def test_excessive_area_clues_fail_safely_without_running_search(geo_request):
     )
     assert result.status == "failed"
     assert not searches and not evidence.requests
+
+
+def test_company_first_does_not_force_lookup_for_new_specific_candidate(geo_request):
+    order = geo_request.order.model_copy(update={"original_address": "Specific Place"})
+    clues = {
+        "action": "clues",
+        "clues": [
+            {
+                "text": "Specific Place",
+                "source": "original_address",
+                "kind": "specific_area",
+                "search_variants": ["Specific Plase"],
+            }
+        ],
+    }
+    evidence = Evidence()
+    resolver = GeographicResolver(Model(clues, finish()), evidence)
+    result, _ = asyncio.run(
+        resolver.resolve_with_context(
+            geo_request.model_copy(update={"order": order}),
+            lambda req, findings: req.company_geography,
+            clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),
+        )
+    )
+    assert result.status == "resolved"
+    assert not evidence.requests

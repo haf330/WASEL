@@ -239,6 +239,7 @@ def test_runtime_research_returns_the_real_reference_snapshot(
                     }
                 ],
             },
+            {"action": "lookup", "query": "Unrecognized landmark"},
             {
                 "action": "finish",
                 "conclusion": {
