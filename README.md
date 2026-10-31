@@ -20,6 +20,21 @@ amounts/currencies remain blocked. Evidence is required for intent and approval.
 A focused real-model run passed for the observed wording; broad language accuracy
 and repeated malformed model actions remain unproven.
 
+## Geographic relationships and evidence
+
+The background resolver records each area clue, its local company candidates and
+the relationship gate decision. The model can explain that a clue describes the
+same area or broader context using cited geographic findings; conflicts, uncertain
+or unsupported relationships stay unresolved. Source citations and matching
+company assignments are checked, but do not prove the model interpreted geographic
+evidence correctly. If the model identifies a resolved area with one cited complete
+company assignment, code fills missing branch and route. Supported unresolved model
+results retain partial fields. Google text searches request landmark location and
+relationships while keeping all identified useful address context. Provider answers
+may omit the necessary facts. Real tests included location-focused evidence but did
+not demonstrate reliable resolution of the El Marj case; malformed model outputs
+also prevented two attempts. Company data remains a partial local test reference.
+
 ## Clue-based background search
 
 The configured background resolver identifies source-bound address clues and

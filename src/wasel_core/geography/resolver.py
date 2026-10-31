@@ -194,7 +194,14 @@ not help identify the location. Keep all relevant city, area, street and landmar
 context. Never invent or rewrite a clue; select its original_address or
 clarified_address source. Code uses these excerpts for company searching and builds
 the Google text query from all geographic excerpts together. On later actions use
-clues=null. A candidate match does not establish geographic truth.
+clues=null. A candidate match does not establish geographic truth. For a resolved
+finish, provide clue_relationships for area clues using their zero-based indices in
+area_clue_matches. Classify each as same_area, broader_context, conflict or uncertain.
+For a different or unmatched candidate, cite actual geographic finding references
+supporting the relationship; an input or company candidate alone does not establish
+the geographic relationship. A conflict or uncertain relationship cannot be treated
+as resolved. Never claim a landmark location or relationship absent from the finding.
+Reason over all evidence together; location wording and a single hit do not prove it.
 """
             if clue_search is not None
             else ""
@@ -222,9 +229,8 @@ clues=null. A candidate match does not establish geographic truth.
         looked_up: set[str] = set()
         clues_ready = clue_search is None
         geographic_query = None
-        specific_matches = []
+        area_clue_matches = []
         text_searched = False
-        evidence_area_refs = set()
         evidence_finding_refs = set()
         while True:
             context.start_model()
@@ -270,16 +276,20 @@ clues=null. A candidate match does not establish geographic truth.
                     context.company_request = request
                     available.update(snapshot.source_references)
                     available.update(area.reference for area in snapshot.areas)
-                    specific_matches = [
-                        set(refs)
-                        for clue, refs in zip(areas, matches, strict=True)
-                        if clue.kind == "specific_area"
+                    area_clue_matches = [
+                        {
+                            "index": index,
+                            "clue": clue.model_dump(mode="json"),
+                            "candidate_references": sorted(refs),
+                        }
+                        for index, (clue, refs) in enumerate(zip(areas, matches, strict=True))
                     ]
                     clues_ready = True
                     self._trace(
                         {
                             "kind": "address_clues",
                             "clues": [c.model_dump(mode="json") for c in turn.clues],
+                            "area_clue_matches": area_clue_matches,
                             "company_geography": snapshot.model_dump(mode="json"),
                         }
                     )
@@ -292,6 +302,7 @@ clues=null. A candidate match does not establish geographic truth.
                                     "company_geography_after_clues": snapshot.model_dump(
                                         mode="json"
                                     ),
+                                    "area_clue_matches": area_clue_matches,
                                     "available_evidence_references": sorted(available),
                                 },
                                 ensure_ascii=False,
@@ -299,7 +310,10 @@ clues=null. A candidate match does not establish geographic truth.
                         }
                     )
                     needs_evidence_now = not snapshot.areas or any(
-                        not refs or bool(refs - initial_refs) for refs in specific_matches
+                        not item["candidate_references"]
+                        or bool(set(item["candidate_references"]) - initial_refs)
+                        for item in area_clue_matches
+                        if item["clue"]["kind"] == "specific_area"
                     )
                     if needs_evidence_now and geographic_query:
                         self._trace({"kind": "specific_clue_gate", "action": "lookup"})
@@ -310,20 +324,70 @@ clues=null. A candidate match does not establish geographic truth.
                 if turn.action == "clues":
                     raise ValueError("duplicate_address_clues")
                 if turn.action == "finish":
-                    result = self._result(request, turn.conclusion)
+                    conclusion = self._complete_assignment(request, turn.conclusion)
+                    result = self._result(request, conclusion)
                     if not request.accepts_result(result):
                         raise ValueError("result_constraint_violation")
                     if not set(result.evidence_references) <= available:
                         raise ValueError("unknown_evidence_reference")
-                    evidence_support = bool(
-                        evidence_area_refs.intersection(result.evidence_references)
-                        and evidence_finding_refs.intersection(result.evidence_references)
-                    )
+                    selected_area_refs = {
+                        area.reference
+                        for area in (
+                            request.company_geography.areas if request.company_geography else ()
+                        )
+                        if area.reference in result.evidence_references
+                        and any(assignment.supports(result) for assignment in area.assignments)
+                    }
+                    relationships = {
+                        item.clue_index: item for item in (turn.clue_relationships or ())
+                    }
+                    if (
+                        len(relationships) != len(turn.clue_relationships or ())
+                        or any(index >= len(area_clue_matches) for index in relationships)
+                        or any(
+                            not set(item.evidence_references) <= available
+                            for item in relationships.values()
+                        )
+                    ):
+                        raise ValueError("invalid_clue_relationships")
+                    gate_details = []
+                    for item in area_clue_matches:
+                        refs = set(item["candidate_references"])
+                        relationship = relationships.get(item["index"])
+                        direct = bool(refs.intersection(selected_area_refs))
+                        cited = set(relationship.evidence_references) if relationship else set()
+                        supported = (
+                            bool(cited & evidence_finding_refs)
+                            and cited <= available
+                            and cited <= set(result.evidence_references)
+                        )
+                        if relationship and relationship.relationship in {"conflict", "uncertain"}:
+                            decision = relationship.relationship
+                        elif direct:
+                            decision = "direct_candidate"
+                        elif (
+                            relationship
+                            and relationship.relationship in {"same_area", "broader_context"}
+                            and supported
+                        ):
+                            decision = "evidence_linked_relationship"
+                        else:
+                            decision = "unsupported_relationship"
+                        gate_details.append(
+                            item
+                            | {
+                                "relationship": relationship.model_dump(mode="json")
+                                if relationship
+                                else None,
+                                "decision": decision,
+                            }
+                        )
                     unsupported_specific = any(
-                        not refs.intersection(result.evidence_references)
-                        and not (not refs and evidence_support)
-                        for refs in specific_matches
+                        item["decision"] in {"conflict", "uncertain", "unsupported_relationship"}
+                        for item in gate_details
                     )
+                    if clue_search is not None:
+                        self._trace({"kind": "clue_relationship_gate", "clues": gate_details})
                     needs_evidence = unsupported_specific or (
                         request.company_geography is not None
                         and not request.company_geography.areas
@@ -393,6 +457,7 @@ clues=null. A candidate match does not establish geographic truth.
                     "non_geographic_floor_in_clue",
                     "invalid_clue_search",
                     "duplicate_address_clues",
+                    "invalid_clue_relationships",
                 }:
                     code += ":" + str(error)
                 self._trace({"kind": "invalid_action", "code": code})
@@ -439,13 +504,7 @@ clues=null. A candidate match does not establish geographic truth.
                     }
                 )
                 if company_search is not None and report.findings:
-                    previous_refs = {area.reference for area in request.company_geography.areas}
                     snapshot = company_search(request, report.findings)
-                    evidence_area_refs.update(
-                        area.reference
-                        for area in snapshot.areas
-                        if area.reference not in previous_refs
-                    )
                     evidence_finding_refs.update(finding.reference for finding in report.findings)
                     request = GeoResolutionRequest.model_validate(
                         request.model_dump() | {"company_geography": snapshot}
@@ -497,6 +556,33 @@ clues=null. A candidate match does not establish geographic truth.
                     ),
                 }
             )
+
+    @staticmethod
+    def _complete_assignment(request: GeoResolutionRequest, conclusion: Conclusion) -> Conclusion:
+        """Fill missing routing IDs only for one cited area with one complete assignment."""
+        snapshot = request.company_geography
+        if conclusion.status.value != "resolved" or snapshot is None:
+            return conclusion
+        cited = [
+            area for area in snapshot.areas if area.reference in conclusion.evidence_references
+        ]
+        if len(cited) != 1 or len(cited[0].assignments) != 1:
+            return conclusion
+        assignment = cited[0].assignments[0]
+        if not assignment.branch_id or not assignment.route_id:
+            return conclusion
+        if any(
+            getattr(conclusion, field) is not None
+            and getattr(conclusion, field) != getattr(assignment, field)
+            for field in ("branch_id", "route_id", "zone_id")
+        ):
+            return conclusion
+        return conclusion.model_copy(
+            update={
+                "branch_id": conclusion.branch_id or assignment.branch_id,
+                "route_id": conclusion.route_id or assignment.route_id,
+            }
+        )
 
     @staticmethod
     def _result(request: GeoResolutionRequest, conclusion: Conclusion) -> GeoResolution:

@@ -1,5 +1,18 @@
 # Local geographic routing in intake
 
+## Relationship evidence and gate inspection
+
+Background traces include area clue candidate references and the relationship gate
+decision. Geographic findings can support a model-proposed same-area or broader
+relationship; their existence and citation do not prove the claim. Conflicting or
+unsupported clues prevent resolved status. A single cited company area with one
+complete applicable assignment can supply missing branch and route in a model's
+resolved conclusion. Supported partial unresolved conclusions retain fields. Google
+text searches request geographic context and landmark location; source, country,
+attribution and existing provider budgets remain enforced. Model output, location
+evidence and company-reference coverage can still be insufficient.
+
+
 `wasel_runtime.routing_reference.RoutingReference` loads the independent JSON
 test reference prepared from the supplied routing workbook. The source workbook
 is never read or edited by intake. Private reference data is not distributed in

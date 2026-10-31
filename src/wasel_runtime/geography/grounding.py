@@ -51,7 +51,14 @@ def _source_url(value):
 class _GroundedAttempt(_GoogleAttempt):
     async def run(self):
         if self.owner.natural_text_query and self.request.query is not None:
-            await self.ground(self.request.query, place_id=None, original_country=None)
+            query = self.request.query
+            if self.owner.locating_information:
+                query = (
+                    "Identify the geographic location of these address clues. Where are any "
+                    "named landmarks, and which locality, district and city are they in or "
+                    "near? State only relationships supported by map evidence. " + query
+                )
+            await self.ground(query, place_id=None, original_country=None)
         else:
             await super().run()
 
@@ -133,9 +140,7 @@ class _GroundedAttempt(_GoogleAttempt):
                     "place_count": len(places) if isinstance(places, list) else None,
                     "response_keys": sorted(payload),
                     "query_contains_place_id": place_id is not None,
-                    "query_requests_location_details": (
-                        self.owner.locating_information and place_id is not None
-                    ),
+                    "query_requests_location_details": (self.owner.locating_information),
                 }
             )
         if (

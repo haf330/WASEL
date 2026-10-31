@@ -486,6 +486,140 @@ def test_clue_gate_searches_full_location_context_and_omits_floor(geo_request):
     assert any(e["kind"] == "specific_clue_gate" for e in trace)
 
 
+@pytest.mark.parametrize(
+    ("relationship", "citation", "expected"),
+    [
+        ("broader_context", "fixture:geographic-source", "resolved"),
+        ("same_area", "fixture:geographic-source", "resolved"),
+        ("conflict", "fixture:geographic-source", "unresolved"),
+        ("uncertain", "fixture:geographic-source", "unresolved"),
+        ("broader_context", "input:original_address", "unresolved"),
+    ],
+)
+def test_gate_requires_evidence_for_relationship_to_different_area(
+    geo_request, relationship, citation, expected
+):
+    order = geo_request.order.model_copy(update={"original_address": "Broad City, Specific Place"})
+    request = geo_request.model_copy(update={"order": order})
+    clues = [
+        {"text": "Broad City", "source": "original_address", "kind": "specific_area"},
+        {"text": "Specific Place", "source": "original_address", "kind": "specific_area"},
+    ]
+    result_action = finish(
+        evidence_references=["input:original_address", "fixture:area", "fixture:geographic-source"]
+    )
+    result_action["clue_relationships"] = [
+        {"clue_index": 0, "relationship": relationship, "evidence_references": [citation]}
+    ]
+    events = []
+    resolver = GeographicResolver(
+        Model({"action": "clues", "clues": clues}, result_action), Evidence(), trace=events.append
+    )
+    result, _ = asyncio.run(
+        resolver.resolve_with_context(
+            request,
+            lambda req, findings: req.company_geography,
+            clue_search=lambda req, items: (req.company_geography, [(), ("fixture:area",)]),
+        )
+    )
+    assert result.status == expected
+    if expected == "resolved":
+        assert (result.branch_id, result.route_id) == ("B1", "R1")
+    gate = next(event for event in events if event["kind"] == "clue_relationship_gate")
+    assert gate["clues"][0]["clue"]["text"] == "Broad City"
+    assert gate["clues"][1]["decision"] == "direct_candidate"
+
+
+def test_unresolved_model_result_preserves_supported_partial_assignment(geo_request):
+    order = geo_request.order.model_copy(update={"original_address": "Specific Place"})
+    request = geo_request.model_copy(update={"order": order})
+    clues = [{"text": "Specific Place", "source": "original_address", "kind": "specific_area"}]
+    partial = finish(status="unresolved", route_id=None, reasons=["ambiguous_destination"])
+    resolver = GeographicResolver(Model({"action": "clues", "clues": clues}, partial), Evidence())
+    result, snapshot = asyncio.run(
+        resolver.resolve_with_context(
+            request,
+            lambda req, findings: req.company_geography,
+            clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),
+        )
+    )
+    assert result.status == "unresolved"
+    assert (result.locality, result.branch_id, result.route_id) == (
+        "Fixture Area Alpha",
+        "B1",
+        None,
+    )
+    assert request.model_copy(update={"company_geography": snapshot}).accepts_result(result)
+
+
+def test_citing_a_different_area_does_not_make_it_the_selected_area(geo_request):
+    other = CompanyGeoArea(
+        reference="fixture:other",
+        name="Other Area",
+        assignments=(CompanyGeoAssignment(branch_id="B2", route_id="R2"),),
+    )
+    snapshot = geo_request.company_geography.model_copy(
+        update={"areas": (*geo_request.company_geography.areas, other)}
+    )
+    order = geo_request.order.model_copy(update={"original_address": "First Area, Other Area"})
+    request = geo_request.model_copy(update={"order": order, "company_geography": snapshot})
+    clues = [
+        {"text": "First Area", "source": "original_address", "kind": "specific_area"},
+        {"text": "Other Area", "source": "original_address", "kind": "specific_area"},
+    ]
+    proposed = finish(
+        evidence_references=["input:original_address", "fixture:area", "fixture:other"]
+    )
+    resolver = GeographicResolver(
+        Model({"action": "clues", "clues": clues}, proposed, proposed), Evidence()
+    )
+    result, _ = asyncio.run(
+        resolver.resolve_with_context(
+            request,
+            lambda req, findings: req.company_geography,
+            clue_search=lambda req, items: (
+                req.company_geography,
+                [("fixture:area",), ("fixture:other",)],
+            ),
+        )
+    )
+    assert result.status == "unresolved"
+
+
+def test_resolved_area_fills_single_complete_cited_assignment(geo_request):
+    result, _ = run(geo_request, Model(finish(branch_id=None, route_id=None)))
+    assert result.status == "resolved"
+    assert (result.branch_id, result.route_id) == ("B1", "R1")
+    assert geo_request.accepts_result(result)
+
+
+def test_resolved_area_does_not_guess_between_multiple_assignments(geo_request):
+    area = geo_request.company_geography.areas[0].model_copy(
+        update={
+            "assignments": (
+                CompanyGeoAssignment(branch_id="B1", route_id="R1"),
+                CompanyGeoAssignment(branch_id="B2", route_id="R2"),
+            )
+        }
+    )
+    snapshot = geo_request.company_geography.model_copy(update={"areas": (area,)})
+    request = geo_request.model_copy(update={"company_geography": snapshot})
+    result, _ = run(
+        request,
+        Model(
+            finish(branch_id=None, route_id=None),
+            finish(
+                status="unresolved",
+                branch_id=None,
+                route_id=None,
+                reasons=["ambiguous_destination"],
+            ),
+        ),
+    )
+    assert result.status == "unresolved"
+    assert result.branch_id is None and result.route_id is None
+
+
 def test_clue_extraction_rejects_words_not_in_the_address(geo_request):
     wrong = {
         "action": "clues",

@@ -274,7 +274,8 @@ def test_natural_grounding_search_preserves_whole_supplied_query():
     report, _, calls = invoke(natural_text_query=True, locating_information=True)
     rpc = next(call for call in calls if call.url.path.endswith("/mcp"))
     query = json.loads(rpc.content)["params"]["arguments"]["text_query"]
-    assert query == "Synthetic landmark"
+    assert "Synthetic landmark" in query
+    assert "which locality" in query
     assert report.status == "completed"
     assert report.findings[0].country_code == "LB"
 
