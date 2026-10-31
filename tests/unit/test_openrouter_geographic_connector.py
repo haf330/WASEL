@@ -13,6 +13,7 @@ from wasel_core.geography.execution import (
     GeographicLimits,
     UsageAllowance,
 )
+from wasel_core.geography.tool_loop import LoopAction
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel
 from wasel_runtime.geography.settings import ModelEndpoint
@@ -23,6 +24,8 @@ ENDPOINT = ModelEndpoint(
     input_usd_per_million="1",
     output_usd_per_million="2",
 )
+
+SCHEMA = LoopAction.model_json_schema()
 
 
 def reply(**changes):
@@ -42,7 +45,7 @@ def invoke(handler, *, limits=None, endpoint=ENDPOINT):
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(handler), trust_env=False
         ) as client:
-            model = OpenRouterModel(JsonHTTP(client), "SECRET-ROUTER-KEY", endpoint)
+            model = OpenRouterModel(JsonHTTP(client), "SECRET-ROUTER-KEY", endpoint, schema=SCHEMA)
             result = await model.complete([{"role": "user", "content": "fixture address"}], context)
             return result, context
 
@@ -131,7 +134,7 @@ def test_llm_retry_is_shared_across_model_turns():
             )
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            model = OpenRouterModel(JsonHTTP(client), "secret", ENDPOINT)
+            model = OpenRouterModel(JsonHTTP(client), "secret", ENDPOINT, schema=SCHEMA)
             context.start_model()
             await model.complete([], context)
             context.start_model()

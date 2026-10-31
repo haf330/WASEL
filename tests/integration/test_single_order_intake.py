@@ -164,7 +164,8 @@ def test_completion_automatically_checks_and_presents_exact_summary(flow):
 def routing_flow(flow, *, fail_geography=False):
     """Existing structured fixture through the real resolver; scripted reasoning only."""
     from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
-    from wasel_core.geography import GeographicResolver
+    from wasel_core.geography import ToolLoopResolver
+    from wasel_core.geography.company_search import Area, CompanySearch
     from wasel_core.geography.execution import DependencyFailure
 
     def context(order):
@@ -178,37 +179,35 @@ def routing_flow(flow, *, fail_geography=False):
             )
         return CompanyGeoSnapshot.model_validate(value)
 
+    name = flow.raw["company_geography"]["areas"][0]["name"]
+
     class Reasoning:
         calls = 0
 
         async def complete(self, messages, limits):
-            self.calls += 1
+            # Count geographic evaluations: each starts with system + address only.
+            self.calls += len(messages) == 2
             if fail_geography:
                 raise DependencyFailure("provider_unavailable")
-            inputs = json.loads(messages[1]["content"])
-            area = inputs["company_geography"]["areas"][0]
-            assignment = area["assignments"][0] if area["assignments"] else {}
-            return json.dumps(
-                {
-                    "action": "finish",
-                    "conclusion": {
-                        "status": "resolved" if assignment else "unresolved",
-                        "locality": area["name"],
-                        "branch_id": assignment.get("branch_id"),
-                        "route_id": assignment.get("route_id"),
-                        "reasons": [] if assignment else ["missing_mapping"],
-                        "evidence_references": [area["reference"], "input:original_address"],
-                    },
-                }
+            searched = len(messages) > 2
+            action = (
+                {"action": "finish", "status": "resolved", "area": name}
+                if searched
+                else {"action": "search_company", "query": name}
             )
+            return json.dumps({"thought": "t", **action})
 
-    class NoEvidence:
-        async def lookup_evidence(self, request):
-            raise AssertionError("This scripted wiring case needs no provider")
+    async def no_google(query):
+        raise AssertionError("This scripted wiring case needs no provider")
 
     flow.intake = Intake(flow.intake.account, require_weight=True, geography_context=context)
     model = Reasoning()
-    flow.checker.geography = GeographicResolver(model, NoEvidence())
+    flow.checker.geography = ToolLoopResolver(
+        model,
+        no_google,
+        CompanySearch([Area(name, "Synthetic", "synthetic-normal", "Synthetic", name)]),
+        lambda order, key: context(order).areas[0],
+    )
     flow.geographic_model = model
     return flow
 

@@ -6,7 +6,6 @@ import time
 from decimal import Decimal, InvalidOperation
 
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
-from wasel_core.geography.reasoning import ReasoningTurn
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.settings import ModelEndpoint
 
@@ -30,14 +29,12 @@ class OpenRouterModel:
     retry_delays: tuple[float, ...] = (2.0, 6.0)
 
     def __init__(
-        self, http: JsonHTTP, api_key: str, endpoint: ModelEndpoint, *, schema=None
+        self, http: JsonHTTP, api_key: str, endpoint: ModelEndpoint, *, schema: dict
     ) -> None:
         self.http = http
         self.api_key = api_key
         self.endpoint = endpoint
-        self.schema = strict_schema(
-            schema if schema is not None else ReasoningTurn.model_json_schema()
-        )
+        self.schema = strict_schema(schema)
 
     async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
         encoded = json.dumps(messages, ensure_ascii=False).encode()

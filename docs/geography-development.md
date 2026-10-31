@@ -1,5 +1,7 @@
 # Contextual development pilot — 2026-10-28
 
+> Historical record of the previous `GeographicResolver`, removed 2026-11-01 (last in application commit `25ccb09`). Its commands no longer exist; see [geographic resolution](geography.md).
+
 Prompt v3 and the five reference expectations were fixed before observing these
 runs. One selected endpoint (`google/gemini-3.7-flash`, `google-vertex/global`)
 ran once per case. Five inputs are unchanged from the development pool; all

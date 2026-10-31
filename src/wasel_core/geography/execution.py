@@ -1,5 +1,7 @@
 """Per-invocation limits/diagnostics and a shared, conservative usage allowance."""
 
+import hashlib
+import json
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -106,3 +108,7 @@ class EvaluationContext:
 active_evaluation: ContextVar[EvaluationContext | None] = ContextVar(
     "wasel_geographic_evaluation", default=None
 )
+
+
+def configuration_fingerprint(value: dict) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()

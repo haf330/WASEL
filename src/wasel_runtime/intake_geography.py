@@ -16,8 +16,12 @@ from wasel_core.domain.geographic_evidence import GeoEvidenceRequest, GeoEvidenc
 from wasel_core.domain.records import Record, Text, utc_now
 from wasel_core.geography.address_assessor import AddressAssessmentTurn, AddressAssessor
 from wasel_core.geography.company_search import CompanySearch
-from wasel_core.geography.execution import DependencyFailure, EvaluationContext, active_evaluation
-from wasel_core.geography.resolver import configuration_fingerprint
+from wasel_core.geography.execution import (
+    DependencyFailure,
+    EvaluationContext,
+    active_evaluation,
+    configuration_fingerprint,
+)
 from wasel_core.geography.tool_loop import LoopAction, ToolLoopResolver
 from wasel_runtime.geography.grounding import GroundedGoogleEvidenceProvider
 from wasel_runtime.geography.http import JsonHTTP

@@ -34,8 +34,8 @@ returns that snapshot; `OrderChecker` uses it when the geography port offers
 matches the caller's request when only resolver-found areas were appended
 (`OrderCheckResult.matches_current_inputs`). `examples/geography-luna.toml` limits
 were raised for the loop (180 s, 12 model attempts, 3 Google searches); address
-assessment shares them. The previous resolver remains in the code, unwired; the
-sections below describe it and are historical.
+assessment shares them. The previous resolver was removed on 2026-11-01 (last in
+application commit `25ccb09`); the sections below describe it and are historical.
 
 Candidate lookups use an existing company area reference and combine its name with
 the identified useful address context. The resolver can request one follow-up for an

@@ -1,5 +1,18 @@
 # WASEL
 
+## Tool-loop geographic resolver — 2026-11-01
+
+Intake geography now uses `ToolLoopResolver`: the model searches every curated
+company area label (spelling- and article-tolerant), asks Lebanon-restricted Google
+Places where landmarks are, and finishes only on an area a search returned; branch
+and route come from the reference. On the 50-address answer key it scored 138/150
+through the application runtime (held-out 81/90), against 24/150 for the previous
+resolver. The previous `GeographicResolver`, its prompt and its
+resolve/screen/pilot/evaluate commands are removed (last in commit `25ccb09`);
+sections below about them are historical. `python -m wasel_runtime.geography` keeps
+the offline setup and ledger commands. See [routing setup](docs/routing-intake.md)
+and [geographic resolution](docs/geography.md).
+
 ## Optional exact weight and explicit parcel service
 
 Exact kilograms are optional. Preserve and validate positive weight when supplied;
@@ -361,6 +374,8 @@ Local verification passes 890 tests (50 new), lint/formatting and eleven README
 Python examples. Live geographic/company acceptance remains incomplete.
 
 ## Stage 1 resolver code checkpoint
+
+Historical: this resolver and its resolve/screen/pilot/evaluate commands were removed on 2026-11-01.
 
 The bounded geographic resolver, OpenRouter/Google connectors, configurable limits,
 safe diagnostics, shared usage ledger and local resolve/screen/evaluate commands

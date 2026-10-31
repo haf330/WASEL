@@ -13,7 +13,7 @@ import time
 from collections.abc import Awaitable, Callable, Hashable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
 
 from pydantic import Field, ValidationError
 
@@ -35,7 +35,6 @@ from wasel_core.geography.execution import (
     UsageAllowance,
     active_evaluation,
 )
-from wasel_core.geography.reasoning import GeographicReasoningModel
 
 INSTRUCTIONS = Path(__file__).with_name("tool_loop_instructions.md").read_text(encoding="utf-8")
 PROMPT_VERSION = "tool-loop:" + hashlib.sha256(INSTRUCTIONS.encode()).hexdigest()[:12]
@@ -45,6 +44,12 @@ UNRESOLVED_REASONS = {
     "conflicting_places": Reason.CONFLICTING_EVIDENCE,
     "same_name_unclear": Reason.AMBIGUOUS_DESTINATION,
 }
+
+
+class GeographicReasoningModel(Protocol):
+    async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
+        """Return one JSON action. Connector owns bounded temporary model retries."""
+        ...
 
 
 class LoopAction(Record):

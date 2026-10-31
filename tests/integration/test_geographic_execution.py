@@ -8,10 +8,12 @@ import httpx
 import pytest
 
 from wasel_core.domain.geographic_resolution import GeoResolutionRequest
-from wasel_core.geography import GeographicResolver
-from wasel_runtime.geography.google import GoogleEvidenceProvider
+from wasel_core.geography import ToolLoopResolver
+from wasel_core.geography.company_search import Area, CompanySearch
+from wasel_core.geography.tool_loop import LoopAction
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel
+from wasel_runtime.geography.places import GooglePlaceSearch
 from wasel_runtime.geography.settings import ModelEndpoint
 from wasel_runtime.geography.usage import UsageLedger
 
@@ -44,31 +46,25 @@ def test_connectors_compose_with_shared_limits_and_durable_budget(
     )
     calls = []
     model_calls = 0
-    evidence_seen = False
+    actions = iter(
+        [
+            {"action": "google_place", "query": "Fixture Tower"},
+            {"action": "search_company", "query": "Fixture Area Alpha"},
+            {"action": "finish", "status": "resolved", "area": "Fixture Area Alpha"},
+        ]
+    )
 
     def handler(http_request):
-        nonlocal model_calls, evidence_seen
+        nonlocal model_calls
         calls.append(http_request.url.host)
         if http_request.url.host == "openrouter.ai":
             model_calls += 1
             if temporary_failure and model_calls == 1:
                 return httpx.Response(503)
-            messages = json.loads(http_request.content)["messages"]
-            if not evidence_seen:
-                action = {"action": "lookup", "query": "Fixture Area Alpha"}
-            else:
-                assert any("google:place:fixture" in message["content"] for message in messages)
-                action = {
-                    "action": "finish",
-                    "conclusion": {
-                        "status": "resolved",
-                        "locality": "Fixture Area Alpha",
-                        "country_code": "LB",
-                        "branch_id": "TEST-B",
-                        "route_id": "TEST-R",
-                        "evidence_references": ["fixture:area", "google:place:fixture"],
-                    },
-                }
+            action = {"thought": "t", **next(actions)}
+            if action["action"] == "search_company":
+                messages = json.loads(http_request.content)["messages"]
+                assert "locality: Fixture Area Alpha" in messages[-1]["content"]
             return httpx.Response(
                 200,
                 json={
@@ -78,22 +74,21 @@ def test_connectors_compose_with_shared_limits_and_durable_budget(
                     "usage": {"prompt_tokens": 100, "completion_tokens": 30, "cost": "0.00016"},
                 },
             )
-        if http_request.url.path.endswith(":autocomplete"):
-            assert json.loads(http_request.content)["includedRegionCodes"] == ["lb"]
-            return httpx.Response(
-                200, json={"suggestions": [{"placePrediction": {"placeId": "fixture"}}]}
-            )
-        evidence_seen = True
+        assert json.loads(http_request.content)["regionCode"] == "LB"
         return httpx.Response(
             200,
             json={
-                "id": "fixture",
-                "displayName": {"text": "Fixture Town"},
-                "formattedAddress": "Fixture Area Alpha, Lebanon",
-                "addressComponents": [
-                    {"types": ["locality"], "longText": "Fixture Area Alpha"},
-                    {"types": ["country"], "shortText": "LB"},
-                ],
+                "places": [
+                    {
+                        "id": "fixture",
+                        "displayName": {"text": "Fixture Tower"},
+                        "formattedAddress": "Fixture Area Alpha, Lebanon",
+                        "addressComponents": [
+                            {"types": ["locality"], "longText": "Fixture Area Alpha"},
+                            {"types": ["country"], "shortText": "LB"},
+                        ],
+                    }
+                ]
             },
         )
 
@@ -101,13 +96,18 @@ def test_connectors_compose_with_shared_limits_and_durable_budget(
     UsageLedger.initialize(path, Decimal("10"))
     ledger = UsageLedger(path, Decimal("10"))
     reports = []
+    area = request.company_geography.areas[0]
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             http = JsonHTTP(client)
-            resolver = GeographicResolver(
-                OpenRouterModel(http, "fixture-key", endpoint),
-                GoogleEvidenceProvider(http, "fixture-key", request_upper_usd=Decimal("0.01")),
+            resolver = ToolLoopResolver(
+                OpenRouterModel(
+                    http, "fixture-key", endpoint, schema=LoopAction.model_json_schema()
+                ),
+                GooglePlaceSearch(http, "fixture-key", request_upper_usd=Decimal("0.01")),
+                CompanySearch([Area(area.name, "Fixture", "TEST-R", "Fixture", area.reference)]),
+                lambda order, key: area,
                 allowance=ledger,
                 diagnostics=reports.append,
             )
@@ -115,13 +115,14 @@ def test_connectors_compose_with_shared_limits_and_durable_budget(
 
     before = request.model_dump_json()
     result = asyncio.run(run())
-    assert result.status == "resolved"
+    assert result.status == "resolved" and result.route_id == "TEST-R"
+    assert result.evidence_references == ("fixture:area", "google:place:fixture")
     assert request.accepts_result(result)
     assert request.model_dump_json() == before
-    assert reports[0]["model_attempts"] == 2 + temporary_failure
+    assert reports[0]["model_attempts"] == 3 + temporary_failure
     assert reports[0]["model_retries"] == temporary_failure
-    assert reports[0]["evidence_http_requests"] == 2
-    assert ledger.reserved_usd > Decimal("0.02")
+    assert reports[0]["evidence_http_requests"] == 1
+    assert ledger.reserved_usd > Decimal("0.01")
     assert len(calls) == 4 + temporary_failure
     serialized = json.dumps(reports)
     assert "Fixture Area Alpha" not in serialized

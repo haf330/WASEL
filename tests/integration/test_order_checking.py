@@ -15,7 +15,8 @@ from wasel_core.domain import (
     OrderCheckResult,
 )
 from wasel_core.domain.records import utc_now
-from wasel_core.geography import GeographicResolver
+from wasel_core.geography import ToolLoopResolver
+from wasel_core.geography.company_search import Area, CompanySearch
 from wasel_runtime.order_checking import SuppliedSyntheticGeography, demonstrate, main
 from wasel_runtime.simulator.client import SimulatorHTTPClient
 
@@ -288,32 +289,33 @@ def test_result_rejects_missing_or_foreign_company_report(check_request, company
         OrderCheckRequest.model_validate(check_request.model_dump() | {"extra": "forbidden"})
 
 
-def test_existing_geographic_executor_composes_without_live_reasoning(check_request, simulator_url):
+def test_tool_loop_resolver_composes_without_live_reasoning(check_request, simulator_url):
+    area = check_request.company_geography.areas[0]
+    turns = iter(
+        [
+            {"thought": "t", "action": "search_company", "query": "Synthetic Area Alpha"},
+            {"thought": "t", "action": "finish", "status": "resolved", "area": area.name},
+        ]
+    )
+
     class ScriptedModel:
         async def complete(self, messages, context):
-            return json.dumps(
-                {
-                    "action": "finish",
-                    "conclusion": {
-                        "status": "resolved",
-                        "locality": "Synthetic Area Alpha",
-                        "branch_id": "synthetic-branch",
-                        "route_id": "synthetic-route",
-                        "evidence_references": ["input:original_address", "synthetic:area-alpha"],
-                    },
-                }
-            )
+            return json.dumps(next(turns))
 
-    class NoEvidence:
-        async def lookup_evidence(self, request):
-            raise AssertionError("scripted conclusion requires no evidence lookup")
+    async def no_google(query):
+        raise AssertionError("scripted conclusion requires no Google search")
 
+    resolver = ToolLoopResolver(
+        ScriptedModel(),
+        no_google,
+        CompanySearch([Area(area.name, "Synthetic", "synthetic-route", "Demo", area.reference)]),
+        lambda order, key: area,
+    )
     result = asyncio.run(
-        OrderChecker(
-            GeographicResolver(ScriptedModel(), NoEvidence()), SimulatorHTTPClient(simulator_url)
-        ).check_order(check_request)
+        OrderChecker(resolver, SimulatorHTTPClient(simulator_url)).check_order(check_request)
     )
     assert result.matches_request(check_request)
+    assert result.geo_resolution.route_id == "synthetic-route"
     assert not result.blocks_submission and not result.needs_operations_review
 
 

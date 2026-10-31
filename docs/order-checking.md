@@ -10,7 +10,7 @@ order, collecting messages, saving a case, confirming or creating a company orde
 Import `OrderChecker` from `wasel_core.checking` and `OrderCheckRequest` /
 `OrderCheckResult` from `wasel_core.domain`. Construct the checker with an existing
 `GeographicResolutionPort` and, for WhatsApp, `CompanyOrderValidationPort`.
-The existing `GeographicResolver`, `SimulatedCompany` and `SimulatorHTTPClient`
+The existing `ToolLoopResolver`, `SimulatedCompany` and `SimulatorHTTPClient`
 implement those interfaces. No new framework or company rules are introduced.
 
 The immutable request contains `order`, `account_context`, required nullable

@@ -1,5 +1,7 @@
 # Unreviewed geographic evaluation starters
 
+> These suites belong to the previous resolver's evaluation commands, removed 2026-11-01 (last in application commit `25ccb09`). They are kept as historical reference data.
+
 ## Current contextual development pilot
 
 `development.json` is a separate five-case reviewed development suite. Use `pilot`

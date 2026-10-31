@@ -1,5 +1,7 @@
 # Stage 1 live development checkpoint — 2026-10-27
 
+> Historical record of the previous `GeographicResolver`, removed 2026-11-01 (last in application commit `25ccb09`). Its commands no longer exist; see [geographic resolution](geography.md).
+
 **Acceptance is not established.** The frozen evaluation completed, but it did not
 meet all agreed criteria. Reference audit also found two overly strict evidence
 expectations. Do not reinterpret this checkpoint as a passing held-out evaluation.
