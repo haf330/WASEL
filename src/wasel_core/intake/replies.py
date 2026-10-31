@@ -10,6 +10,7 @@ LABELS = {
     "order_price": ("order price", "سعر الطلب"),
     "currency": ("currency", "العملة"),
     "weight_kg": ("total weight (kg)", "الوزن الإجمالي (كغ)"),
+    "parcel_service": ("parcel service", "نوع خدمة الطرد"),
     "parcel_count": ("parcel count", "عدد الطرود"),
     "parcel_description": ("parcel description", "وصف الطرد"),
     "fragile": ("fragile handling", "التعامل مع محتوى قابل للكسر"),
@@ -48,6 +49,8 @@ def collection_reply(state, outcome, *, language="en"):
     questions = []
     missing = list(state["missing"])
     issues = state["issues"]
+    if "parcel_service" in issues:
+        questions.append(choose("Is the parcel bulky or heavy?", "هل الطرد كبير الحجم أو ثقيل؟"))
     for field in ("customer_phone", "weight_kg"):
         if field in missing or field in issues:
             questions.append(

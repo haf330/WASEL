@@ -40,12 +40,6 @@ def test_reviewed_current_contract_and_invariants(case, catalog):
     assert case["inputs"]["clarified_address"] == (components["delivery_note"]["text"] or None)
     assert all(value["provenance"] for value in components.values())
     order = API["draft"](case)
-    if order.weight_kg is None:
-        with pytest.raises(
-            ValueError, match="^Valid total order weight is required before routing$"
-        ):
-            catalog.snapshot_for(order)
-        return
     snapshot = catalog.snapshot_for(order)
     assert snapshot.coverage_complete is False
     assert len(snapshot.areas) <= DATA["routing_policy"]["candidate_limit"]
@@ -97,13 +91,15 @@ def test_report_disaggregates_every_bucket_and_preserves_known_gaps(catalog):
         "SYN-ORD-080",
         "SYN-ORD-082",
     }
-    assert {c["id"] for c in CASES if "current_baseline" in c} == changed
-    assert set(report["historical_difference_ids"]) == changed
+    policy_revisions = {"SYN-ORD-085", "SYN-ORD-086", "SYN-ORD-088", "SYN-ORD-096"}
+    assert {c["id"] for c in CASES if "current_baseline" in c} == changed | policy_revisions
+    assert set(report["historical_difference_ids"]) == changed | policy_revisions
+    assert set(report["policy_revision_ids"]) == policy_revisions
     assert set(report["historical_gaps_resolved"]) == changed
     assert not report["unexpected_difference_ids"]
     assert set(report["historical_gap_ids"]) == changed | set(report["remaining_gaps"])
     for row in report["cases"]:
-        assert row["matches_frozen_baseline"] == (row["id"] not in changed)
+        assert row["matches_frozen_baseline"] == (row["id"] not in changed | policy_revisions)
     assert set(report["remaining_gaps"]) == {"SYN-ORD-089"}
     contextual = next(row for row in report["cases"] if row["id"] == "SYN-ORD-064")
     assert contextual["measurement_scope"] == "grounded_value_with_supplied_price_context"

@@ -8,6 +8,12 @@ class Currency(StrEnum):
     LBP = "LBP"
 
 
+class ParcelService(StrEnum):
+    NORMAL = "normal"
+    BULKY_HEAVY = "bulky_heavy"
+    UNKNOWN = "unknown"
+
+
 class EntryMode(StrEnum):
     MERCHANT = "merchant"
     DATA_ENTRY = "data_entry"

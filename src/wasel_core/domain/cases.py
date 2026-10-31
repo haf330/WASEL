@@ -48,6 +48,7 @@ _business_fields = frozenset(
         "parcel_count",
         "parcel_description",
         "weight_kg",
+        "parcel_service",
         "fragile",
         "preferred_delivery_date",
         "preferred_time_window",

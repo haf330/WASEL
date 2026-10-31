@@ -2572,6 +2572,28 @@
             }
           ]
         }
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Achrafiye - الاشرفية",
+              "branch_id": null,
+              "route_id": null
+            }
+          ]
+        }
+      },
+      "current_policy_reason": "Owner decision 2026-10-31: exact weight optional; no category inferred from historical kilograms; unknown dual service has no eligible assignment.",
+      "current_desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "Achrafiye - الاشرفية"
+        ],
+        "unresolved_service": true,
+        "authority": "owner_curated_test_reference"
       }
     },
     {
@@ -2657,6 +2679,28 @@
             }
           ]
         }
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Achrafiye - الاشرفية",
+              "branch_id": null,
+              "route_id": null
+            }
+          ]
+        }
+      },
+      "current_policy_reason": "Owner decision 2026-10-31: exact weight optional; no category inferred from historical kilograms; unknown dual service has no eligible assignment.",
+      "current_desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "Achrafiye - الاشرفية"
+        ],
+        "unresolved_service": true,
+        "authority": "owner_curated_test_reference"
       }
     },
     {
@@ -2830,7 +2874,26 @@
             }
           ]
         }
-      }
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Baabda - بعبدا",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC08"
+            },
+            {
+              "name": "Jnah - جناح",
+              "branch_id": null,
+              "route_id": null
+            }
+          ]
+        }
+      },
+      "current_policy_reason": "Owner decision 2026-10-31: exact weight optional; no category inferred from historical kilograms; unknown dual service has no eligible assignment."
     },
     {
       "id": "SYN-ORD-089",
@@ -3437,6 +3500,28 @@
       "observed_full_reference": {
         "status": "rejected",
         "error": "Valid total order weight is required before routing"
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Achrafiye - الاشرفية",
+              "branch_id": null,
+              "route_id": null
+            }
+          ]
+        }
+      },
+      "current_policy_reason": "Owner decision 2026-10-31: exact weight optional; no category inferred from historical kilograms; unknown dual service has no eligible assignment.",
+      "current_desired_outcome": {
+        "status": "accepted",
+        "localities": [
+          "Achrafiye - الاشرفية"
+        ],
+        "unresolved_service": true,
+        "authority": "owner_curated_test_reference"
       }
     }
   ]

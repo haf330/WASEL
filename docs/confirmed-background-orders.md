@@ -1,7 +1,7 @@
 # Confirmed orders before geographic processing
 
-The experimental intake-only profile collects required fields, including positive
-weight, and preserves the supplied address. Address presence/text validation and
+The experimental intake-only profile collects required fields with exact weight
+optional, and preserves the supplied address. Address presence/text validation and
 source/value checks remain; geographic adequacy does not gate the summary. The
 model receives collection instructions without geographic tools. Missing required
 fields and invalid supplied values still require correction. Supplied optional
@@ -25,9 +25,12 @@ checks, and attaches matching findings without changing the confirmed order,
 actor, country or summary. Revision conflicts refuse the write. Area, branch and
 route are required for resolved results. The most specific supported company area
 wins; building-level detail is unnecessary when an area assignment suffices. The
-existing configured service selection uses weight only for dual assignments;
-sole-route assignments cover all weights. The provisional threshold/reference
-remain test inputs, not verified company rules.
+existing configured service selection uses explicit parcel classification for
+dual assignments; sole assignments cover both categories. Unknown category keeps
+supported locality but no eligible service/route assignment, with nonblocking
+operations review. The former 10 kg test rule is superseded, never a verified
+Talabetak rule. Size-code meaning, company criteria and API representation remain
+open. The reference remains partial test data.
 
 The existing resolver's time, lookup, HTTP, retry, output-correction and usage
 limits remain. The collection host shares one technical backup attempt between

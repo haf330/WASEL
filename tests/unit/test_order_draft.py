@@ -34,6 +34,78 @@ def test_complete_order_preserves_price_address_and_name_spacing(order_data):
     assert draft.draft_id != CanonicalOrderDraft.model_validate(order_data).draft_id
 
 
+@pytest.mark.parametrize("service", ["normal", "bulky_heavy", "unknown"])
+def test_explicit_parcel_service_roundtrip_without_manufactured_weight(order_data, service):
+    draft = CanonicalOrderDraft.model_validate(order_data | {"parcel_service": service})
+    restored = CanonicalOrderDraft.model_validate_json(draft.model_dump_json())
+    assert restored.parcel_service == service and restored.weight_kg is None
+    assert restored.model_dump(mode="json")["parcel_service"] == service
+
+
+@pytest.mark.parametrize("service", ["1X", "bulky", "over 10 kg", True, 10])
+def test_unrecognized_parcel_service_rejected(order_data, service):
+    with pytest.raises(ValidationError):
+        CanonicalOrderDraft.model_validate(order_data | {"parcel_service": service})
+
+
+def test_weight_only_legacy_shape_and_confirmation_fingerprint_preserved(order_data):
+    import hashlib
+    import json
+
+    from wasel_core.domain.cases import OrderConfirmation, _business_fields
+    from wasel_core.domain.geo import GeoResolution
+    from wasel_core.domain.order_checking import OrderCheckRequest
+
+    draft = CanonicalOrderDraft.model_validate(order_data | {"weight_kg": "12.500"})
+    assert draft.parcel_service is None and draft.weight_kg == Decimal("12.500")
+    assert "parcel_service" not in draft.model_dump(mode="json")
+    restored = CanonicalOrderDraft.model_validate_json(draft.model_dump_json())
+    assert restored == draft
+    old_payload = {
+        "version": 1,
+        "draft_id": str(draft.draft_id),
+        "merchant_id": draft.merchant_id,
+        "details": draft.model_dump(mode="json", include=_business_fields - {"parcel_service"}),
+    }
+    digest = hashlib.sha256(
+        json.dumps(old_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    assert OrderConfirmation.fingerprint_for(draft) == digest
+    old_geo = {
+        "version": 1,
+        "original_address": draft.original_address,
+        "clarified_address": draft.clarified_address,
+        "map_link": None,
+        "country_code": "LB",
+    }
+    assert (
+        GeoResolution.fingerprint_for(draft, country_code="LB")
+        == hashlib.sha256(
+            json.dumps(old_geo, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+    )
+    # Nested serialization is what checking, validation and saved journals hash.
+    from wasel_core.domain.accounts import AccountContext, AccountOrderDefaults
+
+    request = OrderCheckRequest(
+        order=draft,
+        country_context="LB",
+        account_context=AccountContext(
+            actor_id=draft.created_by,
+            merchant_id=draft.merchant_id,
+            merchant_name="Fixture shop",
+            entry_mode=draft.entry_mode,
+            defaults=AccountOrderDefaults(),
+            checked_at=draft.created_at,
+        ),
+    )
+    assert "parcel_service" not in request.model_dump_json()
+    assert (
+        OrderCheckRequest.model_validate_json(request.model_dump_json()).fingerprint()
+        == request.fingerprint()
+    )
+
+
 @pytest.mark.parametrize(
     "field",
     [

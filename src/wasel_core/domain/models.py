@@ -19,7 +19,7 @@ from pydantic import (
     model_validator,
 )
 
-from wasel_core.domain.enums import Currency, EntryMode, SourceChannel
+from wasel_core.domain.enums import Currency, EntryMode, ParcelService, SourceChannel
 
 NonEmptyText = Annotated[str, Field(min_length=1)]
 
@@ -53,6 +53,11 @@ class CanonicalOrderDraft(BaseModel):
     parcel_count: Annotated[int, Field(strict=True, gt=0)] = 1
     parcel_description: NonEmptyText | None = None
     weight_kg: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)] | None = None
+    # None preserves pre-classification JSON/fingerprints; it means unclassified,
+    # never normal. Explicit unknown is retained as an evidenced business value.
+    parcel_service: ParcelService | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     fragile: StrictBool | None = None
     preferred_delivery_date: date | None = None
     preferred_time_window: NonEmptyText | None = None

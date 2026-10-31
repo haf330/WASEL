@@ -94,8 +94,8 @@ def observe(case, catalog):
                 "areas": [
                     {
                         "name": area.name,
-                        "branch_id": area.assignments[0].branch_id,
-                        "route_id": area.assignments[0].route_id,
+                        "branch_id": area.assignments[0].branch_id if area.assignments else None,
+                        "route_id": area.assignments[0].route_id if area.assignments else None,
                     }
                     for area in snapshot.areas
                 ],
@@ -107,8 +107,12 @@ def observe(case, catalog):
         return {"status": "rejected", "error": str(error)}
 
 
-def metrics(case, observed):
-    desired = case["desired_outcome"]
+def metrics(case, observed, *, historical=False):
+    desired = (
+        case["desired_outcome"]
+        if historical
+        else case.get("current_desired_outcome", case["desired_outcome"])
+    )
     hit = observed["status"] == desired["status"]
     result = observed.get("result")
     if "result" in desired:
@@ -123,6 +127,11 @@ def metrics(case, observed):
         areas = result["areas"]
         names = [a["name"] for a in areas]
         expected = desired.get("localities", [])
+        if desired.get("unresolved_service"):
+            values["unresolved_service"] = int(
+                bool(areas) and all(a["route_id"] is None and a["branch_id"] is None for a in areas)
+            )
+            hit = hit and bool(values["unresolved_service"])
         if expected:
             values["locality_recall_at_1"] = sum(n in names[:1] for n in expected) / len(expected)
             values["locality_recall_at_k"] = sum(n in names for n in expected) / len(expected)
@@ -170,7 +179,7 @@ def evaluate(fixture, catalog, label):
             else case["observed_baseline"]
         )
         current = case.get("current_baseline", frozen)
-        historical_metrics = metrics(case, frozen)
+        historical_metrics = metrics(case, frozen, historical=True)
         rows.append(
             {
                 "id": case["id"],
@@ -184,6 +193,10 @@ def evaluate(fixture, catalog, label):
                 "historical_observation": frozen,
                 "matches_frozen_baseline": observed == frozen,
                 "current_baseline": current,
+                "policy_revision": case.get("current_policy_reason"),
+                "current_desired_outcome": case.get(
+                    "current_desired_outcome", case["desired_outcome"]
+                ),
                 "matches_current_baseline": observed == current,
                 "historical_metrics": historical_metrics,
                 "metrics": measured,
@@ -225,6 +238,7 @@ def evaluate(fixture, catalog, label):
         "candidate_limit_k": catalog.policy.candidate_limit,
         "authority": "owner_curated_test_reference",
         "historical_application_commit": fixture["baseline_application_commit"],
+        "policy_revision_ids": [r["id"] for r in rows if r["policy_revision"]],
         "historical_gap_ids": [i for g in buckets.values() for i in g["historical_gap_ids"]],
         "historical_gaps_resolved": [
             i for g in buckets.values() for i in g["historical_gaps_resolved"]

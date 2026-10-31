@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
+from wasel_core.domain.enums import ParcelService
 from wasel_core.domain.geo import GeoResolution
 from wasel_core.domain.geographic_resolution import GeoResolutionRequest
 from wasel_core.domain.records import utc_now
@@ -66,16 +67,24 @@ def test_written_article_is_optional_for_candidate_retrieval(sample_order):
 
 
 @pytest.mark.parametrize(
-    ("weight", "branch", "route"),
+    ("service", "weight", "branch", "route"),
     [
-        ("0.001", "B-normal", "R2"),
-        ("10", "B-normal", "R2"),
-        ("10.0001", "B-heavy", "R3"),
+        ("normal", None, "B-normal", "R2"),
+        ("bulky_heavy", None, "B-heavy", "R3"),
+        ("normal", "99", "B-normal", "R2"),
+        ("bulky_heavy", "0.001", "B-heavy", "R3"),
     ],
 )
-def test_weight_boundary_selects_only_eligible_assignment(sample_order, weight, branch, route):
+def test_explicit_service_selects_assignment_independently_of_weight(
+    sample_order, service, weight, branch, route
+):
     snapshot = reference().snapshot_for(
-        sample_order.model_copy(update={"weight_kg": Decimal(weight)})
+        sample_order.model_copy(
+            update={
+                "weight_kg": Decimal(weight) if weight else None,
+                "parcel_service": ParcelService(service),
+            }
+        )
     )
     assert len(snapshot.areas) == 1
     assert snapshot.areas[0].assignments[0].branch_id == branch
@@ -109,8 +118,9 @@ def test_unknown_area_is_partial_empty_context_not_outside_coverage(sample_order
 
 
 def test_missing_weight_is_not_classified_as_normal(sample_order):
-    with pytest.raises(ValueError, match="weight is required"):
-        reference().snapshot_for(sample_order)
+    area = reference().snapshot_for(sample_order).areas[0]
+    assert area.name.startswith("Fixture Area Alpha") and not area.assignments
+    assert "Is the parcel bulky or heavy?" in area.description
 
 
 def test_source_and_policy_change_mapping_version(sample_order):
@@ -125,8 +135,8 @@ def test_source_and_policy_change_mapping_version(sample_order):
 
 
 def test_old_normal_result_cannot_match_new_heavy_request(sample_order):
-    normal = sample_order.model_copy(update={"weight_kg": Decimal("10")})
-    heavy = sample_order.model_copy(update={"weight_kg": Decimal("11")})
+    normal = sample_order.model_copy(update={"parcel_service": ParcelService.NORMAL})
+    heavy = sample_order.model_copy(update={"parcel_service": ParcelService.BULKY_HEAVY})
     catalog = reference()
     old = GeoResolution(
         draft_id=normal.draft_id,
@@ -215,3 +225,66 @@ def test_individual_clue_search_finds_specific_area_despite_broad_exact_match(sa
     assert ref.references_for(order, "Broad City") == ("test-source:2",)
     assert "test-source:4" in ref.references_for(order, "Specific Plase")
     assert "test-source:4" not in {a.reference for a in ref.snapshot_for(order).areas}
+
+
+@pytest.mark.parametrize("service", [None, *ParcelService])
+@pytest.mark.parametrize("weight", [None, "0.01", "10", "10.01", "100"])
+def test_sole_assignment_covers_both_categories_and_unknown(sample_order, service, weight):
+    order = sample_order.model_copy(
+        update={
+            "parcel_service": service,
+            "weight_kg": Decimal(weight) if weight else None,
+        }
+    )
+    ref = reference(payload(assignment(2)))
+    assert ref.snapshot_for(order).areas[0].assignments[0].route_id == "R2"
+    assert ref.references_for(order, order.original_address) == ("test-source:2",)
+
+
+@pytest.mark.parametrize("service", [None, ParcelService.UNKNOWN])
+@pytest.mark.parametrize("weight", [None, "0.01", "10", "10.01", "100"])
+def test_unknown_dual_service_keeps_area_but_no_assignment(sample_order, service, weight):
+    order = sample_order.model_copy(
+        update={
+            "parcel_service": service,
+            "weight_kg": Decimal(weight) if weight else None,
+        }
+    )
+    ref = reference()
+    area = ref.snapshot_for(order).areas[0]
+    assert area.name.startswith("Fixture Area Alpha") and not area.assignments
+    assert "unknown" in area.description and "operations review" in area.description
+    assert ref.references_for(order, order.original_address) == (area.reference,)
+    request = GeoResolutionRequest(
+        order=order, country_context="LB", company_geography=ref.snapshot_for(order)
+    )
+    partial = GeoResolution(
+        draft_id=order.draft_id,
+        input_fingerprint=GeoResolution.fingerprint_for(order, country_code="LB"),
+        status="unresolved",
+        evaluated_at=utc_now(),
+        locality=area.name,
+        reasons=("missing_mapping",),
+        evidence_references=(area.reference,),
+        mapping_version=ref.version,
+    )
+    assert request.accepts_result(partial) and partial.needs_operations_review
+    assert not request.accepts_result(
+        partial.model_copy(update={"branch_id": "B-normal", "route_id": "R2"})
+    )
+
+
+def test_new_selection_invalidates_former_weight_policy_mapping_version(sample_order):
+    import hashlib
+
+    ref = reference()
+    legacy_binding = json.dumps(
+        {"data": ref.data.model_dump(mode="json"), "policy": ref.policy.model_dump(mode="json")},
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    old_version = ref.data.version + ":" + hashlib.sha256(legacy_binding.encode()).hexdigest()
+    assert ref.version != old_version
+    # The old config keyword is accepted, documented as ignored, never a fallback.
+    assert RoutingPolicy(dual_service_group="Test group").bulky_above_kg is None

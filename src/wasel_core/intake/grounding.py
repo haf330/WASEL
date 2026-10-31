@@ -36,6 +36,31 @@ _FRAGILE = {
     "mesh fragile": False,
     "not fragile": False,
 }
+PARCEL_QUESTIONS = ("Is the parcel bulky or heavy?", "هل الطرد كبير الحجم أو ثقيل؟")
+_PARCEL_SERVICE = {
+    "normal": "normal",
+    "normal parcel": "normal",
+    "the parcel is normal": "normal",
+    "not bulky or heavy": "normal",
+    "the parcel is not bulky or heavy": "normal",
+    "طرد عادي": "normal",
+    "عادي": "normal",
+    "مش كبير ولا تقيل": "normal",
+    "bulky_heavy": "bulky_heavy",
+    "bulky": "bulky_heavy",
+    "heavy": "bulky_heavy",
+    "bulky or heavy": "bulky_heavy",
+    "the parcel is bulky or heavy": "bulky_heavy",
+    "كبير الحجم": "bulky_heavy",
+    "ثقيل": "bulky_heavy",
+    "تقيل": "bulky_heavy",
+    "unknown": "unknown",
+    "i don't know": "unknown",
+    "not sure": "unknown",
+    "مش عارف": "unknown",
+    "ما بعرف": "unknown",
+    "غير معروف": "unknown",
+}
 _CURRENCY = re.compile(r"(?<!\w)(?:usd|dollars?|دولار|lbp|ليرة|ل\.ل)(?!\w)|\$", re.I)
 _LABEL = re.compile(
     r"^(?:order price|price|السعر النهائي(?!\w)|السعر|سعر الطلب|تصحيح السعر)\s*:?\s*", re.I
@@ -68,10 +93,30 @@ def check_occurrences(text, excerpt, field):
         offset = start + 1
     if not starts:
         raise ValueError("Invalid evidence: quote is not verbatim in its source.")
-    if field == "fragile" or field in _INSTRUCTION_FIELDS:
+    if field == "parcel_service" and any(
+        re.search(
+            r"(?:maybe|perhaps|possibly|not sure if|not sure whether|is it|هل|يمكن)\s+$",
+            text[:start],
+            re.I,
+        )
+        or text[start + len(excerpt) :].lstrip().startswith(("?", "؟"))
+        for start in starts
+    ):
+        raise ValueError("Invalid evidence: category quote clips uncertainty or a question.")
+    if field == "weight_kg" and any(
+        re.search(
+            r"(?:over|above|under|below|through|up to|at least|more than|about|"
+            r"فوق|تحت|اكثر من|حوالي|[<>≥≤])\s*$",
+            text[:start],
+            re.I,
+        )
+        for start in starts
+    ):
+        raise ValueError("Invalid evidence: exact weight cannot clip a bound or approximation.")
+    if field in ("fragile", "parcel_service") or field in _INSTRUCTION_FIELDS:
         negated = [
             bool(_NEGATION.search(text[:start]))
-            or field == "fragile"
+            or field in ("fragile", "parcel_service")
             and bool(re.search(r"(?<!\w)not\s+$", text[:start], re.I))
             for start in starts
         ]
@@ -81,7 +126,7 @@ def check_occurrences(text, excerpt, field):
                     "Ambiguity: identical excerpts have conflicting negation contexts."
                 )
             raise ValueError("Invalid evidence: excerpt clips preceding negation.")
-    if field in ("fragile", "order_price"):
+    if field in ("fragile", "order_price", "parcel_service", "weight_kg"):
         for start in starts:
             end = start + len(excerpt)
             if (
@@ -199,12 +244,12 @@ def check_price_context(value, messages, *, currency=None):
         )
 
 
-def grounded_value(field, value, sources, *, currency=None):
+def grounded_value(field, value, sources, *, currency=None, parcel_answer_contexts=()):
     """Return an attributed value or an existing reducer-compatible ValueError."""
-    if field not in {"order_price", "fragile", *_INSTRUCTION_FIELDS}:
+    if field not in {"order_price", "fragile", "parcel_service", "weight_kg", *_INSTRUCTION_FIELDS}:
         return value
     amounts, currencies = [], set()
-    for text, excerpt in sources:
+    for index, (text, excerpt) in enumerate(sources):
         check_occurrences(text, excerpt, field)
         record = _structured(excerpt)
         quote = excerpt
@@ -235,6 +280,46 @@ def grounded_value(field, value, sources, *, currency=None):
                 units.add(record["currency"])
             amounts.append(amount)
             currencies.update(units)
+        elif field == "parcel_service":
+            if record is not None:
+                if quote not in ("normal", "bulky_heavy", "unknown", None):
+                    raise ValueError("Invalid evidence: unsupported parcel service.")
+                expected = quote
+            else:
+                wording = " ".join(quote.casefold().split()).rstrip(".!؟")
+                expected = _PARCEL_SERVICE.get(wording)
+                if (
+                    index < len(parcel_answer_contexts)
+                    and parcel_answer_contexts[index]
+                    and text.strip() == excerpt.strip()
+                ):
+                    expected = {
+                        "yes": "bulky_heavy",
+                        "نعم": "bulky_heavy",
+                        "اي": "bulky_heavy",
+                        "no": "normal",
+                        "لا": "normal",
+                    }.get(wording, expected)
+                if expected is None:
+                    raise ValueError("Invalid evidence: explicit parcel service evidence required.")
+            amounts.append(expected)
+        elif field == "weight_kg":
+            if quote is None and record is not None:
+                expected = None
+            else:
+                wording = str(quote).translate(_DIGITS).casefold().strip()
+                match = re.fullmatch(
+                    r"(?:weight\s*:?\s*)?(-?\d+(?:\.\d+)?)\s*(?:kg|kilograms?|كغ|كيلوغرام)?",
+                    wording,
+                )
+                if not match:
+                    raise ValueError("Invalid evidence: explicit numeric weight required.")
+                if record is None and wording == match[1] and text.strip() != excerpt.strip():
+                    raise ValueError(
+                        "Invalid evidence: weight needs its own numeric source or units."
+                    )
+                expected = Decimal(match[1])
+            amounts.append(expected)
         elif field == "fragile":
             if record is not None and (isinstance(quote, bool) or quote is None):
                 expected = quote
@@ -246,12 +331,15 @@ def grounded_value(field, value, sources, *, currency=None):
         elif re.search(NEGATION_PATTERN.removesuffix("$"), str(quote), re.I):
             if not isinstance(quote, str) or not isinstance(value, str) or quote not in value:
                 raise ValueError("Invalid evidence: preserve full negated instructions verbatim.")
-    if field in ("order_price", "fragile"):
+    if field in ("order_price", "fragile", "parcel_service", "weight_kg"):
         if len(set(amounts)) != 1 or len(currencies) > 1:
             raise ValueError("Ambiguity: conflicting cited values or currencies.")
         if currencies and currency is not None and currency not in currencies:
             raise ValueError("Ambiguity: cited currency conflicts with the order currency.")
-        if amounts[0] != (Decimal(value) if field == "order_price" else value):
+        expected_value = (
+            Decimal(value) if field in ("order_price", "weight_kg") and value is not None else value
+        )
+        if amounts[0] != expected_value:
             raise ValueError(f"Invalid evidence: proposed {field} differs from its cited value.")
         # Keep the first cited representation and the caller's evidence ordering.
         return str(amounts[0]) if field == "order_price" else value

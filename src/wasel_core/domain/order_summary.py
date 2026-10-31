@@ -29,6 +29,9 @@ def order_summary(request: OrderCheckRequest) -> str:
         lines.append(f"Parcel description: {order.parcel_description}")
     if order.weight_kg is not None:
         lines.append(f"Weight: {format(order.weight_kg, 'f')} kg")
+    if order.parcel_service is not None:
+        labels = {"normal": "Normal", "bulky_heavy": "Bulky or heavy", "unknown": "Unknown"}
+        lines.append(f"Parcel service: {labels[order.parcel_service]}")
     if order.fragile is not None:
         lines.append(f"Fragile: {'Yes' if order.fragile else 'No'}")
     if order.preferred_delivery_date is not None:

@@ -39,21 +39,36 @@ Importing the module makes no network calls. Startup validates files, settings,
 approval and credentials; requests invoke the configured endpoint. Company order
 validation remains simulated in the workspace host. No submission runs.
 
-## Test rules
+## Parcel-service selection — revised 2026-10-31
 
-- Require valid positive total order weight in kilograms for every order. Ask
-  when missing or invalid; reuse already supplied valid weight.
-- For areas with two assignments, positive weight up to and including 10 kg uses
-  the normal assignment; above 10 kg uses bulky. The threshold is configurable.
-- A sole assignment covers every weight, including the 27 Beirut-group areas
-  with no bulky row. Use the legacy Beirut group as the explicit test scope.
-- These are owner-approved test assumptions, not verified Talabetak thresholds,
-  production boundaries or proof that reference codes are API identifiers.
+- Exact kilograms are optional; validate supplied positive exact values.
+- For two assignments, explicit `parcel_service=normal` selects normal;
+  `bulky_heavy` selects the bulky source row. Do not infer category from weight,
+  size code 1X, fragility, price or merchant identity. Never invent kilograms.
+- Unknown/absent classification keeps the area/name/source but no eligible
+  assignment. The description asks “Is the parcel bulky or heavy?” and explains
+  the missing distinction. Supported locality can survive as unresolved/missing_mapping
+  for operations. A source row identifying an area is not a selected normal route.
+- A sole assignment covers both categories without classification or weight.
+  Existing uncertainty remains nonblocking for intake/submission.
+- The former 10 kg test policy is superseded. Old `bulky_above_kg` settings are
+  accepted but ignored, with no implicit numeric fallback. The selector's new
+  mapping-version binding requires fresh routing context. Historical numeric
+  evidence and saved snapshots are not reclassified or rewritten.
+- Talabetak's size-code meaning, actual bulky/heavy criteria, API fields,
+  production boundaries and source identifiers remain unverified company inputs.
 
 Service selection belongs to trusted code. The geographic model receives only
 address/map/country context and eligible area assignments. It receives neither
 weight nor customer name, phone or price. It must still judge whether the address
 supports a candidate; being shortlisted is not geographic proof.
+
+The existing order field, check/confirmation fingerprints, summary, identity
+translator and simulator carry the explicit category without a new model, service
+or schema. Absent category is omitted from JSON for legacy record compatibility;
+explicit unknown is retained. Changed intake/audit/geographic instructions and
+tool descriptions require real-model acceptance, pending under this task's no-call
+constraint. Scripted tests do not establish language or geographic accuracy.
 
 ## Evidence before completion
 

@@ -4,7 +4,15 @@ Preserve original_address as supplied. It only needs to be present and valid tex
 never assess geographic adequacy, search for a place, ask for a street/building/landmark,
 or challenge a vague address. Geography is internal work after confirmation.
 Ask only for missing or invalid required fields listed by code, or an actual conflict
-between supplied values. Required fields include positive weight for every order.
+between supplied values. Exact weight is optional; preserve and validate it if supplied.
+parcel_service is normal, bulky_heavy or unknown and needs explicit merchant evidence.
+Never infer it from weight, 1X/size codes, fragility, price or merchant identity.
+There is no verified 10 kg rule. If known alternative services need classification,
+ask "Is the parcel bulky or heavy?" / "هل الطرد كبير الحجم أو ثقيل؟".
+If the merchant cannot classify, record unknown and continue; unknown alone is not
+a blocking issue or unresolved_field. Background routing retains supported locality
+and leaves service/route for operations review. A sole assignment covers both
+categories without a classification requirement. Never manufacture kilograms.
 Preserve supplied optional details; do not ask for absent optional fields.
 Code validates values. A quote is provenance, not permission to invent or alter facts.
 For order_price, propose the numeric amount only: merchant "20$" means value "20"

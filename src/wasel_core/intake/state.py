@@ -28,6 +28,7 @@ from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_checking import OrderCheckRequest
 from wasel_core.intake.grounding import (
+    PARCEL_QUESTIONS,
     check_price_context,
     grounded_value,
     normalize_currency_price,
@@ -183,7 +184,9 @@ def portable_schema():
     result["properties"]["changes"]["items"]["properties"]["value"] = {
         "type": "string",
         "description": (
-            "Normalized text: exact decimals; integer parcel_count; true/false for fragile."
+            "Normalized text: exact decimals; integer parcel_count; true/false for fragile; "
+            "normal/bulky_heavy/unknown for parcel_service. Weight is optional and "
+            "cannot establish parcel_service."
         ),
     }
     return result
@@ -215,7 +218,9 @@ class Intake:
         # Trusted operation context comes from the integration, never model output.
         self.defer_geography = defer_geography
         self.account = AccountContext.model_validate_json(account.model_dump_json())
-        self.required_fields = (*REQUIRED, "weight_kg") if require_weight else REQUIRED
+        # Retain the old caller keyword; mandatory weight is superseded. Supplied
+        # invalid weight still holds the draft through the existing invalid gate.
+        self.required_fields = REQUIRED
         self.geography_context = geography_context
         self.id = str(uuid4())
         self.created = datetime.now(UTC)
@@ -462,6 +467,26 @@ class Intake:
         normalized = TypeAdapter(definition.rebuild_annotation()).validate_python(value)
         return dump(normalized)
 
+    def _parcel_answer_contexts(self, evidence):
+        """Only an actual preceding host question gives a bare yes/no meaning."""
+        messages = {m["id"]: index for index, m in enumerate(self.transcript)}
+        contexts = []
+        for ref in evidence:
+            index = messages[ref.message_id]
+            previous = self.transcript[index - 1] if index else None
+            contexts.append(
+                bool(
+                    previous
+                    and previous["role"] in ("agent", "assistant")
+                    and previous["text"].count("?") + previous["text"].count("؟") == 1
+                    and any(
+                        question.casefold() in previous["text"].casefold()
+                        for question in PARCEL_QUESTIONS
+                    )
+                )
+            )
+        return contexts
+
     def order_state(self):
         """Settled order state, excluding conversation activity and processing gates."""
         return dump(
@@ -486,7 +511,6 @@ class Intake:
         """Run the same local validation on isolated state, without ports or a real mutation."""
         shadow = Intake(
             self.account,
-            require_weight="weight_kg" in self.required_fields,
             defer_geography=self.defer_geography,
             geography_context=self.geography_context,
         )
@@ -557,7 +581,13 @@ class Intake:
                             proposed_currency = proposal_currency
                     normalized = self.normalize(change.field, proposed_value)
                     normalized = grounded_value(
-                        change.field, normalized, sources, currency=proposed_currency
+                        change.field,
+                        normalized,
+                        sources,
+                        currency=proposed_currency,
+                        parcel_answer_contexts=self._parcel_answer_contexts(change.evidence)
+                        if change.field == "parcel_service"
+                        else (),
                     )
                     if change.field == "order_price":
                         check_price_context(normalized, self.transcript, currency=proposed_currency)

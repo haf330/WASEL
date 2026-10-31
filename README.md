@@ -1,5 +1,30 @@
 # WASEL
 
+## Optional exact weight and explicit parcel service
+
+Exact kilograms are optional. Preserve and validate positive weight when supplied;
+missing weight does not prevent completion. `parcel_service` on the existing draft
+is `normal`, `bulky_heavy`, explicit `unknown`, or absent/unclassified. Where the
+service distinction is needed, ask **“Is the parcel bulky or heavy?”**. A category
+needs source evidence; 1X, fragility, price, merchant identity and kilograms do not
+establish it, and no category creates a numeric weight.
+
+A sole assignment covers both categories. With alternative services and unknown
+classification, keep supported locality and leave service/route unresolved for
+operations review. Existing geographic uncertainty remains nonblocking for submission.
+Category edits require fresh checks, exact summary and confirmation; automatic
+synthetic submission and review-only mode retain their existing gates.
+
+Older weight-only records remain readable without category inference. An absent
+new field is omitted from serialization to preserve legacy fingerprints/summaries;
+explicit unknown is retained. `require_weight` remains callable but is a no-op;
+the former `bulky_above_kg` test-policy setting is accepted and ignored. New routing
+contexts invalidate the former weight-selector mapping version. Talabetak size codes,
+production bulky/heavy criteria and API representation remain unresolved. Changed
+runtime instructions/tool language has **pending real-model acceptance**; offline
+tests establish guards and wiring only. See [routing](docs/routing-intake.md) and
+[source evidence](docs/intake-grounding.md).
+
 ## Price evidence in intake
 
 The intake-only instructions ask the model to cite the exact price phrase rather
@@ -284,7 +309,7 @@ creation is excluded.
 
 The local workspace harness can connect the actual geographic resolver through
 `examples/routing-intake.toml`, while company checks remain simulated and messaging
-is recorded locally. This mode requires positive total order weight and uses the
+is recorded locally. This mode accepts optional exact weight and uses the
 owner-curated partial test reference. Missing or uncertain routing stays flagged
 for operations. See [routing setup and limits](docs/routing-intake.md).
 It is not a live WhatsApp or company connection. Real Gemini and GPT-6 Luna/Azure reviewer probes passed

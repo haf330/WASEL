@@ -169,9 +169,13 @@ def routing_flow(flow, *, fail_geography=False):
 
     def context(order):
         value = json.loads(json.dumps(flow.raw["company_geography"]))
-        value["areas"][0]["assignments"][0]["route_id"] = (
-            "synthetic-heavy" if order.weight_kg > 10 else "synthetic-normal"
-        )
+        area = value["areas"][0]
+        if order.parcel_service in (None, "unknown"):
+            area["assignments"] = []
+        else:
+            area["assignments"][0]["route_id"] = (
+                "synthetic-heavy" if order.parcel_service == "bulky_heavy" else "synthetic-normal"
+            )
         return CompanyGeoSnapshot.model_validate(value)
 
     class Reasoning:
@@ -183,15 +187,16 @@ def routing_flow(flow, *, fail_geography=False):
                 raise DependencyFailure("provider_unavailable")
             inputs = json.loads(messages[1]["content"])
             area = inputs["company_geography"]["areas"][0]
-            assignment = area["assignments"][0]
+            assignment = area["assignments"][0] if area["assignments"] else {}
             return json.dumps(
                 {
                     "action": "finish",
                     "conclusion": {
-                        "status": "resolved",
+                        "status": "resolved" if assignment else "unresolved",
                         "locality": area["name"],
-                        "branch_id": assignment["branch_id"],
-                        "route_id": assignment["route_id"],
+                        "branch_id": assignment.get("branch_id"),
+                        "route_id": assignment.get("route_id"),
+                        "reasons": [] if assignment else ["missing_mapping"],
                         "evidence_references": [area["reference"], "input:original_address"],
                     },
                 }
@@ -208,24 +213,26 @@ def routing_flow(flow, *, fail_geography=False):
     return flow
 
 
-def test_configured_weight_required_before_any_checks_or_summary(flow):
+def test_complete_intake_without_weight_or_classification_retains_locality(flow):
     routing_flow(flow)
-    assert ready(flow) is None
-    assert flow.intake.snapshot()["missing"] == ["weight_kg"]
-    assert flow.company.calls == 0 and flow.geographic_model.calls == 0
-    assert not flow.messaging.messages
-    apply(flow, "10", changes=[("weight_kg", "10", "addition")])
+    review = ready(flow)
+    assert flow.intake.snapshot()["missing"] == []
+    assert review.checks.geo_resolution.locality
+    assert review.checks.geo_resolution.route_id is None
+    assert review.checks.needs_operations_review and not review.checks.blocks_submission
+    assert flow.intake.draft.weight_kg is None and flow.intake.draft.parcel_service is None
+    apply(flow, "normal", changes=[("parcel_service", "normal", "addition")])
     assert flow.review().checks.geo_resolution.route_id == "synthetic-normal"
-    assert flow.company.calls == 1 and flow.geographic_model.calls == 1
+    assert flow.company.calls == 2 and flow.geographic_model.calls == 2
 
 
-def test_weight_correction_invalidates_route_summary_and_confirmation(flow):
+def test_category_correction_invalidates_route_summary_and_confirmation(flow):
     routing_flow(flow)
-    flow.raw["order"]["weight_kg"] = "10"
+    flow.raw["order"]["parcel_service"] = "normal"
     original = ready(flow)
     approve(flow)
     assert flow.confirmation_evidence()
-    apply(flow, "11", changes=[("weight_kg", "11", "correction")])
+    apply(flow, "bulky_heavy", changes=[("parcel_service", "bulky_heavy", "correction")])
     updated = flow.review()
     assert updated.summary != original.summary and updated.confirmation is None
     assert updated.checks.geo_resolution.route_id == "synthetic-heavy"
@@ -234,6 +241,137 @@ def test_weight_correction_invalidates_route_summary_and_confirmation(flow):
     assert not original.checks.matches_request(flow.intake.check_request)
     approve(flow)
     assert flow.confirmation_evidence().matches_order(flow.intake.draft)
+
+
+@pytest.mark.parametrize("category", ["normal", "bulky_heavy", "unknown"])
+def test_explicit_category_has_source_and_does_not_require_weight(flow, category):
+    flow.raw["order"]["parcel_service"] = category
+    review = ready(flow)
+    assert flow.intake.draft.parcel_service == category and flow.intake.draft.weight_kg is None
+    assert flow.intake.evidence["parcel_service"][0]["message_id"] == "fixture"
+    assert "Parcel service:" in review.summary.text
+    approve(flow)
+    assert flow.confirmation_evidence()
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "Order Size: 1X",
+        "fragile",
+        "Price 100 USD",
+        "weight 11 kg",
+        "Merchant is Fixture Shop",
+        '{"weight_kg": "11"}',
+        '{"fragile": true}',
+    ],
+)
+@pytest.mark.parametrize("category", ["normal", "bulky_heavy"])
+def test_unsupported_category_holds_existing_order_and_confirmation(flow, source, category):
+    ready(flow)
+    approve(flow)
+    outcome = apply(flow, source, changes=[("parcel_service", category, "addition")])
+    assert outcome["rejected"] and "parcel_service" not in flow.intake.details
+    assert "parcel_service" in flow.intake.snapshot()["issues"]
+    with pytest.raises(ReviewRefused):
+        flow.confirmation_evidence()
+
+
+@pytest.mark.parametrize("category", ["normal", "bulky_heavy"])
+def test_category_cannot_manufacture_numeric_weight(flow, category):
+    ready(flow)
+    outcome = apply(flow, category, changes=[("weight_kg", "11", "addition")])
+    assert outcome["rejected"] and "weight_kg" not in flow.intake.details
+
+
+@pytest.mark.parametrize("weight", ["0.0010", "10", "10.0001", "99.500"])
+def test_voluntary_exact_weight_preserved_without_category_inference(flow, weight):
+    flow.raw["order"]["weight_kg"] = weight
+    ready(flow)
+    assert str(flow.intake.draft.weight_kg) == weight
+    assert flow.intake.draft.parcel_service is None
+    assert f"Weight: {weight} kg" in flow.review().summary.text
+
+
+def test_unknown_correction_rechecks_preserves_locality_and_requires_new_approval(flow):
+    routing_flow(flow)
+    flow.raw["order"]["parcel_service"] = "normal"
+    original = ready(flow)
+    approve(flow)
+    old_confirmation = flow.confirmation_evidence()
+    apply(
+        flow,
+        "I don't know",
+        changes=[("parcel_service", "unknown", "correction")],
+        decision="approve",
+        reference=str(original.summary.message_reference),
+    )
+    current = flow.review()
+    assert current.checks.geo_resolution.locality and current.checks.geo_resolution.route_id is None
+    assert current.checks.needs_operations_review and not current.checks.blocks_submission
+    assert current.confirmation is None and current.summary != original.summary
+    assert not old_confirmation.matches_order(flow.intake.draft)
+    assert not original.checks.geo_resolution.matches_order(flow.intake.draft, country_code="LB")
+    assert flow.geographic_model.calls == 2
+    apply(flow, decision="approve", reference=str(original.summary.message_reference))
+    with pytest.raises(ReviewRefused):
+        flow.confirmation_evidence()
+    approve(flow)
+    assert flow.confirmation_evidence()
+
+
+@pytest.mark.parametrize(
+    ("answer", "category"), [("yes", "bulky_heavy"), ("no", "normal"), ("ما بعرف", "unknown")]
+)
+def test_category_answer_requires_its_actual_preceding_question(flow, answer, category):
+    ready(flow)
+    flow.intake.transcript.append(
+        {"id": "parcel-question", "role": "agent", "text": "Is the parcel bulky or heavy?"}
+    )
+    outcome = apply(flow, answer, changes=[("parcel_service", category, "addition")])
+    assert not outcome["rejected"] and flow.intake.details["parcel_service"] == category
+
+
+@pytest.mark.parametrize(
+    "question", ["Is the price correct?", "Is the parcel bulky or heavy? Is the price correct?"]
+)
+def test_ambiguous_or_other_question_does_not_authorize_category(flow, question):
+    ready(flow)
+    flow.intake.transcript.append({"id": "other-question", "role": "agent", "text": question})
+    outcome = apply(flow, "yes", changes=[("parcel_service", "bulky_heavy", "addition")])
+    assert outcome["rejected"]
+
+
+def test_clipped_category_negation_rejected(flow):
+    turn = flow.begin_turn("negative-category", "not heavy")
+    proposal = proposed(flow, changes=[("parcel_service", "bulky_heavy", "addition")])
+    proposal.changes[0].evidence[0].excerpt = "heavy"
+    assert run(flow.apply(proposal, turn=turn))["rejected"]
+
+
+@pytest.mark.parametrize("source", ["maybe heavy", "not sure if heavy", "is it heavy?", "هل ثقيل؟"])
+def test_category_cannot_clip_uncertainty_or_question(flow, source):
+    turn = flow.begin_turn("uncertain-category", source)
+    proposal = proposed(flow, changes=[("parcel_service", "bulky_heavy", "addition")])
+    proposal.changes[0].evidence[0].excerpt = "ثقيل" if "ثقيل" in source else "heavy"
+    assert run(flow.apply(proposal, turn=turn))["rejected"]
+
+
+@pytest.mark.parametrize(
+    ("source", "excerpt"),
+    [
+        ("Price 11 USD", "11"),
+        ("Size = 1X", "1"),
+        ("over 11 kg", "11 kg"),
+        ("up to 11 kg", "11 kg"),
+        ("about 11 kg", "11 kg"),
+    ],
+)
+def test_weight_cannot_be_manufactured_from_other_numbers_or_bounds(flow, source, excerpt):
+    turn = flow.begin_turn("not-exact-weight", source)
+    proposal = proposed(flow, changes=[("weight_kg", "1" if excerpt == "1" else "11", "addition")])
+    proposal.changes[0].evidence[0].excerpt = excerpt
+    assert run(flow.apply(proposal, turn=turn))["rejected"]
 
 
 @pytest.mark.parametrize("weight", ["0", "-1", None])

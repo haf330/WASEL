@@ -101,11 +101,12 @@ class GeoResolution(BaseModel):
 
     @staticmethod
     def fingerprint_for(order: CanonicalOrderDraft, *, country_code: str | None) -> str:
-        """Hash exact stored address inputs and explicit country context.
+        """Hash exact address inputs, country context and supplied parcel service.
 
         Includes both address texts and the map URL as represented by the
         order contract. Does not normalize spelling, whitespace, or script.
         Country context has no core default. No coordinates are extracted.
+        Omitted service preserves legacy fingerprints; explicit unknown is bound.
         The versioned encoding is stable across JSON round trips.
         """
         country_code = _country_code_adapter.validate_python(country_code)
@@ -116,6 +117,7 @@ class GeoResolution(BaseModel):
                 "clarified_address": order.clarified_address,
                 "map_link": str(order.map_link) if order.map_link is not None else None,
                 "country_code": country_code,
+                **({"parcel_service": order.parcel_service.value} if order.parcel_service else {}),
             },
             ensure_ascii=False,
             sort_keys=True,

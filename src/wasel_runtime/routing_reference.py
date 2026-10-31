@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StrictBool, model_validator
 
+from wasel_core.domain.enums import ParcelService
 from wasel_core.domain.geographic_resolution import (
     CompanyGeoArea,
     CompanyGeoAssignment,
@@ -26,7 +27,8 @@ from wasel_core.domain.records import Record, Text
 
 class RoutingPolicy(Record):
     dual_service_group: Text
-    bulky_above_kg: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
+    # Deprecated test-policy input: accepted for old settings, never consulted.
+    bulky_above_kg: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)] | None = None
     candidate_limit: Annotated[int, Field(strict=True, ge=1, le=20)] = 8
 
 
@@ -120,7 +122,11 @@ class RoutingReference:
         self.aliases = MappingProxyType({key: frozenset(value) for key, value in aliases.items()})
         self.alias_names = tuple(sorted(aliases))
         binding = json.dumps(
-            {"data": data.model_dump(mode="json"), "policy": policy.model_dump(mode="json")},
+            {
+                "data": data.model_dump(mode="json"),
+                "policy": policy.model_dump(mode="json"),
+                "service_selection": "explicit_parcel_service:v2",
+            },
             sort_keys=True,
             ensure_ascii=False,
             separators=(",", ":"),
@@ -163,21 +169,26 @@ class RoutingReference:
 
     def references_for(self, order: CanonicalOrderDraft, text: str) -> tuple[str, ...]:
         """Return only source rows retrieved for this individual clue."""
-        if order.weight_kg is None:
-            raise ValueError("Valid total order weight is required before routing")
-        service = "bulky" if order.weight_kg > self.policy.bulky_above_kg else "normal"
         result = []
         for key in self._candidates(text):
             assignments = self.groups[key]
-            item = assignments[service] if len(assignments) == 2 else assignments["normal"]
+            item = self._eligible(order, assignments) or assignments["normal"]
             result.append(item.reference)
         return tuple(result)
+
+    @staticmethod
+    def _eligible(order: CanonicalOrderDraft, assignments):
+        if len(assignments) == 1:
+            return assignments["normal"]
+        if order.parcel_service == ParcelService.NORMAL:
+            return assignments["normal"]
+        if order.parcel_service == ParcelService.BULKY_HEAVY:
+            return assignments["bulky"]
+        return None
 
     def snapshot_for(
         self, order: CanonicalOrderDraft, *, evidence_text: str | None = None
     ) -> CompanyGeoSnapshot:
-        if order.weight_kg is None:
-            raise ValueError("Valid total order weight is required before routing")
         text = " ".join(
             value for value in (order.original_address, order.clarified_address) if value
         )
@@ -187,8 +198,10 @@ class RoutingReference:
         areas = []
         for key in keys:
             assignments = self.groups[key]
-            service = "bulky" if order.weight_kg > self.policy.bulky_above_kg else "normal"
-            item = assignments[service] if len(assignments) == 2 else assignments["normal"]
+            eligible = self._eligible(order, assignments)
+            # Use the stable source area's reference even when no service is
+            # eligible. Its empty assignments cannot authorize the normal route.
+            item = eligible or assignments["normal"]
             areas.append(
                 CompanyGeoArea(
                     reference=item.reference,
@@ -196,12 +209,22 @@ class RoutingReference:
                     aliases=name_variants(item.area),
                     description=(
                         f"Legacy group: {item.area_context}. Applicable test assignment: "
-                        f"{item.route_name}. Sole routes cover all weights; dual-service "
-                        "eligibility is selected by trusted code. Source labels are not "
+                        + (
+                            f"{item.route_name}. Sole routes cover both parcel categories. "
+                            if eligible and len(assignments) == 1
+                            else f"{item.route_name}, from explicit {order.parcel_service}. "
+                            if eligible
+                            else "none: parcel service is unknown. Is the parcel bulky or heavy? "
+                            "Normal/bulky-heavy distinction is missing; retain supported locality "
+                            "but leave service/route unresolved for operations review. "
+                        )
+                        + "No numeric weight threshold is used. Source labels are not "
                         "verified geographic boundaries."
                     ),
                     assignments=(
-                        CompanyGeoAssignment(branch_id=item.branch_id, route_id=item.route_id),
+                        (CompanyGeoAssignment(branch_id=item.branch_id, route_id=item.route_id),)
+                        if eligible
+                        else ()
                     ),
                 )
             )
@@ -210,7 +233,9 @@ class RoutingReference:
             scope_description=(
                 "Owner-curated company reference for local development. "
                 "Partial local name-search candidates selected for this address "
-                "and weight; alternatives may be absent. No match does not mean "
+                "and explicit parcel service; unknown dual-service areas have no eligible "
+                "assignment. Exact weight is optional and never determines category. "
+                "Alternatives may be absent. No match does not mean "
                 "outside coverage. Test overrides do not establish live policy."
             ),
             coverage_complete=False,

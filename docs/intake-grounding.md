@@ -17,6 +17,25 @@ this check does not authenticate senders. Sender references remain opaque IDs.
 Source text, quotes and evidence order are preserved. No normalized span matching
 or offset reconstruction is supported.
 
+## Parcel service and optional weight — 2026-10-31
+
+`parcel_service` uses the existing proposal/evidence path. Structured quotes must
+contain the exact category field; bounded plain wording includes normal/normal
+parcel/not bulky or heavy, bulky/heavy/bulky or heavy, and explicit unknown/not sure/
+I don't know, plus the Arabic forms in `grounding.py`. Clipped negation, conflicting
+quotes and unsupported wording are held. This finite guard is not general language
+understanding. A bare yes/no requires the actual immediately preceding host message
+to contain the single question “Is the parcel bulky or heavy?” or its supplied
+Arabic equivalent; a price/summary question or multiple questions cannot authorize it.
+No inference from 1X, fragility, price, merchant identity or weight thresholds exists.
+
+Optional `weight_kg` requires an exact numeric source value, in a structured field
+or supported numeric/weight/kg phrase. A category cannot authorize kilograms.
+Positive exact-value validation and precision remain; invalid supplied weight
+retains the existing hold. An absent weight/category is not a validation error.
+Source-supported category changes invalidate checks and summary confirmation.
+Live-language acceptance of changed instructions/tool descriptions remains pending.
+
 ## Supported price forms
 
 Supported numeric quotes are exact Decimal integers or decimals with `.` or Arabic

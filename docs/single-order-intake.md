@@ -15,9 +15,12 @@ geographic results. See [routing setup](routing-intake.md).
   source references, completion/cancellation, validation and unresolved holds.
   Account identity and defaults are supplied by trusted code, never the model.
   No currency, phone-region or delivery-country default is hardcoded here.
-  The configured local host sets `require_weight=True` for every order and injects
-  the trusted reference callback in routing mode. `required_fields` is exposed in
-  snapshots. The generic draft schema keeps optional positive `weight_kg`.
+  `require_weight` remains a compatibility no-op; exact kilograms are optional.
+  The local host injects the trusted reference callback in routing mode.
+  `required_fields` is exposed in snapshots. The draft keeps optional positive
+  `weight_kg` and explicit `parcel_service=normal|bulky_heavy|unknown`.
+  Category absence means unclassified, never normal. It alone does not hold
+  readiness; supplied invalid/conflicting facts still use the existing holds.
 - `Proposal` and `TOOL` define one `propose_order_changes` operation. It reports
   details/corrections, issues/resolutions, intent, address adequacy and review
   interpretation together. The code validates source membership and permitted

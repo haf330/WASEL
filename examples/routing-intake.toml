@@ -10,5 +10,5 @@ customer_data = "invented_only"
 
 [policy]
 dual_service_group = "Beirut"
-bulky_above_kg = "10"
+# Former bulky_above_kg is accepted in old files but ignored. No verified kg cutoff.
 candidate_limit = 8
