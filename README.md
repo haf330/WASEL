@@ -20,6 +20,16 @@ amounts/currencies remain blocked. Evidence is required for intent and approval.
 A focused real-model run passed for the observed wording; broad language accuracy
 and repeated malformed model actions remain unproven.
 
+## Geographic model response handling
+
+When the model emits an initial clues action followed by a premature lookup and
+optionally a finish action in one response, the resolver keeps only the validated
+clues. It discards the unexecuted actions and performs the normal evidence search,
+source checks and routing validation. Conflicting clue actions, malformed tails and
+other invalid outputs still fail safely. Two real synthetic probes exercised this
+recovery and continued to Google; both outcomes remained unresolved. This does not
+prove general model or geographic reliability.
+
 ## Geographic relationships and evidence
 
 The background resolver records each area clue, its local company candidates and

@@ -1,5 +1,10 @@
 # Local geographic routing in intake
 
+The resolver can discard a premature lookup/finish plan appended after an initial
+valid clue action. It validates and executes only the clues; subsequent evidence and
+company checks run normally. Other malformed or conflicting outputs remain failures.
+
+
 ## Relationship evidence and gate inspection
 
 Background traces include area clue candidate references and the relationship gate

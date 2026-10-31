@@ -46,8 +46,8 @@ def overlaps_floor_detail(source: str, excerpt: str) -> bool:
     )
 
 
-def parse_reasoning_turn(raw: str):
-    """Accept repeated identical complete JSON actions, never conflicting actions."""
+def parse_reasoning_turn(raw: str, *, allow_initial_clue_prefix: bool = False):
+    """Accept safe duplicates or discard a premature plan after initial clues."""
     try:
         return ReasoningTurn.model_validate_json(raw), False
     except ValidationError as original:
@@ -61,9 +61,19 @@ def parse_reasoning_turn(raw: str):
                 rest = rest[offset:].lstrip()
         except ValueError:
             raise original from None
-        if rest or len(values) < 2 or any(value != values[0] for value in values[1:]):
+        if rest or len(values) < 2:
             raise original
-        return ReasoningTurn.model_validate(values[0]), True
+        if all(value == values[0] for value in values[1:]):
+            return ReasoningTurn.model_validate(values[0]), True
+        if allow_initial_clue_prefix and len(values) <= 3:
+            try:
+                turns = [ReasoningTurn.model_validate(value) for value in values]
+            except ValidationError:
+                raise original from None
+            actions = [turn.action for turn in turns]
+            if actions in (["clues", "lookup"], ["clues", "lookup", "finish"]):
+                return turns[0], "premature_actions"
+        raise original
 
 
 class GeographicResolver:
@@ -236,10 +246,18 @@ Reason over all evidence together; location wording and a single hit do not prov
             context.start_model()
             raw = await self.model.complete(messages, context)
             try:
-                turn, repeated = parse_reasoning_turn(raw)
+                turn, repeated = parse_reasoning_turn(
+                    raw, allow_initial_clue_prefix=not clues_ready
+                )
                 if repeated:
                     raw = turn.model_dump_json()
-                    self._trace({"kind": "normalized_identical_actions"})
+                    self._trace(
+                        {
+                            "kind": "discarded_premature_actions"
+                            if repeated == "premature_actions"
+                            else "normalized_identical_actions"
+                        }
+                    )
                 self._trace({"kind": "model_action", "action": turn.model_dump(mode="json")})
                 if not clues_ready:
                     if turn.action != "clues" or turn.clues is None:

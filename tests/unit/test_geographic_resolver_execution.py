@@ -674,6 +674,55 @@ def test_identical_repeated_actions_are_normalized_without_accepting_conflicts()
             parse_reasoning_turn(bad)
 
 
+def test_initial_clues_survive_premature_actions_without_executing_them(geo_request):
+    order = geo_request.order.model_copy(update={"original_address": "Specific Place"})
+    request = geo_request.model_copy(update={"order": order})
+    first = {
+        "action": "clues",
+        "clues": [
+            {"text": "Specific Place", "source": "original_address", "kind": "specific_area"}
+        ],
+    }
+    premature = {"action": "lookup", "query": "Imaginary place"}
+    raw = "\n".join(json.dumps(item) for item in (first, premature, finish()))
+    trace = []
+    evidence = Evidence()
+    resolver = GeographicResolver(Model(raw, finish()), evidence, trace=trace.append)
+    result, _ = asyncio.run(
+        resolver.resolve_with_context(
+            request,
+            lambda req, findings: req.company_geography,
+            clue_search=lambda req, items: (req.company_geography, [()]),
+        )
+    )
+    assert [r.query for r in evidence.requests] == ["Specific Place"]
+    assert result.status == "unresolved"
+    assert any(event["kind"] == "discarded_premature_actions" for event in trace)
+
+
+def test_premature_action_normalization_stays_scoped_to_valid_initial_sequence():
+    from pydantic import ValidationError
+
+    from wasel_core.geography.resolver import parse_reasoning_turn
+
+    clue = {"action": "clues", "clues": []}
+    other_clue = {
+        "action": "clues",
+        "clues": [{"text": "x", "source": "original_address", "kind": "other"}],
+    }
+    lookup = {"action": "lookup", "query": "Example"}
+    for objects, initial in [
+        ([clue, lookup], False),
+        ([clue, other_clue], True),
+        ([clue, finish()], True),
+        ([clue, lookup, {"action": "finish"}], True),
+    ]:
+        with pytest.raises(ValidationError):
+            parse_reasoning_turn(
+                "\n".join(json.dumps(obj) for obj in objects), allow_initial_clue_prefix=initial
+            )
+
+
 @pytest.mark.parametrize(
     ("source", "excerpt"),
     [
