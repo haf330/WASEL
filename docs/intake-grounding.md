@@ -84,7 +84,9 @@ amounts in transcript order; `السعر النهائي` or a model's `kind="cor
 alone cannot. The correction must parse as one supported complete price clause.
 JSON address text, negated/quoted/unsupported correction wording grants no such
 authority. A correction without currency does not erase earlier currency conflicts;
-explicit corrected units must also agree with the effective order currency. Later
+explicit corrected units must also agree with the effective order currency.
+An earlier ambiguous labelled clause requires a complete corrected amount and
+currency; it must not cause a permanent hold after such a valid correction. Later
 conflicting statements reopen the hold. This finite correction vocabulary does
 not resolve arbitrary old/new chains or broader conversational meaning.
 

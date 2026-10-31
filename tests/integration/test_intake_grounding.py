@@ -216,6 +216,16 @@ def test_price_context_ambiguous_labelled_amounts_need_clarification(flow, note)
     assert change(flow.intake, "order_price", "25", "25$")["rejected"]
 
 
+@pytest.mark.parametrize("note", ["price 25 USD LBP", "price 21 or 25 USD", "السعر 1,000 USD"])
+def test_price_context_ambiguous_clause_can_be_repaired_by_complete_correction(flow, note):
+    intake = flow.intake
+    intake.transcript.append(dict(id="note", role="merchant", text=note))
+    assert change(intake, "order_price", "25", "25$")["rejected"]
+    assert change(intake, "order_price", "25", "تصحيح السعر 25", kind="correction")["rejected"]
+    result = change(intake, "order_price", "25", "تصحيح السعر 25 USD", kind="correction")
+    assert result["accepted"] == ["order_price"] and "order_price" not in intake.invalid
+
+
 def test_price_context_amount_only_correction_cannot_clear_currency_conflict(flow):
     intake = flow.intake
     intake.transcript = [

@@ -1209,8 +1209,9 @@ open. No price is inferred from unrelated numbers; see
 The phone follow-up passes 1,630 offline tests, including 45 new model/intake cases,
 Ruff lint/format and all eleven README Python examples. Validation uses no external
 network, LLM or Google calls; existing synthetic HTTP tests use local loopback.
-The subsequent price-context increment passes 1,670 tests, including 40 new focused
-cases (30 fail against pre-fix code), Ruff lint/format and all eleven examples.
+The price-context increment passes 1,673 tests, including 43 focused additions
+(33 fail against pre-increment code), Ruff lint/format and all eleven examples.
+Complete supported corrections with explicit units can repair earlier ambiguous clauses.
 
 On Windows, set `$env:PYTHONUTF8 = "1"` before verification so existing Arabic
 fixtures and source files are read as UTF-8. The consolidated checkpoint passes

@@ -147,6 +147,7 @@ def check_price_context(value, messages, *, currency=None):
     if len(identifiers) != len(set(identifiers)):
         raise ValueError("Ambiguity: price context requires unique source identifiers.")
     amounts, currencies = set(), set()
+    ambiguous = False
     for message in messages:
         if message["role"] != "merchant":
             continue
@@ -177,17 +178,18 @@ def check_price_context(value, messages, *, currency=None):
                     amount, units = _price(clause)
                 except ValueError as error:
                     if label and str(error).startswith("Ambiguity:"):
-                        raise ValueError(
-                            "Ambiguity: explicit contextual price needs clarification."
-                        ) from error
+                        ambiguous = True
                     # Unsupported surrounding prose stays a semantic-review concern.
                     continue
                 if record is None and re.match(r"^تصحيح السعر(?=\s|:)", normalized):
                     amounts.clear()
                     if units:
                         currencies.clear()
+                        ambiguous = False
                 amounts.add(amount)
                 currencies.update(units)
+    if ambiguous:
+        raise ValueError("Ambiguity: explicit contextual price needs clarification.")
     amounts.add(Decimal(value))
     if currency is not None:
         currencies.add(currency)
