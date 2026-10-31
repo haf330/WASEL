@@ -1839,6 +1839,10 @@
       "observed_baseline": {
         "status": "accepted",
         "result": "25"
+      },
+      "current_baseline": {
+        "status": "rejected",
+        "error": "Ambiguity: conflicting explicit price statements; merchant clarification is required."
       }
     },
     {

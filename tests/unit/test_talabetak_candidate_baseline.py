@@ -90,6 +90,7 @@ def test_report_disaggregates_every_bucket_and_preserves_known_gaps(catalog):
         "SYN-ORD-040",
         "SYN-ORD-042",
         "SYN-ORD-063",
+        "SYN-ORD-064",
         "SYN-ORD-073",
         "SYN-ORD-076",
         "SYN-ORD-078",
@@ -103,8 +104,12 @@ def test_report_disaggregates_every_bucket_and_preserves_known_gaps(catalog):
     assert set(report["historical_gap_ids"]) == changed | set(report["remaining_gaps"])
     for row in report["cases"]:
         assert row["matches_frozen_baseline"] == (row["id"] not in changed)
-    assert set(report["remaining_gaps"]) == {"SYN-ORD-064", "SYN-ORD-089"}
-    for bucket, historical, current in [("P2", 5, 10), ("M3", 1, 2), ("F2", 1, 2), ("F3", 4, 8)]:
+    assert set(report["remaining_gaps"]) == {"SYN-ORD-089"}
+    contextual = next(row for row in report["cases"] if row["id"] == "SYN-ORD-064")
+    assert contextual["measurement_scope"] == "grounded_value_with_supplied_price_context"
+    assert contextual["historical_observation"] == {"status": "accepted", "result": "25"}
+    assert contextual["observed"]["status"] == "rejected"
+    for bucket, historical, current in [("P2", 5, 10), ("M3", 1, 3), ("F2", 1, 2), ("F3", 4, 8)]:
         assert report["buckets"][bucket]["historical_desired_hits"] == historical
         assert report["buckets"][bucket]["desired_hits"] == current
     assert report["buckets"]["R2"]["metrics"]["both_side_conflict_recall"]["sum"] == 3

@@ -136,6 +136,67 @@ def normalize_currency_price(value, *, currency=None):
     return str(amount), next(iter(units), None)
 
 
+def check_price_context(value, messages, *, currency=None):
+    """Compare supported complete merchant price clauses, never arbitrary numbers.
+
+    Structured canonical price changes remain governed by cited evidence. Only
+    their address carriers supply additional context; JSON key order cannot
+    authorize a correction. Plain explicit corrections follow transcript order.
+    """
+    identifiers = [m["id"] for m in messages]
+    if len(identifiers) != len(set(identifiers)):
+        raise ValueError("Ambiguity: price context requires unique source identifiers.")
+    amounts, currencies = set(), set()
+    for message in messages:
+        if message["role"] != "merchant":
+            continue
+        try:
+            record = _structured(message["text"])
+        except ValueError:
+            continue
+        texts = (
+            [record.get(field) for field in ("original_address", "clarified_address")]
+            if record is not None
+            else [message["text"]]
+        )
+        for text in texts:
+            if not isinstance(text, str):
+                continue
+            for clause in re.split(r"[;؛\n]", text):
+                normalized = " ".join(clause.translate(_DIGITS).casefold().split())
+                label = _LABEL.match(normalized)
+                if (
+                    label
+                    and re.match(r"\w", normalized[label.end() - 1])
+                    and re.match(r"\w", normalized[label.end() :])
+                ):
+                    continue
+                if not label and not _CURRENCY.search(normalized):
+                    continue
+                try:
+                    amount, units = _price(clause)
+                except ValueError as error:
+                    if label and str(error).startswith("Ambiguity:"):
+                        raise ValueError(
+                            "Ambiguity: explicit contextual price needs clarification."
+                        ) from error
+                    # Unsupported surrounding prose stays a semantic-review concern.
+                    continue
+                if record is None and re.match(r"^تصحيح السعر(?=\s|:)", normalized):
+                    amounts.clear()
+                    if units:
+                        currencies.clear()
+                amounts.add(amount)
+                currencies.update(units)
+    amounts.add(Decimal(value))
+    if currency is not None:
+        currencies.add(currency)
+    if len(amounts) > 1 or len(currencies) > 1:
+        raise ValueError(
+            "Ambiguity: conflicting explicit price statements; merchant clarification is required."
+        )
+
+
 def grounded_value(field, value, sources, *, currency=None):
     """Return an attributed value or an existing reducer-compatible ValueError."""
     if field not in {"order_price", "fragile", *_INSTRUCTION_FIELDS}:

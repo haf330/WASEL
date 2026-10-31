@@ -48,6 +48,228 @@ def test_bare_foreign_phone_ambiguous_correction_keeps_hold_until_explicit_repai
     assert result["accepted"] and "customer_phone" not in flow.intake.invalid
 
 
+@pytest.mark.parametrize("field", ["original_address", "clarified_address"])
+@pytest.mark.parametrize("note_first", [False, True])
+def test_price_context_uncited_note_blocks_selected_price_in_either_order(flow, field, note_first):
+    intake = flow.intake
+    note = "السعر النهائي 21$"
+    price = dict(id="price", role="merchant", text="25$")
+    if not note_first:
+        intake.transcript.append(price)
+    assert change(intake, field, note, note)["accepted"] == [field]
+    if note_first:
+        intake.transcript.append(price)
+    result = change(
+        intake, "order_price", "25", "25$", refs=[dict(message_id="price", excerpt="25$")]
+    )
+    assert "order_price" not in result["accepted"]
+    assert "order_price" in intake.invalid
+    assert intake.details[field] == note
+    assert intake.snapshot()["canonical_order"] is None
+
+
+@pytest.mark.parametrize(
+    "note",
+    ["price 21 USD", "21 USD", "سعر الطلب 21 دولار", "price: 25 LBP", "price 0", "price عشرين"],
+)
+def test_price_context_explicit_amount_or_currency_conflict_holds(flow, note):
+    intake = flow.intake
+    intake.transcript.append(dict(id="note", role="merchant", text=note))
+    result = change(intake, "order_price", "25", "25$")
+    assert result["rejected"] and "order_price" in intake.invalid
+
+
+@pytest.mark.parametrize("separator", ["; ", "؛ ", "\n"])
+def test_price_context_same_message_conflict_keeps_citation_only_contract_narrow(flow, separator):
+    text = "25$" + separator + "السعر النهائي 21$"
+    assert grounded_value("order_price", "25", [(text, "25$")], currency="USD") == "25"
+    result = change(flow.intake, "order_price", "25", text, excerpt="25$")
+    assert result["rejected"] and "order_price" in flow.intake.invalid
+
+
+def test_price_context_later_note_without_price_change_invalidates_approval(flow):
+    ready(flow)
+    approve(flow)
+    old_price = flow.intake.details["order_price"]
+    result = apply(
+        flow,
+        "السعر النهائي 21$; Synthetic box",
+        changes=[("parcel_description", "Synthetic box", "addition")],
+    )
+    assert "parcel_description" in result["accepted"]
+    assert flow.intake.details["order_price"] == old_price
+    assert "order_price" in flow.intake.invalid and flow.intake.check_request is None
+    with pytest.raises(ReviewRefused):
+        flow.confirmation_evidence()
+    apply(flow, "done", intent="finished")
+    assert "order_price" in flow.intake.invalid and flow.intake.check_request is None
+
+
+def test_price_context_conflict_does_not_discard_independent_change(flow):
+    intake = flow.intake
+    intake.transcript = [
+        dict(id="price", role="merchant", text="25$"),
+        dict(id="note", role="merchant", text="السعر النهائي 21$"),
+        dict(id="box", role="merchant", text="Synthetic box"),
+    ]
+    result = intake.apply(
+        Proposal(
+            changes=[
+                dict(
+                    field="order_price",
+                    value="25",
+                    kind="addition",
+                    evidence=[dict(message_id="price", excerpt="25$")],
+                ),
+                dict(
+                    field="parcel_description",
+                    value="Synthetic box",
+                    kind="addition",
+                    evidence=[dict(message_id="box", excerpt="Synthetic box")],
+                ),
+            ]
+        )
+    )
+    assert result["accepted"] == ["parcel_description"]
+    assert "order_price" in intake.invalid
+
+
+@pytest.mark.parametrize(
+    "fake_signal", ["21$", "مش تصحيح السعر 21$", '"تصحيح السعر 21$"', "تصحيح السعر 21$?"]
+)
+def test_price_context_model_flag_or_unsupported_correction_cannot_erase_conflict(
+    flow, fake_signal
+):
+    intake = flow.intake
+    intake.transcript = [
+        dict(id="old", role="merchant", text="25$"),
+        dict(id="note", role="merchant", text="السعر النهائي 21$"),
+    ]
+    result = change(intake, "order_price", "21", fake_signal, excerpt="21$", kind="correction")
+    assert result["rejected"] and "order_price" in intake.invalid
+
+
+def test_price_context_explicit_correction_resolves_then_later_conflict_holds(flow):
+    intake = flow.intake
+    assert change(intake, "order_price", "25", "25$")["accepted"]
+    change(intake, "clarified_address", "السعر النهائي 21$", "السعر النهائي 21$")
+    assert "order_price" in intake.invalid
+    result = change(intake, "order_price", "21", "تصحيح السعر 21$", kind="correction")
+    assert result["accepted"] == ["order_price"] and "order_price" not in intake.invalid
+    assert intake.details["order_price"] == "21"
+    assert intake.evidence["order_price"][0]["excerpt"] == "تصحيح السعر 21$"
+    assert intake.transcript[-2]["text"] == "السعر النهائي 21$"
+    change(intake, "parcel_description", "Synthetic box", "price 23 USD; Synthetic box")
+    assert "order_price" in intake.invalid
+
+
+@pytest.mark.parametrize("field", ["original_address", "clarified_address"])
+def test_price_context_structured_address_note_is_still_available_context(flow, field):
+    quote = json.dumps({field: "السعر النهائي 21$"}, ensure_ascii=False)
+    flow.intake.transcript.append(dict(id="note", role="merchant", text=quote))
+    assert change(flow.intake, "order_price", "25", "25$")["rejected"]
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "floor 21",
+        "phone 21",
+        "weight 21 kg",
+        "parcel count 21",
+        "delivery fee 21 USD",
+        "building 21",
+        "pricey building 21",
+        "near price 21 USD",
+    ],
+)
+def test_price_context_unrelated_numbers_are_not_prices(flow, note):
+    flow.intake.transcript.append(dict(id="note", role="merchant", text=note))
+    assert change(flow.intake, "order_price", "25", "25$")["accepted"] == ["order_price"]
+
+
+def test_price_context_ignores_assistant_and_preserves_equivalent_amount_representation(flow):
+    intake = flow.intake
+    intake.transcript = [
+        dict(id="a", role="assistant", text="السعر النهائي 21$"),
+        dict(id="m", role="merchant", text="price 25.00 USD"),
+    ]
+    assert change(intake, "order_price", "25", "25.0000 USD")["accepted"] == ["order_price"]
+    assert intake.details["order_price"] == "25.0000"
+
+
+def test_price_context_duplicate_source_cannot_authorize_correction(flow):
+    flow.intake.transcript = [
+        dict(id="price", role="merchant", text="25$"),
+        dict(id="duplicate", role="merchant", text="السعر النهائي 21$"),
+        dict(id="duplicate", role="merchant", text="تصحيح السعر 25$"),
+    ]
+    result = change(
+        flow.intake, "order_price", "25", "25$", refs=[dict(message_id="price", excerpt="25$")]
+    )
+    assert result["rejected"] and "order_price" in flow.intake.invalid
+
+
+@pytest.mark.parametrize("note", ["price 25 USD LBP", "price 21 or 25 USD", "السعر 1,000 USD"])
+def test_price_context_ambiguous_labelled_amounts_need_clarification(flow, note):
+    flow.intake.transcript.append(dict(id="note", role="merchant", text=note))
+    assert change(flow.intake, "order_price", "25", "25$")["rejected"]
+
+
+def test_price_context_amount_only_correction_cannot_clear_currency_conflict(flow):
+    intake = flow.intake
+    intake.transcript = [
+        dict(id="old", role="merchant", text="25 USD"),
+        dict(id="note", role="merchant", text="price 21 LBP"),
+    ]
+    assert change(intake, "order_price", "21", "تصحيح السعر 21", kind="correction")["rejected"]
+    assert change(intake, "order_price", "21", "تصحيح السعر 21 USD", kind="correction")[
+        "accepted"
+    ] == ["order_price"]
+
+
+def test_price_context_structured_note_cannot_authorize_correction(flow):
+    intake = flow.intake
+    intake.transcript = [
+        dict(id="old", role="merchant", text="25$"),
+        dict(id="note", role="merchant", text="السعر النهائي 21$"),
+    ]
+    text = json.dumps(
+        {"order_price": "25", "clarified_address": "تصحيح السعر 25$"}, ensure_ascii=False
+    )
+    assert change(intake, "order_price", "25", text, kind="correction")["rejected"]
+
+
+def test_price_context_currency_only_change_cannot_hide_conflict(flow):
+    intake = flow.intake
+    intake.details["currency"] = "USD"
+    assert change(intake, "order_price", "25", "25 USD")["accepted"]
+    result = change(intake, "currency", "LBP", "LBP", kind="correction")
+    assert "currency" in result["accepted"]
+    assert "order_price" in intake.invalid and intake.details["order_price"] == "25"
+
+
+def test_price_context_supported_correction_requires_new_summary_and_confirmation(flow):
+    ready(flow)
+    approve(flow)
+    old_summary = flow.review().summary.message_reference
+    apply(flow, "السعر النهائي 21$")
+    assert flow.intake.check_request is None
+    apply(flow, "تصحيح السعر 21$", changes=[("order_price", "21", "correction")])
+    assert "order_price" not in flow.intake.invalid
+    assert flow.review().summary.message_reference != old_summary
+    assert flow.review().confirmation is None
+    approve(flow)
+    assert flow.confirmation_evidence().matches_order(flow.intake.draft)
+
+
+def test_price_context_embedded_label_words_with_numbers_are_not_prices(flow):
+    flow.intake.transcript.append(
+        dict(id="note", role="merchant", text="pricey building 21 and floor 25 USD")
+    )
+    assert change(flow.intake, "order_price", "25", "25$")["accepted"]
+
+
 def change(intake, field, value, text, *, excerpt=None, kind="addition", refs=None):
     message_id = f"source-{len(intake.transcript)}"
     intake.transcript.append({"id": message_id, "role": "merchant", "text": text})

@@ -1183,7 +1183,7 @@ The offline Talabetak candidate baseline adds 96 sanitized operational/negative
 cases in `tests/fixtures/talabetak_candidate_baseline.json`. Standard pytest uses
 only its 11-area / 14-assignment slice and asserts explicit current expectations
 plus contract invariants. Historical `observed_baseline` values stay unchanged;
-eleven reviewed cases add `current_baseline`. Desired outcomes remain separate:
+twelve reviewed cases add `current_baseline`. Desired outcomes remain separate:
 a passing suite does not mean all operational targets pass.
 From this application directory, run
 `uv run --offline python scripts/talabetak_candidate_baseline.py`
@@ -1196,13 +1196,21 @@ test reference, never verified production authority. Bounded grounding now accep
 `الطرد قابل للكسر` and `السعر النهائي 21$`, and rejects `ممنوع`/`عدم` clips or
 positive rewrites of fully cited prohibitions. F2 progresses from 1/2 to 2/2,
 F3 from 4/8 to 8/8, and M3 from 1/3 to 2/3. The bounded phone follow-up improves
-P2 from 5/10 to 10/10 using five reviewed bare-digit expectations. Uncited
-cross-field price conflicts and partial/extra routing candidates remain open.
-No general Arabic interpretation or uncited-field scan is added; see
+P2 from 5/10 to 10/10 using five reviewed bare-digit expectations. The bounded
+price-context check improves M3 from 2/3 to 3/3: intake blocks a selected price
+when another supported merchant price clause conflicts, even without a price
+proposal. The report labels SYN-ORD-064 as citation validation plus supplied price
+context; its historical citation-only acceptance remains unchanged. A supported
+plain-text `تصحيح السعر ...` can supersede earlier context; a model correction
+flag alone cannot. Raw evidence and independent valid changes are preserved.
+General price-language/correction interpretation and partial/extra routing remain
+open. No price is inferred from unrelated numbers; see
 [supported forms and guards](docs/intake-grounding.md). No private source workbook is required.
 The phone follow-up passes 1,630 offline tests, including 45 new model/intake cases,
 Ruff lint/format and all eleven README Python examples. Validation uses no external
 network, LLM or Google calls; existing synthetic HTTP tests use local loopback.
+The subsequent price-context increment passes 1,670 tests, including 40 new focused
+cases (30 fail against pre-fix code), Ruff lint/format and all eleven examples.
 
 On Windows, set `$env:PYTHONUTF8 = "1"` before verification so existing Arabic
 fixtures and source files are read as UTF-8. The consolidated checkpoint passes

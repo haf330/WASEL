@@ -58,6 +58,43 @@ Proposed and cited amounts must be numerically equal: `999` citing `18.4500` fai
 retain the first cited decimal representation and original evidence order.
 Conflicting reference values are ambiguous. Quotes cannot cut a word/numeric token.
 
+## Explicit price context available to intake
+
+`grounded_value` still validates only the supplied citations. Intake additionally
+calls `check_price_context` with this order's transcript before accepting a price
+and on later turns without a price proposal. A conflicting note cannot be hidden
+by omitting its citation or the price change. Only the price receives an invalid
+hold; independent valid changes still apply. Existing checking/summary/confirmation
+gates prevent use of an older approved price while that hold remains.
+
+The context recognizer splits merchant text at newlines and `;`/`؛`. It compares
+whole supported price-labelled clauses or standalone currency amounts using the
+same exact Decimal/currency parser. Floors, phone/parcel numbers, weights, fee
+prose and arbitrary numbers are not inferred to be prices. Ambiguous labelled
+amounts/currencies need clarification. Unsupported surrounding prose is left to
+semantic review; this is not a general price or Arabic interpreter.
+
+For a complete structured merchant object, only its existing `original_address`
+and `clarified_address` strings add contextual clauses. Canonical price fields
+retain the existing cited-change/correction behavior. Assistant messages are
+ignored, and duplicate source identifiers cannot authorize a correction.
+
+A supported plain-text `تصحيح السعر 21$` clause supersedes earlier contextual
+amounts in transcript order; `السعر النهائي` or a model's `kind="correction"`
+alone cannot. The correction must parse as one supported complete price clause.
+JSON address text, negated/quoted/unsupported correction wording grants no such
+authority. A correction without currency does not erase earlier currency conflicts;
+explicit corrected units must also agree with the effective order currency. Later
+conflicting statements reopen the hold. This finite correction vocabulary does
+not resolve arbitrary old/new chains or broader conversational meaning.
+
+The guard never writes a price, changes raw evidence or clears an invalid hold by
+itself. A valid cited price change is still required for repair, followed by fresh
+checks, a new summary and later confirmation. For example, citing `25$` while a
+delivery note says `السعر النهائي 21$` now blocks intake. The sanitized baseline
+labels that case's supplied-context measurement separately from its preserved
+historical citation-only observation.
+
 ## Fragility and instruction negation
 
 The complete phrase recognizer supports `الطرد قابل للكسر`/`قابل للكسر`/`fragile` as true and

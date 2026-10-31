@@ -16,7 +16,7 @@ from unittest.mock import patch
 from pydantic import ValidationError
 
 from wasel_core.domain.models import CanonicalOrderDraft
-from wasel_core.intake.grounding import grounded_value
+from wasel_core.intake.grounding import check_price_context, grounded_value
 from wasel_runtime.routing_reference import RoutingData, RoutingPolicy, RoutingReference
 
 FIXTURE = Path(__file__).resolve().parents[1] / "tests/fixtures/talabetak_candidate_baseline.json"
@@ -76,6 +76,17 @@ def observe(case, catalog):
             result = grounded_value(
                 case["field"], case["value"], case["sources"], currency=case.get("currency")
             )
+            if case["field"] == "order_price" and case.get("uncited_source_components"):
+                # Measure the intake's supplied-context guard explicitly, while
+                # retaining the historical citation-only observation unchanged.
+                texts = [text for text, _ in case["sources"]] + list(
+                    case["uncited_source_components"].values()
+                )
+                check_price_context(
+                    result,
+                    [dict(id=str(i), role="merchant", text=text) for i, text in enumerate(texts)],
+                    currency=case.get("currency"),
+                )
         else:
             snapshot = catalog.snapshot_for(draft(case))
             result = {
@@ -164,6 +175,11 @@ def evaluate(fixture, catalog, label):
             {
                 "id": case["id"],
                 "bucket": case["bucket"],
+                "measurement_scope": (
+                    "grounded_value_with_supplied_price_context"
+                    if case.get("uncited_source_components")
+                    else case["contract"]
+                ),
                 "observed": observed,
                 "historical_observation": frozen,
                 "matches_frozen_baseline": observed == frozen,

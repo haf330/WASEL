@@ -27,7 +27,11 @@ from wasel_core.domain.geographic_evidence import GeoEvidenceFinding
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_checking import OrderCheckRequest
-from wasel_core.intake.grounding import grounded_value, normalize_currency_price
+from wasel_core.intake.grounding import (
+    check_price_context,
+    grounded_value,
+    normalize_currency_price,
+)
 
 FIELDS = tuple(
     n
@@ -555,6 +559,8 @@ class Intake:
                     normalized = grounded_value(
                         change.field, normalized, sources, currency=proposed_currency
                     )
+                    if change.field == "order_price":
+                        check_price_context(normalized, self.transcript, currency=proposed_currency)
                     if (
                         change.field == "clarified_address"
                         and previous
@@ -703,6 +709,18 @@ class Intake:
                 if self.address_quality != proposal.address_quality:
                     self.address_evidence = [r.model_dump() for r in proposal.address_evidence]
                 self.address_quality = proposal.address_quality
+        if "order_price" in self.details and not any(
+            c.field == "order_price" for c in proposal.changes
+        ):
+            try:
+                check_price_context(
+                    self.details["order_price"],
+                    self.transcript,
+                    currency=self.details.get("currency") or self.account.defaults.currency,
+                )
+            except ValueError as error:
+                self.invalid["order_price"] = str(error)
+                rejected.append({"field": "order_price", "reason": str(error)})
         self.interpretation_pending = False
         if self.order_state() != before:
             self.updated = datetime.now(UTC)
