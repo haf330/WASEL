@@ -392,6 +392,16 @@ Source repository: [haf330/WASEL](https://github.com/haf330/WASEL) (private).
 
 The model preserves name spacing within names, original address text, and exact decimal prices. Phone numbers are checked against country numbering metadata and stored in E.164 international format. Deployment context supplies a country for national numbers; adapters will format numbers for company APIs and local display. Number validation does not verify ownership or reachability.
 
+With a known phone region, bare ASCII country-prefixed digits such as `254712345678`
+can normalize to `+254712345678`. The full digits must already match a valid E.164
+number; the added interpretation never repairs or removes digits. If the regional
+and international interpretations are valid but different, validation rejects the
+input as ambiguous; supply `+` or `00` to make the international intent explicit.
+This applies to both phone fields. Existing national parsing and explicit formats
+remain supported; unprefixed numbers still require a known region. The fallback
+does not infer a country from the address, expand to formatted/Unicode bare foreign
+inputs, or change raw source/evidence text.
+
 Phone and customer requirements remain provisional pending the company contract. A known currency default may come from deployment context; nonzero prices require a resolved currency. Zero prices can omit currency. Use strings or `Decimal` for fractional monetary and weight values; binary floating-point inputs are rejected to avoid precision loss.
 
 Draft snapshots are immutable and reject unknown fields. Source references identify conversation/request records. Synthetic operation memory and submission journals can now retain those records separately, as described below. The caller must authenticate and authorize merchant/staff context before constructing records. Confirmation/submission record validation is implemented below; full intake conversations, edit history, live-verified address reasoning and routing, incomplete-input collection, batch workflows, receipt calculations, real API submission, and external integrations are not implemented. Synthetic persistence and transient complete batch inputs are implemented. WASEL is not ready for production use.
@@ -1173,7 +1183,7 @@ The offline Talabetak candidate baseline adds 96 sanitized operational/negative
 cases in `tests/fixtures/talabetak_candidate_baseline.json`. Standard pytest uses
 only its 11-area / 14-assignment slice and asserts explicit current expectations
 plus contract invariants. Historical `observed_baseline` values stay unchanged;
-only six reviewed cases add `current_baseline`. Desired outcomes remain separate:
+eleven reviewed cases add `current_baseline`. Desired outcomes remain separate:
 a passing suite does not mean all operational targets pass.
 From this application directory, run
 `uv run --offline python scripts/talabetak_candidate_baseline.py`
@@ -1185,12 +1195,13 @@ and DNS and calls no model/provider. Sources are labelled owner-curated v7 draft
 test reference, never verified production authority. Bounded grounding now accepts
 `الطرد قابل للكسر` and `السعر النهائي 21$`, and rejects `ممنوع`/`عدم` clips or
 positive rewrites of fully cited prohibitions. F2 progresses from 1/2 to 2/2,
-F3 from 4/8 to 8/8, and M3 from 1/3 to 2/3. Bare foreign phone digits, uncited
+F3 from 4/8 to 8/8, and M3 from 1/3 to 2/3. The bounded phone follow-up improves
+P2 from 5/10 to 10/10 using five reviewed bare-digit expectations. Uncited
 cross-field price conflicts and partial/extra routing candidates remain open.
 No general Arabic interpretation or uncited-field scan is added; see
 [supported forms and guards](docs/intake-grounding.md). No private source workbook is required.
-This bounded follow-up passes 1,542 offline tests (45 focused additions), Ruff
-lint/format and all eleven README Python examples. Validation makes no external
+The phone follow-up passes 1,630 offline tests, including 45 new model/intake cases,
+Ruff lint/format and all eleven README Python examples. Validation uses no external
 network, LLM or Google calls; existing synthetic HTTP tests use local loopback.
 
 On Windows, set `$env:PYTHONUTF8 = "1"` before verification so existing Arabic

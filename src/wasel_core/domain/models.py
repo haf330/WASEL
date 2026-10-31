@@ -31,6 +31,8 @@ class CanonicalOrderDraft(BaseModel):
     records that context; it does not authenticate or authorize the caller.
     Local phones require context={"phone_region": "LB"}, for example. A known
     currency default may be supplied as context={"default_currency": "USD"}.
+    Bare ASCII country-prefixed digits also require a known region; conflicting
+    valid national/international interpretations require an explicit prefix.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
@@ -105,6 +107,28 @@ class CanonicalOrderDraft(BaseModel):
             number = phonenumbers.parse(value, region)
         except phonenumbers.NumberParseException as error:
             raise ValueError("phone number cannot be parsed") from error
+        if value.isascii() and value.isdecimal():
+            try:
+                international = phonenumbers.parse("+" + value, None)
+            except phonenumbers.NumberParseException:
+                international = None
+            # Only add a strict country-prefixed interpretation: no inserted,
+            # removed or repaired digits, and no preference between valid numbers.
+            if (
+                international is not None
+                and phonenumbers.is_valid_number(international)
+                and phonenumbers.format_number(international, phonenumbers.PhoneNumberFormat.E164)
+                == "+" + value
+            ):
+                if (
+                    phonenumbers.is_valid_number(number)
+                    and phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
+                    != "+" + value
+                ):
+                    raise ValueError(
+                        "phone number is ambiguous; use an explicit international prefix"
+                    )
+                number = international
         if not phonenumbers.is_valid_number(number):
             raise ValueError("phone number does not match a valid numbering pattern")
         return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)

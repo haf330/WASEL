@@ -1029,6 +1029,14 @@
       "observed_baseline": {
         "status": "rejected",
         "error": "Value error, phone number does not match a valid numbering pattern"
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+254712345678",
+          "order_price": "0",
+          "currency": null
+        }
       }
     },
     {
@@ -1078,6 +1086,14 @@
       "observed_baseline": {
         "status": "rejected",
         "error": "Value error, phone number does not match a valid numbering pattern"
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+8801712345678",
+          "order_price": "0",
+          "currency": null
+        }
       }
     },
     {
@@ -1127,6 +1143,14 @@
       "observed_baseline": {
         "status": "rejected",
         "error": "Value error, phone number does not match a valid numbering pattern"
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+212612345678",
+          "order_price": "0",
+          "currency": null
+        }
       }
     },
     {
@@ -1176,6 +1200,14 @@
       "observed_baseline": {
         "status": "rejected",
         "error": "Value error, phone number does not match a valid numbering pattern"
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+447400123456",
+          "order_price": "0",
+          "currency": null
+        }
       }
     },
     {
@@ -1225,6 +1257,14 @@
       "observed_baseline": {
         "status": "rejected",
         "error": "Value error, phone number does not match a valid numbering pattern"
+      },
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "customer_phone": "+251911234567",
+          "order_price": "0",
+          "currency": null
+        }
       }
     },
     {

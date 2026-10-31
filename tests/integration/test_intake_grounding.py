@@ -14,6 +14,40 @@ from wasel_core.intake.state import Evidence, Intake, Proposal
 flow = intake_flow
 
 
+@pytest.mark.parametrize("field", ["customer_phone", "alternative_phone"])
+def test_bare_foreign_phone_intake_retains_verbatim_source(flow, field):
+    defaults = flow.intake.account.defaults.model_dump(mode="json")
+    defaults.update(phone_region="LB", phone_region_source="company")
+    flow.intake.account = type(flow.intake.account).model_validate(
+        flow.intake.account.model_dump(mode="json") | {"defaults": defaults}
+    )
+    text = "254712345678"
+    result = change(flow.intake, field, text, text)
+    assert result["accepted"] == [field]
+    assert flow.intake.details[field] == "+254712345678"
+    assert flow.intake.transcript[-1]["text"] == text
+    assert flow.intake.evidence[field][0]["excerpt"] == text
+
+
+def test_bare_foreign_phone_ambiguous_correction_keeps_hold_until_explicit_repair(flow):
+    defaults = flow.intake.account.defaults.model_dump(mode="json")
+    defaults.update(phone_region="DE", phone_region_source="company")
+    flow.intake.account = type(flow.intake.account).model_validate(
+        flow.intake.account.model_dump(mode="json") | {"defaults": defaults}
+    )
+    assert change(flow.intake, "customer_phone", "+447400123456", "+447400123456")["accepted"]
+    result = change(
+        flow.intake, "customer_phone", "447400123456", "447400123456", kind="correction"
+    )
+    assert result["rejected"] and "customer_phone" in flow.intake.invalid
+    assert flow.intake.details["customer_phone"] == "+447400123456"
+    assert flow.intake.snapshot()["canonical_order"] is None
+    result = change(
+        flow.intake, "customer_phone", "+447400123456", "+447400123456", kind="correction"
+    )
+    assert result["accepted"] and "customer_phone" not in flow.intake.invalid
+
+
 def change(intake, field, value, text, *, excerpt=None, kind="addition", refs=None):
     message_id = f"source-{len(intake.transcript)}"
     intake.transcript.append({"id": message_id, "role": "merchant", "text": text})

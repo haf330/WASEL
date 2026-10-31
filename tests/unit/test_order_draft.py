@@ -139,6 +139,79 @@ def test_national_phone_requires_country_context(order_data):
         CanonicalOrderDraft.model_validate(order_data | {"customer_phone": "70123456"})
 
 
+@pytest.mark.parametrize("field", ["customer_phone", "alternative_phone"])
+@pytest.mark.parametrize(
+    "phone",
+    ["254712345678", "8801712345678", "212612345678", "447400123456", "251911234567"],
+)
+def test_bare_foreign_phone_normalizes_without_changing_input(order_data, field, phone):
+    raw = order_data | {field: phone}
+    draft = CanonicalOrderDraft.model_validate(raw, context={"phone_region": "LB"})
+    assert getattr(draft, field) == "+" + phone
+    assert raw[field] == phone
+    assert CanonicalOrderDraft.model_validate(draft.model_dump()) == draft
+
+
+@pytest.mark.parametrize("field", ["customer_phone", "alternative_phone"])
+@pytest.mark.parametrize("phone", ["442083661177", "447400123456"])
+def test_bare_foreign_phone_rejects_distinct_valid_interpretations(order_data, field, phone):
+    # DE national interpretation and explicit +44 are both valid, different numbers.
+    with pytest.raises(ValidationError, match="ambiguous.*explicit international prefix"):
+        CanonicalOrderDraft.model_validate(
+            order_data | {field: phone}, context={"phone_region": "DE"}
+        )
+
+
+@pytest.mark.parametrize("field", ["customer_phone", "alternative_phone"])
+@pytest.mark.parametrize("prefix", ["+", "00"])
+def test_bare_foreign_phone_explicit_prefix_disambiguates(order_data, field, prefix):
+    draft = CanonicalOrderDraft.model_validate(
+        order_data | {field: prefix + "447400123456"}, context={"phone_region": "DE"}
+    )
+    assert getattr(draft, field) == "+447400123456"
+
+
+@pytest.mark.parametrize("field", ["customer_phone", "alternative_phone"])
+@pytest.mark.parametrize(
+    "phone,region,expected",
+    [
+        ("70 123 456", "LB", "+96170123456"),
+        ("01 234 567", "LB", "+9611234567"),
+        ("96170123456", "LB", "+96170123456"),
+        ("2125550123", "US", "+12125550123"),
+        ("4930123456", "DE", "+4930123456"),
+        ("020 8366 1177", "GB", "+442083661177"),
+    ],
+)
+def test_bare_foreign_phone_preserves_national_and_identical_interpretations(
+    order_data, field, phone, region, expected
+):
+    draft = CanonicalOrderDraft.model_validate(
+        order_data | {field: phone}, context={"phone_region": region}
+    )
+    assert getattr(draft, field) == expected
+
+
+@pytest.mark.parametrize("field", ["customer_phone", "alternative_phone"])
+@pytest.mark.parametrize(
+    "phone", ["2540712345678", "4402083661177", "999712345678", "2547123", "2547123456789999"]
+)
+def test_bare_foreign_phone_does_not_repair_or_accept_invalid_digits(order_data, field, phone):
+    with pytest.raises(ValidationError):
+        CanonicalOrderDraft.model_validate(
+            order_data | {field: phone}, context={"phone_region": "LB"}
+        )
+
+
+@pytest.mark.parametrize("field", ["customer_phone", "alternative_phone"])
+def test_bare_foreign_phone_still_requires_known_supported_region(order_data, field):
+    raw = order_data | {field: "254712345678"}
+    with pytest.raises(ValidationError, match="known phone_region"):
+        CanonicalOrderDraft.model_validate(raw)
+    with pytest.raises(ValidationError, match="supported uppercase country code"):
+        CanonicalOrderDraft.model_validate(raw, context={"phone_region": "ZZ"})
+
+
 def test_multiple_field_errors_are_returned_together(order_data):
     with pytest.raises(ValidationError) as error:
         CanonicalOrderDraft.model_validate(

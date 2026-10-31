@@ -84,6 +84,11 @@ def test_report_disaggregates_every_bucket_and_preserves_known_gaps(catalog):
     }
     assert all(row["matches_current_baseline"] for row in report["cases"])
     changed = {
+        "SYN-ORD-034",
+        "SYN-ORD-036",
+        "SYN-ORD-038",
+        "SYN-ORD-040",
+        "SYN-ORD-042",
         "SYN-ORD-063",
         "SYN-ORD-073",
         "SYN-ORD-076",
@@ -98,8 +103,8 @@ def test_report_disaggregates_every_bucket_and_preserves_known_gaps(catalog):
     assert set(report["historical_gap_ids"]) == changed | set(report["remaining_gaps"])
     for row in report["cases"]:
         assert row["matches_frozen_baseline"] == (row["id"] not in changed)
-    assert report["buckets"]["P2"]["desired_hits"] == 5
-    for bucket, historical, current in [("M3", 1, 2), ("F2", 1, 2), ("F3", 4, 8)]:
+    assert set(report["remaining_gaps"]) == {"SYN-ORD-064", "SYN-ORD-089"}
+    for bucket, historical, current in [("P2", 5, 10), ("M3", 1, 2), ("F2", 1, 2), ("F3", 4, 8)]:
         assert report["buckets"][bucket]["historical_desired_hits"] == historical
         assert report["buckets"][bucket]["desired_hits"] == current
     assert report["buckets"]["R2"]["metrics"]["both_side_conflict_recall"]["sum"] == 3
