@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal
 from difflib import SequenceMatcher, get_close_matches
 from pathlib import Path
@@ -23,6 +23,7 @@ from wasel_core.domain.geographic_resolution import (
 )
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.records import Record, Text
+from wasel_core.geography.company_search import Area
 
 
 class RoutingPolicy(Record):
@@ -216,6 +217,52 @@ class RoutingReference:
             return assignments["bulky"]
         return None
 
+    def search_areas(self) -> list[Area]:
+        """Every curated area once, for the tool-loop company search."""
+        names = Counter(area for _, area in self.groups)
+        # A name repeated in several legacy groups is labelled with its group.
+        return [
+            Area(
+                label=area if names[area] == 1 else f"{area} ({context})",
+                group=context,
+                route_id=services["normal"].route_id,
+                route_name=services["normal"].route_name,
+                key=(context, area),
+            )
+            for (context, area), services in self.groups.items()
+        ]
+
+    def area_definition(self, order: CanonicalOrderDraft, key) -> CompanyGeoArea:
+        assignments = self.groups[key]
+        eligible = self._eligible(order, assignments)
+        # Use the stable source area's reference even when no service is
+        # eligible. Its empty assignments cannot authorize the normal route.
+        item = eligible or assignments["normal"]
+        return CompanyGeoArea(
+            reference=item.reference,
+            name=item.area,
+            aliases=name_variants(item.area),
+            description=(
+                f"Legacy group: {item.area_context}. Applicable test assignment: "
+                + (
+                    f"{item.route_name}. Sole routes cover both parcel categories. "
+                    if eligible and len(assignments) == 1
+                    else f"{item.route_name}, from explicit {order.parcel_service}. "
+                    if eligible
+                    else "none: parcel service is unknown. Is the parcel bulky or heavy? "
+                    "Normal/bulky-heavy distinction is missing; retain supported locality "
+                    "but leave service/route unresolved for operations review. "
+                )
+                + "No numeric weight threshold is used. Source labels are not "
+                "verified geographic boundaries."
+            ),
+            assignments=(
+                (CompanyGeoAssignment(branch_id=item.branch_id, route_id=item.route_id),)
+                if eligible
+                else ()
+            ),
+        )
+
     def snapshot_for(
         self, order: CanonicalOrderDraft, *, evidence_text: str | None = None
     ) -> CompanyGeoSnapshot:
@@ -225,39 +272,7 @@ class RoutingReference:
         keys = self._candidates(text)
         if evidence_text:
             keys = list(dict.fromkeys((*keys, *self._candidates(evidence_text))))
-        areas = []
-        for key in keys:
-            assignments = self.groups[key]
-            eligible = self._eligible(order, assignments)
-            # Use the stable source area's reference even when no service is
-            # eligible. Its empty assignments cannot authorize the normal route.
-            item = eligible or assignments["normal"]
-            areas.append(
-                CompanyGeoArea(
-                    reference=item.reference,
-                    name=item.area,
-                    aliases=name_variants(item.area),
-                    description=(
-                        f"Legacy group: {item.area_context}. Applicable test assignment: "
-                        + (
-                            f"{item.route_name}. Sole routes cover both parcel categories. "
-                            if eligible and len(assignments) == 1
-                            else f"{item.route_name}, from explicit {order.parcel_service}. "
-                            if eligible
-                            else "none: parcel service is unknown. Is the parcel bulky or heavy? "
-                            "Normal/bulky-heavy distinction is missing; retain supported locality "
-                            "but leave service/route unresolved for operations review. "
-                        )
-                        + "No numeric weight threshold is used. Source labels are not "
-                        "verified geographic boundaries."
-                    ),
-                    assignments=(
-                        (CompanyGeoAssignment(branch_id=item.branch_id, route_id=item.route_id),)
-                        if eligible
-                        else ()
-                    ),
-                )
-            )
+        areas = [self.area_definition(order, key) for key in keys]
         return CompanyGeoSnapshot(
             source_references=(f"curated-reference:{self.data.source_sha256}",),
             scope_description=(

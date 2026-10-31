@@ -88,6 +88,24 @@ def test_temporary_model_service_failure_retries_once(status):
     assert context.model_attempts == len(calls) == 2
 
 
+def test_retries_pause_after_throttling(monkeypatch):
+    monkeypatch.setattr(OpenRouterModel, "retry_delays", (2.0, 6.0))
+    pauses = []
+
+    async def pause(seconds):
+        pauses.append(seconds)
+
+    monkeypatch.setattr("wasel_runtime.geography.openrouter.asyncio.sleep", pause)
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(429) if len(calls) < 3 else httpx.Response(200, json=reply())
+
+    _, context = invoke(handler, limits=GeographicLimits(model_retries=2))
+    assert pauses == [2.0, 6.0] and context.model_retries == 2
+
+
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 302])
 def test_permanent_errors_and_redirects_never_trigger_hidden_retry(status):
     calls = []

@@ -36,8 +36,8 @@ class OrderChecker:
             raise ValueError("WhatsApp checking requires a company-validation adapter")
 
         geographic_request = request.geographic_request()
-        raw_geography = (
-            GeoResolution(
+        if self.defer_geography:
+            raw_geography = GeoResolution(
                 draft_id=request.order.draft_id,
                 input_fingerprint=GeoResolution.fingerprint_for(
                     request.order, country_code=request.country_context
@@ -49,9 +49,18 @@ class OrderChecker:
                 if request.company_geography
                 else None,
             )
-            if self.defer_geography
-            else await self.geography.resolve_geography(geographic_request)
-        )
+        elif hasattr(self.geography, "resolve_with_context"):
+            # Search-based resolvers return the snapshot holding the area they chose;
+            # result and company checks then validate against that exact snapshot.
+            raw_geography, snapshot = await self.geography.resolve_with_context(geographic_request)
+            request = OrderCheckRequest.model_validate_json(
+                request.model_copy(update={"company_geography": snapshot}).model_dump_json(
+                    warnings=False
+                )
+            )
+            geographic_request = request.geographic_request()
+        else:
+            raw_geography = await self.geography.resolve_geography(geographic_request)
         try:
             geography = GeoResolution.model_validate(
                 raw_geography.model_dump(warnings=False)

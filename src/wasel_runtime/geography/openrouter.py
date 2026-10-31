@@ -25,6 +25,10 @@ def strict_schema(value):
 
 
 class OpenRouterModel:
+    # Pause before each retry: provider throttling arrives in short bursts, so an
+    # immediate retry usually fails too. The last delay repeats for later retries.
+    retry_delays: tuple[float, ...] = (2.0, 6.0)
+
     def __init__(
         self, http: JsonHTTP, api_key: str, endpoint: ModelEndpoint, *, schema=None
     ) -> None:
@@ -92,6 +96,11 @@ class OpenRouterModel:
                         raise DependencyFailure("model_timeout") from None
                     raise
                 context.model_retries += 1
+                if self.retry_delays:
+                    delay = self.retry_delays[
+                        min(context.model_retries, len(self.retry_delays)) - 1
+                    ]
+                    await asyncio.sleep(context.remaining(delay))
                 context.start_model()
                 context.record("model_retry", code="temporary_transport_failure")
 

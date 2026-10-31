@@ -1,5 +1,7 @@
 # Stage 1 address resolver
 
+The active intake resolver is the tool loop described in [routing setup](routing-intake.md); `GeographicResolver` and its evaluation CLI below are kept but no longer wired.
+
 The active local intake deployment now selects `examples/geography-luna.toml`: GPT-6 Luna through Azure, with the original geographic ledger and limits. `examples/geography-live.toml` below preserves historical multi-candidate screening configuration; it is not the active routing-intake selection. Google evidence remains a separate geographic data service.
 
 The execution code exists. Real OpenRouter screening and Google connector checks

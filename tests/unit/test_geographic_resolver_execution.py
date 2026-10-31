@@ -393,7 +393,7 @@ def test_evidence_research_adds_company_context_and_validates_result(geo_request
         ),
     )
     resolver = GeographicResolver(model, Evidence())
-    result, snapshot = asyncio.run(resolver.resolve_with_context(geo_request, search))
+    result, snapshot = asyncio.run(resolver.resolve_with_search(geo_request, search))
     assert seen == ["fixture:geographic-source"]
     assert not geo_request.accepts_result(result)
     enriched = geo_request.model_copy(update={"company_geography": snapshot})
@@ -407,7 +407,7 @@ def test_failed_evidence_never_produces_new_candidates(geo_request):
     model = Model({"action": "lookup", "query": "Fixture Area Alpha"}, finish())
     resolver = GeographicResolver(model, Evidence(fail=True))
     result, snapshot = asyncio.run(
-        resolver.resolve_with_context(geo_request, lambda *args: seen.append(args))
+        resolver.resolve_with_search(geo_request, lambda *args: seen.append(args))
     )
     assert seen == []
     assert snapshot == geo_request.company_geography
@@ -474,7 +474,7 @@ def test_clue_gate_searches_full_location_context_and_omits_floor(geo_request):
     )
     resolver = GeographicResolver(model, evidence, trace=trace.append)
     result, snapshot = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",), ()]),
@@ -523,7 +523,7 @@ def test_gate_requires_evidence_for_relationship_to_different_area(
         trace=events.append,
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [(), ("fixture:area",)]),
@@ -544,7 +544,7 @@ def test_unresolved_model_result_preserves_supported_partial_assignment(geo_requ
     partial = finish(status="unresolved", route_id=None, reasons=["ambiguous_destination"])
     resolver = GeographicResolver(Model({"action": "clues", "clues": clues}, partial), Evidence())
     result, snapshot = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),
@@ -606,7 +606,7 @@ def test_candidate_followups_use_company_name_and_all_location_context(geo_reque
         trace=events.append,
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [(), ()]),
@@ -635,7 +635,7 @@ def test_candidate_lookup_rejects_unknown_company_reference(geo_request):
         Model({"action": "clues", "clues": clues}, bad, bad), evidence, trace=events.append
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),
@@ -659,7 +659,7 @@ def test_duplicate_candidate_lookup_is_not_sent_twice(geo_request):
         trace=events.append,
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),
@@ -683,7 +683,7 @@ def test_failed_candidate_lookup_can_remain_unresolved(geo_request):
         Model({"action": "clues", "clues": clues}, followup, partial), evidence
     )
     result, snapshot = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),
@@ -712,7 +712,7 @@ def test_uncertain_candidate_is_investigated_before_finishing(geo_request):
         Model({"action": "clues", "clues": clues}, partial, partial), evidence, trace=events.append
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),
@@ -742,7 +742,7 @@ def test_selected_candidate_assessed_as_contradicting_is_not_resolved(geo_reques
         Model({"action": "clues", "clues": clues}, result_action, result_action), Evidence()
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),
@@ -770,7 +770,7 @@ def test_optional_followup_failure_preserves_validated_partial_result(geo_reques
         Evidence(),
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),
@@ -806,7 +806,7 @@ def test_model_can_request_distinct_company_candidates(geo_request):
         trace=events.append,
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",), ()]),
@@ -844,7 +844,7 @@ def test_citing_a_different_area_does_not_make_it_the_selected_area(geo_request)
         Model({"action": "clues", "clues": clues}, proposed, proposed), Evidence()
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (
@@ -899,7 +899,7 @@ def test_clue_extraction_rejects_words_not_in_the_address(geo_request):
     }
     resolver = GeographicResolver(Model(wrong, wrong), Evidence())
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             geo_request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, clues: (req.company_geography, []),
@@ -921,7 +921,7 @@ def test_floor_misclassified_as_geographic_is_rejected(geo_request):
     evidence = Evidence()
     resolver = GeographicResolver(Model(invalid, invalid), evidence)
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, clues: (req.company_geography, []),
@@ -963,7 +963,7 @@ def test_initial_clues_survive_premature_actions_without_executing_them(geo_requ
         trace=trace.append,
     )
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [()]),
@@ -1021,7 +1021,7 @@ def test_excessive_area_clues_fail_safely_without_running_search(geo_request):
     searches = []
     resolver = GeographicResolver(Model(turn, turn), evidence)
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             geo_request,
             lambda req, findings: req.company_geography,
             clue_search=lambda req, clues: searches.append(clues),
@@ -1047,7 +1047,7 @@ def test_company_first_does_not_force_lookup_for_new_specific_candidate(geo_requ
     evidence = Evidence()
     resolver = GeographicResolver(Model(clues, finish()), evidence)
     result, _ = asyncio.run(
-        resolver.resolve_with_context(
+        resolver.resolve_with_search(
             geo_request.model_copy(update={"order": order}),
             lambda req, findings: req.company_geography,
             clue_search=lambda req, items: (req.company_geography, [("fixture:area",)]),

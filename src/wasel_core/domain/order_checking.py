@@ -80,6 +80,19 @@ class OrderCheckResult(Record):
             request.company_request(self.geo_resolution)
         )
 
+    def matches_current_inputs(self, request: OrderCheckRequest) -> bool:
+        """matches_request, also accepting the caller's snapshot extended by areas a
+        search-based resolver appended while checking. Nothing else may differ."""
+        supplied, checked = request.company_geography, self.request.company_geography
+        if (
+            supplied is not None
+            and checked is not None
+            and checked.model_copy(update={"areas": checked.areas[: len(supplied.areas)]})
+            == supplied
+        ):
+            request = request.model_copy(update={"company_geography": checked})
+        return self.matches_request(request)
+
     @property
     def blocks_submission(self) -> bool:
         """WASEL checking gate only; company-owned checks are not attested here."""

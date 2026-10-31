@@ -108,7 +108,7 @@ class GeographicResolver:
         result, _ = await self._resolve(request, None)
         return result
 
-    async def resolve_with_context(
+    async def resolve_with_search(
         self, request: GeoResolutionRequest, company_search, *, clue_search=None
     ):
         """Return the result and the actual company snapshot used to validate it."""

@@ -399,7 +399,7 @@ class SingleOrderConversation:
                 checks = await self.checker.check_order(request)
                 current = self.reviewer.start(request, checks, self.recipient, self.conversation_id)
                 self.key = current.key
-            elif current.checks is None or not current.checks.matches_request(request):
+            elif current.checks is None or not current.checks.matches_current_inputs(request):
                 current = await self.reviewer.recheck(self.key, self.checker, request=request)
             if not current.checks.blocks_submission and current.summary is None:
                 current = await self.reviewer.send_summary(self.key)

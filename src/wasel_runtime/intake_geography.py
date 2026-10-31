@@ -15,11 +15,14 @@ from pydantic import Field, StrictBool
 from wasel_core.domain.geographic_evidence import GeoEvidenceRequest, GeoEvidenceResult
 from wasel_core.domain.records import Record, Text, utc_now
 from wasel_core.geography.address_assessor import AddressAssessmentTurn, AddressAssessor
+from wasel_core.geography.company_search import CompanySearch
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext, active_evaluation
-from wasel_core.geography.resolver import GeographicResolver, configuration_fingerprint
+from wasel_core.geography.resolver import configuration_fingerprint
+from wasel_core.geography.tool_loop import LoopAction, ToolLoopResolver
 from wasel_runtime.geography.grounding import GroundedGoogleEvidenceProvider
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel
+from wasel_runtime.geography.places import GooglePlaceSearch
 from wasel_runtime.geography.settings import credentials, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
 from wasel_runtime.routing_reference import RoutingPolicy, RoutingReference
@@ -59,6 +62,7 @@ class IntakeGeography:
         self.settings = settings
         self.transport = transport
         self.reference = RoutingReference.load(settings.routing_data, settings.policy)
+        self.company_search = CompanySearch(self.reference.search_areas())
         self.geography_settings = load_geo_settings(settings.geography_settings)
         self.geography_settings.require_live_ready()
         if settings.geographic_candidate >= len(self.geography_settings.candidates):
@@ -77,6 +81,7 @@ class IntakeGeography:
             "service_selection": "explicit_parcel_service",
             "legacy_weight_threshold_used": False,
             "sole_route_all_categories": True,
+            "geographic_resolver": "tool_loop",
             "geographic_model": self.endpoint.model,
             "geographic_provider": self.endpoint.provider,
             "reserved_usd": str(self.ledger.reserved_usd),
@@ -92,6 +97,8 @@ class IntakeGeography:
         diagnostics: Callable[[dict], None] | None = None,
         attribution: Callable[[dict], None] | None = None,
     ):
+        """Result only. It may cite an area found beyond the request's candidate
+        snapshot; callers that validate it need resolve_with_context."""
         if request.company_geography != self.reference.snapshot_for(request.order):
             raise ValueError("Routing context does not match the configured reference and order")
         return await self._run(
@@ -147,69 +154,45 @@ class IntakeGeography:
             trust_env=False, follow_redirects=False, transport=self.transport
         ) as client:
             http = JsonHTTP(client, before_request=before_http)
-            engine = AddressAssessor if _address_only else GeographicResolver
-            resolver = engine(
+            if _address_only:
+                return await AddressAssessor(
+                    OpenRouterModel(
+                        http,
+                        openrouter_key,
+                        self.endpoint,
+                        schema=AddressAssessmentTurn.model_json_schema(),
+                    ),
+                    GroundedGoogleEvidenceProvider(
+                        http,
+                        google_key,
+                        locating_information=True,
+                        request_upper_usd=self.geography_settings.google_request_upper_usd,
+                        limits=self.geography_settings.limits,
+                    ),
+                    limits=self.geography_settings.limits,
+                    allowance=self.ledger,
+                    diagnostics=report,
+                    attribution=attribution,
+                ).assess_address(request)
+            resolver = ToolLoopResolver(
                 OpenRouterModel(
-                    http,
-                    openrouter_key,
-                    self.endpoint,
-                    schema=AddressAssessmentTurn.model_json_schema() if _address_only else None,
+                    http, openrouter_key, self.endpoint, schema=LoopAction.model_json_schema()
                 ),
-                GroundedGoogleEvidenceProvider(
+                GooglePlaceSearch(
                     http,
                     google_key,
-                    locating_information=_address_only or _with_context,
-                    natural_text_query=_with_context,
                     request_upper_usd=self.geography_settings.google_request_upper_usd,
-                    limits=self.geography_settings.limits,
                 ),
+                self.company_search,
+                self.reference.area_definition,
                 limits=self.geography_settings.limits,
                 allowance=self.ledger,
                 diagnostics=report,
                 attribution=attribution,
-                **({"trace": trace} if not _address_only else {}),
+                trace=trace,
             )
-            if _address_only:
-                return await resolver.assess_address(request)
             if _with_context:
-
-                def search(current, findings):
-                    text = " ".join(
-                        value
-                        for finding in findings
-                        for value in (finding.label, finding.address_text, finding.locality)
-                        if value
-                    )
-                    found = self.reference.snapshot_for(current.order, evidence_text=text)
-                    existing = {area.reference: area for area in current.company_geography.areas}
-                    for area in found.areas:
-                        if area.reference in existing or len(existing) < 32:
-                            existing.setdefault(area.reference, area)
-                    return found.model_copy(update={"areas": tuple(existing.values())})
-
-                def search_clues(current, clues):
-                    existing = {area.reference: area for area in current.company_geography.areas}
-                    matches = []
-                    for clue in clues:
-                        search_text = ", ".join((clue.text, *clue.search_variants))
-                        references = self.reference.references_for(current.order, search_text)
-                        found = self.reference.snapshot_for(
-                            current.order, evidence_text=search_text
-                        )
-                        for area in found.areas:
-                            if area.reference in references and (
-                                area.reference in existing or len(existing) < 32
-                            ):
-                                existing.setdefault(area.reference, area)
-                        matches.append(tuple(ref for ref in references if ref in existing))
-                    snapshot = current.company_geography.model_copy(
-                        update={"areas": tuple(existing.values())}
-                    )
-                    return snapshot, matches
-
-                return await resolver.resolve_with_context(
-                    request, search, clue_search=search_clues
-                )
+                return await resolver.resolve_with_context(request)
             return await resolver.resolve_geography(request)
 
     async def assess_address(self, request, **callbacks):

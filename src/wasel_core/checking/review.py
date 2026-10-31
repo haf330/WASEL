@@ -33,6 +33,9 @@ class OrderReviewer:
         """Only initial import accepts an existing matching report; insert cannot overwrite."""
         request = OrderCheckRequest.model_validate_json(request.model_dump_json())
         checks = OrderCheckResult.model_validate_json(checks.model_dump_json())
+        if checks.matches_current_inputs(request):
+            # The checked request may hold company areas the resolver found.
+            request = checks.request
         return self.store.create(
             OrderReview(
                 request=request,
@@ -96,7 +99,7 @@ class OrderReviewer:
         )
         checks = await checker.check_order(request)
         checks = OrderCheckResult.model_validate_json(checks.model_dump_json())
-        return self._save(pending, checks=checks, invalidation_reason=None)
+        return self._save(pending, request=checks.request, checks=checks, invalidation_reason=None)
 
     def attach_background_checks(self, key, checks, *, expected_revision):
         """Attach post-confirmation geography without changing the approved order.

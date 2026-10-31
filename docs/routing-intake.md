@@ -1,5 +1,42 @@
 # Local geographic routing in intake
 
+## Tool-loop resolver — active since 2026-11-01
+
+`IntakeGeography.resolve` and `resolve_with_context` run
+`wasel_core.geography.tool_loop.ToolLoopResolver`, which replaced
+`GeographicResolver` after it scored 138/150 against 24/150 on the 50-address answer
+key (workspace `experiments/agentic-resolver/`). The model works in at most 10 short
+steps, one JSON action each:
+
+- `search_company` searches every curated area label (`company_search.py`), ignoring
+  Arabic/Latin articles and common Lebanese spelling differences, with a close-spelling
+  fallback. The model may search as often as it needs with its own spellings.
+- `google_place` is a Lebanon-restricted Places text search
+  (`wasel_runtime.geography.places`) returning each place's address and the
+  neighbourhood/town/district names Google assigns. At most `evidence_lookups` per
+  address; a Google failure is reported to the model, not treated as a failed result.
+- `finish` is accepted only for a label a company search returned. Code takes the
+  branch and route from the reference's applicable assignment (explicit parcel
+  service), never from the model. Unresolved answers carry a reason code
+  (`town_or_region_only`, `no_locality` → insufficient_address;
+  `conflicting_places` → conflicting_evidence; `same_name_unclear` →
+  ambiguous_destination) and may keep a certain broad area as locality without a route.
+
+The rules the model follows are in `tool_loop_instructions.md` (owner-confirmed:
+most specific detail wins, a town or region alone is unresolved, landmarks and brands
+are not localities, street names pointing to another route conflict, districts are
+context). Exhausting the steps is unresolved/evaluation_incomplete; repeated invalid
+output or provider failure is failed.
+
+The chosen area is appended to the request's company snapshot. `resolve_with_context`
+returns that snapshot; `OrderChecker` uses it when the geography port offers
+`resolve_with_context`, and reviews store the checked request. A stored check still
+matches the caller's request when only resolver-found areas were appended
+(`OrderCheckResult.matches_current_inputs`). `examples/geography-luna.toml` limits
+were raised for the loop (180 s, 12 model attempts, 3 Google searches); address
+assessment shares them. The previous resolver remains in the code, unwired; the
+sections below describe it and are historical.
+
 Candidate lookups use an existing company area reference and combine its name with
 the identified useful address context. The resolver can request one follow-up for an
 uncertain uninvestigated candidate before returning an unresolved result; the model
@@ -33,7 +70,7 @@ is never read or edited by intake. Private reference data is not distributed in
 this repository. The local workspace's curation tools retain exclusions, selected
 conflict overrides, original source hash and source rows.
 
-`IntakeGeography` composes that reference with the existing geographic resolver,
+`IntakeGeography` composes that reference with the geographic resolver (now the tool loop),
 OpenRouter adapter, Google evidence provider and existing geographic usage ledger.
 Importing the module makes no network calls. Startup validates files, settings,
 approval and credentials; requests invoke the configured endpoint. Company order

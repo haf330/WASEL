@@ -11,6 +11,14 @@ from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.memory.database import SQLiteDatabase
 
 
+@pytest.fixture(autouse=True)
+def immediate_model_retries(monkeypatch):
+    """Keep the retry path but skip real waiting; one test checks the configured pauses."""
+    from wasel_runtime.geography.openrouter import OpenRouterModel
+
+    monkeypatch.setattr(OpenRouterModel, "retry_delays", (0.0,))
+
+
 @pytest.fixture
 def sample_order():
     return CanonicalOrderDraft(
