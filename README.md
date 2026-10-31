@@ -34,8 +34,8 @@ company identity. Company routes still come from supplied applicable assignments
 A real synthetic probe made an address lookup and an El Marj candidate lookup,
 compared El Marj and Taanayel, and remained unresolved. Model judgment and partial
 localities are not independently proven; repeated live evaluation remains necessary.
-The playground shows model comparison explanations in the live trace but removes them
-from exports along with Google summaries. Company/channel integrations are simulated.
+The playground shows model comparison explanations in the live trace and exports;
+exports omit Google finding summaries. Company/channel integrations are simulated.
 
 ## Geographic model response handling
 

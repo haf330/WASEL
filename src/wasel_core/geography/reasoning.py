@@ -60,7 +60,8 @@ Code searches that area's name together with the address's geographic context.
 More than one candidate lookup can be requested, subject to the stated limits.
 Never assume a Google place with a similar name is the company area without support.
 In a finish action provide candidate_assessments with concise evidence for or against
-each relevant candidate, citing only actual input or finding references. Assessments
+each relevant candidate in your own words, citing only actual input or finding references.
+Do not reproduce provider summaries verbatim in candidate assessments. Assessments
 are observable claims, not proof. Retain only independently supported partial fields.
 Company identifiers/combinations come ONLY from applicable supplied definitions.
 Never assign nearest branch, mix combinations or fill missing IDs. Duplicate names
