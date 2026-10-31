@@ -212,6 +212,13 @@ supporting the relationship; an input or company candidate alone does not establ
 the geographic relationship. A conflict or uncertain relationship cannot be treated
 as resolved. Never claim a landmark location or relationship absent from the finding.
 Reason over all evidence together; location wording and a single hit do not prove it.
+To investigate one company area, use action="lookup", any nonempty query, and its
+exact candidate_reference. Code builds the search from that area's company name and
+the original useful geographic context. Do not invent a candidate reference.
+Use candidate_reference=null for an ordinary address lookup or map link.
+For action="finish", candidate_assessments can summarize each candidate's fit and
+cite actual input or finding references; do not treat a nearby landmark as the
+delivery locality unless evidence supports that relationship.
 """
             if clue_search is not None
             else ""
@@ -242,6 +249,8 @@ Reason over all evidence together; location wording and a single hit do not prov
         area_clue_matches = []
         text_searched = False
         evidence_finding_refs = set()
+        candidate_lookups = set()
+        forced_candidate_lookup = False
         while True:
             context.start_model()
             raw = await self.model.complete(messages, context)
@@ -348,6 +357,36 @@ Reason over all evidence together; location wording and a single hit do not prov
                         raise ValueError("result_constraint_violation")
                     if not set(result.evidence_references) <= available:
                         raise ValueError("unknown_evidence_reference")
+                    assessments = turn.candidate_assessments or ()
+                    candidate_refs = {
+                        area.reference
+                        for area in (
+                            request.company_geography.areas if request.company_geography else ()
+                        )
+                    }
+                    assessment_refs = [item.candidate_reference for item in assessments]
+                    if len(assessment_refs) != len(set(assessment_refs)) or any(
+                        item.candidate_reference not in candidate_refs
+                        or not set(item.evidence_references) <= available
+                        or (
+                            item.assessment != "uncertain"
+                            and not set(item.evidence_references).intersection(
+                                {"input:original_address", "input:clarified_address"}
+                                | evidence_finding_refs
+                            )
+                        )
+                        for item in assessments
+                    ):
+                        raise ValueError("invalid_candidate_assessments")
+                    if clue_search is not None:
+                        self._trace(
+                            {
+                                "kind": "candidate_comparison",
+                                "assessments": [
+                                    item.model_dump(mode="json") for item in assessments
+                                ],
+                            }
+                        )
                     selected_area_refs = {
                         area.reference
                         for area in (
@@ -403,6 +442,10 @@ Reason over all evidence together; location wording and a single hit do not prov
                     unsupported_specific = any(
                         item["decision"] in {"conflict", "uncertain", "unsupported_relationship"}
                         for item in gate_details
+                    ) or any(
+                        item.candidate_reference in selected_area_refs
+                        and item.assessment != "supports"
+                        for item in assessments
                     )
                     if clue_search is not None:
                         self._trace({"kind": "clue_relationship_gate", "clues": gate_details})
@@ -410,7 +453,62 @@ Reason over all evidence together; location wording and a single hit do not prov
                         request.company_geography is not None
                         and not request.company_geography.areas
                     )
+                    uncertain_candidate = (
+                        next(
+                            (
+                                item.candidate_reference
+                                for item in assessments
+                                if item.assessment == "uncertain"
+                                and item.candidate_reference not in candidate_lookups
+                                and any(
+                                    area.reference == item.candidate_reference
+                                    and len(area.name) <= 300
+                                    for area in request.company_geography.areas
+                                )
+                            ),
+                            None,
+                        )
+                        if request.company_geography
+                        else None
+                    )
                     if (
+                        clue_search is not None
+                        and result.status.value == "unresolved"
+                        and geographic_query
+                        and uncertain_candidate
+                        and not forced_candidate_lookup
+                        and not candidate_lookups
+                        and context.evidence_lookups < self.limits.evidence_lookups
+                        and context.model_attempts < self.limits.model_attempts
+                    ):
+                        # Retain the already validated partial result if the extra work fails.
+                        context.checkpoint = result
+                        messages.append({"role": "assistant", "content": raw})
+                        messages.append(
+                            {
+                                "role": "user",
+                                "content": json.dumps(
+                                    {
+                                        "instruction": "Investigate this candidate.",
+                                        "candidate_reference": uncertain_candidate,
+                                    }
+                                ),
+                            }
+                        )
+                        forced_candidate_lookup = True
+                        self._trace(
+                            {
+                                "kind": "candidate_followup_requested",
+                                "candidate_reference": uncertain_candidate,
+                            }
+                        )
+                        turn = ReasoningTurn(
+                            action="lookup",
+                            query="candidate",
+                            candidate_reference=uncertain_candidate,
+                        )
+                        raw = turn.model_dump_json()
+                    elif (
                         clue_search is not None
                         and needs_evidence
                         and geographic_query
@@ -441,12 +539,31 @@ Reason over all evidence together; location wording and a single hit do not prov
                     if not set(partial.evidence_references) <= available:
                         raise ValueError("unknown_evidence_reference")
                     context.checkpoint = partial
+                candidate_name = None
+                if turn.candidate_reference:
+                    if clue_search is None or not geographic_query or not request.company_geography:
+                        raise ValueError("invalid_candidate_lookup")
+                    area = next(
+                        (
+                            area
+                            for area in request.company_geography.areas
+                            if area.reference == turn.candidate_reference
+                        ),
+                        None,
+                    )
+                    if area is None or len(area.name) > 300:
+                        raise ValueError("invalid_candidate_lookup")
+                    candidate_name = area.name
+                search_query = turn.query
+                if clue_search is not None and turn.query is not None:
+                    search_query = geographic_query
+                    if candidate_name:
+                        search_query = (
+                            f"Locate candidate area {candidate_name}; compare its location "
+                            f"with this address context: {geographic_query}"
+                        )
                 evidence_request = GeoEvidenceRequest(
-                    query=(
-                        geographic_query
-                        if clue_search is not None and turn.query is not None
-                        else turn.query
-                    ),
+                    query=search_query,
                     map_link=turn.map_link,
                     country_context=request.country_context,
                     result_limit=self.limits.findings,
@@ -476,6 +593,8 @@ Reason over all evidence together; location wording and a single hit do not prov
                     "invalid_clue_search",
                     "duplicate_address_clues",
                     "invalid_clue_relationships",
+                    "invalid_candidate_lookup",
+                    "invalid_candidate_assessments",
                 }:
                     code += ":" + str(error)
                 self._trace({"kind": "invalid_action", "code": code})
@@ -498,6 +617,8 @@ Reason over all evidence together; location wording and a single hit do not prov
             messages.append({"role": "assistant", "content": raw})
             context.start_lookup()
             looked_up.add(evidence_request.fingerprint())
+            if turn.candidate_reference:
+                candidate_lookups.add(turn.candidate_reference)
             if evidence_request.query is not None:
                 text_searched = True
             try:
@@ -514,6 +635,7 @@ Reason over all evidence together; location wording and a single hit do not prov
                 self._trace(
                     {
                         "kind": "evidence_result",
+                        "candidate_reference": turn.candidate_reference,
                         "request": evidence_request.model_dump(mode="json"),
                         "status": report.status.value,
                         "reason": report.reason,
@@ -555,6 +677,7 @@ Reason over all evidence together; location wording and a single hit do not prov
                 self._trace(
                     {
                         "kind": "evidence_result",
+                        "candidate_reference": turn.candidate_reference,
                         "request": evidence_request.model_dump(mode="json"),
                         "status": "temporarily_unavailable",
                         "reason": code,

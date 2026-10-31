@@ -20,6 +20,23 @@ amounts/currencies remain blocked. Evidence is required for intent and approval.
 A focused real-model run passed for the observed wording; broad language accuracy
 and repeated malformed model actions remain unproven.
 
+## Candidate-focused geographic evidence
+
+After an address search, the background resolver can request Google evidence for a
+specific supplied company area while retaining the useful address context. It can
+make distinct candidate lookups within the configured time and request limits. If a
+model finishes unresolved with an uninvestigated uncertain candidate, code can request
+one bounded follow-up and ask the model to reconsider. A validated unresolved partial
+result is retained if optional follow-up work fails. The model can report comparisons
+with evidence references; citations, names and proximity do not prove geographic or
+company identity. Company routes still come from supplied applicable assignments.
+
+A real synthetic probe made an address lookup and an El Marj candidate lookup,
+compared El Marj and Taanayel, and remained unresolved. Model judgment and partial
+localities are not independently proven; repeated live evaluation remains necessary.
+The playground shows model comparison explanations in the live trace but removes them
+from exports along with Google summaries. Company/channel integrations are simulated.
+
 ## Geographic model response handling
 
 When the model emits an initial clues action followed by a premature lookup and

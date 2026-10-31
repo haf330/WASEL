@@ -1,5 +1,14 @@
 # Local geographic routing in intake
 
+Candidate lookups use an existing company area reference and combine its name with
+the identified useful address context. The resolver can request one follow-up for an
+uncertain uninvestigated candidate before returning an unresolved result; the model
+may request additional distinct candidates within existing limits. Traces include
+lookup-to-candidate binding and model assessments; source references and company
+assignment consistency are checks, not proof of geographic equivalence. An optional
+follow-up failure retains an already validated unresolved checkpoint.
+
+
 The resolver can discard a premature lookup/finish plan appended after an initial
 valid clue action. It validates and executes only the clues; subsequent evidence and
 company checks run normally. Other malformed or conflicting outputs remain failures.
