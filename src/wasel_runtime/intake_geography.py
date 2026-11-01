@@ -89,7 +89,7 @@ class IntakeGeography:
             "geographic_model": self.endpoint.model,
             "geographic_provider": self.endpoint.provider,
             "reserved_usd": str(self.ledger.reserved_usd),
-            "ceiling_usd": str(self.geography_settings.total_usage_usd),
+            "ceiling_usd": str(self.geography_settings.total_usage_usd or "none"),
             "coverage_complete": False,
         }
 

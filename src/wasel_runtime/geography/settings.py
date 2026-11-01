@@ -32,7 +32,8 @@ class GeoSettings(Record):
     candidates: Annotated[tuple[ModelEndpoint, ...], Field(min_length=1, max_length=3)]
     usage_ledger: Path
     diagnostics_file: Path
-    total_usage_usd: Annotated[Decimal, Field(gt=0, le=10, allow_inf_nan=False)] = Decimal("10")
+    # Optional spending limit; None records reservations without refusing calls.
+    total_usage_usd: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)] | None = None
     # Conservative per-request upper bounds, not assertions about actual SKU invoices.
     google_request_upper_usd: Money
     pricing_checked_at: AwareDatetime | None = None

@@ -1,7 +1,8 @@
 # Active Luna/Azure deployment; historical screening settings remain unchanged.
 usage_ledger = "../data/geographic-usage.sqlite3"
 diagnostics_file = "../logs/geographic-diagnostics.jsonl"
-total_usage_usd = "10"
+# No spending limit (owner decision 2026-11-01); the ledger still records every
+# reservation. Set total_usage_usd and run budget-set-limit to restore one.
 google_request_upper_usd = "0.017"
 provider_terms_checked = true
 pricing_checked_at = "2026-10-29T00:00:00Z"

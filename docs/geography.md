@@ -109,11 +109,16 @@ uv run python -m wasel_runtime.geography --settings examples/geography-luna.toml
 uv run python -m wasel_runtime.geography --settings examples/geography-luna.toml --credentials-file .env doctor
 uv run python -m wasel_runtime.geography --settings examples/geography-luna.toml budget-init
 uv run python -m wasel_runtime.geography --settings examples/geography-luna.toml budget-status
+uv run python -m wasel_runtime.geography --settings examples/geography-luna.toml budget-set-limit
 ```
 
 `budget-init` creates the shared usage ledger once and refuses to overwrite an
 existing one. The ledger reserves conservative upper bounds before every HTTP
-dispatch, including retries and uncertain outcomes, and never refunds them. A
+dispatch, including retries and uncertain outcomes, and never refunds them. The
+spending limit is optional; since 2026-11-01 the active settings set none (the
+former $10 cap was a far overestimate of actual spend), so reservations are
+recorded but no call is refused. To restore a limit, set `total_usage_usd` and run
+`budget-set-limit`, which keeps the recorded total. A
 reservation is local bookkeeping; it does not hold or deduct money at OpenRouter or
 Google. Do not initialize another ledger to evade the allowance.
 

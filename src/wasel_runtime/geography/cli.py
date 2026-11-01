@@ -18,7 +18,7 @@ def parser():
     cli.add_argument("--settings", type=Path, required=True)
     cli.add_argument("--credentials-file", type=Path)
     commands = cli.add_subparsers(dest="command", required=True)
-    for name in ("config-check", "doctor", "budget-init", "budget-status"):
+    for name in ("config-check", "doctor", "budget-init", "budget-status", "budget-set-limit"):
         commands.add_parser(name)
     return cli
 
@@ -44,12 +44,15 @@ def main(argv=None) -> int:
             }
         elif args.command == "budget-init":
             UsageLedger.initialize(settings.usage_ledger, settings.total_usage_usd)
-            output = {"initialized": True, "limit_usd": str(settings.total_usage_usd)}
+            output = {"initialized": True, "limit_usd": str(settings.total_usage_usd or "none")}
+        elif args.command == "budget-set-limit":
+            UsageLedger.set_limit(settings.usage_ledger, settings.total_usage_usd)
+            output = {"limit_usd": str(settings.total_usage_usd or "none")}
         else:
             ledger = UsageLedger(settings.usage_ledger, settings.total_usage_usd)
             output = {
                 "reserved_upper_usd": str(ledger.reserved_usd),
-                "limit_usd": str(ledger.limit_usd),
+                "limit_usd": str(ledger.limit_usd or "none"),
             }
         # ASCII escapes preserve JSON values even on a legacy-encoded stdout.
         print(json.dumps(output, ensure_ascii=True))

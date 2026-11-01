@@ -3,7 +3,11 @@
 import json
 from decimal import Decimal
 
+import pytest
+
+from wasel_core.geography.execution import LimitReached
 from wasel_runtime.geography.cli import main
+from wasel_runtime.geography.usage import UsageLedger
 
 
 def test_setup_commands_create_and_report_the_ledger(tmp_path, capsys, monkeypatch):
@@ -36,6 +40,23 @@ output_usd_per_million = "0.01"
     assert run("budget-init")["limit_usd"] == "2"
     assert run("budget-status") == {"reserved_upper_usd": "0", "limit_usd": "2"}
     assert Decimal(run("budget-status")["limit_usd"]) == 2
+    settings.write_text(settings.read_text().replace('total_usage_usd = "2"\n', ""))
+    assert run("budget-set-limit") == {"limit_usd": "none"}
+    assert run("budget-status")["limit_usd"] == "none"
+
+
+def test_ledger_without_limit_records_but_never_refuses(tmp_path):
+    path = tmp_path / "usage.sqlite3"
+    UsageLedger.initialize(path, None)
+    ledger = UsageLedger(path, None)
+    for _ in range(3):
+        ledger.reserve(Decimal("100"))
+    assert ledger.reserved_usd == Decimal("300")
+    UsageLedger.set_limit(path, Decimal("301"))
+    limited = UsageLedger(path, Decimal("301"))
+    with pytest.raises(LimitReached):
+        limited.reserve(Decimal("2"))
+    assert limited.reserved_usd == Decimal("300")
 
 
 def test_invalid_settings_fail_without_echoing_values(tmp_path, capsys):
