@@ -13,6 +13,11 @@ from wasel_core.domain.accounts import AccountContextRequest, AccountContextResu
 from wasel_core.domain.cases import OrderSubmission
 from wasel_core.domain.creation import CompanyOrderCreationRequest, CompanyOrderCreationResult
 from wasel_core.domain.lookup import CompanyOrderLookupRequest, CompanyOrderLookupResult
+from wasel_core.domain.pickup import (
+    AwaitingPickupOrdersResult,
+    MerchantPickupProfileResult,
+    PickupReadRequest,
+)
 from wasel_core.domain.records import utc_now
 from wasel_core.domain.validation import CompanyOrderValidationRequest, CompanyOrderValidationResult
 
@@ -181,3 +186,38 @@ class SimulatorHTTPClient:
                 status="temporarily_unavailable",
                 reason="Synthetic lookup transport unavailable",
             )
+
+    async def _pickup_read(self, path, request, record_type, label):
+        request = PickupReadRequest.model_validate_json(request.model_dump_json())
+        for attempt in range(self.read_retry_limit + 1):
+            fields = dict(
+                merchant_id=request.account_context.merchant_id,
+                input_fingerprint=request.fingerprint(),
+                evaluated_at=self.clock(),
+            )
+            try:
+                result = await asyncio.to_thread(self._call, path, request, record_type)
+            except InvalidSimulatorResponse:
+                return record_type(
+                    **fields,
+                    status="invalid_company_data",
+                    reason=f"Unusable synthetic {label} response",
+                )
+            except (URLError, OSError, HTTPException):
+                result = record_type(
+                    **fields,
+                    status="temporarily_unavailable",
+                    reason=f"Synthetic {label} transport unavailable",
+                )
+            if result.status != "temporarily_unavailable" or attempt == self.read_retry_limit:
+                return result
+
+    async def read_pickup_profile(self, request):
+        return await self._pickup_read(
+            "/v1/pickup/profile", request, MerchantPickupProfileResult, "pickup profile"
+        )
+
+    async def list_orders_awaiting_pickup(self, request):
+        return await self._pickup_read(
+            "/v1/pickup/orders", request, AwaitingPickupOrdersResult, "pickup orders"
+        )

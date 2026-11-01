@@ -33,6 +33,11 @@ def parser() -> argparse.ArgumentParser:
     permission.add_argument("--actor", required=True)
     permission.add_argument("--merchants", nargs="*", required=True)
     permission.add_argument("--enabled", action=argparse.BooleanOptionalAction, default=True)
+    portal = commands.add_parser("sim-portal-order")
+    portal.add_argument("--merchant", required=True)
+    pickup = commands.add_parser("sim-pickup-status")
+    pickup.add_argument("--number", required=True)
+    pickup.add_argument("--status", choices=("awaiting_pickup", "collected"), required=True)
     history = commands.add_parser("history-delete")
     history.add_argument("--merchant", required=True)
     history.add_argument("--conversation", type=UUID, required=True)
@@ -77,6 +82,13 @@ def run(args) -> dict:
         if args.command == "sim-permissions":
             company.accounts.set_permissions(args.actor, args.merchants, args.enabled)
             return {"permissions_updated": True}
+        if args.command == "sim-portal-order":
+            if args.merchant not in {m.merchant_id for m in company.catalogs[0].merchants}:
+                raise ValueError("unknown synthetic merchant")
+            return {"company_order_number": company.state.add_portal_order(args.merchant)}
+        if args.command == "sim-pickup-status":
+            company.state.set_pickup_status(args.number, args.status)
+            return {"pickup_status_updated": True}
         from wasel_runtime.simulator.http import make_server
 
         with make_server(settings) as server:

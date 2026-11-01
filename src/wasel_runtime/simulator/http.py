@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from wasel_core.domain.accounts import AccountContextRequest
 from wasel_core.domain.creation import CompanyOrderCreationRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
+from wasel_core.domain.pickup import PickupReadRequest
 from wasel_core.domain.validation import CompanyOrderValidationRequest
 from wasel_core.memory.database import MemoryFailure
 from wasel_runtime.simulator.company import SimulatedCompany
@@ -19,6 +20,8 @@ ROUTES = {
     "/v1/orders/validate": (CompanyOrderValidationRequest, "validate_order"),
     "/v1/orders/create": (CompanyOrderCreationRequest, "create_order"),
     "/v1/orders/lookup": (CompanyOrderLookupRequest, "lookup_order"),
+    "/v1/pickup/profile": (PickupReadRequest, "read_pickup_profile"),
+    "/v1/pickup/orders": (PickupReadRequest, "list_orders_awaiting_pickup"),
 }
 MAX_BODY_BYTES = 1024 * 1024
 

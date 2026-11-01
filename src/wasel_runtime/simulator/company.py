@@ -1,16 +1,18 @@
-"""Composition of fake capabilities behind the existing four company ports."""
+"""Composition of fake capabilities behind the company ports, including pickup reads."""
 
 import asyncio
 
 from wasel_core.domain.accounts import AccountContextRequest
 from wasel_core.domain.creation import CompanyOrderCreationRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
+from wasel_core.domain.pickup import PickupReadRequest
 from wasel_core.domain.validation import CompanyOrderValidationRequest
 from wasel_core.memory.database import MemoryFailure
 from wasel_runtime.simulator.accounts import SimulatedAccounts
 from wasel_runtime.simulator.creation import SimulatedCreation
 from wasel_runtime.simulator.fixtures import load_catalogs
 from wasel_runtime.simulator.lookup import SimulatedLookup
+from wasel_runtime.simulator.pickup import SimulatedPickup
 from wasel_runtime.simulator.state import SimulatorState
 from wasel_runtime.simulator.validation import SimulatedValidation
 
@@ -27,6 +29,7 @@ class SimulatedCompany:
         self.validation = SimulatedValidation(self.accounts, self.state)
         self.creation = SimulatedCreation(self.accounts, self.state)
         self.lookup = SimulatedLookup(self.accounts, self.state)
+        self.pickup = SimulatedPickup(self.accounts, self.state)
 
     def for_scenario(self, name=None):
         return SimulatedCompany(self.settings, scenario=name, catalogs=self.catalogs)
@@ -51,3 +54,11 @@ class SimulatedCompany:
     async def lookup_order(self, request):
         request = CompanyOrderLookupRequest.model_validate_json(request.model_dump_json())
         return await asyncio.to_thread(self.lookup.lookup, request, self.scenario)
+
+    async def read_pickup_profile(self, request):
+        request = PickupReadRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.pickup.profile, request, self.scenario)
+
+    async def list_orders_awaiting_pickup(self, request):
+        request = PickupReadRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.pickup.awaiting, request, self.scenario)

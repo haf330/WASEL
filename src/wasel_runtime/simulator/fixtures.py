@@ -10,10 +10,18 @@ from wasel_core.domain.enums import EntryMode
 from wasel_core.domain.records import Record, Text
 
 
+class MerchantPickupFixture(Record):
+    """Invented pickup address and branch; not a company merchant record."""
+
+    pickup_address: Text
+    pickup_branch_id: Text
+
+
 class MerchantFixture(Record):
     merchant_id: Text
     display_name: Text
     defaults: AccountOrderDefaults = AccountOrderDefaults()
+    pickup: MerchantPickupFixture | None = None
 
 
 class AccountFixture(Record):

@@ -507,6 +507,7 @@ def test_v4_upgrade_preserves_full_creation_evidence(uncertain, database, tmp_pa
     path = tmp_path / "old-v4.sqlite3"
     with sqlite3.connect(database.path) as source, sqlite3.connect(path) as old:
         source.backup(old)
+        old.execute("DROP TABLE pickup_requests")
         old.execute("DROP TABLE reconciliations")
         old.execute("PRAGMA user_version=4")
     with pytest.raises(InvalidMemory, match="upgrade"):

@@ -9,7 +9,7 @@ from pydantic import Field, StrictBool, model_validator
 from wasel_core.domain.accounts import AccountOrderDefaults
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.messaging import MessageRecipient
-from wasel_core.domain.policy import CompanyPolicy, StatusMapping
+from wasel_core.domain.policy import BranchRecipient, CompanyPolicy, StatusMapping
 from wasel_core.domain.records import Record, Text
 
 Positive = Annotated[int, Field(strict=True, gt=0)]
@@ -39,6 +39,8 @@ class RuntimeSettings(Record):
     retention: RetentionSettings = RetentionSettings()
     operations_recipients: tuple[MessageRecipient, ...] = ()
     status_mappings: tuple[StatusMapping, ...] = ()
+    pickup_recipients: tuple[BranchRecipient, ...] = ()
+    pickup_fallback_recipient: MessageRecipient | None = None
 
     @model_validator(mode="after")
     def check_safety(self) -> Self:
@@ -51,6 +53,9 @@ class RuntimeSettings(Record):
         statuses = [item.original_status for item in self.status_mappings]
         if len(statuses) != len(set(statuses)):
             raise ValueError("duplicate original status mappings")
+        branches = [item.branch_id for item in self.pickup_recipients]
+        if len(branches) != len(set(branches)):
+            raise ValueError("duplicate pickup branch recipients")
         return self
 
     def require_simulator(self) -> None:
@@ -71,6 +76,8 @@ class FilePolicy:
             geography=geography,
             operations_recipients=settings.operations_recipients,
             status_mappings=settings.status_mappings,
+            pickup_recipients=settings.pickup_recipients,
+            pickup_fallback_recipient=settings.pickup_fallback_recipient,
         )
 
     def get_policy(self) -> CompanyPolicy:

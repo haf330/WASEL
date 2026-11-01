@@ -13,6 +13,14 @@ timeout_seconds = 5.0
 read_retry_limit = 0
 real_data_enabled = false
 
+# Invented pickup recipients by pickup branch. Branches without a mapping use the
+# fallback; with neither, WASEL holds the pickup request and sends nothing.
+pickup_fallback_recipient = { channel = "whatsapp", recipient_reference = "synthetic:customer-service" }
+
+[[pickup_recipients]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
+
 [defaults]
 currency = "USD"
 currency_source = "company"

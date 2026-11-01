@@ -88,7 +88,8 @@ class SimulatedCreation:
             sequence = con.execute("SELECT COALESCE(MAX(sequence),0)+1 FROM orders").fetchone()[0]
             number = f"SIM-{epoch}-{sequence:06d}"
             con.execute(
-                "INSERT INTO orders VALUES (?,?,?,?,?,?,?)",
+                "INSERT INTO orders (sequence,number,reference,merchant,fingerprint,request,"
+                "visible_at) VALUES (?,?,?,?,?,?,?)",
                 (
                     sequence,
                     number,

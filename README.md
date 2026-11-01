@@ -25,6 +25,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   [one initial submission](docs/order-submission.md) and
   [reconciliation of an unknown creation](docs/order-reconciliation.md).
 - [Geographic resolution](docs/geography.md) and [routing setup](docs/routing-intake.md).
+- [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
+  branch recipient routing, saved pickup requests and one recorded notice; no LLM yet.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.
@@ -793,7 +795,7 @@ Save `SubmissionJournal` before recording `SubmissionAttempt` events. Original r
 
 ## Local synthetic company simulator
 
-The simulator implements account lookup, validation, creation and specific-submission lookup through the same existing ports. It is a local development fixture, not Talabetak's API. Fake accounts have no real login credentials. Actor references and permission controls are synthetic claims, not production authentication.
+The simulator implements account lookup, validation, creation, specific-submission lookup and [pickup reads](docs/pickup-coordination.md) through WASEL's ports. It is a local development fixture, not Talabetak's API. Fake accounts have no real login credentials. Actor references and permission controls are synthetic claims, not production authentication.
 
 ```bash
 python -m wasel_runtime --settings examples/simulator.toml sim-init
@@ -807,12 +809,14 @@ The server binds only the configured literal loopback address (`127.0.0.1` by de
 python -m wasel_runtime --settings examples/simulator.toml sim-advance --seconds 60
 python -m wasel_runtime --settings examples/simulator.toml sim-permissions --actor fixture-merchant-actor --merchants --no-enabled
 python -m wasel_runtime --settings examples/simulator.toml sim-permissions --actor fixture-merchant-actor --merchants fixture-merchant --enabled
+python -m wasel_runtime --settings examples/simulator.toml sim-portal-order --merchant fixture-merchant
+python -m wasel_runtime --settings examples/simulator.toml sim-pickup-status --number SIM-NAMESPACE-000001 --status collected
 python -m wasel_runtime --settings examples/simulator.toml sim-reset
 ```
 
 Reset clears fake company orders/permission overrides/finality and resets simulated time; it changes the `SIM-<namespace>-<sequence>` order-number namespace. It never touches WASEL's application database. Reset is not a way to resolve a real uncertain submission. Both database files are ignored by Git. Accounts/scenarios are startup snapshots; edit the separate JSON resources and restart to load changes. Permission overrides and forward clock changes can be applied while running and survive restart. No browser control page, live-company connector or channel webhook exists. Geographic reasoning is available separately through the Stage 1 tools.
 
-Use `SimulatorHTTPClient("http://127.0.0.1:8765", scenario="normal")` from `wasel_runtime.simulator.client`. Await its existing `resolve_account_context`, `validate_order`, `create_order` and `lookup_order` methods with the corresponding existing domain requests. HTTP paths are `/v1/accounts/resolve`, `/v1/orders/validate`, `/v1/orders/create` and `/v1/orders/lookup`; requests use JSON, and responses explicitly contain `simulated: true` plus `data` or an error with stable `code`/`message`. `/health` reports readiness. Non-loopback origins, proxies and redirects are excluded. Request/response bodies are limited to one MiB; this is a local implementation limit, not a company rule.
+Use `SimulatorHTTPClient("http://127.0.0.1:8765", scenario="normal")` from `wasel_runtime.simulator.client`. Await its existing `resolve_account_context`, `validate_order`, `create_order` and `lookup_order` methods with the corresponding existing domain requests. HTTP paths are `/v1/accounts/resolve`, `/v1/orders/validate`, `/v1/orders/create`, `/v1/orders/lookup`, `/v1/pickup/profile` and `/v1/pickup/orders`; requests use JSON, and responses explicitly contain `simulated: true` plus `data` or an error with stable `code`/`message`. `/health` reports readiness. Non-loopback origins, proxies and redirects are excluded. Request/response bodies are limited to one MiB; this is a local implementation limit, not a company rule.
 
 Choose profiles from `examples/scenarios.json`: normal, lost reply, delayed visibility, unprotected duplicates, rejection, unavailable/invalid data, definite failure, partial validation and validation errors. `X-Wasel-Scenario` selects a configured profile per HTTP call. A lost-reply profile commits the fake order and actually closes the connection without a result. The client reports `unknown`, never retries creation, and leaves reconciliation to its caller. Empty/hidden/mismatched/multiple lookup results stay inconclusive. Only recorded final synthetic noncreation permits the simulator's `not_created` report; it grants no real retry authority.
 

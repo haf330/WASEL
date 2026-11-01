@@ -10,13 +10,46 @@ from uuid import uuid4
 from wasel_core.memory.database import InvalidMemory, MemoryUnavailable
 
 SIMULATOR_ID = 0x5753494D
+SCHEMA_VERSION = 2
+# Version 2 adds synthetic entry source and pickup status. Not company statuses.
+UPGRADES = {
+    2: (
+        "ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'wasel'",
+        "ALTER TABLE orders ADD COLUMN pickup_status TEXT NOT NULL DEFAULT 'awaiting_pickup'",
+        "CREATE INDEX merchant_orders ON orders(merchant,pickup_status)",
+    ),
+}
+PICKUP_STATUSES = ("awaiting_pickup", "collected")
 
 
 class SimulatorState:
     def __init__(self, path: Path) -> None:
         self.path = path.resolve()
+        self._upgrade()
         with self.transaction():
             pass
+
+    def _upgrade(self) -> None:
+        """Upgrade older synthetic files in place; existing orders await pickup."""
+        con = None
+        try:
+            con = sqlite3.connect(f"{self.path.as_uri()}?mode=rw", uri=True, timeout=1.0)
+            con.execute("BEGIN IMMEDIATE")
+            if con.execute("PRAGMA application_id").fetchone()[0] != SIMULATOR_ID:
+                return
+            current = con.execute("PRAGMA user_version").fetchone()[0]
+            if not 1 <= current < SCHEMA_VERSION:
+                return
+            for number in range(current + 1, SCHEMA_VERSION + 1):
+                for statement in UPGRADES[number]:
+                    con.execute(statement)
+            con.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            con.commit()
+        except sqlite3.Error as error:
+            raise MemoryUnavailable("synthetic state upgrade failed") from error
+        finally:
+            if con is not None:
+                con.close()
 
     @classmethod
     def initialize(cls, path: Path) -> None:
@@ -39,11 +72,13 @@ class SimulatorState:
                 "CREATE TABLE final_outcomes (reference TEXT PRIMARY KEY, "
                 "fingerprint TEXT NOT NULL,payload TEXT NOT NULL)"
             )
+            for statement in UPGRADES[2]:
+                con.execute(statement)
             con.executemany(
                 "INSERT INTO meta VALUES (?,?)", [("epoch", uuid4().hex), ("offset", "0")]
             )
             con.execute(f"PRAGMA application_id={SIMULATOR_ID}")
-            con.execute("PRAGMA user_version=1")
+            con.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             con.commit()
         finally:
             con.close()
@@ -57,7 +92,7 @@ class SimulatorState:
             con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             if con.execute("PRAGMA application_id").fetchone()[0] != SIMULATOR_ID:
                 raise InvalidMemory("not a synthetic-company database")
-            if con.execute("PRAGMA user_version").fetchone()[0] != 1:
+            if con.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
                 raise InvalidMemory("unsupported simulator schema")
             yield con
             if write:
@@ -90,6 +125,36 @@ class SimulatorState:
                 con.execute(f"DELETE FROM {table}")
             con.execute("UPDATE meta SET value=? WHERE key='epoch'", (uuid4().hex,))
             con.execute("UPDATE meta SET value='0' WHERE key='offset'")
+
+    def add_portal_order(self, merchant_id: str) -> str:
+        """Seed an order as if entered outside WASEL; it has no WASEL submission."""
+        with self.transaction(write=True) as con:
+            epoch = con.execute("SELECT value FROM meta WHERE key='epoch'").fetchone()[0]
+            sequence = con.execute("SELECT COALESCE(MAX(sequence),0)+1 FROM orders").fetchone()[0]
+            number = f"SIM-{epoch}-{sequence:06d}"
+            con.execute(
+                "INSERT INTO orders (sequence,number,reference,merchant,fingerprint,request,"
+                "visible_at,source) VALUES (?,?,?,?,?,?,?,'portal')",
+                (
+                    sequence,
+                    number,
+                    f"portal:{uuid4()}",
+                    merchant_id,
+                    "portal",
+                    "{}",
+                    self.now(con).isoformat(),
+                ),
+            )
+            return number
+
+    def set_pickup_status(self, number: str, status: str) -> None:
+        if status not in PICKUP_STATUSES:
+            raise ValueError("unknown synthetic pickup status")
+        with self.transaction(write=True) as con:
+            if not con.execute(
+                "UPDATE orders SET pickup_status=? WHERE number=?", (status, number)
+            ).rowcount:
+                raise ValueError("unknown synthetic order number")
 
     def permissions(self, actor: str, con=None):
         if con is None:
