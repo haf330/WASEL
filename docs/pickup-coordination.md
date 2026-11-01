@@ -120,8 +120,8 @@ HTTP paths `/v1/pickup/profile` and `/v1/pickup/orders` take a `PickupReadReques
 
 ## Not implemented
 
-The company menu itself, the playground, saving unconfirmed conversations, expiry of
-unconfirmed requests, final merchant wording and timing (P4), repeat-request policy,
+The company menu itself, saving unconfirmed conversations, expiry of unconfirmed
+requests, final merchant wording and timing (P4), repeat-request policy,
 several pickup locations, and any real company or WhatsApp adapter. No real Talabetak
 operation for either read is known; how the company should handle a merchant's
 different location is a question for Talabetak.
