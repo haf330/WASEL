@@ -50,11 +50,12 @@ as the merchant wrote them.
 3. Code checks the proposal before applying it. It must cite the merchant's latest
    message. `confirm` and `cancel` must quote words from that message. Every note
    must be an exact excerpt of it. Cancel, unclear and off-topic carry no notes.
-   A message written only in Arabic letters must be labelled Arabic, and one without
-   Arabic letters cannot be. A model reply must use one script: Arabic letters for
-   Arabic, Latin letters only for English and Arabizi. A conditional "yes" is kept as
-   a note and asked again; a question WASEL cannot answer is pointed to customer
-   service (instructions, checked live, not enforced by code).
+   The reply's language is a preference only: a correct proposal is never rejected
+   because its reply uses another language or script. Fixed replies follow the
+   model's language label, except that a message written only in Arabic letters
+   always gets them in Arabic. A conditional "yes" is kept as a note and asked again;
+   a question WASEL cannot answer is pointed to customer service (instructions,
+   checked live, not enforced by code).
    A rejected proposal is returned to the model with the problem, up to the
    configured correction limit; then WASEL replies that nothing was sent and asks
    again. A model or provider failure gets the same reply.

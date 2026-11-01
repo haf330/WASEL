@@ -43,10 +43,9 @@ Rules:
   service can help, then ask whether to send the pickup request. For off_topic, say
   you can only help with this pickup request now and ask whether to send it.
   For confirm and cancel the reply is replaced by a fixed message; keep it short.
-- Write the reply in one script: arabic in Arabic letters; english and arabizi in
-  Latin letters only, with no Arabic letters. Order numbers may stay as shown.
-  For arabizi, write Lebanese Arabic in Latin letters (for example "Sajjalet: ...
-  Ba3at el talab halla2?"), not English.
+- Prefer the merchant's own language and script: arabic in Arabic letters; english
+  and arabizi in Latin letters. For arabizi, prefer Lebanese Arabic in Latin letters
+  (for example "Sajjalet: ... Ba3at el talab halla2?").
 - Never promise a pickup time, a price, or that the pickup will happen. Never say
   the request was sent. Never change the orders or the address; only the company
   records decide them.

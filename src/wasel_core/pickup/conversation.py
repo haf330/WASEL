@@ -8,9 +8,10 @@ Replies follow the merchant's language; the branch notice stays English (P12).
 
 Code, not the model, accepts a confirmation: it must come from the merchant's latest
 message, cite it, and quote the deciding words. Notes must be exact excerpts of that
-message. The language label must fit the message's letters and a model reply must
-use that language's script. Confirm and cancel replies,
-and every failure reply, are fixed templates.
+message. Confirm and cancel replies, and every failure reply, are fixed templates;
+a merchant message written only in Arabic letters gets them in Arabic. The model's
+reply language is a preference, never a reason to reject a correct proposal (owner,
+2026-11-01).
 An unconfirmed conversation lives only in this object (known gap: lost on restart).
 """
 
@@ -81,27 +82,14 @@ class PickupReply(Record):
 ARABIC_LETTER = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]")
 
 
-def script_problem(reply: str, language: str) -> str | None:
-    """A model reply must use the merchant language's script, not a mix."""
-    has_arabic = bool(ARABIC_LETTER.search(reply))
-    if language in ("english", "arabizi") and has_arabic:
-        return f"a {language} reply must use Latin letters only, no Arabic letters"
-    if language == "arabic" and not has_arabic:
-        return "an arabic reply must be written in Arabic letters"
-    return None
-
-
 LATIN_LETTER = re.compile(r"[A-Za-z]")
 
 
-def language_problem(text: str, language: str) -> str | None:
-    """The language label must fit the letters of the merchant's own message."""
-    arabic, latin = bool(ARABIC_LETTER.search(text)), bool(LATIN_LETTER.search(text))
-    if arabic and not latin and language != "arabic":
-        return "the latest message is written in Arabic letters; language must be arabic"
-    if not arabic and language == "arabic":
-        return "the latest message has no Arabic letters; language cannot be arabic"
-    return None
+def template_language(text: str, label: str) -> str:
+    """Language for fixed replies: Arabic for a message in Arabic letters only."""
+    if ARABIC_LETTER.search(text) and not LATIN_LETTER.search(text):
+        return "arabic"
+    return label
 
 
 def _contains(text: str, excerpt: str | None) -> bool:
@@ -113,8 +101,6 @@ def turn_problem(turn: PickupTurn, latest: int, text: str) -> str | None:
     """Why a proposal cannot be applied to the latest merchant message, if at all."""
     if turn.cited_message != latest:
         return f"cite the merchant's latest message, number {latest}"
-    if problem := language_problem(text, turn.language):
-        return problem
     if turn.action in ("confirm", "cancel") and not _contains(text, turn.evidence):
         return "evidence must be exact words from the merchant's latest message"
     if turn.action in ("cancel", "unclear", "off_topic") and turn.notes:
@@ -124,10 +110,8 @@ def turn_problem(turn: PickupTurn, latest: int, text: str) -> str | None:
     for note in turn.notes:
         if not _contains(text, note.excerpt):
             return f"note excerpt not found in the latest message: {note.excerpt!r}"
-    if turn.action in ("add_notes", "unclear", "off_topic"):
-        if not turn.reply.strip():
-            return "reply must not be empty"
-        return script_problem(turn.reply, turn.language)
+    if turn.action in ("add_notes", "unclear", "off_topic") and not turn.reply.strip():
+        return "reply must not be empty"
     return None
 
 
@@ -353,7 +337,7 @@ class PickupConversation:
     async def _apply(self, turn: PickupTurn | None) -> PickupReply:
         if turn is None:
             return self._say(fixed_reply("unavailable", self.language), None)
-        self.language = turn.language
+        self.language = template_language(self.transcript[-1]["text"], turn.language)
         known = {(note.kind, note.text) for note in self.notes}
         for note in turn.notes:
             if (note.kind, note.excerpt.strip()) not in known:
@@ -361,7 +345,7 @@ class PickupConversation:
                 self.notes += (MerchantNote(kind=note.kind, text=note.excerpt.strip()),)
         if turn.action == "cancel":
             self.status = "cancelled"
-            return self._say(fixed_reply("cancelled", turn.language), turn.action)
+            return self._say(fixed_reply("cancelled", self.language), turn.action)
         if turn.action != "confirm":
             return self._say(turn.reply.strip(), turn.action)
         request = await self.coordinator.send(
@@ -372,7 +356,7 @@ class PickupConversation:
             PickupRequestState.SENT: "sent",
             PickupRequestState.FAILED: "failed",
         }.get(request.state, "unknown")
-        reply = fixed_reply(key, turn.language, ref=request.pickup_reference)
+        reply = fixed_reply(key, self.language, ref=request.pickup_reference)
         return self._say(reply, turn.action, request)
 
     def _report(self, context, latest, turn, outcome, reply) -> None:
