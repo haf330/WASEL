@@ -180,15 +180,14 @@ Destination-detail questions remain the intake's separate responsibility.
 
 The active intake, reply, semantic audit and geographic flows use
 `openai/gpt-6-luna` through the fixed `azure` route. Geographic endpoint settings
-select `max_completion_tokens` and reasoning effort `none`. Historical
-`geography-live.toml` screening candidates and reports are preserved; they are
-not the active routing-intake configuration. No Gemini fallback is selected.
+select `max_completion_tokens` and reasoning effort `none`. No Gemini fallback is
+selected.
 
 
 Use `examples/routing-intake.toml`. Paths resolve relative to that file. It points
-to the ignored local JSON and active `geography-luna.toml`; the latter retains
-the original US$10 ledger. The example records the owner's report of Talabetak's
-external-processing approval dated 2026-10-29. This does not settle customer-data
+to the ignored local JSON and active `geography-luna.toml`; the latter uses the
+shared usage ledger with no spending limit since 2026-11-01. The example records
+the owner's report of Talabetak's external-processing approval dated 2026-10-29. This does not settle customer-data
 retention. Use invented customer inputs only. A missing reference, approval or
 credential stops startup; there is no silent simulated geographic fallback.
 

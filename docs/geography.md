@@ -145,10 +145,7 @@ measured live against the workspace answer key (`experiments/agentic-resolver/`)
 
 ## History
 
-The previous `GeographicResolver`, its prompt (`wasel-geography-v4`) and the
-`resolve`/`screen`/`pilot`/`evaluate` commands were removed on 2026-11-01; they are
-in git history up to application commit `25ccb09`. Their campaign records remain:
-[evaluation evidence](geography-evaluation.md),
-[development report](geography-development.md), the reviewed suites in
-`examples/geography/`, and the campaign settings `examples/geography.toml` and
-`examples/geography-live.toml`.
+The previous `GeographicResolver`, its prompt (`wasel-geography-v4`), its
+`resolve`/`screen`/`pilot`/`evaluate` commands, evaluation suites, campaign settings
+and reports were removed on 2026-11-01; they are in git history up to application
+commit `25ccb09`.

@@ -58,80 +58,13 @@ amounts/currencies remain blocked. Evidence is required for intent and approval.
 A focused real-model run passed for the observed wording; broad language accuracy
 and repeated malformed model actions remain unproven.
 
-## Candidate-focused geographic evidence
-
-After an address search, the background resolver can request Google evidence for a
-specific supplied company area while retaining the useful address context. It can
-make distinct candidate lookups within the configured time and request limits. If a
-model finishes unresolved with an uninvestigated uncertain candidate, code can request
-one bounded follow-up and ask the model to reconsider. A validated unresolved partial
-result is retained if optional follow-up work fails. The model can report comparisons
-with evidence references; citations, names and proximity do not prove geographic or
-company identity. Company routes still come from supplied applicable assignments.
-
-A real synthetic probe made an address lookup and an El Marj candidate lookup,
-compared El Marj and Taanayel, and remained unresolved. Model judgment and partial
-localities are not independently proven; repeated live evaluation remains necessary.
-The playground shows model comparison explanations in the live trace and exports;
-exports omit Google finding summaries. Company/channel integrations are simulated.
-
-## Geographic model response handling
-
-When the model emits an initial clues action followed by a premature lookup and
-optionally a finish action in one response, the resolver keeps only the validated
-clues. It discards the unexecuted actions and performs the normal evidence search,
-source checks and routing validation. Conflicting clue actions, malformed tails and
-other invalid outputs still fail safely. Two real synthetic probes exercised this
-recovery and continued to Google; both outcomes remained unresolved. This does not
-prove general model or geographic reliability.
-
-## Geographic relationships and evidence
-
-The background resolver records each area clue, its local company candidates and
-the relationship gate decision. The model can explain that a clue describes the
-same area or broader context using cited geographic findings; conflicts, uncertain
-or unsupported relationships stay unresolved. Source citations and matching
-company assignments are checked, but do not prove the model interpreted geographic
-evidence correctly. If the model identifies a resolved area with one cited complete
-company assignment, code fills missing branch and route. Supported unresolved model
-results retain partial fields. Google text searches request landmark location and
-relationships while keeping all identified useful address context. Provider answers
-may omit the necessary facts. Real tests included location-focused evidence but did
-not demonstrate reliable resolution of the El Marj case; malformed model outputs
-also prevented two attempts. Company data remains a partial local test reference.
-
-## Clue-based background search
-
-The configured background resolver identifies source-bound address clues and
-searches candidate company areas separately for broad and specific place phrases.
-It combines relevant geographic excerpts for Google and excludes recognized
-non-location floor details while retaining the full saved order address. It verifies
-returned source countries and routes against the partial company reference and keeps
-uncertain results unresolved. Extraction and floor filtering are not exhaustive.
-A limited live synthetic run succeeded; production mappings and broad geographic
-accuracy remain unverified. See [routing setup](docs/routing-intake.md).
-
 ## Geographic run tracing
 
-The local synthetic playground can inspect a confirmed order's background resolver
-actions, eligible company candidates, Google response shape/status and validated
-summaries with source links, plus the final result and safe diagnostics. These
-bounded traces are in memory for the current process and do not expose private model
-reasoning. Explicit conversation exports include trace metadata and references but
-omit Google finding summaries. Previous sessions and restart cannot recover traces.
-No raw provider response or credentials are written to routine diagnostics. The
-trace observes existing routing behavior; it does not establish geographic accuracy.
-
-## Evidence-assisted company-area search
-
-The configured confirmed-order background flow can search the partial company
-reference again using returned Google geographic findings. It keeps the original
-candidates and checks any resulting assignment against the expanded snapshot before
-saving the result. Google does not supply company routes. The model decides when to
-request evidence; that decision can fail, and provider failures or ambiguity may leave
-the result unresolved. Controlled tests cover this path; successful live retrieval of
-an additional company area is not yet verified. The reference is a test dataset, not
-verified production mapping. See [routing setup](docs/routing-intake.md).
+The local synthetic playground can inspect a confirmed order's tool-loop steps
+(company searches, Google place searches and the finish), the final result and safe
+diagnostics. Traces are in memory for the current process; routine diagnostics keep
+no addresses, provider responses or credentials. Tracing observes behavior; it does
+not establish geographic accuracy.
 
 ## Confirm first, process geography in the background
 
@@ -375,35 +308,9 @@ Python examples. Live geographic/company acceptance remains incomplete.
 
 ## Stage 1 resolver code checkpoint
 
-Historical: this resolver and its resolve/screen/pilot/evaluate commands were removed on 2026-11-01.
-
-The bounded geographic resolver, OpenRouter/Google connectors, configurable limits,
-safe diagnostics, shared usage ledger and local resolve/screen/evaluate commands
-are implemented. Historical real model screening and Google checks ran. Candidate 1
-(`google/gemini-3.7-flash` through `google-vertex/global`) was selected from three
-explicit endpoints. Google evidence uses verified Grounding Lite summaries with
-source links in local output. Existing geographic contracts remain unchanged.
-
-Combined with completed shared-main changes, local checks pass 911 tests,
-lint/formatting and eleven README examples. See
-[behavior and setup](docs/geography.md), [evaluation results and limitations](docs/geography-evaluation.md)
-and [reference review](examples/geography/REFERENCE_REVIEW.md). Live acceptance
-and unsupported URL limitations are reported there. No real company mappings,
-customer-data approval, intake/submission integration or production readiness are claimed.
-
-The contextual development increment adds prompt `wasel-geography-v4` and a
-`pilot` command: one selected endpoint, one fresh run per reviewed development
-case, with actual returned geographic fields in the run report. The five cases
-use explicitly invented company mappings. See the
-[development references](examples/geography/DEVELOPMENT_REVIEW.md) and
-[pilot command](docs/geography.md). A development pilot is not final acceptance. The [development report](docs/geography-development.md)
-records 4/5 matches under v3 and one targeted partial-field match under v4.
-
-The geographic UTF-8 correction passed 835 tests, lint/formatting and eleven README
-examples. Geographic command files and saved reports use UTF-8 explicitly,
-preserving Arabic on Windows. Console JSON escapes non-ASCII characters for legacy
-terminals; decoded JSON values remain unchanged. Five offline regressions cover
-settings/credentials, requests, screening/final evaluation and console output.
+Historical. The first resolver, its evaluation commands, suites and reports were
+removed on 2026-11-01 and remain in git history (last in commit `25ccb09`). The
+current resolver is described at the top of this file.
 
 ## Stage 0 foundation checkpoint
 
