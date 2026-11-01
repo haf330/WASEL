@@ -50,6 +50,11 @@ as the merchant wrote them.
 3. Code checks the proposal before applying it. It must cite the merchant's latest
    message. `confirm` and `cancel` must quote words from that message. Every note
    must be an exact excerpt of it. Cancel, unclear and off-topic carry no notes.
+   A message written only in Arabic letters must be labelled Arabic, and one without
+   Arabic letters cannot be. A model reply must use one script: Arabic letters for
+   Arabic, Latin letters only for English and Arabizi. A conditional "yes" is kept as
+   a note and asked again; a question WASEL cannot answer is pointed to customer
+   service (instructions, checked live, not enforced by code).
    A rejected proposal is returned to the model with the problem, up to the
    configured correction limit; then WASEL replies that nothing was sent and asks
    again. A model or provider failure gets the same reply.
@@ -72,8 +77,8 @@ ledger once:
 uv run python -m wasel_runtime.geography --settings examples/pickup-luna.toml budget-init
 ```
 
-A live check on 13 invented conversations (English, Arabic, Arabizi) × 3 runs
-(2026-11-01) is recorded in the workspace; it is evidence for these cases, not a
+Live checks on invented conversations in English, Arabic and Arabizi × 3 runs
+(2026-11-01) are recorded in the workspace; it is evidence for these cases, not a
 production guarantee.
 
 ## Configuration

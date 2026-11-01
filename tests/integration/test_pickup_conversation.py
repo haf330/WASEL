@@ -214,6 +214,62 @@ def test_held_request_closes_without_model(company, database, simulator_settings
     assert model.calls == [] and messaging.messages == []
 
 
+def test_model_reply_must_use_one_script():
+    def problem(language, reply, action="unclear"):
+        proposal = PickupTurn.model_validate_json(turn(action, language=language, reply=reply))
+        return turn_problem(proposal, 2, "نعم" if language == "arabic" else "x")
+
+    assert "Latin letters" in problem("arabizi", "Ma fhemet iza بدك ابعت؟")
+    assert "Latin letters" in problem("english", "Send now? تمام")
+    assert "Arabic letters" in problem("arabic", "Ba3at?")
+    assert problem("arabic", "هل أرسل الطلب SIM-1 الآن؟") is None
+    assert problem("arabizi", "Ba3at el talab halla2?") is None
+    assert problem("other", "Envoyer?") is None
+    # Fixed replies replace confirm/cancel text, so their model reply is not checked.
+    proposal = PickupTurn.model_validate_json(
+        turn("cancel", evidence="لا", language="arabic", reply="ok")
+    )
+    assert turn_problem(proposal, 2, "لا") is None
+
+
+def test_language_label_must_fit_merchant_letters():
+    def problem(language, text):
+        proposal = PickupTurn.model_validate_json(turn("confirm", evidence=text, language=language))
+        return turn_problem(proposal, 2, text)
+
+    assert "must be arabic" in problem("arabizi", "ايه ابعت")
+    assert "cannot be arabic" in problem("arabic", "eh ba3at")
+    assert problem("arabic", "ايه ابعت") is None
+    assert problem("arabizi", "eh ba3at") is None
+    assert problem("english", "ok ابعت") is None  # mixed letters: label not forced
+
+
+def test_mixed_script_reply_is_corrected(company, database, simulator_settings):
+    conversation, model, messaging, _ = setup(
+        company,
+        database,
+        simulator_settings,
+        turn("unclear", language="arabizi", reply="Ma fhemet, بدك ابعت؟"),
+        turn("unclear", language="arabizi", reply="Ma fhemet, badak eb3at?"),
+    )
+    reply = say(conversation, "stanna mesh akid")
+    assert reply.text == "Ma fhemet, badak eb3at?" and len(model.calls) == 2
+    assert "Latin letters" in model.calls[1][-1]["content"]
+    assert messaging.messages == []
+
+
+def test_conditional_yes_keeps_condition_and_does_not_send(company, database, simulator_settings):
+    conversation, _, messaging, _ = setup(
+        company,
+        database,
+        simulator_settings,
+        turn("add_notes", notes=[("ready_time", "before 5")], reply="Noted: before 5. Send?"),
+    )
+    reply = say(conversation, "yes if they can come before 5")
+    assert reply.status == "awaiting_confirmation" and messaging.messages == []
+    assert [(n.kind, n.text) for n in conversation.notes] == [("ready_time", "before 5")]
+
+
 def test_turn_problem_requires_exact_quotes():
     proposal = PickupTurn.model_validate_json(turn("confirm", evidence="YES"))
     assert turn_problem(proposal, 2, "yes please") is None  # case-insensitive quote
