@@ -26,7 +26,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   [reconciliation of an unknown creation](docs/order-reconciliation.md).
 - [Geographic resolution](docs/geography.md) and [routing setup](docs/routing-intake.md).
 - [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
-  branch recipient routing, saved pickup requests and one recorded notice; no LLM yet.
+  branch recipient routing, a model-read merchant confirmation conversation with
+  labelled merchant notes, and one recorded notice sent only after confirmation.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.

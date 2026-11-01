@@ -29,9 +29,16 @@ class OpenRouterModel:
     retry_delays: tuple[float, ...] = (2.0, 6.0)
 
     def __init__(
-        self, http: JsonHTTP, api_key: str, endpoint: ModelEndpoint, *, schema: dict
+        self,
+        http: JsonHTTP,
+        api_key: str,
+        endpoint: ModelEndpoint,
+        *,
+        schema: dict,
+        schema_name: str = "geographic_action",
     ) -> None:
         self.http = http
+        self.schema_name = schema_name
         self.api_key = api_key
         self.endpoint = endpoint
         self.schema = strict_schema(schema)
@@ -64,7 +71,7 @@ class OpenRouterModel:
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {
-                    "name": "geographic_action",
+                    "name": self.schema_name,
                     "strict": True,
                     "schema": self.schema,
                 },

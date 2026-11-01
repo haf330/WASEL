@@ -9,7 +9,7 @@ from enum import StrEnum
 from typing import Self
 from uuid import UUID
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.logistics import LogisticsReadStatus
@@ -109,12 +109,28 @@ class PickupHoldReason(StrEnum):
     NO_RECIPIENT = "no_recipient"
 
 
+class PickupNoteKind(StrEnum):
+    EXTRA_PACKAGES = "extra_packages"
+    READY_TIME = "ready_time"
+    DIFFERENT_LOCATION = "different_location"
+    OTHER = "other"
+
+
+class MerchantNote(Record):
+    """A merchant statement passed on as said; never checked against company records."""
+
+    kind: PickupNoteKind
+    text: Text = Field(max_length=300)
+
+
 class PickupRequest(Record):
     """WASEL's record of one pickup request and its single notification.
 
-    A claimed record is saved before sending, so an interrupted, failed or
-    unknown send is never repeated automatically. The record does not decide
-    which orders count; the company's awaiting-pickup read does.
+    Only a merchant-confirmed request is claimed (owner P8, 2026-11-01); an
+    unconfirmed one is never saved. A claimed record is saved before sending,
+    so an interrupted, failed or unknown send is never repeated automatically.
+    The record does not decide which orders count; the company's
+    awaiting-pickup read does.
     """
 
     pickup_reference: UUID
@@ -127,6 +143,9 @@ class PickupRequest(Record):
     profile: MerchantPickupProfile | None = None
     orders: tuple[AwaitingPickupOrder, ...] = ()
     recipient: MessageRecipient | None = None
+    # The merchant message that confirmed, and notes taken from the conversation (P8/P9).
+    confirmation: Text | None = None
+    notes: tuple[MerchantNote, ...] = ()
     message: TextMessage | None = None
     send_result: MessageSendResult | None = None
 
@@ -142,11 +161,15 @@ class PickupRequest(Record):
                 raise ValueError("held request requires a hold reason and detail")
             if self.message is not None or self.send_result is not None:
                 raise ValueError("held request cannot contain a notification")
+            if self.confirmation is not None or self.notes:
+                raise ValueError("held request has no merchant confirmation or notes")
             return self
         if self.hold_reason is not None:
             raise ValueError("only held requests have a hold reason")
         if self.profile is None or not self.orders or self.recipient is None:
             raise ValueError("notification requires profile, orders and recipient")
+        if self.confirmation is None:
+            raise ValueError("notification requires the merchant's confirmation")
         if self.message is None or self.message.recipient != self.recipient:
             raise ValueError("notification must be addressed to the chosen recipient")
         if self.state == PickupRequestState.CLAIMED:

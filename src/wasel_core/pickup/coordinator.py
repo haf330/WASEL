@@ -2,29 +2,37 @@
 
 Company records alone decide the orders, address and branch (owner P1/P2). Any
 failed read, no awaiting orders or no recipient is saved as held and nothing is
-sent. A saved reference is returned unchanged, so a request is never resent.
-Merchant-facing wording, timing and promises are deferred (P4).
+sent. Otherwise `prepare` returns an unsaved draft for the merchant to confirm
+(P8); only `send` with that confirmation claims and notifies. A saved reference
+is returned unchanged, so a request is never resent. Merchant-facing wording,
+timing and promises are deferred (P4).
 """
 
 from uuid import UUID, uuid4
 
 from wasel_core.domain.accounts import AccountContext
-from wasel_core.domain.messaging import MessageStatus, TextMessage
+from wasel_core.domain.messaging import MessageRecipient, MessageStatus, TextMessage
 from wasel_core.domain.pickup import (
+    AwaitingPickupOrder,
+    MerchantNote,
+    MerchantPickupProfile,
     PickupHoldReason,
     PickupReadRequest,
     PickupRequest,
     PickupRequestState,
 )
 from wasel_core.domain.policy import CompanyPolicy
-from wasel_core.domain.records import utc_now
+from wasel_core.domain.records import Record, Timestamp, utc_now
 from wasel_core.memory.database import MemoryConflict, MemoryNotFound
 from wasel_core.ports.messaging import MessagingPort
 from wasel_core.ports.pickup import CompanyPickupPort
 
 
-def pickup_notice(reference, context, profile, orders, *, simulated: bool) -> str:
-    """Fixed English template for the branch or customer-service recipient."""
+def pickup_notice(reference, context, profile, orders, *, simulated: bool, notes=()) -> str:
+    """Fixed English template for the branch or customer-service recipient.
+
+    Merchant notes are labelled as statements outside company records (P9/P10).
+    """
     lines = ["SIMULATED - no real pickup"] if simulated else []
     lines += [
         "WASEL pickup request",
@@ -35,7 +43,21 @@ def pickup_notice(reference, context, profile, orders, *, simulated: bool) -> st
         f"Orders awaiting pickup in company records ({len(orders)}):",
         *(f"- {order.company_order_number}" for order in orders),
     ]
+    if notes:
+        lines.append("Merchant notes (merchant statements, not in company records):")
+        lines += [f"- {note.kind.value.replace('_', ' ')}: {note.text}" for note in notes]
     return "\n".join(lines)
+
+
+class PickupDraft(Record):
+    """An unsaved, unconfirmed request; lost on restart, and nothing was sent."""
+
+    pickup_reference: UUID
+    context: AccountContext
+    created_at: Timestamp
+    profile: MerchantPickupProfile
+    orders: tuple[AwaitingPickupOrder, ...]
+    recipient: MessageRecipient
 
 
 def _read_failure(result, read) -> str | None:
@@ -67,8 +89,23 @@ class PickupCoordinator:
             return self.store.load(request.merchant_id, request.pickup_reference)
 
     async def request_pickup(
-        self, context: AccountContext, pickup_reference: UUID
+        self,
+        context: AccountContext,
+        pickup_reference: UUID,
+        *,
+        confirmation: str,
+        notes: tuple[MerchantNote, ...] = (),
     ) -> PickupRequest:
+        """Prepare and send at once, for a confirmation already obtained."""
+        prepared = await self.prepare(context, pickup_reference)
+        if isinstance(prepared, PickupRequest):
+            return prepared
+        return await self.send(prepared, confirmation=confirmation, notes=notes)
+
+    async def prepare(
+        self, context: AccountContext, pickup_reference: UUID
+    ) -> PickupRequest | PickupDraft:
+        """Return a saved request, a newly held one, or a draft awaiting confirmation."""
         try:
             return self.store.load(context.merchant_id, pickup_reference)
         except MemoryNotFound:
@@ -114,23 +151,53 @@ class PickupCoordinator:
                 **found,
             )
 
+        return PickupDraft(
+            pickup_reference=pickup_reference,
+            context=context,
+            created_at=base["created_at"],
+            profile=profile.profile,
+            orders=awaiting.orders,
+            recipient=recipient,
+        )
+
+    async def send(
+        self,
+        draft: PickupDraft,
+        *,
+        confirmation: str,
+        notes: tuple[MerchantNote, ...] = (),
+    ) -> PickupRequest:
+        """Claim the confirmed draft, then send its one notification."""
+        try:
+            return self.store.load(draft.context.merchant_id, draft.pickup_reference)
+        except MemoryNotFound:
+            pass
+        context, pickup_reference = draft.context, draft.pickup_reference
+        recipient = draft.recipient
         message = TextMessage(
             message_reference=uuid4(),
             recipient=recipient,
             text=pickup_notice(
                 pickup_reference,
                 context,
-                profile.profile,
-                awaiting.orders,
+                draft.profile,
+                draft.orders,
                 simulated=self.policy.simulated,
+                notes=notes,
             ),
         )
         claimed = self._save(
             PickupRequest(
-                **base,
-                **found,
+                pickup_reference=pickup_reference,
+                merchant_id=context.merchant_id,
+                requested_by=context.actor_id,
+                created_at=draft.created_at,
+                profile=draft.profile,
+                orders=draft.orders,
                 state=PickupRequestState.CLAIMED,
                 recipient=recipient,
+                confirmation=confirmation,
+                notes=notes,
                 message=message,
             )
         )

@@ -9,6 +9,7 @@ from wasel_core.domain.messaging import MessageRecipient, MessageSendResult, Tex
 from wasel_core.domain.pickup import (
     AwaitingPickupOrder,
     AwaitingPickupOrdersResult,
+    MerchantNote,
     MerchantPickupProfile,
     MerchantPickupProfileResult,
     PickupReadRequest,
@@ -53,6 +54,7 @@ def claimed():
     message = TextMessage(message_reference=uuid4(), recipient=RECIPIENT, text="notice")
     return PickupRequest(
         **base(state="claimed", profile=PROFILE, orders=(ORDER,), recipient=RECIPIENT),
+        confirmation="yes",
         message=message,
     )
 
@@ -94,6 +96,15 @@ def test_held_and_claimed_request_rules():
     with pytest.raises(ValidationError, match="profile, orders and recipient"):
         PickupRequest(**base(state="claimed", profile=PROFILE, recipient=RECIPIENT))
     request = claimed()
+    with pytest.raises(ValidationError, match="merchant's confirmation"):
+        PickupRequest.model_validate(request.model_dump() | {"confirmation": None})
+    note = MerchantNote(kind="extra_packages", text="2 more boxes")
+    with pytest.raises(ValidationError, match="no merchant confirmation or notes"):
+        PickupRequest(
+            **base(state="held", hold_reason="no_recipient", detail="none"), notes=(note,)
+        )
+    with pytest.raises(ValidationError, match="max_length|at most 300"):
+        MerchantNote(kind="other", text="x" * 301)
     other = MessageRecipient(channel="whatsapp", recipient_reference="synthetic:other")
     with pytest.raises(ValidationError, match="chosen recipient"):
         PickupRequest.model_validate(request.model_dump() | {"recipient": other.model_dump()})

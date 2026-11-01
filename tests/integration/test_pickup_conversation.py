@@ -1,0 +1,268 @@
+"""Merchant pickup conversation with a scripted model: code decides what is sent."""
+
+import asyncio
+import json
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
+from wasel_core.domain.accounts import AccountContextRequest
+from wasel_core.geography.execution import DependencyFailure
+from wasel_core.memory.pickups import SQLitePickupRequests
+from wasel_core.pickup.conversation import PickupConversation, PickupTurn, turn_problem
+from wasel_core.pickup.coordinator import PickupCoordinator
+from wasel_runtime.geography.usage import UsageLedger
+from wasel_runtime.pickup_conversation import live_conversation
+from wasel_runtime.settings import FilePolicy
+
+
+def turn(action, cited=2, evidence=None, notes=(), language="english", reply="ok?"):
+    return json.dumps(
+        {
+            "action": action,
+            "cited_message": cited,
+            "evidence": evidence,
+            "notes": [{"kind": kind, "excerpt": excerpt} for kind, excerpt in notes],
+            "language": language,
+            "reply": reply,
+        }
+    )
+
+
+class ScriptedModel:
+    def __init__(self, *outputs):
+        self.outputs = list(outputs)
+        self.calls = []
+
+    async def complete(self, messages, context):
+        self.calls.append(messages)
+        output = self.outputs.pop(0)
+        if isinstance(output, Exception):
+            raise output
+        return output
+
+
+def context(company, sender="fixture-merchant-sender"):
+    result = asyncio.run(
+        company.resolve_account_context(
+            AccountContextRequest(actor_reference=sender, source_channel="whatsapp")
+        )
+    )
+    return result.context
+
+
+def setup(company, database, settings, *outputs, orders=True):
+    if orders:
+        company.state.add_portal_order("fixture-merchant")
+        company.state.add_portal_order("fixture-merchant")
+    messaging = RecordingMessagingAdapter()
+    coordinator = PickupCoordinator(
+        company, SQLitePickupRequests(database), messaging, FilePolicy(settings).get_policy()
+    )
+    model = ScriptedModel(*outputs)
+    conversation = PickupConversation(coordinator, model)
+    reply = asyncio.run(conversation.start(context(company), uuid4()))
+    return conversation, model, messaging, reply
+
+
+def say(conversation, text):
+    return asyncio.run(conversation.receive(text))
+
+
+def test_summary_shows_company_records_and_sends_nothing(company, database, simulator_settings):
+    conversation, model, messaging, reply = setup(company, database, simulator_settings)
+    assert reply.status == "awaiting_confirmation" and reply.request is None
+    assert "SIMULATED" in reply.text and "Invented pickup street 1" in reply.text
+    assert "عنوان الاستلام" in reply.text  # bilingual until the merchant's language is known
+    for order in conversation.draft.orders:
+        assert order.company_order_number in reply.text
+    assert messaging.messages == [] and model.calls == []
+
+
+def test_confirmation_sends_once_and_closes(company, database, simulator_settings):
+    conversation, model, messaging, _ = setup(
+        company, database, simulator_settings, turn("confirm", evidence="eh", language="arabizi")
+    )
+    reply = say(conversation, "eh ba3at")
+    assert reply.status == "confirmed" and reply.request.state == "sent"
+    assert reply.request.confirmation == "eh ba3at"
+    assert "nba3at" in reply.text and str(reply.request.pickup_reference) in reply.text
+    [message] = messaging.messages
+    assert "Merchant notes" not in message.text
+    after = say(conversation, "yes again")
+    assert after.status == "confirmed" and "Request pickup" in after.text
+    assert len(model.calls) == 1 and len(messaging.messages) == 1
+
+
+def test_notes_are_labelled_exact_merchant_statements(company, database, simulator_settings):
+    conversation, model, messaging, _ = setup(
+        company,
+        database,
+        simulator_settings,
+        turn("add_notes", notes=[("extra_packages", "2 more boxes")], reply="Noted. Send?"),
+        turn(
+            "confirm",
+            cited=4,
+            evidence="yes",
+            notes=[("ready_time", "after 3pm"), ("extra_packages", "2 more boxes")],
+        ),
+    )
+    reply = say(conversation, "I also have 2 more boxes")
+    assert reply.status == "awaiting_confirmation" and reply.text == "Noted. Send?"
+    assert messaging.messages == []
+    reply = say(conversation, "yes, ready after 3pm. 2 more boxes as said")
+    assert reply.request.state == "sent"
+    assert [(n.kind, n.text) for n in reply.request.notes] == [
+        ("extra_packages", "2 more boxes"),
+        ("ready_time", "after 3pm"),
+    ]
+    text = messaging.messages[0].text
+    assert "Merchant notes (merchant statements, not in company records):" in text
+    assert "- extra packages: 2 more boxes" in text and "- ready time: after 3pm" in text
+
+
+def test_cancel_sends_nothing_and_later_yes_is_ignored(company, database, simulator_settings):
+    conversation, model, messaging, _ = setup(
+        company, database, simulator_settings, turn("cancel", evidence="لا", language="arabic")
+    )
+    reply = say(conversation, "لا، بدي الغي")
+    assert reply.status == "cancelled" and "تم الإلغاء" in reply.text
+    assert say(conversation, "yes send").status == "cancelled"
+    assert messaging.messages == [] and len(model.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        turn("confirm", cited=1, evidence="yes"),  # cites WASEL's summary, not the merchant
+        turn("confirm", evidence="yes"),  # "yes" is not in "no"
+        turn("cancel", evidence="no", notes=[("other", "no")]),
+        turn("add_notes", notes=[("extra_packages", "3 boxes")]),  # not in the message
+        "not json",
+    ],
+)
+def test_rejected_proposals_never_send(company, database, simulator_settings, bad):
+    conversation, model, messaging, _ = setup(company, database, simulator_settings, bad, bad, bad)
+    reply = say(conversation, "no")
+    assert reply.status == "awaiting_confirmation" and reply.action is None
+    assert "Nothing was sent" in reply.text
+    assert len(model.calls) == 1 + conversation.limits.output_corrections
+    assert messaging.messages == []
+    corrections = model.calls[-1][-1]["content"]
+    assert "error" in corrections
+
+
+def test_correction_then_valid_proposal_is_applied(company, database, simulator_settings):
+    conversation, model, messaging, _ = setup(
+        company,
+        database,
+        simulator_settings,
+        turn("confirm", cited=1, evidence="ok"),
+        turn("confirm", evidence="ok"),
+    )
+    reply = say(conversation, "ok go ahead")
+    assert reply.request.state == "sent" and len(model.calls) == 2
+    assert "number 2" in model.calls[1][-1]["content"]
+
+
+def test_earlier_yes_does_not_count(company, database, simulator_settings):
+    conversation, model, messaging, _ = setup(
+        company,
+        database,
+        simulator_settings,
+        turn("unclear", reply="Send now?"),
+        turn("confirm", cited=2, evidence="yes"),
+        turn("confirm", cited=2, evidence="yes"),
+        turn("confirm", cited=2, evidence="yes"),
+    )
+    say(conversation, "yes but wait")
+    reply = say(conversation, "hmm")
+    assert reply.action is None and messaging.messages == []
+
+
+def test_unclear_and_off_topic_use_model_reply(company, database, simulator_settings):
+    conversation, _, messaging, _ = setup(
+        company,
+        database,
+        simulator_settings,
+        turn("off_topic", reply="I can only help with this pickup. Send it?"),
+        turn("unclear", cited=4, reply="Should I send it now?"),
+    )
+    assert say(conversation, "what's the weather").text.startswith("I can only help")
+    assert say(conversation, "maybe").action == "unclear"
+    assert messaging.messages == []
+
+
+def test_model_failure_keeps_waiting(company, database, simulator_settings):
+    conversation, _, messaging, _ = setup(
+        company, database, simulator_settings, DependencyFailure("temporarily_unavailable")
+    )
+    reply = say(conversation, "yes")
+    assert reply.status == "awaiting_confirmation" and "Nothing was sent" in reply.text
+    assert messaging.messages == []
+
+
+def test_held_request_closes_without_model(company, database, simulator_settings):
+    conversation, model, messaging, reply = setup(
+        company, database, simulator_settings, orders=False
+    )
+    assert reply.status == "closed" and reply.request.state == "held"
+    assert "no orders awaiting pickup" in reply.text
+    assert say(conversation, "yes").status == "closed"
+    assert model.calls == [] and messaging.messages == []
+
+
+def test_turn_problem_requires_exact_quotes():
+    proposal = PickupTurn.model_validate_json(turn("confirm", evidence="YES"))
+    assert turn_problem(proposal, 2, "yes please") is None  # case-insensitive quote
+    assert "evidence" in turn_problem(proposal, 2, "no")
+    assert "carries no notes" in turn_problem(
+        PickupTurn.model_validate_json(turn("off_topic", notes=[("other", "x")])), 2, "x"
+    )
+
+
+def test_live_model_records_usage_and_diagnostics(
+    company, database, simulator_settings, tmp_path, monkeypatch
+):
+    settings = tmp_path / "pickup.toml"
+    example = open("examples/pickup-luna.toml", encoding="utf-8").read()
+    settings.write_text(example.replace("../data/", "").replace("../logs/", ""))
+    UsageLedger.initialize(tmp_path / "pickup-usage.sqlite3", None)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "TEST-KEY")
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "openai/gpt-6-luna",
+                "provider": "Azure",
+                "choices": [{"message": {"content": turn("confirm", evidence="yes")}}],
+                "usage": {"prompt_tokens": 900, "completion_tokens": 60, "cost": "0.0001"},
+            },
+        )
+
+    company.state.add_portal_order("fixture-merchant")
+    messaging = RecordingMessagingAdapter()
+    coordinator = PickupCoordinator(
+        company,
+        SQLitePickupRequests(database),
+        messaging,
+        FilePolicy(simulator_settings).get_policy(),
+    )
+    conversation = live_conversation(coordinator, settings, transport=httpx.MockTransport(handler))
+    asyncio.run(conversation.start(context(company), uuid4()))
+    reply = say(conversation, "yes")
+    assert reply.request.state == "sent"
+    assert bodies[0]["response_format"]["json_schema"]["name"] == "pickup_turn"
+    assert UsageLedger(tmp_path / "pickup-usage.sqlite3", None).reserved_usd > 0
+    [line] = (tmp_path / "pickup-diagnostics.jsonl").read_text().splitlines()
+    report = json.loads(line)
+    assert report["action"] == "confirm" and report["requested_model"] == "openai/gpt-6-luna"
+    assert any(event["kind"] == "model" for event in report["events"])
+    monkeypatch.delenv("OPENROUTER_API_KEY")
+    with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
+        live_conversation(coordinator, settings)

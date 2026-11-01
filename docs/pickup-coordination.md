@@ -1,13 +1,16 @@
-# Pickup coordination (Stage 3, first increment)
+# Pickup coordination (Stage 3)
 
-Local synthetic workflow, not production. Deterministic code only: no language
-model, no merchant-facing reply, no WhatsApp, company or geography connection.
+Local synthetic workflow, not production. The company menu selects pickup; WASEL
+does not detect pickup in free text. A language model reads the merchant's replies
+in the confirmation conversation; deterministic code decides what is sent. No
+WhatsApp, company or geography connection.
 
 ## What it does
 
-`PickupCoordinator.request_pickup(context, pickup_reference)` handles one pickup
-request for a recognized merchant (`AccountContext`; merchant accounts and
-data-entry staff with current access):
+`PickupCoordinator.prepare(context, pickup_reference)` handles one pickup request for
+a recognized merchant (`AccountContext`; merchant accounts and data-entry staff with
+current access). `send(draft, confirmation=..., notes=...)` sends it only after the
+merchant confirms; `request_pickup` does both for a confirmation already obtained.
 
 1. Reads the merchant's pickup profile (pickup address and pickup branch) from the
    company through `CompanyPickupPort.read_pickup_profile`.
@@ -15,10 +18,12 @@ data-entry staff with current access):
    `CompanyPickupPort.list_orders_awaiting_pickup`. The company decides which orders
    count, including orders entered outside WASEL. WASEL cases are never used to fill
    an empty or failed read.
-3. Chooses the recipient configured for the pickup branch, or the fallback.
-4. Saves a claimed `PickupRequest` before sending, then sends one fixed English
-   notice through the messaging port and records the outcome (`sent`, `failed` or
-   `unknown`).
+3. Chooses the recipient configured for the pickup branch, or the fallback, and
+   returns an unsaved `PickupDraft`. Nothing is saved or sent yet.
+4. After confirmation, saves a claimed `PickupRequest` (with the confirming message
+   and merchant notes) before sending, then sends one fixed English notice through
+   the messaging port and records the outcome (`sent`, `failed` or `unknown`). A
+   request without a confirmation cannot be claimed.
 
 If a read fails (access denied, unavailable, invalid data, mismatched result), no
 orders await pickup, or no recipient applies, the request is saved as `held` with a
@@ -28,7 +33,48 @@ not retried; a later merchant request uses a new reference.
 
 The notice lists the reference, merchant, pickup branch, pickup address and the
 company order numbers, and starts with `SIMULATED - no real pickup` when the
-policy is simulated. It makes no timing or scheduling promise.
+policy is simulated. It makes no timing or scheduling promise. Merchant notes follow
+under `Merchant notes (merchant statements, not in company records):`, quoted exactly
+as the merchant wrote them.
+
+## Merchant conversation
+
+`wasel_core.pickup.conversation.PickupConversation` runs one conversation:
+
+1. `start(context, reference)` prepares the request. A held request gets a fixed
+   reply with the reason and closes. Otherwise WASEL shows a bilingual (English,
+   Arabic) summary of the company records: order numbers and pickup address.
+2. Each `receive(text)` asks the model for one proposal: `confirm`, `cancel`,
+   `add_notes`, `unclear` or `off_topic`, with the merchant's language and a reply.
+   Note kinds are `extra_packages`, `ready_time`, `different_location` and `other`.
+3. Code checks the proposal before applying it. It must cite the merchant's latest
+   message. `confirm` and `cancel` must quote words from that message. Every note
+   must be an exact excerpt of it. Cancel, unclear and off-topic carry no notes.
+   A rejected proposal is returned to the model with the problem, up to the
+   configured correction limit; then WASEL replies that nothing was sent and asks
+   again. A model or provider failure gets the same reply.
+4. `confirm` sends through the coordinator; confirm and add notes in one message is
+   allowed. Confirm, cancel and failure replies are fixed templates in English,
+   Arabic or Arabizi; other replies are the model's, in the merchant's language.
+   After confirm or cancel the conversation is closed and makes no model call.
+
+Cancelling or not replying sends nothing; there is no timeout. An unconfirmed
+conversation exists only in memory: a restart forgets it, and the merchant starts
+again from the menu.
+
+`wasel_runtime.pickup_conversation.live_conversation(coordinator, settings_path)`
+uses the model in `examples/pickup-luna.toml` through OpenRouter. It has its own
+usage ledger and diagnostics file and no spending limit; every call's upper bound and
+every merchant turn are still recorded. It needs `OPENROUTER_API_KEY`. Initialize the
+ledger once:
+
+```bash
+uv run python -m wasel_runtime.geography --settings examples/pickup-luna.toml budget-init
+```
+
+A live check on 13 invented conversations (English, Arabic, Arabizi) × 3 runs
+(2026-11-01) is recorded in the workspace; it is evidence for these cases, not a
+production guarantee.
 
 ## Configuration
 
@@ -68,7 +114,8 @@ HTTP paths `/v1/pickup/profile` and `/v1/pickup/orders` take a `PickupReadReques
 
 ## Not implemented
 
-Recognizing a pickup request in a merchant message, the merchant conversation and
-its wording, extra packages, repeat-request policy, several pickup locations, and
-any real company or WhatsApp adapter. No real Talabetak operation for either read is
-known.
+The company menu itself, the playground, saving unconfirmed conversations, expiry of
+unconfirmed requests, final merchant wording and timing (P4), repeat-request policy,
+several pickup locations, and any real company or WhatsApp adapter. No real Talabetak
+operation for either read is known; how the company should handle a merchant's
+different location is a question for Talabetak.

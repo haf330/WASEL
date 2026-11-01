@@ -69,7 +69,7 @@ def test_sent_request_notifies_branch_recipient_once(
     wasel, portal = seeded(company, creation_request)
     pickup, messaging, store = coordinator(company, database, simulator_settings)
     reference = uuid4()
-    request = asyncio.run(pickup.request_pickup(context(company), reference))
+    request = asyncio.run(pickup.request_pickup(context(company), reference, confirmation="yes"))
     assert request.state == "sent" and request.send_result.status == "accepted"
     assert [o.company_order_number for o in request.orders] == [wasel, portal]
     [message] = messaging.messages
@@ -77,7 +77,7 @@ def test_sent_request_notifies_branch_recipient_once(
     for text in ("SIMULATED", str(reference), "fixture-branch", "Invented pickup street 1"):
         assert text in message.text
     assert wasel in message.text and portal in message.text
-    again = asyncio.run(pickup.request_pickup(context(company), reference))
+    again = asyncio.run(pickup.request_pickup(context(company), reference, confirmation="yes"))
     assert again == request and len(messaging.messages) == 1
     restarted = SQLitePickupRequests(SQLiteDatabase(database.path, dataset="synthetic"))
     assert restarted.load("fixture-merchant", reference) == request
@@ -87,7 +87,7 @@ def test_data_entry_staff_can_request(company, creation_request, database, simul
     seeded(company, creation_request)
     pickup, messaging, _ = coordinator(company, database, simulator_settings)
     staff = context(company, "fixture-staff-sender")
-    request = asyncio.run(pickup.request_pickup(staff, uuid4()))
+    request = asyncio.run(pickup.request_pickup(staff, uuid4(), confirmation="yes"))
     assert request.state == "sent" and request.requested_by == "fixture-staff-actor"
 
 
@@ -103,7 +103,7 @@ def test_failed_company_reads_hold_without_message(
     else:
         selected = company.for_scenario(scenario)
     pickup, messaging, _ = coordinator(selected, database, simulator_settings)
-    request = asyncio.run(pickup.request_pickup(ready, uuid4()))
+    request = asyncio.run(pickup.request_pickup(ready, uuid4(), confirmation="yes"))
     assert request.state == "held" and request.hold_reason == "profile_unavailable"
     assert request.detail.split(":")[0] in (
         "temporarily_unavailable",
@@ -126,7 +126,7 @@ class OrdersFail:
 
 def test_order_read_failure_keeps_profile_and_holds(company, database, simulator_settings):
     pickup, messaging, _ = coordinator(OrdersFail(company), database, simulator_settings)
-    request = asyncio.run(pickup.request_pickup(context(company), uuid4()))
+    request = asyncio.run(pickup.request_pickup(context(company), uuid4(), confirmation="yes"))
     assert request.hold_reason == "orders_unavailable" and request.profile is not None
     assert messaging.messages == []
 
@@ -138,7 +138,7 @@ def test_no_awaiting_orders_holds_even_with_wasel_history(
     company.state.set_pickup_status(created, "collected")
     pickup, messaging, store = coordinator(company, database, simulator_settings)
     reference = uuid4()
-    request = asyncio.run(pickup.request_pickup(context(company), reference))
+    request = asyncio.run(pickup.request_pickup(context(company), reference, confirmation="yes"))
     assert request.hold_reason == "no_awaiting_orders" and messaging.messages == []
     assert store.load("fixture-merchant", reference) == request
 
@@ -150,12 +150,12 @@ def test_unmapped_branch_uses_fallback_or_holds(company, database, simulator_set
     company.state.add_portal_order("fixture-merchant-beta")
     beta = context(company, merchant="fixture-merchant-beta")
     pickup, messaging, _ = coordinator(company, database, simulator_settings)
-    sent = asyncio.run(pickup.request_pickup(beta, uuid4()))
+    sent = asyncio.run(pickup.request_pickup(beta, uuid4(), confirmation="yes"))
     assert sent.recipient.recipient_reference == "synthetic:customer-service"
     policy = FilePolicy(simulator_settings).get_policy()
     policy = policy.model_copy(update={"pickup_fallback_recipient": None})
     pickup, messaging, _ = coordinator(company, database, simulator_settings, policy=policy)
-    held = asyncio.run(pickup.request_pickup(beta, uuid4()))
+    held = asyncio.run(pickup.request_pickup(beta, uuid4(), confirmation="yes"))
     assert held.hold_reason == "no_recipient" and len(held.orders) == 1
     assert messaging.messages == []
 
@@ -190,9 +190,9 @@ def test_unsuccessful_send_is_recorded_and_never_resent(
     messenger = Messenger(behaviour)
     pickup, _, _ = coordinator(company, database, simulator_settings, messaging=messenger)
     reference = uuid4()
-    request = asyncio.run(pickup.request_pickup(context(company), reference))
+    request = asyncio.run(pickup.request_pickup(context(company), reference, confirmation="yes"))
     assert request.state == state and messenger.calls == 1
-    asyncio.run(pickup.request_pickup(context(company), reference))
+    asyncio.run(pickup.request_pickup(context(company), reference, confirmation="yes"))
     assert messenger.calls == 1
 
 
@@ -210,16 +210,16 @@ def test_claim_left_by_crash_is_not_resent(company, creation_request, database, 
     store.record_outcome = crash  # Process dies after claim and send attempt.
     reference = uuid4()
     with pytest.raises(Crash):
-        asyncio.run(pickup.request_pickup(context(company), reference))
+        asyncio.run(pickup.request_pickup(context(company), reference, confirmation="yes"))
     pickup, _, _ = coordinator(company, database, simulator_settings, messaging=messenger)
-    request = asyncio.run(pickup.request_pickup(context(company), reference))
+    request = asyncio.run(pickup.request_pickup(context(company), reference, confirmation="yes"))
     assert request.state == "claimed" and messenger.calls == 1
 
 
 def test_outcome_recorded_only_once(company, creation_request, database, simulator_settings):
     seeded(company, creation_request)
     pickup, _, store = coordinator(company, database, simulator_settings)
-    request = asyncio.run(pickup.request_pickup(context(company), uuid4()))
+    request = asyncio.run(pickup.request_pickup(context(company), uuid4(), confirmation="yes"))
     from wasel_core.memory.database import MemoryConflict
 
     with pytest.raises(MemoryConflict):

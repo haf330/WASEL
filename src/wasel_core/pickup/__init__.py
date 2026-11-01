@@ -1,1 +1,1 @@
-"""Deterministic pickup coordination over company records; no LLM or merchant reply."""
+"""Pickup coordination over company records; the merchant confirms before any send."""
