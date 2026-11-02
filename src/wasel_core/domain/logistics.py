@@ -3,7 +3,7 @@
 from enum import StrEnum
 from typing import Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.records import Fingerprint, Record, Text, Timestamp
@@ -30,14 +30,20 @@ class CompanyOrderStatus(Record):
 
 
 class ParcelHolder(Record):
+    """Who the company lists as holding the parcel; not proof of where it physically is.
+
+    A virtual holder is a company placeholder such as a warehouse, transfer line or
+    cancel transfer, not a person who can be contacted.
+    """
+
     kind: str
     reference: Text | None = None
     display_name: Text | None = None
 
     @model_validator(mode="after")
     def check_holder(self) -> Self:
-        if self.kind not in ("person", "branch", "unknown"):
-            raise ValueError("holder kind must be person, branch or unknown")
+        if self.kind not in ("person", "branch", "virtual", "unknown"):
+            raise ValueError("holder kind must be person, branch, virtual or unknown")
         if self.kind == "unknown" and (self.reference is not None or self.display_name is not None):
             raise ValueError("unknown holder cannot invent identity")
         if self.kind != "unknown" and self.reference is None:
@@ -50,6 +56,49 @@ class ParcelCustody(Record):
     observed_at: Timestamp
     source_reference: Text
     parcel_reference: Text | None = None
+
+
+class OrderStep(Record):
+    """One company timeline entry, kept as recorded; status words are not interpreted.
+
+    The order's state is status, detail and holder together. Reasons can disagree
+    between steps, and no step is evidence that a statement in it is true.
+    """
+
+    sequence: int = Field(strict=True, gt=0)
+    status: Text
+    detail: Text | None = None
+    holder: ParcelHolder
+    assigner: Text | None = None
+    occurred_at: Timestamp
+    reason: Text | None = None
+    branch_id: Text | None = None
+
+
+class CompanyOrderHistory(Record):
+    """The company's step history for one order, oldest step first."""
+
+    company_order_number: Text
+    merchant_id: Text
+    delivery_branch_id: Text | None = None
+    steps: tuple[OrderStep, ...] = Field(min_length=1)
+    delay_count: int = Field(strict=True, ge=0)
+    request_cancel_count: int = Field(strict=True, ge=0)
+    observed_at: Timestamp
+    source_reference: Text
+
+    @model_validator(mode="after")
+    def check_steps(self) -> Self:
+        for earlier, later in zip(self.steps, self.steps[1:], strict=False):
+            if later.sequence <= earlier.sequence:
+                raise ValueError("order steps must be in increasing sequence")
+            if later.occurred_at < earlier.occurred_at:
+                raise ValueError("a later order step cannot precede an earlier one")
+        return self
+
+    @property
+    def current_step(self) -> OrderStep:
+        return self.steps[-1]
 
 
 class _ReadResult(Record):
@@ -95,3 +144,24 @@ class CompanyParcelCustodyResult(_ReadResult):
                 "multiple custody observations require distinct company parcel references"
             )
         return self
+
+
+class CompanyOrderHistoryResult(_ReadResult):
+    """Another merchant's order reads as no information, the same as a missing order."""
+
+    history: CompanyOrderHistory | None = None
+
+    @model_validator(mode="after")
+    def check_outcome(self) -> Self:
+        self.check_payload(self.history is not None)
+        if (
+            self.history is not None
+            and self.history.company_order_number != self.company_order_number
+        ):
+            raise ValueError("history must be for the requested order")
+        return self
+
+    def matches_request(self, request: CompanyOrderReadRequest) -> bool:
+        return super().matches_request(request) and (
+            self.history is None or self.history.merchant_id == request.account_context.merchant_id
+        )

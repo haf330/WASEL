@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.memory.database import MemoryFailure, SQLiteDatabase
 from wasel_core.memory.operations import SQLiteOperationMemory
 from wasel_runtime.settings import load_settings
@@ -38,6 +39,25 @@ def parser() -> argparse.ArgumentParser:
     pickup = commands.add_parser("sim-pickup-status")
     pickup.add_argument("--number", required=True)
     pickup.add_argument("--status", choices=("awaiting_pickup", "collected"), required=True)
+    step = commands.add_parser("sim-order-step")
+    step.add_argument("--number", required=True)
+    step.add_argument("--status", required=True)
+    step.add_argument(
+        "--holder-kind", choices=("person", "branch", "virtual", "unknown"), default="unknown"
+    )
+    step.add_argument("--holder-reference")
+    step.add_argument("--holder-name")
+    step.add_argument("--detail")
+    step.add_argument("--assigner")
+    step.add_argument("--reason")
+    step.add_argument("--branch")
+    delivery = commands.add_parser("sim-delivery-branch")
+    delivery.add_argument("--number", required=True)
+    delivery.add_argument("--branch", required=True)
+    rejection = commands.add_parser("sim-cancel-reject")
+    rejection.add_argument("--number", required=True)
+    rejection.add_argument("--reply", required=True)
+    rejection.add_argument("--contact", required=True)
     history = commands.add_parser("history-delete")
     history.add_argument("--merchant", required=True)
     history.add_argument("--conversation", type=UUID, required=True)
@@ -89,6 +109,27 @@ def run(args) -> dict:
         if args.command == "sim-pickup-status":
             company.state.set_pickup_status(args.number, args.status)
             return {"pickup_status_updated": True}
+        if args.command == "sim-order-step":
+            recorded = company.coordination.add_step(
+                args.number,
+                args.status,
+                holder=ParcelHolder(
+                    kind=args.holder_kind,
+                    reference=args.holder_reference,
+                    display_name=args.holder_name,
+                ),
+                detail=args.detail,
+                assigner=args.assigner,
+                reason=args.reason,
+                branch_id=args.branch,
+            )
+            return {"step": recorded.model_dump(mode="json")}
+        if args.command == "sim-delivery-branch":
+            company.coordination.set_delivery_branch(args.number, args.branch)
+            return {"delivery_branch_updated": True}
+        if args.command == "sim-cancel-reject":
+            event = company.coordination.reject_cancellation(args.number, args.reply, args.contact)
+            return {"rejection": event.model_dump(mode="json")}
         from wasel_runtime.simulator.http import make_server
 
         with make_server(settings) as server:

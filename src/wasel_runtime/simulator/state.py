@@ -10,13 +10,22 @@ from uuid import uuid4
 from wasel_core.memory.database import InvalidMemory, MemoryUnavailable
 
 SIMULATOR_ID = 0x5753494D
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 # Version 2 adds synthetic entry source and pickup status. Not company statuses.
+# Version 3 adds synthetic order steps, delivery branch and CRM rejection events.
 UPGRADES = {
     2: (
         "ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'wasel'",
         "ALTER TABLE orders ADD COLUMN pickup_status TEXT NOT NULL DEFAULT 'awaiting_pickup'",
         "CREATE INDEX merchant_orders ON orders(merchant,pickup_status)",
+    ),
+    3: (
+        "ALTER TABLE orders ADD COLUMN delivery_branch TEXT",
+        "CREATE TABLE order_steps (id INTEGER PRIMARY KEY,number TEXT NOT NULL, "
+        "sequence INTEGER NOT NULL,payload TEXT NOT NULL,UNIQUE(number,sequence))",
+        "CREATE TABLE cancellation_rejections (sequence INTEGER PRIMARY KEY, "
+        "reference TEXT UNIQUE NOT NULL,number TEXT NOT NULL,merchant TEXT NOT NULL, "
+        "step_sequence INTEGER NOT NULL,payload TEXT NOT NULL,UNIQUE(number,step_sequence))",
     ),
 }
 PICKUP_STATUSES = ("awaiting_pickup", "collected")
@@ -72,8 +81,9 @@ class SimulatorState:
                 "CREATE TABLE final_outcomes (reference TEXT PRIMARY KEY, "
                 "fingerprint TEXT NOT NULL,payload TEXT NOT NULL)"
             )
-            for statement in UPGRADES[2]:
-                con.execute(statement)
+            for number in sorted(UPGRADES):
+                for statement in UPGRADES[number]:
+                    con.execute(statement)
             con.executemany(
                 "INSERT INTO meta VALUES (?,?)", [("epoch", uuid4().hex), ("offset", "0")]
             )
@@ -121,7 +131,13 @@ class SimulatorState:
 
     def reset(self) -> None:
         with self.transaction(write=True) as con:
-            for table in ("orders", "permissions", "final_outcomes"):
+            for table in (
+                "orders",
+                "permissions",
+                "final_outcomes",
+                "order_steps",
+                "cancellation_rejections",
+            ):
                 con.execute(f"DELETE FROM {table}")
             con.execute("UPDATE meta SET value=? WHERE key='epoch'", (uuid4().hex,))
             con.execute("UPDATE meta SET value='0' WHERE key='offset'")

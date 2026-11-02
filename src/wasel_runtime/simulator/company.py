@@ -1,14 +1,17 @@
-"""Composition of fake capabilities behind the company ports, including pickup reads."""
+"""Composition of fake capabilities behind the company ports, including pickup and steps."""
 
 import asyncio
 
 from wasel_core.domain.accounts import AccountContextRequest
+from wasel_core.domain.coordination import CancellationRejectionsRequest
 from wasel_core.domain.creation import CompanyOrderCreationRequest
+from wasel_core.domain.logistics import CompanyOrderReadRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
 from wasel_core.domain.pickup import PickupReadRequest
 from wasel_core.domain.validation import CompanyOrderValidationRequest
 from wasel_core.memory.database import MemoryFailure
 from wasel_runtime.simulator.accounts import SimulatedAccounts
+from wasel_runtime.simulator.coordination import SimulatedCoordination
 from wasel_runtime.simulator.creation import SimulatedCreation
 from wasel_runtime.simulator.fixtures import load_catalogs
 from wasel_runtime.simulator.lookup import SimulatedLookup
@@ -30,6 +33,7 @@ class SimulatedCompany:
         self.creation = SimulatedCreation(self.accounts, self.state)
         self.lookup = SimulatedLookup(self.accounts, self.state)
         self.pickup = SimulatedPickup(self.accounts, self.state)
+        self.coordination = SimulatedCoordination(self.accounts, self.state)
 
     def for_scenario(self, name=None):
         return SimulatedCompany(self.settings, scenario=name, catalogs=self.catalogs)
@@ -62,3 +66,11 @@ class SimulatedCompany:
     async def list_orders_awaiting_pickup(self, request):
         request = PickupReadRequest.model_validate_json(request.model_dump_json())
         return await asyncio.to_thread(self.pickup.awaiting, request, self.scenario)
+
+    async def read_order_history(self, request):
+        request = CompanyOrderReadRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.coordination.history, request, self.scenario)
+
+    async def list_cancellation_rejections(self, request):
+        request = CancellationRejectionsRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.coordination.rejections, request, self.scenario)

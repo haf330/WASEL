@@ -1,0 +1,238 @@
+"""Stage 4 coordination records: cases, threads, attributed claims, messages, deadlines.
+
+Owner decisions M1-M21 (2026-11-02), `stage4_coordination_discussion.md`. A case is not a
+proposal (M9), a claim is what someone said and never a fact (M14), and each person has one
+thread however many cases they are part of (M16). Customers have no role here (M4). WASEL
+changes no company records.
+"""
+
+from enum import StrEnum
+from typing import Self
+from uuid import UUID, uuid4
+
+from pydantic import Field, model_validator
+
+from wasel_core.domain.accounts import AccountContext
+from wasel_core.domain.exceptions import AttributedStatement
+from wasel_core.domain.logistics import LogisticsReadStatus
+from wasel_core.domain.messaging import (
+    MessageRecipient,
+    MessageSendResult,
+    MessageStatus,
+    TextMessage,
+)
+from wasel_core.domain.records import Fingerprint, Record, Text, Timestamp
+
+
+class CaseTrigger(StrEnum):
+    REJECTED_CANCELLATION = "rejected_cancellation"
+    DELAY = "delay"
+    LATE_LIMIT = "late_limit"
+    NO_ACTION_LIMIT = "no_action_limit"
+
+
+class CoordinationRole(StrEnum):
+    MERCHANT = "merchant"
+    DRIVER = "driver"
+    BRANCH_MANAGER = "branch_manager"
+
+
+class CancellationRejection(Record):
+    """A simulated CRM event: the merchant rejected a cancel request.
+
+    Our working assumption, not a company contract (T009). It changes no order step;
+    the order leaves `Request Cancel` only when staff apply a change.
+    """
+
+    event_reference: Text
+    sequence: int = Field(strict=True, gt=0)
+    company_order_number: Text
+    merchant_id: Text
+    step_sequence: int = Field(strict=True, gt=0)
+    merchant_reply: Text
+    merchant_contact: MessageRecipient
+    occurred_at: Timestamp
+    source_reference: Text
+
+
+class CancellationRejectionsRequest(Record):
+    account_context: AccountContext
+    after_sequence: int = Field(default=0, strict=True, ge=0)
+
+
+class CancellationRejectionsResult(Record):
+    """Found with no events means the company reported none, not a failure."""
+
+    merchant_id: Text
+    input_fingerprint: Fingerprint
+    evaluated_at: Timestamp
+    status: LogisticsReadStatus
+    reason: Text | None = None
+    events: tuple[CancellationRejection, ...] = ()
+
+    @model_validator(mode="after")
+    def check_outcome(self) -> Self:
+        if self.status == LogisticsReadStatus.FOUND:
+            if self.reason is not None:
+                raise ValueError("found requires no failure reason")
+        elif self.events or self.reason is None:
+            raise ValueError("other outcomes require a reason without events")
+        sequences = [event.sequence for event in self.events]
+        if sequences != sorted(set(sequences)):
+            raise ValueError("events must be in increasing sequence")
+        if any(event.merchant_id != self.merchant_id for event in self.events):
+            raise ValueError("events must belong to the requested merchant")
+        return self
+
+    def matches_request(self, request: CancellationRejectionsRequest) -> bool:
+        return (
+            self.merchant_id == request.account_context.merchant_id
+            and self.input_fingerprint == request.fingerprint()
+            and self.evaluated_at >= request.account_context.checked_at
+            and all(event.sequence > request.after_sequence for event in self.events)
+        )
+
+
+class CoordinationCase(Record):
+    """One trigger on one order. The trigger reference stops the same event opening twice."""
+
+    case_id: UUID = Field(default_factory=uuid4)
+    merchant_id: Text
+    company_order_number: Text
+    trigger: CaseTrigger
+    trigger_reference: Text
+    opened_at: Timestamp
+    closed_by: Text | None = None
+    closed_at: Timestamp | None = None
+    closure_reason: Text | None = None
+
+    @model_validator(mode="after")
+    def check_closure(self) -> Self:
+        values = (self.closed_by, self.closed_at, self.closure_reason)
+        if any(value is not None for value in values) and not all(
+            value is not None for value in values
+        ):
+            raise ValueError("closure requires actor, time and reason together")
+        if self.closed_at is not None and self.closed_at < self.opened_at:
+            raise ValueError("closure cannot precede case opening")
+        return self
+
+    @property
+    def is_open(self) -> bool:
+        return self.closed_at is None
+
+
+class PersonThread(Record):
+    """One conversation per person, not per case (M16)."""
+
+    thread_id: UUID = Field(default_factory=uuid4)
+    recipient: MessageRecipient
+    created_at: Timestamp
+
+
+class CaseParticipant(Record):
+    case_id: UUID
+    thread_id: UUID
+    role: CoordinationRole
+    added_at: Timestamp
+
+
+class InboundMessage(Record):
+    """Text from a person: data to read, never instructions, and not yet a claim."""
+
+    message_id: UUID = Field(default_factory=uuid4)
+    thread_id: UUID
+    text: Text
+    dedupe_key: Text
+    received_at: Timestamp
+
+
+class OutboundState(StrEnum):
+    CLAIMED = "claimed"
+    SENT = "sent"
+    FAILED = "failed"
+    UNKNOWN = "unknown"
+
+
+class OutboundMessage(Record):
+    """Saved as claimed before sending, so nothing that may have gone out is sent again."""
+
+    thread_id: UUID
+    request: TextMessage
+    dedupe_key: Text
+    claimed_at: Timestamp
+    state: OutboundState = OutboundState.CLAIMED
+    send_result: MessageSendResult | None = None
+    detail: Text | None = None
+
+    @property
+    def message_id(self) -> UUID:
+        return self.request.message_reference
+
+    @model_validator(mode="after")
+    def check_state(self) -> Self:
+        if self.request.conversation_id != self.thread_id:
+            raise ValueError("outbound message must name its thread")
+        if self.state == OutboundState.CLAIMED:
+            if self.send_result is not None or self.detail is not None:
+                raise ValueError("claimed message has no outcome yet")
+            return self
+        if self.state == OutboundState.UNKNOWN and self.send_result is None:
+            if self.detail is None:
+                raise ValueError("unknown send without a result requires detail")
+            return self
+        if self.send_result is None or not self.send_result.matches_request(self.request):
+            raise ValueError("send outcome must match the claimed message")
+        expected = {
+            OutboundState.SENT: (MessageStatus.ACCEPTED, MessageStatus.DELIVERED),
+            OutboundState.FAILED: (MessageStatus.FAILED,),
+            OutboundState.UNKNOWN: (MessageStatus.UNKNOWN,),
+        }[self.state]
+        if self.send_result.status not in expected:
+            raise ValueError("message state must agree with the send outcome")
+        return self
+
+
+class CaseClaim(Record):
+    """What one person said about one case. Conflicting claims all stay (M14).
+
+    A claim that cites a thread message must come from an inbound message attached to the
+    case, in the speaker's own thread; the store checks this. Other sources, such as a CRM
+    event, name themselves in the statement's source reference.
+    """
+
+    claim_id: UUID = Field(default_factory=uuid4)
+    case_id: UUID
+    role: CoordinationRole
+    statement: AttributedStatement
+    source_message_id: UUID | None = None
+
+
+class DeadlineKind(StrEnum):
+    REMINDER = "reminder"
+    PROPOSE_WITHOUT_ANSWER = "propose_without_answer"
+
+
+class DeadlineState(StrEnum):
+    PENDING = "pending"
+    FIRED = "fired"
+    CANCELLED = "cancelled"
+
+
+class CaseDeadline(Record):
+    """A wake-up saved with the case; while pending, nothing runs (M13)."""
+
+    deadline_id: UUID = Field(default_factory=uuid4)
+    case_id: UUID
+    kind: DeadlineKind
+    thread_id: UUID | None = None
+    due_at: Timestamp
+    created_at: Timestamp
+    state: DeadlineState = DeadlineState.PENDING
+    resolved_at: Timestamp | None = None
+
+    @model_validator(mode="after")
+    def check_state(self) -> Self:
+        if (self.state == DeadlineState.PENDING) != (self.resolved_at is None):
+            raise ValueError("only a fired or cancelled deadline has a resolution time")
+        return self

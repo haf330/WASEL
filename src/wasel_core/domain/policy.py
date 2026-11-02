@@ -2,7 +2,7 @@
 
 from typing import Self
 
-from pydantic import StrictBool, model_validator
+from pydantic import Field, StrictBool, model_validator
 
 from wasel_core.domain.accounts import AccountOrderDefaults
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
@@ -22,6 +22,17 @@ class BranchRecipient(Record):
     recipient: MessageRecipient
 
 
+class BranchCoordinationLimits(Record):
+    """Per-branch hours before a late or no-action case opens (owner M8, 2026-11-02).
+
+    72 hours is the owner's starting value, not a confirmed company rule (T009).
+    """
+
+    branch_id: Text
+    late_limit_hours: int = Field(default=72, strict=True, gt=0)
+    no_action_limit_hours: int = Field(default=72, strict=True, gt=0)
+
+
 class CompanyPolicy(Record):
     company_reference: Text
     source_reference: Text
@@ -32,13 +43,24 @@ class CompanyPolicy(Record):
     status_mappings: tuple[StatusMapping, ...] = ()
     pickup_recipients: tuple[BranchRecipient, ...] = ()
     pickup_fallback_recipient: MessageRecipient | None = None
+    coordination_limits: tuple[BranchCoordinationLimits, ...] = ()
 
     @model_validator(mode="after")
     def check_pickup_recipients(self) -> Self:
         branches = [item.branch_id for item in self.pickup_recipients]
         if len(branches) != len(set(branches)):
             raise ValueError("duplicate pickup branch recipients")
+        limits = [item.branch_id for item in self.coordination_limits]
+        if len(limits) != len(set(limits)):
+            raise ValueError("duplicate branch coordination limits")
         return self
+
+    def coordination_limits_for(self, branch_id: str) -> BranchCoordinationLimits:
+        """The branch's configured limits, or the 72-hour defaults."""
+        for item in self.coordination_limits:
+            if item.branch_id == branch_id:
+                return item
+        return BranchCoordinationLimits(branch_id=branch_id)
 
     def pickup_recipient_for(self, branch_id: str) -> MessageRecipient | None:
         """Branch mapping first, then the fallback; None means hold, never guess."""

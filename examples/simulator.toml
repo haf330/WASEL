@@ -21,6 +21,13 @@ pickup_fallback_recipient = { channel = "whatsapp", recipient_reference = "synth
 branch_id = "fixture-branch"
 recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
 
+# Hours before a late or no-action case opens, by branch. Our starting values, not company
+# rules. A branch not listed here, or a limit left out, uses 72 hours.
+[[coordination_limits]]
+branch_id = "fixture-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
 [defaults]
 currency = "USD"
 currency_source = "company"

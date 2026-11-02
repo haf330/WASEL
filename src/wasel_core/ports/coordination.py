@@ -1,0 +1,30 @@
+"""Company reads for Stage 4 coordination; only the simulator implements them (T009 open)."""
+
+from typing import Protocol
+
+from wasel_core.domain.coordination import (
+    CancellationRejectionsRequest,
+    CancellationRejectionsResult,
+)
+from wasel_core.domain.logistics import CompanyOrderHistoryResult, CompanyOrderReadRequest
+
+
+class CompanyCoordinationPort(Protocol):
+    """Read-only company records for delivery coordination.
+
+    No real Talabetak operation for either read is known, and whether events are
+    pushed or must be polled is open. Adapters keep the company's own words and
+    distinguish denied access, temporary unavailability and invalid company data.
+    """
+
+    async def read_order_history(
+        self, request: CompanyOrderReadRequest
+    ) -> CompanyOrderHistoryResult:
+        """Return the order's steps; another merchant's order reads as no information."""
+        ...
+
+    async def list_cancellation_rejections(
+        self, request: CancellationRejectionsRequest
+    ) -> CancellationRejectionsResult:
+        """Return the merchant's rejection events after the request's sequence, oldest first."""
+        ...

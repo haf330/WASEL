@@ -1,0 +1,210 @@
+"""Fake order timelines and CRM rejections. Statuses and rules here are ours, not Talabetak's.
+
+Modelled on the anonymized patterns in the Stage 4 decisions file. Which steps exist, how the
+counts are derived, and a rejection needing a current `Request Cancel` are working assumptions
+(T009). A rejection adds no step: the order changes only when staff add one.
+"""
+
+from datetime import datetime
+from uuid import uuid4
+
+from pydantic import ValidationError
+
+from wasel_core.domain.coordination import CancellationRejection, CancellationRejectionsResult
+from wasel_core.domain.logistics import CompanyOrderHistory, CompanyOrderHistoryResult, OrderStep
+
+STEP_STATUSES = (
+    "New Order",
+    "In Warehouse",
+    "Transfer",
+    "Picked Up",
+    "Delayed",
+    "Request Cancel",
+    "Canceled",
+    "In Return",
+    "Returned",
+    "Delivered",
+    "Paid",
+)
+
+
+class SimulatedCoordination:
+    def __init__(self, accounts, state):
+        self.accounts = accounts
+        self.state = state
+
+    def _steps(self, con, number):
+        rows = con.execute(
+            "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence", (number,)
+        )
+        return tuple(OrderStep.model_validate_json(row["payload"]) for row in rows)
+
+    def _order(self, con, number):
+        row = con.execute("SELECT * FROM orders WHERE number=?", (number,)).fetchone()
+        if row is None:
+            raise ValueError("unknown synthetic order number")
+        return row
+
+    def add_step(
+        self,
+        number,
+        status,
+        *,
+        holder,
+        detail=None,
+        assigner=None,
+        reason=None,
+        branch_id=None,
+        at: datetime | None = None,
+    ) -> OrderStep:
+        if status not in STEP_STATUSES:
+            raise ValueError("unknown synthetic step status")
+        with self.state.transaction(write=True) as con:
+            self._order(con, number)
+            steps = self._steps(con, number)
+            step = OrderStep(
+                sequence=len(steps) + 1,
+                status=status,
+                detail=detail,
+                holder=holder,
+                assigner=assigner,
+                occurred_at=at or self.state.now(con),
+                reason=reason,
+                branch_id=branch_id,
+            )
+            if steps and step.occurred_at < steps[-1].occurred_at:
+                raise ValueError("a step cannot precede the order's latest step")
+            con.execute(
+                "INSERT INTO order_steps (number,sequence,payload) VALUES (?,?,?)",
+                (number, step.sequence, step.model_dump_json()),
+            )
+            return step
+
+    def set_delivery_branch(self, number, branch_id) -> None:
+        with self.state.transaction(write=True) as con:
+            self._order(con, number)
+            con.execute("UPDATE orders SET delivery_branch=? WHERE number=?", (branch_id, number))
+
+    def reject_cancellation(self, number, merchant_reply, contact_reference):
+        """Record the simulated CRM event for the order's current cancel request, once."""
+        with self.state.transaction(write=True) as con:
+            order = self._order(con, number)
+            steps = self._steps(con, number)
+            if not steps or steps[-1].status != "Request Cancel":
+                raise ValueError("synthetic order has no current cancel request")
+            if con.execute(
+                "SELECT 1 FROM cancellation_rejections WHERE number=? AND step_sequence=?",
+                (number, steps[-1].sequence),
+            ).fetchone():
+                raise ValueError("this synthetic cancel request was already rejected")
+            sequence = con.execute(
+                "SELECT COALESCE(MAX(sequence),0)+1 FROM cancellation_rejections"
+            ).fetchone()[0]
+            event = CancellationRejection(
+                event_reference=f"sim-crm:{uuid4()}",
+                sequence=sequence,
+                company_order_number=number,
+                merchant_id=order["merchant"],
+                step_sequence=steps[-1].sequence,
+                merchant_reply=merchant_reply,
+                merchant_contact={"channel": "whatsapp", "recipient_reference": contact_reference},
+                occurred_at=self.state.now(con),
+                source_reference="simulator:crm-rejection",
+            )
+            con.execute(
+                "INSERT INTO cancellation_rejections VALUES (?,?,?,?,?,?)",
+                (
+                    event.sequence,
+                    event.event_reference,
+                    number,
+                    event.merchant_id,
+                    event.step_sequence,
+                    event.model_dump_json(),
+                ),
+            )
+            return event
+
+    def _failure(self, request, scenario, con):
+        if not self.accounts.allows(request.account_context, con):
+            return "access_denied", "Synthetic access denied"
+        if scenario.availability == "unavailable":
+            return "temporarily_unavailable", "Synthetic coordination read failure"
+        if scenario.availability == "invalid_data":
+            return "invalid_company_data", "Synthetic coordination read failure"
+        return None
+
+    def history(self, request, scenario):
+        number = request.company_order_number
+        with self.state.transaction() as con:
+            fields = dict(
+                company_order_number=number,
+                input_fingerprint=request.fingerprint(),
+                evaluated_at=self.state.now(con),
+            )
+            failure = self._failure(request, scenario, con)
+            if failure:
+                return CompanyOrderHistoryResult(**fields, status=failure[0], reason=failure[1])
+            order = con.execute(
+                "SELECT * FROM orders WHERE number=? AND merchant=?",
+                (number, request.account_context.merchant_id),
+            ).fetchone()
+            no_information = CompanyOrderHistoryResult(
+                **fields, status="no_information", reason="Synthetic order has no step history"
+            )
+            if (
+                order is None
+                or datetime.fromisoformat(order["visible_at"]) > fields["evaluated_at"]
+            ):
+                return no_information
+            try:
+                steps = self._steps(con, number)
+                if not steps:
+                    return no_information
+                return CompanyOrderHistoryResult(
+                    **fields,
+                    status="found",
+                    history=CompanyOrderHistory(
+                        company_order_number=number,
+                        merchant_id=order["merchant"],
+                        delivery_branch_id=order["delivery_branch"],
+                        steps=steps,
+                        delay_count=sum(step.status == "Delayed" for step in steps),
+                        request_cancel_count=sum(step.status == "Request Cancel" for step in steps),
+                        observed_at=fields["evaluated_at"],
+                        source_reference="simulator:order-steps",
+                    ),
+                )
+            except ValidationError:
+                return CompanyOrderHistoryResult(
+                    **fields,
+                    status="invalid_company_data",
+                    reason="Synthetic order steps are malformed",
+                )
+
+    def rejections(self, request, scenario):
+        merchant_id = request.account_context.merchant_id
+        with self.state.transaction() as con:
+            fields = dict(
+                merchant_id=merchant_id,
+                input_fingerprint=request.fingerprint(),
+                evaluated_at=self.state.now(con),
+            )
+            failure = self._failure(request, scenario, con)
+            if failure:
+                return CancellationRejectionsResult(**fields, status=failure[0], reason=failure[1])
+            rows = con.execute(
+                "SELECT payload FROM cancellation_rejections WHERE merchant=? AND sequence>? "
+                "ORDER BY sequence",
+                (merchant_id, request.after_sequence),
+            ).fetchall()
+            try:
+                events = tuple(
+                    CancellationRejection.model_validate_json(row["payload"]) for row in rows
+                )
+            except ValidationError:
+                return CancellationRejectionsResult(
+                    **fields,
+                    status="invalid_company_data",
+                    reason="Synthetic rejection events are malformed",
+                )
+            return CancellationRejectionsResult(**fields, status="found", events=events)

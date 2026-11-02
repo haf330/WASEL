@@ -11,7 +11,12 @@ from pydantic import ValidationError
 
 from wasel_core.domain.accounts import AccountContextRequest, AccountContextResult
 from wasel_core.domain.cases import OrderSubmission
+from wasel_core.domain.coordination import (
+    CancellationRejectionsRequest,
+    CancellationRejectionsResult,
+)
 from wasel_core.domain.creation import CompanyOrderCreationRequest, CompanyOrderCreationResult
+from wasel_core.domain.logistics import CompanyOrderHistoryResult, CompanyOrderReadRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest, CompanyOrderLookupResult
 from wasel_core.domain.pickup import (
     AwaitingPickupOrdersResult,
@@ -187,11 +192,10 @@ class SimulatorHTTPClient:
                 reason="Synthetic lookup transport unavailable",
             )
 
-    async def _pickup_read(self, path, request, record_type, label):
-        request = PickupReadRequest.model_validate_json(request.model_dump_json())
+    async def _read(self, path, request, record_type, label, identity):
         for attempt in range(self.read_retry_limit + 1):
             fields = dict(
-                merchant_id=request.account_context.merchant_id,
+                **identity,
                 input_fingerprint=request.fingerprint(),
                 evaluated_at=self.clock(),
             )
@@ -212,6 +216,11 @@ class SimulatorHTTPClient:
             if result.status != "temporarily_unavailable" or attempt == self.read_retry_limit:
                 return result
 
+    async def _pickup_read(self, path, request, record_type, label):
+        request = PickupReadRequest.model_validate_json(request.model_dump_json())
+        identity = {"merchant_id": request.account_context.merchant_id}
+        return await self._read(path, request, record_type, label, identity)
+
     async def read_pickup_profile(self, request):
         return await self._pickup_read(
             "/v1/pickup/profile", request, MerchantPickupProfileResult, "pickup profile"
@@ -220,4 +229,24 @@ class SimulatorHTTPClient:
     async def list_orders_awaiting_pickup(self, request):
         return await self._pickup_read(
             "/v1/pickup/orders", request, AwaitingPickupOrdersResult, "pickup orders"
+        )
+
+    async def read_order_history(self, request):
+        request = CompanyOrderReadRequest.model_validate_json(request.model_dump_json())
+        return await self._read(
+            "/v1/orders/history",
+            request,
+            CompanyOrderHistoryResult,
+            "order history",
+            {"company_order_number": request.company_order_number},
+        )
+
+    async def list_cancellation_rejections(self, request):
+        request = CancellationRejectionsRequest.model_validate_json(request.model_dump_json())
+        return await self._read(
+            "/v1/coordination/rejections",
+            request,
+            CancellationRejectionsResult,
+            "cancellation rejections",
+            {"merchant_id": request.account_context.merchant_id},
         )

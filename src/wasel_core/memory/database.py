@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -50,6 +50,40 @@ MIGRATIONS = {
     6: (
         "CREATE TABLE pickup_requests (reference TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
         "state TEXT NOT NULL, payload TEXT NOT NULL)",
+    ),
+    7: (
+        "CREATE TABLE coordination_cases (case_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
+        "company_order_number TEXT NOT NULL, trigger_reference TEXT NOT NULL, "
+        "closed_at TEXT, payload TEXT NOT NULL, UNIQUE(merchant_id,trigger_reference))",
+        "CREATE TABLE coordination_threads (thread_id TEXT PRIMARY KEY, channel TEXT NOT NULL, "
+        "recipient_reference TEXT NOT NULL, payload TEXT NOT NULL, "
+        "UNIQUE(channel,recipient_reference))",
+        "CREATE TABLE coordination_participants ("
+        "case_id TEXT NOT NULL REFERENCES coordination_cases(case_id), "
+        "thread_id TEXT NOT NULL REFERENCES coordination_threads(thread_id), "
+        "payload TEXT NOT NULL, PRIMARY KEY(case_id,thread_id))",
+        "CREATE TABLE coordination_messages (sequence INTEGER PRIMARY KEY, "
+        "message_id TEXT NOT NULL UNIQUE, "
+        "thread_id TEXT NOT NULL REFERENCES coordination_threads(thread_id), "
+        "direction TEXT NOT NULL, dedupe_key TEXT NOT NULL, state TEXT, payload TEXT NOT NULL, "
+        "UNIQUE(thread_id,direction,dedupe_key))",
+        "CREATE TABLE coordination_message_cases ("
+        "message_id TEXT NOT NULL REFERENCES coordination_messages(message_id), "
+        "case_id TEXT NOT NULL REFERENCES coordination_cases(case_id), "
+        "excerpt TEXT, PRIMARY KEY(message_id,case_id))",
+        "CREATE TABLE coordination_claims (sequence INTEGER PRIMARY KEY, "
+        "claim_id TEXT NOT NULL UNIQUE, "
+        "case_id TEXT NOT NULL REFERENCES coordination_cases(case_id), payload TEXT NOT NULL)",
+        "CREATE TRIGGER coordination_claim_no_update BEFORE UPDATE ON coordination_claims "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+        "CREATE TABLE coordination_deadlines (deadline_id TEXT PRIMARY KEY, "
+        "case_id TEXT NOT NULL REFERENCES coordination_cases(case_id), "
+        "kind TEXT NOT NULL, thread_id TEXT, due_at TEXT NOT NULL, state TEXT NOT NULL, "
+        "payload TEXT NOT NULL)",
+        "CREATE UNIQUE INDEX one_pending_deadline ON coordination_deadlines"
+        "(case_id,kind,COALESCE(thread_id,'')) WHERE state='pending'",
+        "CREATE INDEX pending_deadlines_due ON coordination_deadlines(due_at) "
+        "WHERE state='pending'",
     ),
 }
 

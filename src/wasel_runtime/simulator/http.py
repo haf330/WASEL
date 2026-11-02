@@ -8,7 +8,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pydantic import ValidationError
 
 from wasel_core.domain.accounts import AccountContextRequest
+from wasel_core.domain.coordination import CancellationRejectionsRequest
 from wasel_core.domain.creation import CompanyOrderCreationRequest
+from wasel_core.domain.logistics import CompanyOrderReadRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
 from wasel_core.domain.pickup import PickupReadRequest
 from wasel_core.domain.validation import CompanyOrderValidationRequest
@@ -22,6 +24,11 @@ ROUTES = {
     "/v1/orders/lookup": (CompanyOrderLookupRequest, "lookup_order"),
     "/v1/pickup/profile": (PickupReadRequest, "read_pickup_profile"),
     "/v1/pickup/orders": (PickupReadRequest, "list_orders_awaiting_pickup"),
+    "/v1/orders/history": (CompanyOrderReadRequest, "read_order_history"),
+    "/v1/coordination/rejections": (
+        CancellationRejectionsRequest,
+        "list_cancellation_rejections",
+    ),
 }
 MAX_BODY_BYTES = 1024 * 1024
 

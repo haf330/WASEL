@@ -274,7 +274,7 @@ def test_v1_simulator_upgrades_existing_orders_to_awaiting(tmp_path):
         con.execute("PRAGMA user_version=1")
     SimulatorState(path)
     with sqlite3.connect(path) as con:
-        assert con.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 3
         assert con.execute("SELECT source,pickup_status FROM orders").fetchone() == (
             "wasel",
             "awaiting_pickup",
