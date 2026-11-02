@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -96,6 +96,13 @@ MIGRATIONS = {
         "payload TEXT NOT NULL)",
         "CREATE TRIGGER coordination_trace_no_update BEFORE UPDATE ON coordination_trace "
         "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    9: (
+        "CREATE TABLE coordination_commitments ("
+        "proposal_id TEXT NOT NULL REFERENCES coordination_proposals(proposal_id), "
+        "thread_id TEXT NOT NULL REFERENCES coordination_threads(thread_id), "
+        "case_id TEXT NOT NULL REFERENCES coordination_cases(case_id), "
+        "state TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(proposal_id,thread_id))",
     ),
 }
 

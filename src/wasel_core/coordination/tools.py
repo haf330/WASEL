@@ -16,9 +16,11 @@ from wasel_core.domain.coordination import (
     CaseClaim,
     CaseDeadline,
     CaseProposal,
+    CommitmentState,
     CoordinationRole,
     DeadlineKind,
     DeadlineState,
+    DecisionCommitment,
     InboundMessage,
     OutboundMessage,
     OutboundState,
@@ -33,6 +35,7 @@ from wasel_core.memory.coordination import names_order
 ARABIC_LETTER = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
 # A manager's message this short can match ordinary wording, so it is not treated as a copy.
 MIN_COPIED_TEXT = 15
+FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم بذلك؟ الرجاء الرد."
 
 
 class ToolRefused(Exception):
@@ -51,6 +54,7 @@ class AgentAction(Record):
         "propose_to_manager",
         "record_decision",
         "tell_decision",
+        "record_follow_through",
         "close_case",
         "wait",
     ]
@@ -67,6 +71,9 @@ class AgentAction(Record):
     decision: Literal["approve", "change", "decline"] | None = None
     basis: Literal["company_step", "manager"] | None = None
     step_sequence: int | None = None
+    holder_step: int | None = None
+    asks_to_act: bool | None = None
+    answer: Literal["will_apply", "will_not"] | None = None
     reason: str | None = Field(default=None, max_length=500)
 
 
@@ -88,10 +95,11 @@ class CaseTools:
         self.case, self.wake = wake.case, wake
         self.merchant_id = wake.case.merchant_id
         self.history = wake.history
-        self.messaged: set[CoordinationRole] = set()
+        self.messaged: set = set()
         # Set when the wake should end: waiting, closed or flagged.
         self.finished: str | None = None
         self.asked_about_decision = False
+        self.asked_about_follow_through = False
 
     # What the model sees
 
@@ -115,6 +123,7 @@ class CaseTools:
             DeadlineKind.REMINDER,
             DeadlineKind.PROPOSE_WITHOUT_ANSWER,
             DeadlineKind.MANAGER_FLAG,
+            DeadlineKind.FOLLOW_THROUGH_SILENT,
         )
         return {
             deadline.thread_id
@@ -138,9 +147,9 @@ class CaseTools:
             isinstance(message, InboundMessage) for message in self.store.thread_messages(thread_id)
         )
 
-    def _contact(self, role: CoordinationRole):
+    def _contact(self, role: CoordinationRole, holder_step: int | None = None):
         if role == CoordinationRole.DRIVER:
-            return self.history.latest_driver_contact
+            return self.history.holder_contact(holder_step)
         if role == CoordinationRole.BRANCH_MANAGER:
             return self.policy.branch_manager_for(self._branch())
         for participant in self._participants().values():
@@ -148,24 +157,53 @@ class CaseTools:
                 return self.store.load_thread(participant.thread_id).recipient
         return None
 
+    def _require_clear_holder(self, role, holder_step) -> None:
+        """With several people in the flow, the model must say which one it means."""
+        if role != CoordinationRole.DRIVER or holder_step is not None:
+            return
+        people = {s.holder.reference for s in self.history.steps if s.holder.kind == "person"}
+        if len(people) > 1:
+            raise ToolRefused(
+                "Several people held the parcel. Give holder_step for the one you mean."
+            )
+
     def _branch(self):
         return self.history.delivery_branch_id or self.history.current_step.branch_id
 
+    def _person_view(self, contact, role) -> dict:
+        thread = self.store.find_thread(contact) if contact else None
+        joined = thread is not None and thread.thread_id in self._participants()
+        return {
+            "can_be_contacted": contact is not None,
+            # The merchant's reply through the CRM already shows their language.
+            "language_known": role == CoordinationRole.MERCHANT
+            or (thread is not None and self._language_known(thread.thread_id)),
+            "waiting_for_their_reply": joined and thread.thread_id in self._waiting_threads(),
+        }
+
     def _people(self) -> dict:
-        participants = self._participants()
-        waiting = self._waiting_threads()
-        people = {}
-        for role in CoordinationRole:
-            contact = self._contact(role)
-            thread = self.store.find_thread(contact) if contact else None
-            joined = thread is not None and thread.thread_id in participants
-            people[role.value] = {
-                "can_be_contacted": contact is not None,
-                # The merchant's reply through the CRM already shows their language.
-                "language_known": role == CoordinationRole.MERCHANT
-                or (thread is not None and self._language_known(thread.thread_id)),
-                "waiting_for_their_reply": joined and thread.thread_id in waiting,
+        current = self.history.current_step.holder
+        holders = {}
+        for step in self.history.steps:
+            if step.holder.kind == "person":
+                holders[step.holder.reference] = step
+        people = {
+            role.value: self._person_view(self._contact(role), role)
+            for role in (CoordinationRole.MERCHANT, CoordinationRole.BRANCH_MANAGER)
+        }
+        people["current_holder"] = current.model_dump(mode="json", exclude_none=True)
+        people["people_who_held_the_parcel"] = [
+            {
+                "holder": step.holder.model_dump(mode="json", exclude_none=True),
+                "holder_step": step.sequence,
+                "status_at_that_step": step.status,
+                "holds_it_now": current.kind == "person" and current.reference == reference,
+                **self._person_view(
+                    self.history.holder_contact(step.sequence), CoordinationRole.DRIVER
+                ),
             }
+            for reference, step in holders.items()
+        ]
         return people
 
     def _order_view(self) -> dict:
@@ -189,10 +227,16 @@ class CaseTools:
         for number, message in enumerate(self._messages(), start=1):
             role = participants[message.thread_id].role
             if isinstance(message, InboundMessage):
-                entry = {"from": role, "at": message.received_at, "text": message.text}
+                entry = {
+                    "from": role,
+                    "who": self.store.load_thread(message.thread_id).recipient.recipient_reference,
+                    "at": message.received_at,
+                    "text": message.text,
+                }
             else:
                 entry = {
                     "to": role,
+                    "who": message.request.recipient.recipient_reference,
                     "at": message.claimed_at,
                     "text": message.request.text,
                     "send_state": message.state,
@@ -224,6 +268,15 @@ class CaseTools:
             "not_yet_answered_by": self._unanswered_roles(),
             "messages": messages,
             "claims": claims,
+            "follow_through": [
+                {
+                    "role": record.role,
+                    "who": self.store.load_thread(record.thread_id).recipient.recipient_reference,
+                    "state": record.state,
+                    "words": record.words,
+                }
+                for record in self.store.case_commitments(self.merchant_id, self.case.case_id)
+            ],
             "latest_proposal": None
             if proposal is None
             else {
@@ -306,14 +359,21 @@ class CaseTools:
         self.trace("message", role=role, message_id=str(message.message_id), state=message.state)
         return message
 
+    def _awaiting_commitment(self, thread_id) -> DecisionCommitment | None:
+        for record in self.store.case_commitments(self.merchant_id, self.case.case_id):
+            if record.thread_id == thread_id and record.state == CommitmentState.AWAITING:
+                return record
+        return None
+
     def _schedule_silence(self, role, thread) -> None:
         timings = self.policy.coordination_timings
         now = self.clock()
-        final = (
-            (DeadlineKind.MANAGER_FLAG, timings.manager_flag_hours)
-            if role == CoordinationRole.BRANCH_MANAGER
-            else (DeadlineKind.PROPOSE_WITHOUT_ANSWER, timings.silence_hours)
-        )
+        if self._awaiting_commitment(thread.thread_id) is not None:
+            final = (DeadlineKind.FOLLOW_THROUGH_SILENT, timings.silence_hours)
+        elif role == CoordinationRole.BRANCH_MANAGER:
+            final = (DeadlineKind.MANAGER_FLAG, timings.manager_flag_hours)
+        else:
+            final = (DeadlineKind.PROPOSE_WITHOUT_ANSWER, timings.silence_hours)
         for kind, hours in ((DeadlineKind.REMINDER, timings.reminder_hours), final):
             self.store.schedule_deadline(
                 self.merchant_id,
@@ -343,17 +403,21 @@ class CaseTools:
         role = action.role
         if role is None:
             raise ToolRefused("role is required")
-        contact = self._contact(role)
+        self._require_clear_holder(role, action.holder_step)
+        contact = self._contact(role, action.holder_step)
         if contact is None:
-            raise ToolRefused(f"No contact for {role.value}. Choose another person or propose.")
-        if role in self.messaged:
-            raise ToolRefused("One message per person per wake. Combine your questions.")
+            raise ToolRefused(
+                f"No contact for {role.value} at that step. A branch or virtual holder has no "
+                "contact. Choose another person or propose."
+            )
         thread = self.store.thread_for(contact, at=self.clock())
+        if thread.thread_id in self.messaged:
+            raise ToolRefused("One message per person per wake. Combine your questions.")
         if thread.thread_id in self._waiting_threads():
             raise ToolRefused(
                 f"Still waiting for {role.value}'s reply; a reminder is set. Do not ask again."
             )
-        key = f"wake:{self.wake.reference}:{role.value}"
+        key = f"wake:{self.wake.reference}:{thread.thread_id}"
         if self.store.outbound_by_key(thread.thread_id, key) is not None:
             raise ToolRefused("Already sent to this person for this wake.")
         await self._require_unchanged()
@@ -365,7 +429,7 @@ class CaseTools:
         ):
             raise ToolRefused("You already sent this person these exact words. Do not repeat them.")
         message = await self._send(role, thread, text, key)
-        self.messaged.add(role)
+        self.messaged.add(thread.thread_id)
         if message.state != OutboundState.SENT:
             return {"sent": False, "state": message.state, "note": "Not repeated automatically."}
         self._schedule_silence(role, thread)
@@ -542,19 +606,120 @@ class CaseTools:
             raise ToolRefused("Nothing was approved. There is no decision to tell.")
         role = action.role
         if role not in (CoordinationRole.MERCHANT, CoordinationRole.DRIVER):
-            raise ToolRefused("A decision is told to the merchant or the driver.")
-        contact = self._contact(role)
+            raise ToolRefused("A decision is told to the merchant or a person who held the parcel.")
+        if action.asks_to_act is None:
+            raise ToolRefused("asks_to_act is required: does the decision ask this person to act?")
+        self._require_clear_holder(role, action.holder_step)
+        contact = self._contact(role, action.holder_step)
         if contact is None:
-            raise ToolRefused(f"No contact for {role.value}.")
+            raise ToolRefused(f"No contact for {role.value} at that step.")
         thread = self.store.thread_for(contact, at=self.clock())
-        key = f"decision:{proposal.proposal_id}:{role.value}"
+        key = f"decision:{proposal.proposal_id}:{thread.thread_id}"
         if self.store.outbound_by_key(thread.thread_id, key) is not None:
-            raise ToolRefused(f"The {role.value} was already told this decision.")
+            raise ToolRefused("This person was already told this decision.")
         await self._require_unchanged()
         text = self._compose(role, thread, action)
         self._check_outgoing(role, text)
+        if action.asks_to_act:
+            text = f"{text}\n\n{FOLLOW_THROUGH_QUESTION}"
         message = await self._send(role, thread, text, key)
+        if action.asks_to_act and message.state == OutboundState.SENT:
+            self.store.save_commitment(
+                self.merchant_id,
+                DecisionCommitment(
+                    proposal_id=proposal.proposal_id,
+                    case_id=self.case.case_id,
+                    thread_id=thread.thread_id,
+                    role=role,
+                    decision_message_id=message.message_id,
+                    asked_at=self.clock(),
+                ),
+            )
+            self._schedule_silence(role, thread)
         return {"sent": message.state == OutboundState.SENT, "state": message.state}
+
+    async def _tool_record_follow_through(self, action) -> dict:
+        """Save what someone said about applying a decision; a refusal goes to the manager."""
+        if action.answer is None:
+            raise ToolRefused("answer is required: will_apply or will_not")
+        message = self._inbound(action.message_number)
+        if not contains_exact(message.text, action.quote):
+            raise ToolRefused("quote must be that person's exact words")
+        # A late answer after silence still counts; the manager was told of the silence.
+        record = next(
+            (
+                item
+                for item in self.store.case_commitments(self.merchant_id, self.case.case_id)
+                if item.thread_id == message.thread_id
+                and item.state in (CommitmentState.AWAITING, CommitmentState.NO_ANSWER)
+            ),
+            None,
+        )
+        if record is None:
+            raise ToolRefused("That person is not being asked about applying a decision.")
+        if message.received_at < record.asked_at:
+            raise ToolRefused("That message came before they were told the decision.")
+        quote = action.quote.strip()
+        speaker = self.store.load_thread(message.thread_id).recipient.recipient_reference
+        now = self.clock()
+        state = (
+            CommitmentState.WILL_APPLY
+            if action.answer == "will_apply"
+            else CommitmentState.WILL_NOT
+        )
+        self.store.settle_commitment(
+            self.merchant_id,
+            record,
+            state=state,
+            at=now,
+            source_message_id=message.message_id,
+            words=quote,
+        )
+        self.store.add_claim(
+            self.merchant_id,
+            CaseClaim(
+                case_id=self.case.case_id,
+                role=record.role,
+                source_message_id=message.message_id,
+                statement=AttributedStatement(
+                    actor_reference=speaker,
+                    text=quote,
+                    source_reference=f"message:{message.message_id}",
+                    recorded_at=now,
+                ),
+            ),
+        )
+        common = dict(
+            store=self.store,
+            messenger=self.messenger,
+            policy=self.policy,
+            case=self.case,
+            history=self.history,
+            record=record,
+            speaker=speaker,
+            clock=self.clock,
+        )
+        if state == CommitmentState.WILL_NOT:
+            await tell_manager_follow_through(
+                **common,
+                said=f'said they will not or cannot apply it: "{quote}"',
+                flag_reason="follow_through_refused",
+                key="refused",
+            )
+            return {"recorded": state.value, "manager_told": True}
+        if record.state == CommitmentState.NO_ANSWER:
+            await tell_manager_follow_through(
+                **common,
+                said=f'now says they will apply it: "{quote}"',
+                flag_reason=None,
+                key="late_yes",
+            )
+            if self.store.load_case(self.merchant_id, self.case.case_id).flag_reason == (
+                "follow_through_silent"
+            ):
+                self.store.clear_flag(self.merchant_id, self.case.case_id)
+            return {"recorded": state.value, "manager_told": True}
+        return {"recorded": state.value, "note": "A claim. Only the timeline or manager closes."}
 
     async def _tool_close_case(self, action) -> dict:
         reason = (action.reason or "").strip()
@@ -605,6 +770,21 @@ class CaseTools:
                 "The manager just replied to a pending proposal. If that reply decides it, use "
                 "record_decision now. If it does not, call wait again."
             )
+        awaiting = [
+            record
+            for record in self.store.case_commitments(self.merchant_id, self.case.case_id)
+            if record.state == CommitmentState.AWAITING
+        ]
+        replied = [r for r in awaiting if r.thread_id not in self._waiting_threads()]
+        if replied and not self.asked_about_follow_through:
+            self.asked_about_follow_through = True
+            raise ToolRefused(
+                "Someone asked to act on the decision has replied. If they said whether they will, "
+                "use record_follow_through now. If not, ask them or call wait again."
+            )
+        for record in replied:
+            # Their reply settled nothing, so keep waiting rather than losing track of them.
+            self._schedule_silence(record.role, self.store.load_thread(record.thread_id))
         self._require_merchant_told(proposal)
         pending = self._waiting_threads()
         if (
@@ -627,9 +807,45 @@ class CaseTools:
             return
         contact = self._contact(CoordinationRole.MERCHANT)
         thread = self.store.find_thread(contact) if contact else None
-        key = f"decision:{proposal.proposal_id}:{CoordinationRole.MERCHANT.value}"
-        if thread and self.store.outbound_by_key(thread.thread_id, key) is None:
+        if thread is None:
+            return
+        key = f"decision:{proposal.proposal_id}:{thread.thread_id}"
+        if self.store.outbound_by_key(thread.thread_id, key) is None:
             raise ToolRefused("The merchant has not been told the decision. Use tell_decision.")
+
+
+async def tell_manager_follow_through(
+    *, store, messenger, policy, case, history, record, speaker, said, flag_reason, key, clock
+) -> None:
+    """Fixed notice to the manager about whether someone will act on a decision (M33)."""
+    if flag_reason is not None:
+        store.flag_case(case.merchant_id, case.case_id, reason=flag_reason, at=clock())
+    contact = policy.branch_manager_for(
+        history.delivery_branch_id or history.current_step.branch_id
+    )
+    thread = store.find_thread(contact) if contact else None
+    if thread is None:
+        return
+    label = (
+        "person who held the parcel"
+        if record.role == CoordinationRole.DRIVER
+        else record.role.value
+    )
+    lines = ["SIMULATED - no real delivery"] if policy.simulated else []
+    lines += [
+        f"WASEL update for order {case.company_order_number}",
+        f"The {label} ({speaker}) {said}.",
+    ]
+    if flag_reason is not None:
+        lines.append(
+            "Please reply with what should happen next. WASEL has not arranged anyone else."
+        )
+    await messenger.send(
+        thread.thread_id,
+        ((case.merchant_id, case.case_id),),
+        "\n".join(lines),
+        dedupe_key=f"followthrough:{key}:{record.proposal_id}:{record.thread_id}",
+    )
 
 
 async def send_proposal(tools: CaseTools, proposal: CaseProposal, contact) -> dict:

@@ -219,6 +219,7 @@ class DeadlineKind(StrEnum):
     PROPOSE_WITHOUT_ANSWER = "propose_without_answer"
     MANAGER_FLAG = "manager_flag"
     TIMELINE_CHECK = "timeline_check"
+    FOLLOW_THROUGH_SILENT = "follow_through_silent"
     # Saved before a wake runs, so a crash or provider outage leaves the work to resume.
     WAKE = "wake"
 
@@ -286,6 +287,42 @@ class CaseProposal(Record):
             not decided and any(value is not None for value in values)
         ):
             raise ValueError("a decision needs its person, time, message and words")
+        return self
+
+
+class CommitmentState(StrEnum):
+    AWAITING = "awaiting"
+    WILL_APPLY = "will_apply"
+    WILL_NOT = "will_not"
+    NO_ANSWER = "no_answer"
+
+
+class DecisionCommitment(Record):
+    """Whether someone asked to act on a decision says they will (M32-M34).
+
+    An answer is that person's claim, not proof the work happened. Only a company step or the
+    manager closes the case (M11).
+    """
+
+    proposal_id: UUID
+    case_id: UUID
+    thread_id: UUID
+    role: CoordinationRole
+    decision_message_id: UUID
+    asked_at: Timestamp
+    state: CommitmentState = CommitmentState.AWAITING
+    answered_at: Timestamp | None = None
+    source_message_id: UUID | None = None
+    words: Text | None = None
+
+    @model_validator(mode="after")
+    def check_answer(self) -> Self:
+        answered = self.state in (CommitmentState.WILL_APPLY, CommitmentState.WILL_NOT)
+        values = (self.answered_at, self.source_message_id, self.words)
+        if answered != all(value is not None for value in values) or (
+            not answered and any(value is not None for value in values)
+        ):
+            raise ValueError("an answer needs its time, message and exact words")
         return self
 
 

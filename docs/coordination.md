@@ -26,11 +26,12 @@ agent's only memory, so a wake after a restart is like any other.
 | Tool | What code checks |
 |---|---|
 | `read_case`, `read_order` | Nothing to check. These only read. |
-| `message_person` | The model gives a role, never an address. One message per person per wake, none while waiting on that person, and the order is re-read first. The text must name this order, no other order, not copy a manager's message, and not repeat exact words already sent to that person. A first message to someone with an unknown language needs English and Arabic. |
+| `message_person` | The model gives a role, and optionally a step for someone who held the parcel, never an address. One message per person per wake, none while waiting on that person, and the order is re-read first. The text must name this order, no other order, not copy a manager's message, and not repeat exact words already sent to that person. A first message to someone with an unknown language needs English and Arabic. |
 | `save_claim` | The quote must be exact words from an inbound message. Code attributes it. |
 | `propose_to_manager` | Must cite a saved claim, and only one proposal waits at a time. After a decision, it needs new evidence. Code writes the company facts, attributions and silent people into fixed English sections. |
 | `record_decision` | Only the Branch Manager's own message, after the proposal, with the exact deciding words. |
-| `tell_decision` | Only after approve or change, to the merchant or driver, once each. The agent cannot sleep until the merchant has been told. Code cannot verify that the model's wording matches the decision, so live runs check it (M23). |
+| `tell_decision` | Only after approve or change, to the merchant or a person who held the parcel, once each. It must say whether the decision asks them to act; if so, code adds a fixed question asking whether they will. The agent cannot sleep until the merchant has been told. Code cannot verify that the model's wording matches the decision, so live runs check it (M23). |
+| `record_follow_through` | Their exact words, from someone asked to act: will apply or will not. Saved as their claim as well. |
 | `close_case` | Needs a company step newer than the case opening, or the manager's exact words. Closing messages nobody. |
 | `wait` | Refused if nothing would wake the case. Checked once if the manager just replied to a pending proposal. |
 
@@ -42,6 +43,19 @@ Silence never decides anything.
 **After a decision.** On approve or change, the agent tells people as the manager's decision. The case
 stays open until a company step shows the change or the manager closes it; the timeline is re-read
 daily with no model call unless it moved. A decline tells nobody.
+
+**Who holds the parcel.** The holder can be anyone in the flow, a branch or a virtual holder. The agent
+sees the current holder and every person who held the parcel, marked by whether they still do. It can
+ask any of them what happened, and tell one a decision that asks them to act even if they no longer hold
+it. Code reaches only people named in the company steps. A branch or virtual holder has no contact: the
+manager of the delivery branch handles those.
+
+**Follow-through.** After a decision, someone asked to act must say whether they will. A yes is their
+claim and does not close the case; only a company step or the manager does. A no goes to the manager at
+once with their exact words, and flags the case. Silence gets one reminder at 2 hours; at 24 hours the
+manager is told and the case is flagged, with no model call. A late answer is still saved and passed on.
+WASEL never arranges a replacement itself. A manager's reply with another plan goes through a new
+proposal. Whether someone counts as asked to act is the model's judgment, and code cannot check it.
 
 **Staff changes win.** A deadline re-reads the order first. A new step replaces the reminder with a
 wake, and a change during a wake refuses anything about to go out.
@@ -96,7 +110,7 @@ python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --n
   can be rejected once.
 - A rejection adds no step. The order changes only when staff add one.
 - The event feed is read per merchant. Whether real events are pushed or polled is open.
-- The latest person holder is reachable at an invented `synthetic:<reference>` address.
+- A person holder is reachable at an invented `synthetic:<reference>` address.
 
 The company questions are T009 in the workspace planning record.
 
@@ -110,7 +124,7 @@ its manager, with no fallback. The order's delivery branch is used, or its curre
 
 ## Durable records
 
-`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 8; run
+`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 9; run
 `db-upgrade` on an older database) saves:
 
 | Record | Rule the store enforces |
@@ -123,6 +137,7 @@ its manager, with no fallback. The order's delivery branch is used, or its curre
 | `CaseClaim` | Append-only; conflicting claims all stay. A claim citing a message must cite an inbound message attached to that case, with the sender's identity and role. |
 | `CaseDeadline` | One pending per case, kind and person. Fires once, only when due. |
 | `CaseProposal` | One pending per case. Decided once, with the manager's message and words. |
+| `DecisionCommitment` | One per person per proposal. Answered once with exact words; a late answer can replace `no_answer`. |
 | `CaseTraceEvent` | Append-only. Holds message text and model reasoning, so it is staff-only. |
 
 Every case read and write needs the merchant ID, and a wrong merchant reads as not found. A

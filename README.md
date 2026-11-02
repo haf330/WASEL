@@ -30,7 +30,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   labelled merchant notes, and one recorded notice sent only after confirmation.
 - [Delivery coordination](docs/coordination.md): a model-driven agent for rejected cancellations
   that gathers attributed claims from the merchant, driver and Branch Manager, proposes to the
-  manager, and handles silence, restarts and staff changes. Simulated company and recording
+  manager, tracks whether those asked to act will apply the decision, and handles silence, restarts
+  and staff changes. Simulated company and recording
   messaging only. Delay triggers are not built yet.
 
 Earlier increment notes that used to fill this README are in

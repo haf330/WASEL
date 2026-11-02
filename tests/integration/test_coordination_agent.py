@@ -28,6 +28,8 @@ def person(reference):
 
 
 def act(tool, **fields):
+    if tool == "tell_decision":
+        fields.setdefault("asks_to_act", False)
     return {"thought": "scripted", "tool": tool, **fields}
 
 
@@ -673,7 +675,10 @@ def test_virtual_holder_has_no_driver_to_contact(run):
     run.reject(number)
     run.open(ask_driver(number), propose())
     assert "No contact for driver" in run.model.results()[0]["error"]
-    assert run.model.observation()["people"]["driver"]["can_be_contacted"] is False
+    people = run.model.observation()["people"]
+    assert (
+        people["people_who_held_the_parcel"] == [] and people["current_holder"]["kind"] == "virtual"
+    )
     assert len(run.sent(MANAGER)) == 1
 
 
@@ -1002,3 +1007,290 @@ def test_live_coordinator_uses_its_own_ledger_and_records_cost(run, tmp_path, mo
     assert finished.data["reported_cost_usd"] == "0.0004"
     report = json.loads((tmp_path / "coordination.jsonl").read_text().splitlines()[0])
     assert report["requested_model"] == "openai/gpt-6-luna" and report["status"] == "waiting"
+
+
+# Holders anywhere in the flow (M30, M31)
+
+
+CLERK = ParcelHolder(kind="person", reference="clerk-2", display_name="Invented Clerk")
+BRANCH_HOLDER = ParcelHolder(kind="branch", reference="fixture-branch")
+
+
+def flow_order(run, *holders):
+    number = run.company.state.add_portal_order(MERCHANT)
+    for status, holder in holders:
+        run.company.coordination.add_step(
+            number, status, holder=holder, reason="No Answer", branch_id="fixture-branch"
+        )
+    run.company.coordination.set_delivery_branch(number, "fixture-branch")
+    return number
+
+
+def test_driver_who_returned_it_can_be_asked_and_is_shown_as_not_holding_it(run):
+    number = flow_order(
+        run, ("Delayed", HOLDER), ("In Return", BRANCH_HOLDER), ("Request Cancel", BRANCH_HOLDER)
+    )
+    run.reject(number)
+    run.open(ask_driver(number), WAIT)
+    assert len(run.sent(DRIVER)) == 1
+    people = run.model.observation()["people"]
+    assert people["current_holder"]["kind"] == "branch"
+    [former] = people["people_who_held_the_parcel"]
+    assert former["holds_it_now"] is False and former["holder_step"] == 1
+
+
+def test_holder_can_be_anyone_and_the_model_picks_by_step(run):
+    number = flow_order(run, ("Delayed", HOLDER), ("Request Cancel", CLERK))
+    run.reject(number)
+    run.open(
+        act("message_person", role="driver", holder_step=9, text=f"Order {number}?"),
+        act(
+            "message_person",
+            role="driver",
+            holder_step=1,
+            text=f"Order {number}: what happened at the door?",
+            arabic_text=f"الطلب {number}: ماذا حدث؟",
+        ),
+        act(
+            "message_person",
+            role="driver",
+            holder_step=2,
+            text=f"Order {number}: do you hold the parcel?",
+            arabic_text=f"الطلب {number}: هل الطرد معك؟",
+        ),
+        WAIT,
+    )
+    assert "No contact" in run.model.results()[0]["error"]
+    assert "what happened at the door" in run.sent(DRIVER)[0]
+    assert "do you hold" in run.sent("synthetic:clerk-2")[0]
+    people = run.model.observation()["people"]["people_who_held_the_parcel"]
+    assert [(p["holder"]["reference"], p["holds_it_now"]) for p in people] == [
+        ("driver-7", False),
+        ("clerk-2", True),
+    ]
+    run.reply(DRIVER, "nobody answered", ask_driver(number), WAIT)
+    assert "Give holder_step" in run.model.results()[0]["error"]
+
+
+def test_a_step_held_by_a_branch_has_no_contact(run):
+    number = flow_order(run, ("Delayed", HOLDER), ("Request Cancel", BRANCH_HOLDER))
+    run.reject(number)
+    run.open(
+        act("message_person", role="driver", holder_step=2, text=f"Order {number}?"),
+        propose(),
+    )
+    assert "branch or virtual" in run.model.results()[0]["error"]
+    assert len(run.sent(MANAGER)) == 1
+
+
+def test_former_holder_is_told_a_decision_that_asks_them_to_act(run):
+    number = flow_order(run, ("Delayed", HOLDER), ("Request Cancel", BRANCH_HOLDER))
+    run.reject(number)
+    case = run.open(propose())
+    run.reply(
+        MANAGER,
+        "approve",
+        act("record_decision", decision="approve", message_number=2, quote="approve"),
+        act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
+        act(
+            "tell_decision",
+            role="driver",
+            asks_to_act=True,
+            text=f"Order {number}: the manager decided you collect it again.",
+            arabic_text=f"الطلب {number}: قرر المدير أن تستلمه مجددا.",
+        ),
+        WAIT,
+    )
+    assert "Will you do this?" in run.sent(DRIVER)[0]
+    assert "Will you do this?" not in run.sent(MERCHANT_CONTACT)[0]
+    [record] = run.store.case_commitments(MERCHANT, case.case_id)
+    assert record.state == "awaiting" and record.role == "driver"
+
+
+# Follow-through (M32-M34)
+
+
+def decided_with_driver_asked(run, number=None):
+    number = number or run.order()
+    run.reject(number)
+    case = run.open(propose())
+    run.reply(
+        MANAGER,
+        "approve",
+        act("record_decision", decision="approve", message_number=2, quote="approve"),
+        act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
+        act(
+            "tell_decision",
+            role="driver",
+            asks_to_act=True,
+            text=f"Order {number}: the manager decided to re-deliver.",
+            arabic_text=f"الطلب {number}: قرر المدير إعادة التسليم.",
+        ),
+        WAIT,
+    )
+    return number, case
+
+
+def test_tell_decision_must_say_whether_it_asks_to_act(run):
+    number = run.order()
+    run.reject(number)
+    run.open(propose())
+    no_flag = act("tell_decision", role="merchant", text=f"Order {number}: decided.")
+    no_flag["asks_to_act"] = None
+    run.reply(
+        MANAGER,
+        "approve",
+        act("record_decision", decision="approve", message_number=2, quote="approve"),
+        no_flag,
+        act("tell_decision", role="merchant", text=f"Order {number}: decided."),
+        WAIT,
+    )
+    assert "asks_to_act is required" in run.model.results()[1]["error"]
+
+
+def test_will_apply_is_a_claim_and_does_not_close_the_case(run):
+    number, case = decided_with_driver_asked(run)
+    calls_before = len(run.sent(MANAGER))
+    run.reply(
+        DRIVER,
+        "okay I will go tomorrow",
+        act("record_follow_through", message_number=4, quote="made up", answer="will_apply"),
+        act(
+            "record_follow_through",
+            message_number=5,
+            quote="okay I will go tomorrow",
+            answer="will_apply",
+        ),
+        WAIT,
+    )
+    [record] = run.store.case_commitments(MERCHANT, case.case_id)
+    assert record.state == "will_apply" and record.words == "okay I will go tomorrow"
+    claims = run.store.case_claims(MERCHANT, case.case_id)
+    assert claims[-1].statement.text == "okay I will go tomorrow" and claims[-1].role == "driver"
+    assert run.load(case).is_open and run.load(case).flagged_at is None
+    assert len(run.sent(MANAGER)) == calls_before
+    # Nothing further is asked of them.
+    run.due(hours=30)
+    assert len(run.sent(DRIVER)) == 1
+
+
+def test_will_not_goes_to_the_manager_with_exact_words_and_flags(run):
+    number, case = decided_with_driver_asked(run)
+    words = "I can't, my motorcycle is broken"
+    run.reply(
+        DRIVER,
+        words,
+        act("record_follow_through", message_number=5, quote=words, answer="will_not"),
+        WAIT,
+    )
+    assert run.store.case_commitments(MERCHANT, case.case_id)[0].state == "will_not"
+    notice = run.sent(MANAGER)[-1]
+    assert words in notice and "WASEL has not arranged anyone else" in notice and number in notice
+    assert run.load(case).flag_reason == "follow_through_refused" and run.load(case).is_open
+    # The manager replying clears the flag and wakes the agent.
+    run.reply(MANAGER, "ok send someone else", propose(what_happened="The driver cannot go."))
+    assert run.load(case).flagged_at is None
+    assert len(run.store.case_proposals(MERCHANT, case.case_id)) == 2
+
+
+def test_silence_gets_one_reminder_then_the_manager_is_told_without_a_model_call(run):
+    number, case = decided_with_driver_asked(run)
+    calls = len(run.model.seen)
+    run.due(hours=2)
+    [_, reminder] = run.sent(DRIVER)
+    assert reminder.startswith(f"Reminder about order {number}")
+    assert "Will you do this?" in reminder
+    run.due(hours=22)
+    assert len(run.model.seen) == calls
+    [record] = run.store.case_commitments(MERCHANT, case.case_id)
+    assert record.state == "no_answer"
+    assert "person who held the parcel" in run.sent(MANAGER)[-1]
+    assert "has not answered whether they will apply it" in run.sent(MANAGER)[-1]
+    assert run.load(case).flag_reason == "follow_through_silent" and run.load(case).is_open
+    assert len(run.sent(DRIVER)) == 2
+
+
+def test_a_late_yes_after_silence_is_saved_clears_the_flag_and_tells_the_manager(run):
+    number, case = decided_with_driver_asked(run)
+    run.due(hours=24)
+    run.reply(
+        DRIVER,
+        "sorry I will do it today",
+        act(
+            "record_follow_through",
+            message_number=7,
+            quote="sorry I will do it today",
+            answer="will_apply",
+        ),
+        WAIT,
+    )
+    assert run.store.case_commitments(MERCHANT, case.case_id)[0].state == "will_apply"
+    assert "now says they will apply it" in run.sent(MANAGER)[-1]
+    assert run.load(case).flagged_at is None
+
+
+def test_a_late_refusal_after_silence_also_reaches_the_manager(run):
+    number, case = decided_with_driver_asked(run)
+    run.due(hours=24)
+    run.reply(
+        DRIVER,
+        "I cannot do it",
+        act("record_follow_through", message_number=7, quote="I cannot do it", answer="will_not"),
+        WAIT,
+    )
+    assert "I cannot do it" in run.sent(MANAGER)[-1]
+    assert run.store.case_commitments(MERCHANT, case.case_id)[0].state == "will_not"
+
+
+def test_only_the_manager_clears_a_flag(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    run.due(hours=24)
+    assert run.load(case).flag_reason == "manager_silent"
+    run.reply(MERCHANT_CONTACT, "any news?", WAIT)
+    assert run.load(case).flag_reason == "manager_silent"
+
+
+def test_a_reply_that_settles_nothing_keeps_the_wait_going(run):
+    number, case = decided_with_driver_asked(run)
+    run.reply(DRIVER, "what time?", WAIT, WAIT)
+    assert "use record_follow_through now" in run.model.results()[0]["error"]
+    assert run.store.case_commitments(MERCHANT, case.case_id)[0].state == "awaiting"
+    run.due(hours=24)
+    assert run.store.case_commitments(MERCHANT, case.case_id)[0].state == "no_answer"
+
+
+def test_staff_step_during_the_wait_wakes_the_agent_instead(run):
+    number, case = decided_with_driver_asked(run)
+    run.company.coordination.add_step(
+        number, "Picked Up", holder=HOLDER, branch_id="fixture-branch"
+    )
+    run.due(act("close_case", basis="company_step", step_sequence=4, reason="Applied"), hours=2)
+    assert not run.load(case).is_open
+    assert len(run.sent(DRIVER)) == 1
+
+
+def test_only_someone_asked_can_answer_and_only_after_being_asked(run):
+    number, case = decided_with_driver_asked(run)
+    run.reply(
+        MERCHANT_CONTACT,
+        "I will apply it",
+        act(
+            "record_follow_through", message_number=5, quote="I will apply it", answer="will_apply"
+        ),
+        WAIT,
+    )
+    assert "not being asked" in run.model.results()[0]["error"]
+    assert run.store.case_commitments(MERCHANT, case.case_id)[0].state == "awaiting"
+
+
+def test_commitments_survive_a_restart_and_v8_upgrades(run, tmp_path):
+    number, case = decided_with_driver_asked(run)
+    before = run.store.case_commitments(MERCHANT, case.case_id)
+    run.reopen()
+    assert run.store.case_commitments(MERCHANT, case.case_id) == before
+    path = tmp_path / "v8.sqlite3"
+    SQLiteDatabase.initialize(path, dataset="synthetic", version=8)
+    SQLiteDatabase.upgrade(path, dataset="synthetic")
+    assert SQLiteCoordinationStore(SQLiteDatabase(path, dataset="synthetic")) is not None

@@ -21,7 +21,13 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from wasel_core.coordination.messages import CaseMessenger
-from wasel_core.coordination.tools import AgentAction, CaseTools, ToolRefused, send_proposal
+from wasel_core.coordination.tools import (
+    AgentAction,
+    CaseTools,
+    ToolRefused,
+    send_proposal,
+    tell_manager_follow_through,
+)
 from wasel_core.domain.accounts import AccountContext, AccountContextRequest
 from wasel_core.domain.coordination import (
     CancellationRejection,
@@ -30,6 +36,7 @@ from wasel_core.domain.coordination import (
     CaseDeadline,
     CaseTraceEvent,
     CaseTrigger,
+    CommitmentState,
     CoordinationCase,
     CoordinationRole,
     DeadlineKind,
@@ -354,10 +361,12 @@ class CaseCoordinator:
             self.store.cancel_deadlines(
                 case.merchant_id, case.case_id, at=now, thread_id=thread.thread_id
             )
-            self.store.clear_flag(case.merchant_id, case.case_id)
             role = {
                 p.thread_id: p.role for p in self.store.participants(case.merchant_id, case.case_id)
             }[thread.thread_id]
+            if role == CoordinationRole.BRANCH_MANAGER:
+                # Only the manager's attention clears a flag, not someone else writing in.
+                self.store.clear_flag(case.merchant_id, case.case_id)
             await self._wake(case, f"reply_from_{role.value}", self._wake_marker(case, "reply"))
             return ReceiveResult("attached", (case.case_id,))
 
@@ -415,17 +424,48 @@ class CaseCoordinator:
                 await self._wake(case, "no_answer", self._wake_marker(case, "no_answer"))
         elif deadline.kind == DeadlineKind.TIMELINE_CHECK:
             self._schedule_timeline_check(case)
+        elif deadline.kind == DeadlineKind.FOLLOW_THROUGH_SILENT:
+            await self._follow_through_silent(case, deadline, history)
         return True
+
+    async def _follow_through_silent(self, case, deadline, history) -> None:
+        """No answer on whether they will apply it: tell the manager. No model call (M33)."""
+        for record in self.store.case_commitments(case.merchant_id, case.case_id):
+            if record.thread_id == deadline.thread_id and record.state == CommitmentState.AWAITING:
+                settled = self.store.settle_commitment(
+                    case.merchant_id, record, state=CommitmentState.NO_ANSWER
+                )
+                speaker = self.store.load_thread(record.thread_id).recipient.recipient_reference
+                await tell_manager_follow_through(
+                    store=self.store,
+                    messenger=self.messenger,
+                    policy=self.policy,
+                    case=case,
+                    history=history,
+                    record=settled,
+                    speaker=speaker,
+                    said="has not answered whether they will apply it",
+                    flag_reason="follow_through_silent",
+                    key="silent",
+                    clock=self.clock,
+                )
 
     async def _remind(self, case, deadline) -> None:
         """One fixed reminder repeating the question, with no model call (M27)."""
+        awaiting_answer = any(
+            record.thread_id == deadline.thread_id and record.state == CommitmentState.AWAITING
+            for record in self.store.case_commitments(case.merchant_id, case.case_id)
+        )
+        skipped = ("reminder:", "which:", "followthrough:")
+        if not awaiting_answer:
+            skipped += ("decision:",)
         asked = [
             message
             for message in self.store.case_messages(case.merchant_id, case.case_id)
             if isinstance(message, OutboundMessage)
             and message.thread_id == deadline.thread_id
             and message.state == OutboundState.SENT
-            and not message.dedupe_key.startswith(("reminder:", "decision:", "which:"))
+            and not message.dedupe_key.startswith(skipped)
         ]
         if not asked:
             return

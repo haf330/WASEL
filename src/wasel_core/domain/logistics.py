@@ -76,14 +76,19 @@ class OrderStep(Record):
     branch_id: Text | None = None
 
 
+class HolderContact(Record):
+    reference: Text
+    recipient: MessageRecipient
+
+
 class CompanyOrderHistory(Record):
     """The company's step history for one order, oldest step first."""
 
     company_order_number: Text
     merchant_id: Text
     delivery_branch_id: Text | None = None
-    # How to reach the latest person who held the parcel, when the company knows (T009).
-    latest_driver_contact: MessageRecipient | None = None
+    # How to reach the people named as holders in the steps, when the company knows (T009).
+    holder_contacts: tuple[HolderContact, ...] = ()
     steps: tuple[OrderStep, ...] = Field(min_length=1)
     delay_count: int = Field(strict=True, ge=0)
     request_cancel_count: int = Field(strict=True, ge=0)
@@ -102,6 +107,24 @@ class CompanyOrderHistory(Record):
     @property
     def current_step(self) -> OrderStep:
         return self.steps[-1]
+
+    def holder_contact(self, step_sequence: int | None = None) -> MessageRecipient | None:
+        """How to reach the person holding at that step, or the latest person who held it.
+
+        The holder at the chosen step may be a branch or virtual, which has no contact, and the
+        latest person may no longer hold the parcel, or be someone other than a delivery driver.
+        """
+        people = [step for step in self.steps if step.holder.kind == "person"]
+        if step_sequence is None:
+            chosen = people[-1] if people else None
+        else:
+            chosen = next((step for step in people if step.sequence == step_sequence), None)
+        if chosen is None:
+            return None
+        for contact in self.holder_contacts:
+            if contact.reference == chosen.holder.reference:
+                return contact.recipient
+        return None
 
 
 class _ReadResult(Record):

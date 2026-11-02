@@ -1,4 +1,4 @@
-"""Durable Stage 4 cases, threads, claims, messages, deadlines, proposals, trace (schema 8).
+"""Durable Stage 4 cases, threads, claims, messages, deadlines, proposals, trace (schema 9).
 
 Merchant scope applies to every case read and write; a person's thread can span cases and
 merchants, so what a thread may touch is limited to the cases it participates in. Audit
@@ -16,9 +16,11 @@ from wasel_core.domain.coordination import (
     CaseParticipant,
     CaseProposal,
     CaseTraceEvent,
+    CommitmentState,
     CoordinationCase,
     CoordinationRole,
     DeadlineState,
+    DecisionCommitment,
     InboundMessage,
     OutboundMessage,
     OutboundState,
@@ -816,6 +818,97 @@ class SQLiteCoordinationStore:
             )
             self._audit(con, merchant_id, "coordination.proposal_decided", proposal_id, state)
         return decided
+
+    # Commitments
+
+    def _decode_commitment(self, row) -> DecisionCommitment:
+        record = decode(DecisionCommitment, row["payload"])
+        if (
+            str(record.proposal_id) != row["proposal_id"]
+            or str(record.thread_id) != row["thread_id"]
+            or str(record.case_id) != row["case_id"]
+            or record.state != row["state"]
+        ):
+            raise InvalidMemory("stored commitment identity mismatch")
+        return record
+
+    def save_commitment(self, merchant_id: str, record: DecisionCommitment) -> DecisionCommitment:
+        """Start waiting for someone's answer; asking again keeps the first record."""
+        record = DecisionCommitment.model_validate_json(record.model_dump_json())
+        with self.database.transaction(write=True) as con:
+            self._case(con, merchant_id, record.case_id)
+            row = con.execute(
+                "SELECT * FROM coordination_commitments WHERE proposal_id=? AND thread_id=?",
+                (str(record.proposal_id), str(record.thread_id)),
+            ).fetchone()
+            if row is not None:
+                return self._decode_commitment(row)
+            con.execute(
+                "INSERT INTO coordination_commitments VALUES (?,?,?,?,?)",
+                (
+                    str(record.proposal_id),
+                    str(record.thread_id),
+                    str(record.case_id),
+                    record.state,
+                    record.model_dump_json(),
+                ),
+            )
+            self._audit(con, merchant_id, "coordination.commitment_asked", record.case_id)
+        return record
+
+    def settle_commitment(
+        self,
+        merchant_id: str,
+        record: DecisionCommitment,
+        *,
+        state: CommitmentState,
+        at: datetime | None = None,
+        source_message_id: UUID | None = None,
+        words: str | None = None,
+    ) -> DecisionCommitment:
+        """Replace a waiting record once with its answer, or with no answer."""
+        with self.database.transaction(write=True) as con:
+            self._case(con, merchant_id, record.case_id)
+            row = con.execute(
+                "SELECT * FROM coordination_commitments WHERE proposal_id=? AND thread_id=?",
+                (str(record.proposal_id), str(record.thread_id)),
+            ).fetchone()
+            if row is None:
+                raise MemoryNotFound("commitment absent")
+            current = self._decode_commitment(row)
+            # A real answer after silence still replaces no_answer; nothing replaces an answer.
+            if current.state not in (CommitmentState.AWAITING, CommitmentState.NO_ANSWER):
+                raise MemoryConflict("commitment already answered")
+            answered = DecisionCommitment.model_validate(
+                current.model_dump()
+                | {
+                    "state": state,
+                    "answered_at": timestamp(at) if at is not None else None,
+                    "source_message_id": source_message_id,
+                    "words": words,
+                }
+            )
+            con.execute(
+                "UPDATE coordination_commitments SET state=?,payload=? "
+                "WHERE proposal_id=? AND thread_id=?",
+                (
+                    answered.state,
+                    answered.model_dump_json(),
+                    str(record.proposal_id),
+                    str(record.thread_id),
+                ),
+            )
+            self._audit(con, merchant_id, "coordination.commitment_settled", record.case_id, state)
+        return answered
+
+    def case_commitments(self, merchant_id: str, case_id: UUID) -> tuple[DecisionCommitment, ...]:
+        with self.database.transaction() as con:
+            self._case(con, merchant_id, case_id)
+            rows = con.execute(
+                "SELECT * FROM coordination_commitments WHERE case_id=? ORDER BY rowid",
+                (str(case_id),),
+            ).fetchall()
+            return tuple(self._decode_commitment(row) for row in rows)
 
     # Trace
 
