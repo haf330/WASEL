@@ -28,6 +28,17 @@ STEP_STATUSES = (
 )
 
 
+def _driver_contact(steps):
+    """Our assumption: a person holder is reachable at an invented address from their reference."""
+    for step in reversed(steps):
+        if step.holder.kind == "person":
+            return {
+                "channel": "whatsapp",
+                "recipient_reference": f"synthetic:{step.holder.reference}",
+            }
+    return None
+
+
 class SimulatedCoordination:
     def __init__(self, accounts, state):
         self.accounts = accounts
@@ -167,6 +178,7 @@ class SimulatedCoordination:
                         company_order_number=number,
                         merchant_id=order["merchant"],
                         delivery_branch_id=order["delivery_branch"],
+                        latest_driver_contact=_driver_contact(steps),
                         steps=steps,
                         delay_count=sum(step.status == "Delayed" for step in steps),
                         request_cancel_count=sum(step.status == "Request Cancel" for step in steps),

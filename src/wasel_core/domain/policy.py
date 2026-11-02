@@ -33,6 +33,16 @@ class BranchCoordinationLimits(Record):
     no_action_limit_hours: int = Field(default=72, strict=True, gt=0)
 
 
+class CoordinationTimings(Record):
+    """Silence and wake timings (M12, M27). Guesses to tune, not company rules."""
+
+    reminder_hours: int = Field(default=2, strict=True, gt=0)
+    silence_hours: int = Field(default=24, strict=True, gt=0)
+    manager_flag_hours: int = Field(default=24, strict=True, gt=0)
+    timeline_check_hours: int = Field(default=24, strict=True, gt=0)
+    retry_minutes: int = Field(default=15, strict=True, gt=0)
+
+
 class CompanyPolicy(Record):
     company_reference: Text
     source_reference: Text
@@ -44,6 +54,8 @@ class CompanyPolicy(Record):
     pickup_recipients: tuple[BranchRecipient, ...] = ()
     pickup_fallback_recipient: MessageRecipient | None = None
     coordination_limits: tuple[BranchCoordinationLimits, ...] = ()
+    branch_managers: tuple[BranchRecipient, ...] = ()
+    coordination_timings: CoordinationTimings = CoordinationTimings()
 
     @model_validator(mode="after")
     def check_pickup_recipients(self) -> Self:
@@ -53,6 +65,9 @@ class CompanyPolicy(Record):
         limits = [item.branch_id for item in self.coordination_limits]
         if len(limits) != len(set(limits)):
             raise ValueError("duplicate branch coordination limits")
+        managers = [item.branch_id for item in self.branch_managers]
+        if len(managers) != len(set(managers)):
+            raise ValueError("duplicate branch managers")
         return self
 
     def coordination_limits_for(self, branch_id: str) -> BranchCoordinationLimits:
@@ -68,6 +83,13 @@ class CompanyPolicy(Record):
             if item.branch_id == branch_id:
                 return item.recipient
         return self.pickup_fallback_recipient
+
+    def branch_manager_for(self, branch_id: str | None) -> MessageRecipient | None:
+        """No fallback: without a manager the case is flagged and nothing is sent (M25)."""
+        for item in self.branch_managers:
+            if item.branch_id == branch_id:
+                return item.recipient
+        return None
 
     def interpret_status(self, original_status: str) -> str:
         for mapping in self.status_mappings:

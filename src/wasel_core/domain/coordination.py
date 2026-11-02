@@ -102,6 +102,12 @@ class CoordinationCase(Record):
     trigger: CaseTrigger
     trigger_reference: Text
     opened_at: Timestamp
+    # Steps at opening and at the last wake: a later step is a staff change (M13, M28).
+    opened_at_step: int = Field(default=0, strict=True, ge=0)
+    last_seen_step: int = Field(default=0, strict=True, ge=0)
+    # Needs a person's attention, such as a silent manager (M12); the case stays open.
+    flagged_at: Timestamp | None = None
+    flag_reason: Text | None = None
     closed_by: Text | None = None
     closed_at: Timestamp | None = None
     closure_reason: Text | None = None
@@ -211,6 +217,10 @@ class CaseClaim(Record):
 class DeadlineKind(StrEnum):
     REMINDER = "reminder"
     PROPOSE_WITHOUT_ANSWER = "propose_without_answer"
+    MANAGER_FLAG = "manager_flag"
+    TIMELINE_CHECK = "timeline_check"
+    # Saved before a wake runs, so a crash or provider outage leaves the work to resume.
+    WAKE = "wake"
 
 
 class DeadlineState(StrEnum):
@@ -230,9 +240,59 @@ class CaseDeadline(Record):
     created_at: Timestamp
     state: DeadlineState = DeadlineState.PENDING
     resolved_at: Timestamp | None = None
+    note: Text | None = None
+    attempt: int = Field(default=0, strict=True, ge=0)
 
     @model_validator(mode="after")
     def check_state(self) -> Self:
         if (self.state == DeadlineState.PENDING) != (self.resolved_at is None):
             raise ValueError("only a fired or cancelled deadline has a resolution time")
         return self
+
+
+class ProposalState(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    CHANGED = "changed"
+    DECLINED = "declined"
+
+
+class CaseProposal(Record):
+    """A solution put to the Branch Manager (M1, M22). The manager decides and applies it.
+
+    Silence is never a decision: every decided proposal cites the manager's own words.
+    """
+
+    proposal_id: UUID = Field(default_factory=uuid4)
+    case_id: UUID
+    text: Text
+    what_happened: Text
+    proposed_solution: Text
+    claim_ids: tuple[UUID, ...] = Field(min_length=1)
+    created_at: Timestamp
+    state: ProposalState = ProposalState.PENDING
+    decided_by: Text | None = None
+    decided_at: Timestamp | None = None
+    decision_message_id: UUID | None = None
+    decision_words: Text | None = None
+    # Company steps at the decision: a later step counts as new evidence.
+    decided_at_step: int | None = Field(default=None, strict=True, ge=0)
+
+    @model_validator(mode="after")
+    def check_decision(self) -> Self:
+        values = (self.decided_by, self.decided_at, self.decision_message_id, self.decision_words)
+        decided = self.state != ProposalState.PENDING
+        if decided != all(value is not None for value in values) or (
+            not decided and any(value is not None for value in values)
+        ):
+            raise ValueError("a decision needs its person, time, message and words")
+        return self
+
+
+class CaseTraceEvent(Record):
+    """One step of how a case went: model decisions, tool calls, results and cost (M9)."""
+
+    case_id: UUID
+    kind: Text
+    data: dict
+    recorded_at: Timestamp

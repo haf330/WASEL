@@ -1,4 +1,4 @@
-"""Durable Stage 4 cases, person threads, claims, messages and deadlines (schema 7).
+"""Durable Stage 4 cases, threads, claims, messages, deadlines, proposals, trace (schema 8).
 
 Merchant scope applies to every case read and write; a person's thread can span cases and
 merchants, so what a thread may touch is limited to the cases it participates in. Audit
@@ -14,6 +14,8 @@ from wasel_core.domain.coordination import (
     CaseClaim,
     CaseDeadline,
     CaseParticipant,
+    CaseProposal,
+    CaseTraceEvent,
     CoordinationCase,
     CoordinationRole,
     DeadlineState,
@@ -21,6 +23,7 @@ from wasel_core.domain.coordination import (
     OutboundMessage,
     OutboundState,
     PersonThread,
+    ProposalState,
 )
 from wasel_core.domain.memory import AuditEntry
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
@@ -41,7 +44,7 @@ def _instant(at: datetime) -> str:
     return timestamp(at).isoformat(timespec="microseconds")
 
 
-def _names_order(text: str, number: str) -> bool:
+def names_order(text: str, number: str) -> bool:
     # Whole number only: one order's number can be the start of another's.
     return re.search(rf"(?<![\w-]){re.escape(number)}(?![\w-])", text) is not None
 
@@ -136,6 +139,51 @@ class SQLiteCoordinationStore:
             self._audit(con, merchant_id, "coordination.case_closed", case_id)
         return closed
 
+    def _replace_case(self, con, case: CoordinationCase) -> None:
+        con.execute(
+            "UPDATE coordination_cases SET payload=? WHERE case_id=?",
+            (case.model_dump_json(), str(case.case_id)),
+        )
+
+    def note_seen_step(self, merchant_id: str, case_id: UUID, step: int) -> None:
+        with self.database.transaction(write=True) as con:
+            case = self._case(con, merchant_id, case_id)
+            if step != case.last_seen_step:
+                self._replace_case(con, case.model_copy(update={"last_seen_step": step}))
+
+    def flag_case(
+        self, merchant_id: str, case_id: UUID, *, reason: str, at: datetime
+    ) -> CoordinationCase:
+        """Mark an open case as needing a person. The first reason and time stay."""
+        with self.database.transaction(write=True) as con:
+            case = self._case(con, merchant_id, case_id)
+            if not case.is_open or case.flagged_at is not None:
+                return case
+            flagged = CoordinationCase.model_validate(
+                case.model_dump() | {"flagged_at": timestamp(at), "flag_reason": reason}
+            )
+            self._replace_case(con, flagged)
+            self._audit(con, merchant_id, "coordination.case_flagged", case_id)
+        return flagged
+
+    def clear_flag(self, merchant_id: str, case_id: UUID) -> None:
+        with self.database.transaction(write=True) as con:
+            case = self._case(con, merchant_id, case_id)
+            if case.flagged_at is not None:
+                cleared = {"flagged_at": None, "flag_reason": None}
+                self._replace_case(con, case.model_copy(update=cleared))
+                self._audit(con, merchant_id, "coordination.flag_cleared", case_id)
+
+    def order_numbers_except(self, number: str) -> tuple[str, ...]:
+        """Every other order WASEL holds a case for, so a message cannot name one by mistake."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT DISTINCT company_order_number FROM coordination_cases "
+                "WHERE company_order_number<>?",
+                (number,),
+            ).fetchall()
+            return tuple(row["company_order_number"] for row in rows)
+
     # Threads and participants
 
     def _decode_thread(self, row) -> PersonThread:
@@ -177,6 +225,14 @@ class SQLiteCoordinationStore:
                 ),
             )
         return thread
+
+    def find_thread(self, recipient: MessageRecipient) -> PersonThread | None:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT * FROM coordination_threads WHERE channel=? AND recipient_reference=?",
+                (recipient.channel, recipient.recipient_reference),
+            ).fetchone()
+            return None if row is None else self._decode_thread(row)
 
     def load_thread(self, thread_id: UUID) -> PersonThread:
         with self.database.transaction() as con:
@@ -308,7 +364,7 @@ class SQLiteCoordinationStore:
                     raise MemoryConflict("cannot message about a closed case")
                 if self._participant(con, case_id, thread_id) is None:
                     raise MemoryConflict("person is not part of this case")
-                if not _names_order(text, case.company_order_number):
+                if not names_order(text, case.company_order_number):
                     raise ValueError("every agent message must name its order number")
             message = OutboundMessage(
                 thread_id=thread_id,
@@ -378,6 +434,15 @@ class SQLiteCoordinationStore:
                     message.state,
                 )
         return message
+
+    def outbound_by_key(self, thread_id: UUID, dedupe_key: str) -> OutboundMessage | None:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT * FROM coordination_messages WHERE thread_id=? AND direction=? "
+                "AND dedupe_key=?",
+                (str(thread_id), OUTBOUND, dedupe_key),
+            ).fetchone()
+            return None if row is None else self._decode_message(row)
 
     def unresolved_outbound(self) -> tuple[OutboundMessage, ...]:
         """Claims with no recorded outcome, such as after a crash. Never resend these."""
@@ -631,6 +696,35 @@ class SQLiteCoordinationStore:
                 self._audit(con, merchant_id, "coordination.deadlines_cancelled", case_id)
         return count
 
+    def due_work(self, at: datetime) -> tuple[tuple[CaseDeadline, CoordinationCase], ...]:
+        """Due deadlines with their cases, for the trusted waking loop."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT * FROM coordination_deadlines WHERE state='pending' AND due_at<=? "
+                "ORDER BY due_at,rowid",
+                (_instant(at),),
+            ).fetchall()
+            work = []
+            for row in rows:
+                deadline = self._decode_deadline(row)
+                case_row = con.execute(
+                    "SELECT * FROM coordination_cases WHERE case_id=?", (row["case_id"],)
+                ).fetchone()
+                work.append((deadline, self._decode_case(case_row)))
+            return tuple(work)
+
+    def cancel_deadline(self, merchant_id: str, deadline_id: UUID, *, at: datetime) -> None:
+        with self.database.transaction(write=True) as con:
+            row = con.execute(
+                "SELECT * FROM coordination_deadlines WHERE deadline_id=?", (str(deadline_id),)
+            ).fetchone()
+            if row is None:
+                raise MemoryNotFound("deadline absent")
+            deadline = self._decode_deadline(row)
+            self._case(con, merchant_id, deadline.case_id)
+            if deadline.state == DeadlineState.PENDING:
+                self._resolve_deadline(con, deadline, DeadlineState.CANCELLED, at)
+
     def case_deadlines(self, merchant_id: str, case_id: UUID) -> tuple[CaseDeadline, ...]:
         with self.database.transaction() as con:
             self._case(con, merchant_id, case_id)
@@ -639,3 +733,106 @@ class SQLiteCoordinationStore:
                 (str(case_id),),
             ).fetchall()
             return tuple(self._decode_deadline(row) for row in rows)
+
+    # Proposals
+
+    def _decode_proposal(self, row) -> CaseProposal:
+        proposal = decode(CaseProposal, row["payload"])
+        if (
+            str(proposal.proposal_id) != row["proposal_id"]
+            or str(proposal.case_id) != row["case_id"]
+            or proposal.state != row["state"]
+        ):
+            raise InvalidMemory("stored proposal identity mismatch")
+        return proposal
+
+    def save_proposal(self, merchant_id: str, proposal: CaseProposal) -> CaseProposal:
+        """Save a new pending proposal; a second pending one in a case is a conflict."""
+        proposal = CaseProposal.model_validate_json(proposal.model_dump_json())
+        if proposal.state != ProposalState.PENDING:
+            raise ValueError("a new proposal must be pending")
+        with self.database.transaction(write=True) as con:
+            case = self._case(con, merchant_id, proposal.case_id)
+            if not case.is_open:
+                raise MemoryConflict("cannot propose on a closed case")
+            con.execute(
+                "INSERT INTO coordination_proposals VALUES (?,?,?,?)",
+                (
+                    str(proposal.proposal_id),
+                    str(proposal.case_id),
+                    proposal.state,
+                    proposal.model_dump_json(),
+                ),
+            )
+            self._audit(con, merchant_id, "coordination.proposal_saved", proposal.proposal_id)
+        return proposal
+
+    def case_proposals(self, merchant_id: str, case_id: UUID) -> tuple[CaseProposal, ...]:
+        with self.database.transaction() as con:
+            self._case(con, merchant_id, case_id)
+            rows = con.execute(
+                "SELECT * FROM coordination_proposals WHERE case_id=? ORDER BY rowid",
+                (str(case_id),),
+            ).fetchall()
+            return tuple(self._decode_proposal(row) for row in rows)
+
+    def decide_proposal(
+        self,
+        merchant_id: str,
+        proposal_id: UUID,
+        *,
+        state: ProposalState,
+        decided_by: str,
+        decision_message_id: UUID,
+        decision_words: str,
+        decided_at_step: int,
+        at: datetime,
+    ) -> CaseProposal:
+        """Record the manager's decision once, citing the manager's saved message."""
+        with self.database.transaction(write=True) as con:
+            row = con.execute(
+                "SELECT * FROM coordination_proposals WHERE proposal_id=?", (str(proposal_id),)
+            ).fetchone()
+            if row is None:
+                raise MemoryNotFound("proposal absent")
+            proposal = self._decode_proposal(row)
+            self._case(con, merchant_id, proposal.case_id)
+            if proposal.state != ProposalState.PENDING:
+                raise MemoryConflict("proposal already decided")
+            decided = CaseProposal.model_validate(
+                proposal.model_dump()
+                | {
+                    "state": state,
+                    "decided_by": decided_by,
+                    "decided_at": timestamp(at),
+                    "decision_message_id": decision_message_id,
+                    "decision_words": decision_words,
+                    "decided_at_step": decided_at_step,
+                }
+            )
+            con.execute(
+                "UPDATE coordination_proposals SET state=?,payload=? WHERE proposal_id=?",
+                (decided.state, decided.model_dump_json(), str(proposal_id)),
+            )
+            self._audit(con, merchant_id, "coordination.proposal_decided", proposal_id, state)
+        return decided
+
+    # Trace
+
+    def add_trace(self, merchant_id: str, event: CaseTraceEvent) -> None:
+        event = CaseTraceEvent.model_validate_json(event.model_dump_json())
+        with self.database.transaction(write=True) as con:
+            self._case(con, merchant_id, event.case_id)
+            con.execute(
+                "INSERT INTO coordination_trace (case_id,payload) VALUES (?,?)",
+                (str(event.case_id), event.model_dump_json()),
+            )
+
+    def case_trace(self, merchant_id: str, case_id: UUID) -> tuple[CaseTraceEvent, ...]:
+        with self.database.transaction() as con:
+            self._case(con, merchant_id, case_id)
+            rows = con.execute(
+                "SELECT payload FROM coordination_trace WHERE case_id=? ORDER BY sequence",
+                (str(case_id),),
+            ).fetchall()
+            return tuple(decode(CaseTraceEvent, row["payload"]) for row in rows)

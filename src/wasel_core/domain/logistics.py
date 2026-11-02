@@ -6,6 +6,7 @@ from typing import Self
 from pydantic import Field, model_validator
 
 from wasel_core.domain.accounts import AccountContext
+from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.domain.records import Fingerprint, Record, Text, Timestamp
 
 
@@ -81,6 +82,8 @@ class CompanyOrderHistory(Record):
     company_order_number: Text
     merchant_id: Text
     delivery_branch_id: Text | None = None
+    # How to reach the latest person who held the parcel, when the company knows (T009).
+    latest_driver_contact: MessageRecipient | None = None
     steps: tuple[OrderStep, ...] = Field(min_length=1)
     delay_count: int = Field(strict=True, ge=0)
     request_cancel_count: int = Field(strict=True, ge=0)

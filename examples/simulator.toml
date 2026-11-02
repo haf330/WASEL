@@ -28,6 +28,20 @@ branch_id = "fixture-branch"
 late_limit_hours = 72
 no_action_limit_hours = 72
 
+# Invented Branch Managers for the coordination agent. A branch without one is flagged and
+# nothing is sent to it.
+[[branch_managers]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
+
+# Starting silence and wake timings; guesses to tune, not company rules.
+[coordination_timings]
+reminder_hours = 2
+silence_hours = 24
+manager_flag_hours = 24
+timeline_check_hours = 24
+retry_minutes = 15
+
 [defaults]
 currency = "USD"
 currency_source = "company"

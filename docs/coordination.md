@@ -1,9 +1,69 @@
 # Delivery coordination (Stage 4)
 
-Local synthetic records, not production. This is increment 1 of the coordination agent:
-the simulated company data and the durable records it will use. **No agent exists yet.**
-Nothing here calls a model, opens cases by itself, wakes on deadlines or proposes anything.
-No WhatsApp, CRM or company connection, and WASEL changes no company records.
+Local synthetic workflow, not production. An agent handles rejected cancellations: it gathers what
+it needs from the merchant, driver and Branch Manager, then proposes a solution to the manager, who
+decides and applies it. Delay triggers are not built yet. No WhatsApp, CRM or company connection, and
+WASEL changes no company records and never contacts customers.
+
+## The agent
+
+`CaseCoordinator` (`wasel_core/coordination/agent.py`) turns events into wakes. Between events nothing
+runs and no model is called.
+
+- `poll_rejections(merchant_id)` opens a case per new rejection and saves the merchant's reply as a
+  claim. A repeated event opens nothing.
+- `receive(recipient, text, dedupe_key=...)` saves a person's message, attaches it to their open case
+  and wakes that case. A person the agent has not contacted is ignored. A reply when no case is open
+  stays on the thread and wakes nothing. With two or more open cases, a message naming exactly one
+  order joins it; otherwise a fixed line asks which order. Splitting one reply across cases is a later
+  increment.
+- `run_due()` handles due deadlines, once each.
+
+Each wake re-reads the company order, then `ToolLoopAgent` (behind the one-method `CaseAgent`
+interface) lets the model propose one tool call at a time, up to ten per wake. Saved records are the
+agent's only memory, so a wake after a restart is like any other.
+
+| Tool | What code checks |
+|---|---|
+| `read_case`, `read_order` | Nothing to check. These only read. |
+| `message_person` | The model gives a role, never an address. One message per person per wake, none while waiting on that person, and the order is re-read first. The text must name this order, no other order, not copy a manager's message, and not repeat exact words already sent to that person. A first message to someone with an unknown language needs English and Arabic. |
+| `save_claim` | The quote must be exact words from an inbound message. Code attributes it. |
+| `propose_to_manager` | Must cite a saved claim, and only one proposal waits at a time. After a decision, it needs new evidence. Code writes the company facts, attributions and silent people into fixed English sections. |
+| `record_decision` | Only the Branch Manager's own message, after the proposal, with the exact deciding words. |
+| `tell_decision` | Only after approve or change, to the merchant or driver, once each. The agent cannot sleep until the merchant has been told. Code cannot verify that the model's wording matches the decision, so live runs check it (M23). |
+| `close_case` | Needs a company step newer than the case opening, or the manager's exact words. Closing messages nobody. |
+| `wait` | Refused if nothing would wake the case. Checked once if the manager just replied to a pending proposal. |
+
+**Silence** (timings are settings, `coordination_timings`). A person gets one fixed reminder repeating
+the question at 2 hours, with no model call. At 24 hours the agent proposes and lists who did not
+answer. A manager gets one reminder at 2 hours, then at 24 hours the case is flagged and stays open.
+Silence never decides anything.
+
+**After a decision.** On approve or change, the agent tells people as the manager's decision. The case
+stays open until a company step shows the change or the manager closes it; the timeline is re-read
+daily with no model call unless it moved. A decline tells nobody.
+
+**Staff changes win.** A deadline re-reads the order first. A new step replaces the reminder with a
+wake, and a change during a wake refuses anything about to go out.
+
+**Failures.** A provider outage or unreadable order keeps the work and retries after 15 minutes; after
+three failures the case is flagged. A wake saved before running resumes after a crash without repeating
+a message already claimed. Running out of steps flags the case. No Branch Manager in settings flags the
+case and sends nothing.
+
+Every wake, tool call, result, message and reported cost is saved in the case trace
+(`case_trace`), and per wake in the diagnostics file.
+
+### Live model
+
+```bash
+uv run python -m wasel_runtime.geography --settings examples/coordination-luna.toml budget-init
+```
+
+`wasel_runtime/coordination_agent.py` provides `live_coordinator`, using `openai/gpt-6-luna` through
+`examples/coordination-luna.toml` with its own ledger and diagnostics and no spending limit. The
+simulator's `fixture-coordination-sender` account reads for it. Instructions are in
+`wasel_core/coordination/agent_instructions.md`.
 
 ## Company reads
 
@@ -36,6 +96,7 @@ python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --n
   can be rejected once.
 - A rejection adds no step. The order changes only when staff add one.
 - The event feed is read per merchant. Whether real events are pushed or polled is open.
+- The latest person holder is reachable at an invented `synthetic:<reference>` address.
 
 The company questions are T009 in the workspace planning record.
 
@@ -44,11 +105,12 @@ The company questions are T009 in the workspace planning record.
 `coordination_limits` in the settings file sets each branch's `late_limit_hours` and
 `no_action_limit_hours`. `CompanyPolicy.coordination_limits_for(branch)` returns them, using
 72 hours for anything left out. 72 is a starting value to tune, not a confirmed company rule.
-Nothing reads these limits yet; the clocks are a later increment.
+Nothing reads these limits yet; the clocks are a later increment. `branch_managers` maps a branch to
+its manager, with no fallback. The order's delivery branch is used, or its current step's branch.
 
 ## Durable records
 
-`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 7; run
+`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 8; run
 `db-upgrade` on an older database) saves:
 
 | Record | Rule the store enforces |
@@ -60,6 +122,8 @@ Nothing reads these limits yet; the clocks are a later increment.
 | `InboundMessage` | Saved in arrival order; a repeated delivery is saved once. It joins a case only by `attach_inbound`, which needs an open case and that person taking part. A refused late reply stays on the thread. |
 | `CaseClaim` | Append-only; conflicting claims all stay. A claim citing a message must cite an inbound message attached to that case, with the sender's identity and role. |
 | `CaseDeadline` | One pending per case, kind and person. Fires once, only when due. |
+| `CaseProposal` | One pending per case. Decided once, with the manager's message and words. |
+| `CaseTraceEvent` | Append-only. Holds message text and model reasoning, so it is staff-only. |
 
 Every case read and write needs the merchant ID, and a wrong merchant reads as not found. A
 thread can span merchants, for example a branch manager's, so `case_messages` returns only
@@ -81,6 +145,7 @@ Only recording messaging is used. A provider reporting acceptance is not proof o
 
 ## Not implemented
 
-The agent loop and tools, proposals and manager decisions, silence handling, waking and
-re-reading, reply splitting across cases, delay and limit triggers, the playground, and every
-real adapter.
+Delay and limit triggers, splitting one reply across cases, the playground, a background runner that
+calls `run_due`, and every real adapter. Two coordinators running at once on one database are not
+protected from each other. Reply language is a model preference: Arabic and Arabizi merchants can
+receive English. Code cannot check that a message told to someone matches the manager's decision.

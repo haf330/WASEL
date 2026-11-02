@@ -1,0 +1,1004 @@
+import asyncio
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
+from wasel_core.coordination.agent import CaseCoordinator, ToolLoopAgent
+from wasel_core.domain.logistics import ParcelHolder
+from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.geography.execution import DependencyFailure, GeographicLimits
+from wasel_core.memory.coordination import SQLiteCoordinationStore
+from wasel_core.memory.database import InvalidMemory, SQLiteDatabase
+from wasel_runtime.settings import FilePolicy, RuntimeSettings
+
+MERCHANT = "fixture-merchant"
+MERCHANT_CONTACT = "synthetic:merchant"
+MANAGER = "synthetic:fixture-branch-manager"
+DRIVER_REFERENCE = "driver-7"
+DRIVER = f"synthetic:{DRIVER_REFERENCE}"
+HOLDER = ParcelHolder(kind="person", reference=DRIVER_REFERENCE, display_name="Invented Driver")
+LINE = ParcelHolder(kind="virtual", reference="transfer-line-3")
+ACTOR = "fixture-coordination-sender"
+
+
+def person(reference):
+    return MessageRecipient(channel="whatsapp", recipient_reference=reference)
+
+
+def act(tool, **fields):
+    return {"thought": "scripted", "tool": tool, **fields}
+
+
+class Script:
+    """Scripted model: returns the listed actions, and records what it was shown."""
+
+    def __init__(self, *actions):
+        self.actions = list(actions)
+        self.seen = []
+
+    def add(self, *actions):
+        self.actions.extend(actions)
+
+    async def complete(self, messages, context):
+        self.seen.append(messages)
+        if not self.actions:
+            raise AssertionError("model called with no scripted action left")
+        action = self.actions.pop(0)
+        if isinstance(action, Exception):
+            raise action
+        return action if isinstance(action, str) else json.dumps(action, ensure_ascii=False)
+
+    def observation(self):
+        return json.loads(self.seen[-1][1]["content"])
+
+    def results(self, index=-1):
+        return [json.loads(m["content"]) for m in self.seen[index] if m["role"] == "user"][1:]
+
+
+class Harness:
+    def __init__(self, company, database, policy):
+        self.company, self.database, self.policy = company, database, policy
+        self.now = datetime(2026, 11, 2, 12, tzinfo=UTC)
+        self.messaging = RecordingMessagingAdapter()
+        self.model = Script()
+        self.reopen()
+
+    def clock(self):
+        return self.now
+
+    def reopen(self, *, limits=None, max_steps=10, diagnostics=None):
+        """Everything the agent holds is rebuilt, as after a restart."""
+        self.store = SQLiteCoordinationStore(
+            SQLiteDatabase(self.database.path, dataset="synthetic")
+        )
+        self.coordinator = CaseCoordinator(
+            self.store,
+            self.messaging,
+            self.company,
+            self.policy,
+            lambda messenger: ToolLoopAgent(
+                self.store,
+                messenger,
+                self.company,
+                self.policy,
+                self.model,
+                limits=limits,
+                diagnostics=diagnostics,
+                clock=self.clock,
+                max_steps=max_steps,
+            ),
+            actor_reference=ACTOR,
+            clock=self.clock,
+        )
+
+    def order(self, *, holder=HOLDER, branch="fixture-branch", merchant=MERCHANT):
+        """Invented timeline in the shape of pattern C, ending in a cancel request."""
+        number = self.company.state.add_portal_order(merchant)
+        steps = self.company.coordination
+        steps.add_step(number, "In Warehouse", holder=LINE, branch_id=branch)
+        steps.add_step(
+            number, "Delayed", holder=holder, reason="will be delivered next time", branch_id=branch
+        )
+        steps.add_step(
+            number, "Request Cancel", holder=holder, reason="Wrong Number", branch_id=branch
+        )
+        steps.set_delivery_branch(number, branch)
+        return number
+
+    def reject(self, number, reply="keep it, the customer is home", contact=MERCHANT_CONTACT):
+        self.company.coordination.reject_cancellation(number, reply, contact)
+
+    def open(self, *actions, merchant=MERCHANT):
+        self.model.add(*actions)
+        [case] = asyncio.run(self.coordinator.poll_rejections(merchant))
+        return case
+
+    def reply(self, reference, text, *actions, key=None):
+        self.model.add(*actions)
+        key = key or f"in:{len(self.store.thread_messages(self._thread(reference)))}:{text}"
+        return asyncio.run(self.coordinator.receive(person(reference), text, dedupe_key=key))
+
+    def _thread(self, reference):
+        return self.store.find_thread(person(reference)).thread_id
+
+    def due(self, *actions, hours=0, minutes=0):
+        self.model.add(*actions)
+        self.now += timedelta(hours=hours, minutes=minutes)
+        return asyncio.run(self.coordinator.run_due())
+
+    def sent(self, reference=None):
+        return [
+            m.text
+            for m in self.messaging.messages
+            if reference is None or m.recipient.recipient_reference == reference
+        ]
+
+    def load(self, case):
+        return self.store.load_case(case.merchant_id, case.case_id)
+
+
+@pytest.fixture
+def run(company, database, simulator_settings):
+    return Harness(company, database, FilePolicy(simulator_settings).get_policy())
+
+
+def ask_driver(number):
+    return act(
+        "message_person",
+        role="driver",
+        text=f"Order {number}: did you reach the customer?",
+        arabic_text=f"الطلب {number}: هل وصلت إلى الزبون؟",
+    )
+
+
+def ask_merchant(number):
+    return act("message_person", role="merchant", text=f"Order {number}: what is the right phone?")
+
+
+def propose(**fields):
+    return act(
+        "propose_to_manager",
+        **{
+            "what_happened": "The merchant says the customer is home.",
+            "proposed_solution": "Re-deliver the order.",
+            "claim_numbers": [1],
+            "conflicts": ["The company reason says wrong number; the merchant disagrees."],
+            "unknowns": [],
+            **fields,
+        },
+    )
+
+
+WAIT = act("wait", reason="waiting")
+
+
+# Opening
+
+
+def test_rejection_opens_one_case_with_the_reply_as_a_claim(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_driver(number), WAIT)
+    assert case.trigger == "rejected_cancellation" and case.is_open
+    [claim] = run.store.case_claims(MERCHANT, case.case_id)
+    assert claim.statement.text == "keep it, the customer is home"
+    assert claim.statement.actor_reference == MERCHANT_CONTACT and claim.source_message_id is None
+    seen = run.model.observation()
+    assert seen["wake"]["reason"] == "case_opened"
+    assert seen["case"]["current_order"]["steps"][-1]["status"] == "Request Cancel"
+    # A repeated event opens nothing and calls no model.
+    assert asyncio.run(run.coordinator.poll_rejections(MERCHANT)) == ()
+
+
+def test_model_addresses_roles_only_and_code_finds_the_driver(run):
+    number = run.order()
+    run.reject(number)
+    run.open(ask_driver(number), WAIT)
+    [text] = run.sent(DRIVER)
+    assert number in text and "هل وصلت" in text and "did you reach" in text
+    assert text.startswith("SIMULATED")
+
+
+def test_unknown_language_needs_both_versions(run):
+    number = run.order()
+    run.reject(number)
+    english_only = act(
+        "message_person", role="driver", text=f"Order {number}: did you reach the customer?"
+    )
+    run.open(
+        english_only,
+        WAIT,
+        act("wait", reason="x"),
+        propose(),
+    )
+    assert run.sent(DRIVER) == []
+    assert "language is unknown" in run.model.results()[0]["error"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"thought": "x", "tool": "message_person", "recipient": "+96170000000", "text": "hi"},
+        {"thought": "x", "tool": "message_person", "role": "customer", "text": "hi"},
+        {"thought": "x", "tool": "update_company_record"},
+    ],
+)
+def test_model_cannot_widen_who_it_contacts_or_what_it_does(run, bad):
+    number = run.order()
+    run.reject(number)
+    case = run.open(bad, bad, bad)
+    assert run.sent() == []
+    # Repeated invalid output is a failed wake kept for retry, never a send.
+    assert any(e.kind == "wake_failed" for e in run.store.case_trace(MERCHANT, case.case_id))
+
+
+# Sharing
+
+
+def test_message_cannot_name_another_order(run):
+    other = run.order()
+    run.reject(other)
+    run.open(propose())
+    number = run.order()
+    run.reject(number)
+    wrong = act("message_person", role="merchant", text=f"Order {number} and {other}?")
+    run.open(wrong, propose())
+    assert all(other not in text for text in run.sent(MERCHANT_CONTACT))
+    assert run.model.results()[0]["error"].startswith("The text names another order")
+
+
+def test_manager_text_is_not_copied_to_the_merchant(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    words = "approve, but this merchant always complains so be careful"
+    tell = act("tell_decision", role="merchant", text=f"Order {number}: {words}")
+    run.reply(
+        MANAGER,
+        words,
+        act("record_decision", decision="approve", message_number=2, quote="approve"),
+        tell,
+        act(
+            "tell_decision",
+            role="merchant",
+            text=f"Order {number}: the manager decided to re-deliver.",
+        ),
+        WAIT,
+    )
+    assert any("copies the manager" in str(r) for r in run.model.results())
+    assert [t for t in run.sent(MERCHANT_CONTACT) if "complains" in t] == []
+    assert len(run.sent(MERCHANT_CONTACT)) == 1 and run.load(case).is_open
+
+
+# Claims
+
+
+def test_claim_quotes_must_be_exact_and_attributed_by_code(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_merchant(number), WAIT)
+    run.reply(
+        MERCHANT_CONTACT,
+        "the right phone is 03 000000",
+        act("save_claim", message_number=2, quote="the phone is 03 000000"),
+        act("save_claim", message_number=1, quote="right phone"),
+        act("save_claim", message_number=2, quote="the right phone is 03 000000"),
+        act("save_claim", message_number=2, quote="the right phone is 03 000000"),
+        propose(claim_numbers=[1, 2]),
+    )
+    results = run.model.results()
+    assert "exact" in results[0]["error"] and "sent by WASEL" in results[1]["error"]
+    assert results[2]["claim_number"] == results[3]["claim_number"] == 2
+    claims = run.store.case_claims(MERCHANT, case.case_id)
+    assert len(claims) == 2 and claims[1].statement.actor_reference == MERCHANT_CONTACT
+    assert claims[1].role == "merchant" and claims[1].source_message_id is not None
+
+
+# Proposal and manager decision
+
+
+def test_proposal_has_fixed_sections_quotes_and_goes_to_the_branch_manager(run):
+    number = run.order()
+    run.reject(number, "لا تلغي، الزبون موجود")
+    case = run.open(propose())
+    [text] = run.sent(MANAGER)
+    for section in (
+        f"WASEL proposal for order {number}",
+        "Company record, latest step:",
+        "Request Cancel, holder driver-7, reason: Wrong Number",
+        "What happened:",
+        "Who said what (statements, not verified):",
+        "لا تلغي، الزبون موجود",
+        "Conflicts:",
+        "The company reason says wrong number",
+        "Unknown:",
+        "Proposed solution:",
+        "You apply any change",
+    ):
+        assert section in text
+    [proposal] = run.store.case_proposals(MERCHANT, case.case_id)
+    assert proposal.state == "pending" and proposal.text == text
+
+
+def test_proposal_must_cite_a_claim_and_only_one_waits(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose(claim_numbers=[]), propose(claim_numbers=[9]), propose())
+    assert all("claim_numbers" in r["error"] for r in run.model.results())
+    assert len(run.sent(MANAGER)) == 1
+    run.reply(MERCHANT_CONTACT, "any news?", propose(), WAIT)
+    assert "already waiting" in run.model.results()[0]["error"]
+    assert len(run.store.case_proposals(MERCHANT, case.case_id)) == 1
+
+
+def test_no_branch_manager_flags_the_case_and_sends_nothing(run):
+    number = run.order(branch="unstaffed-branch")
+    run.reject(number)
+    case = run.open(propose())
+    assert run.sent() == []
+    assert run.load(case).flag_reason == "no_branch_manager"
+
+
+def test_approval_lets_the_agent_tell_and_the_case_stays_open_until_the_timeline(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    tell_merchant = act(
+        "tell_decision", role="merchant", text=f"Order {number}: the manager decided to re-deliver."
+    )
+    tell_driver = act(
+        "tell_decision",
+        role="driver",
+        text=f"Order {number}: re-deliver.",
+        arabic_text=f"الطلب {number}: أعد التسليم.",
+    )
+    run.reply(
+        MANAGER,
+        "approve",
+        act("record_decision", decision="approve", message_number=2, quote="approve"),
+        tell_merchant,
+        tell_driver,
+        tell_merchant,
+        WAIT,
+    )
+    assert "already told" in run.model.results()[3]["error"]
+    assert len(run.sent(MERCHANT_CONTACT)) == 1 and len(run.sent(DRIVER)) == 1
+    [proposal] = run.store.case_proposals(MERCHANT, case.case_id)
+    assert (proposal.state, proposal.decided_by, proposal.decision_words) == (
+        "approved",
+        MANAGER,
+        "approve",
+    )
+    assert run.load(case).is_open
+    # No timeline change: the daily look makes no model call, and looks again later.
+    assert run.due(hours=24) == 1
+    assert run.load(case).is_open
+    run.company.coordination.add_step(
+        number, "Picked Up", holder=HOLDER, branch_id="fixture-branch"
+    )
+    run.due(
+        act("close_case", basis="company_step", step_sequence=4, reason="Staff applied it"),
+        hours=24,
+    )
+    closed = run.load(case)
+    assert (
+        not closed.is_open
+        and closed.closed_by == "wasel:agent"
+        and "step 4" in closed.closure_reason
+    )
+
+
+def test_agent_cannot_sleep_until_the_merchant_is_told(run):
+    number = run.order()
+    run.reject(number)
+    run.open(propose())
+    run.reply(
+        MANAGER,
+        "approve",
+        act("record_decision", decision="approve", message_number=2, quote="approve"),
+        WAIT,
+        act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
+        WAIT,
+    )
+    assert "has not been told" in run.model.results()[1]["error"]
+    assert len(run.sent(MERCHANT_CONTACT)) == 1
+
+
+def test_identical_words_are_not_sent_to_a_person_twice(run):
+    number = run.order()
+    run.reject(number)
+    run.open(ask_merchant(number), WAIT)
+    run.reply(MERCHANT_CONTACT, "do it now", ask_merchant(number), propose())
+    assert "exact words" in run.model.results()[0]["error"]
+    assert len(run.sent(MERCHANT_CONTACT)) == 1
+
+
+def test_change_keeps_the_managers_words(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    run.reply(
+        MANAGER,
+        "change: return it to the merchant tomorrow",
+        act(
+            "record_decision",
+            decision="change",
+            message_number=2,
+            quote="return it to the merchant tomorrow",
+        ),
+        act(
+            "tell_decision",
+            role="merchant",
+            text=f"Order {number}: the manager decided to return it.",
+        ),
+        WAIT,
+    )
+    [proposal] = run.store.case_proposals(MERCHANT, case.case_id)
+    assert proposal.state == "changed"
+    assert proposal.decision_words == "return it to the merchant tomorrow"
+
+
+def test_decline_tells_nobody_and_needs_new_evidence_to_propose_again(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    run.reply(
+        MANAGER,
+        "decline",
+        act("record_decision", decision="decline", message_number=2, quote="decline"),
+        act("tell_decision", role="merchant", text=f"Order {number}: declined."),
+        propose(),
+        WAIT,
+    )
+    results = run.model.results()
+    assert (
+        "Nothing was approved" in results[1]["error"] and "no new evidence" in results[2]["error"]
+    )
+    assert run.sent(MERCHANT_CONTACT) == [] and run.load(case).is_open
+    run.now += timedelta(minutes=5)
+    run.reply(MERCHANT_CONTACT, "the customer called me, he is home now", propose())
+    assert len(run.store.case_proposals(MERCHANT, case.case_id)) == 2
+
+
+def test_only_the_managers_exact_words_decide(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_merchant(number), WAIT)
+    run.reply(MERCHANT_CONTACT, "approve it please", propose())
+    run.reply(
+        MERCHANT_CONTACT,
+        "approve",
+        act("record_decision", decision="approve", message_number=2, quote="approve"),
+        WAIT,
+    )
+    assert "Only the Branch Manager" in str(run.model.results()[0])
+    run.reply(
+        MANAGER,
+        "let me check first",
+        act("record_decision", decision="approve", message_number=5, quote="approve"),
+        WAIT,
+        WAIT,
+    )
+    assert "exact deciding words" in run.model.results()[0]["error"]
+    assert "use record_decision now" in run.model.results()[1]["error"]
+    assert run.store.case_proposals(MERCHANT, case.case_id)[0].state == "pending"
+
+
+def test_model_cannot_skip_recording_a_managers_reply_without_being_asked(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    run.reply(
+        MANAGER,
+        "decline",
+        WAIT,
+        act("record_decision", decision="decline", message_number=2, quote="decline"),
+        WAIT,
+    )
+    assert "use record_decision now" in run.model.results()[0]["error"]
+    assert run.store.case_proposals(MERCHANT, case.case_id)[0].state == "declined"
+
+
+def test_manager_can_close_with_their_words(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    run.reply(
+        MANAGER,
+        "close this, handled by phone",
+        act(
+            "close_case",
+            basis="manager",
+            message_number=2,
+            quote="close this",
+            reason="The manager closed it",
+        ),
+    )
+    closed = run.load(case)
+    assert closed.closed_by == MANAGER and "close this" in closed.closure_reason
+
+
+def test_case_cannot_close_on_an_old_step_or_a_merchants_word(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_merchant(number), WAIT)
+    run.reply(
+        MERCHANT_CONTACT,
+        "close it",
+        act("close_case", basis="company_step", step_sequence=3, reason="x"),
+        act("close_case", basis="manager", message_number=2, quote="close it", reason="x"),
+        act("close_case", reason="x"),
+        propose(),
+    )
+    assert all("error" in result for result in run.model.results()[:3])
+    assert run.load(case).is_open
+
+
+# Silence
+
+
+def test_reminder_is_fixed_and_silence_leads_to_a_proposal_listing_the_unknown(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_driver(number), WAIT)
+    calls = len(run.model.seen)
+    assert run.due(hours=1) == 0
+    assert run.due(hours=1) == 1
+    [_, reminder] = run.sent(DRIVER)
+    assert reminder.startswith(f"Reminder about order {number}") and "did you reach" in reminder
+    assert len(run.model.seen) == calls  # No model call for a reminder.
+    run.due(propose(), hours=22)
+    assert run.model.observation()["wake"]["reason"] == "no_answer"
+    assert run.model.observation()["not_yet_answered_by"] == ["driver"]
+    [text] = run.sent(MANAGER)
+    assert "No answer from the driver." in text
+    assert len(run.sent(DRIVER)) == 2  # One question and one reminder, no more.
+    assert run.load(case).is_open
+
+
+def test_reply_cancels_that_persons_silence_deadlines(run):
+    number = run.order()
+    run.reject(number)
+    run.open(ask_driver(number), WAIT)
+    run.reply(DRIVER, "nobody answered the door", propose())
+    calls = len(run.model.seen)
+    run.due(hours=30)  # Only the manager's own wait remains.
+    assert len(run.sent(DRIVER)) == 1 and len(run.model.seen) == calls
+
+
+def test_silent_manager_gets_one_reminder_then_a_flag_and_nothing_is_decided(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    run.due(hours=2)
+    assert len(run.sent(MANAGER)) == 2 and run.sent(MANAGER)[1].startswith("Reminder")
+    calls = len(run.model.seen)
+    run.due(hours=22)
+    flagged = run.load(case)
+    assert flagged.is_open and flagged.flag_reason == "manager_silent"
+    assert len(run.model.seen) == calls and len(run.sent(MANAGER)) == 2
+    assert run.store.case_proposals(MERCHANT, case.case_id)[0].state == "pending"
+    assert run.sent(MERCHANT_CONTACT) == []
+    run.due(hours=200)
+    assert len(run.sent(MANAGER)) == 2
+    # The manager coming back clears the flag and can still decide.
+    run.reply(
+        MANAGER,
+        "approve",
+        act("record_decision", decision="approve", message_number=3, quote="approve"),
+        act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
+        WAIT,
+    )
+    assert run.load(case).flagged_at is None
+
+
+def test_one_question_at_a_time_per_person(run):
+    number = run.order()
+    run.reject(number)
+    run.open(ask_merchant(number), ask_merchant(number), ask_driver(number), WAIT)
+    assert "One message per person" in run.model.results()[1]["error"]
+    assert len(run.sent(MERCHANT_CONTACT)) == 1 and len(run.sent(DRIVER)) == 1
+    run.reply(DRIVER, "no answer at the door", ask_merchant(number), WAIT)
+    assert "Still waiting" in run.model.results()[0]["error"]
+    assert len(run.sent(MERCHANT_CONTACT)) == 1
+
+
+# Wake and re-read (staff changes win)
+
+
+def test_staff_change_found_at_a_deadline_replaces_the_reminder(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_driver(number), WAIT)
+    run.company.coordination.add_step(
+        number, "Picked Up", holder=HOLDER, branch_id="fixture-branch"
+    )
+    run.due(
+        act("close_case", basis="company_step", step_sequence=4, reason="Back out for delivery"),
+        hours=2,
+    )
+    seen = run.model.observation()
+    assert seen["wake"]["reason"] == "order_changed"
+    assert [s["status"] for s in seen["case"]["current_order"]["new_steps_since_last_wake"]] == [
+        "Picked Up"
+    ]
+    assert len(run.sent(DRIVER)) == 1  # The old question was not repeated.
+    closed = run.load(case)
+    assert not closed.is_open and "Back out" in closed.closure_reason
+    # Closing messages nobody and cancels the waits.
+    assert run.sent(MERCHANT_CONTACT) == [] and run.sent(MANAGER) == []
+    assert run.due(hours=48) == 0
+
+
+def test_staff_change_found_on_a_reply_is_shown_as_new(run):
+    number = run.order()
+    run.reject(number)
+    run.open(ask_merchant(number), WAIT)
+    run.company.coordination.add_step(
+        number, "Delivered", holder=HOLDER, branch_id="fixture-branch"
+    )
+    run.reply(MERCHANT_CONTACT, "the phone is fine", propose())
+    new = run.model.observation()["case"]["current_order"]["new_steps_since_last_wake"]
+    assert [step["status"] for step in new] == ["Delivered"]
+
+
+def test_staff_change_during_a_wake_stops_the_old_plan(run):
+    number = run.order()
+    run.reject(number)
+
+    class ChangesOrder(Script):
+        async def complete(self, messages, context):
+            if len(self.seen) == 0:
+                run.company.coordination.add_step(
+                    number, "Picked Up", holder=HOLDER, branch_id="fixture-branch"
+                )
+            return await super().complete(messages, context)
+
+    run.model = ChangesOrder(propose(), propose(what_happened="Staff moved it."))
+    run.reopen()
+    [case] = asyncio.run(run.coordinator.poll_rejections(MERCHANT))
+    assert "order changed just now" in run.model.results()[0]["error"]
+    [text] = run.sent(MANAGER)
+    assert "Picked Up" in text and "Request Cancel" not in text
+    assert run.load(case).last_seen_step == 4
+
+
+def test_virtual_holder_has_no_driver_to_contact(run):
+    number = run.company.state.add_portal_order(MERCHANT)
+    steps = run.company.coordination
+    steps.add_step(number, "Request Cancel", holder=LINE, branch_id="fixture-branch")
+    steps.set_delivery_branch(number, "fixture-branch")
+    run.reject(number)
+    run.open(ask_driver(number), propose())
+    assert "No contact for driver" in run.model.results()[0]["error"]
+    assert run.model.observation()["people"]["driver"]["can_be_contacted"] is False
+    assert len(run.sent(MANAGER)) == 1
+
+
+# Restart
+
+
+def test_saved_context_survives_a_restart_and_nothing_is_sent_twice(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_merchant(number), WAIT)
+    run.reopen()
+    run.reply(MERCHANT_CONTACT, "the phone is 03 000000", propose(), key="provider-1")
+    seen = run.model.observation()
+    assert [m["text"].splitlines()[-1] for m in seen["messages"]] == [
+        f"Order {number}: what is the right phone?",
+        "the phone is 03 000000",
+    ]
+    assert seen["claims"][0]["words"] == "keep it, the customer is home"
+    run.reopen()
+    repeat = run.coordinator.receive(
+        person(MERCHANT_CONTACT), "the phone is 03 000000", dedupe_key="provider-1"
+    )
+    assert asyncio.run(repeat).status == "duplicate"
+    assert len(run.sent(MERCHANT_CONTACT)) == 1 and len(run.sent(MANAGER)) == 1
+    assert run.load(case).is_open
+
+
+def test_crash_mid_wake_resumes_without_repeating_a_message(run):
+    number = run.order()
+    run.reject(number)
+
+    class Stopped(BaseException):
+        pass
+
+    def crash():
+        class Crash(Script):
+            async def complete(self, messages, context):
+                if self.actions and self.actions[0] == "CRASH":
+                    raise Stopped
+                return await super().complete(messages, context)
+
+        return Crash(ask_merchant(number), "CRASH")
+
+    run.model = crash()
+    run.reopen()
+    with pytest.raises(Stopped):
+        asyncio.run(run.coordinator.poll_rejections(MERCHANT))
+    assert len(run.sent(MERCHANT_CONTACT)) == 1
+    run.model = Script()
+    run.reopen()
+    # The wake is still saved, so a due check resumes it; the person is not asked again.
+    assert run.due(ask_merchant(number), WAIT) >= 1
+    assert "Still waiting" in run.model.results()[0]["error"]
+    assert len(run.sent(MERCHANT_CONTACT)) == 1
+
+
+def test_proposal_saved_before_a_crash_is_sent_once_on_resume(run):
+    number = run.order()
+    run.reject(number)
+
+    class Stopped(BaseException):
+        pass
+
+    class FailsOnce(RecordingMessagingAdapter):
+        armed = True
+
+        async def send_text(self, request):
+            if self.armed and "WASEL proposal" in request.text:
+                self.armed = False
+                raise Stopped
+            return await super().send_text(request)
+
+    run.messaging = FailsOnce()
+    run.model = Script(propose())
+    run.reopen()
+    with pytest.raises(Stopped):
+        asyncio.run(run.coordinator.poll_rejections(MERCHANT))
+    # The claim was saved before the send, so it is never repeated: nothing, not two.
+    run.reopen()
+    run.due(WAIT)
+    assert run.sent(MANAGER) == []
+    assert len(run.store.unresolved_outbound()) == 1
+
+
+# Failures
+
+
+def test_provider_outage_keeps_the_work_retries_and_then_flags(run):
+    number = run.order()
+    run.reject(number)
+    outage = DependencyFailure("temporarily_unavailable", temporary=True)
+    case = run.open(outage)
+    assert run.sent() == [] and run.load(case).is_open and run.load(case).flagged_at is None
+    assert [c.statement.text for c in run.store.case_claims(MERCHANT, case.case_id)] != []
+    assert run.due(minutes=14) == 0
+    run.due(outage, minutes=1)
+    run.due(outage, minutes=15)
+    assert run.load(case).flag_reason == "wake_failed"
+    assert run.due(hours=5) == 0  # Stops retrying until something new happens.
+    assert run.sent() == []
+
+
+def test_retry_after_outage_works_and_still_sees_new_steps_as_new(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(DependencyFailure("temporarily_unavailable", temporary=True))
+    run.company.coordination.add_step(
+        number, "Picked Up", holder=HOLDER, branch_id="fixture-branch"
+    )
+    run.due(propose(), minutes=15)
+    assert len(run.sent(MANAGER)) == 1 and run.load(case).last_seen_step == 4
+
+
+def test_reply_during_a_pending_retry_runs_now(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_merchant(number), DependencyFailure("x", temporary=True))
+    assert run.reply(MERCHANT_CONTACT, "ok", propose()).status == "attached"
+    assert len(run.sent(MANAGER)) == 1
+    calls = len(run.model.seen)
+    run.due(minutes=20)  # The retry was overtaken by that wake.
+    assert len(run.model.seen) == calls and run.load(case).is_open
+
+
+def test_company_read_failure_blocks_reminder_and_wake(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_merchant(number), WAIT)
+
+    class Down:
+        def __init__(self, company):
+            self.company = company
+
+        def __getattr__(self, name):
+            return getattr(self.company, name)
+
+        async def read_order_history(self, request):
+            return await self.company.for_scenario("unavailable").read_order_history(request)
+
+    healthy, run.company = run.company, Down(run.company)
+    run.reopen()
+    calls = len(run.model.seen)
+    assert run.due(hours=2) == 0
+    assert len(run.sent(MERCHANT_CONTACT)) == 1 and len(run.model.seen) == calls
+    assert run.reply(MERCHANT_CONTACT, "hello").status == "attached"
+    assert len(run.model.seen) == calls  # Saved, not acted on.
+    run.company = healthy
+    run.reopen()
+    # Back up: the saved wake and the due reminder are both handled.
+    assert run.due(propose(), minutes=15) >= 1
+    assert run.load(case).is_open and len(run.sent(MANAGER)) == 1
+
+
+def test_step_limit_flags_the_case(run):
+    number = run.order()
+    run.reject(number)
+    run.reopen(max_steps=2)
+    case = run.open(act("read_case"), act("read_order"))
+    assert run.load(case).flag_reason == "agent_stalled"
+
+
+def test_wait_with_nothing_to_wake_it_is_refused(run):
+    number = run.order()
+    run.reject(number)
+    run.open(WAIT, propose())
+    assert "Nothing would wake" in run.model.results()[0]["error"]
+
+
+# Threads
+
+
+def test_unknown_person_and_late_replies_wake_nothing(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    calls = len(run.model.seen)
+    unknown = asyncio.run(
+        run.coordinator.receive(person("synthetic:stranger"), "hi", dedupe_key="a")
+    )
+    assert unknown.status == "unknown_person"
+    assert run.store.find_thread(person("synthetic:stranger")) is None
+    run.store.close_case(MERCHANT, case.case_id, closed_by="m", reason="r", at=run.now)
+    late = run.reply(MERCHANT_CONTACT, "still there?")
+    assert late.status == "no_open_case" and len(run.model.seen) == calls
+    assert run.store.thread_messages(run._thread(MERCHANT_CONTACT))[-1].text == "still there?"
+
+
+def test_two_open_cases_ask_which_order_unless_one_is_named(run):
+    first, second = run.order(), run.order()
+    run.reject(first)
+    run.reject(second)
+    run.model.add(ask_merchant(first), WAIT, ask_merchant(second), WAIT)
+    one, two = asyncio.run(run.coordinator.poll_rejections(MERCHANT))
+    calls = len(run.model.seen)
+    assert run.reply(MERCHANT_CONTACT, "it is fine").status == "which_order"
+    assert len(run.model.seen) == calls
+    last = run.sent(MERCHANT_CONTACT)[-1]
+    assert first in last and second in last
+    result = run.reply(MERCHANT_CONTACT, f"{second} is fine", propose())
+    assert result.status == "attached" and result.case_ids == (two.case_id,)
+    assert all(
+        getattr(m, "text", "") != f"{second} is fine"
+        for m in run.store.case_messages(MERCHANT, one.case_id)
+    )
+
+
+# Trace and cost
+
+
+def test_trace_keeps_tool_calls_results_and_reported_cost(run):
+    reports = []
+    number = run.order()
+    run.reject(number)
+
+    class Priced(Script):
+        async def complete(self, messages, context):
+            context.record("model", reported_cost_usd="0.001")
+            return await super().complete(messages, context)
+
+    run.model = Priced()
+    run.reopen(diagnostics=reports.append)
+    case = run.open(ask_merchant(number), WAIT)
+    trace = run.store.case_trace(MERCHANT, case.case_id)
+    kinds = [event.kind for event in trace]
+    assert kinds[0] == "wake_started" and kinds[-1] == "wake_finished" and "message" in kinds
+    calls = [event for event in trace if event.kind == "tool_call"]
+    assert calls[0].data["action"]["tool"] == "message_person"
+    assert calls[0].data["result"] == {"sent": True}
+    assert calls[0].data["model"][0]["reported_cost_usd"] == "0.001"
+    assert trace[-1].data["reported_cost_usd"] == "0.002"
+    assert reports[0]["operation"] == "coordination_wake" and reports[0]["status"] == "waiting"
+
+
+# Records
+
+
+def test_v7_database_upgrades_and_trace_is_append_only(tmp_path, run):
+    path = tmp_path / "v7.sqlite3"
+    SQLiteDatabase.initialize(path, dataset="synthetic", version=7)
+    with pytest.raises(InvalidMemory, match="explicit upgrade"):
+        SQLiteDatabase(path, dataset="synthetic")
+    SQLiteDatabase.upgrade(path, dataset="synthetic")
+    assert SQLiteCoordinationStore(SQLiteDatabase(path, dataset="synthetic")) is not None
+    number = run.order()
+    run.reject(number)
+    run.open(propose())
+    import sqlite3
+
+    with run.database.transaction() as con:
+        with pytest.raises(sqlite3.IntegrityError, match="append_only"):
+            con.execute("UPDATE coordination_trace SET payload='{}'")
+
+
+def test_settings_refuse_duplicate_managers_and_bad_timings(simulator_settings):
+    from pydantic import ValidationError
+
+    manager = simulator_settings.branch_managers[0].model_dump()
+    with pytest.raises(ValidationError, match="duplicate branch managers"):
+        RuntimeSettings.model_validate(
+            simulator_settings.model_dump() | {"branch_managers": [manager, manager]}
+        )
+    with pytest.raises(ValidationError):
+        RuntimeSettings.model_validate(
+            simulator_settings.model_dump() | {"coordination_timings": {"reminder_hours": 0}}
+        )
+
+
+def test_limits_are_settings_driven(run):
+    number = run.order()
+    run.reject(number)
+    run.reopen(limits=GeographicLimits(model_attempts=1))
+    case = run.open(act("read_case"))
+    assert run.load(case).flag_reason == "agent_stalled"
+
+
+def test_live_coordinator_uses_its_own_ledger_and_records_cost(run, tmp_path, monkeypatch):
+    import httpx
+
+    from wasel_runtime.coordination_agent import live_coordinator
+    from wasel_runtime.geography.usage import UsageLedger
+
+    source = open("examples/coordination-luna.toml", encoding="utf-8").read()
+    source = source.replace("../data/coordination-usage.sqlite3", "coordination-usage.sqlite3")
+    source = source.replace("../logs/coordination-diagnostics.jsonl", "coordination.jsonl")
+    settings = tmp_path / "coordination.toml"
+    settings.write_text(source, encoding="utf-8")
+    number = run.order()
+    run.reject(number)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
+        live_coordinator(
+            run.store, run.messaging, run.company, run.policy, settings, actor_reference=ACTOR
+        )
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    UsageLedger.initialize(tmp_path / "coordination-usage.sqlite3", None)
+    bodies = []
+    actions = [ask_merchant(number), WAIT]
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "openai/gpt-6-luna",
+                "provider": "Azure",
+                "choices": [{"message": {"content": json.dumps(actions.pop(0))}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "cost": 0.0002},
+            },
+        )
+
+    coordinator = live_coordinator(
+        run.store,
+        run.messaging,
+        run.company,
+        run.policy,
+        settings,
+        actor_reference=ACTOR,
+        clock=run.clock,
+        transport=httpx.MockTransport(handler),
+    )
+    [case] = asyncio.run(coordinator.poll_rejections(MERCHANT))
+    assert len(run.sent(MERCHANT_CONTACT)) == 1
+    assert bodies[0]["response_format"]["json_schema"]["name"] == "coordination_action"
+    assert UsageLedger(tmp_path / "coordination-usage.sqlite3", None).reserved_usd > 0
+    finished = run.store.case_trace(MERCHANT, case.case_id)[-1]
+    assert finished.data["reported_cost_usd"] == "0.0004"
+    report = json.loads((tmp_path / "coordination.jsonl").read_text().splitlines()[0])
+    assert report["requested_model"] == "openai/gpt-6-luna" and report["status"] == "waiting"

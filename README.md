@@ -28,9 +28,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
   branch recipient routing, a model-read merchant confirmation conversation with
   labelled merchant notes, and one recorded notice sent only after confirmation.
-- [Delivery coordination](docs/coordination.md), records only so far: simulated order step
-  history and CRM cancellation rejections, branch limits, and durable cases, threads,
-  claims, messages and deadlines. No agent or model yet.
+- [Delivery coordination](docs/coordination.md): a model-driven agent for rejected cancellations
+  that gathers attributed claims from the merchant, driver and Branch Manager, proposes to the
+  manager, and handles silence, restarts and staff changes. Simulated company and recording
+  messaging only. Delay triggers are not built yet.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.

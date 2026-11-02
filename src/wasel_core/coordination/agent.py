@@ -1,0 +1,580 @@
+"""The agent loop behind one interface (M18), and the events that wake it.
+
+Between events nothing runs (M13). `CaseCoordinator` turns a rejection, a reply or a due deadline
+into at most one wake; each wake re-reads the company order, then `ToolLoopAgent` proposes one
+validated tool call at a time. Nothing is held in memory between wakes: the case's saved records
+are its context, so a wake after a restart behaves like any other.
+"""
+
+import asyncio
+import hashlib
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Protocol
+from uuid import UUID
+
+from pydantic import ValidationError
+
+from wasel_core.coordination.messages import CaseMessenger
+from wasel_core.coordination.tools import AgentAction, CaseTools, ToolRefused, send_proposal
+from wasel_core.domain.accounts import AccountContext, AccountContextRequest
+from wasel_core.domain.coordination import (
+    CancellationRejection,
+    CancellationRejectionsRequest,
+    CaseClaim,
+    CaseDeadline,
+    CaseTraceEvent,
+    CaseTrigger,
+    CoordinationCase,
+    CoordinationRole,
+    DeadlineKind,
+    OutboundMessage,
+    OutboundState,
+    ProposalState,
+)
+from wasel_core.domain.exceptions import AttributedStatement
+from wasel_core.domain.logistics import (
+    CompanyOrderHistory,
+    CompanyOrderReadRequest,
+    LogisticsReadStatus,
+)
+from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.domain.policy import CompanyPolicy
+from wasel_core.domain.records import utc_now
+from wasel_core.geography.execution import (
+    DependencyFailure,
+    EvaluationContext,
+    GeographicLimits,
+    LimitReached,
+    UsageAllowance,
+)
+from wasel_core.geography.tool_loop import GeographicReasoningModel
+from wasel_core.memory.coordination import SQLiteCoordinationStore, names_order
+from wasel_core.memory.database import MemoryConflict
+from wasel_core.ports.messaging import MessagingPort
+
+INSTRUCTIONS = Path(__file__).with_name("agent_instructions.md").read_text(encoding="utf-8")
+PROMPT_VERSION = "coordination-agent:" + hashlib.sha256(INSTRUCTIONS.encode()).hexdigest()[:12]
+MAX_PERSON_TEXT = 2000
+# Consecutive failed wakes before a person is asked to look, rather than retrying forever.
+MAX_WAKE_ATTEMPTS = 3
+
+
+@dataclass(frozen=True)
+class Wake:
+    case: CoordinationCase
+    reason: str
+    # Stable across a resumed wake, so a message it already sent is not sent again.
+    reference: str
+    account_context: AccountContext
+    history: CompanyOrderHistory
+
+
+@dataclass(frozen=True)
+class WakeOutcome:
+    # waiting, closed or flagged end the wake; stalled ran out of steps; failed may retry.
+    status: str
+    detail: str | None = None
+
+
+class CaseAgent(Protocol):
+    async def run(self, wake: Wake) -> WakeOutcome:
+        """Work on one case until it waits, closes or fails. A replacement loop plugs in here."""
+        ...
+
+
+class ToolLoopAgent:
+    def __init__(
+        self,
+        store: SQLiteCoordinationStore,
+        messenger: CaseMessenger,
+        company,
+        policy: CompanyPolicy,
+        model: GeographicReasoningModel,
+        *,
+        limits: GeographicLimits | None = None,
+        allowance: UsageAllowance | None = None,
+        diagnostics: Callable[[dict], None] | None = None,
+        clock=utc_now,
+        max_steps: int = 10,
+    ) -> None:
+        self.store, self.messenger, self.company = store, messenger, company
+        self.policy, self.model, self.clock = policy, model, clock
+        self.limits = limits or GeographicLimits()
+        self.allowance, self.diagnostics = allowance, diagnostics
+        self.max_steps = max_steps
+
+    def _trace(self, case, kind, **data) -> None:
+        self.store.add_trace(
+            case.merchant_id,
+            CaseTraceEvent(
+                case_id=case.case_id,
+                kind=kind,
+                data=json.loads(json.dumps(data, default=str, ensure_ascii=False)),
+                recorded_at=self.clock(),
+            ),
+        )
+
+    async def run(self, wake: Wake) -> WakeOutcome:
+        case = wake.case
+        tools = CaseTools(
+            store=self.store,
+            messenger=self.messenger,
+            company=self.company,
+            policy=self.policy,
+            wake=wake,
+            clock=self.clock,
+            trace=lambda kind, **data: self._trace(case, kind, **data),
+        )
+        context = EvaluationContext(self.limits, self.allowance)
+        self._trace(case, "wake_started", reason=wake.reason, reference=wake.reference)
+        outcome = WakeOutcome("failed", "evaluation_timeout")
+        try:
+            async with asyncio.timeout(context.remaining()):
+                outcome = await self._loop(case, tools, context)
+        except LimitReached as error:
+            if error.code == "evaluation_timeout":
+                outcome = WakeOutcome("failed", error.code)
+            else:
+                outcome = WakeOutcome("stalled", error.code)
+        except DependencyFailure as error:
+            outcome = WakeOutcome("failed", error.code)
+        except TimeoutError:
+            pass
+        self._finish(wake, tools, context, outcome)
+        return outcome
+
+    async def _loop(self, case, tools: CaseTools, context) -> WakeOutcome:
+        messages = [
+            {"role": "system", "content": INSTRUCTIONS},
+            {
+                "role": "user",
+                "content": json.dumps(tools.observation(), ensure_ascii=False, default=str),
+            },
+        ]
+        for _ in range(self.max_steps):
+            context.start_model()
+            seen = len(context.events)
+            raw = await self.model.complete(messages, context)
+            cost = [e for e in context.events[seen:] if e.get("kind") == "model"]
+            try:
+                decoded, end = json.JSONDecoder().raw_decode(raw.strip())
+                action = AgentAction.model_validate(decoded)
+            except (ValueError, ValidationError):
+                context.corrections += 1
+                self._trace(case, "invalid_model_output", model=cost)
+                if context.corrections > context.limits.output_corrections:
+                    raise DependencyFailure("invalid_model_output") from None
+                messages.append({"role": "assistant", "content": raw})
+                error = {"error": "Return one JSON object matching the schema."}
+                messages.append({"role": "user", "content": json.dumps(error)})
+                continue
+            # Keep only the first action; anything after it guesses at results not yet seen.
+            messages.append({"role": "assistant", "content": action.model_dump_json()})
+            try:
+                result = await tools.dispatch(action)
+            except ToolRefused as refusal:
+                result = {"error": str(refusal)}
+            except MemoryConflict as conflict:
+                result = {"error": str(conflict)}
+            self._trace(
+                case,
+                "tool_call",
+                action=action.model_dump(mode="json", exclude_none=True),
+                result=result,
+                model=cost,
+            )
+            if tools.finished is not None:
+                return WakeOutcome(tools.finished)
+            messages.append(
+                {"role": "user", "content": json.dumps(result, ensure_ascii=False, default=str)}
+            )
+        return WakeOutcome("stalled", "step_limit")
+
+    def _finish(self, wake, tools, context, outcome) -> None:
+        models = [event for event in context.events if event.get("kind") == "model"]
+        costs = [e["reported_cost_usd"] for e in models if e.get("reported_cost_usd") is not None]
+        if outcome.status != "failed":
+            # A failed wake retries and must still see these steps as new.
+            self.store.note_seen_step(
+                wake.case.merchant_id, wake.case.case_id, tools.history.current_step.sequence
+            )
+        self._trace(
+            wake.case,
+            "wake_finished",
+            status=outcome.status,
+            detail=outcome.detail,
+            prompt_version=PROMPT_VERSION,
+            model_attempts=context.model_attempts,
+            model_retries=context.model_retries,
+            output_corrections=context.corrections,
+            reported_cost_usd=str(sum((Decimal(c) for c in costs), Decimal(0))),
+            cost_known_for_all_calls=len(costs) == len(models),
+            elapsed_seconds=time.monotonic() - context.started,
+        )
+        if self.diagnostics is None:
+            return
+        try:
+            self.diagnostics(
+                {
+                    "operation": "coordination_wake",
+                    "evaluation_reference": context.reference,
+                    "case_id": str(wake.case.case_id),
+                    "prompt_version": PROMPT_VERSION,
+                    "reason": wake.reason,
+                    "status": outcome.status,
+                    "detail": outcome.detail,
+                    "model_attempts": context.model_attempts,
+                    "model_retries": context.model_retries,
+                    "output_corrections": context.corrections,
+                    "events": context.events,
+                }
+            )
+        except OSError:
+            # A diagnostic write failure must not change the case.
+            pass
+
+
+@dataclass(frozen=True)
+class ReceiveResult:
+    # attached, duplicate, unknown_person, no_open_case or which_order.
+    status: str
+    case_ids: tuple[UUID, ...] = ()
+
+
+class CaseCoordinator:
+    """Turns events into wakes, one at a time, so one person's messages stay in order (M16)."""
+
+    def __init__(
+        self,
+        store: SQLiteCoordinationStore,
+        messaging: MessagingPort,
+        company,
+        policy: CompanyPolicy,
+        agent_factory: Callable[[CaseMessenger], CaseAgent],
+        *,
+        actor_reference: str,
+        clock=utc_now,
+    ) -> None:
+        self.store, self.company, self.policy = store, company, policy
+        self.actor_reference, self.clock = actor_reference, clock
+        self.messenger = CaseMessenger(store, messaging, clock=clock)
+        self.agent = agent_factory(self.messenger)
+        self.lock = asyncio.Lock()
+
+    # Events
+
+    async def poll_rejections(self, merchant_id: str) -> tuple[CoordinationCase, ...]:
+        """Open a case for each new rejection. A repeated event opens nothing."""
+        async with self.lock:
+            context = await self._context(merchant_id)
+            if context is None:
+                return ()
+            request = CancellationRejectionsRequest(account_context=context)
+            result = await self.company.list_cancellation_rejections(request)
+            if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
+                return ()
+            opened = []
+            for event in result.events:
+                case = await self._open_rejection(event)
+                if case is not None:
+                    opened.append(case)
+            return tuple(opened)
+
+    async def _open_rejection(self, event: CancellationRejection) -> CoordinationCase | None:
+        now = self.clock()
+        case, created = self.store.open_case(
+            CoordinationCase(
+                merchant_id=event.merchant_id,
+                company_order_number=event.company_order_number,
+                trigger=CaseTrigger.REJECTED_CANCELLATION,
+                trigger_reference=event.event_reference,
+                opened_at=now,
+                opened_at_step=event.step_sequence,
+                last_seen_step=event.step_sequence,
+            )
+        )
+        claims = self.store.case_claims(case.merchant_id, case.case_id)
+        if not created and claims:
+            return None
+        thread = self.store.thread_for(event.merchant_contact, at=now)
+        self.store.add_participant(
+            case.merchant_id, case.case_id, thread.thread_id, CoordinationRole.MERCHANT, at=now
+        )
+        deadline = self._wake_marker(case, "case_opened")
+        if not claims:
+            self.store.add_claim(
+                case.merchant_id,
+                CaseClaim(
+                    case_id=case.case_id,
+                    role=CoordinationRole.MERCHANT,
+                    statement=AttributedStatement(
+                        actor_reference=event.merchant_contact.recipient_reference,
+                        text=event.merchant_reply,
+                        source_reference=event.event_reference,
+                        recorded_at=now,
+                    ),
+                ),
+            )
+        await self._wake(case, "case_opened", deadline)
+        return self.store.load_case(case.merchant_id, case.case_id)
+
+    async def receive(
+        self, recipient: MessageRecipient, text: str, *, dedupe_key: str
+    ) -> ReceiveResult:
+        """Save a person's message and wake the case it belongs to."""
+        async with self.lock:
+            thread = self.store.find_thread(recipient)
+            if thread is None:
+                # Not someone this agent has contacted; nothing is saved or answered.
+                return ReceiveResult("unknown_person")
+            now = self.clock()
+            message, created = self.store.record_inbound(
+                thread.thread_id, text[:MAX_PERSON_TEXT], dedupe_key=dedupe_key, at=now
+            )
+            if not created:
+                return ReceiveResult("duplicate")
+            open_cases = self.store.open_cases_for_thread(thread.thread_id)
+            if not open_cases:
+                # A late reply stays on the thread and wakes nothing.
+                return ReceiveResult("no_open_case")
+            if len(open_cases) > 1:
+                named = [c for c in open_cases if names_order(message.text, c.company_order_number)]
+                if len(named) != 1:
+                    await self._ask_which_order(thread, message, open_cases)
+                    return ReceiveResult("which_order")
+                open_cases = named
+            case = open_cases[0]
+            self.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)
+            self.store.cancel_deadlines(
+                case.merchant_id, case.case_id, at=now, thread_id=thread.thread_id
+            )
+            self.store.clear_flag(case.merchant_id, case.case_id)
+            role = {
+                p.thread_id: p.role for p in self.store.participants(case.merchant_id, case.case_id)
+            }[thread.thread_id]
+            await self._wake(case, f"reply_from_{role.value}", self._wake_marker(case, "reply"))
+            return ReceiveResult("attached", (case.case_id,))
+
+    async def _ask_which_order(self, thread, message, open_cases) -> None:
+        """Interim until reply splitting (increment 3): ask, never guess between cases."""
+        numbers = ", ".join(case.company_order_number for case in open_cases)
+        text = f"Which order is this about? {numbers}\n\nعن أي طلب هذا؟ {numbers}"
+        if self.policy.simulated:
+            text = f"SIMULATED - no real delivery\n{text}"
+        await self.messenger.send(
+            thread.thread_id,
+            tuple((case.merchant_id, case.case_id) for case in open_cases),
+            text,
+            dedupe_key=f"which:{message.message_id}",
+        )
+
+    async def run_due(self) -> int:
+        """Handle every due deadline once. Returns how many were handled."""
+        async with self.lock:
+            now = self.clock()
+            handled = 0
+            for deadline, case in self.store.due_work(now):
+                current = self.store.load_case(case.merchant_id, case.case_id)
+                if not current.is_open:
+                    continue
+                if await self._handle_deadline(deadline, current):
+                    handled += 1
+            return handled
+
+    # Deadlines
+
+    async def _handle_deadline(self, deadline: CaseDeadline, case: CoordinationCase) -> bool:
+        merchant, now = case.merchant_id, self.clock()
+        if deadline.kind == DeadlineKind.WAKE:
+            await self._wake(case, deadline.note or "resumed", deadline)
+            return True
+        # Re-read first. If the read fails the deadline stays due, and nothing goes out.
+        context = await self._context(merchant)
+        history = await self._history(case, context) if context else None
+        if history is None:
+            self._trace(case, "deadline_blocked", deadline=deadline.kind)
+            return False
+        if not self.store.fire_deadline(merchant, deadline.deadline_id, at=now):
+            return False
+        self._trace(case, "deadline_fired", deadline=deadline.kind)
+        changed = history.current_step.sequence > case.last_seen_step
+        if deadline.kind == DeadlineKind.MANAGER_FLAG:
+            self.store.flag_case(merchant, case.case_id, reason="manager_silent", at=now)
+        if changed:
+            await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
+        elif deadline.kind == DeadlineKind.REMINDER:
+            await self._remind(case, deadline)
+        elif deadline.kind == DeadlineKind.PROPOSE_WITHOUT_ANSWER:
+            if not self._proposal_pending(case):
+                await self._wake(case, "no_answer", self._wake_marker(case, "no_answer"))
+        elif deadline.kind == DeadlineKind.TIMELINE_CHECK:
+            self._schedule_timeline_check(case)
+        return True
+
+    async def _remind(self, case, deadline) -> None:
+        """One fixed reminder repeating the question, with no model call (M27)."""
+        asked = [
+            message
+            for message in self.store.case_messages(case.merchant_id, case.case_id)
+            if isinstance(message, OutboundMessage)
+            and message.thread_id == deadline.thread_id
+            and message.state == OutboundState.SENT
+            and not message.dedupe_key.startswith(("reminder:", "decision:", "which:"))
+        ]
+        if not asked:
+            return
+        number = case.company_order_number
+        heading = f"Reminder about order {number} / تذكير بخصوص الطلب {number}"
+        text = f"{heading}\n\n{asked[-1].request.text}"
+        await self.messenger.send(
+            deadline.thread_id,
+            ((case.merchant_id, case.case_id),),
+            text,
+            dedupe_key=f"reminder:{deadline.deadline_id}",
+        )
+
+    def _proposal_pending(self, case) -> bool:
+        return any(
+            proposal.state == ProposalState.PENDING
+            for proposal in self.store.case_proposals(case.merchant_id, case.case_id)
+        )
+
+    def _schedule_timeline_check(self, case) -> None:
+        """After approval, look at the company timeline now and then; no model unless it moved."""
+        proposals = self.store.case_proposals(case.merchant_id, case.case_id)
+        if not proposals or proposals[-1].state not in (
+            ProposalState.APPROVED,
+            ProposalState.CHANGED,
+        ):
+            return
+        now = self.clock()
+        hours = self.policy.coordination_timings.timeline_check_hours
+        self.store.schedule_deadline(
+            case.merchant_id,
+            CaseDeadline(
+                case_id=case.case_id,
+                kind=DeadlineKind.TIMELINE_CHECK,
+                due_at=now + timedelta(hours=hours),
+                created_at=now,
+            ),
+        )
+
+    # Wakes
+
+    def _wake_marker(self, case, reason, *, delay_minutes=0, attempt=0) -> CaseDeadline:
+        now = self.clock()
+        marker, _ = self.store.schedule_deadline(
+            case.merchant_id,
+            CaseDeadline(
+                case_id=case.case_id,
+                kind=DeadlineKind.WAKE,
+                due_at=now + timedelta(minutes=delay_minutes),
+                created_at=now,
+                note=reason,
+                attempt=attempt,
+            ),
+        )
+        return marker
+
+    async def _wake(self, case, reason, marker: CaseDeadline) -> None:
+        merchant = case.merchant_id
+        context = await self._context(merchant)
+        history = await self._history(case, context) if context else None
+        if history is None:
+            self._retry(case, marker, "company_read_failed")
+            return
+        case = self.store.load_case(merchant, case.case_id)
+        wake = Wake(
+            case=case,
+            reason=reason,
+            reference=str(marker.deadline_id),
+            account_context=context,
+            history=history,
+        )
+        await self._resume_unsent_proposal(wake)
+        outcome = await self.agent.run(wake)
+        if outcome.status == "failed":
+            self._retry(case, marker, outcome.detail or "failed")
+            return
+        current = self.store.load_case(merchant, case.case_id)
+        # A closed case already cancelled it; a retry not yet due was overtaken by this wake.
+        self.store.cancel_deadline(merchant, marker.deadline_id, at=self.clock())
+        if outcome.status == "stalled":
+            self.store.flag_case(merchant, case.case_id, reason="agent_stalled", at=self.clock())
+        if current.is_open:
+            self._schedule_timeline_check(current)
+
+    def _retry(self, case, marker, code) -> None:
+        """Keep the work: try later, and after repeated failures ask a person to look."""
+        merchant, now = case.merchant_id, self.clock()
+        self._trace(case, "wake_failed", code=code, attempt=marker.attempt + 1)
+        self.store.cancel_deadline(merchant, marker.deadline_id, at=now)
+        if marker.attempt + 1 >= MAX_WAKE_ATTEMPTS:
+            self.store.flag_case(merchant, case.case_id, reason="wake_failed", at=now)
+            return
+        self._wake_marker(
+            case,
+            marker.note or "retry",
+            delay_minutes=self.policy.coordination_timings.retry_minutes,
+            attempt=marker.attempt + 1,
+        )
+
+    async def _resume_unsent_proposal(self, wake: Wake) -> None:
+        """A proposal saved just before a crash was never sent. Send it; never resend a claim."""
+        case = wake.case
+        proposals = self.store.case_proposals(case.merchant_id, case.case_id)
+        if not proposals or proposals[-1].state != ProposalState.PENDING:
+            return
+        proposal = proposals[-1]
+        branch = wake.history.delivery_branch_id or wake.history.current_step.branch_id
+        contact = self.policy.branch_manager_for(branch)
+        thread = self.store.find_thread(contact) if contact else None
+        key = f"proposal:{proposal.proposal_id}"
+        if contact is None or (thread and self.store.outbound_by_key(thread.thread_id, key)):
+            return
+        tools = CaseTools(
+            store=self.store,
+            messenger=self.messenger,
+            company=self.company,
+            policy=self.policy,
+            wake=wake,
+            clock=self.clock,
+            trace=lambda kind, **data: self._trace(case, kind, **data),
+        )
+        await send_proposal(tools, proposal, contact)
+
+    async def _context(self, merchant_id: str) -> AccountContext | None:
+        result = await self.company.resolve_account_context(
+            AccountContextRequest(
+                actor_reference=self.actor_reference,
+                source_channel="whatsapp",
+                merchant_id=merchant_id,
+            )
+        )
+        return result.context if result.status == "ready" else None
+
+    async def _history(self, case, context) -> CompanyOrderHistory | None:
+        request = CompanyOrderReadRequest(
+            company_order_number=case.company_order_number, account_context=context
+        )
+        result = await self.company.read_order_history(request)
+        if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
+            return None
+        return result.history
+
+    def _trace(self, case, kind, **data) -> None:
+        self.store.add_trace(
+            case.merchant_id,
+            CaseTraceEvent(
+                case_id=case.case_id,
+                kind=kind,
+                data=json.loads(json.dumps(data, default=str, ensure_ascii=False)),
+                recorded_at=self.clock(),
+            ),
+        )

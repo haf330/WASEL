@@ -13,6 +13,7 @@ from wasel_core.domain.policy import (
     BranchCoordinationLimits,
     BranchRecipient,
     CompanyPolicy,
+    CoordinationTimings,
     StatusMapping,
 )
 from wasel_core.domain.records import Record, Text
@@ -47,6 +48,8 @@ class RuntimeSettings(Record):
     pickup_recipients: tuple[BranchRecipient, ...] = ()
     pickup_fallback_recipient: MessageRecipient | None = None
     coordination_limits: tuple[BranchCoordinationLimits, ...] = ()
+    branch_managers: tuple[BranchRecipient, ...] = ()
+    coordination_timings: CoordinationTimings = CoordinationTimings()
 
     @model_validator(mode="after")
     def check_safety(self) -> Self:
@@ -65,6 +68,9 @@ class RuntimeSettings(Record):
         limits = [item.branch_id for item in self.coordination_limits]
         if len(limits) != len(set(limits)):
             raise ValueError("duplicate branch coordination limits")
+        managers = [item.branch_id for item in self.branch_managers]
+        if len(managers) != len(set(managers)):
+            raise ValueError("duplicate branch managers")
         return self
 
     def require_simulator(self) -> None:
@@ -88,6 +94,8 @@ class FilePolicy:
             pickup_recipients=settings.pickup_recipients,
             pickup_fallback_recipient=settings.pickup_fallback_recipient,
             coordination_limits=settings.coordination_limits,
+            branch_managers=settings.branch_managers,
+            coordination_timings=settings.coordination_timings,
         )
 
     def get_policy(self) -> CompanyPolicy:

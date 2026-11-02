@@ -1,0 +1,103 @@
+"""Live model for the coordination agent, through one OpenRouter endpoint.
+
+Uses its own settings file (`examples/coordination-luna.toml`), usage ledger and diagnostics. No
+spending limit; every call's upper bound is recorded in the ledger, and every wake in the
+diagnostics file and the case trace.
+"""
+
+import json
+import os
+import sqlite3
+from pathlib import Path
+
+import httpx
+
+from wasel_core.coordination.agent import CaseCoordinator, ToolLoopAgent
+from wasel_core.coordination.tools import AgentAction
+from wasel_core.geography.execution import DependencyFailure, EvaluationContext
+from wasel_runtime.geography.http import JsonHTTP
+from wasel_runtime.geography.openrouter import OpenRouterModel
+from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
+from wasel_runtime.geography.usage import UsageLedger
+
+
+class LiveCoordinationModel:
+    def __init__(self, settings: GeoSettings, *, transport: httpx.AsyncBaseTransport | None = None):
+        self.endpoint = settings.candidates[0]
+        self.transport = transport
+
+    async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
+        key = os.environ.get("OPENROUTER_API_KEY")
+        if not key:
+            raise DependencyFailure("missing_credentials")
+        async with httpx.AsyncClient(
+            trust_env=False, follow_redirects=False, transport=self.transport
+        ) as client:
+            model = OpenRouterModel(
+                JsonHTTP(client),
+                key,
+                self.endpoint,
+                schema=AgentAction.model_json_schema(),
+                schema_name="coordination_action",
+            )
+            return await model.complete(messages, context)
+
+
+def live_coordinator(
+    store,
+    messaging,
+    company,
+    policy,
+    settings_path: Path,
+    *,
+    actor_reference: str,
+    clock=None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    diagnostics=None,
+) -> CaseCoordinator:
+    """A coordinator using the live model; refuses unverified settings or no key."""
+    settings = load_geo_settings(settings_path)
+    if settings.pricing_checked_at is None or not settings.provider_terms_checked:
+        raise ValueError("coordination model pricing and provider terms must be verified")
+    if not os.environ.get("OPENROUTER_API_KEY"):
+        raise ValueError("missing_credentials: OPENROUTER_API_KEY required")
+    ledger = UsageLedger(settings.usage_ledger, settings.total_usage_usd)
+
+    def report(value):
+        try:
+            reserved = str(ledger.reserved_usd)
+        except sqlite3.Error:
+            raise OSError("usage_diagnostic_unavailable") from None
+        value = value | {
+            "requested_model": settings.candidates[0].model,
+            "reserved_campaign_usd": reserved,
+        }
+        path = settings.diagnostics_file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as file:
+            file.write(json.dumps(value, ensure_ascii=False) + "\n")
+        if diagnostics is not None:
+            diagnostics(value)
+
+    def agent(messenger):
+        return ToolLoopAgent(
+            store,
+            messenger,
+            company,
+            policy,
+            LiveCoordinationModel(settings, transport=transport),
+            limits=settings.limits,
+            allowance=ledger,
+            diagnostics=report,
+            **({"clock": clock} if clock else {}),
+        )
+
+    return CaseCoordinator(
+        store,
+        messaging,
+        company,
+        policy,
+        agent,
+        actor_reference=actor_reference,
+        **({"clock": clock} if clock else {}),
+    )
