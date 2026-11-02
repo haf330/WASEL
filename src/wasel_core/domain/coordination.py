@@ -33,8 +33,23 @@ class CaseTrigger(StrEnum):
 
 class CoordinationRole(StrEnum):
     MERCHANT = "merchant"
-    DRIVER = "driver"
+    # Anyone named as a holder in the company steps: a driver, warehouse staff or someone else.
+    PARCEL_HOLDER = "parcel_holder"
     BRANCH_MANAGER = "branch_manager"
+
+    @classmethod
+    def _missing_(cls, value):
+        # Records saved before this role was renamed still load.
+        return cls.PARCEL_HOLDER if value == "driver" else None
+
+    @property
+    def label(self) -> str:
+        """How people reading a proposal or notice see this role."""
+        return {
+            "merchant": "merchant",
+            "parcel_holder": "person who held the parcel",
+            "branch_manager": "Branch Manager",
+        }[self.value]
 
 
 class CancellationRejection(Record):

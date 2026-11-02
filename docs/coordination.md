@@ -1,7 +1,7 @@
 # Delivery coordination (Stage 4)
 
 Local synthetic workflow, not production. An agent handles rejected cancellations: it gathers what
-it needs from the merchant, driver and Branch Manager, then proposes a solution to the manager, who
+it needs from the merchant, the people who held the parcel and the Branch Manager, then proposes a solution to the manager, who
 decides and applies it. Delay triggers are not built yet. No WhatsApp, CRM or company connection, and
 WASEL changes no company records and never contacts customers.
 
@@ -55,7 +55,7 @@ claim and does not close the case; only a company step or the manager does. A no
 once with their exact words, and flags the case. Silence gets one reminder at 2 hours; at 24 hours the
 manager is told and the case is flagged, with no model call. A late answer is still saved and passed on.
 WASEL never arranges a replacement itself. A manager's reply with another plan goes through a new
-proposal. Whether someone counts as asked to act is the model's judgment, and code cannot check it.
+proposal. Whether someone counts as asked to act is the model's judgment, and code cannot check it, but the agent is asked once before sleeping if nobody was asked to act on an approved decision.
 
 **Staff changes win.** A deadline re-reads the order first. A new step replaces the reminder with a
 wake, and a change during a wake refuses anything about to go out.
@@ -131,7 +131,7 @@ its manager, with no fallback. The order's delivery branch is used, or its curre
 |---|---|
 | `CoordinationCase` | The same trigger reference opens one case. Closes once, with actor, time and reason, and cancels its pending deadlines. |
 | `PersonThread` | One thread per channel and recipient, however many cases that person is in. |
-| `CaseParticipant` | Merchant, driver or branch manager, one role per case. Customers have no role. |
+| `CaseParticipant` | Merchant, parcel holder (anyone named as a holder, shown as "person who held the parcel") or branch manager, one role per case. Customers have no role. |
 | `OutboundMessage` | Saved as claimed before sending. Case must be open, include the person, and the text must name its order number. |
 | `InboundMessage` | Saved in arrival order; a repeated delivery is saved once. It joins a case only by `attach_inbound`, which needs an open case and that person taking part. A refused late reply stays on the thread. |
 | `CaseClaim` | Append-only; conflicting claims all stay. A claim citing a message must cite an inbound message attached to that case, with the sender's identity and role. |

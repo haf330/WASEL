@@ -100,6 +100,7 @@ class CaseTools:
         self.finished: str | None = None
         self.asked_about_decision = False
         self.asked_about_follow_through = False
+        self.asked_who_acts = False
 
     # What the model sees
 
@@ -131,8 +132,8 @@ class CaseTools:
             if deadline.state == DeadlineState.PENDING and deadline.kind in waiting_kinds
         }
 
-    def _unanswered_roles(self) -> list[CoordinationRole]:
-        """People who were asked something and have not replied since."""
+    def _unanswered(self) -> list[tuple[CoordinationRole, str]]:
+        """People who were asked something and have not replied since, with who they are."""
         participants = self._participants()
         asked: dict = {}
         for message in self._messages():
@@ -140,7 +141,14 @@ class CaseTools:
                 asked.pop(message.thread_id, None)
             elif message.state == OutboundState.SENT and message.dedupe_key.startswith("wake:"):
                 asked[message.thread_id] = True
-        return [participants[thread].role for thread in asked if thread in participants]
+        return [
+            (
+                participants[thread].role,
+                self.store.load_thread(thread).recipient.recipient_reference,
+            )
+            for thread in asked
+            if thread in participants
+        ]
 
     def _language_known(self, thread_id) -> bool:
         return any(
@@ -148,7 +156,7 @@ class CaseTools:
         )
 
     def _contact(self, role: CoordinationRole, holder_step: int | None = None):
-        if role == CoordinationRole.DRIVER:
+        if role == CoordinationRole.PARCEL_HOLDER:
             return self.history.holder_contact(holder_step)
         if role == CoordinationRole.BRANCH_MANAGER:
             return self.policy.branch_manager_for(self._branch())
@@ -159,7 +167,7 @@ class CaseTools:
 
     def _require_clear_holder(self, role, holder_step) -> None:
         """With several people in the flow, the model must say which one it means."""
-        if role != CoordinationRole.DRIVER or holder_step is not None:
+        if role != CoordinationRole.PARCEL_HOLDER or holder_step is not None:
             return
         people = {s.holder.reference for s in self.history.steps if s.holder.kind == "person"}
         if len(people) > 1:
@@ -199,7 +207,7 @@ class CaseTools:
                 "status_at_that_step": step.status,
                 "holds_it_now": current.kind == "person" and current.reference == reference,
                 **self._person_view(
-                    self.history.holder_contact(step.sequence), CoordinationRole.DRIVER
+                    self.history.holder_contact(step.sequence), CoordinationRole.PARCEL_HOLDER
                 ),
             }
             for reference, step in holders.items()
@@ -265,7 +273,7 @@ class CaseTools:
                 "current_order": self._order_view(),
             },
             "people": self._people(),
-            "not_yet_answered_by": self._unanswered_roles(),
+            "not_yet_answered_by": [{"role": role, "who": who} for role, who in self._unanswered()],
             "messages": messages,
             "claims": claims,
             "follow_through": [
@@ -507,7 +515,9 @@ class CaseTools:
             return {"sent": False, "flagged": "no Branch Manager is set for this branch"}
         cited = [claims[number - 1] for number in dict.fromkeys(numbers)]
         unknowns = list(action.unknowns or ())
-        unknowns += [f"No answer from the {role.value}." for role in self._unanswered_roles()]
+        unknowns += [
+            f"No answer from the {role.label} ({who})." for role, who in self._unanswered()
+        ]
         text = self._render(what, solution, cited, action.conflicts or (), unknowns)
         proposal = self.store.save_proposal(
             self.merchant_id,
@@ -540,7 +550,7 @@ class CaseTools:
             "",
             "Who said what (statements, not verified):",
             *(
-                f"- {claim.role.value} ({claim.statement.actor_reference}): "
+                f"- {claim.role.label} ({claim.statement.actor_reference}): "
                 f'"{claim.statement.text}" [{claim.statement.source_reference}]'
                 for claim in claims
             ),
@@ -605,8 +615,8 @@ class CaseTools:
         ):
             raise ToolRefused("Nothing was approved. There is no decision to tell.")
         role = action.role
-        if role not in (CoordinationRole.MERCHANT, CoordinationRole.DRIVER):
-            raise ToolRefused("A decision is told to the merchant or a person who held the parcel.")
+        if role not in (CoordinationRole.MERCHANT, CoordinationRole.PARCEL_HOLDER):
+            raise ToolRefused("A decision is told to the merchant or a parcel_holder.")
         if action.asks_to_act is None:
             raise ToolRefused("asks_to_act is required: does the decision ask this person to act?")
         self._require_clear_holder(role, action.holder_step)
@@ -758,6 +768,7 @@ class CaseTools:
 
     async def _tool_wait(self, action) -> dict:
         proposal = self._proposal()
+        self._require_merchant_told(proposal)
         if (
             self.wake.reason == f"reply_from_{CoordinationRole.BRANCH_MANAGER.value}"
             and proposal is not None
@@ -770,11 +781,8 @@ class CaseTools:
                 "The manager just replied to a pending proposal. If that reply decides it, use "
                 "record_decision now. If it does not, call wait again."
             )
-        awaiting = [
-            record
-            for record in self.store.case_commitments(self.merchant_id, self.case.case_id)
-            if record.state == CommitmentState.AWAITING
-        ]
+        commitments = self.store.case_commitments(self.merchant_id, self.case.case_id)
+        awaiting = [record for record in commitments if record.state == CommitmentState.AWAITING]
         replied = [r for r in awaiting if r.thread_id not in self._waiting_threads()]
         if replied and not self.asked_about_follow_through:
             self.asked_about_follow_through = True
@@ -782,10 +790,23 @@ class CaseTools:
                 "Someone asked to act on the decision has replied. If they said whether they will, "
                 "use record_follow_through now. If not, ask them or call wait again."
             )
+        if (
+            proposal is not None
+            and proposal.state in (ProposalState.APPROVED, ProposalState.CHANGED)
+            and not self.asked_who_acts
+            and not any(r.proposal_id == proposal.proposal_id for r in commitments)
+        ):
+            # Otherwise WASEL can never learn whether the decision will be applied (M32).
+            self.asked_who_acts = True
+            raise ToolRefused(
+                "Nobody has been asked to act on this decision. If it needs someone to act, use "
+                "tell_decision with asks_to_act true for them. If the decision does not name "
+                "anyone, that is the current person holder; if no person holds it, ask the Branch "
+                "Manager who will act. If truly nobody needs to act, call wait again."
+            )
         for record in replied:
             # Their reply settled nothing, so keep waiting rather than losing track of them.
             self._schedule_silence(record.role, self.store.load_thread(record.thread_id))
-        self._require_merchant_told(proposal)
         pending = self._waiting_threads()
         if (
             not pending
@@ -826,15 +847,10 @@ async def tell_manager_follow_through(
     thread = store.find_thread(contact) if contact else None
     if thread is None:
         return
-    label = (
-        "person who held the parcel"
-        if record.role == CoordinationRole.DRIVER
-        else record.role.value
-    )
     lines = ["SIMULATED - no real delivery"] if policy.simulated else []
     lines += [
         f"WASEL update for order {case.company_order_number}",
-        f"The {label} ({speaker}) {said}.",
+        f"The {record.role.label} ({speaker}) {said}.",
     ]
     if flag_reason is not None:
         lines.append(

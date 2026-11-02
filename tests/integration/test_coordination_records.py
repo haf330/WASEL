@@ -726,7 +726,9 @@ def test_other_merchant_cannot_reach_a_case(store):
         lambda: store.case_messages(BETA, case.case_id),
         lambda: store.case_claims(BETA, case.case_id),
         lambda: store.case_deadlines(BETA, case.case_id),
-        lambda: store.add_participant(BETA, case.case_id, thread.thread_id, "driver", at=NOW),
+        lambda: store.add_participant(
+            BETA, case.case_id, thread.thread_id, "parcel_holder", at=NOW
+        ),
         lambda: store.claim_outbound(
             thread.thread_id, ((BETA, case.case_id),), f"Order {ORDER}", dedupe_key="x", at=NOW
         ),
@@ -828,7 +830,7 @@ def test_person_keeps_one_role_in_a_case(store):
     thread = joined(store, case)
     joined(store, case)  # Same role again is harmless.
     with pytest.raises(MemoryConflict, match="another role"):
-        store.add_participant(MERCHANT, case.case_id, thread.thread_id, "driver", at=NOW)
+        store.add_participant(MERCHANT, case.case_id, thread.thread_id, "parcel_holder", at=NOW)
 
 
 def test_customer_has_no_role():
@@ -897,7 +899,7 @@ def test_conflicting_claims_both_stay_and_cannot_be_rewritten(store, database):
         MERCHANT,
         CaseClaim(
             case_id=case.case_id,
-            role="driver",
+            role="parcel_holder",
             statement=AttributedStatement(
                 actor_reference="synthetic:driver",
                 text="Nobody answered",
@@ -1000,7 +1002,7 @@ def test_deadline_order_handles_fractional_seconds(store):
 def test_one_pending_deadline_per_kind_and_person(store):
     case = new_case(store)
     thread = joined(store, case)
-    other = joined(store, case, "synthetic:driver", "driver")
+    other = joined(store, case, "synthetic:driver", "parcel_holder")
 
     def schedule(thread_id, kind="reminder"):
         return store.schedule_deadline(
@@ -1028,7 +1030,7 @@ def test_one_pending_deadline_per_kind_and_person(store):
 def test_cancelling_deadlines_by_person_and_on_closure(store):
     case = new_case(store)
     thread = joined(store, case)
-    other = joined(store, case, "synthetic:driver", "driver")
+    other = joined(store, case, "synthetic:driver", "parcel_holder")
     for person_thread in (thread, other):
         store.schedule_deadline(
             MERCHANT,

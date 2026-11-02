@@ -149,7 +149,7 @@ def run(company, database, simulator_settings):
 def ask_driver(number):
     return act(
         "message_person",
-        role="driver",
+        role="parcel_holder",
         text=f"Order {number}: did you reach the customer?",
         arabic_text=f"الطلب {number}: هل وصلت إلى الزبون؟",
     )
@@ -207,7 +207,7 @@ def test_unknown_language_needs_both_versions(run):
     number = run.order()
     run.reject(number)
     english_only = act(
-        "message_person", role="driver", text=f"Order {number}: did you reach the customer?"
+        "message_person", role="parcel_holder", text=f"Order {number}: did you reach the customer?"
     )
     run.open(
         english_only,
@@ -267,6 +267,7 @@ def test_manager_text_is_not_copied_to_the_merchant(run):
             role="merchant",
             text=f"Order {number}: the manager decided to re-deliver.",
         ),
+        WAIT,
         WAIT,
     )
     assert any("copies the manager" in str(r) for r in run.model.results())
@@ -352,7 +353,7 @@ def test_approval_lets_the_agent_tell_and_the_case_stays_open_until_the_timeline
     )
     tell_driver = act(
         "tell_decision",
-        role="driver",
+        role="parcel_holder",
         text=f"Order {number}: re-deliver.",
         arabic_text=f"الطلب {number}: أعد التسليم.",
     )
@@ -363,6 +364,7 @@ def test_approval_lets_the_agent_tell_and_the_case_stays_open_until_the_timeline
         tell_merchant,
         tell_driver,
         tell_merchant,
+        WAIT,
         WAIT,
     )
     assert "already told" in run.model.results()[3]["error"]
@@ -403,6 +405,7 @@ def test_agent_cannot_sleep_until_the_merchant_is_told(run):
         WAIT,
         act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
         WAIT,
+        WAIT,
     )
     assert "has not been told" in run.model.results()[1]["error"]
     assert len(run.sent(MERCHANT_CONTACT)) == 1
@@ -415,6 +418,29 @@ def test_identical_words_are_not_sent_to_a_person_twice(run):
     run.reply(MERCHANT_CONTACT, "do it now", ask_merchant(number), propose())
     assert "exact words" in run.model.results()[0]["error"]
     assert len(run.sent(MERCHANT_CONTACT)) == 1
+
+
+def test_agent_is_asked_who_acts_when_only_the_merchant_was_told(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(propose())
+    run.reply(
+        MANAGER,
+        "approve, re-deliver",
+        act("record_decision", decision="approve", message_number=2, quote="approve"),
+        act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
+        WAIT,
+        act(
+            "tell_decision",
+            role="parcel_holder",
+            asks_to_act=True,
+            text=f"Order {number}: the manager decided to re-deliver.",
+            arabic_text=f"الطلب {number}: قرر المدير إعادة التسليم.",
+        ),
+        WAIT,
+    )
+    assert "Nobody has been asked to act" in run.model.results()[2]["error"]
+    assert run.store.case_commitments(MERCHANT, case.case_id)[0].state == "awaiting"
 
 
 def test_change_keeps_the_managers_words(run):
@@ -435,6 +461,7 @@ def test_change_keeps_the_managers_words(run):
             role="merchant",
             text=f"Order {number}: the manager decided to return it.",
         ),
+        WAIT,
         WAIT,
     )
     [proposal] = run.store.case_proposals(MERCHANT, case.case_id)
@@ -553,9 +580,11 @@ def test_reminder_is_fixed_and_silence_leads_to_a_proposal_listing_the_unknown(r
     assert len(run.model.seen) == calls  # No model call for a reminder.
     run.due(propose(), hours=22)
     assert run.model.observation()["wake"]["reason"] == "no_answer"
-    assert run.model.observation()["not_yet_answered_by"] == ["driver"]
+    assert run.model.observation()["not_yet_answered_by"] == [
+        {"role": "parcel_holder", "who": DRIVER}
+    ]
     [text] = run.sent(MANAGER)
-    assert "No answer from the driver." in text
+    assert f"No answer from the person who held the parcel ({DRIVER})." in text
     assert len(run.sent(DRIVER)) == 2  # One question and one reminder, no more.
     assert run.load(case).is_open
 
@@ -591,6 +620,7 @@ def test_silent_manager_gets_one_reminder_then_a_flag_and_nothing_is_decided(run
         "approve",
         act("record_decision", decision="approve", message_number=3, quote="approve"),
         act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
+        WAIT,
         WAIT,
     )
     assert run.load(case).flagged_at is None
@@ -674,7 +704,7 @@ def test_virtual_holder_has_no_driver_to_contact(run):
     steps.set_delivery_branch(number, "fixture-branch")
     run.reject(number)
     run.open(ask_driver(number), propose())
-    assert "No contact for driver" in run.model.results()[0]["error"]
+    assert "No contact for parcel_holder" in run.model.results()[0]["error"]
     people = run.model.observation()["people"]
     assert (
         people["people_who_held_the_parcel"] == [] and people["current_holder"]["kind"] == "virtual"
@@ -1043,17 +1073,17 @@ def test_holder_can_be_anyone_and_the_model_picks_by_step(run):
     number = flow_order(run, ("Delayed", HOLDER), ("Request Cancel", CLERK))
     run.reject(number)
     run.open(
-        act("message_person", role="driver", holder_step=9, text=f"Order {number}?"),
+        act("message_person", role="parcel_holder", holder_step=9, text=f"Order {number}?"),
         act(
             "message_person",
-            role="driver",
+            role="parcel_holder",
             holder_step=1,
             text=f"Order {number}: what happened at the door?",
             arabic_text=f"الطلب {number}: ماذا حدث؟",
         ),
         act(
             "message_person",
-            role="driver",
+            role="parcel_holder",
             holder_step=2,
             text=f"Order {number}: do you hold the parcel?",
             arabic_text=f"الطلب {number}: هل الطرد معك؟",
@@ -1072,11 +1102,50 @@ def test_holder_can_be_anyone_and_the_model_picks_by_step(run):
     assert "Give holder_step" in run.model.results()[0]["error"]
 
 
+def test_warehouse_staff_are_not_called_a_driver_in_the_record_or_proposal(run):
+    number = flow_order(run, ("Delayed", HOLDER), ("Request Cancel", CLERK))
+    run.reject(number)
+    ask = act(
+        "message_person",
+        role="parcel_holder",
+        holder_step=2,
+        text=f"Order {number}: where is it?",
+        arabic_text=f"الطلب {number}: أين هو؟",
+    )
+    case = run.open(ask, WAIT)
+    clerk = "synthetic:clerk-2"
+    run.reply(
+        clerk,
+        "at the warehouse",
+        act("save_claim", message_number=2, quote="at the warehouse"),
+        propose(claim_numbers=[1, 2]),
+    )
+    [participant] = [
+        p
+        for p in run.store.participants(MERCHANT, case.case_id)
+        if p.thread_id == run._thread(clerk)
+    ]
+    assert participant.role == "parcel_holder"
+    assert run.store.case_claims(MERCHANT, case.case_id)[-1].role == "parcel_holder"
+    [text] = run.sent(MANAGER)
+    assert f'- person who held the parcel ({clerk}): "at the warehouse"' in text
+    assert "driver (" not in text
+
+
+def test_records_saved_with_the_old_role_name_still_load():
+    from wasel_core.domain.coordination import CoordinationRole
+
+    assert CoordinationRole("driver") == CoordinationRole.PARCEL_HOLDER
+    assert CoordinationRole.PARCEL_HOLDER.label == "person who held the parcel"
+    with pytest.raises(ValueError):
+        CoordinationRole("customer")
+
+
 def test_a_step_held_by_a_branch_has_no_contact(run):
     number = flow_order(run, ("Delayed", HOLDER), ("Request Cancel", BRANCH_HOLDER))
     run.reject(number)
     run.open(
-        act("message_person", role="driver", holder_step=2, text=f"Order {number}?"),
+        act("message_person", role="parcel_holder", holder_step=2, text=f"Order {number}?"),
         propose(),
     )
     assert "branch or virtual" in run.model.results()[0]["error"]
@@ -1094,7 +1163,7 @@ def test_former_holder_is_told_a_decision_that_asks_them_to_act(run):
         act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
         act(
             "tell_decision",
-            role="driver",
+            role="parcel_holder",
             asks_to_act=True,
             text=f"Order {number}: the manager decided you collect it again.",
             arabic_text=f"الطلب {number}: قرر المدير أن تستلمه مجددا.",
@@ -1104,7 +1173,7 @@ def test_former_holder_is_told_a_decision_that_asks_them_to_act(run):
     assert "Will you do this?" in run.sent(DRIVER)[0]
     assert "Will you do this?" not in run.sent(MERCHANT_CONTACT)[0]
     [record] = run.store.case_commitments(MERCHANT, case.case_id)
-    assert record.state == "awaiting" and record.role == "driver"
+    assert record.state == "awaiting" and record.role == "parcel_holder"
 
 
 # Follow-through (M32-M34)
@@ -1121,7 +1190,7 @@ def decided_with_driver_asked(run, number=None):
         act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
         act(
             "tell_decision",
-            role="driver",
+            role="parcel_holder",
             asks_to_act=True,
             text=f"Order {number}: the manager decided to re-deliver.",
             arabic_text=f"الطلب {number}: قرر المدير إعادة التسليم.",
@@ -1143,6 +1212,7 @@ def test_tell_decision_must_say_whether_it_asks_to_act(run):
         act("record_decision", decision="approve", message_number=2, quote="approve"),
         no_flag,
         act("tell_decision", role="merchant", text=f"Order {number}: decided."),
+        WAIT,
         WAIT,
     )
     assert "asks_to_act is required" in run.model.results()[1]["error"]
@@ -1166,7 +1236,10 @@ def test_will_apply_is_a_claim_and_does_not_close_the_case(run):
     [record] = run.store.case_commitments(MERCHANT, case.case_id)
     assert record.state == "will_apply" and record.words == "okay I will go tomorrow"
     claims = run.store.case_claims(MERCHANT, case.case_id)
-    assert claims[-1].statement.text == "okay I will go tomorrow" and claims[-1].role == "driver"
+    assert (
+        claims[-1].statement.text == "okay I will go tomorrow"
+        and claims[-1].role == "parcel_holder"
+    )
     assert run.load(case).is_open and run.load(case).flagged_at is None
     assert len(run.sent(MANAGER)) == calls_before
     # Nothing further is asked of them.
