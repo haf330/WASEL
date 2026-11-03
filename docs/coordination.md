@@ -12,11 +12,13 @@ runs and no model is called.
 
 - `poll_rejections(merchant_id)` opens a case per new rejection and saves the merchant's reply as a
   claim. A repeated event opens nothing.
-- `receive(recipient, text, dedupe_key=...)` saves a person's message, attaches it to their open case
-  and wakes that case. A person the agent has not contacted is ignored. A reply when no case is open
-  stays on the thread and wakes nothing. With two or more open cases, a message naming exactly one
-  order joins it; otherwise a fixed line asks which order. Splitting one reply across cases is a later
-  increment.
+- `receive(recipient, text, dedupe_key=...)` saves a person's message once on their thread. A person
+  the agent has not contacted is ignored; a reply when no case is open stays on the thread. With one
+  open case, code attaches the reply without a routing call unless it explicitly names another order.
+  With several open cases, one bounded model call proposes eligible cases and exact words; code checks
+  each order, case and excerpt before attaching and waking them. An unclear or failed result stays
+  saved but unassigned, and a fixed line asks for the order and issue. Other work on those cases
+  continues. A later explicit clarification can attach the original and its clarification together.
 - `run_due()` handles due deadlines, once each.
 
 Each wake re-reads the company order, then `ToolLoopAgent` (behind the one-method `CaseAgent`
@@ -77,7 +79,11 @@ uv run python -m wasel_runtime.geography --settings examples/coordination-luna.t
 `wasel_runtime/coordination_agent.py` provides `live_coordinator`, using `openai/gpt-6-luna` through
 `examples/coordination-luna.toml` with its own ledger and diagnostics and no spending limit. The
 simulator's `fixture-coordination-sender` account reads for it. Instructions are in
-`wasel_core/coordination/agent_instructions.md`.
+`wasel_core/coordination/agent_instructions.md`; the separate reply router uses
+`wasel_core/coordination/routing_instructions.md`. The router shares the agent's model settings and
+usage ledger. Eight invented patterns × 3 calls on the
+final prompt scored 17/24 pass^1 and 4/8 pass^3; the seven misses were unnecessary holds,
+with no wrong assignment observed. Owner acceptance of that question rate is pending.
 
 ## Company reads
 
@@ -124,7 +130,7 @@ its manager, with no fallback. The order's delivery branch is used, or its curre
 
 ## Durable records
 
-`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 9; run
+`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 10; run
 `db-upgrade` on an older database) saves:
 
 | Record | Rule the store enforces |
@@ -133,16 +139,19 @@ its manager, with no fallback. The order's delivery branch is used, or its curre
 | `PersonThread` | One thread per channel and recipient, however many cases that person is in. |
 | `CaseParticipant` | Merchant, parcel holder (anyone named as a holder, shown as "person who held the parcel") or branch manager, one role per case. Customers have no role. |
 | `OutboundMessage` | Saved as claimed before sending. Case must be open, include the person, and the text must name its order number. |
-| `InboundMessage` | Saved in arrival order; a repeated delivery is saved once. It joins a case only by `attach_inbound`, which needs an open case and that person taking part. A refused late reply stays on the thread. |
-| `CaseClaim` | Append-only; conflicting claims all stay. A claim citing a message must cite an inbound message attached to that case, with the sender's identity and role. |
+| `InboundMessage` | Saved in arrival order; a repeated delivery is saved once. An assignment needs an open case and that person taking part. Multiple exact excerpts are attached atomically. A refused late reply stays on the thread. |
+| `ReplyHold` | Saves an ambiguous message and eligible case IDs without assigning it. A later message must name the selected order; resolution links both messages atomically. |
+| `CaseClaim` | Append-only; conflicting claims all stay. A cited quote must come from that case's assigned words and match the sender's identity and role. |
 | `CaseDeadline` | One pending per case, kind and person. Fires once, only when due. |
 | `CaseProposal` | One pending per case. Decided once, with the manager's message and words. |
 | `DecisionCommitment` | One per person per proposal. Answered once with exact words; a late answer can replace `no_answer`. |
 | `CaseTraceEvent` | Append-only. Holds message text and model reasoning, so it is staff-only. |
 
 Every case read and write needs the merchant ID, and a wrong merchant reads as not found. A
-thread can span merchants, for example a branch manager's, so `case_messages` returns only
-the messages linked to that case. `thread_messages` returns the whole thread and must not be
+thread can span merchants, for example a branch manager's, so `case_messages` projects only
+that case's assigned inbound words, masks another order number in a shared span, and redacts
+combined outbound text that names other cases.
+`thread_messages` returns the whole thread and must not be
 shown to anyone but that person. Audit entries hold codes and references, never message text.
 
 ## Sending at most once
@@ -160,7 +169,9 @@ Only recording messaging is used. A provider reporting acceptance is not proof o
 
 ## Not implemented
 
-Delay and limit triggers, splitting one reply across cases, the playground, a background runner that
+Delay and limit triggers, the playground, a background runner that
 calls `run_due`, and every real adapter. Two coordinators running at once on one database are not
 protected from each other. Reply language is a model preference: Arabic and Arabizi merchants can
 receive English. Code cannot check that a message told to someone matches the manager's decision.
+Live multi-case routing has been probed on invented cases; the extra clarification rate needs
+an owner decision before calling Increment 3 complete.

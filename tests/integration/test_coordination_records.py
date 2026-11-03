@@ -772,7 +772,9 @@ def test_attaching_the_same_words_twice_is_harmless(store):
     reply, _ = store.record_inbound(thread.thread_id, "keep it please", dedupe_key="p", at=NOW)
     store.attach_inbound(MERCHANT, case.case_id, reply.message_id, excerpt="keep it")
     store.attach_inbound(MERCHANT, case.case_id, reply.message_id, excerpt="keep it")
-    assert store.case_messages(MERCHANT, case.case_id) == (reply,)
+    assert store.case_messages(MERCHANT, case.case_id) == (
+        reply.model_copy(update={"text": "keep it"}),
+    )
     with pytest.raises(MemoryConflict, match="other words"):
         store.attach_inbound(MERCHANT, case.case_id, reply.message_id, excerpt="please")
 
@@ -787,8 +789,11 @@ def test_combined_message_names_every_case_or_is_refused(store):
     message, _ = store.claim_outbound(
         thread.thread_id, cases, f"Orders {ORDER} and {OTHER_ORDER}?", dedupe_key="a", at=NOW
     )
-    assert store.case_messages(MERCHANT, first.case_id) == (message,)
-    assert store.case_messages(MERCHANT, second.case_id) == (message,)
+    assert store.thread_messages(thread.thread_id) == (message,)
+    first_view = store.case_messages(MERCHANT, first.case_id)[0]
+    second_view = store.case_messages(MERCHANT, second.case_id)[0]
+    assert ORDER in first_view.request.text and OTHER_ORDER not in first_view.request.text
+    assert OTHER_ORDER in second_view.request.text and ORDER not in second_view.request.text
 
 
 def test_case_view_excludes_other_cases_on_the_same_thread(store):
@@ -878,6 +883,138 @@ def test_claim_must_cite_its_senders_attached_reply(store):
         store.add_claim(MERCHANT, _reply_claim(case, reply, role="driver"))
     saved = store.add_claim(MERCHANT, _reply_claim(case, reply))
     assert store.case_claims(MERCHANT, case.case_id) == (saved,)
+
+
+def test_shared_reply_exposes_and_ratifies_only_each_cases_exact_words(store):
+    first, second = new_case(store), new_case(store, order=OTHER_ORDER)
+    thread = joined(store, first)
+    joined(store, second)
+    first_words = f"{ORDER}: keep it"
+    second_words = f"{OTHER_ORDER}: cancel it"
+    reply, _ = store.record_inbound(
+        thread.thread_id, f"{first_words}; {second_words}", dedupe_key="split", at=NOW
+    )
+    store.attach_inbound(MERCHANT, first.case_id, reply.message_id, excerpt=first_words)
+    store.attach_inbound(MERCHANT, second.case_id, reply.message_id, excerpt=second_words)
+    assert store.case_messages(MERCHANT, first.case_id)[0].text == first_words
+    assert store.case_messages(MERCHANT, second.case_id)[0].text == second_words
+    assert store.thread_messages(thread.thread_id)[0].text == reply.text
+    with pytest.raises(MemoryConflict, match="outside this case"):
+        store.add_claim(MERCHANT, _reply_claim(first, reply))
+    first_claim = _reply_claim(first, reply.model_copy(update={"text": first_words}))
+    assert store.add_claim(MERCHANT, first_claim) == first_claim
+
+
+def test_shared_span_masks_other_order_in_each_case_view(store):
+    first, second = new_case(store), new_case(store, order=OTHER_ORDER)
+    thread = joined(store, first)
+    joined(store, second)
+    text = f"Orders {ORDER} and {OTHER_ORDER} are both ready"
+    reply, _ = store.record_inbound(thread.thread_id, text, dedupe_key="shared", at=NOW)
+    store.attach_inbound_many(
+        reply.message_id,
+        ((MERCHANT, first.case_id, text), (MERCHANT, second.case_id, text)),
+    )
+    first_view = store.case_messages(MERCHANT, first.case_id)[0].text
+    second_view = store.case_messages(MERCHANT, second.case_id)[0].text
+    assert ORDER in first_view and OTHER_ORDER not in first_view
+    assert OTHER_ORDER in second_view and ORDER not in second_view
+    assert store.thread_messages(thread.thread_id)[0].text == text
+
+
+def test_claim_cannot_invent_words_in_an_unsplit_reply(store):
+    case = new_case(store)
+    thread = joined(store, case)
+    reply, _ = store.record_inbound(thread.thread_id, "keep it", dedupe_key="plain", at=NOW)
+    store.attach_inbound(MERCHANT, case.case_id, reply.message_id)
+    invented = _reply_claim(case, reply.model_copy(update={"text": "cancel it"}))
+    with pytest.raises(MemoryConflict, match="outside this case"):
+        store.add_claim(MERCHANT, invented)
+
+
+def test_corrupt_case_excerpt_is_not_projected_as_a_persons_words(store, database):
+    case = new_case(store)
+    thread = joined(store, case)
+    reply, _ = store.record_inbound(thread.thread_id, "keep it", dedupe_key="plain", at=NOW)
+    store.attach_inbound(MERCHANT, case.case_id, reply.message_id, excerpt="keep it")
+    with database.transaction(write=True) as con:
+        con.execute(
+            "UPDATE coordination_message_cases SET excerpt='cancel it' "
+            "WHERE message_id=? AND case_id=?",
+            (str(reply.message_id), str(case.case_id)),
+        )
+    with pytest.raises(InvalidMemory, match="excerpt"):
+        store.case_messages(MERCHANT, case.case_id)
+
+
+def test_held_reply_survives_restart_and_resolves_with_later_evidence(store, database):
+    first, second = new_case(store), new_case(store, order=OTHER_ORDER)
+    thread = joined(store, first)
+    joined(store, second)
+    original, _ = store.record_inbound(thread.thread_id, "it is ready", dedupe_key="held", at=NOW)
+    store.hold_inbound(original.message_id, (first.case_id, second.case_id))
+    restarted = SQLiteCoordinationStore(SQLiteDatabase(database.path, dataset="synthetic"))
+    assert restarted.pending_hold(thread.thread_id) == (
+        original,
+        (first.case_id, second.case_id),
+    )
+    assert restarted.case_messages(MERCHANT, first.case_id) == ()
+    clarification, _ = restarted.record_inbound(
+        thread.thread_id, f"Order {OTHER_ORDER}", dedupe_key="clear", at=NOW
+    )
+    with pytest.raises(MemoryConflict, match="recorded clarification"):
+        restarted.attach_inbound(MERCHANT, second.case_id, original.message_id)
+    with pytest.raises(MemoryConflict, match="selected order"):
+        restarted.resolve_hold(
+            original.message_id,
+            clarification.message_id,
+            ((MERCHANT, first.case_id, original.text, clarification.text),),
+            at=NOW,
+        )
+    restarted.resolve_hold(
+        original.message_id,
+        clarification.message_id,
+        ((MERCHANT, second.case_id, original.text, clarification.text),),
+        at=NOW,
+    )
+    assert restarted.pending_hold(thread.thread_id) is None
+    assert [m.text for m in restarted.case_messages(MERCHANT, second.case_id)] == [
+        "it is ready",
+        f"Order {OTHER_ORDER}",
+    ]
+    assert restarted.case_messages(MERCHANT, first.case_id) == ()
+    with pytest.raises(MemoryConflict, match="pending hold"):
+        restarted.resolve_hold(
+            original.message_id,
+            clarification.message_id,
+            ((MERCHANT, first.case_id, original.text, clarification.text),),
+            at=NOW,
+        )
+
+
+def test_assigned_reply_cannot_later_be_held(store):
+    case = new_case(store)
+    thread = joined(store, case)
+    reply, _ = store.record_inbound(thread.thread_id, "ready", dedupe_key="ready", at=NOW)
+    store.attach_inbound(MERCHANT, case.case_id, reply.message_id)
+    with pytest.raises(MemoryConflict, match="cannot be held"):
+        store.hold_inbound(reply.message_id, (case.case_id,))
+
+
+def test_invalid_multi_case_assignment_rolls_back_every_link(store):
+    first, second = new_case(store), new_case(store, order=OTHER_ORDER)
+    thread = joined(store, first)
+    joined(store, second)
+    reply, _ = store.record_inbound(
+        thread.thread_id, f"{ORDER} ready; {OTHER_ORDER} delayed", dedupe_key="two", at=NOW
+    )
+    with pytest.raises(ValueError, match="exact words"):
+        store.attach_inbound_many(
+            reply.message_id,
+            ((MERCHANT, first.case_id, f"{ORDER} ready"), (MERCHANT, second.case_id, "invented")),
+        )
+    assert store.case_messages(MERCHANT, first.case_id) == ()
+    assert store.case_messages(MERCHANT, second.case_id) == ()
 
 
 def test_conflicting_claims_both_stay_and_cannot_be_rewritten(store, database):

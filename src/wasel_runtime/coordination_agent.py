@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 
 from wasel_core.coordination.agent import CaseCoordinator, ToolLoopAgent
+from wasel_core.coordination.routing import ReplyRouter, RoutingDecision
 from wasel_core.coordination.tools import AgentAction
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
 from wasel_runtime.geography.http import JsonHTTP
@@ -22,9 +23,18 @@ from wasel_runtime.geography.usage import UsageLedger
 
 
 class LiveCoordinationModel:
-    def __init__(self, settings: GeoSettings, *, transport: httpx.AsyncBaseTransport | None = None):
+    def __init__(
+        self,
+        settings: GeoSettings,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        schema: dict | None = None,
+        schema_name: str = "coordination_action",
+    ):
         self.endpoint = settings.candidates[0]
         self.transport = transport
+        self.schema = schema or AgentAction.model_json_schema()
+        self.schema_name = schema_name
 
     async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
         key = os.environ.get("OPENROUTER_API_KEY")
@@ -37,8 +47,8 @@ class LiveCoordinationModel:
                 JsonHTTP(client),
                 key,
                 self.endpoint,
-                schema=AgentAction.model_json_schema(),
-                schema_name="coordination_action",
+                schema=self.schema,
+                schema_name=self.schema_name,
             )
             return await model.complete(messages, context)
 
@@ -99,5 +109,16 @@ def live_coordinator(
         policy,
         agent,
         actor_reference=actor_reference,
+        router=ReplyRouter(
+            LiveCoordinationModel(
+                settings,
+                transport=transport,
+                schema=RoutingDecision.model_json_schema(),
+                schema_name="coordination_reply_route",
+            ),
+            limits=settings.limits,
+            allowance=ledger,
+            diagnostics=report,
+        ),
         **({"clock": clock} if clock else {}),
     )

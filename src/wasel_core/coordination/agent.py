@@ -9,6 +9,7 @@ are its context, so a wake after a restart behaves like any other.
 import asyncio
 import hashlib
 import json
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from wasel_core.coordination.messages import CaseMessenger
+from wasel_core.coordination.routing import ReplyRouter
 from wasel_core.coordination.tools import (
     AgentAction,
     CaseTools,
@@ -266,12 +268,14 @@ class CaseCoordinator:
         agent_factory: Callable[[CaseMessenger], CaseAgent],
         *,
         actor_reference: str,
+        router: ReplyRouter | None = None,
         clock=utc_now,
     ) -> None:
         self.store, self.company, self.policy = store, company, policy
         self.actor_reference, self.clock = actor_reference, clock
         self.messenger = CaseMessenger(store, messaging, clock=clock)
         self.agent = agent_factory(self.messenger)
+        self.router = router
         self.lock = asyncio.Lock()
 
     # Events
@@ -350,30 +354,127 @@ class CaseCoordinator:
             if not open_cases:
                 # A late reply stays on the thread and wakes nothing.
                 return ReceiveResult("no_open_case")
-            if len(open_cases) > 1:
-                named = [c for c in open_cases if names_order(message.text, c.company_order_number)]
-                if len(named) != 1:
-                    await self._ask_which_order(thread, message, open_cases)
-                    return ReceiveResult("which_order")
-                open_cases = named
-            case = open_cases[0]
-            self.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)
-            self.store.cancel_deadlines(
-                case.merchant_id, case.case_id, at=now, thread_id=thread.thread_id
+            open_cases = tuple(open_cases)
+            pending = self.store.pending_hold(thread.thread_id)
+            routed = None
+            routing_attempted = False
+            if pending is not None:
+                held, candidate_ids = pending
+                candidates = tuple(c for c in open_cases if c.case_id in candidate_ids)
+                if (
+                    len(candidates) == 1
+                    and self._simple_clarification(message.text, candidates[0].company_order_number)
+                    and not self._names_other_order(held.text, candidates[0].company_order_number)
+                ):
+                    case = candidates[0]
+                    self.store.resolve_hold(
+                        held.message_id,
+                        message.message_id,
+                        ((case.merchant_id, case.case_id, held.text, message.text),),
+                        at=now,
+                    )
+                    await self._wake_replies((case,), thread.thread_id, now)
+                    return ReceiveResult("attached", (case.case_id,))
+                if self.router is not None and len(open_cases) > 1:
+                    routed = await self.router.route(message.text, open_cases, held_text=held.text)
+                    routing_attempted = True
+                    if (
+                        routed is not None
+                        and all(item.source == "held" for item in routed)
+                        and all(item.case.case_id in candidate_ids for item in routed)
+                    ):
+                        self.store.resolve_hold(
+                            held.message_id,
+                            message.message_id,
+                            tuple(
+                                (
+                                    item.case.merchant_id,
+                                    item.case.case_id,
+                                    item.exact_words,
+                                    message.text,
+                                )
+                                for item in routed
+                            ),
+                            at=now,
+                        )
+                        chosen = tuple(item.case for item in routed)
+                        await self._wake_replies(chosen, thread.thread_id, now)
+                        return ReceiveResult("attached", tuple(c.case_id for c in chosen))
+            if len(open_cases) == 1 and not self._names_other_order(
+                message.text, open_cases[0].company_order_number
+            ):
+                case = open_cases[0]
+                self.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)
+                await self._wake_replies((case,), thread.thread_id, now)
+                return ReceiveResult("attached", (case.case_id,))
+            if not routing_attempted and len(open_cases) > 1 and self.router is not None:
+                routed = await self.router.route(message.text, open_cases)
+            if routed is not None and any(item.source != "current" for item in routed):
+                routed = None
+            if routed is None:
+                self.store.hold_inbound(message.message_id, tuple(c.case_id for c in open_cases))
+                await self._ask_which_order(thread, message, open_cases)
+                return ReceiveResult("which_order")
+            self.store.attach_inbound_many(
+                message.message_id,
+                tuple(
+                    (item.case.merchant_id, item.case.case_id, item.exact_words) for item in routed
+                ),
             )
+            chosen = tuple(item.case for item in routed)
+            await self._wake_replies(chosen, thread.thread_id, now)
+            return ReceiveResult("attached", tuple(case.case_id for case in chosen))
+
+    async def _wake_replies(self, cases, thread_id, now) -> None:
+        for case in cases:
+            self.store.cancel_deadlines(case.merchant_id, case.case_id, at=now, thread_id=thread_id)
             role = {
                 p.thread_id: p.role for p in self.store.participants(case.merchant_id, case.case_id)
-            }[thread.thread_id]
+            }[thread_id]
             if role == CoordinationRole.BRANCH_MANAGER:
                 # Only the manager's attention clears a flag, not someone else writing in.
                 self.store.clear_flag(case.merchant_id, case.case_id)
             await self._wake(case, f"reply_from_{role.value}", self._wake_marker(case, "reply"))
-            return ReceiveResult("attached", (case.case_id,))
+
+    @staticmethod
+    def _simple_clarification(text: str, number: str) -> bool:
+        return (
+            re.fullmatch(
+                rf"\s*(?:(?:I meant|for|order|the order|طلب|الطلب)\s*[:#-]?\s*)?"
+                rf"{re.escape(number)}\s*[.!؟?]?\s*",
+                text,
+                re.IGNORECASE,
+            )
+            is not None
+        )
+
+    def _names_other_order(self, text: str, number: str) -> bool:
+        # Known case numbers can appear bare, including company formats that do not
+        # carry an "Order" prefix. A contradictory reference defeats M17's shortcut.
+        if any(names_order(text, other) for other in self.store.order_numbers_except(number)):
+            return True
+        references = re.findall(r"(?<![\w-])SIM-[\w-]+(?![\w-])", text, re.IGNORECASE)
+        references += re.findall(
+            r"(?:\border\b|\borders\b|\bطلب\b|\bالطلب\b)\s*[:#-]?\s*([\w-]+)",
+            text,
+            re.IGNORECASE,
+        )
+        return any(
+            reference != number
+            and (any(char.isdigit() for char in reference) or reference.isupper())
+            for reference in references
+        )
 
     async def _ask_which_order(self, thread, message, open_cases) -> None:
-        """Interim until reply splitting (increment 3): ask, never guess between cases."""
-        numbers = ", ".join(case.company_order_number for case in open_cases)
-        text = f"Which order is this about? {numbers}\n\nعن أي طلب هذا؟ {numbers}"
+        """Ask about the saved reply's order and issue without assigning it."""
+        numbers = ", ".join(dict.fromkeys(c.company_order_number for c in open_cases))
+        text = (
+            f"For your previous reply, which order and issue did you mean? {numbers}. "
+            "Please answer with the order number and, if that order has two issues, "
+            "say cancellation or delay.\n\n"
+            f"لردك السابق، أي طلب وأي موضوع تقصد؟ {numbers}. "
+            "اذكر رقم الطلب والموضوع إذا كان له أكثر من مشكلة."
+        )
         if self.policy.simulated:
             text = f"SIMULATED - no real delivery\n{text}"
         await self.messenger.send(

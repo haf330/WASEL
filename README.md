@@ -31,8 +31,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Delivery coordination](docs/coordination.md): a model-driven agent for rejected cancellations
   that gathers attributed claims from the merchant, parcel holders and Branch Manager, proposes to the
   manager, tracks whether those asked to act will apply the decision, and handles silence, restarts
-  and staff changes. Simulated company and recording
-  messaging only. Delay triggers are not built yet.
+  and staff changes. Increment 3 adds case-scoped reply attribution and durable ambiguity holds;
+  its live model check found excess clarification questions, so acceptance is pending. Simulated company and recording messaging only. Delay
+  triggers are not built yet.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.

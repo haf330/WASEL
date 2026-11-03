@@ -1,4 +1,4 @@
-"""Durable Stage 4 cases, threads, claims, messages, deadlines, proposals, trace (schema 9).
+"""Durable Stage 4 cases, threads, claims, messages, deadlines, proposals, trace (schema 10).
 
 Merchant scope applies to every case read and write; a person's thread can span cases and
 merchants, so what a thread may touch is limited to the cases it participates in. Audit
@@ -6,6 +6,7 @@ entries hold codes and references, never message text. Deciding who may be conta
 what, beyond participation, belongs to the agent's checks.
 """
 
+import json
 import re
 from datetime import datetime
 from uuid import UUID, uuid4
@@ -488,20 +489,26 @@ class SQLiteCoordinationStore:
     def attach_inbound(
         self, merchant_id: str, case_id: UUID, message_id: UUID, *, excerpt: str | None = None
     ) -> None:
-        """Link a saved reply to an open case of its sender, optionally by its exact words.
+        """Link one saved reply to one eligible case by its exact words."""
+        self.attach_inbound_many(message_id, ((merchant_id, case_id, excerpt),))
 
-        A reply refused here stays saved on the thread. It only does not join the case.
-        """
-        with self.database.transaction(write=True) as con:
+    def _inbound_row(self, con, message_id: UUID) -> tuple[InboundMessage, int]:
+        row = con.execute(
+            "SELECT * FROM coordination_messages WHERE message_id=?", (str(message_id),)
+        ).fetchone()
+        if row is None:
+            raise MemoryNotFound("message absent")
+        message = self._decode_message(row)
+        if not isinstance(message, InboundMessage):
+            raise ValueError("only an inbound message can be attached")
+        return message, row["sequence"]
+
+    def _attach_rows(self, con, message: InboundMessage, routes) -> None:
+        if not routes or len({case_id for _, case_id, _ in routes}) != len(routes):
+            raise ValueError("reply routes must name distinct cases")
+        checked = []
+        for merchant_id, case_id, excerpt in routes:
             case = self._case(con, merchant_id, case_id)
-            row = con.execute(
-                "SELECT * FROM coordination_messages WHERE message_id=?", (str(message_id),)
-            ).fetchone()
-            if row is None:
-                raise MemoryNotFound("message absent")
-            message = self._decode_message(row)
-            if not isinstance(message, InboundMessage):
-                raise ValueError("only an inbound message can be attached")
             if not case.is_open:
                 raise MemoryConflict("cannot attach a reply to a closed case")
             if self._participant(con, case_id, message.thread_id) is None:
@@ -510,30 +517,171 @@ class SQLiteCoordinationStore:
                 raise ValueError("excerpt must be exact words from the message")
             link = con.execute(
                 "SELECT excerpt FROM coordination_message_cases WHERE message_id=? AND case_id=?",
-                (str(message_id), str(case_id)),
+                (str(message.message_id), str(case_id)),
             ).fetchone()
-            if link is not None:
-                if link["excerpt"] != excerpt:
-                    raise MemoryConflict("reply is already attached with other words")
+            if link is not None and link["excerpt"] != excerpt:
+                raise MemoryConflict("reply is already attached with other words")
+            checked.append((merchant_id, case_id, excerpt, link is None))
+        for merchant_id, case_id, excerpt, new in checked:
+            if new:
+                con.execute(
+                    "INSERT INTO coordination_message_cases VALUES (?,?,?)",
+                    (str(message.message_id), str(case_id), excerpt),
+                )
+                self._audit(con, merchant_id, "coordination.reply_attached", message.message_id)
+
+    def attach_inbound_many(self, message_id: UUID, routes) -> None:
+        """Assign all spans atomically; a refused route leaves the whole reply unassigned."""
+        with self.database.transaction(write=True) as con:
+            message, _ = self._inbound_row(con, message_id)
+            pending = con.execute(
+                "SELECT 1 FROM coordination_reply_holds WHERE message_id=? AND state='pending'",
+                (str(message_id),),
+            ).fetchone()
+            if pending is not None:
+                raise MemoryConflict("pending reply needs a recorded clarification")
+            self._attach_rows(con, message, tuple(routes))
+
+    def hold_inbound(self, message_id: UUID, case_ids: tuple[UUID, ...]) -> None:
+        """Keep an ambiguous reply pending without blocking any of its cases."""
+        if not case_ids or len(set(case_ids)) != len(case_ids):
+            raise ValueError("a hold needs distinct candidate cases")
+        with self.database.transaction(write=True) as con:
+            message, _ = self._inbound_row(con, message_id)
+            linked = con.execute(
+                "SELECT 1 FROM coordination_message_cases WHERE message_id=? LIMIT 1",
+                (str(message_id),),
+            ).fetchone()
+            if linked is not None:
+                raise MemoryConflict("assigned reply cannot be held")
+            for case_id in case_ids:
+                row = con.execute(
+                    "SELECT merchant_id FROM coordination_cases WHERE case_id=?", (str(case_id),)
+                ).fetchone()
+                if row is None:
+                    raise MemoryNotFound("candidate case absent")
+                case = self._case(con, row["merchant_id"], case_id)
+                if not case.is_open or self._participant(con, case_id, message.thread_id) is None:
+                    raise MemoryConflict("candidate case is not open for this person")
+            row = con.execute(
+                "SELECT * FROM coordination_reply_holds WHERE message_id=?", (str(message_id),)
+            ).fetchone()
+            encoded = json.dumps([str(case_id) for case_id in case_ids])
+            if row is not None:
+                if row["thread_id"] != str(message.thread_id) or row["case_ids"] != encoded:
+                    raise MemoryConflict("reply hold already has other candidates")
                 return
             con.execute(
-                "INSERT INTO coordination_message_cases VALUES (?,?,?)",
-                (str(message_id), str(case_id), excerpt),
+                "INSERT INTO coordination_reply_holds "
+                "(message_id,thread_id,case_ids,state) VALUES (?,?,?,'pending')",
+                (str(message_id), str(message.thread_id), encoded),
             )
-            self._audit(con, merchant_id, "coordination.reply_attached", message_id)
+
+    def pending_hold(self, thread_id: UUID):
+        """The oldest unresolved reply for this person, or None."""
+        with self.database.transaction() as con:
+            self._thread(con, thread_id)
+            row = con.execute(
+                "SELECT h.*, m.sequence FROM coordination_reply_holds h "
+                "JOIN coordination_messages m ON m.message_id=h.message_id "
+                "WHERE h.thread_id=? AND h.state='pending' ORDER BY m.sequence LIMIT 1",
+                (str(thread_id),),
+            ).fetchone()
+            if row is None:
+                return None
+            message, _ = self._inbound_row(con, UUID(row["message_id"]))
+            try:
+                case_ids = tuple(UUID(value) for value in json.loads(row["case_ids"]))
+            except (ValueError, TypeError) as error:
+                raise InvalidMemory("invalid held reply candidates") from error
+            return message, case_ids
+
+    def resolve_hold(
+        self, message_id: UUID, clarification_id: UUID, routes, *, at: datetime
+    ) -> None:
+        """Assign saved words and their later clarification together, exactly once."""
+        routes = tuple(routes)  # merchant, case, original excerpt, clarification excerpt
+        with self.database.transaction(write=True) as con:
+            hold = con.execute(
+                "SELECT * FROM coordination_reply_holds WHERE message_id=?", (str(message_id),)
+            ).fetchone()
+            if hold is None or hold["state"] != "pending":
+                raise MemoryConflict("reply has no pending hold")
+            original, original_sequence = self._inbound_row(con, message_id)
+            clarification, clarification_sequence = self._inbound_row(con, clarification_id)
+            if (
+                original.thread_id != clarification.thread_id
+                or clarification_sequence <= original_sequence
+            ):
+                raise MemoryConflict("clarification must be a later reply from the same person")
+            try:
+                candidates = set(json.loads(hold["case_ids"]))
+            except (ValueError, TypeError) as error:
+                raise InvalidMemory("invalid held reply candidates") from error
+            if not routes or any(str(case_id) not in candidates for _, case_id, _, _ in routes):
+                raise MemoryConflict("resolved case was not eligible when reply was held")
+            if any(
+                not names_order(
+                    clarification.text, self._case(con, merchant_id, case_id).company_order_number
+                )
+                for merchant_id, case_id, _, _ in routes
+            ):
+                raise MemoryConflict("clarification must name each selected order")
+            self._attach_rows(con, original, tuple((m, c, e) for m, c, e, _ in routes))
+            self._attach_rows(con, clarification, tuple((m, c, e) for m, c, _, e in routes))
+            con.execute(
+                "UPDATE coordination_reply_holds SET state='resolved', "
+                "clarification_message_id=?,resolved_at=? WHERE message_id=?",
+                (str(clarification_id), _instant(at), str(message_id)),
+            )
 
     def case_messages(
         self, merchant_id: str, case_id: UUID
     ) -> tuple[InboundMessage | OutboundMessage, ...]:
-        """Only messages linked to this case, even when their threads hold others."""
+        """Only this case's assigned words, even when the thread holds other cases."""
         with self.database.transaction() as con:
-            self._case(con, merchant_id, case_id)
+            case = self._case(con, merchant_id, case_id)
             rows = con.execute(
-                "SELECT m.* FROM coordination_messages m JOIN coordination_message_cases l "
+                "SELECT m.*, l.excerpt AS case_excerpt FROM coordination_messages m "
+                "JOIN coordination_message_cases l "
                 "ON l.message_id=m.message_id WHERE l.case_id=? ORDER BY m.sequence",
                 (str(case_id),),
             ).fetchall()
-            return tuple(self._decode_message(row) for row in rows)
+            messages = []
+            for row in rows:
+                message = self._decode_message(row)
+                if isinstance(message, InboundMessage):
+                    excerpt = row["case_excerpt"]
+                    if excerpt is not None and (not excerpt.strip() or excerpt not in message.text):
+                        raise InvalidMemory("case excerpt is not in its source message")
+                    visible = excerpt if excerpt is not None else message.text
+                    other_orders = con.execute(
+                        "SELECT DISTINCT c.company_order_number FROM coordination_message_cases l "
+                        "JOIN coordination_cases c ON c.case_id=l.case_id "
+                        "WHERE l.message_id=? AND c.case_id<>? AND c.company_order_number<>?",
+                        (str(message.message_id), str(case_id), case.company_order_number),
+                    ).fetchall()
+                    for other in other_orders:
+                        visible = re.sub(
+                            rf"(?<![\w-]){re.escape(other['company_order_number'])}(?![\w-])",
+                            "[another order]",
+                            visible,
+                        )
+                    message = message.model_copy(update={"text": visible})
+                elif (
+                    isinstance(message, OutboundMessage)
+                    and len(self._linked_cases(con, message.message_id)) > 1
+                ):
+                    # Combined messages may mention other orders. The original stays on the
+                    # person's thread; a case agent sees only that a shared message was sent.
+                    request = message.request.model_copy(
+                        update={
+                            "text": f"Order {case.company_order_number}: a shared message was sent."
+                        }
+                    )
+                    message = message.model_copy(update={"request": request})
+                messages.append(message)
+            return tuple(messages)
 
     def thread_messages(self, thread_id: UUID) -> tuple[InboundMessage | OutboundMessage, ...]:
         with self.database.transaction() as con:
@@ -561,8 +709,16 @@ class SQLiteCoordinationStore:
                 message = self._decode_message(row)
                 if not isinstance(message, InboundMessage):
                     raise ValueError("a claim can only cite a message from a person")
-                if claim.case_id not in self._linked_cases(con, message.message_id):
+                link = con.execute(
+                    "SELECT excerpt FROM coordination_message_cases "
+                    "WHERE message_id=? AND case_id=?",
+                    (str(message.message_id), str(claim.case_id)),
+                ).fetchone()
+                if link is None:
                     raise MemoryConflict("cited message is not attached to this case")
+                allowed_words = link["excerpt"] if link["excerpt"] is not None else message.text
+                if claim.statement.text not in allowed_words:
+                    raise MemoryConflict("claim words are outside this case's assigned words")
                 speaker = self._thread(con, message.thread_id).recipient.recipient_reference
                 if claim.statement.actor_reference != speaker:
                     raise MemoryConflict("claim must be attributed to the message's sender")

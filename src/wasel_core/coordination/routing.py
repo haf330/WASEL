@@ -1,0 +1,239 @@
+"""One bounded model decision for M17; Python validates every case and exact span."""
+
+import asyncio
+import hashlib
+import json
+import re
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+from uuid import UUID
+
+from pydantic import Field, ValidationError
+
+from wasel_core.domain.coordination import CaseTrigger, CoordinationCase
+from wasel_core.domain.records import Record, Text
+from wasel_core.geography.execution import (
+    DependencyFailure,
+    EvaluationContext,
+    GeographicLimits,
+    LimitReached,
+    UsageAllowance,
+)
+from wasel_core.geography.tool_loop import GeographicReasoningModel
+from wasel_core.memory.coordination import names_order
+
+INSTRUCTIONS = Path(__file__).with_name("routing_instructions.md").read_text(encoding="utf-8")
+PROMPT_VERSION = "coordination-routing:" + hashlib.sha256(INSTRUCTIONS.encode()).hexdigest()[:12]
+
+
+class SpanChoice(Record):
+    case_id: UUID
+    order_number: Text
+    exact_words: Text
+    source: Literal["current", "held"] = "current"
+
+
+class RoutingDecision(Record):
+    unclear: bool
+    spans: tuple[SpanChoice, ...] = Field(max_length=8)
+
+
+@dataclass(frozen=True)
+class AssignedSpan:
+    case: CoordinationCase
+    exact_words: str
+    source: Literal["current", "held"]
+
+
+_ISSUE_WORDS = {
+    CaseTrigger.REJECTED_CANCELLATION: (
+        r"cancel",
+        r"cancell",
+        r"إلغاء",
+        r"الغاء",
+        r"لغو",
+        r"يلغ",
+        r"إلغ",
+    ),
+    CaseTrigger.DELAY: (r"delay", r"late", r"تأخير", r"تاخير", r"تأخر", r"متأخر"),
+    CaseTrigger.LATE_LIMIT: (r"late", r"overdue", r"متأخر", r"تأخير", r"تاخير"),
+    CaseTrigger.NO_ACTION_LIMIT: (
+        r"no action",
+        r"nothing changed",
+        r"no update",
+        r"ما تغير",
+        r"بدون تغيير",
+    ),
+}
+
+
+def _issue_named(case: CoordinationCase, words: str) -> bool:
+    return any(re.search(pattern, words, re.IGNORECASE) for pattern in _ISSUE_WORDS[case.trigger])
+
+
+def validate_decision(
+    decision: RoutingDecision,
+    current_text: str,
+    cases: tuple[CoordinationCase, ...],
+    held_text: str | None = None,
+) -> tuple[AssignedSpan, ...] | None:
+    """Reject unsupported, omitted or cross-case spans without asking the model again."""
+    if decision.unclear or not decision.spans:
+        return None
+    by_id = {case.case_id: case for case in cases}
+    if len(by_id) != len(cases) or len({span.case_id for span in decision.spans}) != len(
+        decision.spans
+    ):
+        return None
+    sources = {span.source for span in decision.spans}
+    if len(sources) != 1 or ("held" in sources and held_text is None):
+        return None
+    source_text = held_text if "held" in sources else current_text
+    assert source_text is not None
+    held_named_orders = (
+        {
+            case.company_order_number
+            for case in cases
+            if names_order(held_text, case.company_order_number)
+        }
+        if held_text is not None and "held" in sources
+        else set()
+    )
+    assigned = []
+    for span in decision.spans:
+        case = by_id.get(span.case_id)
+        if (
+            case is None
+            or span.order_number != case.company_order_number
+            or not span.exact_words.strip()
+            or span.exact_words not in source_text
+        ):
+            return None
+        # An ambiguous reply cannot be routed from thread context alone. A later
+        # clarification must explicitly name the selected order in the new text.
+        order_evidence = current_text if span.source == "held" else source_text
+        if not names_order(order_evidence, case.company_order_number):
+            return None
+        # A later bare order number cannot silently contradict the only order
+        # explicitly named by the saved original reply.
+        if span.source == "held" and len(held_named_orders) == 1:
+            if case.company_order_number not in held_named_orders:
+                return None
+        same_order = [c for c in cases if c.company_order_number == case.company_order_number]
+        if len({c.merchant_id for c in same_order}) > 1:
+            # An order number cannot distinguish cases owned by different merchants.
+            return None
+        if len(same_order) > 1:
+            issue_words = span.exact_words
+            if span.source == "held":
+                issue_words += " " + current_text
+            matching = [c for c in same_order if _issue_named(c, issue_words)]
+            if len(matching) != 1 or matching[0].case_id != case.case_id:
+                return None
+        assigned.append(AssignedSpan(case, span.exact_words, span.source))
+    named_orders = {
+        case.company_order_number
+        for case in cases
+        if names_order(source_text, case.company_order_number)
+    }
+    if "current" in sources and named_orders != {
+        item.case.company_order_number for item in assigned
+    }:
+        return None
+    for item in assigned:
+        other_orders = {
+            case.company_order_number
+            for case in cases
+            if case.company_order_number != item.case.company_order_number
+            and names_order(item.exact_words, case.company_order_number)
+        }
+        for other in other_orders:
+            if not any(
+                peer.case.company_order_number == other and peer.exact_words == item.exact_words
+                for peer in assigned
+            ):
+                return None
+    return tuple(assigned)
+
+
+class ReplyRouter:
+    def __init__(
+        self,
+        model: GeographicReasoningModel,
+        *,
+        limits: GeographicLimits | None = None,
+        allowance: UsageAllowance | None = None,
+        diagnostics: Callable[[dict], None] | None = None,
+    ) -> None:
+        self.model = model
+        self.limits = limits or GeographicLimits()
+        self.allowance = allowance
+        self.diagnostics = diagnostics
+
+    async def route(
+        self,
+        current_text: str,
+        cases: tuple[CoordinationCase, ...],
+        *,
+        held_text: str | None = None,
+    ) -> tuple[AssignedSpan, ...] | None:
+        """One structured call. A provider or validation failure means hold and ask."""
+        context = EvaluationContext(self.limits, self.allowance)
+        task = {
+            "current_reply": current_text,
+            "held_reply": held_text,
+            "eligible_cases": [
+                {
+                    "case_id": str(case.case_id),
+                    "order_number": case.company_order_number,
+                    "issue": case.trigger.value,
+                }
+                for case in cases
+            ],
+        }
+        messages = [
+            {"role": "system", "content": INSTRUCTIONS},
+            {"role": "user", "content": json.dumps(task, ensure_ascii=False)},
+        ]
+        result = None
+        status = "held"
+        failure_code = None
+        try:
+            async with asyncio.timeout(context.remaining()):
+                context.start_model()
+                raw = await self.model.complete(messages, context)
+                decision = RoutingDecision.model_validate_json(raw)
+                result = validate_decision(decision, current_text, cases, held_text)
+                status = "assigned" if result is not None else "held"
+        except (
+            DependencyFailure,
+            LimitReached,
+            TimeoutError,
+            ValidationError,
+            ValueError,
+        ) as error:
+            status = "failed"
+            failure_code = (
+                error.code if isinstance(error, DependencyFailure) else type(error).__name__
+            )
+        if self.diagnostics is not None:
+            try:
+                self.diagnostics(
+                    {
+                        "operation": "coordination_reply_route",
+                        "evaluation_reference": context.reference,
+                        "prompt_version": PROMPT_VERSION,
+                        "status": status,
+                        "failure_code": failure_code,
+                        "case_ids": [str(item.case.case_id) for item in result or ()],
+                        "model_attempts": context.model_attempts,
+                        "events": context.events,
+                        "elapsed_seconds": time.monotonic() - context.started,
+                    }
+                )
+            except OSError:
+                pass
+        return result

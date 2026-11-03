@@ -6,6 +6,8 @@ import pytest
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.agent import CaseCoordinator, ToolLoopAgent
+from wasel_core.coordination.routing import ReplyRouter
+from wasel_core.domain.coordination import CaseTrigger, CoordinationCase
 from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.geography.execution import DependencyFailure, GeographicLimits
@@ -65,6 +67,7 @@ class Harness:
         self.now = datetime(2026, 11, 2, 12, tzinfo=UTC)
         self.messaging = RecordingMessagingAdapter()
         self.model = Script()
+        self.router_model = Script()
         self.reopen()
 
     def clock(self):
@@ -92,6 +95,7 @@ class Harness:
                 max_steps=max_steps,
             ),
             actor_reference=ACTOR,
+            router=ReplyRouter(self.router_model),
             clock=self.clock,
         )
 
@@ -903,16 +907,113 @@ def test_two_open_cases_ask_which_order_unless_one_is_named(run):
     run.model.add(ask_merchant(first), WAIT, ask_merchant(second), WAIT)
     one, two = asyncio.run(run.coordinator.poll_rejections(MERCHANT))
     calls = len(run.model.seen)
+    run.router_model.add({"unclear": True, "spans": []})
     assert run.reply(MERCHANT_CONTACT, "it is fine").status == "which_order"
     assert len(run.model.seen) == calls
     last = run.sent(MERCHANT_CONTACT)[-1]
     assert first in last and second in last
+    run.router_model.add(
+        {
+            "unclear": False,
+            "spans": [
+                {
+                    "case_id": str(two.case_id),
+                    "order_number": second,
+                    "exact_words": "it is fine",
+                    "source": "held",
+                }
+            ],
+        }
+    )
     result = run.reply(MERCHANT_CONTACT, f"{second} is fine", propose())
     assert result.status == "attached" and result.case_ids == (two.case_id,)
     assert all(
         getattr(m, "text", "") != f"{second} is fine"
         for m in run.store.case_messages(MERCHANT, one.case_id)
     )
+    assert "it is fine" in [
+        m.text for m in run.store.case_messages(MERCHANT, two.case_id) if hasattr(m, "text")
+    ]
+    assert run.store.pending_hold(run._thread(MERCHANT_CONTACT)) is None
+
+
+def test_one_open_case_does_not_claim_an_explicitly_different_order(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_merchant(number), WAIT)
+    calls = len(run.model.seen)
+    other = "SIM-T-999999"
+    result = run.reply(MERCHANT_CONTACT, f"Order {other} is ready")
+    assert result.status == "which_order" and not result.case_ids
+    assert len(run.model.seen) == calls
+    held = run.store.pending_hold(run._thread(MERCHANT_CONTACT))
+    assert held is not None and held[0].text == f"Order {other} is ready"
+    assert all(
+        getattr(message, "text", "") != held[0].text
+        for message in run.store.case_messages(MERCHANT, case.case_id)
+    )
+
+
+def test_one_open_case_holds_bare_known_other_order_number(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(ask_merchant(number), WAIT)
+    other = "987654"
+    run.store.open_case(
+        CoordinationCase(
+            merchant_id="another-merchant",
+            company_order_number=other,
+            trigger=CaseTrigger.REJECTED_CANCELLATION,
+            trigger_reference="synthetic:other-order",
+            opened_at=run.now,
+        )
+    )
+    result = run.reply(MERCHANT_CONTACT, f"{other} is ready")
+    assert result.status == "which_order"
+    assert run.store.pending_hold(run._thread(MERCHANT_CONTACT))[0].text == f"{other} is ready"
+    assert all(
+        getattr(message, "text", "") != f"{other} is ready"
+        for message in run.store.case_messages(MERCHANT, case.case_id)
+    )
+
+
+def test_two_order_reply_wakes_each_case_with_only_its_own_words(run):
+    first, second = run.order(), run.order()
+    run.reject(first)
+    run.reject(second)
+    run.model.add(ask_merchant(first), WAIT, ask_merchant(second), WAIT)
+    one, two = asyncio.run(run.coordinator.poll_rejections(MERCHANT))
+    first_words = f"{first} is ready"
+    second_words = f"{second} must wait"
+    run.router_model.add(
+        {
+            "unclear": False,
+            "spans": [
+                {
+                    "case_id": str(one.case_id),
+                    "order_number": first,
+                    "exact_words": first_words,
+                    "source": "current",
+                },
+                {
+                    "case_id": str(two.case_id),
+                    "order_number": second,
+                    "exact_words": second_words,
+                    "source": "current",
+                },
+            ],
+        }
+    )
+    result = run.reply(MERCHANT_CONTACT, f"{first_words}; {second_words}", propose(), propose())
+    assert result.status == "attached" and result.case_ids == (one.case_id, two.case_id)
+    first_view = [
+        m.text for m in run.store.case_messages(MERCHANT, one.case_id) if hasattr(m, "text")
+    ]
+    second_view = [
+        m.text for m in run.store.case_messages(MERCHANT, two.case_id) if hasattr(m, "text")
+    ]
+    assert first_words in first_view and second_words not in first_view
+    assert second_words in second_view and first_words not in second_view
 
 
 # Trace and cost
