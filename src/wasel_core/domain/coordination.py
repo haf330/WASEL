@@ -341,6 +341,45 @@ class DecisionCommitment(Record):
         return self
 
 
+class CauseState(StrEnum):
+    OPEN = "open"
+    SUPPORTED = "supported"
+    RULED_OUT = "ruled_out"
+
+
+class CaseEvidence(Record):
+    """Something code established for this case: a record's values or a comparison (M45).
+
+    It says what the record held or how two values relate, not that a record is right.
+    """
+
+    case_id: UUID
+    kind: Text
+    summary: Text
+    recorded_at: Timestamp
+
+
+class CaseCause(Record):
+    """One possible cause in the agent's working theory; its conclusion, never a fact.
+
+    Supported or ruled out needs cited evidence, a claim or a company step.
+    """
+
+    case_id: UUID
+    number: int = Field(strict=True, gt=0)
+    description: Text
+    state: CauseState = CauseState.OPEN
+    evidence_refs: tuple[Text, ...] = ()
+    note: Text | None = None
+    updated_at: Timestamp
+
+    @model_validator(mode="after")
+    def check_evidence(self) -> Self:
+        if self.state != CauseState.OPEN and not self.evidence_refs:
+            raise ValueError("a supported or ruled out cause needs cited evidence")
+        return self
+
+
 class CaseTraceEvent(Record):
     """One step of how a case went: model decisions, tool calls, results and cost (M9)."""
 

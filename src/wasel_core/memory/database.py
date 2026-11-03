@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -113,6 +113,15 @@ MIGRATIONS = {
         "resolved_at TEXT)",
         "CREATE INDEX pending_reply_holds ON coordination_reply_holds(thread_id) "
         "WHERE state='pending'",
+    ),
+    11: (
+        "CREATE TABLE coordination_evidence (sequence INTEGER PRIMARY KEY, "
+        "case_id TEXT NOT NULL REFERENCES coordination_cases(case_id), payload TEXT NOT NULL)",
+        "CREATE TRIGGER coordination_evidence_no_update BEFORE UPDATE ON coordination_evidence "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+        "CREATE TABLE coordination_causes ("
+        "case_id TEXT NOT NULL REFERENCES coordination_cases(case_id), "
+        "number INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(case_id,number))",
     ),
 }
 

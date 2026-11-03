@@ -29,8 +29,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   branch recipient routing, a model-read merchant confirmation conversation with
   labelled merchant notes, and one recorded notice sent only after confirmation.
 - [Delivery coordination](docs/coordination.md): a model-driven agent for rejected cancellations
-  that gathers attributed claims from the merchant, parcel holders and Branch Manager, proposes to the
-  manager, tracks whether those asked to act will apply the decision, and handles silence, restarts
+  that investigates order data and attributed claims from the merchant, parcel holders and Branch Manager,
+  gives the manager a conclusion and proposed solution, tracks whether those asked to act will apply the decision, and handles silence, restarts
   and staff changes. Increment 3 adds case-scoped reply attribution and durable ambiguity holds;
   its live model check found excess clarification questions, so acceptance is pending. Simulated company and recording messaging only. Delay
   triggers are not built yet.

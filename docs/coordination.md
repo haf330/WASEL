@@ -1,7 +1,8 @@
 # Delivery coordination (Stage 4)
 
-Local synthetic workflow, not production. An agent handles rejected cancellations: it gathers what
-it needs from the merchant, the people who held the parcel and the Branch Manager, then proposes a solution to the manager, who
+Local synthetic workflow, not production. An agent investigates rejected cancellations: it reads the
+order data, compares values, keeps a working theory, questions the merchant, the people who held the parcel
+and the Branch Manager, then gives the manager a conclusion with its evidence and a proposed solution. The manager
 decides and applies it. Delay triggers are not built yet. No WhatsApp, CRM or company connection, and
 WASEL changes no company records and never contacts customers.
 
@@ -22,12 +23,15 @@ runs and no model is called.
 - `run_due()` handles due deadlines, once each.
 
 Each wake re-reads the company order, then `ToolLoopAgent` (behind the one-method `CaseAgent`
-interface) lets the model propose one tool call at a time, up to ten per wake. Saved records are the
+interface) lets the model propose one tool call at a time, up to 18 per wake. Saved records are the
 agent's only memory, so a wake after a restart is like any other.
 
 | Tool | What code checks |
 |---|---|
 | `read_case`, `read_order` | Nothing to check. These only read. |
+| `read_order_details`, `read_earlier_cases` | Only this order and merchant. Details are saved as evidence the agent can cite: phone, address, item and price now and as first submitted, and any differences. |
+| `compare_phones` | Each value must come from the company record or from someone's words in this case. Code says same, near, different or unreadable, and saves the result as evidence. |
+| `update_theory` | At most six causes. A cause marked supported or ruled out must cite real evidence: `claim:N`, `evidence:N` or `step:N`. |
 | `message_person` | The model gives a role, and optionally a step for someone who held the parcel, never an address. One message per person per wake, none while waiting on that person, and the order is re-read first. The text must name this order, no other order, not copy a manager's message, and not repeat exact words already sent to that person. A first message to someone with an unknown language needs English and Arabic. |
 | `save_claim` | The quote must be exact words from an inbound message. Code attributes it. |
 | `propose_to_manager` | Must cite a saved claim, and only one proposal waits at a time. After a decision, it needs new evidence. Code writes the company facts, attributions and silent people into fixed English sections. |
@@ -36,6 +40,17 @@ agent's only memory, so a wake after a restart is like any other.
 | `record_follow_through` | Their exact words, from someone asked to act: will apply or will not. Saved as their claim as well. |
 | `close_case` | Needs a company step newer than the case opening, or the manager's exact words. Closing messages nobody. |
 | `wait` | Refused if nothing would wake the case. Checked once if the manager just replied to a pending proposal. |
+
+**Investigation rules.** A question must say what each answer would change. Each person gets three
+questions per case until the manager decides; after that the limit no longer applies, because people may need
+answers to carry out the decision. A message showing the company's phone number is refused until that person
+has given a number themselves, so answers stay independent. A proposal needs a saved theory. The agent gets
+a draft list of possible causes as hints (`cause_hints.md`). It is unreviewed by the owner and is not a list of
+company rules.
+
+**The proposal** leads with WASEL's conclusion, labelled as not a verified fact: the most likely cause or
+"Could not determine the cause", then the proposed solution, what happened, what was ruled out, what is still
+open, what was checked, every company step, who said what, conflicts and unknowns.
 
 **Silence** (timings are settings, `coordination_timings`). A person gets one fixed reminder repeating
 the question at 2 hours, with no model call. At 24 hours the agent proposes and lists who did not
@@ -81,7 +96,10 @@ uv run python -m wasel_runtime.geography --settings examples/coordination-luna.t
 simulator's `fixture-coordination-sender` account reads for it. Instructions are in
 `wasel_core/coordination/agent_instructions.md`; the separate reply router uses
 `wasel_core/coordination/routing_instructions.md`. The router shares the agent's model settings and
-usage ledger. Eight invented patterns × 3 calls on the
+usage ledger. Reasoning stays off because low showed no clear gain: on 12 invented hidden-cause scenarios × 3 runs,
+off found the true cause in 26 of 36 and low in 22 of 36, while low had fewer misses (2 against 4) and
+more workable solutions (32 against 30). That gap could be chance. Those scenarios and the scoring were
+written by the coding agent, so this is a comparison, not a pass mark. For routing, eight invented patterns × 3 calls on the
 final prompt scored 17/24 pass^1 and 4/8 pass^3; the seven misses were unnecessary holds,
 with no wrong assignment observed. Owner acceptance of that question rate is pending.
 
@@ -128,8 +146,7 @@ be wrong, so it is not proof. `wasel_core/coordination/compare.py` compares phon
 format, and reports `same`, `near` (a likely typo), `different` or `unreadable`. It says nothing about which is
 right. `cases_for_order` lists earlier cases on an order.
 
-**These are not connected to the agent yet.** The agent cannot read them or compare anything until the
-redesign's next step.
+The agent reads these through `read_order_details`, `read_earlier_cases` and `compare_phones`.
 
 ```bash
 python -m wasel_runtime --settings examples/simulator.toml sim-order-details --number NUMBER --name "Invented Customer" --phone "03 111222" --address "Invented street" --submitted-phone "03 112222"
@@ -145,7 +162,7 @@ its manager, with no fallback. The order's delivery branch is used, or its curre
 
 ## Durable records
 
-`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 10; run
+`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 11; run
 `db-upgrade` on an older database) saves:
 
 | Record | Rule the store enforces |

@@ -32,6 +32,8 @@ def person(reference):
 def act(tool, **fields):
     if tool == "tell_decision":
         fields.setdefault("asks_to_act", False)
+    if tool == "message_person":
+        fields.setdefault("what_answer_changes", "It separates the possible causes.")
     return {"thought": "scripted", "tool": tool, **fields}
 
 
@@ -39,11 +41,15 @@ class Script:
     """Scripted model: returns the listed actions, and records what it was shown."""
 
     def __init__(self, *actions):
-        self.actions = list(actions)
+        self.actions = []
         self.seen = []
+        self.add(*actions)
 
     def add(self, *actions):
-        self.actions.extend(actions)
+        for action in actions:
+            if isinstance(action, dict) and action.get("tool") == "propose_to_manager":
+                self.actions.append(act("update_theory", cause_description="A possible cause."))
+            self.actions.append(action)
 
     async def complete(self, messages, context):
         self.seen.append(messages)
@@ -89,7 +95,7 @@ class Harness:
                 self.company,
                 self.policy,
                 self.model,
-                limits=limits,
+                limits=limits or GeographicLimits(model_attempts=24),
                 diagnostics=diagnostics,
                 clock=self.clock,
                 max_steps=max_steps,
@@ -313,8 +319,13 @@ def test_proposal_has_fixed_sections_quotes_and_goes_to_the_branch_manager(run):
     [text] = run.sent(MANAGER)
     for section in (
         f"WASEL proposal for order {number}",
-        "Company record, latest step:",
-        "Request Cancel, holder driver-7, reason: Wrong Number",
+        "WASEL's conclusion (not a verified fact):",
+        "Could not determine the cause.",
+        "Still open:",
+        "A possible cause.",
+        "What was checked:",
+        "Company record, every step:",
+        "3. Request Cancel, holder Invented Driver, reason: Wrong Number",
         "What happened:",
         "Who said what (statements, not verified):",
         "لا تلغي، الزبون موجود",
@@ -333,10 +344,11 @@ def test_proposal_must_cite_a_claim_and_only_one_waits(run):
     number = run.order()
     run.reject(number)
     case = run.open(propose(claim_numbers=[]), propose(claim_numbers=[9]), propose())
-    assert all("claim_numbers" in r["error"] for r in run.model.results())
+    errors = [r["error"] for r in run.model.results() if "error" in r]
+    assert len(errors) == 2 and all("claim_numbers" in error for error in errors)
     assert len(run.sent(MANAGER)) == 1
     run.reply(MERCHANT_CONTACT, "any news?", propose(), WAIT)
-    assert "already waiting" in run.model.results()[0]["error"]
+    assert "already waiting" in run.model.results()[1]["error"]
     assert len(run.store.case_proposals(MERCHANT, case.case_id)) == 1
 
 
@@ -487,7 +499,7 @@ def test_decline_tells_nobody_and_needs_new_evidence_to_propose_again(run):
     )
     results = run.model.results()
     assert (
-        "Nothing was approved" in results[1]["error"] and "no new evidence" in results[2]["error"]
+        "Nothing was approved" in results[1]["error"] and "no new evidence" in results[3]["error"]
     )
     assert run.sent(MERCHANT_CONTACT) == [] and run.load(case).is_open
     run.now += timedelta(minutes=5)
@@ -588,7 +600,7 @@ def test_reminder_is_fixed_and_silence_leads_to_a_proposal_listing_the_unknown(r
         {"role": "parcel_holder", "who": DRIVER}
     ]
     [text] = run.sent(MANAGER)
-    assert f"No answer from the person who held the parcel ({DRIVER})." in text
+    assert "No answer from the person who held the parcel (Invented Driver)." in text
     assert len(run.sent(DRIVER)) == 2  # One question and one reminder, no more.
     assert run.load(case).is_open
 
@@ -695,9 +707,9 @@ def test_staff_change_during_a_wake_stops_the_old_plan(run):
     run.model = ChangesOrder(propose(), propose(what_happened="Staff moved it."))
     run.reopen()
     [case] = asyncio.run(run.coordinator.poll_rejections(MERCHANT))
-    assert "order changed just now" in run.model.results()[0]["error"]
+    assert "order changed just now" in run.model.results()[1]["error"]
     [text] = run.sent(MANAGER)
-    assert "Picked Up" in text and "Request Cancel" not in text
+    assert "4. Picked Up" in text
     assert run.load(case).last_seen_step == 4
 
 
@@ -1229,7 +1241,7 @@ def test_warehouse_staff_are_not_called_a_driver_in_the_record_or_proposal(run):
     assert participant.role == "parcel_holder"
     assert run.store.case_claims(MERCHANT, case.case_id)[-1].role == "parcel_holder"
     [text] = run.sent(MANAGER)
-    assert f'- person who held the parcel ({clerk}): "at the warehouse"' in text
+    assert '[claim 2] person who held the parcel (Invented Clerk): "at the warehouse"' in text
     assert "driver (" not in text
 
 
@@ -1468,3 +1480,335 @@ def test_commitments_survive_a_restart_and_v8_upgrades(run, tmp_path):
     SQLiteDatabase.initialize(path, dataset="synthetic", version=8)
     SQLiteDatabase.upgrade(path, dataset="synthetic")
     assert SQLiteCoordinationStore(SQLiteDatabase(path, dataset="synthetic")) is not None
+
+
+# Investigating (M45-M50)
+
+
+def with_details(run, number, *, current=None, submitted=None):
+    base = {"customer_name": "Invented", "customer_phone": "03 111222", "address": "Invented st"}
+    run.company.coordination.set_order_details(
+        number, base | (current or {}), base | (submitted or current or {})
+    )
+
+
+def test_reading_details_saves_differences_as_evidence(run):
+    number = run.order()
+    with_details(run, number, submitted={"customer_phone": "03 112222"})
+    run.reject(number)
+    case = run.open(act("read_order_details"), propose())
+    result = run.model.results()[0]
+    assert result["differences"]["customer_phone"] == {
+        "current": "03 111222",
+        "originally_submitted": "03 112222",
+    }
+    [evidence] = run.store.case_evidence(MERCHANT, case.case_id)
+    assert evidence.kind == "company_record" and "first submitted 03 112222" in evidence.summary
+
+
+def test_order_with_no_details_is_reported_not_failed(run):
+    number = run.order()
+    run.reject(number)
+    run.open(act("read_order_details"), propose())
+    assert run.model.results()[0]["found"] is False
+
+
+def test_compare_uses_code_and_only_known_numbers(run):
+    number = run.order()
+    with_details(run, number)
+    run.reject(number, "the right number is 03 112222")
+    case = run.open(
+        act("compare_phones", first_value="03 111222", second_value="03 999999"),
+        act("compare_phones", first_value="03 111222", second_value="03 112222"),
+        propose(),
+    )
+    results = run.model.results()
+    assert "Compare only numbers" in results[0]["error"]
+    assert results[1]["relation"] == "near" and results[1]["evidence_number"] == 1
+    summary = run.store.case_evidence(MERCHANT, case.case_id)[0].summary
+    assert (
+        "the current company record" in summary and "the merchant" in summary and "near" in summary
+    )
+
+
+def test_theory_needs_evidence_to_conclude_and_survives_a_restart(run):
+    number = run.order()
+    with_details(run, number, submitted={"customer_phone": "03 112222"})
+    run.reject(number)
+    case = run.open(
+        act("read_order_details"),
+        act("update_theory", cause_description="The record is wrong.", cause_state="supported"),
+        act(
+            "update_theory",
+            cause_description="The record is wrong.",
+            cause_state="supported",
+            evidence_refs=["evidence:9"],
+        ),
+        act(
+            "update_theory",
+            cause_description="The record is wrong.",
+            cause_state="supported",
+            evidence_refs=["evidence:1", "step:3", "claim:1"],
+        ),
+        act("update_theory", cause_number=7, cause_state="open"),
+        act(
+            "update_theory",
+            cause_description="The driver dialled wrongly.",
+            cause_state="ruled_out",
+            evidence_refs=["claim:1"],
+        ),
+        act(
+            "propose_to_manager",
+            what_happened="The record differs.",
+            proposed_solution="Correct the record.",
+            claim_numbers=[1],
+            conflicts=[],
+            unknowns=[],
+            what_was_checked=["The order details"],
+        ),
+    )
+    run.reopen()
+    causes = run.store.case_causes(MERCHANT, case.case_id)
+    assert [(c.number, c.state) for c in causes] == [
+        (1, "supported"),
+        (2, "ruled_out"),
+        (3, "open"),
+    ]
+    [text] = run.sent(MANAGER)
+    assert "Most likely cause:\n- The record is wrong. Evidence: " in text
+    assert "first submitted 03 112222" in text and "company step 3; claim 1" in text
+    assert "Ruled out:\n- The driver dialled wrongly." in text
+    assert "What was checked:\n- The order details" in text
+
+
+def test_theory_refuses_a_conclusion_without_valid_evidence(run):
+    number = run.order()
+    run.reject(number)
+    run.open(
+        act("update_theory", cause_description="A cause.", cause_state="supported"),
+        act(
+            "update_theory",
+            cause_description="A cause.",
+            cause_state="supported",
+            evidence_refs=["evidence:9"],
+        ),
+        act("update_theory", cause_number=7, cause_state="open"),
+        propose(),
+    )
+    results = run.model.results()
+    assert "must cite evidence_refs" in results[0]["error"]
+    assert "not evidence in this case" in results[1]["error"]
+    assert "not in the working theory" in results[2]["error"]
+
+
+def test_theory_refuses_a_new_cause_past_the_limit_but_allows_changes(run):
+    number = run.order()
+    run.reject(number)
+    run.open(
+        *(act("update_theory", cause_description=f"Cause {n}.") for n in range(1, 8)),
+        act("update_theory", cause_number=6, note="Still possible."),
+        propose(),
+    )
+    results = run.model.results()
+    assert all(result["saved"] for result in results[:6])
+    assert "already has 6 causes" in results[6]["error"]
+    assert results[7]["saved"]
+
+
+def test_proposal_needs_a_working_theory(run):
+    number = run.order()
+    run.reject(number)
+    bare = {k: v for k, v in propose().items()}
+    run.model.actions.append(json.dumps(bare))
+    run.open(propose())
+    assert "Save your working theory" in run.model.results()[0]["error"]
+    assert len(run.sent(MANAGER)) == 1
+
+
+def test_question_needs_a_reason_and_a_limit_per_person(run):
+    number = run.order()
+    run.reject(number)
+    unexplained = act("message_person", role="merchant", text=f"Order {number}?")
+    unexplained["what_answer_changes"] = None
+    first = act("message_person", role="merchant", text=f"Order {number}: first?")
+    case = run.open(unexplained, first, WAIT)
+    assert "what_answer_changes" in run.model.results()[0]["error"]
+    run.reply(
+        MERCHANT_CONTACT,
+        "one",
+        act("message_person", role="merchant", text=f"Order {number}: second?"),
+        WAIT,
+    )
+    run.reply(
+        MERCHANT_CONTACT,
+        "two",
+        act("message_person", role="merchant", text=f"Order {number}: third?"),
+        WAIT,
+    )
+    run.reply(
+        MERCHANT_CONTACT,
+        "three",
+        act("message_person", role="merchant", text=f"Order {number}: fourth?"),
+        propose(),
+    )
+    assert "Stop asking them" in run.model.results()[0]["error"]
+    assert not any("fourth" in text for text in run.sent(MERCHANT_CONTACT))
+    assert run.store.case_proposals(MERCHANT, case.case_id)
+
+
+def test_question_limit_ends_once_the_manager_has_decided(run):
+    number = run.order()
+    run.reject(number)
+    case = run.open(act("message_person", role="merchant", text=f"Order {number}: first?"), WAIT)
+    for answer, question in (("one", "second"), ("two", "third")):
+        run.reply(
+            MERCHANT_CONTACT,
+            answer,
+            act("message_person", role="merchant", text=f"Order {number}: {question}?"),
+            WAIT,
+        )
+    run.reply(MERCHANT_CONTACT, "three", propose())
+    run.reply(
+        MANAGER,
+        "approve",
+        act("record_decision", decision="approve", message_number=8, quote="approve"),
+        act("message_person", role="merchant", text=f"Order {number}: after the decision?"),
+        act("tell_decision", role="merchant", text=f"Order {number}: the manager decided."),
+        WAIT,
+        WAIT,
+    )
+    assert run.store.case_proposals(MERCHANT, case.case_id)[-1].state == "approved"
+    assert run.model.results()[1]["sent"]
+    assert any("after the decision" in text for text in run.sent(MERCHANT_CONTACT))
+
+
+def test_someone_asked_to_act_can_be_answered_when_they_ask_something_back(run):
+    number, case = decided_with_driver_asked(run)
+    answer = f"Order {number}: any time this evening. Will you go?"
+    run.reply(
+        DRIVER,
+        "What time should I go?",
+        act("message_person", role="parcel_holder", text=answer, arabic_text=answer),
+        act("message_person", role="parcel_holder", text=f"Order {number}: again?"),
+        WAIT,
+        WAIT,
+    )
+    results = run.model.results()
+    assert results[0]["sent"]
+    assert "One message per person" in results[1]["error"]
+    assert any("any time this evening" in text for text in run.sent(DRIVER))
+    run.reply(
+        DRIVER,
+        "Okay, I will go at 6.",
+        act(
+            "record_follow_through",
+            message_number=7,
+            quote="Okay, I will go at 6.",
+            answer="will_apply",
+        ),
+        WAIT,
+    )
+    [commitment] = run.store.case_commitments(MERCHANT, case.case_id)
+    assert commitment.state == "will_apply"
+
+
+def test_company_number_is_not_shown_until_they_have_given_it(run):
+    number = run.order()
+    with_details(run, number, submitted={"customer_phone": "03 112222"})
+    run.reject(number)
+    leading = act(
+        "message_person",
+        role="parcel_holder",
+        text=f"Order {number}: did you call 03-111-222?",
+        arabic_text=f"الطلب {number}: هل اتصلت؟",
+    )
+    fair = act(
+        "message_person",
+        role="parcel_holder",
+        text=f"Order {number}: which number did you call?",
+        arabic_text=f"الطلب {number}: بأي رقم اتصلت؟",
+    )
+    run.open(leading, fair, WAIT)
+    assert "Do not show the company's phone number" in run.model.results()[0]["error"]
+    assert all("111" not in text for text in run.sent(DRIVER))
+    # Once they have said it themselves, it may be repeated back.
+    run.reply(
+        DRIVER,
+        "I called 03 111222",
+        act("message_person", role="parcel_holder", text=f"Order {number}: you called 03 111222?"),
+        WAIT,
+    )
+    assert any("you called 03 111222" in text for text in run.sent(DRIVER))
+
+
+def test_decision_may_share_the_number_it_needs(run):
+    number = run.order()
+    with_details(run, number)
+    run.reject(number)
+    run.open(propose())
+    run.reply(
+        MANAGER,
+        "approve, call 03 111222",
+        act("record_decision", decision="approve", message_number=2, quote="approve"),
+        act("tell_decision", role="merchant", text=f"Order {number}: decided."),
+        act(
+            "tell_decision",
+            role="parcel_holder",
+            asks_to_act=True,
+            text=f"Order {number}: the manager decided you call 03 111222.",
+            arabic_text=f"الطلب {number}: قرر المدير.",
+        ),
+        WAIT,
+    )
+    assert "03 111222" in run.sent(DRIVER)[0]
+
+
+def test_company_read_failure_during_a_check_sends_nothing_and_retries(run):
+    number = run.order()
+    with_details(run, number)
+    run.reject(number)
+
+    class Down:
+        def __init__(self, company):
+            self.company = company
+
+        def __getattr__(self, name):
+            return getattr(self.company, name)
+
+        async def read_order_details(self, request):
+            return await self.company.for_scenario("unavailable").read_order_details(request)
+
+    run.company = Down(run.company)
+    run.reopen()
+    case = run.open(act("read_order_details"))
+    assert run.sent() == []
+    assert any(e.kind == "wake_failed" for e in run.store.case_trace(MERCHANT, case.case_id))
+
+
+def test_earlier_cases_are_readable(run):
+    number = run.order()
+    run.reject(number)
+    first = run.open(propose())
+    run.store.close_case(MERCHANT, first.case_id, closed_by="m", reason="Applied", at=run.now)
+    run.company.coordination.add_step(number, "Request Cancel", holder=HOLDER, branch_id="x")
+    run.reject(number)
+    run.open(act("read_earlier_cases"), propose())
+    [earlier] = run.model.results()[0]["earlier_cases"]
+    assert earlier["closure_reason"] == "Applied"
+    assert earlier["causes"][0]["description"] == "A possible cause."
+
+
+def test_v10_database_upgrades_and_evidence_is_append_only(tmp_path, run):
+    import sqlite3
+
+    path = tmp_path / "v10.sqlite3"
+    SQLiteDatabase.initialize(path, dataset="synthetic", version=10)
+    SQLiteDatabase.upgrade(path, dataset="synthetic")
+    assert SQLiteCoordinationStore(SQLiteDatabase(path, dataset="synthetic")) is not None
+    number = run.order()
+    with_details(run, number)
+    run.reject(number)
+    run.open(act("read_order_details"), propose())
+    with run.database.transaction() as con:
+        with pytest.raises(sqlite3.IntegrityError, match="append_only"):
+            con.execute("UPDATE coordination_evidence SET payload='{}'")

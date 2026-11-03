@@ -67,7 +67,12 @@ from wasel_core.memory.coordination import SQLiteCoordinationStore, names_order
 from wasel_core.memory.database import MemoryConflict
 from wasel_core.ports.messaging import MessagingPort
 
-INSTRUCTIONS = Path(__file__).with_name("agent_instructions.md").read_text(encoding="utf-8")
+_HERE = Path(__file__).parent
+INSTRUCTIONS = (
+    (_HERE / "agent_instructions.md").read_text(encoding="utf-8")
+    + "\n"
+    + (_HERE / "cause_hints.md").read_text(encoding="utf-8")
+)
 PROMPT_VERSION = "coordination-agent:" + hashlib.sha256(INSTRUCTIONS.encode()).hexdigest()[:12]
 MAX_PERSON_TEXT = 2000
 # Consecutive failed wakes before a person is asked to look, rather than retrying forever.
@@ -110,7 +115,7 @@ class ToolLoopAgent:
         allowance: UsageAllowance | None = None,
         diagnostics: Callable[[dict], None] | None = None,
         clock=utc_now,
-        max_steps: int = 10,
+        max_steps: int = 18,
     ) -> None:
         self.store, self.messenger, self.company = store, messenger, company
         self.policy, self.model, self.clock = policy, model, clock

@@ -12,8 +12,10 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from wasel_core.domain.coordination import (
+    CaseCause,
     CaseClaim,
     CaseDeadline,
+    CaseEvidence,
     CaseParticipant,
     CaseProposal,
     CaseTraceEvent,
@@ -1095,3 +1097,63 @@ class SQLiteCoordinationStore:
                 (str(case_id),),
             ).fetchall()
             return tuple(decode(CaseTraceEvent, row["payload"]) for row in rows)
+
+    # Evidence and working theory
+
+    def add_evidence(self, merchant_id: str, evidence: CaseEvidence) -> int:
+        """Save a finding once; the same words again return the existing number."""
+        evidence = CaseEvidence.model_validate_json(evidence.model_dump_json())
+        with self.database.transaction(write=True) as con:
+            self._case(con, merchant_id, evidence.case_id)
+            rows = con.execute(
+                "SELECT payload FROM coordination_evidence WHERE case_id=? ORDER BY sequence",
+                (str(evidence.case_id),),
+            ).fetchall()
+            existing = [decode(CaseEvidence, row["payload"]) for row in rows]
+            for number, item in enumerate(existing, start=1):
+                if item.summary == evidence.summary:
+                    return number
+            con.execute(
+                "INSERT INTO coordination_evidence (case_id,payload) VALUES (?,?)",
+                (str(evidence.case_id), evidence.model_dump_json()),
+            )
+            self._audit(con, merchant_id, "coordination.evidence_saved", evidence.case_id)
+        return len(existing) + 1
+
+    def case_evidence(self, merchant_id: str, case_id: UUID) -> tuple[CaseEvidence, ...]:
+        with self.database.transaction() as con:
+            self._case(con, merchant_id, case_id)
+            rows = con.execute(
+                "SELECT payload FROM coordination_evidence WHERE case_id=? ORDER BY sequence",
+                (str(case_id),),
+            ).fetchall()
+            items = tuple(decode(CaseEvidence, row["payload"]) for row in rows)
+            if any(item.case_id != case_id for item in items):
+                raise InvalidMemory("stored evidence belongs to another case")
+            return items
+
+    def save_cause(self, merchant_id: str, cause: CaseCause) -> CaseCause:
+        """Add a cause or replace one by number; the trace keeps how it changed."""
+        cause = CaseCause.model_validate_json(cause.model_dump_json())
+        with self.database.transaction(write=True) as con:
+            self._case(con, merchant_id, cause.case_id)
+            con.execute(
+                "INSERT INTO coordination_causes VALUES (?,?,?) "
+                "ON CONFLICT(case_id,number) DO UPDATE SET payload=excluded.payload",
+                (str(cause.case_id), cause.number, cause.model_dump_json()),
+            )
+            self._audit(con, merchant_id, "coordination.cause_saved", cause.case_id, cause.state)
+        return cause
+
+    def case_causes(self, merchant_id: str, case_id: UUID) -> tuple[CaseCause, ...]:
+        with self.database.transaction() as con:
+            self._case(con, merchant_id, case_id)
+            rows = con.execute(
+                "SELECT payload,number FROM coordination_causes WHERE case_id=? ORDER BY number",
+                (str(case_id),),
+            ).fetchall()
+            causes = tuple(decode(CaseCause, row["payload"]) for row in rows)
+            for cause, row in zip(causes, rows, strict=True):
+                if cause.case_id != case_id or cause.number != row["number"]:
+                    raise InvalidMemory("stored cause identity mismatch")
+            return causes
