@@ -177,6 +177,16 @@ class SQLiteCoordinationStore:
                 self._replace_case(con, case.model_copy(update=cleared))
                 self._audit(con, merchant_id, "coordination.flag_cleared", case_id)
 
+    def cases_for_order(self, merchant_id: str, number: str) -> tuple[CoordinationCase, ...]:
+        """Every case on this order for this merchant, oldest first, open or closed."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT * FROM coordination_cases WHERE merchant_id=? AND company_order_number=? "
+                "ORDER BY rowid",
+                (merchant_id, number),
+            ).fetchall()
+            return tuple(self._decode_case(row) for row in rows)
+
     def order_numbers_except(self, number: str) -> tuple[str, ...]:
         """Every other order WASEL holds a case for, so a message cannot name one by mistake."""
         with self.database.transaction() as con:

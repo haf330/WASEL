@@ -16,7 +16,11 @@ from wasel_core.domain.coordination import (
     CancellationRejectionsResult,
 )
 from wasel_core.domain.creation import CompanyOrderCreationRequest, CompanyOrderCreationResult
-from wasel_core.domain.logistics import CompanyOrderHistoryResult, CompanyOrderReadRequest
+from wasel_core.domain.logistics import (
+    CompanyOrderDetailsResult,
+    CompanyOrderHistoryResult,
+    CompanyOrderReadRequest,
+)
 from wasel_core.domain.lookup import CompanyOrderLookupRequest, CompanyOrderLookupResult
 from wasel_core.domain.pickup import (
     AwaitingPickupOrdersResult,
@@ -238,6 +242,16 @@ class SimulatorHTTPClient:
             request,
             CompanyOrderHistoryResult,
             "order history",
+            {"company_order_number": request.company_order_number},
+        )
+
+    async def read_order_details(self, request):
+        request = CompanyOrderReadRequest.model_validate_json(request.model_dump_json())
+        return await self._read(
+            "/v1/orders/details",
+            request,
+            CompanyOrderDetailsResult,
+            "order details",
             {"company_order_number": request.company_order_number},
         )
 

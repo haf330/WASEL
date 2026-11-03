@@ -2,16 +2,25 @@
 
 Modelled on the anonymized patterns in the Stage 4 decisions file. Which steps exist, how the
 counts are derived, and a rejection needing a current `Request Cancel` are working assumptions
-(T009). A rejection adds no step: the order changes only when staff add one.
+(T009). A rejection adds no step: the order changes only when staff add one. Current and
+first-submitted order details are invented, and whether the company can supply them is unverified.
 """
 
+import json
 from datetime import datetime
 from uuid import uuid4
 
 from pydantic import ValidationError
 
 from wasel_core.domain.coordination import CancellationRejection, CancellationRejectionsResult
-from wasel_core.domain.logistics import CompanyOrderHistory, CompanyOrderHistoryResult, OrderStep
+from wasel_core.domain.logistics import (
+    CompanyOrderDetails,
+    CompanyOrderDetailsResult,
+    CompanyOrderHistory,
+    CompanyOrderHistoryResult,
+    OrderDetails,
+    OrderStep,
+)
 
 STEP_STATUSES = (
     "New Order",
@@ -96,6 +105,40 @@ class SimulatedCoordination:
         with self.state.transaction(write=True) as con:
             self._order(con, number)
             con.execute("UPDATE orders SET delivery_branch=? WHERE number=?", (branch_id, number))
+
+    def set_order_details(self, number, current, submitted=None) -> None:
+        """Set the record, and what the merchant first submitted when it should differ."""
+        current = OrderDetails.model_validate(current)
+        submitted = OrderDetails.model_validate(submitted) if submitted is not None else None
+        with self.state.transaction(write=True) as con:
+            self._order(con, number)
+            con.execute(
+                "INSERT INTO order_details VALUES (?,?,?) ON CONFLICT(number) DO UPDATE "
+                "SET current=excluded.current,submitted=excluded.submitted",
+                (
+                    number,
+                    current.model_dump_json(),
+                    submitted.model_dump_json() if submitted else None,
+                ),
+            )
+
+    @staticmethod
+    def _submitted_order(order):
+        """The order WASEL submitted, for orders created through the creation route."""
+        try:
+            draft = json.loads(order["request"]).get("order")
+        except ValueError:
+            return None
+        if not draft:
+            return None
+        return OrderDetails(
+            customer_name=draft["customer_name"],
+            customer_phone=draft["customer_phone"],
+            alternative_phone=draft.get("alternative_phone"),
+            address=draft.get("clarified_address") or draft["original_address"],
+            parcel_description=draft.get("parcel_description"),
+            order_price=str(draft["order_price"]),
+        )
 
     def reject_cancellation(self, number, merchant_reply, contact_reference):
         """Record the simulated CRM event for the order's current cancel request, once."""
@@ -192,6 +235,63 @@ class SimulatedCoordination:
                     **fields,
                     status="invalid_company_data",
                     reason="Synthetic order steps are malformed",
+                )
+
+    def details(self, request, scenario):
+        number = request.company_order_number
+        with self.state.transaction() as con:
+            fields = dict(
+                company_order_number=number,
+                input_fingerprint=request.fingerprint(),
+                evaluated_at=self.state.now(con),
+            )
+            failure = self._failure(request, scenario, con)
+            if failure:
+                return CompanyOrderDetailsResult(**fields, status=failure[0], reason=failure[1])
+            order = con.execute(
+                "SELECT * FROM orders WHERE number=? AND merchant=?",
+                (number, request.account_context.merchant_id),
+            ).fetchone()
+            no_information = CompanyOrderDetailsResult(
+                **fields, status="no_information", reason="Synthetic order has no details"
+            )
+            if (
+                order is None
+                or datetime.fromisoformat(order["visible_at"]) > fields["evaluated_at"]
+            ):
+                return no_information
+            row = con.execute(
+                "SELECT current,submitted FROM order_details WHERE number=?", (number,)
+            ).fetchone()
+            try:
+                if row is not None:
+                    current = OrderDetails.model_validate_json(row["current"])
+                    submitted = (
+                        OrderDetails.model_validate_json(row["submitted"])
+                        if row["submitted"]
+                        else None
+                    )
+                else:
+                    current = submitted = self._submitted_order(order)
+                    if current is None:
+                        return no_information
+                return CompanyOrderDetailsResult(
+                    **fields,
+                    status="found",
+                    details=CompanyOrderDetails(
+                        company_order_number=number,
+                        merchant_id=order["merchant"],
+                        current=current,
+                        originally_submitted=submitted,
+                        observed_at=fields["evaluated_at"],
+                        source_reference="simulator:order-details",
+                    ),
+                )
+            except (ValidationError, KeyError, TypeError):
+                return CompanyOrderDetailsResult(
+                    **fields,
+                    status="invalid_company_data",
+                    reason="Synthetic order details are malformed",
                 )
 
     def rejections(self, request, scenario):

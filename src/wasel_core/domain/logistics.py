@@ -127,6 +127,32 @@ class CompanyOrderHistory(Record):
         return None
 
 
+class OrderDetails(Record):
+    """What a company record says about one order. A record can be wrong; it is not proof."""
+
+    customer_name: Text
+    customer_phone: Text
+    alternative_phone: Text | None = None
+    address: Text
+    parcel_description: Text | None = None
+    order_price: Text | None = None
+
+
+class CompanyOrderDetails(Record):
+    """The order as the company holds it now, and as the merchant first submitted it.
+
+    The two can differ, which is itself evidence of where a wrong value came from. An order
+    with no saved submission has `originally_submitted` empty.
+    """
+
+    company_order_number: Text
+    merchant_id: Text
+    current: OrderDetails
+    originally_submitted: OrderDetails | None = None
+    observed_at: Timestamp
+    source_reference: Text
+
+
 class _ReadResult(Record):
     company_order_number: Text
     input_fingerprint: Fingerprint
@@ -190,4 +216,25 @@ class CompanyOrderHistoryResult(_ReadResult):
     def matches_request(self, request: CompanyOrderReadRequest) -> bool:
         return super().matches_request(request) and (
             self.history is None or self.history.merchant_id == request.account_context.merchant_id
+        )
+
+
+class CompanyOrderDetailsResult(_ReadResult):
+    """Another merchant's order reads as no information, the same as a missing order."""
+
+    details: CompanyOrderDetails | None = None
+
+    @model_validator(mode="after")
+    def check_outcome(self) -> Self:
+        self.check_payload(self.details is not None)
+        if (
+            self.details is not None
+            and self.details.company_order_number != self.company_order_number
+        ):
+            raise ValueError("details must be for the requested order")
+        return self
+
+    def matches_request(self, request: CompanyOrderReadRequest) -> bool:
+        return super().matches_request(request) and (
+            self.details is None or self.details.merchant_id == request.account_context.merchant_id
         )

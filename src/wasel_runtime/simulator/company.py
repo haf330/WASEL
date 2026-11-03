@@ -71,6 +71,10 @@ class SimulatedCompany:
         request = CompanyOrderReadRequest.model_validate_json(request.model_dump_json())
         return await asyncio.to_thread(self.coordination.history, request, self.scenario)
 
+    async def read_order_details(self, request):
+        request = CompanyOrderReadRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.coordination.details, request, self.scenario)
+
     async def list_cancellation_rejections(self, request):
         request = CancellationRejectionsRequest.model_validate_json(request.model_dump_json())
         return await asyncio.to_thread(self.coordination.rejections, request, self.scenario)

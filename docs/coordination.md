@@ -120,6 +120,21 @@ python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --n
 
 The company questions are T009 in the workspace planning record.
 
+### Order details and comparing values
+
+`read_order_details` returns what the company record says now and what the merchant first submitted: phone,
+address, item and price. The two can differ, which is evidence of where a wrong value came from. A record can
+be wrong, so it is not proof. `wasel_core/coordination/compare.py` compares phone numbers exactly, in any common
+format, and reports `same`, `near` (a likely typo), `different` or `unreadable`. It says nothing about which is
+right. `cases_for_order` lists earlier cases on an order.
+
+**These are not connected to the agent yet.** The agent cannot read them or compare anything until the
+redesign's next step.
+
+```bash
+python -m wasel_runtime --settings examples/simulator.toml sim-order-details --number NUMBER --name "Invented Customer" --phone "03 111222" --address "Invented street" --submitted-phone "03 112222"
+```
+
 ## Branch limits
 
 `coordination_limits` in the settings file sets each branch's `late_limit_hours` and

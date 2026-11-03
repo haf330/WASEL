@@ -6,7 +6,11 @@ from wasel_core.domain.coordination import (
     CancellationRejectionsRequest,
     CancellationRejectionsResult,
 )
-from wasel_core.domain.logistics import CompanyOrderHistoryResult, CompanyOrderReadRequest
+from wasel_core.domain.logistics import (
+    CompanyOrderDetailsResult,
+    CompanyOrderHistoryResult,
+    CompanyOrderReadRequest,
+)
 
 
 class CompanyCoordinationPort(Protocol):
@@ -21,6 +25,16 @@ class CompanyCoordinationPort(Protocol):
         self, request: CompanyOrderReadRequest
     ) -> CompanyOrderHistoryResult:
         """Return the order's steps; another merchant's order reads as no information."""
+        ...
+
+    async def read_order_details(
+        self, request: CompanyOrderReadRequest
+    ) -> CompanyOrderDetailsResult:
+        """Return the order's current and first-submitted values, including customer contact.
+
+        These go to the agent and never directly to a person (M47). Another merchant's order
+        reads as no information.
+        """
         ...
 
     async def list_cancellation_rejections(

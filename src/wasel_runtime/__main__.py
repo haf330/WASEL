@@ -54,6 +54,12 @@ def parser() -> argparse.ArgumentParser:
     delivery = commands.add_parser("sim-delivery-branch")
     delivery.add_argument("--number", required=True)
     delivery.add_argument("--branch", required=True)
+    details = commands.add_parser("sim-order-details")
+    details.add_argument("--number", required=True)
+    details.add_argument("--name", required=True)
+    details.add_argument("--phone", required=True)
+    details.add_argument("--address", required=True)
+    details.add_argument("--submitted-phone")
     rejection = commands.add_parser("sim-cancel-reject")
     rejection.add_argument("--number", required=True)
     rejection.add_argument("--reply", required=True)
@@ -127,6 +133,15 @@ def run(args) -> dict:
         if args.command == "sim-delivery-branch":
             company.coordination.set_delivery_branch(args.number, args.branch)
             return {"delivery_branch_updated": True}
+        if args.command == "sim-order-details":
+            current = {
+                "customer_name": args.name,
+                "customer_phone": args.phone,
+                "address": args.address,
+            }
+            submitted = current | {"customer_phone": args.submitted_phone or args.phone}
+            company.coordination.set_order_details(args.number, current, submitted)
+            return {"order_details_updated": True}
         if args.command == "sim-cancel-reject":
             event = company.coordination.reject_cancellation(args.number, args.reply, args.contact)
             return {"rejection": event.model_dump(mode="json")}

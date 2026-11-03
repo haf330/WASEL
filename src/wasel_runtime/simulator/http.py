@@ -25,6 +25,7 @@ ROUTES = {
     "/v1/pickup/profile": (PickupReadRequest, "read_pickup_profile"),
     "/v1/pickup/orders": (PickupReadRequest, "list_orders_awaiting_pickup"),
     "/v1/orders/history": (CompanyOrderReadRequest, "read_order_history"),
+    "/v1/orders/details": (CompanyOrderReadRequest, "read_order_details"),
     "/v1/coordination/rejections": (
         CancellationRejectionsRequest,
         "list_cancellation_rejections",

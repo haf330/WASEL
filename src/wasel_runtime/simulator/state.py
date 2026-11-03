@@ -10,9 +10,10 @@ from uuid import uuid4
 from wasel_core.memory.database import InvalidMemory, MemoryUnavailable
 
 SIMULATOR_ID = 0x5753494D
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 # Version 2 adds synthetic entry source and pickup status. Not company statuses.
 # Version 3 adds synthetic order steps, delivery branch and CRM rejection events.
+# Version 4 adds synthetic current and first-submitted order details.
 UPGRADES = {
     2: (
         "ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'wasel'",
@@ -26,6 +27,10 @@ UPGRADES = {
         "CREATE TABLE cancellation_rejections (sequence INTEGER PRIMARY KEY, "
         "reference TEXT UNIQUE NOT NULL,number TEXT NOT NULL,merchant TEXT NOT NULL, "
         "step_sequence INTEGER NOT NULL,payload TEXT NOT NULL,UNIQUE(number,step_sequence))",
+    ),
+    4: (
+        "CREATE TABLE order_details (number TEXT PRIMARY KEY,current TEXT NOT NULL, "
+        "submitted TEXT)",
     ),
 }
 PICKUP_STATUSES = ("awaiting_pickup", "collected")
@@ -137,6 +142,7 @@ class SimulatorState:
                 "final_outcomes",
                 "order_steps",
                 "cancellation_rejections",
+                "order_details",
             ):
                 con.execute(f"DELETE FROM {table}")
             con.execute("UPDATE meta SET value=? WHERE key='epoch'", (uuid4().hex,))
