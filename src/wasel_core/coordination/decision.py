@@ -1,7 +1,7 @@
 """One model decision per wake for the investigation stage (M55).
 
-Code prepares the whole case file first: it saves every reply as a claim, reads the order details
-and compares phone numbers. The model then returns one decision: its thinking, its causes with the fact
+Code prepares the case file first: it saves every reply as a claim, reads the order details and
+compares phone numbers. The model then returns one decision: its thinking, its causes with the fact
 that would settle each one, and what happens next. Code carries that out through the same checked
 tools as the step loop, so every safety rule still applies. A refused decision goes back to the
 model with the reason, a bounded number of times. Once a proposal exists the step loop takes over,
@@ -100,7 +100,8 @@ class DecisionAgent(ToolLoopAgent):
             raw = await self.model.complete(messages, context)
             cost = [e for e in context.events[seen:] if e.get("kind") == "model"]
             try:
-                decoded, _end = json.JSONDecoder().raw_decode(raw.strip())
+                raw = raw.strip()
+                decoded, end = json.JSONDecoder().raw_decode(raw)
                 decision = InvestigationDecision.model_validate(decoded)
             except (ValueError, ValidationError):
                 context.corrections += 1
@@ -118,6 +119,9 @@ class DecisionAgent(ToolLoopAgent):
                 decision=decision.model_dump(mode="json"),
                 problems=problems,
                 model=cost,
+                # Text after the decision is ignored, but it is paid for, so it stays visible.
+                ignored_after_decision=len(raw) - end,
+                ignored_sample=raw[end : end + 400],
             )
             if tools.finished is not None:
                 return WakeOutcome(tools.finished)
