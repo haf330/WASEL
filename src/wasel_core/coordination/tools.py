@@ -105,7 +105,7 @@ class AgentAction(Record):
     arabic_text: str | None = Field(default=None, max_length=1500)
     message_number: int | None = None
     quote: str | None = Field(default=None, max_length=800)
-    could_not_determine: str | None = Field(default=None, max_length=500)
+    could_not_determine: str | None = Field(default=None, max_length=1500)
     what_happened: str | None = Field(default=None, max_length=1500)
     proposed_solution: str | None = Field(default=None, max_length=800)
     claim_numbers: tuple[int, ...] | None = None

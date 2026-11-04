@@ -63,7 +63,7 @@ class Question(Record):
 
 class ProposalDraft(Record):
     conclusion: Literal["best_explanation", "could_not_determine"]
-    why_undetermined: str | None = Field(default=None, max_length=500)
+    why_undetermined: str | None = Field(default=None, max_length=1500)
     what_happened: str = Field(max_length=1500)
     proposed_solution: str = Field(max_length=800)
     conflicts: tuple[str, ...] = ()

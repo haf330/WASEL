@@ -30,6 +30,9 @@ Fill in:
 - `findings`: for `send_back`, each specific problem, naming the step and the evidence. Otherwise empty.
 - `how_to_fix`: for `send_back`, exactly what the agent should do: which conclusion to correct and why, or which fact to get and from whom. The
   agent will do the work and write the conclusion. Do not write its messages for it. WASEL changes no records and contacts no customers.
+  The agent can reach only the people in `evidence.people` marked as contactable: the merchant and parcel holders during the investigation, and
+  the Branch Manager only if nobody else could know. It cannot reach Customer Service, warehouse lines or company systems, so do not send it
+  back for those. If only they could supply a fact, that belongs in the proposal's unknowns and solution, for the manager.
 - `conclusion`, `cause` and `why_undetermined`: your own final view of the case, in plain words. The manager sees it only if you and the agent still
   differ at the end.
 
