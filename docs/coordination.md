@@ -50,12 +50,13 @@ reason, in which case it names no cause. It also pushes back once if an open cau
 goes back to the model, up to four decisions a wake, then the case is flagged. Once a proposal exists, the step loop takes over.
 It has run only on invented data, in single runs per scenario.
 
-**Reviewer.** With `agent_kind="reviewed"`, a proposal is held while `coordination/review.py` makes two calls, on its own model when `reviewer_settings_path` is given, such as
-`examples/coordination-reviewer-haiku.toml`. One forms
-a conclusion from the evidence without seeing the agent's causes, thinking or draft. The other also sees the agent's whole path and returns
-a final conclusion and solution, which lead the proposal. If the kinds differ or it disagrees, the manager also sees the agent's view. It
-may send one question back, once a case, through the same checks as any question. It sends nothing itself. If it fails after retries,
-the proposal goes out labelled "Not reviewed". In single live runs on invented data it has not yet improved the conclusions: on Luna it changed none, and on Claude Haiku 5.5 it wrongly overruled two.
+**Reviewer.** With `agent_kind="reviewed"`, a proposal is held while `coordination/review.py` makes two calls, on its own model when
+`reviewer_settings_path` is given, such as `examples/coordination-reviewer-haiku.toml`. One forms a view from the evidence without seeing the agent's
+causes, thinking or draft. The other audits the agent's whole path: whether each call was appropriate, how the result was interpreted, the next action,
+and whether the conclusion matches the evidence. It accepts, or sends the agent back with findings and a fix, at most twice. The agent writes the
+conclusion. Each send-back gives two more questions per person and three more decisions in that wake, and allows questions at the silence deadline for
+that wake. The reviewer sends nothing itself. The manager sees any unresolved concerns, and both views if they still differ. If it fails after retries,
+the proposal goes out labelled "Not reviewed". It has run only on invented data, in single runs, and its send-backs have not yet improved results.
 
 **Investigation rules.** The agent must save two separate causes before its first question, and give its thinking
 (facts established, what would test each cause, what does not fit) with every question and proposal. On the first wake
