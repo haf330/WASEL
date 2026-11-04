@@ -93,6 +93,7 @@ class AgentAction(Record):
     arabic_text: str | None = Field(default=None, max_length=1500)
     message_number: int | None = None
     quote: str | None = Field(default=None, max_length=800)
+    could_not_determine: str | None = Field(default=None, max_length=500)
     what_happened: str | None = Field(default=None, max_length=1500)
     proposed_solution: str | None = Field(default=None, max_length=800)
     claim_numbers: tuple[int, ...] | None = None
@@ -948,6 +949,7 @@ class CaseTools:
             action.conflicts or (),
             unknowns,
             action.what_was_checked or (),
+            action.could_not_determine,
         )
         proposal = self.store.save_proposal(
             self.merchant_id,
@@ -983,12 +985,18 @@ class CaseTools:
         evidence = "; ".join(self._describe_ref(ref) for ref in cause.evidence_refs)
         return f"- {cause.description}" + (f" Evidence: {evidence}." if evidence else "")
 
-    def _render(self, what, solution, claims, conflicts, unknowns, checked) -> str:
+    def _render(
+        self, what, solution, claims, conflicts, unknowns, checked, undetermined=None
+    ) -> str:
         """Fixed English sections (M22, M45); code writes the facts, attributions and theory."""
         causes = self._causes()
         supported = [c for c in causes if c.state == CauseState.SUPPORTED]
         ruled_out = [c for c in causes if c.state == CauseState.RULED_OUT]
         still_open = [c for c in causes if c.state == CauseState.OPEN]
+        if undetermined:
+            # An undetermined conclusion names no cause, so any it leaned towards stays open.
+            still_open = supported + still_open
+            supported = []
         lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
         lines += [
             f"WASEL proposal for order {self.case.company_order_number}",
@@ -998,7 +1006,7 @@ class CaseTools:
             "WASEL's conclusion (not a verified fact):",
             *(
                 [f"Most likely cause:\n{self._cause_line(cause)}" for cause in supported]
-                or ["Could not determine the cause."]
+                or [f"Could not determine the cause. {undetermined or ''}".strip()]
             ),
             "",
             "Proposed solution:",

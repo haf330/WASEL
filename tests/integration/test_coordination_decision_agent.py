@@ -43,6 +43,7 @@ def cause(description, **fields):
 
 
 TWO_CAUSES = [cause("The parcel never left the warehouse."), cause("The customer was out.")]
+BEST = cause("The customer was out.", number=2, state="supported", evidence=["claim:1"])
 
 
 def decision(next_step, **fields):
@@ -69,13 +70,16 @@ def question(role, number, text="do you physically have the parcel?", **fields):
     }
 
 
-def draft():
+def draft(**fields):
     return {
+        "conclusion": "best_explanation",
+        "why_undetermined": None,
         "what_happened": "The merchant says the customer is home.",
         "proposed_solution": "Re-deliver the order, because the customer is home.",
         "conflicts": [],
         "unknowns": [],
         "what_was_checked": ["Order details."],
+        **fields,
     }
 
 
@@ -241,7 +245,7 @@ def test_it_cannot_propose_while_a_reply_is_awaited(run):
     run.reply(
         DRIVER_CONTACT,
         "I have it.",
-        decision("propose", proposal=draft(), causes=[]),
+        decision("propose", proposal=draft(), causes=[BEST]),
         decision("wait", causes=[]),
     )
     assert run.store.case_proposals(MERCHANT, case.case_id) == ()
@@ -253,12 +257,13 @@ def test_an_open_deciding_fact_gets_one_push_before_a_proposal_can_go(run):
     case = run.open(ask_everyone(number))
     run.reply(DRIVER_CONTACT, "I have it.", decision("wait", causes=[]))
     open_fact = [
+        BEST,
         cause(
             "The customer works in the mornings.",
-            number=2,
+            number=1,
             deciding_fact="When the customer can be reached",
             who_knows="merchant",
-        )
+        ),
     ]
     run.reply(
         MERCHANT_CONTACT,
@@ -276,15 +281,52 @@ def test_an_open_deciding_fact_gets_one_push_before_a_proposal_can_go(run):
 def test_silence_past_the_deadline_gets_a_proposal_with_the_silence_stated(run):
     number = run.order()
     case = run.open(ask_everyone(number))
-    run.due(decision("propose", proposal=draft(), causes=[]), hours=24)
+    run.due(decision("propose", proposal=draft(), causes=[BEST]), hours=24)
     [proposal] = run.store.case_proposals(MERCHANT, case.case_id)
     assert "No answer from the merchant" in proposal.text
+
+
+def test_could_not_determine_is_a_real_answer_in_the_proposal(run):
+    number = run.order()
+    case = run.open(ask_everyone(number))
+    why = "The driver reports calls and the customer reports none; nothing separates them."
+    undetermined = draft(conclusion="could_not_determine", why_undetermined=why)
+    run.due(decision("propose", proposal=undetermined, causes=[BEST]), hours=24)
+    [proposal] = run.store.case_proposals(MERCHANT, case.case_id)
+    assert f"Could not determine the cause. {why}" in proposal.text
+    assert "Most likely cause" not in proposal.text
+    still_open = proposal.text.split("Still open:")[1].split("What was checked:")[0]
+    assert "The customer was out." in still_open
+
+
+def test_could_not_determine_must_say_why(run):
+    number = run.order()
+    case = run.open(ask_everyone(number))
+    run.due(
+        decision("propose", proposal=draft(conclusion="could_not_determine"), causes=[BEST]),
+        decision("propose", proposal=draft(), causes=[BEST]),
+        hours=24,
+    )
+    assert "why_undetermined" in json.loads(run.model.seen[-1][-1]["content"])["not_done"][0]
+    assert len(run.store.case_proposals(MERCHANT, case.case_id)) == 1
+
+
+def test_a_best_explanation_needs_a_supported_cause(run):
+    number = run.order()
+    case = run.open(ask_everyone(number))
+    run.due(
+        decision("propose", proposal=draft(), causes=[]),
+        decision("propose", proposal=draft(), causes=[BEST]),
+        hours=24,
+    )
+    assert "supported" in json.loads(run.model.seen[-1][-1]["content"])["not_done"][0]
+    assert "Most likely cause" in run.store.case_proposals(MERCHANT, case.case_id)[0].text
 
 
 def test_the_step_loop_takes_over_once_a_proposal_exists(run):
     number = run.order()
     case = run.open(ask_everyone(number))
-    run.due(decision("propose", proposal=draft(), causes=[]), hours=24)
+    run.due(decision("propose", proposal=draft(), causes=[BEST]), hours=24)
     action = {"thought": "scripted", "tool": "wait", "reason": "not a decision"}
     run.reply("synthetic:fixture-branch-manager", "let me check", action, action)
     assert run.store.case_proposals(MERCHANT, case.case_id)[0].state == "pending"

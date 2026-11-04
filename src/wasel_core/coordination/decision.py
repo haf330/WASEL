@@ -57,6 +57,8 @@ class Question(Record):
 
 
 class ProposalDraft(Record):
+    conclusion: Literal["best_explanation", "could_not_determine"]
+    why_undetermined: str | None = Field(default=None, max_length=500)
     what_happened: str = Field(max_length=1500)
     proposed_solution: str = Field(max_length=800)
     conflicts: tuple[str, ...] = ()
@@ -298,6 +300,13 @@ class DecisionAgent(ToolLoopAgent):
         draft = decision.proposal
         if draft is None:
             return ["proposal is required to propose."]
+        undetermined = (draft.why_undetermined or "").strip()
+        if draft.conclusion == "could_not_determine" and not undetermined:
+            return ["why_undetermined is required: say what conflicts and what would settle it."]
+        if draft.conclusion == "best_explanation" and not any(
+            cause.state == CauseState.SUPPORTED for cause in tools._causes()
+        ):
+            return ["best_explanation needs a supported cause. Otherwise use could_not_determine."]
         if tools.wake.reason != "no_answer" and not tools.checked_deciding_facts:
             tools.checked_deciding_facts = True
             unasked = _unasked_deciding_facts(tools, decision)
@@ -313,6 +322,9 @@ class DecisionAgent(ToolLoopAgent):
             AgentAction(
                 thought="decision",
                 tool="propose_to_manager",
+                could_not_determine=undetermined
+                if draft.conclusion == "could_not_determine"
+                else None,
                 what_happened=draft.what_happened,
                 proposed_solution=draft.proposed_solution,
                 # Code cites everything anyone said, so the manager sees it all, correctly quoted.
