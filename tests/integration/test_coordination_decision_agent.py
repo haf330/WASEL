@@ -9,9 +9,10 @@ import pytest
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.agent import CaseCoordinator
 from wasel_core.coordination.decision import DecisionAgent
+from wasel_core.coordination.review import Reviewer
 from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.domain.messaging import MessageRecipient
-from wasel_core.geography.execution import GeographicLimits
+from wasel_core.geography.execution import DependencyFailure, GeographicLimits
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_runtime.settings import FilePolicy
@@ -90,7 +91,10 @@ class Script:
 
     async def complete(self, messages, context):
         self.seen.append(messages)
-        return json.dumps(self.decisions.pop(0), ensure_ascii=False)
+        reply = self.decisions.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False)
 
     def case_file(self, index=-1):
         content = json.loads(self.seen[index][-1]["content"])
@@ -98,8 +102,10 @@ class Script:
 
 
 class Harness:
-    def __init__(self, company, database, policy):
+    def __init__(self, company, database, policy, *, reviewed=False):
         self.company = company
+        self.blind_model, self.compare_model = Script(), Script()
+        reviewer = Reviewer(self.blind_model, self.compare_model) if reviewed else None
         self.now = datetime(2026, 11, 2, 12, tzinfo=UTC)
         self.messaging = RecordingMessagingAdapter()
         self.model = Script()
@@ -117,6 +123,7 @@ class Harness:
                 self.model,
                 limits=GeographicLimits(model_attempts=24),
                 clock=lambda: self.now,
+                reviewer=reviewer,
             ),
             actor_reference="fixture-coordination-sender",
             clock=lambda: self.now,
@@ -161,6 +168,11 @@ class Harness:
 @pytest.fixture
 def run(company, database, simulator_settings):
     return Harness(company, database, FilePolicy(simulator_settings).get_policy())
+
+
+@pytest.fixture
+def reviewed(company, database, simulator_settings):
+    return Harness(company, database, FilePolicy(simulator_settings).get_policy(), reviewed=True)
 
 
 def ask_everyone(number):
@@ -339,3 +351,172 @@ def test_running_out_of_decisions_flags_the_case(run):
     bad = decision("ask", questions=[question("parcel_holder", number, holder_step=999)])
     case = run.open(bad, bad, bad, bad)
     assert run.store.load_case(MERCHANT, case.case_id).flag_reason == "agent_stalled"
+
+
+# The reviewer
+
+
+def blind(**fields):
+    return {
+        "thinking": "Blind thinking.",
+        "conclusion": "best_explanation",
+        "cause": "The customer was asleep during the calls.",
+        "evidence": ["claim:1"],
+        "why_undetermined": None,
+        "what_would_settle": None,
+        **fields,
+    }
+
+
+def verdict(kind="agree", **fields):
+    return {
+        "thinking": "Compare thinking.",
+        "verdict": kind,
+        "conclusion": "best_explanation",
+        "cause": "The customer was asleep during the calls.",
+        "evidence": ["claim:1", "claim:99"],
+        "why_undetermined": None,
+        "what_would_settle": "When the customer is awake.",
+        "proposed_solution": "Retry in the evening, because the morning calls went unanswered.",
+        "question": None,
+        **fields,
+    }
+
+
+def propose_after_silence(harness, number, *review_replies):
+    harness.compare_model.decisions.extend(review_replies[1::2])
+    harness.blind_model.decisions.extend(review_replies[0::2])
+    case = harness.open(ask_everyone(number))
+    harness.due(decision("propose", proposal=draft(), causes=[BEST]), hours=24)
+    return case
+
+
+def test_the_blind_call_sees_evidence_but_nothing_the_agent_concluded(reviewed):
+    number = reviewed.order()
+    propose_after_silence(reviewed, number, blind(), verdict())
+    seen = reviewed.blind_model.seen[0][-1]["content"]
+    assert "Blind thinking" not in seen and "Scripted thinking" not in seen
+    assert "The customer was out" not in seen and "Re-deliver the order" not in seen
+    assert json.loads(seen)["claims"]
+
+
+def test_the_compare_call_sees_the_agents_whole_path(reviewed):
+    number = reviewed.order()
+    propose_after_silence(reviewed, number, blind(), verdict())
+    seen = json.loads(reviewed.compare_model.seen[0][-1]["content"])
+    assert seen["your_blind_conclusion"]["thinking"] == "Blind thinking."
+    assert seen["agent_path"][0]["thinking"] == "Scripted thinking."
+    assert seen["agent_path"][-1]["proposal"]["proposed_solution"].startswith("Re-deliver")
+    assert seen["go_back_allowed"] is False
+
+
+def test_the_reviewers_conclusion_and_solution_lead_the_proposal(reviewed):
+    number = reviewed.order()
+    case = propose_after_silence(reviewed, number, blind(), verdict())
+    [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
+    assert "Most likely cause:\n- The customer was asleep during the calls." in proposal.text
+    assert "The customer was out." not in proposal.text
+    assert "claim 99" not in proposal.text
+    assert proposal.proposed_solution.startswith("Retry in the evening")
+    assert "What would settle it: When the customer is awake." in proposal.text
+
+
+def test_when_they_disagree_the_manager_sees_both(reviewed):
+    number = reviewed.order()
+    undetermined = verdict(
+        "disagree",
+        conclusion="could_not_determine",
+        cause=None,
+        why_undetermined="Accounts conflict.",
+    )
+    case = propose_after_silence(reviewed, number, blind(), undetermined)
+    [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
+    assert "Could not determine the cause. Accounts conflict." in proposal.text
+    assert "Most likely cause" not in proposal.text
+    assert (
+        "The investigating agent concluded differently:\n- The customer was out." in proposal.text
+    )
+
+
+def test_a_different_kind_of_conclusion_counts_as_disagreement_whatever_it_is_labelled(reviewed):
+    number = reviewed.order()
+    undetermined = verdict(
+        "agree", conclusion="could_not_determine", cause=None, why_undetermined="Accounts conflict."
+    )
+    case = propose_after_silence(reviewed, number, blind(), undetermined)
+    [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
+    assert "The investigating agent concluded differently" in proposal.text
+
+
+def test_a_failed_review_still_sends_the_proposal_labelled_not_reviewed(reviewed):
+    number = reviewed.order()
+    case = propose_after_silence(reviewed, number, DependencyFailure("model_timeout"))
+    [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
+    assert "Not reviewed: the independent review failed" in proposal.text
+    assert "Most likely cause:\n- The customer was out." in proposal.text
+    assert proposal.proposed_solution.startswith("Re-deliver")
+
+
+def test_unreadable_review_output_counts_as_a_failed_review(reviewed):
+    number = reviewed.order()
+    case = propose_after_silence(reviewed, number, "not json", verdict(), "still not json")
+    [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
+    assert "Not reviewed" in proposal.text
+
+
+def go_back(number):
+    return verdict(
+        "go_back",
+        question={
+            "role": "merchant",
+            "holder_step": None,
+            "text": f"Order {number}: when does the customer wake up?",
+            "arabic_text": None,
+            "what_answer_changes": "It sets the retry time.",
+        },
+    )
+
+
+def propose_on_reply(harness, reference, text):
+    harness.reply(reference, text, decision("propose", proposal=draft(), causes=[BEST]))
+
+
+def test_it_can_send_the_case_back_once_and_nothing_goes_to_the_manager_yet(reviewed):
+    number = reviewed.order()
+    case = reviewed.open(ask_everyone(number))
+    reviewed.reply(DRIVER_CONTACT, "It rang.", decision("wait", causes=[]))
+    reviewed.blind_model.decisions.extend([blind(), blind()])
+    reviewed.compare_model.decisions.extend([go_back(number), go_back(number)])
+    propose_on_reply(reviewed, MERCHANT_CONTACT, "The customer is home.")
+    assert reviewed.store.case_proposals(MERCHANT, case.case_id) == ()
+    assert "when does the customer wake up" in reviewed.sent(MERCHANT_CONTACT)[-1]
+
+    # A second go-back is ignored, and the proposal goes out with the final conclusion.
+    propose_on_reply(reviewed, MERCHANT_CONTACT, "After noon.")
+    assert len(reviewed.sent(MERCHANT_CONTACT)) == 2
+    assert len(reviewed.store.case_proposals(MERCHANT, case.case_id)) == 1
+    assert json.loads(reviewed.compare_model.seen[-1][-1]["content"])["go_back_allowed"] is False
+
+
+def test_a_refused_go_back_falls_through_to_the_proposal(reviewed):
+    number = reviewed.order()
+    case = reviewed.open(ask_everyone(number))
+    reviewed.reply(DRIVER_CONTACT, "It rang.", decision("wait", causes=[]))
+    reviewed.blind_model.decisions.append(blind())
+    bad = go_back(number)
+    bad["question"] = {**bad["question"], "role": "parcel_holder", "holder_step": 999}
+    reviewed.compare_model.decisions.append(bad)
+    propose_on_reply(reviewed, MERCHANT_CONTACT, "The customer is home.")
+    assert len(reviewed.store.case_proposals(MERCHANT, case.case_id)) == 1
+
+
+def test_no_review_is_paid_for_while_a_reply_is_awaited(reviewed):
+    number = reviewed.order()
+    reviewed.open(ask_everyone(number))
+    reviewed.reply(
+        DRIVER_CONTACT,
+        "It rang.",
+        decision("propose", proposal=draft(), causes=[BEST]),
+        decision("wait", causes=[]),
+    )
+    assert reviewed.blind_model.seen == []

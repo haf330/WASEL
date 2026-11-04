@@ -8,6 +8,7 @@ staff change wins over an old plan (M13). A rule failure returns a refusal for t
 
 import json
 import re
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated, Literal
 
@@ -47,6 +48,17 @@ MIN_CAUSES_TO_ASK = 2
 CHECK_BEFORE_PROPOSING = True
 ASK_EVERYONE_FIRST = True
 FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم بذلك؟ الرجاء الرد."
+
+
+@dataclass(frozen=True)
+class ReviewedConclusion:
+    """What the proposal's conclusion says after review (M59). Not reviewed keeps the agent's."""
+
+    reviewed: bool
+    cause: str | None = None
+    evidence: tuple[str, ...] = ()
+    undetermined: str | None = None
+    agent_view: tuple[str, ...] = ()
 
 
 class ToolRefused(Exception):
@@ -136,6 +148,9 @@ class CaseTools:
         self.checked_everyone_asked = False
         self.checked_manager_question = False
         self.checked_deciding_facts = False
+        self.review: ReviewedConclusion | None = None
+        self.case_facts: dict = {}
+        self.model_context = None
 
     # What the model sees
 
@@ -985,6 +1000,39 @@ class CaseTools:
         evidence = "; ".join(self._describe_ref(ref) for ref in cause.evidence_refs)
         return f"- {cause.description}" + (f" Evidence: {evidence}." if evidence else "")
 
+    def _conclusion_lines(self, supported, undetermined) -> list[str]:
+        review = self.review
+        if review is None or not review.reviewed:
+            lines = [f"Most likely cause:\n{self._cause_line(cause)}" for cause in supported] or [
+                f"Could not determine the cause. {undetermined or ''}".strip()
+            ]
+            if review is not None:
+                lines.append(
+                    "Not reviewed: the independent review failed, so this is the investigating "
+                    "agent's conclusion alone."
+                )
+            return lines
+        if review.cause:
+            evidence = "; ".join(self._describe_ref(ref) for ref in review.evidence)
+            suffix = f" Evidence: {evidence}." if evidence else ""
+            lines = [f"Most likely cause:\n- {review.cause}{suffix}"]
+        else:
+            lines = [f"Could not determine the cause. {review.undetermined or ''}".strip()]
+        if review.agent_view:
+            lines += ["", "The investigating agent concluded differently:"]
+            lines += [f"- {view}" for view in review.agent_view]
+        return lines
+
+    def valid_refs(self, refs) -> tuple[str, ...]:
+        """Only citations that exist; a reviewer's slip must not stop the proposal."""
+        valid = []
+        for ref in refs:
+            try:
+                valid += self._check_refs((ref,))
+            except ToolRefused:
+                continue
+        return tuple(valid)
+
     def _render(
         self, what, solution, claims, conflicts, unknowns, checked, undetermined=None
     ) -> str:
@@ -997,6 +1045,7 @@ class CaseTools:
             # An undetermined conclusion names no cause, so any it leaned towards stays open.
             still_open = supported + still_open
             supported = []
+        conclusion = self._conclusion_lines(supported, undetermined)
         lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
         lines += [
             f"WASEL proposal for order {self.case.company_order_number}",
@@ -1004,10 +1053,7 @@ class CaseTools:
             f"Why: {self.case.trigger.value.replace('_', ' ')}",
             "",
             "WASEL's conclusion (not a verified fact):",
-            *(
-                [f"Most likely cause:\n{self._cause_line(cause)}" for cause in supported]
-                or [f"Could not determine the cause. {undetermined or ''}".strip()]
-            ),
+            *conclusion,
             "",
             "Proposed solution:",
             solution,

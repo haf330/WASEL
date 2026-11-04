@@ -18,6 +18,8 @@ response_provider = "Azure"
 input_usd_per_million = "0.1"
 output_usd_per_million = "0.5"
 max_output_tokens = 16000
+# The reviewer reads the agent's whole path, which can be long.
+max_input_bytes = 150000
 token_parameter = "max_completion_tokens"
 reasoning_effort = "medium"
 

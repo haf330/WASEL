@@ -18,6 +18,7 @@ from wasel_core.coordination.decision import (
     DecisionAgent,
     InvestigationDecision,
 )
+from wasel_core.coordination.review import BlindConclusion, Reviewer, ReviewVerdict
 from wasel_core.coordination.routing import ReplyRouter, RoutingDecision
 from wasel_core.coordination.tools import AgentAction
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
@@ -73,6 +74,24 @@ class SwitchingModel:
         return await model.complete(messages, context)
 
 
+def live_reviewer(settings, *, transport=None) -> Reviewer:
+    """The reviewer uses the agent's model (M60), with a response schema for each of its calls."""
+    return Reviewer(
+        LiveCoordinationModel(
+            settings,
+            transport=transport,
+            schema=BlindConclusion.model_json_schema(),
+            schema_name="coordination_review_blind",
+        ),
+        LiveCoordinationModel(
+            settings,
+            transport=transport,
+            schema=ReviewVerdict.model_json_schema(),
+            schema_name="coordination_review_compare",
+        ),
+    )
+
+
 def live_coordinator(
     store,
     messaging,
@@ -111,7 +130,10 @@ def live_coordinator(
             diagnostics(value)
 
     def agent(messenger):
-        if agent_kind == "decision":
+        if agent_kind in ("decision", "reviewed"):
+            reviewer = None
+            if agent_kind == "reviewed":
+                reviewer = live_reviewer(settings, transport=transport)
             return DecisionAgent(
                 store,
                 messenger,
@@ -130,6 +152,7 @@ def live_coordinator(
                 limits=settings.limits,
                 allowance=ledger,
                 diagnostics=report,
+                reviewer=reviewer,
                 **({"clock": clock} if clock else {}),
             )
         return ToolLoopAgent(
