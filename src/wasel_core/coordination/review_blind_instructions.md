@@ -22,8 +22,12 @@ Then choose one `conclusion`. Both are real, useful answers, and neither is pref
 
 - `best_explanation`: the evidence favours one explanation over the alternatives, though it need not be proven. State it in `cause` as
   one plain sentence, and cite `evidence` as `claim:N`, `evidence:N` or `step:N`.
-- `could_not_determine`: what is available does not separate the alternatives. Say in `why_undetermined` what conflicts or is
-  missing. Leave `cause` null.
+- `could_not_determine`: the alternatives remain about equally supported, and what is available does not separate them. Say in
+  `why_undetermined` what conflicts or is missing. Leave `cause` null.
+
+Missing details alone do not make a case undeterminable. If one explanation fits the evidence clearly better, that is your best
+explanation, even when other links stay unconfirmed: put those in `what_would_settle`. One person's silence or vagueness does not
+cancel the evidence you do have.
 
 `what_would_settle` says what fact would settle or strengthen it, if any. Accuse nobody: state what the evidence shows. Write in
 English, keeping quotes in their original language.

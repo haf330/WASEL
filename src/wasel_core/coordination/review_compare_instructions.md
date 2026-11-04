@@ -10,6 +10,8 @@ Use `thinking` first, and take as much room as you need. Compare the two honestl
 - Was a fact that could change the conclusion never properly asked, of someone who would know?
 
 Fill in your final answer whatever the verdict. A cause explains why the delivery failed, and a gap in the evidence is not a cause.
+"Could not determine" means the alternatives remain about equally supported. Missing details alone do not mean that, and they are
+not a reason to overrule an agent whose explanation fits the evidence clearly better.
 
 - `conclusion`, `cause`, `evidence`, `why_undetermined` and `what_would_settle`: as in your blind conclusion, now final. The
   manager reads this first. `evidence` cites `claim:N`, `evidence:N` or `step:N`.
