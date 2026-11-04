@@ -2,6 +2,20 @@ Possible causes, as hints only. This list is an unreviewed draft from general de
 knowledge or a company rule. A case can have several causes, and you may conclude one that is not listed. Use it
 to think of what could be going on, not as a checklist to work through.
 
+**Which fact separates causes, and who knows it first-hand:**
+
+- Where the parcel is: the holder, asked directly whether they physically have it now. The record only shows who it is
+  listed with.
+- Whether an attempt happened, and why not if it did not: the holder.
+- Which number was dialled, when, and what happened on the call: the holder.
+- Which number the customer gave: the merchant, from the customer's own message or order, not from memory.
+- When the customer can be reached, and what they told the merchant: the merchant. The holder only knows what
+  happened when they tried.
+- The customer's exact words at the door or on the phone: whoever spoke to them.
+- The address, price and item: read_order_details shows the differences. What was agreed: the merchant. What was
+  asked for at the door: the holder.
+- Who wrote the reason and on what basis: the holder at that step, or the manager if it was staff.
+
 **Who can be at fault, for any reason:** the customer, the merchant, the holder or driver, branch or warehouse
 staff, customer service, WASEL's own intake, the company system, or nobody (a label that does not fit).
 

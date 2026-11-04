@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
+from wasel_core.coordination import tools as tools_module
 from wasel_core.coordination.agent import CaseCoordinator, ToolLoopAgent
 from wasel_core.coordination.routing import ReplyRouter
 from wasel_core.domain.coordination import CaseTrigger, CoordinationCase
@@ -14,6 +15,15 @@ from wasel_core.geography.execution import DependencyFailure, GeographicLimits
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import InvalidMemory, SQLiteDatabase
 from wasel_runtime.settings import FilePolicy, RuntimeSettings
+
+
+@pytest.fixture(autouse=True)
+def no_cause_minimum(monkeypatch):
+    """Scripts here test other rules; the one test of this rule turns it back on."""
+    monkeypatch.setattr(tools_module, "MIN_CAUSES_TO_ASK", 0)
+    monkeypatch.setattr(tools_module, "CHECK_BEFORE_PROPOSING", False)
+    monkeypatch.setattr(tools_module, "ASK_EVERYONE_FIRST", False)
+
 
 MERCHANT = "fixture-merchant"
 MERCHANT_CONTACT = "synthetic:merchant"
@@ -34,6 +44,10 @@ def act(tool, **fields):
         fields.setdefault("asks_to_act", False)
     if tool == "message_person":
         fields.setdefault("what_answer_changes", "It separates the possible causes.")
+    if tool in ("message_person", "propose_to_manager"):
+        fields.setdefault("established", ["Scripted fact."])
+        fields.setdefault("cause_tests", ["Cause 1: scripted."])
+        fields.setdefault("does_not_fit", [])
     return {"thought": "scripted", "tool": tool, **fields}
 
 
@@ -1710,6 +1724,111 @@ def test_someone_asked_to_act_can_be_answered_when_they_ask_something_back(run):
     )
     [commitment] = run.store.case_commitments(MERCHANT, case.case_id)
     assert commitment.state == "will_apply"
+
+
+def test_questions_and_proposals_need_thinking_which_survives_to_the_next_wake(run):
+    number = run.order()
+    run.reject(number)
+    question = act("message_person", role="merchant", text=f"Order {number}: which number?")
+    unthought = {k: v for k, v in question.items() if k != "cause_tests"}
+    thought = {**question, "cause_tests": ["Cause 1: confirmed if the numbers differ."]}
+    run.open(unthought, thought, WAIT)
+    assert "Think first" in run.model.results()[0]["error"]
+    assert run.model.results()[1]["sent"]
+    bare = {k: v for k, v in propose().items() if k != "established"}
+    run.reply(MERCHANT_CONTACT, "03 111", bare, propose())
+    assert "Think first" in run.model.results()[1]["error"]
+    latest = run.model.observation()["your_latest_thinking"]
+    assert latest["cause_tests"] == ["Cause 1: confirmed if the numbers differ."]
+
+
+def test_conclusion_is_checked_once_before_anything_reaches_the_manager(run, monkeypatch):
+    monkeypatch.setattr(tools_module, "CHECK_BEFORE_PROPOSING", True)
+    number = run.order()
+    run.reject(number)
+    run.open(propose(), propose())
+    results = run.model.results()
+    assert "Check your conclusion once" in results[1]["error"]
+    assert "A possible cause." in results[1]["error"]
+    assert len(run.sent(MANAGER)) == 1
+
+
+def test_first_wake_asks_once_whether_everyone_was_asked(run, monkeypatch):
+    monkeypatch.setattr(tools_module, "ASK_EVERYONE_FIRST", True)
+    number = run.order()
+    run.reject(number)
+    run.open(
+        act("message_person", role="merchant", text=f"Order {number}: which number?"),
+        WAIT,
+        WAIT,
+    )
+    results = run.model.results()
+    assert "You have not asked the person at holder_step" in results[1]["error"]
+    assert "the merchant" not in results[1]["error"]
+    assert not run.model.actions
+
+
+def test_no_proposal_while_a_reply_is_awaited_until_the_silence_deadline(run):
+    number = run.order()
+    run.reject(number)
+    run.open(
+        act("message_person", role="merchant", text=f"Order {number}: which number?"),
+        propose(),
+        WAIT,
+    )
+    assert "Still waiting for a reply from merchant" in run.model.results()[2]["error"]
+    assert not run.sent(MANAGER)
+    run.due(hours=2)
+    run.due(propose(), hours=22)
+    assert len(run.sent(MANAGER)) == 1
+
+
+def test_manager_is_not_questioned_before_a_proposal_unless_the_agent_insists(run):
+    number = run.order()
+    run.reject(number)
+    question = act(
+        "message_person",
+        role="branch_manager",
+        text=f"Order {number}: who wrote this?",
+        arabic_text=f"الطلب {number}: من كتب هذا؟",
+    )
+    run.open(question, question, WAIT)
+    results = run.model.results()
+    assert "not part of the investigation" in results[0]["error"]
+    assert results[1]["sent"]
+    assert len(run.sent(MANAGER)) == 1
+
+
+def test_first_question_needs_two_saved_causes(run, monkeypatch):
+    monkeypatch.setattr(tools_module, "MIN_CAUSES_TO_ASK", 2)
+    number = run.order()
+    run.reject(number)
+    question = act("message_person", role="merchant", text=f"Order {number}: which number?")
+    run.open(
+        act("update_theory", cause_description="The record is wrong."),
+        question,
+        act("update_theory", cause_description="The driver dialled wrongly."),
+        question,
+        WAIT,
+    )
+    results = run.model.results()
+    assert "at least 2 separate" in results[1]["error"]
+    assert results[3]["sent"]
+
+
+def test_silence_wake_refuses_new_questions_and_leaves_a_proposal(run):
+    number = run.order()
+    run.reject(number)
+    run.open(act("message_person", role="merchant", text=f"Order {number}: which number?"), WAIT)
+    run.due(hours=2)
+    run.due(
+        act("message_person", role="parcel_holder", text=f"Order {number}: and you?"),
+        propose(),
+        hours=22,
+    )
+    assert "Do not ask more" in run.model.results()[0]["error"]
+    assert len(run.sent(MANAGER)) == 1
+    assert not run.sent(DRIVER)
 
 
 def test_company_number_is_not_shown_until_they_have_given_it(run):

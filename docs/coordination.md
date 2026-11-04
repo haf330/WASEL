@@ -41,7 +41,12 @@ agent's only memory, so a wake after a restart is like any other.
 | `close_case` | Needs a company step newer than the case opening, or the manager's exact words. Closing messages nobody. |
 | `wait` | Refused if nothing would wake the case. Checked once if the manager just replied to a pending proposal. |
 
-**Investigation rules.** A question must say what each answer would change. Each person gets three
+**Investigation rules.** The agent must save two separate causes before its first question, and give its thinking
+(facts established, what would test each cause, what does not fit) with every question and proposal. On the first wake
+code asks once whether the merchant and everyone who held the parcel were asked. Before a proposal, the manager is
+questioned only if the agent insists, after one refusal. It cannot propose while a reply is awaited, except at the 24-hour
+silence wake, which also refuses new questions. Before any proposal goes out, code asks it once to check its best
+explanation. A question must say what each answer would change. Each person gets three
 questions per case until the manager decides; after that the limit no longer applies, because people may need
 answers to carry out the decision. A message showing the company's phone number is refused until that person
 has given a number themselves, so answers stay independent. A proposal needs a saved theory. The agent gets

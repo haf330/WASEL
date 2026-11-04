@@ -6,9 +6,10 @@ the manager's own words (M10, M12). The company order is re-read before anything
 staff change wins over an old plan (M13). A rule failure returns a refusal for the model to act on.
 """
 
+import json
 import re
 from datetime import timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -42,11 +43,17 @@ MIN_COPIED_TEXT = 15
 # Questions to one person in one case, a starting value to tune (M50).
 MAX_QUESTIONS_PER_PERSON = 3
 MAX_CAUSES = 6
+MIN_CAUSES_TO_ASK = 2
+CHECK_BEFORE_PROPOSING = True
+ASK_EVERYONE_FIRST = True
 FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم بذلك؟ الرجاء الرد."
 
 
 class ToolRefused(Exception):
     """A rule refused the action. The text goes back to the model, never to a person."""
+
+
+Thinking = Annotated[str, Field(max_length=300)]
 
 
 class AgentAction(Record):
@@ -71,6 +78,9 @@ class AgentAction(Record):
     ]
     role: CoordinationRole | None = None
     what_answer_changes: str | None = Field(default=None, max_length=400)
+    established: tuple[Thinking, ...] | None = None
+    cause_tests: tuple[Thinking, ...] | None = None
+    does_not_fit: tuple[Thinking, ...] | None = None
     first_value: str | None = Field(default=None, max_length=60)
     second_value: str | None = Field(default=None, max_length=60)
     cause_number: int | None = None
@@ -121,6 +131,9 @@ class CaseTools:
         self.asked_about_decision = False
         self.asked_about_follow_through = False
         self.asked_who_acts = False
+        self.checked_conclusion = False
+        self.checked_everyone_asked = False
+        self.checked_manager_question = False
 
     # What the model sees
 
@@ -334,6 +347,7 @@ class CaseTools:
                 {"number": number, "kind": item.kind, "summary": item.summary}
                 for number, item in enumerate(self._evidence(), start=1)
             ],
+            "your_latest_thinking": self._latest_thinking(),
             "working_theory": [
                 {
                     "number": cause.number,
@@ -610,7 +624,8 @@ class CaseTools:
     async def _tool_compare_phones(self, action) -> dict:
         """Compare numbers from the record or people's words; code decides how they relate."""
         known = self._said_phones()
-        known = {**known, **self._record_phones(await self._details())}
+        for value, source in self._record_phones(await self._details()).items():
+            known[value] = f"{known[value]} and {source}" if value in known else source
         result = compare_phones(action.first_value or "", action.second_value or "")
         sources = []
         for value in (result.first_normalized, result.second_normalized):
@@ -682,7 +697,67 @@ class CaseTools:
         )
         return {"saved": True, "cause_number": cause.number, "state": cause.state}
 
+    @staticmethod
+    def _require_thinking(action) -> None:
+        if None in (action.established, action.cause_tests, action.does_not_fit):
+            raise ToolRefused(
+                "Think first: give established, cause_tests and does_not_fit. An empty list is "
+                "fine for does_not_fit."
+            )
+
+    def _latest_thinking(self) -> dict | None:
+        """Thinking from the latest question or proposal; a new wake has no other memory of it."""
+        for event in reversed(self.store.case_trace(self.merchant_id, self.case.case_id)):
+            action = event.data.get("action", {}) if event.kind == "tool_call" else {}
+            if "cause_tests" in action and "error" not in event.data.get("result", {}):
+                return {
+                    field: action.get(field, [])
+                    for field in ("established", "cause_tests", "does_not_fit")
+                }
+        return None
+
+    def _check_manager_question_once(self, role) -> None:
+        """The manager decides at the end, so investigation questions go to others first."""
+        if (
+            role != CoordinationRole.BRANCH_MANAGER
+            or self._proposal() is not None
+            or self.checked_manager_question
+        ):
+            return
+        self.checked_manager_question = True
+        raise ToolRefused(
+            "The Branch Manager decides at the end, and is not part of the investigation. Nothing "
+            "was sent. Ask someone else. Send this again only if nobody else could know the answer."
+        )
+
+    def _require_replies_in(self) -> None:
+        """Answers still coming could change the conclusion; only the deadline ends the wait."""
+        if self.wake.reason == "no_answer":
+            return
+        waiting = [
+            participant.role.value
+            for thread_id, participant in self._participants().items()
+            if self._awaiting_reply(thread_id)
+        ]
+        if waiting:
+            raise ToolRefused(
+                f"Still waiting for a reply from {', '.join(waiting)}. Call wait: their reply or "
+                "the silence deadline will wake you, and you can propose then."
+            )
+
     async def _tool_message_person(self, action) -> dict:
+        self._require_thinking(action)
+        if not self._decision_made():
+            if self.wake.reason == "no_answer":
+                raise ToolRefused(
+                    "Someone stayed silent past the deadline. Do not ask more: propose with what "
+                    "is known, and say who did not answer."
+                )
+            if len(self._causes()) < MIN_CAUSES_TO_ASK:
+                raise ToolRefused(
+                    f"Save at least {MIN_CAUSES_TO_ASK} separate possible causes with "
+                    "update_theory before asking anyone, one idea each."
+                )
         role = action.role
         if role is None:
             raise ToolRefused("role is required")
@@ -690,6 +765,7 @@ class CaseTools:
             raise ToolRefused(
                 "what_answer_changes is required: say what each possible answer would change."
             )
+        self._check_manager_question_once(role)
         self._require_clear_holder(role, action.holder_step)
         contact = self._contact(role, action.holder_step)
         if contact is None:
@@ -776,7 +852,29 @@ class CaseTools:
             for message in self._messages()
         )
 
+    def _check_conclusion_once(self) -> None:
+        """Asked once a wake, before the manager sees anything, so the theory can still change."""
+        if self.checked_conclusion or not CHECK_BEFORE_PROPOSING:
+            return
+        self.checked_conclusion = True
+        theory = [
+            {"number": c.number, "state": c.state, "cause": c.description} for c in self._causes()
+        ]
+        raise ToolRefused(
+            "Nothing was sent. Check your conclusion once, then call propose_to_manager again. "
+            f"Your theory: {json.dumps(theory, ensure_ascii=False)}. "
+            "(1) What is your best explanation of why this failed, and what supports it? A fact "
+            "someone reported is not an explanation. "
+            "(2) You do not need proof: the proposal is labelled as not verified, and the manager "
+            "decides. Mark your best-supported explanation as supported even if it is uncertain, "
+            "and list what is unknown. "
+            "(3) Ruled out needs evidence against a cause. Not proven leaves it open. "
+            "Say the cause could not be determined only when your causes are truly balanced. The "
+            "proposed solution should act on your best explanation."
+        )
+
     async def _tool_propose_to_manager(self, action) -> dict:
+        self._require_thinking(action)
         what, solution = (
             (action.what_happened or "").strip(),
             (action.proposed_solution or "").strip(),
@@ -798,6 +896,8 @@ class CaseTools:
         numbers = action.claim_numbers or ()
         if not numbers or any(not 1 <= number <= len(claims) for number in numbers):
             raise ToolRefused("claim_numbers must cite at least one saved claim")
+        self._require_replies_in()
+        self._check_conclusion_once()
         await self._require_unchanged()
         contact = self._contact(CoordinationRole.BRANCH_MANAGER)
         if contact is None:
@@ -1111,9 +1211,48 @@ class CaseTools:
         self.finished = "closed"
         return {"closed": True}
 
+    def _not_yet_asked(self) -> list[str]:
+        """The merchant and everyone who held the parcel, among those with no question yet."""
+        people = [("the merchant", self._contact(CoordinationRole.MERCHANT))]
+        holders = {}
+        for step in self.history.steps:
+            if step.holder.kind == "person":
+                holders[step.holder.reference] = step
+        people += [
+            (
+                f"the person at holder_step {step.sequence}",
+                self.history.holder_contact(step.sequence),
+            )
+            for step in holders.values()
+        ]
+        names = []
+        for name, contact in people:
+            thread = self.store.find_thread(contact) if contact else None
+            if contact and (thread is None or not self._questions_asked(thread.thread_id)):
+                names.append(name)
+        return names
+
+    def _check_everyone_asked_once(self) -> None:
+        """One person's silence must not end the investigation before anyone else was asked."""
+        if (
+            not ASK_EVERYONE_FIRST
+            or self.checked_everyone_asked
+            or self.wake.reason != "case_opened"
+        ):
+            return
+        self.checked_everyone_asked = True
+        unasked = self._not_yet_asked()
+        if unasked:
+            raise ToolRefused(
+                f"You have not asked {', '.join(unasked)}. If one person stays silent, the "
+                "deadline ends the questions, so ask now anyone who might know something, in this "
+                "wake. If someone truly cannot help, call wait again."
+            )
+
     async def _tool_wait(self, action) -> dict:
         proposal = self._proposal()
         self._require_merchant_told(proposal)
+        self._check_everyone_asked_once()
         if (
             self.wake.reason == f"reply_from_{CoordinationRole.BRANCH_MANAGER.value}"
             and proposal is not None
