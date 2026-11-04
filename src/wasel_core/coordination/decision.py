@@ -18,12 +18,7 @@ from pydantic import Field, ValidationError
 
 from wasel_core.coordination.agent import ToolLoopAgent, WakeOutcome
 from wasel_core.coordination.review import Review, Reviewer
-from wasel_core.coordination.tools import (
-    MAX_QUESTIONS_PER_PERSON,
-    AgentAction,
-    ReviewedConclusion,
-    ToolRefused,
-)
+from wasel_core.coordination.tools import AgentAction, ReviewOutcome, ToolRefused
 from wasel_core.domain.coordination import CauseState, CoordinationRole
 from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure, LimitReached
@@ -41,6 +36,10 @@ DECISION_PROMPT_VERSION = (
 )
 # The first decision plus room to correct refusals. Running out flags the case for a person.
 MAX_DECISIONS_PER_WAKE = 4
+# A reviewer can send the agent back this many times on one case (M63).
+MAX_SEND_BACKS = 2
+# Room in the same wake to act on a send-back. A starting value to tune.
+EXTRA_DECISIONS_PER_SEND_BACK = 3
 
 
 class CauseEntry(Record):
@@ -109,7 +108,12 @@ class DecisionAgent(ToolLoopAgent):
             {"role": "system", "content": DECISION_INSTRUCTIONS},
             {"role": "user", "content": _encode(self._case_file(case, tools, facts))},
         ]
-        for _ in range(MAX_DECISIONS_PER_WAKE):
+        used = 0
+        while (
+            used
+            < MAX_DECISIONS_PER_WAKE + EXTRA_DECISIONS_PER_SEND_BACK * tools.sent_back_this_wake
+        ):
+            used += 1
             context.start_model()
             seen = len(context.events)
             raw = await self.model.complete(messages, context)
@@ -127,12 +131,14 @@ class DecisionAgent(ToolLoopAgent):
                 error = {"error": "Return one JSON object matching the schema."}
                 messages.append({"role": "user", "content": json.dumps(error)})
                 continue
+            messages_seen = len(tools._messages())
             problems = await self._carry_out(case, tools, decision)
             self._trace(
                 case,
                 "decision",
                 decision=decision.model_dump(mode="json"),
                 problems=problems,
+                messages_seen=messages_seen,
                 model=cost,
                 # Text after the decision is ignored, but it is paid for, so it stays visible.
                 ignored_after_decision=len(raw) - end,
@@ -203,6 +209,9 @@ class DecisionAgent(ToolLoopAgent):
         view = tools.observation()
         view.pop("your_latest_thinking", None)
         view["your_last_decision"] = self._last_decision(case)
+        feedback = self._send_back_events(case)
+        if feedback:
+            view["reviewer_feedback"] = [event.data for event in feedback]
         return view | facts
 
     def _last_decision(self, case) -> dict | None:
@@ -328,7 +337,6 @@ class DecisionAgent(ToolLoopAgent):
                     + "; ".join(unasked)
                     + ". Ask for them, or propose again if no answer could change the solution."
                 ]
-        solution, unknowns = draft.proposed_solution, draft.unknowns
         if self.reviewer is not None:
             try:
                 tools._require_replies_in()
@@ -336,15 +344,10 @@ class DecisionAgent(ToolLoopAgent):
                 return [str(refusal)]
             review = await self._review(case, tools, decision)
             if review is not None:
-                sent_back = await self._go_back(case, tools, review)
+                sent_back = self._send_back(case, tools, review)
                 if sent_back is not None:
                     return sent_back
-                verdict = review.verdict
-                solution = verdict.proposed_solution
-                if verdict.what_would_settle:
-                    unknowns = (*unknowns, f"What would settle it: {verdict.what_would_settle}")
-                tools.review = _reviewed_conclusion(tools, decision, verdict)
-                undetermined = ""
+                tools.review = _review_outcome(decision, review.verdict)
         return await self._attempt(
             case,
             tools,
@@ -355,11 +358,11 @@ class DecisionAgent(ToolLoopAgent):
                 if draft.conclusion == "could_not_determine"
                 else None,
                 what_happened=draft.what_happened,
-                proposed_solution=solution,
+                proposed_solution=draft.proposed_solution,
                 # Code cites everything anyone said, so the manager sees it all, correctly quoted.
                 claim_numbers=tuple(range(1, len(tools._claims()) + 1)),
                 conflicts=draft.conflicts,
-                unknowns=unknowns,
+                unknowns=draft.unknowns,
                 what_was_checked=draft.what_was_checked,
                 established=(),
                 cause_tests=(),
@@ -369,34 +372,58 @@ class DecisionAgent(ToolLoopAgent):
 
     # Review
 
-    def _agent_path(self, case, decision) -> list[dict]:
-        path = [
-            {
-                "thinking": event.data["decision"]["thinking"],
-                "causes": event.data["decision"]["causes"],
-                "next": event.data["decision"]["next"],
-                "questions": event.data["decision"]["questions"],
-                "refused": event.data["problems"],
-            }
+    def _send_back_events(self, case) -> list:
+        return [
+            event
             for event in self.store.case_trace(case.merchant_id, case.case_id)
-            if event.kind == "decision"
+            if event.kind == "review_send_back"
         ]
-        return [*path, decision.model_dump(mode="json")]
 
-    def _went_back_before(self, case) -> bool:
-        return any(
-            event.kind == "review_go_back"
-            for event in self.store.case_trace(case.merchant_id, case.case_id)
+    def _agent_path(self, case, tools, decision) -> list[dict]:
+        """Every step in order: why it woke, what was new, what it thought and did."""
+        messages = _encodable(tools._messages())
+        path, wake_reason, seen = [], None, 0
+        for event in self.store.case_trace(case.merchant_id, case.case_id):
+            if event.kind == "wake_started":
+                wake_reason = event.data["reason"]
+            elif event.kind == "review_send_back":
+                path.append({"reviewer_sent_back": event.data})
+            elif event.kind == "decision":
+                upto = event.data.get("messages_seen", seen)
+                saved = event.data["decision"]
+                path.append(
+                    {
+                        "wake_reason": wake_reason,
+                        "new_messages": messages[seen:upto],
+                        "thinking": saved["thinking"],
+                        "causes": saved["causes"],
+                        "next": saved["next"],
+                        "questions": saved["questions"],
+                        "proposal": saved["proposal"],
+                        "refused": event.data["problems"],
+                    }
+                )
+                seen = upto
+        path.append(
+            {
+                "wake_reason": tools.wake.reason,
+                "new_messages": messages[seen:],
+                **decision.model_dump(mode="json"),
+                "this_is_the_proposal_under_review": True,
+            }
         )
+        steps = [item for item in path if "thinking" in item]
+        for number, item in enumerate(steps, start=1):
+            item["step"] = number
+        return path
 
     async def _review(self, case, tools, decision) -> Review | None:
         """A provider failure must not stall the case: the proposal goes out labelled (M59)."""
         try:
             review = await self.reviewer.review(
                 self._case_file(case, tools, tools.case_facts),
-                self._agent_path(case, decision),
-                go_back_allowed=tools.wake.reason != "no_answer"
-                and not self._went_back_before(case),
+                self._agent_path(case, tools, decision),
+                send_backs_left=max(MAX_SEND_BACKS - tools.send_backs(), 0),
                 context=tools.model_context,
             )
         except LimitReached:
@@ -404,7 +431,7 @@ class DecisionAgent(ToolLoopAgent):
             raise
         except DependencyFailure as failure:
             self._trace(case, "review_failed", code=failure.code)
-            tools.review = ReviewedConclusion(reviewed=False)
+            tools.review = ReviewOutcome(reviewed=False)
             return None
         self._trace(
             case,
@@ -414,65 +441,51 @@ class DecisionAgent(ToolLoopAgent):
         )
         return review
 
-    async def _go_back(self, case, tools, review) -> list[str] | None:
-        """Once a case, ask what the reviewer says was missed. None means carry on and propose."""
+    def _send_back(self, case, tools, review) -> list[str] | None:
+        """Back to work, with more room (M63). None means the proposal goes to the manager."""
         verdict = review.verdict
-        if (
-            verdict.verdict != "go_back"
-            or verdict.question is None
-            or tools.wake.reason == "no_answer"
-            or self._went_back_before(case)
-        ):
+        if verdict.verdict != "send_back" or tools.send_backs() >= MAX_SEND_BACKS:
             return None
-        question = verdict.question
-        refused = await self._attempt(
-            case,
-            tools,
-            AgentAction(
-                thought="review",
-                tool="message_person",
-                role=question.role,
-                holder_step=question.holder_step,
-                text=_with_order_number(question.text, case.company_order_number),
-                arabic_text=question.arabic_text,
-                what_answer_changes=question.what_answer_changes,
-                established=(),
-                cause_tests=(),
-                does_not_fit=(),
-            ),
-        )
-        # Recorded even if refused, so the case cannot loop on go-backs.
         self._trace(
-            case, "review_go_back", question=question.model_dump(mode="json"), refused=refused
+            case,
+            "review_send_back",
+            findings=list(verdict.findings),
+            how_to_fix=verdict.how_to_fix,
         )
-        if refused:
-            return None
-        return await self._wait(case, tools, "the reviewer asked for one more fact")
+        tools.sent_back_this_wake += 1
+        return [
+            "The independent reviewer sent this back; nothing went to the manager. "
+            f"Findings: {' '.join(verdict.findings)} How to fix: {verdict.how_to_fix} "
+            "Weigh this against the evidence, then decide what to do next."
+        ]
 
 
-def _reviewed_conclusion(tools, decision, verdict) -> ReviewedConclusion:
-    undetermined = verdict.conclusion == "could_not_determine"
-    # A different kind of conclusion is a disagreement, whatever the reviewer labelled it.
-    disagrees = verdict.verdict == "disagree" or (
-        decision.proposal.conclusion != verdict.conclusion
-    )
-    agent_view = ()
-    if disagrees:
-        if decision.proposal.conclusion == "could_not_determine":
-            agent_view = (f"Could not determine: {decision.proposal.why_undetermined}",)
+def _review_outcome(decision, verdict) -> ReviewOutcome:
+    """The manager sees what is still unresolved, and both views if they still differ (M63)."""
+    differs = decision.proposal.conclusion != verdict.conclusion
+    concerned = verdict.verdict == "send_back" or not verdict.conclusion_matches_evidence
+    view = None
+    if differs or concerned:
+        if verdict.conclusion == "could_not_determine":
+            view = f"Could not determine: {verdict.why_undetermined}"
         else:
-            agent_view = tuple(
-                cause.description
-                for cause in tools._causes()
-                if cause.state == CauseState.SUPPORTED
-            )
-    return ReviewedConclusion(
+            view = verdict.cause
+    return ReviewOutcome(
         reviewed=True,
-        cause=None if undetermined else (verdict.cause or "").strip() or None,
-        evidence=() if undetermined else tools.valid_refs(verdict.evidence),
-        undetermined=(verdict.why_undetermined or "").strip() if undetermined else None,
-        agent_view=agent_view,
+        concerns=tuple(verdict.findings) if concerned else (),
+        reviewer_view=view,
     )
+
+
+def _encodable(messages) -> list[dict]:
+    """A reviewer reads who said what; thread ids and send details would only add noise."""
+    entries = []
+    for message in messages:
+        if hasattr(message, "request"):
+            entries.append({"sent": message.request.text})
+        else:
+            entries.append({"received": message.text})
+    return entries
 
 
 def _unasked_deciding_facts(tools, decision) -> list[str]:
@@ -490,7 +503,7 @@ def _unasked_deciding_facts(tools, decision) -> list[str]:
             continue
         thread = tools.store.find_thread(contact)
         asked = tools._questions_asked(thread.thread_id) if thread is not None else 0
-        if asked < MAX_QUESTIONS_PER_PERSON:
+        if asked < tools.question_limit():
             unasked.append(f"{cause.deciding_fact} ({cause.who_knows.value})")
     return unasked
 

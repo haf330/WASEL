@@ -23,9 +23,9 @@ max_input_bytes = 150000
 token_parameter = "max_completion_tokens"
 reasoning_effort = "medium"
 
-# One wake: one decision plus room for corrections, and the step loop after a proposal.
+# One wake: one decision plus room for corrections and reviews, and the step loop after a proposal.
 [limits]
-total_seconds = 300
+total_seconds = 600
 model_seconds = 120
 model_attempts = 24
 output_corrections = 2

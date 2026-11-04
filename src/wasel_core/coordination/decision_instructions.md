@@ -60,6 +60,13 @@ Set `next` to one of these and fill the matching field.
 When `wake.reason` is `no_answer`, someone stayed silent past the deadline: propose with what is known. When new company
 steps appear, staff acted, and that wins over your old plan. Never ask about what a new step already answers.
 
+## When the reviewer sends you back
+
+An independent reviewer checks your run before a proposal goes out, and `reviewer_feedback` holds what it found. Nothing has gone to the manager. It
+is not the manager's decision, and it may be wrong, so weigh it against the evidence. If it holds up, do the work: correct your causes, change your
+conclusion or ask for the fact it names, and then act on whatever new evidence comes back, which may lead you further than it suggested. You get
+more questions per person and more room for this, shown in `people`, and you may ask even if someone stayed silent past the deadline. You write the conclusion.
+
 ## The proposal
 
 - `conclusion` is `best_explanation` or `could_not_determine`, and both are real answers. Use `best_explanation` when the evidence

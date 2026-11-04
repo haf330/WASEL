@@ -360,7 +360,7 @@ def blind(**fields):
     return {
         "thinking": "Blind thinking.",
         "conclusion": "best_explanation",
-        "cause": "The customer was asleep during the calls.",
+        "cause": "The customer was out.",
         "evidence": ["claim:1"],
         "why_undetermined": None,
         "what_would_settle": None,
@@ -368,175 +368,221 @@ def blind(**fields):
     }
 
 
-def verdict(kind="agree", **fields):
+def verdict(kind="accept", **fields):
     return {
-        "thinking": "Compare thinking.",
+        "thinking": "Audit thinking.",
+        "steps": [
+            {
+                "step": 1,
+                "call_appropriate": True,
+                "interpreted_correctly": None,
+                "next_action_right": True,
+                "problem": None,
+            }
+        ],
+        "conclusion_matches_evidence": True,
         "verdict": kind,
+        "findings": [],
+        "how_to_fix": None,
         "conclusion": "best_explanation",
-        "cause": "The customer was asleep during the calls.",
-        "evidence": ["claim:1", "claim:99"],
+        "cause": "The customer was out.",
         "why_undetermined": None,
-        "what_would_settle": "When the customer is awake.",
-        "proposed_solution": "Retry in the evening, because the morning calls went unanswered.",
-        "question": None,
         **fields,
     }
 
 
-def propose_after_silence(harness, number, *review_replies):
-    harness.compare_model.decisions.extend(review_replies[1::2])
-    harness.blind_model.decisions.extend(review_replies[0::2])
+def send_back(**fields):
+    return verdict(
+        "send_back",
+        conclusion_matches_evidence=False,
+        findings=["Step 2 took the holder's claim as fact."],
+        how_to_fix="Ask the merchant when the customer can be reached.",
+        **fields,
+    )
+
+
+def review_replies(harness, *verdicts):
+    for reply in verdicts:
+        harness.blind_model.decisions.append(blind())
+        harness.compare_model.decisions.append(reply)
+
+
+def propose_after_silence(harness, number, *verdicts):
+    review_replies(harness, *verdicts)
     case = harness.open(ask_everyone(number))
     harness.due(decision("propose", proposal=draft(), causes=[BEST]), hours=24)
     return case
 
 
+PROPOSE = decision("propose", proposal=draft(), causes=[BEST])
+
+
 def test_the_blind_call_sees_evidence_but_nothing_the_agent_concluded(reviewed):
     number = reviewed.order()
-    propose_after_silence(reviewed, number, blind(), verdict())
+    propose_after_silence(reviewed, number, verdict())
     seen = reviewed.blind_model.seen[0][-1]["content"]
-    assert "Blind thinking" not in seen and "Scripted thinking" not in seen
-    assert "The customer was out" not in seen and "Re-deliver the order" not in seen
+    assert "Scripted thinking" not in seen and "The customer was out" not in seen
+    assert "Re-deliver the order" not in seen and "reviewer_feedback" not in seen
     assert json.loads(seen)["claims"]
 
 
-def test_the_compare_call_sees_the_agents_whole_path(reviewed):
+def test_the_audit_sees_each_step_with_what_was_new_at_that_point(reviewed):
     number = reviewed.order()
-    propose_after_silence(reviewed, number, blind(), verdict())
+    case = reviewed.open(ask_everyone(number))
+    review_replies(reviewed, verdict())
+    reviewed.reply(DRIVER_CONTACT, "It rang.", decision("wait", causes=[]))
+    reviewed.reply(MERCHANT_CONTACT, "The customer is home.", PROPOSE)
     seen = json.loads(reviewed.compare_model.seen[0][-1]["content"])
+    path = seen["agent_path"]
+    assert [item["step"] for item in path] == [1, 2, 3]
+    assert [item["wake_reason"] for item in path] == [
+        "case_opened",
+        "reply_from_parcel_holder",
+        "reply_from_merchant",
+    ]
+    assert {"received": "It rang."} in path[1]["new_messages"]
+    assert {"received": "The customer is home."} in path[2]["new_messages"]
+    assert {"received": "It rang."} not in path[2]["new_messages"]
+    assert path[0]["thinking"] == "Scripted thinking."
+    assert path[-1]["this_is_the_proposal_under_review"] is True
     assert seen["your_blind_conclusion"]["thinking"] == "Blind thinking."
-    assert seen["agent_path"][0]["thinking"] == "Scripted thinking."
-    assert seen["agent_path"][-1]["proposal"]["proposed_solution"].startswith("Re-deliver")
-    assert seen["go_back_allowed"] is False
+    assert seen["send_backs_left"] == 2
+    assert len(reviewed.store.case_proposals(MERCHANT, case.case_id)) == 1
 
 
-def test_the_reviewers_conclusion_and_solution_lead_the_proposal(reviewed):
+def test_an_accepted_proposal_keeps_the_agents_conclusion_and_says_it_was_reviewed(reviewed):
     number = reviewed.order()
-    case = propose_after_silence(reviewed, number, blind(), verdict())
+    case = propose_after_silence(reviewed, number, verdict())
     [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
-    assert "Most likely cause:\n- The customer was asleep during the calls." in proposal.text
-    assert "The customer was out." not in proposal.text
-    assert "claim 99" not in proposal.text
-    assert proposal.proposed_solution.startswith("Retry in the evening")
-    assert "What would settle it: When the customer is awake." in proposal.text
+    assert "Most likely cause:\n- The customer was out." in proposal.text
+    assert proposal.proposed_solution.startswith("Re-deliver")
+    assert "An independent review of this investigation found no problem." in proposal.text
 
 
-def test_when_they_disagree_the_manager_sees_both(reviewed):
+def test_a_send_back_stops_the_proposal_and_the_agent_gets_the_findings(reviewed):
     number = reviewed.order()
-    undetermined = verdict(
-        "disagree",
-        conclusion="could_not_determine",
-        cause=None,
-        why_undetermined="Accounts conflict.",
+    case = reviewed.open(ask_everyone(number))
+    reviewed.reply(DRIVER_CONTACT, "It rang.", decision("wait", causes=[]))
+    review_replies(reviewed, send_back())
+    reviewed.reply(
+        MERCHANT_CONTACT,
+        "The customer is home.",
+        PROPOSE,
+        decision(
+            "ask", causes=[], questions=[question("merchant", number, "when is the customer in?")]
+        ),
     )
-    case = propose_after_silence(reviewed, number, blind(), undetermined)
-    [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
-    assert "Could not determine the cause. Accounts conflict." in proposal.text
-    assert "Most likely cause" not in proposal.text
-    assert (
-        "The investigating agent concluded differently:\n- The customer was out." in proposal.text
-    )
+    assert reviewed.store.case_proposals(MERCHANT, case.case_id) == ()
+    told = json.loads(reviewed.model.seen[-1][-1]["content"])
+    assert "Step 2 took the holder's claim as fact." in told["not_done"][0]
+    assert "Ask the merchant when" in told["not_done"][0]
+    assert told["case_file"]["reviewer_feedback"][0]["how_to_fix"].startswith("Ask the merchant")
+    assert "when is the customer in?" in reviewed.sent(MERCHANT_CONTACT)[-1]
 
 
-def test_a_different_kind_of_conclusion_counts_as_disagreement_whatever_it_is_labelled(reviewed):
+def test_a_send_back_gives_more_questions_per_person(reviewed):
     number = reviewed.order()
-    undetermined = verdict(
-        "agree", conclusion="could_not_determine", cause=None, why_undetermined="Accounts conflict."
+    reviewed.open(ask_everyone(number))
+    reviewed.reply(DRIVER_CONTACT, "It rang.", decision("wait", causes=[]))
+    assert reviewed.model.case_file()["people"]["merchant"]["questions_left"] == 2
+    review_replies(reviewed, send_back())
+    ask_again = decision("ask", causes=[], questions=[question("merchant", number, "any news?")])
+    reviewed.reply(MERCHANT_CONTACT, "Home.", PROPOSE, ask_again)
+    assert reviewed.model.case_file()["people"]["merchant"]["questions_left"] == 4
+
+
+def test_a_send_back_also_gives_more_decisions_in_the_wake(reviewed):
+    number = reviewed.order()
+    case = reviewed.open(ask_everyone(number))
+    reviewed.reply(DRIVER_CONTACT, "It rang.", decision("wait", causes=[]))
+    bad = decision("ask", causes=[], questions=[question("parcel_holder", number, holder_step=999)])
+    good = decision("ask", causes=[], questions=[question("merchant", number, "any news?")])
+    review_replies(reviewed, send_back())
+    reviewed.reply(MERCHANT_CONTACT, "Home.", PROPOSE, bad, bad, bad, bad, good)
+    assert reviewed.store.load_case(MERCHANT, case.case_id).flag_reason is None
+    assert "any news?" in reviewed.sent(MERCHANT_CONTACT)[-1]
+
+
+def test_after_a_send_back_it_may_ask_even_at_the_silence_deadline(reviewed):
+    number = reviewed.order()
+    review_replies(reviewed, send_back())
+    case = reviewed.open(ask_everyone(number))
+    reviewed.due(
+        PROPOSE,
+        decision("ask", causes=[], questions=[question("merchant", number, "any other number?")]),
+        # The other person's silence deadline wakes the case as well.
+        decision("wait", causes=[]),
+        hours=24,
     )
-    case = propose_after_silence(reviewed, number, blind(), undetermined)
+    assert reviewed.store.case_proposals(MERCHANT, case.case_id) == ()
+    assert "any other number?" in reviewed.sent(MERCHANT_CONTACT)[-1]
+
+
+def test_after_two_send_backs_the_manager_gets_it_with_concerns_and_both_views(reviewed):
+    number = reviewed.order()
+    undetermined = {"conclusion": "could_not_determine", "cause": None}
+    review_replies(
+        reviewed,
+        send_back(),
+        send_back(),
+        send_back(**undetermined, why_undetermined="Accounts conflict."),
+    )
+    case = reviewed.open(ask_everyone(number))
+    reviewed.reply(DRIVER_CONTACT, "It rang.", decision("wait", causes=[]))
+    reviewed.reply(MERCHANT_CONTACT, "Home.", PROPOSE, PROPOSE, PROPOSE)
     [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
-    assert "The investigating agent concluded differently" in proposal.text
+    assert "Most likely cause:\n- The customer was out." in proposal.text
+    assert "unresolved concerns:\n- Step 2 took the holder's claim as fact." in proposal.text
+    assert "concluded differently:\n- Could not determine: Accounts conflict." in proposal.text
+    last = json.loads(reviewed.compare_model.seen[-1][-1]["content"])
+    assert last["send_backs_left"] == 0
+    assert any("reviewer_sent_back" in item for item in last["agent_path"])
+
+
+def test_a_different_conclusion_shows_both_even_if_it_accepted(reviewed):
+    number = reviewed.order()
+    accepted = verdict(
+        conclusion="could_not_determine", cause=None, why_undetermined="Accounts conflict."
+    )
+    case = propose_after_silence(reviewed, number, accepted)
+    [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
+    assert "Most likely cause:\n- The customer was out." in proposal.text
+    assert "concluded differently:\n- Could not determine: Accounts conflict." in proposal.text
+    assert "found no problem" not in proposal.text
 
 
 def test_a_failed_review_still_sends_the_proposal_labelled_not_reviewed(reviewed):
     number = reviewed.order()
-    case = propose_after_silence(reviewed, number, DependencyFailure("model_timeout"))
+    reviewed.blind_model.decisions.append(DependencyFailure("model_timeout"))
+    case = reviewed.open(ask_everyone(number))
+    reviewed.due(PROPOSE, hours=24)
     [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
     assert "Not reviewed: the independent review failed" in proposal.text
     assert "Most likely cause:\n- The customer was out." in proposal.text
-    assert proposal.proposed_solution.startswith("Re-deliver")
 
 
-def test_an_answer_over_a_limit_goes_back_with_the_reason_and_the_review_survives(reviewed):
-    number = reviewed.order()
-    long_answer = verdict(cause="x" * 801)
-    reviewed.compare_model.decisions.append(long_answer)
-    case = propose_after_silence(reviewed, number, blind(), verdict())
-    seen = reviewed.compare_model.seen[-1]
-    assert seen[-2]["role"] == "assistant" and "cause" in seen[-1]["content"]
-    assert "at most 800" in seen[-1]["content"]
-    [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
-    assert "The customer was asleep during the calls." in proposal.text
-
-
-def test_a_long_blind_answer_is_accepted(reviewed):
-    number = reviewed.order()
-    case = propose_after_silence(reviewed, number, blind(why_undetermined="y" * 3000), verdict())
-    assert "Not reviewed" not in reviewed.store.case_proposals(MERCHANT, case.case_id)[0].text
-
-
-def test_unreadable_review_output_counts_as_a_failed_review(reviewed):
+def test_unusable_output_is_told_why_and_then_counts_as_a_failed_review(reviewed):
     number = reviewed.order()
     reviewed.blind_model.decisions.extend(["not json", "still not json", "again not json"])
     case = reviewed.open(ask_everyone(number))
-    reviewed.due(decision("propose", proposal=draft(), causes=[BEST]), hours=24)
+    reviewed.due(PROPOSE, hours=24)
     [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
     assert "Not reviewed" in proposal.text
+    assert "not accepted" in reviewed.blind_model.seen[-1][-1]["content"]
 
 
-def go_back(number):
-    return verdict(
-        "go_back",
-        question={
-            "role": "merchant",
-            "holder_step": None,
-            "text": f"Order {number}: when does the customer wake up?",
-            "arabic_text": None,
-            "what_answer_changes": "It sets the retry time.",
-        },
-    )
-
-
-def propose_on_reply(harness, reference, text):
-    harness.reply(reference, text, decision("propose", proposal=draft(), causes=[BEST]))
-
-
-def test_it_can_send_the_case_back_once_and_nothing_goes_to_the_manager_yet(reviewed):
+def test_a_long_answer_is_accepted(reviewed):
     number = reviewed.order()
+    long_blind = blind(why_undetermined="y" * 3000)
+    reviewed.blind_model.decisions.append(long_blind)
+    reviewed.compare_model.decisions.append(verdict(findings=["z" * 3000]))
     case = reviewed.open(ask_everyone(number))
-    reviewed.reply(DRIVER_CONTACT, "It rang.", decision("wait", causes=[]))
-    reviewed.blind_model.decisions.extend([blind(), blind()])
-    reviewed.compare_model.decisions.extend([go_back(number), go_back(number)])
-    propose_on_reply(reviewed, MERCHANT_CONTACT, "The customer is home.")
-    assert reviewed.store.case_proposals(MERCHANT, case.case_id) == ()
-    assert "when does the customer wake up" in reviewed.sent(MERCHANT_CONTACT)[-1]
-
-    # A second go-back is ignored, and the proposal goes out with the final conclusion.
-    propose_on_reply(reviewed, MERCHANT_CONTACT, "After noon.")
-    assert len(reviewed.sent(MERCHANT_CONTACT)) == 2
-    assert len(reviewed.store.case_proposals(MERCHANT, case.case_id)) == 1
-    assert json.loads(reviewed.compare_model.seen[-1][-1]["content"])["go_back_allowed"] is False
-
-
-def test_a_refused_go_back_falls_through_to_the_proposal(reviewed):
-    number = reviewed.order()
-    case = reviewed.open(ask_everyone(number))
-    reviewed.reply(DRIVER_CONTACT, "It rang.", decision("wait", causes=[]))
-    reviewed.blind_model.decisions.append(blind())
-    bad = go_back(number)
-    bad["question"] = {**bad["question"], "role": "parcel_holder", "holder_step": 999}
-    reviewed.compare_model.decisions.append(bad)
-    propose_on_reply(reviewed, MERCHANT_CONTACT, "The customer is home.")
-    assert len(reviewed.store.case_proposals(MERCHANT, case.case_id)) == 1
+    reviewed.due(PROPOSE, hours=24)
+    assert "Not reviewed" not in reviewed.store.case_proposals(MERCHANT, case.case_id)[0].text
 
 
 def test_no_review_is_paid_for_while_a_reply_is_awaited(reviewed):
     number = reviewed.order()
     reviewed.open(ask_everyone(number))
-    reviewed.reply(
-        DRIVER_CONTACT,
-        "It rang.",
-        decision("propose", proposal=draft(), causes=[BEST]),
-        decision("wait", causes=[]),
-    )
+    reviewed.reply(DRIVER_CONTACT, "It rang.", PROPOSE, decision("wait", causes=[]))
     assert reviewed.blind_model.seen == []

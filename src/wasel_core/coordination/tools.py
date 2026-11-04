@@ -43,6 +43,8 @@ ARABIC_LETTER = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
 MIN_COPIED_TEXT = 15
 # Questions to one person in one case, a starting value to tune (M50).
 MAX_QUESTIONS_PER_PERSON = 3
+# A reviewer's send-back gives the agent room to act on it (M63). A starting value to tune.
+EXTRA_QUESTIONS_PER_SEND_BACK = 2
 MAX_CAUSES = 6
 MIN_CAUSES_TO_ASK = 2
 CHECK_BEFORE_PROPOSING = True
@@ -51,14 +53,12 @@ FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم ب�
 
 
 @dataclass(frozen=True)
-class ReviewedConclusion:
-    """What the proposal's conclusion says after review (M59). Not reviewed keeps the agent's."""
+class ReviewOutcome:
+    """What the manager is told about the review (M59, M63). The conclusion stays the agent's."""
 
     reviewed: bool
-    cause: str | None = None
-    evidence: tuple[str, ...] = ()
-    undetermined: str | None = None
-    agent_view: tuple[str, ...] = ()
+    concerns: tuple[str, ...] = ()
+    reviewer_view: str | None = None
 
 
 class ToolRefused(Exception):
@@ -148,7 +148,8 @@ class CaseTools:
         self.checked_everyone_asked = False
         self.checked_manager_question = False
         self.checked_deciding_facts = False
-        self.review: ReviewedConclusion | None = None
+        self.review: ReviewOutcome | None = None
+        self.sent_back_this_wake = 0
         self.case_facts: dict = {}
         self.model_context = None
 
@@ -179,6 +180,16 @@ class CaseTools:
             and message.thread_id == thread_id
             and message.dedupe_key.startswith("wake:")
         )
+
+    def send_backs(self) -> int:
+        return sum(
+            1
+            for event in self.store.case_trace(self.merchant_id, self.case.case_id)
+            if event.kind == "review_send_back"
+        )
+
+    def question_limit(self) -> int:
+        return MAX_QUESTIONS_PER_PERSON + EXTRA_QUESTIONS_PER_SEND_BACK * self.send_backs()
 
     def _proposal(self) -> CaseProposal | None:
         proposals = self.store.case_proposals(self.merchant_id, self.case.case_id)
@@ -269,7 +280,7 @@ class CaseTools:
             "waiting_for_their_reply": joined and self._awaiting_reply(thread.thread_id),
             "questions_left": None
             if self._decision_made()
-            else MAX_QUESTIONS_PER_PERSON
+            else self.question_limit()
             - (self._questions_asked(thread.thread_id) if thread is not None else 0),
         }
 
@@ -765,7 +776,7 @@ class CaseTools:
     async def _tool_message_person(self, action) -> dict:
         self._require_thinking(action)
         if not self._decision_made():
-            if self.wake.reason == "no_answer":
+            if self.wake.reason == "no_answer" and not self.sent_back_this_wake:
                 raise ToolRefused(
                     "Someone stayed silent past the deadline. Do not ask more: propose with what "
                     "is known, and say who did not answer."
@@ -799,10 +810,10 @@ class CaseTools:
             )
         if (
             not self._decision_made()
-            and self._questions_asked(thread.thread_id) >= MAX_QUESTIONS_PER_PERSON
+            and self._questions_asked(thread.thread_id) >= self.question_limit()
         ):
             raise ToolRefused(
-                f"You have asked this person {MAX_QUESTIONS_PER_PERSON} questions on this case. "
+                f"You have asked this person {self.question_limit()} questions on this case. "
                 "Stop asking them, and propose with what is known."
             )
         key = f"wake:{self.wake.reference}:{thread.thread_id}"
@@ -1001,37 +1012,26 @@ class CaseTools:
         return f"- {cause.description}" + (f" Evidence: {evidence}." if evidence else "")
 
     def _conclusion_lines(self, supported, undetermined) -> list[str]:
+        lines = [f"Most likely cause:\n{self._cause_line(cause)}" for cause in supported] or [
+            f"Could not determine the cause. {undetermined or ''}".strip()
+        ]
         review = self.review
-        if review is None or not review.reviewed:
-            lines = [f"Most likely cause:\n{self._cause_line(cause)}" for cause in supported] or [
-                f"Could not determine the cause. {undetermined or ''}".strip()
-            ]
-            if review is not None:
-                lines.append(
-                    "Not reviewed: the independent review failed, so this is the investigating "
-                    "agent's conclusion alone."
-                )
+        if review is None:
             return lines
-        if review.cause:
-            evidence = "; ".join(self._describe_ref(ref) for ref in review.evidence)
-            suffix = f" Evidence: {evidence}." if evidence else ""
-            lines = [f"Most likely cause:\n- {review.cause}{suffix}"]
-        else:
-            lines = [f"Could not determine the cause. {review.undetermined or ''}".strip()]
-        if review.agent_view:
-            lines += ["", "The investigating agent concluded differently:"]
-            lines += [f"- {view}" for view in review.agent_view]
+        if not review.reviewed:
+            lines.append(
+                "Not reviewed: the independent review failed, so nobody checked this conclusion."
+            )
+            return lines
+        if review.concerns:
+            lines += ["", "The independent reviewer's unresolved concerns:"]
+            lines += [f"- {concern}" for concern in review.concerns]
+        if review.reviewer_view:
+            lines += ["", "The independent reviewer concluded differently:"]
+            lines.append(f"- {review.reviewer_view}")
+        if not review.concerns and not review.reviewer_view:
+            lines.append("An independent review of this investigation found no problem.")
         return lines
-
-    def valid_refs(self, refs) -> tuple[str, ...]:
-        """Only citations that exist; a reviewer's slip must not stop the proposal."""
-        valid = []
-        for ref in refs:
-            try:
-                valid += self._check_refs((ref,))
-            except ToolRefused:
-                continue
-        return tuple(valid)
 
     def _render(
         self, what, solution, claims, conflicts, unknowns, checked, undetermined=None

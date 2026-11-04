@@ -1,8 +1,9 @@
-"""An independent reviewer that writes the proposal's conclusion (M59).
+"""An independent reviewer that audits the agent's run before a proposal goes out (M62, M63).
 
-It makes two model calls. The first sees only the evidence and forms its own conclusion, so it
-cannot simply agree with the agent. The second also sees the agent's whole path, and compares. The
-reviewer sends nothing and changes nothing: code carries out what comes back, under the same rules.
+It makes two model calls. The first sees only the evidence and forms its own view, so it has
+something of its own to check against. The second also sees the agent's whole path, and checks
+each step and the conclusion. It accepts, or says what is wrong and how to fix it, and the agent
+goes back to work. The reviewer sends nothing and changes nothing; the agent writes the conclusion.
 """
 
 import json
@@ -10,9 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, ValidationError
+from pydantic import ValidationError
 
-from wasel_core.domain.coordination import CoordinationRole
 from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure
 
@@ -31,13 +31,11 @@ EVIDENCE_KEYS = (
     "order_details",
     "earlier_cases",
 )
-# Not every model's route enforces a schema's length limits, so a long answer gets told and retried.
+# A model that returns something unusable is told why and tried again.
 OUTPUT_ATTEMPTS = 3
 
 
 class BlindConclusion(Record):
-    """Never shown to anyone directly, so its length is not limited."""
-
     thinking: str
     conclusion: Literal["best_explanation", "could_not_determine"]
     cause: str | None = None
@@ -46,26 +44,27 @@ class BlindConclusion(Record):
     what_would_settle: str | None = None
 
 
-class GoBackQuestion(Record):
-    role: CoordinationRole
-    holder_step: int | None = None
-    text: str = Field(max_length=1500)
-    arabic_text: str | None = Field(default=None, max_length=1500)
-    what_answer_changes: str = Field(max_length=400)
+class StepCheck(Record):
+    step: int
+    call_appropriate: bool
+    # Null when this step had no new result to interpret.
+    interpreted_correctly: bool | None = None
+    next_action_right: bool
+    problem: str | None = None
 
 
 class ReviewVerdict(Record):
-    """The final conclusion is always filled, so it can be used if a go-back cannot happen."""
+    """The audit, accept or send back, and the reviewer's own view for the manager if needed."""
 
     thinking: str
-    verdict: Literal["agree", "disagree", "go_back"]
+    steps: tuple[StepCheck, ...]
+    conclusion_matches_evidence: bool
+    verdict: Literal["accept", "send_back"]
+    findings: tuple[str, ...] = ()
+    how_to_fix: str | None = None
     conclusion: Literal["best_explanation", "could_not_determine"]
-    cause: str | None = Field(default=None, max_length=800)
-    evidence: tuple[str, ...] = ()
-    why_undetermined: str | None = Field(default=None, max_length=1000)
-    what_would_settle: str | None = Field(default=None, max_length=600)
-    proposed_solution: str = Field(max_length=800)
-    question: GoBackQuestion | None = None
+    cause: str | None = None
+    why_undetermined: str | None = None
 
 
 @dataclass(frozen=True)
@@ -83,7 +82,7 @@ class Reviewer:
         self.blind_model, self.compare_model = blind_model, compare_model
 
     async def review(
-        self, case_file: dict, agent_path: list[dict], *, go_back_allowed: bool, context
+        self, case_file: dict, agent_path: list[dict], *, send_backs_left: int, context
     ) -> Review:
         evidence = evidence_only(case_file)
         blind = await self._call(
@@ -96,7 +95,7 @@ class Reviewer:
                 "evidence": evidence,
                 "your_blind_conclusion": blind.model_dump(mode="json"),
                 "agent_path": agent_path,
-                "go_back_allowed": go_back_allowed,
+                "send_backs_left": send_backs_left,
             },
             ReviewVerdict,
             context,

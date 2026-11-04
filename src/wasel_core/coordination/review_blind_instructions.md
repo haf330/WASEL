@@ -30,7 +30,8 @@ explanation, even when other links stay unconfirmed: put those in `what_would_se
 cancel the evidence you do have.
 
 An account nobody contradicts is evidence, even when nobody has verified it. It favours the explanation it supports. "Could not determine" needs
-evidence pointing in different directions, not only a lack of verification. Refer to people by their role, and do not assume anyone's gender.
+evidence pointing in different directions, not only a lack of verification. A step's time shows when it was recorded, not when the event happened,
+so a gap in times is not by itself a conflict. Refer to people by their role, and do not assume anyone's gender.
 
 `what_would_settle` says what fact would settle or strengthen it, if any. Accuse nobody: state what the evidence shows. Write in
 English, keeping quotes in their original language.
