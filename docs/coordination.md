@@ -50,11 +50,12 @@ reason, in which case it names no cause. It also pushes back once if an open cau
 goes back to the model, up to four decisions a wake, then the case is flagged. Once a proposal exists, the step loop takes over.
 It has run only on invented data, in single runs per scenario.
 
-**Reviewer.** With `agent_kind="reviewed"`, a proposal is held while `coordination/review.py` makes two calls on the agent's model. One forms
+**Reviewer.** With `agent_kind="reviewed"`, a proposal is held while `coordination/review.py` makes two calls, on its own model when `reviewer_settings_path` is given, such as
+`examples/coordination-reviewer-haiku.toml`. One forms
 a conclusion from the evidence without seeing the agent's causes, thinking or draft. The other also sees the agent's whole path and returns
 a final conclusion and solution, which lead the proposal. If the kinds differ or it disagrees, the manager also sees the agent's view. It
 may send one question back, once a case, through the same checks as any question. It sends nothing itself. If it fails after retries,
-the proposal goes out labelled "Not reviewed". In live testing so far it has not changed a conclusion; in replays of saved runs it has.
+the proposal goes out labelled "Not reviewed". In single live runs on invented data it has not yet improved the conclusions: on Luna it changed none, and on Claude Haiku 5.5 it wrongly overruled two.
 
 **Investigation rules.** The agent must save two separate causes before its first question, and give its thinking
 (facts established, what would test each cause, what does not fit) with every question and proposal. On the first wake
