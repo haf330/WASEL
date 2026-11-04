@@ -841,8 +841,15 @@ The offline Talabetak candidate baseline adds 96 sanitized operational/negative
 cases in `tests/fixtures/talabetak_candidate_baseline.json`. Standard pytest uses
 only its 11-area / 14-assignment slice and asserts explicit current expectations
 plus contract invariants. Historical `observed_baseline` values stay unchanged;
-twelve reviewed cases add `current_baseline`. Desired outcomes remain separate:
-a passing suite does not mean all operational targets pass.
+explicit reviewed `current_baseline` entries retain subsequent corrections and
+policy/retrieval revisions. Desired outcomes remain separate from observations.
+The bounded Latin `aou`/`ou` vowel fold retrieves Daoura from Dora Highway while
+preserving exact-area precedence and the general five-character fuzzy floor.
+R2 advances from 3/4 to 4/4: all 13 historical gaps in this sanitized slice are
+resolved, with no unexpected differences. Unknown dual service still retains
+locality without an eligible assignment, regardless of historical weight.
+This is partial local name search, not geographic resolution or verified
+production mapping authority (T006), and does not establish Stage 1 live acceptance.
 From this application directory, run
 `uv run --offline python scripts/talabetak_candidate_baseline.py`
 to print disaggregated JSON measurements, including historical gaps, resolved

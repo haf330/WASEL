@@ -90,6 +90,14 @@ def name_variants(name: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(variants))
 
 
+def folded_latin_vowels(phrase: str) -> str:
+    """Fold only Latin tokens; callers still require whole area-variant equality."""
+    return " ".join(
+        re.sub(r"aou|ou", "o", word) if re.fullmatch(r"[a-z]+", word) else word
+        for word in phrase.split()
+    )
+
+
 class RoutingReference:
     """Immutable startup data; fresh partial company snapshot for each supplied order.
 
@@ -122,6 +130,14 @@ class RoutingReference:
         )
         self.aliases = MappingProxyType({key: frozenset(value) for key, value in aliases.items()})
         self.alias_names = tuple(sorted(aliases))
+        folded_aliases = defaultdict(set)
+        for alias, keys in self.aliases.items():
+            folded = folded_latin_vowels(alias)
+            if len(folded) >= 4:
+                folded_aliases[folded].update(keys)
+        self.folded_aliases = MappingProxyType(
+            {key: frozenset(value) for key, value in folded_aliases.items()}
+        )
         binding = json.dumps(
             {
                 "data": data.model_dump(mode="json"),
@@ -159,6 +175,10 @@ class RoutingReference:
         phrases = {p for p in phrases if not set(p.split()) <= covered}
         fuzzy = {}
         for phrase in sorted(phrases):
+            # Whole folded variants support Dora/Daoura without allowing short
+            # address words into edit-distance matching. Exact hits still lead.
+            for key in self.folded_aliases.get(folded_latin_vowels(phrase), ()):
+                fuzzy[key] = 1.0
             if len(phrase) < 5:
                 continue
             for alias in get_close_matches(phrase, self.alias_names, n=3, cutoff=0.80):

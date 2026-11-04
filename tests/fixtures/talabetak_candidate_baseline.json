@@ -2897,6 +2897,24 @@
     },
     {
       "id": "SYN-ORD-089",
+      "current_baseline": {
+        "status": "accepted",
+        "result": {
+          "coverage_complete": false,
+          "areas": [
+            {
+              "name": "Hasbaiya el Metn - حاصبيّا المتن",
+              "branch_id": "BEY-WH2",
+              "route_id": "BC04"
+            },
+            {
+              "name": "Daoura - دورة",
+              "branch_id": null,
+              "route_id": null
+            }
+          ]
+        }
+      },
       "bucket": "R2",
       "contract": "routing",
       "provenance": {

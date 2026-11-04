@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -302,3 +303,82 @@ def test_company_context_corrobates_same_named_areas(sample_order):
 def test_exact_city_does_not_hide_fuzzy_specific_area():
     ref = reference(payload(assignment(2, area="Broad City"), assignment(4, area="Specific Place")))
     assert ("Test group", "Specific Place") in ref._candidates("Broad City, Specific Plase")
+
+
+@pytest.mark.parametrize("area", ["Daoura - دورة", "Daoura"])
+@pytest.mark.parametrize(
+    "service", [None, ParcelService.UNKNOWN, ParcelService.NORMAL, ParcelService.BULKY_HEAVY]
+)
+def test_dora_conflict_keeps_exact_area_first_and_explicit_service(sample_order, area, service):
+    exact = "Hasbaiya el Metn - حاصبيّا المتن"
+    ref = reference(
+        payload(
+            assignment(2, area=area),
+            assignment(3, area=area, service="bulky"),
+            assignment(4, area=exact),
+        )
+    )
+    order = sample_order.model_copy(
+        update={
+            "original_address": "Alley Hasbaiya el Metn - حاصبيّا المتن\nDora Highway",
+            "parcel_service": service,
+            "weight_kg": Decimal("1"),
+        }
+    )
+    snapshot = ref.snapshot_for(order)
+    assert [a.name for a in snapshot.areas] == [exact, area]
+    assert not snapshot.coverage_complete
+    assignments = snapshot.areas[1].assignments
+    if service in (None, ParcelService.UNKNOWN):
+        assert assignments == ()
+    else:
+        assert len(assignments) == 1
+        assert assignments[0].branch_id == (
+            "B-normal" if service == ParcelService.NORMAL else "B-heavy"
+        )
+        assert assignments[0].route_id == ("R2" if service == ParcelService.NORMAL else "R3")
+    assert ref.references_for(order, "Dora Highway") == (
+        "test-source:3" if service == ParcelService.BULKY_HEAVY else "test-source:2",
+    )
+
+
+@pytest.mark.parametrize(
+    ("area", "query"), [("Dora", "Daoura"), ("Daoura", "Doura"), ("Doura", "Dora")]
+)
+def test_latin_vowel_folding_is_symmetric(area, query):
+    assert reference(payload(assignment(2, area=area)))._candidates(query) == [("Test group", area)]
+
+
+@pytest.mark.parametrize("address", ["Main Road", "Near Mall", "East Side", "West Road"])
+def test_short_address_words_do_not_fuzzy_match_area_labels(address):
+    ref = reference(
+        payload(
+            *(
+                assignment(i, area=area)
+                for i, area in enumerate(
+                    ["Daoura - دورة", "Moin", "Roud", "Neer", "Mell", "Est", "Sidi", "Wast"], 2
+                )
+            )
+        )
+    )
+    assert ref._candidates(address) == []
+
+
+def test_vowel_folding_preserves_sanitized_r3_r4_negative_controls():
+    data = json.loads(
+        (Path(__file__).parents[1] / "fixtures/talabetak_candidate_baseline.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    ref = RoutingReference(
+        RoutingData.model_validate(data["routing_reference"]),
+        RoutingPolicy.model_validate(data["routing_policy"]),
+    )
+    controls = [
+        case
+        for case in data["cases"]
+        if case["bucket"] in ("R3", "R4") and case["desired_outcome"].get("no_match")
+    ]
+    assert controls
+    for case in controls:
+        assert ref._candidates(case["inputs"]["original_address"]) == []
