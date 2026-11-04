@@ -103,6 +103,8 @@ class CaseAgent(Protocol):
 
 
 class ToolLoopAgent:
+    prompt_version = PROMPT_VERSION
+
     def __init__(
         self,
         store: SQLiteCoordinationStore,
@@ -223,7 +225,7 @@ class ToolLoopAgent:
             "wake_finished",
             status=outcome.status,
             detail=outcome.detail,
-            prompt_version=PROMPT_VERSION,
+            prompt_version=self.prompt_version,
             model_attempts=context.model_attempts,
             model_retries=context.model_retries,
             output_corrections=context.corrections,
@@ -239,7 +241,7 @@ class ToolLoopAgent:
                     "operation": "coordination_wake",
                     "evaluation_reference": context.reference,
                     "case_id": str(wake.case.case_id),
-                    "prompt_version": PROMPT_VERSION,
+                    "prompt_version": self.prompt_version,
                     "reason": wake.reason,
                     "status": outcome.status,
                     "detail": outcome.detail,

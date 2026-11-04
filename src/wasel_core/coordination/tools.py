@@ -134,6 +134,7 @@ class CaseTools:
         self.checked_conclusion = False
         self.checked_everyone_asked = False
         self.checked_manager_question = False
+        self.checked_deciding_facts = False
 
     # What the model sees
 
@@ -841,6 +842,34 @@ class CaseTools:
             ),
         )
         return {"saved": True, "claim_number": len(self._claims())}
+
+    def save_replies_as_claims(self) -> None:
+        """Save every reply in full, attributed by code, so the model cannot misquote one."""
+        participants = self._participants()
+        saved = {claim.source_message_id for claim in self._claims()}
+        for message in self._messages():
+            if (
+                not isinstance(message, InboundMessage)
+                or message.message_id in saved
+                or not message.text.strip()
+            ):
+                continue
+            self.store.add_claim(
+                self.merchant_id,
+                CaseClaim(
+                    case_id=self.case.case_id,
+                    role=participants[message.thread_id].role,
+                    source_message_id=message.message_id,
+                    statement=AttributedStatement(
+                        actor_reference=self.store.load_thread(
+                            message.thread_id
+                        ).recipient.recipient_reference,
+                        text=message.text.strip(),
+                        source_reference=f"message:{message.message_id}",
+                        recorded_at=self.clock(),
+                    ),
+                ),
+            )
 
     def _new_evidence_since(self, proposal: CaseProposal) -> bool:
         if self.history.current_step.sequence > proposal.decided_at_step:

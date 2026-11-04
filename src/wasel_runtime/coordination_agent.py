@@ -13,6 +13,11 @@ from pathlib import Path
 import httpx
 
 from wasel_core.coordination.agent import CaseCoordinator, ToolLoopAgent
+from wasel_core.coordination.decision import (
+    DECISION_INSTRUCTIONS,
+    DecisionAgent,
+    InvestigationDecision,
+)
 from wasel_core.coordination.routing import ReplyRouter, RoutingDecision
 from wasel_core.coordination.tools import AgentAction
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
@@ -53,6 +58,21 @@ class LiveCoordinationModel:
             return await model.complete(messages, context)
 
 
+class SwitchingModel:
+    """Picks the response schema from the prompt in use, so one agent can run both stages."""
+
+    def __init__(self, decision_model, step_model):
+        self.decision_model, self.step_model = decision_model, step_model
+
+    async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
+        model = (
+            self.decision_model
+            if messages[0]["content"] == DECISION_INSTRUCTIONS
+            else self.step_model
+        )
+        return await model.complete(messages, context)
+
+
 def live_coordinator(
     store,
     messaging,
@@ -64,6 +84,7 @@ def live_coordinator(
     clock=None,
     transport: httpx.AsyncBaseTransport | None = None,
     diagnostics=None,
+    agent_kind: str = "tool_loop",
 ) -> CaseCoordinator:
     """A coordinator using the live model; refuses unverified settings or no key."""
     settings = load_geo_settings(settings_path)
@@ -90,6 +111,27 @@ def live_coordinator(
             diagnostics(value)
 
     def agent(messenger):
+        if agent_kind == "decision":
+            return DecisionAgent(
+                store,
+                messenger,
+                company,
+                policy,
+                # Until a proposal exists; then the step loop runs with its own schema.
+                SwitchingModel(
+                    LiveCoordinationModel(
+                        settings,
+                        transport=transport,
+                        schema=InvestigationDecision.model_json_schema(),
+                        schema_name="coordination_decision",
+                    ),
+                    LiveCoordinationModel(settings, transport=transport),
+                ),
+                limits=settings.limits,
+                allowance=ledger,
+                diagnostics=report,
+                **({"clock": clock} if clock else {}),
+            )
         return ToolLoopAgent(
             store,
             messenger,
