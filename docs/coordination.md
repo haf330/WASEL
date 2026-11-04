@@ -41,6 +41,14 @@ agent's only memory, so a wake after a restart is like any other.
 | `close_case` | Needs a company step newer than the case opening, or the manager's exact words. Closing messages nobody. |
 | `wait` | Refused if nothing would wake the case. Checked once if the manager just replied to a pending proposal. |
 
+**One-decision agent.** `DecisionAgent` in `coordination/decision.py` is an alternative for the investigation stage, used with
+`examples/coordination-decision.toml`. Code saves every reply as a claim, reads order details and earlier cases, and compares
+phone numbers before calling the model. The model returns one decision: unlimited thinking, its causes with each one's deciding
+fact, and ask, propose, wait or close. Code carries that out through the tools above, so their rules still apply, and code cites
+every claim in the proposal. It also pushes back once if an open cause's deciding fact could still be asked. A refused decision
+goes back to the model, up to four decisions a wake, then the case is flagged. Once a proposal exists, the step loop takes over.
+It has run only on invented data, in single runs per scenario.
+
 **Investigation rules.** The agent must save two separate causes before its first question, and give its thinking
 (facts established, what would test each cause, what does not fit) with every question and proposal. On the first wake
 code asks once whether the merchant and everyone who held the parcel were asked. Before a proposal, the manager is
