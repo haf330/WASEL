@@ -9,7 +9,8 @@ Use `thinking` first, and take as much room as you need. Compare the two honestl
 - Did the agent draw a conclusion its evidence does not support, or pass over something the evidence does show?
 - Was a fact that could change the conclusion never properly asked, of someone who would know?
 
-Fill in your final answer whatever the verdict. A cause explains why the delivery failed, and a gap in the evidence is not a cause.
+Fill in your final answer whatever the verdict. The manager reads it, so keep it plain: at most 800 characters for `cause` and
+`proposed_solution`, 1000 for `why_undetermined`, and 600 for `what_would_settle`. A cause explains why the delivery failed, and a gap in the evidence is not a cause.
 "Could not determine" means the alternatives remain about equally supported. Missing details alone do not mean that, and they are
 not a reason to overrule an agent whose explanation fits the evidence clearly better.
 

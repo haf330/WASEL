@@ -457,9 +457,29 @@ def test_a_failed_review_still_sends_the_proposal_labelled_not_reviewed(reviewed
     assert proposal.proposed_solution.startswith("Re-deliver")
 
 
+def test_an_answer_over_a_limit_goes_back_with_the_reason_and_the_review_survives(reviewed):
+    number = reviewed.order()
+    long_answer = verdict(cause="x" * 801)
+    reviewed.compare_model.decisions.append(long_answer)
+    case = propose_after_silence(reviewed, number, blind(), verdict())
+    seen = reviewed.compare_model.seen[-1]
+    assert seen[-2]["role"] == "assistant" and "cause" in seen[-1]["content"]
+    assert "at most 800" in seen[-1]["content"]
+    [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
+    assert "The customer was asleep during the calls." in proposal.text
+
+
+def test_a_long_blind_answer_is_accepted(reviewed):
+    number = reviewed.order()
+    case = propose_after_silence(reviewed, number, blind(why_undetermined="y" * 3000), verdict())
+    assert "Not reviewed" not in reviewed.store.case_proposals(MERCHANT, case.case_id)[0].text
+
+
 def test_unreadable_review_output_counts_as_a_failed_review(reviewed):
     number = reviewed.order()
-    case = propose_after_silence(reviewed, number, "not json", verdict(), "still not json")
+    reviewed.blind_model.decisions.extend(["not json", "still not json", "again not json"])
+    case = reviewed.open(ask_everyone(number))
+    reviewed.due(decision("propose", proposal=draft(), causes=[BEST]), hours=24)
     [proposal] = reviewed.store.case_proposals(MERCHANT, case.case_id)
     assert "Not reviewed" in proposal.text
 

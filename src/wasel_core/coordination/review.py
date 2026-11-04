@@ -31,16 +31,19 @@ EVIDENCE_KEYS = (
     "order_details",
     "earlier_cases",
 )
-OUTPUT_ATTEMPTS = 2
+# Not every model's route enforces a schema's length limits, so a long answer gets told and retried.
+OUTPUT_ATTEMPTS = 3
 
 
 class BlindConclusion(Record):
+    """Never shown to anyone directly, so its length is not limited."""
+
     thinking: str
     conclusion: Literal["best_explanation", "could_not_determine"]
-    cause: str | None = Field(default=None, max_length=500)
+    cause: str | None = None
     evidence: tuple[str, ...] = ()
-    why_undetermined: str | None = Field(default=None, max_length=500)
-    what_would_settle: str | None = Field(default=None, max_length=400)
+    why_undetermined: str | None = None
+    what_would_settle: str | None = None
 
 
 class GoBackQuestion(Record):
@@ -57,10 +60,10 @@ class ReviewVerdict(Record):
     thinking: str
     verdict: Literal["agree", "disagree", "go_back"]
     conclusion: Literal["best_explanation", "could_not_determine"]
-    cause: str | None = Field(default=None, max_length=500)
+    cause: str | None = Field(default=None, max_length=800)
     evidence: tuple[str, ...] = ()
-    why_undetermined: str | None = Field(default=None, max_length=500)
-    what_would_settle: str | None = Field(default=None, max_length=400)
+    why_undetermined: str | None = Field(default=None, max_length=1000)
+    what_would_settle: str | None = Field(default=None, max_length=600)
     proposed_solution: str = Field(max_length=800)
     question: GoBackQuestion | None = None
 
@@ -112,6 +115,17 @@ class Reviewer:
             try:
                 decoded, _end = json.JSONDecoder().raw_decode(raw.strip())
                 return schema.model_validate(decoded)
-            except (ValueError, ValidationError):
-                continue
+            except ValidationError as error:
+                problems = "; ".join(
+                    f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"
+                    for item in error.errors()
+                )
+            except ValueError:
+                problems = "Return one JSON object matching the schema."
+            messages = [
+                messages[0],
+                messages[1],
+                {"role": "assistant", "content": raw},
+                {"role": "user", "content": f"Your answer was not accepted. Fix: {problems}"},
+            ]
         raise DependencyFailure("invalid_review_output")
