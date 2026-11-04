@@ -213,13 +213,26 @@ def test_the_next_wake_remembers_the_thinking_and_deciding_facts(run):
 
 def test_a_refusal_goes_back_and_a_correction_is_not_saved_twice(run):
     number = run.order()
-    bad = decision("ask", questions=[question("merchant", "other-order")])
+    bad = decision("ask", questions=[question("parcel_holder", number, holder_step=999)])
     case = run.open(bad, ask_everyone(number))
     assert len(run.model.seen) == 2
-    assert "must name this order" in " ".join(
-        json.loads(run.model.seen[1][-1]["content"])["not_done"]
-    )
+    assert "No contact" in " ".join(json.loads(run.model.seen[1][-1]["content"])["not_done"])
     assert len(run.store.case_causes(MERCHANT, case.case_id)) == 2
+
+
+def test_repeated_corrections_do_not_grow_what_the_model_is_sent(run):
+    number = run.order()
+    bad = decision("ask", questions=[question("parcel_holder", number, holder_step=999)])
+    run.open(bad, bad, ask_everyone(number))
+    assert [len(messages) for messages in run.model.seen] == [2, 3, 3]
+
+
+def test_code_adds_the_order_number_when_a_question_leaves_it_out(run):
+    number = run.order()
+    plain = {**question("merchant", number), "text": "When can the customer be reached?"}
+    run.open(decision("ask", questions=[plain, question("parcel_holder", number)]))
+    assert len(run.model.seen) == 1
+    assert f"Order {number}: When can the customer" in run.sent(MERCHANT_CONTACT)[0]
 
 
 def test_it_cannot_propose_while_a_reply_is_awaited(run):
@@ -280,7 +293,7 @@ def test_the_step_loop_takes_over_once_a_proposal_exists(run):
 
 
 def test_running_out_of_decisions_flags_the_case(run):
-    run.order()
-    bad = decision("ask", questions=[question("merchant", "other-order")])
+    number = run.order()
+    bad = decision("ask", questions=[question("parcel_holder", number, holder_step=999)])
     case = run.open(bad, bad, bad, bad)
     assert run.store.load_case(MERCHANT, case.case_id).flag_reason == "agent_stalled"

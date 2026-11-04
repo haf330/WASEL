@@ -21,6 +21,7 @@ from wasel_core.coordination.tools import MAX_QUESTIONS_PER_PERSON, AgentAction,
 from wasel_core.domain.coordination import CauseState, CoordinationRole
 from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure
+from wasel_core.memory.coordination import names_order
 from wasel_core.memory.database import MemoryConflict
 
 _HERE = Path(__file__).parent
@@ -125,8 +126,10 @@ class DecisionAgent(ToolLoopAgent):
             )
             if tools.finished is not None:
                 return WakeOutcome(tools.finished)
-            messages.append({"role": "assistant", "content": decision.model_dump_json()})
-            messages.append(
+            # Each correction replaces the last, so repeats cannot outgrow the model's input limit.
+            messages = [
+                messages[0],
+                {"role": "assistant", "content": decision.model_dump_json()},
                 {
                     "role": "user",
                     "content": _encode(
@@ -140,8 +143,8 @@ class DecisionAgent(ToolLoopAgent):
                             "case_file": self._case_file(case, tools, facts),
                         }
                     ),
-                }
-            )
+                },
+            ]
         return WakeOutcome("stalled", "decision_limit")
 
     # Routine work code does before the model is called
@@ -273,7 +276,7 @@ class DecisionAgent(ToolLoopAgent):
                     tool="message_person",
                     role=question.role,
                     holder_step=question.holder_step,
-                    text=question.text,
+                    text=_with_order_number(question.text, case.company_order_number),
                     arabic_text=question.arabic_text,
                     what_answer_changes=question.what_answer_changes,
                     # The step loop's thinking fields; this agent's thinking is in the decision.
@@ -342,6 +345,11 @@ def _unasked_deciding_facts(tools, decision) -> list[str]:
         if asked < MAX_QUESTIONS_PER_PERSON:
             unasked.append(f"{cause.deciding_fact} ({cause.who_knows.value})")
     return unasked
+
+
+def _with_order_number(text: str, number: str) -> str:
+    """Routine, so code adds it instead of refusing the question and paying for another call."""
+    return text if names_order(text, number) else f"Order {number}: {text}"
 
 
 def _encode(value) -> str:

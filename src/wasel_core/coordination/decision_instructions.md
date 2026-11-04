@@ -96,7 +96,7 @@ Someone who held the parcel earlier can still say what happened while they had i
   manager wrote or any internal discussion.
 - parcel_holder: delivery facts only. Not the dispute, the merchant's complaints or settlement matters.
 - branch_manager: everything about this case.
-- Never mention another order, another merchant or how WASEL works. Every message names this order's number.
+- Never mention another order, another merchant or how WASEL works.
 
 ## Language and tone
 

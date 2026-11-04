@@ -2,7 +2,7 @@
 # higher reasoning settings have room. Shares the coordination usage ledger and diagnostics, separate from
 # geography and pickup. No spending limit (owner, 2026-11-02); the ledger still records every
 # call's conservative upper bound. Initialize once:
-#   uv run python -m wasel_runtime.geography --settings examples/coordination-luna.toml budget-init
+#   uv run python -m wasel_runtime.geography --settings examples/coordination-decision.toml budget-init
 usage_ledger = "../data/coordination-usage.sqlite3"
 diagnostics_file = "../logs/coordination-diagnostics.jsonl"
 # Required by the shared settings format; the agent makes no Google calls.
@@ -19,7 +19,7 @@ input_usd_per_million = "0.1"
 output_usd_per_million = "0.5"
 max_output_tokens = 16000
 token_parameter = "max_completion_tokens"
-reasoning_effort = "none"
+reasoning_effort = "medium"
 
 # One wake: one decision plus room for corrections, and the step loop after a proposal.
 [limits]
