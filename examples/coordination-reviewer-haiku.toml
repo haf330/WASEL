@@ -1,0 +1,30 @@
+# Proposal reviewer's model (M61), separate from the agent's model in coordination-decision.toml.
+# Vertex's global route: OpenRouter lists it as zero data retention and supporting structured output
+# (checked 2026-11-04). Calls count against the agent's limits and usage ledger; the limits below
+# are only required by the shared settings format.
+usage_ledger = "../data/coordination-usage.sqlite3"
+diagnostics_file = "../logs/coordination-diagnostics.jsonl"
+# Required by the shared settings format; the agent makes no Google calls.
+google_request_upper_usd = "0"
+provider_terms_checked = true
+pricing_checked_at = "2026-10-29T00:00:00Z"
+dataset = "synthetic"
+
+[[candidates]]
+model = "anthropic/claude-haiku-5.5"
+provider = "google-vertex/global"
+response_provider = "Google"
+input_usd_per_million = "0.1"
+output_usd_per_million = "0.5"
+max_output_tokens = 16000
+max_input_bytes = 150000
+token_parameter = "max_tokens"
+reasoning_effort = "medium"
+
+# One wake: one decision plus room for corrections, and the step loop after a proposal.
+[limits]
+total_seconds = 300
+model_seconds = 120
+model_attempts = 24
+output_corrections = 2
+model_retries = 2

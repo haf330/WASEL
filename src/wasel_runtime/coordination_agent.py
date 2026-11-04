@@ -75,7 +75,7 @@ class SwitchingModel:
 
 
 def live_reviewer(settings, *, transport=None) -> Reviewer:
-    """The reviewer uses the agent's model (M60), with a response schema for each of its calls."""
+    """The reviewer's model (M61), with a response schema for each of its two calls."""
     return Reviewer(
         LiveCoordinationModel(
             settings,
@@ -104,6 +104,7 @@ def live_coordinator(
     transport: httpx.AsyncBaseTransport | None = None,
     diagnostics=None,
     agent_kind: str = "tool_loop",
+    reviewer_settings_path: Path | None = None,
 ) -> CaseCoordinator:
     """A coordinator using the live model; refuses unverified settings or no key."""
     settings = load_geo_settings(settings_path)
@@ -133,7 +134,12 @@ def live_coordinator(
         if agent_kind in ("decision", "reviewed"):
             reviewer = None
             if agent_kind == "reviewed":
-                reviewer = live_reviewer(settings, transport=transport)
+                reviewer_settings = (
+                    load_geo_settings(reviewer_settings_path)
+                    if reviewer_settings_path
+                    else settings
+                )
+                reviewer = live_reviewer(reviewer_settings, transport=transport)
             return DecisionAgent(
                 store,
                 messenger,
