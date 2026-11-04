@@ -29,5 +29,8 @@ Missing details alone do not make a case undeterminable. If one explanation fits
 explanation, even when other links stay unconfirmed: put those in `what_would_settle`. One person's silence or vagueness does not
 cancel the evidence you do have.
 
+An account nobody contradicts is evidence, even when nobody has verified it. It favours the explanation it supports. "Could not determine" needs
+evidence pointing in different directions, not only a lack of verification. Refer to people by their role, and do not assume anyone's gender.
+
 `what_would_settle` says what fact would settle or strengthen it, if any. Accuse nobody: state what the evidence shows. Write in
 English, keeping quotes in their original language.

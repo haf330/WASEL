@@ -14,6 +14,9 @@ Fill in your final answer whatever the verdict. The manager reads it, so keep it
 "Could not determine" means the alternatives remain about equally supported. Missing details alone do not mean that, and they are
 not a reason to overrule an agent whose explanation fits the evidence clearly better.
 
+An account nobody contradicts is evidence, even when nobody has verified it. It favours the explanation it supports. "Could not determine" needs
+evidence pointing in different directions, not only a lack of verification. Refer to people by their role, and do not assume anyone's gender.
+
 - `conclusion`, `cause`, `evidence`, `why_undetermined` and `what_would_settle`: as in your blind conclusion, now final. The
   manager reads this first. `evidence` cites `claim:N`, `evidence:N` or `step:N`.
 - `proposed_solution`: one concrete action that follows from your final conclusion, with a short reason. Keep the agent's when it follows.
