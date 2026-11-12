@@ -48,6 +48,14 @@ fact, and ask, propose, wait or close. Code carries that out through the tools a
 every claim in the proposal. A proposal states a best explanation, which needs a supported cause, or "could not determine" with the
 reason, in which case it names no cause. It also pushes back once if an open cause's deciding fact could still be asked. A refused decision
 goes back to the model, up to four decisions a wake, then the case is flagged. Once a proposal exists, the step loop takes over.
+
+**Model service errors.** OpenRouter can answer with an error body instead of a reply. One with a temporary
+code (408, 429, 500, 502, 503, 504, or a `rate_limit_exceeded` type) is retried like the same HTTP statuses, with
+the configured pauses; any other error body stays `model_refused_or_invalid_response`. The coordination model
+tries the settings' candidates in order: when the first stays temporarily unavailable after its retries, the next
+one is used, and a `model_fallback` event is recorded. `examples/coordination-decision.toml` lists GPT-6 Luna on
+Azure, then the same model and prices through OpenAI (owner, 2026-11-12; OpenAI's data terms are not checked in
+the project records, unlike Azure's).
 It has run only on invented data, in single runs per scenario.
 
 **Reviewer.** With `agent_kind="reviewed"`, a proposal is held while `coordination/review.py` makes two calls, on its own model when

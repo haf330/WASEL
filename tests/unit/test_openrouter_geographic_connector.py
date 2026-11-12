@@ -109,6 +109,45 @@ def test_retries_pause_after_throttling(monkeypatch):
     assert pauses == [2.0, 6.0] and context.model_retries == 2
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        {
+            "code": 429,
+            "message": "temporarily rate-limited upstream",
+            "metadata": {"error_type": "rate_limit_exceeded"},
+        },
+        {"code": "503", "message": "unavailable"},
+        {"message": "busy", "metadata": {"error_type": "rate_limit_exceeded"}},
+    ],
+)
+def test_a_temporary_error_body_is_retried(error):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return (
+            httpx.Response(200, json={"error": error})
+            if len(calls) == 1
+            else httpx.Response(200, json=reply())
+        )
+
+    _, context = invoke(handler)
+    assert context.model_retries == 1 and len(calls) == 2
+
+
+def test_a_refusal_error_body_is_not_retried():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, json={"error": {"code": 400, "message": "invalid request"}})
+
+    with pytest.raises(DependencyFailure, match="model_refused_or_invalid_response"):
+        invoke(handler)
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 302])
 def test_permanent_errors_and_redirects_never_trigger_hidden_retry(status):
     calls = []

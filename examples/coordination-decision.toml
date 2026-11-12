@@ -23,6 +23,19 @@ max_input_bytes = 150000
 token_parameter = "max_completion_tokens"
 reasoning_effort = "medium"
 
+# Fallback while the first stays rate-limited: the same model and prices through OpenAI (owner, 2026-11-12).
+# Its data terms are not checked in our records, unlike Azure's.
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "openai"
+response_provider = "OpenAI"
+input_usd_per_million = "0.1"
+output_usd_per_million = "0.5"
+max_output_tokens = 16000
+max_input_bytes = 150000
+token_parameter = "max_completion_tokens"
+reasoning_effort = "medium"
+
 # One wake: one decision plus room for corrections and reviews, and the step loop after a proposal.
 [limits]
 total_seconds = 600

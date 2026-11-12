@@ -23,6 +23,23 @@ def strict_schema(value):
     return value
 
 
+# OpenRouter can answer HTTP 200 with an error body, such as code 429 "temporarily rate-limited
+# upstream" (owner, 2026-11-12: seen in live coordination plays). These codes mean "retry
+# shortly", as the same HTTP statuses do.
+TEMPORARY_ERROR_CODES = frozenset({408, 429, 500, 502, 503, 504})
+
+
+def _temporary_error(error) -> bool:
+    if not isinstance(error, dict):
+        return False
+    try:
+        code = int(error.get("code"))
+    except (TypeError, ValueError):
+        code = None
+    metadata = error.get("metadata") if isinstance(error.get("metadata"), dict) else {}
+    return code in TEMPORARY_ERROR_CODES or metadata.get("error_type") == "rate_limit_exceeded"
+
+
 class OpenRouterModel:
     # Pause before each retry: provider throttling arrives in short bursts, so an
     # immediate retry usually fails too. The last delay repeats for later retries.
@@ -111,6 +128,8 @@ class OpenRouterModel:
     def _content(self, reply: dict, context: EvaluationContext, elapsed: float) -> str:
         try:
             if "error" in reply:
+                if _temporary_error(reply["error"]):
+                    raise DependencyFailure("temporarily_unavailable", temporary=True)
                 raise DependencyFailure("model_refused_or_invalid_response")
             if reply.get("model") != self.endpoint.model:
                 raise DependencyFailure("unexpected_model")

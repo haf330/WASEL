@@ -37,6 +37,10 @@ class LiveCoordinationModel:
         schema: dict | None = None,
         schema_name: str = "coordination_action",
     ):
+        # The first candidate is used; later ones are fallbacks while it stays temporarily
+        # unavailable (owner, 2026-11-12: the same model through another provider, for
+        # upstream rate limits).
+        self.endpoints = settings.candidates
         self.endpoint = settings.candidates[0]
         self.transport = transport
         self.schema = schema or AgentAction.model_json_schema()
@@ -49,14 +53,25 @@ class LiveCoordinationModel:
         async with httpx.AsyncClient(
             trust_env=False, follow_redirects=False, transport=self.transport
         ) as client:
-            model = OpenRouterModel(
-                JsonHTTP(client),
-                key,
-                self.endpoint,
-                schema=self.schema,
-                schema_name=self.schema_name,
-            )
-            return await model.complete(messages, context)
+            for number, endpoint in enumerate(self.endpoints):
+                if number:
+                    context.start_model()
+                    context.record(
+                        "model_fallback", model=endpoint.model, provider=endpoint.provider
+                    )
+                model = OpenRouterModel(
+                    JsonHTTP(client),
+                    key,
+                    endpoint,
+                    schema=self.schema,
+                    schema_name=self.schema_name,
+                )
+                try:
+                    return await model.complete(messages, context)
+                except DependencyFailure as failure:
+                    if not failure.temporary or number == len(self.endpoints) - 1:
+                        raise
+            raise DependencyFailure("temporarily_unavailable", temporary=True)
 
 
 class SwitchingModel:
