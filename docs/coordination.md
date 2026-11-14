@@ -228,6 +228,19 @@ cases keep the original schema, prompts and role limits. The live adapter select
 schema on a per-call copy, preserving the default for other cases. Trigger-neutral prompts and
 the cancellation report schema remain unchanged.
 
+Staff never receive the customer-details check, on either trigger (M95): they can only
+read back the label or record it repeats. On a rejected cancellation staff hold the parcel
+but did not see the attempt (M94), so they get no opening message. A staff question must name
+the custody or condition fact it fills (`custody_gap`, only in the branch-holder cancellation
+decide schema), and code refuses it until every reachable person who held the parcel was
+asked and either answered or was sent a reminder. A `tell` to staff is refused until staff
+have written. Staff still receive the manager's decision when the parcel is at their branch
+(M96). Their role limits on cancellations carry these two rules; delay staff limits and delay
+routing (staff first for a branch holder) are unchanged. The 12 saved cancellation points
+have no staff, so their inputs stay identical. Branch- or merchant-requested cancellations
+are outside WASEL (M97), but the company read has no requester field yet, so nothing filters
+on it.
+
 Staff writer/reminder context uses only that case's assigned messages on their thread. Outgoing
 staff text uses the existing other-order and verbatim manager-text checks; a refused generated
 staff reminder falls back to the original fixed reminder. Semantic paraphrase/privacy and staff

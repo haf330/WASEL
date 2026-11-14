@@ -32,8 +32,20 @@ from wasel_core.memory.database import MemoryConflict
 
 HERE = Path(__file__).parent
 # What each role may do, a draft (owner); company facts stay under T009.
-ALL_ROLE_LIMITS = json.loads((HERE / "roles.json").read_text(encoding="utf-8"))["limits"]
+_ROLES = json.loads((HERE / "roles.json").read_text(encoding="utf-8"))
+ALL_ROLE_LIMITS = _ROLES["limits"]
 ROLE_LIMITS = {role: limits for role, limits in ALL_ROLE_LIMITS.items() if role != "branch_staff"}
+# M94: on a rejected cancellation staff hold the parcel but did not see the attempt.
+CANCELLATION_ROLE_LIMITS = {
+    **ALL_ROLE_LIMITS,
+    "branch_staff": {
+        "can": ALL_ROLE_LIMITS["branch_staff"]["can"],
+        "cannot": [
+            *ALL_ROLE_LIMITS["branch_staff"]["cannot"],
+            *_ROLES["cancellation_branch_staff_cannot"],
+        ],
+    },
+}
 
 
 def role_limits_for(store, case):
@@ -41,7 +53,7 @@ def role_limits_for(store, case):
         p.role == CoordinationRole.BRANCH_STAFF
         for p in store.participants(case.merchant_id, case.case_id)
     ):
-        return ALL_ROLE_LIMITS
+        return CANCELLATION_ROLE_LIMITS if is_cancellation(store, case) else ALL_ROLE_LIMITS
     return ROLE_LIMITS
 
 
@@ -437,7 +449,7 @@ class InvestigatorBase(CaseAgentBase):
                 return ["These exact words were already sent to this person."]
             prefix = "wake" if kind in EXPECTS_REPLY else kind
             confirmation = (
-                self._pending_confirmation(tools, thread) if kind in EXPECTS_REPLY else None
+                self._pending_confirmation(tools, thread, role) if kind in EXPECTS_REPLY else None
             )
             if confirmation:
                 label = "SIMULATED - no real delivery\n"
@@ -474,7 +486,10 @@ class InvestigatorBase(CaseAgentBase):
     def _confirmation_text(self, tools) -> str:
         return CONFIRMATION.format(number=tools.case.company_order_number, **tools.confirm_values)
 
-    def _pending_confirmation(self, tools, thread) -> str | None:
+    def _pending_confirmation(self, tools, thread, role=None) -> str | None:
+        # M95: staff can only read back the label or record the check repeats.
+        if role == CoordinationRole.BRANCH_STAFF:
+            return None
         sent = {e.data["thread_id"] for e in self._events(tools, "confirmation_sent")}
         if str(thread.thread_id) in sent or not getattr(tools, "confirm_values", None):
             return None
@@ -486,6 +501,8 @@ class InvestigatorBase(CaseAgentBase):
             return
         people = self._case_people(tools)
         for role, step in people:
+            if role == CoordinationRole.BRANCH_STAFF:
+                continue  # M94/M95: no details check or opening message to staff.
             contact = tools._contact(role, step)
             if contact is None:
                 continue

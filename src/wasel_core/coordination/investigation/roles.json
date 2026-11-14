@@ -66,5 +66,9 @@
         "receive private manager messages or facts from other orders"
       ]
     }
-  }
+  },
+  "cancellation_branch_staff_cannot": [
+    "explain why a delivery failed or why the cancellation was requested: they did not see the attempt",
+    "be asked before every reachable person who held the parcel was asked and answered or was reminded; then only for a named fact about where the parcel is or its condition that the record and those people cannot give"
+  ]
 }

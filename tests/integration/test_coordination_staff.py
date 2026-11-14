@@ -68,6 +68,33 @@ def seed(company, holder, trigger):
     return number
 
 
+def staff_ask(question, gap="Whether the parcel is on the branch shelf."):
+    return {**ask("branch_staff", question), "custody_gap": gap}
+
+
+def seed_after_driver(company):
+    """A driver attempt, then the parcel returned to the branch before the rejection (M94)."""
+    number = company.state.add_portal_order(MERCHANT)
+    company.coordination.add_step(
+        number, "Picked Up", holder=DRIVER, branch_id="current", reason=None
+    )
+    company.coordination.add_step(
+        number, "Request Cancel", holder=BRANCH, branch_id="current", reason="No Answer"
+    )
+    company.coordination.set_delivery_branch(number, "delivery")
+    company.coordination.set_order_details(
+        number,
+        {
+            "customer_name": "Invented Customer",
+            "customer_phone": "03 111222",
+            "address": "Invented street",
+            "order_price": "10 USD",
+        },
+    )
+    company.coordination.reject_cancellation(number, "Keep it", "synthetic:merchant")
+    return number
+
+
 class RouteAgent:
     supports_delay_triggers = True
 
@@ -177,9 +204,7 @@ def test_staff_questions_reply_claims_and_cancellation_report_use_distinct_recip
     seed(company, BRANCH, "rejection")
     models, messaging = Models(), RecordingMessagingAdapter()
     coordinator = models.factory(store, messaging, company, policy, company.state.now)
-    models.queue(
-        "decide", step("ask", ask=[ask("branch_staff", "Where is the parcel?")]), step("wait")
-    )
+    models.queue("decide", step("ask", ask=[staff_ask("Where is the parcel?")]), step("wait"))
     (opened,) = asyncio.run(coordinator.poll_rejections(MERCHANT))
     seen = models.m["decide"].seen[0]
     assert "branch_staff" in seen["role_limits"]
@@ -488,9 +513,7 @@ def test_staff_reminder_filters_other_cases_and_rejects_manager_text(staff_case)
     seed(company, BRANCH, "rejection")
     models, messaging = Models(), RecordingMessagingAdapter()
     coordinator = models.factory(store, messaging, company, policy, company.state.now)
-    models.queue(
-        "decide", step("ask", ask=[ask("branch_staff", "Where is the parcel?")]), step("wait")
-    )
+    models.queue("decide", step("ask", ask=[staff_ask("Where is the parcel?")]), step("wait"))
     (case,) = asyncio.run(coordinator.poll_rejections(MERCHANT))
     staff_thread = store.find_thread(STAFF)
     manager_thread = store.thread_for(DELIVERY_MANAGER, at=company.state.now())
@@ -526,3 +549,149 @@ def test_staff_reminder_filters_other_cases_and_rejects_manager_text(staff_case)
     assert "Where is the parcel?" in last.request.text and private not in last.request.text
     assert "Other-case secret" not in json.dumps(models.m["write_message"].seen[-1])
     assert any(e.kind == "staff_reminder_refused" for e in store.case_trace(MERCHANT, case.case_id))
+
+
+# M94-M97 (owner, 2026-11-14): staff on rejected cancellations hold the parcel but did not
+# see the attempt; they get no opening message and no details check on either trigger.
+
+
+def _staff_texts(store):
+    thread = store.find_thread(STAFF)
+    return (
+        [] if thread is None else [m.request.text for m in store.thread_messages(thread.thread_id)]
+    )
+
+
+def test_rejected_cancellation_sends_staff_no_opening_message(staff_case):
+    company, store, policy = staff_case
+    seed(company, BRANCH, "rejection")
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coordinator = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue("decide", step("wait"))
+    (case,) = asyncio.run(coordinator.poll_rejections(MERCHANT))
+    assert _staff_texts(store) == []
+    merchant = store.find_thread(person("synthetic:merchant"))
+    assert any(
+        "check these details" in m.request.text for m in store.thread_messages(merchant.thread_id)
+    )
+    assert any(
+        p.role == CoordinationRole.BRANCH_STAFF for p in store.participants(MERCHANT, case.case_id)
+    )
+
+
+def test_staff_question_without_custody_gap_is_refused(staff_case):
+    company, store, policy = staff_case
+    seed(company, BRANCH, "rejection")
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coordinator = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue(
+        "decide", step("ask", ask=[ask("branch_staff", "Where is the parcel?")]), step("wait")
+    )
+    asyncio.run(coordinator.poll_rejections(MERCHANT))
+    assert any("custody_gap" in str(seen.get("not_done")) for seen in models.m["decide"].seen)
+    assert _staff_texts(store) == []
+
+
+def test_staff_are_asked_only_after_the_driver_answered(staff_case):
+    company, store, policy = staff_case
+    seed_after_driver(company)
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coordinator = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue(
+        "decide",
+        step("ask", ask=[staff_ask("Is the parcel on the shelf?")]),
+        step("ask", ask=[ask("parcel_holder", "What happened?") | {"holder_step": 1}]),
+        step("wait"),
+    )
+    (case,) = asyncio.run(coordinator.poll_rejections(MERCHANT))
+    refusals = [str(seen.get("not_done")) for seen in models.m["decide"].seen]
+    assert any("not asked yet" in r for r in refusals)
+    assert _staff_texts(store) == []
+    driver = store.find_thread(person("synthetic:driver-7"))
+    assert any("What happened?" in m.request.text for m in store.thread_messages(driver.thread_id))
+
+    models.queue(
+        "decide", step("ask", ask=[staff_ask("Is the parcel on the shelf?")]), step("wait")
+    )
+    asyncio.run(
+        coordinator.receive(
+            person("synthetic:driver-7"), "I returned it to the branch.", dedupe_key="driver:1"
+        )
+    )
+    texts = _staff_texts(store)
+    assert len(texts) == 1 and "Is the parcel on the shelf?" in texts[0]
+    assert "check these details" not in texts[0]
+
+
+def test_staff_may_be_asked_once_a_silent_driver_was_reminded(staff_case):
+    company, store, policy = staff_case
+    seed_after_driver(company)
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coordinator = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("parcel_holder", "What happened?") | {"holder_step": 1}]),
+        step("wait"),
+    )
+    (case,) = asyncio.run(coordinator.poll_rejections(MERCHANT))
+    driver = store.find_thread(person("synthetic:driver-7"))
+    reminder = next(
+        d
+        for d in store.case_deadlines(MERCHANT, case.case_id)
+        if d.kind == "reminder" and d.thread_id == driver.thread_id
+    )
+    question = inv.CancellationStaffAsk.model_validate(staff_ask("Is the parcel on the shelf?"))
+
+    def problems():
+        tools = agent_tools(coordinator, case, company, store, policy)
+        return coordinator.agent._cancellation_staff_problems(tools, question)
+
+    assert "no answer or reminder yet" in str(problems())
+    asyncio.run(coordinator._remind(case, reminder))
+    assert problems() == []
+
+
+def test_cancellation_staff_cannot_be_told_anything_before_they_speak(staff_case):
+    company, store, policy = staff_case
+    seed(company, BRANCH, "rejection")
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coordinator = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue(
+        "decide",
+        step("tell", tell={"to": "branch_staff", "kind": "answer", "note": "We are checking."}),
+        step("wait"),
+    )
+    asyncio.run(coordinator.poll_rejections(MERCHANT))
+    assert any("no message" in str(seen.get("not_done")) for seen in models.m["decide"].seen)
+    assert _staff_texts(store) == []
+
+
+def test_delay_staff_question_carries_no_details_check(staff_case):
+    company, store, policy = staff_case
+    seed(company, BRANCH, "delay")
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coordinator = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("branch_staff", "Why has the parcel not moved?")]),
+        step("wait"),
+    )
+    (case,) = asyncio.run(coordinator.poll_delays(MERCHANT))
+    texts = _staff_texts(store)
+    assert len(texts) == 1 and "Why has the parcel not moved?" in texts[0]
+    assert "check these details" not in texts[0]
+    assert not any(
+        e.kind == "confirmation_sent" and e.data.get("role") == "branch_staff"
+        for e in store.case_trace(MERCHANT, case.case_id)
+    )
+
+
+def test_staff_limits_and_custody_gap_apply_to_cancellations_only():
+    staff = base.CANCELLATION_ROLE_LIMITS["branch_staff"]["cannot"]
+    assert any("did not see the attempt" in line for line in staff)
+    assert not any(
+        "did not see the attempt" in line for line in base.ALL_ROLE_LIMITS["branch_staff"]["cannot"]
+    )
+    assert "custody_gap" in str(inv.CancellationStaffDecideStep.model_json_schema())
+    assert "custody_gap" not in str(inv.DelayDecideStep.model_json_schema())
+    assert "custody_gap" not in str(inv.SCHEMAS["decide"].model_json_schema())

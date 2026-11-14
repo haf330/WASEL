@@ -45,8 +45,13 @@ Local synthetic workflow, not production. Details live in `docs/`:
   D4 mechanics are checked offline. M91 approves the draft/sheets; the first live No Answer
   play (R150, Codex playing approved roles) followed quiet watch to matching delivery closure.
   R151 reached the branch-holder cancellation report, but falsely marked a staff unknown-details
-  reply confirmed; its generic details check also blocked staff fact gathering. These issues,
-  remaining delay/clock plays and the cancellation regression are still open.
+  reply confirmed; its generic details check also blocked staff fact gathering. Since M94/M95
+  (2026-11-14) staff never get the details check, and on rejected cancellations they get no
+  opening message: they are asked last, only for a named custody or condition fact, and are
+  still told the manager's decision. This is checked offline only. The confirmation-reader
+  error, the report's staff attribution, remaining delay/clock plays and the cancellation
+  regression are still open. WASEL cannot yet tell driver-requested cancellations from branch
+  or merchant ones (M97); the company record field is a T009 question.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.

@@ -36,6 +36,8 @@ from wasel_core.domain.coordination import (
     DelayAgreementSource,
     DelayWatch,
     InboundMessage,
+    OutboundMessage,
+    OutboundState,
 )
 from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure
@@ -200,6 +202,23 @@ class StaffDecideStep(DecideStep):
     tell: StaffTell | None = None
 
 
+class CancellationStaffAsk(StaffAsk):
+    custody_gap: str | None = Field(
+        default=None,
+        max_length=300,
+        description=(
+            "Required when asking branch_staff: the fact about where the parcel is or its "
+            "condition that the record and the people who held it cannot give."
+        ),
+    )
+
+
+class CancellationStaffDecideStep(StaffDecideStep):
+    """Branch-holder cancellations (M94): staff questions name the custody gap they fill."""
+
+    ask: tuple[CancellationStaffAsk, ...] = Field(default=(), max_length=2)
+
+
 class AgreementQuote(Record):
     message: int = Field(strict=True, gt=0)
     quote: str = Field(min_length=1, max_length=800)
@@ -308,7 +327,7 @@ class ModelCalls:
                 or "branch_staff" in content.get("role_limits", {})
             )
         ):
-            schema = StaffDecideStep
+            schema = CancellationStaffDecideStep
         model = self.models[name]
         if schema is not SCHEMAS[name] and hasattr(model, "with_schema"):
             model = model.with_schema(
@@ -919,6 +938,16 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         if step.next == "tell":
             if step.tell is None:
                 return ["next is tell, but tell is empty."]
+            role, _ = tools.holder_target(CoordinationRole(step.tell.to), step.tell.holder_step)
+            if (
+                role == CoordinationRole.BRANCH_STAFF
+                and is_cancellation(tools.store, case)
+                and not self._has_spoken(tools, role)
+            ):
+                return [
+                    "On a rejected cancellation, branch staff get no message until they are "
+                    "asked for a custody fact; the manager's decision reaches them on its own."
+                ]
             message = base.Message(
                 role=CoordinationRole(step.tell.to),
                 holder_step=step.tell.holder_step,
@@ -1014,6 +1043,55 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         except (ToolRefused, MemoryConflict) as refusal:
             return [str(refusal)]
 
+    def _has_spoken(self, tools, role) -> bool:
+        participants = tools._participants()
+        return any(
+            isinstance(m, InboundMessage)
+            and m.thread_id in participants
+            and participants[m.thread_id].role == role
+            for m in tools._messages()
+        )
+
+    def _cancellation_staff_problems(self, tools, ask) -> list[str]:
+        """M94: on a rejected cancellation staff are asked last, and only for custody facts."""
+        if not (getattr(ask, "custody_gap", None) or "").strip():
+            return [
+                "On a rejected cancellation, ask branch staff only for a fact about where the "
+                "parcel is or its condition that the record and the people who held it cannot "
+                "give; name that fact in custody_gap."
+            ]
+        asked = {e.data["thread_id"] for e in self._events(tools, "open_asked")}
+        messages = tools._messages()
+        waiting = []
+        for step in self._holder_steps(tools):
+            contact = tools._contact(CoordinationRole.PARCEL_HOLDER, step)
+            thread = tools.store.find_thread(contact) if contact is not None else None
+            if contact is None:
+                continue
+            if thread is None or str(thread.thread_id) not in asked:
+                waiting.append(f"step {step} (not asked yet)")
+                continue
+            answered = any(
+                isinstance(m, InboundMessage) and m.thread_id == thread.thread_id for m in messages
+            )
+            reminded = any(
+                isinstance(m, OutboundMessage)
+                and m.thread_id == thread.thread_id
+                and m.state == OutboundState.SENT
+                and m.dedupe_key.startswith("reminder:")
+                for m in messages
+            )
+            if not (answered or reminded):
+                waiting.append(f"step {step} (no answer or reminder yet)")
+        if waiting:
+            return [
+                "On a rejected cancellation, branch staff are asked only after each reachable "
+                "person who held the parcel was asked and answered or was reminded: "
+                + ", ".join(waiting)
+                + "."
+            ]
+        return []
+
     async def _ask(self, case, tools, ask) -> list[str]:
         """The question goes out as the decider wrote it. Code adds the order number and fixed
         parts; a translate call gives the Arabic when the person's language is not known yet
@@ -1028,6 +1106,10 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return ["The current holder has a staff contact; use it before manager fallback."]
         if role == CoordinationRole.BRANCH_STAFF and ask.kind == "request":
             return ["Branch staff provide facts only; ask a question, not an action request."]
+        if role == CoordinationRole.BRANCH_STAFF and is_cancellation(tools.store, case):
+            problems = self._cancellation_staff_problems(tools, ask)
+            if problems:
+                return problems
         ask = ask.model_copy(update={"holder_step": holder_step})
         try:
             tools._require_clear_holder(role, ask.holder_step)
