@@ -51,8 +51,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   still told the manager's decision. Checked offline, and in one live replay (R153) where
   staff got no message and the driver's account led to the report. The confirmation reader
   read a stated unknown as confirmed (R151, R153); since M99/M101 it has a `not_confirmed` status
-  for that, verified offline and on six fixed live replies. The report's labels, remaining delay/clock plays and the
-  cancellation regression are still open. WASEL cannot yet tell driver-requested cancellations from branch
+  for that, verified offline and on six fixed live replies. Since M102 report labels follow current
+  custody (“Person who held the parcel” for earlier holders), staff can be a difference
+  source, and the writer assumes no gender; checked offline only. Remaining delay/clock
+  plays and the cancellation regression are still open. WASEL cannot yet tell driver-requested cancellations from branch
   or merchant ones (M97); the company record field is a T009 question.
 
 Earlier increment notes that used to fill this README are in

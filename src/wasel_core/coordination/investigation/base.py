@@ -102,7 +102,8 @@ class Closing(Record):
 
 
 class AccountSide(Record):
-    source: Literal["merchant", "parcel_holder", "customer", "record"]
+    # M102: staff accounts had no source of their own and were labelled "Parcel holder".
+    source: Literal["merchant", "parcel_holder", "branch_staff", "customer", "record"]
     holder_step: int | None = None
     text: str = Field(max_length=200)
 
@@ -150,8 +151,22 @@ def _sentence(text: str) -> str:
     return text if text.rstrip("\"'”’)").endswith((".", "!", "?")) else text + "."
 
 
-def _who(ref: dict) -> str:
+def holder_label(history, holder_step=None) -> str:
+    """M102: "Parcel holder" only for a person who holds it now; earlier holders say so."""
+    current = history.current_step if history is not None else None
+    if (
+        current is not None
+        and current.holder.kind == "person"
+        and (holder_step is None or holder_step == current.sequence)
+    ):
+        return ROLE_LABEL["parcel_holder"]
+    return "Person who held the parcel"
+
+
+def _who(ref: dict, history=None) -> str:
     role = ref.get("role") or ref.get("source")
+    if role == "parcel_holder" and history is not None:
+        return holder_label(history, ref.get("holder_step"))
     # No fixed "(through the merchant)" for the customer: the story says who passed each part on
     # (R091).
     return ROLE_LABEL.get(role, role)

@@ -473,8 +473,10 @@ class InvestigationReportTools(base.InvestigationTools):
             lines.append("Where accounts differ:")
             for item in report.differences:
                 lines.append(
-                    f"- {base._who(item.first.model_dump())}: {base._sentence(item.first.text)} "
-                    f"{base._who(item.second.model_dump())}: {base._sentence(item.second.text)}"
+                    f"- {base._who(item.first.model_dump(), self.history)}: "
+                    f"{base._sentence(item.first.text)} "
+                    f"{base._who(item.second.model_dump(), self.history)}: "
+                    f"{base._sentence(item.second.text)}"
                 )
             lines.append("")
         if self.said_lines:
@@ -568,14 +570,19 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         asked = self._events(tools, "open_asked")
         participants = tools._participants()
         steps = self._thread_steps(tools)
+        only = self._holder_steps(tools)
         for message in tools._messages():
             if not isinstance(message, InboundMessage) or not message.text.strip():
                 continue
             role = participants[message.thread_id].role
             if role not in base.PEOPLE_ROLES:
                 continue
-            label = base.ROLE_LABEL[role.value]
             step = steps.get(str(message.thread_id))
+            if role == CoordinationRole.PARCEL_HOLDER:
+                held = step if step is not None else (only[0] if len(only) == 1 else None)
+                label = base.holder_label(tools.history, held)
+            else:
+                label = base.ROLE_LABEL[role.value]
             label += f" (step {step})" if step is not None else ""
             before = [
                 e

@@ -695,3 +695,87 @@ def test_staff_limits_and_custody_gap_apply_to_cancellations_only():
     assert "custody_gap" in str(inv.CancellationStaffDecideStep.model_json_schema())
     assert "custody_gap" not in str(inv.DelayDecideStep.model_json_schema())
     assert "custody_gap" not in str(inv.SCHEMAS["decide"].model_json_schema())
+
+
+# M102 (owner, 2026-11-15): labels follow current custody; staff have their own source.
+
+
+def _report_text(store):
+    thread = store.find_thread(DELIVERY_MANAGER)
+    return [
+        m.request.text
+        for m in store.thread_messages(thread.thread_id)
+        if m.dedupe_key.startswith("proposal:")
+    ][-1]
+
+
+def test_earlier_holder_and_staff_are_labelled_by_custody(staff_case):
+    company, store, policy = staff_case
+    seed_after_driver(company)
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coordinator = models.factory(store, messaging, company, policy, company.state.now)
+    models.m["decide"].default = step("wait")
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("parcel_holder", "What happened?") | {"holder_step": 1}]),
+        step("wait"),
+    )
+    asyncio.run(coordinator.poll_rejections(MERCHANT))
+    asyncio.run(
+        coordinator.receive(person("synthetic:merchant"), "Details are right.", dedupe_key="m:1")
+    )
+    models.queue("decide", step("report"))
+    models.queue(
+        "write_report",
+        {
+            **REPORT,
+            "differences": [
+                {
+                    "first": {"source": "record", "text": "The record says the branch shelf."},
+                    "second": {"source": "branch_staff", "text": "Staff say the warehouse."},
+                },
+                {
+                    "first": {"source": "parcel_holder", "holder_step": 1, "text": "Returned it."},
+                    "second": {"source": "record", "text": "No return step."},
+                },
+            ],
+        },
+    )
+    asyncio.run(
+        coordinator.receive(
+            person("synthetic:driver-7"), "I returned it to the branch.", dedupe_key="driver:1"
+        )
+    )
+    text = _report_text(store)
+    assert 'Person who held the parcel, asked "What happened?"' in text
+    assert "Branch staff: Staff say the warehouse." in text
+    assert "Person who held the parcel: Returned it." in text
+    assert "Parcel holder" not in text
+
+
+def test_a_driver_who_holds_the_parcel_now_stays_parcel_holder(staff_case):
+    company, store, policy = staff_case
+    seed(company, DRIVER, "rejection")
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coordinator = models.factory(store, messaging, company, policy, company.state.now)
+    models.m["decide"].default = step("wait")
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait"))
+    asyncio.run(coordinator.poll_rejections(MERCHANT))
+    asyncio.run(
+        coordinator.receive(person("synthetic:merchant"), "Details are right.", dedupe_key="m:1")
+    )
+    models.queue("decide", step("report"))
+    models.queue("write_report", REPORT)
+    asyncio.run(
+        coordinator.receive(person("synthetic:driver-7"), "Nobody answered.", dedupe_key="d:1")
+    )
+    text = _report_text(store)
+    assert 'Parcel holder, asked "What happened?"' in text
+    assert "Person who held the parcel" not in text
+
+
+def test_report_writer_assumes_no_gender_and_accepts_a_staff_source():
+    assert "never assume anyone's gender" in inv.PROMPT["write_report"]
+    assert "never assume anyone's gender" in inv.prompts_for("delay")["write_report"]
+    source = base.AccountSide.model_json_schema()["properties"]["source"]["enum"]
+    assert "branch_staff" in source

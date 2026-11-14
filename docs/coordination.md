@@ -471,6 +471,16 @@ remain separately authorized work. No real company/messaging integration was tes
 incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
 use under the accepted per-run authorization rules.
 
+## Report labels (M102), 2026-11-15
+
+Report labels follow current custody, on both triggers. A person who holds the parcel now is
+“Parcel holder”; a person who held it at an earlier step is “Person who held the parcel”, in
+“What each person said” and in “Where accounts differ”. A difference may now name branch
+staff as its source (`branch_staff`), so staff accounts are no longer written as a holder's.
+The report writer refers to people by role and as “they”, never assuming gender. Checked
+offline; the 12 saved cancellation decide inputs are identical, and only the report writer's
+prompt and difference-source schema differ. Live report wording is not yet verified.
+
 ## Confirmation reader — stated unknowns (M99), 2026-11-14
 
 The details-check reader now has four statuses: `confirmed`, `corrected`, `not_confirmed`
