@@ -471,6 +471,13 @@ remain separately authorized work. No real company/messaging integration was tes
 incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
 use under the accepted per-run authorization rules.
 
+## Wrong-number delay play — R155, 2026-11-15
+
+First live play of the wrong-number delay sheet on `dad1e59`, roles played from the approved
+sheets. Delay card throughout. The agent asked the driver, then the merchant for the customer's
+number, and sent an order-change report proposing 03 112222; it did not change the order or
+quiet-wait. The merchant's reply read `corrected`. Nine calls, USD 0.006879385. One case.
+
 ## Translator dates and one-place unknowns (M105), 2026-11-15
 
 The translator now translates dates, days and month names into Arabic, keeping their numbers;
