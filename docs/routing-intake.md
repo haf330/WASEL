@@ -10,23 +10,79 @@ steps, one JSON action each:
 
 - `search_company` searches every curated area label (`company_search.py`), ignoring
   Arabic/Latin articles and common Lebanese spelling differences, with a close-spelling
-  fallback. The model may search as often as it needs with its own spellings.
+  fallback and bounded Arabic/Latin transliteration. Latin vowel positions are
+  retained, so shared consonants alone do not make two Latin names equivalent.
+  Transliteration supplies a missing script; it cannot override a disagreeing
+  explicit alias in the script the customer used.
+  Multiword queries do not produce fuzzy sub-window hits, and standalone digits
+  are not indexed as aliases. Exact aliases inside a query, including a
+  single-word place after a street type, are `name_mention` candidates with
+  `matched_name` showing the alias. They do not establish the geographic role or
+  identity of the whole street, business or civic query. Embedded address-context
+  matching avoids fuzzy or short-consonant Latin fragments, while whole-name group
+  matching keeps town-of-group labels marked cleanly.
+  Partial spelling matches favor qualified names beginning with the query, then
+  closer written spellings; ranking is not evidence of geographic identity. A town/group
+  query also retains areas named in the original or clarified address within that
+  company group; group membership alone never adds an area. Up to 25 results are
+  shown, with an explicit truncation hint to search with a qualifier. These are
+  candidates for reasoning, not proof of the destination. The model may search as
+  often as it needs with its own spellings.
+  Written bilingual town aliases also identify their group in either script;
+  exact short Arabic names remain eligible for address context. Search observations
+  show the current parcel service's applicable branch/route, or null when there
+  is no single assignment. A legacy group is not proof of geographic containment.
+  An optional model-selected `locality` runs a separate company search and returns
+  `locality_results` alongside the clue matches; both returned lists are eligible
+  searched labels. Python does not choose a geographic relationship between them.
 - `google_place` is a Lebanon-restricted Places text search
   (`wasel_runtime.geography.places`) returning each place's address and the
   neighbourhood/town/district names Google assigns. At most `evidence_lookups` per
   address; a Google failure is reported to the model, not treated as a failed result.
+  Observations distinguish search candidates from confirmed address identities:
+  a remote same-name landmark does not alone contradict the stated town, and
+  proximity or a shared district does not establish a delivery boundary.
+  The model supplies one `query` and optional `locality` separately; the tool
+  combines them for Google and echoes the locality context. Unscoped searches
+  explicitly warn that they may find namesakes anywhere in Lebanon. The model
+  chooses and revises locality hypotheses; Python does not infer them from syntax.
+  Google observations also show company name matches for the query and locality
+  using the order's applicable service. These are independent routing context,
+  not Google identity verification, and do not authorize a finish without
+  `search_company`. This lets the model compare street/locality assignments while
+  considering the map evidence. No extra Google request is made for that context.
 - `finish` is accepted only for a label a company search returned. Code takes the
   branch and route from the reference's applicable assignment (explicit parcel
-  service), never from the model. Unresolved answers carry a reason code
+  service), never from the model. If a search retained a more specific address-named
+  area on another route, code refuses a broad or unmentioned choice in that group.
+  This also covers town labels stored outside the legacy group named after them.
+  The model must choose an applicable specific area or leave the destination
+  unresolved; the guard does not assign a route itself. A public place inside its
+  town is a more specific destination, not a conflict with that town. Road-name
+  interpretation belongs to the reasoning loop: when a road names another area,
+  verify its relationship using Google and the remaining address clues. There is
+  no comma-position parser or unconditional road-name rejection. Verified local
+  streets can resolve; incompatible destinations remain unresolved.
+  Unresolved answers carry a reason code
   (`town_or_region_only`, `no_locality` → insufficient_address;
   `conflicting_places` → conflicting_evidence; `same_name_unclear` →
   ambiguous_destination) and may keep a certain broad area as locality without a route.
 
 The rules the model follows are in `tool_loop_instructions.md` (owner-confirmed:
 most specific detail wins, a town or region alone is unresolved, landmarks and brands
-are not localities, street names pointing to another route conflict, districts are
+are not localities, incompatible destinations conflict, districts are
 context). Exhausting the steps is unresolved/evaluation_incomplete; repeated invalid
 output or provider failure is failed.
+
+For controlled resolver comparisons, `IntakeGeography(...,
+google_places_enabled=False)` removes the loop's Google Places tool and informs
+the model. Attempted Google actions return a disabled observation without using
+evidence budgets or making Google HTTP requests. The default remains enabled;
+startup validation, address assessment, read-only evidence lookup and external
+ports are unchanged. The workspace experiment runner exposes this only for
+`current` as `--no-google` and records the mode and configured Google request cost
+upper bound with each run. This is an ablation switch, not a production-provider
+decision.
 
 The chosen area is appended to the request's company snapshot. `resolve_with_context`
 returns that snapshot; `OrderChecker` uses it when the geography port offers

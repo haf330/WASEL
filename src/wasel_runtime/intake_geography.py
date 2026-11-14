@@ -59,12 +59,14 @@ class IntakeGeography:
         settings: IntakeGeographySettings,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        google_places_enabled: bool = True,
     ):
         settings = IntakeGeographySettings.model_validate_json(settings.model_dump_json())
         if not settings.company_reference_processing_approved:
             raise ValueError("Company-reference external processing is not approved")
         self.settings = settings
         self.transport = transport
+        self.google_places_enabled = google_places_enabled
         self.reference = RoutingReference.load(settings.routing_data, settings.policy)
         self.company_search = CompanySearch(self.reference.search_areas())
         self.geography_settings = load_geo_settings(settings.geography_settings)
@@ -186,7 +188,9 @@ class IntakeGeography:
                     http,
                     google_key,
                     request_upper_usd=self.geography_settings.google_request_upper_usd,
-                ),
+                )
+                if self.google_places_enabled
+                else None,
                 self.company_search,
                 self.reference.area_definition,
                 limits=self.geography_settings.limits,

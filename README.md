@@ -3,7 +3,7 @@
 ## Tool-loop geographic resolver — 2026-11-01
 
 Intake geography now uses `ToolLoopResolver`: the model searches every curated
-company area label (spelling- and article-tolerant), asks Lebanon-restricted Google
+company area label (spelling-, article- and transliteration-tolerant), asks Lebanon-restricted Google
 Places where landmarks are, and finishes only on an area a search returned; branch
 and route come from the reference. On the 50-address answer key it scored 138/150
 through the application runtime (held-out 81/90), against 24/150 for the previous
@@ -12,6 +12,20 @@ resolve/screen/pilot/evaluate commands are removed (last in commit `25ccb09`);
 sections below about them are historical. `python -m wasel_runtime.geography` keeps
 the offline setup and ledger commands. See [routing setup](docs/routing-intake.md)
 and [geographic resolution](docs/geography.md).
+
+Search preserves Latin vowel positions, excludes standalone digits and fuzzy or
+short-consonant embedded fragments in address context, keeps specific address clues
+within a searched company group, and reports truncated candidate lists explicitly. A
+resolver-only Google-off switch supports paired evaluation; production defaults remain
+enabled. Multiword searches expose exact name mentions separately from whole-name
+matches, with no fuzzy fragment matching. Google lookups accept explicit locality
+context chosen by the model. Road-name ambiguity is verified through address clues
+and Google; an in-town public place takes precedence over its broader town using the
+parcel service's applicable assignment. On the 2026-11-14/15 150-run answer-key
+comparison (`tool-loop:57765a8f57ad`), the resolver scored 148/150 with 0 wrong routes
+(82/84 resolvable held-out) with Google enabled and 146/150 with 0 wrong routes
+with Google disabled (`--no-google`); the 2026-11-01 scores above remain historical
+(note: 33 of 50 answer-key cases remain pending owner review).
 
 ## What works today
 

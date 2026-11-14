@@ -140,6 +140,53 @@ def test_parent_call_limit_prevents_dispatch_and_charge(runtime_settings, sample
     assert runtime.ledger.reserved_usd == 0
 
 
+def test_google_off_resolution_dispatches_no_google_http(runtime_settings, sample_order):
+    calls, reports, events = [], [], []
+    turns = iter(
+        [
+            {"thought": "t", "action": "google_place", "query": "Fixture landmark"},
+            {"thought": "t", "action": "search_company", "query": "Fixture Area Alpha"},
+            {
+                "thought": "t",
+                "action": "finish",
+                "status": "resolved",
+                "area": "Fixture Area Alpha",
+            },
+        ]
+    )
+
+    def handler(request):
+        assert request.url.host == "openrouter.ai"
+        calls.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model",
+                "provider": "Test Provider",
+                "choices": [{"message": {"content": json.dumps(next(turns))}}],
+            },
+        )
+
+    runtime = IntakeGeography(
+        runtime_settings,
+        transport=httpx.MockTransport(handler),
+        google_places_enabled=False,
+    )
+    request = request_for(runtime, sample_order)
+    result, snapshot = asyncio.run(
+        runtime.resolve_with_context(
+            request,
+            diagnostics=reports.append,
+            trace=events.append,
+        )
+    )
+    assert result.status == "resolved" and result.route_id == "R-test"
+    assert len(calls) == 3 and "disabled" in calls[0]["messages"][0]["content"]
+    assert "disabled" in events[0]["observation"]["error"]
+    assert reports[0]["evidence_lookups"] == reports[0]["evidence_http_requests"] == 0
+    assert request.model_copy(update={"company_geography": snapshot}).accepts_result(result)
+
+
 def test_stale_reference_context_is_rejected_before_network(runtime_settings, sample_order):
     runtime = IntakeGeography(runtime_settings)
     request = request_for(runtime, sample_order)

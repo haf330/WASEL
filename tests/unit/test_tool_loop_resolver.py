@@ -6,9 +6,11 @@ from decimal import Decimal
 from pathlib import Path
 
 import httpx
+import pytest
 
 from wasel_core.checking import OrderChecker
 from wasel_core.domain import OrderCheckRequest
+from wasel_core.domain.enums import ParcelService
 from wasel_core.domain.geographic_resolution import (
     CompanyGeoArea,
     CompanyGeoAssignment,
@@ -71,6 +73,248 @@ def test_search_finds_spelling_article_and_partial_name():
     assert labels("Broummana")[0] == "Broumana - برمانا المتن"
 
 
+@pytest.mark.parametrize(
+    ("query", "label"),
+    [
+        ("Dora", "Daoura"),
+        ("Daoura", "Dora"),
+        ("Saida", "Sayda"),
+        ("Jounieh", "Juniyyeh"),
+        ("Sour", "Sur"),
+        ("Tal", "Tall"),
+        ("Sidon", "Saida"),
+        ("Tyre", "Sour"),
+        ("Byblos", "Jbail"),
+        ("Choueifat", "Es Shwayfate"),
+        ("بدارو", "Badaro"),
+        ("Badaro", "بدارو"),
+        ("Bhamdoun", "بحمدون"),
+        ("دورا", "Daoura"),
+    ],
+)
+def test_search_preserves_short_names_and_cross_script_candidates(query, label):
+    search = CompanySearch([Area(label, "Fixture group", "R1", "Route", "row")])
+    assert [h.area.label for h in search.search(query)] == [label]
+
+
+def test_vowel_positions_guard_against_unrelated_latin_consonant_matches():
+    search = CompanySearch(
+        [
+            Area(label, "Fixture group", f"R{i}", "Route", i)
+            for i, label in enumerate(("Barti", "Baaouerta", "Beirut Barbour"))
+        ]
+    )
+    assert [h.area.label for h in search.search("Beirut")] == ["Beirut Barbour"]
+    assert [h.area.label for h in search.search("بيروت")] == ["Beirut Barbour"]
+    # A cross-script token elsewhere must not weaken same-script comparisons.
+    assert search.search("Beirut بدارو") == []
+
+
+def test_cross_script_matching_does_not_turn_single_letters_into_places():
+    search = CompanySearch([Area("Badaro", "Fixture", "R1", "Route", "row")])
+    assert search.search("ب") == []
+
+
+@pytest.mark.parametrize("query", ["Rue Maroun Naqqash", "Riad el-Solh", "بدارو Beirut"])
+def test_compound_queries_do_not_return_unasked_single_word_places(query):
+    search = CompanySearch(
+        [
+            Area(label, "Remote group", f"R{i}", "Route", i)
+            for i, label in enumerate(
+                ["Naqqach", "Maarboun", "Sil", "Es Serail", "Halba", "Badaro"]
+            )
+        ]
+    )
+    assert search.search(query) == []
+
+
+@pytest.mark.parametrize(
+    ("query", "label", "matched"),
+    [
+        ("نزلة المكلس", "Mkalless - مكلس", "مكلس"),
+        ("شارع الحازمية", "Hazmiye - حازمية", "حازميه"),
+        ("طريق صيدا", "Saida - صيدا", "صيدا"),
+        ("Market Square", "Market", "market"),
+    ],
+)
+def test_exact_name_mentions_are_visible_without_assigning_the_queries_geographic_role(
+    query, label, matched
+):
+    search = CompanySearch([Area(label, "Fixture", "R1", "Route", "row")])
+    hit = search.search(query)[0]
+    assert hit.match == "name_mention"
+    assert hit.matched_name == matched
+    assert not hit.address_specific
+
+
+def test_compound_civic_search_exposes_exact_namesakes_without_fuzzy_fragments():
+    search = CompanySearch(
+        [
+            Area("Halba", "North", "N", "North", "town"),
+            Area("Es Serail", "South", "S", "South", "remote"),
+            Area("Halbata", "Elsewhere", "E", "Elsewhere", "similar"),
+        ]
+    )
+    hits = search.search("Halba Serail")
+    assert {hit.area.key: hit.match for hit in hits} == {
+        "town": "name_mention",
+        "remote": "name_mention",
+    }
+    assert all(not hit.address_specific for hit in hits)
+
+
+def test_qualified_civic_query_uses_only_address_context_in_the_matching_group():
+    search = CompanySearch(
+        [
+            Area("Serail - سراي", "Nabatieh - النبطية", "LOCAL", "Local", "local"),
+            Area("Es Serail - السراي", "Other town", "REMOTE", "Remote", "remote"),
+        ]
+    )
+    assert search.search("السرايا النبطية") == []
+    hits = search.search("النبطية", context="النبطية، قرب السرايا")
+    assert [(hit.area.key, hit.address_specific) for hit in hits] == [("local", True)]
+
+
+@pytest.mark.parametrize("query", ["شام", "شام fixture"])
+def test_transliteration_does_not_override_an_explicit_other_script_alias(query):
+    search = CompanySearch([Area("Shama - شمع", "Fixture", "R1", "Route", "row")])
+    assert search.search(query) == []
+    assert search.search("شمع")[0].match == "exact"
+    assert search.search("Shama")[0].match == "exact"
+
+
+def test_address_context_respects_the_explicit_alias_in_the_written_script():
+    search = CompanySearch([Area("Shama - شمع", "Fixture", "R1", "Route", "row")])
+    assert search.search("Fixture", context="شام، قرب fixture landmark") == []
+
+
+@pytest.mark.parametrize("query", ["Fixture City", "مدينة"])
+def test_town_search_preserves_address_named_areas_in_its_group(query):
+    search = CompanySearch(
+        [
+            Area("Fixture City - مدينة", "Fixture City - مدينة", "TOWN", "Town", "town"),
+            Area("Civic Hall - سراي", "Fixture City - مدينة", "CIVIC", "Civic", "hall"),
+            Area("Distant Hall - سراي", "Other town", "OTHER", "Other", "other"),
+            Area("Unmentioned Square", "Fixture City - مدينة", "SQUARE", "Square", "square"),
+        ]
+    )
+    hits = search.search(query, context="مدينة، قرب السرايا، Main street")
+    assert {h.area.key for h in hits} == {"town", "hall"}
+    assert search.search(query, limit=1, context="مدينة، قرب السرايا")[0].area.key == "hall"
+    assert next(h for h in hits if h.area.key == "hall").match == "address_in_group"
+    assert {h.area.key for h in search.search(query)} == {"town"}
+
+
+def test_city_search_keeps_original_street_after_google_supplies_only_city():
+    search = CompanySearch(
+        [
+            Area("Fixture City", "Fixture City", "CITY", "Town", "town"),
+            Area("Named Street", "Fixture City", "STREET", "Street", "street"),
+        ]
+    )
+    assert {
+        h.area.key
+        for h in search.search(
+            "Fixture City",
+            context="Named Street, near the church",
+        )
+    } == {"town", "street"}
+
+
+@pytest.mark.parametrize("query", ["Harbor", "المرفأ"])
+def test_group_context_uses_written_town_aliases_and_exact_short_arabic_names(query):
+    search = CompanySearch(
+        [
+            Area("Harbor - المرفأ", "Harbor", "TOWN", "Town", "town"),
+            Area("Hill - تل", "Harbor", "HILL", "Hill", "hill"),
+            Area("Remote Hill - تل", "Elsewhere", "OTHER", "Other", "remote"),
+        ]
+    )
+    hits = search.search(query, context="المرفأ، ساحة التل، قرب مكتبة")
+    assert {hit.area.key: hit.address_specific for hit in hits} == {
+        "town": False,
+        "hill": True,
+    }
+
+
+def test_neighborhood_alias_does_not_become_an_alias_for_its_entire_group():
+    search = CompanySearch(
+        [
+            Area("Harbor - المرفأ", "Harbor", "TOWN", "Town", "town"),
+            Area("Market - سوق", "Harbor", "MARKET", "Market", "market"),
+            Area("Hill - تل", "Harbor", "HILL", "Hill", "hill"),
+        ]
+    )
+    assert [hit.area.key for hit in search.search("سوق", context="سوق قرب التل")] == ["market"]
+
+
+def test_ambiguous_name_exposes_qualifiers_without_short_label_bias():
+    areas = [
+        Area(f"Jdaide {i} - جديدة منطقة {i}", "Fixture", f"R{i}", "Route", i) for i in range(20)
+    ]
+    target = Area("Jdaide el Meten - جديدة المتن", "Fixture", "R20", "Route", 20)
+    search = CompanySearch([*areas, target])
+    assert len(search.search("جديدة")) == 21
+    assert target in [h.area for h in search.search("Jdeideh")]
+    assert search.search("Jdeideh Metn")[0].area == target
+    assert len(search.search("جديدة", limit=5)) == 5
+
+
+@pytest.mark.parametrize(
+    "query,qualified,compound",
+    [
+        ("Jdeideh", "Jdaide el Meten", "Aaley ej Jdide"),
+        ("Broummana", "Broumana Heights", "Ain Broumana"),
+    ],
+)
+def test_partial_spelling_ranks_name_prefix_before_unrelated_compound(query, qualified, compound):
+    search = CompanySearch(
+        [
+            Area(compound, "Fixture", "R1", "Route", "compound"),
+            Area(qualified, "Fixture", "R2", "Route", "qualified"),
+        ]
+    )
+    assert [hit.area.key for hit in search.search(query)] == ["qualified", "compound"]
+
+
+def test_context_ignores_fuzzy_building_words_and_standalone_numbers():
+    search = CompanySearch(
+        [
+            Area("Harbor - المرفأ", "Harbor", "TOWN", "Town", "town"),
+            Area("Serail - سراي", "Harbor", "CIVIC", "Civic", "serail"),
+            Area("Sibnay - سبنيه", "Harbor", "OTHER", "Other", "sibnay"),
+            Area("MINA 2 - مينا طرابلس 2", "Harbor", "MINA", "Mina", "mina"),
+            Area("Nwayre", "Beirut", "BM11", "Other Beirut", "nwayre"),
+            Area("Mar Mkhayel - مار مخايل", "Beirut", "BM01", "Mar Mikhael", "mkhayel"),
+        ]
+    )
+    hits = search.search("Harbor", context="المرفأ، قرب السرايا، بناية النور، طابق 2")
+    assert {hit.area.key: hit.address_specific for hit in hits} == {
+        "town": False,
+        "serail": True,
+    }
+    beirut_hits = search.search(
+        "Mar Mkhayel Beirut",
+        context="Mar Mikhael, Armenia st, near EDL, 2nd building on the right after the stairs",
+    )
+    assert [hit.area.key for hit in beirut_hits] == ["mkhayel"]
+    assert not any(hit.address_specific for hit in beirut_hits)
+    alley_search = CompanySearch([Area("Aley - عاليه", "Alley", "BC07", "Aley", "aley")])
+    alley_hits = alley_search.search("Aley", context="عاليه، بحمدون الضيعة، طريق العام")
+    assert [hit.area.key for hit in alley_hits] == ["aley"]
+    assert not alley_hits[0].address_specific
+
+
+def test_multiword_city_qualified_search_does_not_fuzzy_match_unrelated_area():
+    search = CompanySearch(
+        [
+            Area("El Hamra - حمرا", "Beirut", "BM12", "Hamra", "hamra"),
+            Area("Ras Beirut - راس بيروت", "Beirut", "BM13", "Ras", "ras"),
+        ]
+    )
+    assert [hit.area.key for hit in search.search("Hamra, Beirut")] == ["hamra"]
+
+
 class Model:
     def __init__(self, *turns):
         self.turns = [t if isinstance(t, str) else json.dumps({"thought": "t", **t}) for t in turns]
@@ -81,7 +325,17 @@ class Model:
         return self.turns.pop(0)
 
 
-def run(model, *, places=None, limits=None, sample_order, snapshot=SNAPSHOT, **options):
+def run(
+    model,
+    *,
+    places=None,
+    limits=None,
+    sample_order,
+    snapshot=SNAPSHOT,
+    company=SEARCH,
+    area_definition=definition,
+    **options,
+):
     async def no_google(query):
         raise AssertionError("google not expected")
 
@@ -92,14 +346,497 @@ def run(model, *, places=None, limits=None, sample_order, snapshot=SNAPSHOT, **o
     resolver = ToolLoopResolver(
         model,
         places or no_google,
-        SEARCH,
-        definition,
+        company,
+        area_definition,
         limits=limits,
         trace=events.append,
         **options,
     )
     result, found = asyncio.run(resolver.resolve_with_context(request))
     return request, result, found, events
+
+
+@pytest.mark.parametrize("initial_query", ["Fixture City", "السرايا Fixture City"])
+@pytest.mark.parametrize("resolve_specific", [True, False])
+@pytest.mark.parametrize("town_group", ["Fixture City", "Regional towns"])
+def test_civic_area_cannot_be_bypassed_by_a_broad_town_route(
+    sample_order,
+    initial_query,
+    resolve_specific,
+    town_group,
+):
+    areas = [
+        Area("Fixture City", town_group, "CITY", "Town", "town"),
+        Area("Civic Hall - السراي", "Fixture City", "CIVIC", "Civic", "hall"),
+        Area("Other Ward", "Fixture City", "WARD", "Ward", "ward"),
+        Area("Civic Hall Remote - سراي بعيد", "Other group", "REMOTE", "Other", "remote"),
+    ]
+    search = CompanySearch(areas)
+    by_key = {a.key: a for a in areas}
+
+    def area_definition(order, key):
+        area = by_key[key]
+        return CompanyGeoArea(
+            reference=key,
+            name=area.label,
+            assignments=(CompanyGeoAssignment(branch_id="B", route_id=area.route_id),),
+        )
+
+    model = Model(
+        {"action": "search_company", "query": initial_query},
+        {"action": "finish", "status": "resolved", "area": "Fixture City"},
+        {"action": "search_company", "query": "Other Ward"},
+        {"action": "finish", "status": "resolved", "area": "Other Ward"},
+        {"action": "search_company", "query": "السرايا Fixture City"},
+        {"action": "finish", "status": "resolved", "area": "Fixture City"},
+        {"action": "finish", "status": "resolved", "area": "Civic Hall - السراي"}
+        if resolve_specific
+        else {
+            "action": "finish",
+            "status": "unresolved",
+            "partial_area": "Fixture City",
+            "unresolved_because": "conflicting_places",
+        },
+    )
+    _, result, _, events = run(
+        model,
+        company=search,
+        area_definition=area_definition,
+        limits=GeographicLimits(model_attempts=10),
+        sample_order=sample_order.model_copy(
+            update={
+                "original_address": "Fixture City, قرب السرايا, Main Street",
+            }
+        ),
+    )
+    assert result.route_id == ("CIVIC" if resolve_specific else None)
+    assert result.status == ("resolved" if resolve_specific else "unresolved")
+    assert "NOT a conflicting_places conflict" in events[1]["observation"]["error"]
+    assert "different route" in events[3]["observation"]["error"]
+    assert "different route" in events[5]["observation"]["error"]
+
+
+def test_unseparated_bilingual_town_is_not_mistaken_for_a_specific_address_area():
+    search = CompanySearch(
+        [
+            Area("Nabatieh النبطية", "El Nabatieh", "TOWN", "Town", "town"),
+            Area("Serail - سراي", "El Nabatieh", "CIVIC", "Civic", "hall"),
+        ]
+    )
+    hits = search.search("النبطية", context="النبطية، قرب السرايا، Main Street")
+    assert {h.area.key: h.address_specific for h in hits} == {"town": False, "hall": True}
+    assert search.search("النبطية")[0].match == "exact"
+
+
+@pytest.mark.parametrize(
+    ("same_catalogue_route", "same_applicable_route", "same_branch"),
+    [(True, False, True), (False, True, True), (True, True, False)],
+)
+def test_specificity_guard_uses_the_orders_applicable_assignment(
+    sample_order, same_catalogue_route, same_applicable_route, same_branch
+):
+    areas = [
+        Area("Fixture City", "Fixture City", "NORMAL", "Town", "town"),
+        Area(
+            "Named Ward",
+            "Fixture City",
+            "NORMAL" if same_catalogue_route else "OTHER_NORMAL",
+            "Ward",
+            "ward",
+        ),
+    ]
+    by_key = {area.key: area for area in areas}
+
+    def area_definition(order, key):
+        assert order.parcel_service == "bulky_heavy"
+        return CompanyGeoArea(
+            reference=key,
+            name=by_key[key].label,
+            assignments=(
+                CompanyGeoAssignment(
+                    branch_id="B1" if key == "town" or same_branch else "B2",
+                    route_id="BULKY" if key == "town" or same_applicable_route else "OTHER_BULKY",
+                ),
+            ),
+        )
+
+    rejected = not (same_applicable_route and same_branch)
+    _, result, _, events = run(
+        Model(
+            {"action": "search_company", "query": "Fixture City"},
+            {"action": "finish", "status": "resolved", "area": "Fixture City"},
+            {"action": "finish", "status": "resolved", "area": "Named Ward"},
+        ),
+        company=CompanySearch(areas),
+        area_definition=area_definition,
+        sample_order=sample_order.model_copy(
+            update={
+                "parcel_service": ParcelService.BULKY_HEAVY,
+                "original_address": "Fixture City, Named Ward, fixture building",
+            }
+        ),
+    )
+    assert result.locality == ("Named Ward" if rejected else "Fixture City")
+    assert result.route_id == ("OTHER_BULKY" if not same_applicable_route else "BULKY")
+    assert result.branch_id == ("B1" if same_branch else "B2")
+    assert ("observation" in events[1]) == rejected
+
+
+def test_landmark_word_is_not_required_as_a_destination(sample_order):
+    model = Model(
+        {"action": "search_company", "query": "Kaslik"},
+        {"action": "search_company", "query": "Palace Sweets"},
+        {"action": "finish", "status": "resolved", "area": "Jounieh Kaslik - جونيه كسليك"},
+    )
+    _, result, _, events = run(model, sample_order=sample_order)
+    assert result.route_id == "R4"
+    assert isinstance(events[1]["observation"]["results"], str)
+
+
+def test_address_match_does_not_force_a_route_for_a_road_name_conflict(sample_order):
+    model = Model(
+        {"action": "search_company", "query": "Beirut"},
+        {
+            "action": "finish",
+            "status": "unresolved",
+            "partial_area": "Achrafiye - الاشرفية",
+            "unresolved_because": "conflicting_places",
+        },
+    )
+    _, result, _, events = run(
+        model,
+        sample_order=sample_order.model_copy(
+            update={"original_address": "Achrafiye, rue Hazmiye, fixture building"}
+        ),
+    )
+    matches = events[0]["observation"]["results"]
+    assert {hit["route"] for hit in matches if hit["address_match"]} == {
+        "R1",
+        None,
+    }
+    assert result.status == "unresolved" and result.reasons == ("conflicting_evidence",)
+    assert result.locality == "Achrafiye - الاشرفية" and result.route_id is None
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "Achrafiye, rue Broumana, Cedar workshop",
+        "rue Broumana, Cedar workshop, Achrafiye",
+        "Cedar workshop؛ شارع برمانا؛ الأشرفية",
+        "شارع برمانا\nالأشرفية قرب Cedar workshop",
+        "Achrafiye rue Broumana near Cedar workshop",
+    ],
+)
+@pytest.mark.parametrize("parcel_service", [ParcelService.NORMAL, ParcelService.BULKY_HEAVY])
+def test_google_verified_local_street_can_resolve_regardless_of_punctuation(
+    sample_order, address, parcel_service
+):
+    async def places(query):
+        return [
+            {
+                "reference": "google:place:local-workshop",
+                "name": "Cedar workshop",
+                "address": "Broumana Street, Achrafiye, Beirut, Lebanon",
+                "areas": ["neighborhood: Achrafiye"],
+            }
+        ]
+
+    def service_definition(order, key):
+        return CompanyGeoArea(
+            reference=key,
+            name=ROUTES[key].label,
+            assignments=(
+                CompanyGeoAssignment(
+                    branch_id="B",
+                    route_id="BULKY" if order.parcel_service == ParcelService.BULKY_HEAVY else "R1",
+                ),
+            ),
+        )
+
+    _, result, _, events = run(
+        Model(
+            {"action": "search_company", "query": "Achrafiye"},
+            {"action": "search_company", "query": "Broumana"},
+            {"action": "google_place", "query": "Cedar workshop Broumana street Achrafiye"},
+            {"action": "finish", "status": "resolved", "area": "Achrafiye - الاشرفية"},
+        ),
+        places=places,
+        area_definition=service_definition,
+        sample_order=sample_order.model_copy(
+            update={
+                "original_address": address,
+                "parcel_service": parcel_service,
+            }
+        ),
+    )
+    assert result.status == "resolved"
+    assert result.route_id == ("BULKY" if parcel_service == ParcelService.BULKY_HEAVY else "R1")
+    assert {hit["route"] for hit in events[0]["observation"]["results"]} == {result.route_id}
+    assert "google:place:local-workshop" in result.evidence_references
+    assert "observation" not in events[-1]
+
+
+@pytest.mark.parametrize("road", ["Roma", "John Rama", "Rama Other Town"])
+def test_personal_or_similar_road_names_do_not_block_resolution(sample_order, road):
+    areas = [
+        Area("Fixture City", "Fixture City", "CITY", "Town", "town"),
+        Area("Rama", "Other region", "OTHER", "Other", "other"),
+    ]
+    by_key = {area.key: area for area in areas}
+
+    def area_definition(order, key):
+        return CompanyGeoArea(
+            reference=key,
+            name=by_key[key].label,
+            assignments=(CompanyGeoAssignment(branch_id="B", route_id=by_key[key].route_id),),
+        )
+
+    _, result, _, _ = run(
+        Model(
+            {"action": "search_company", "query": "Fixture City"},
+            {"action": "finish", "status": "resolved", "area": "Fixture City"},
+        ),
+        company=CompanySearch(areas),
+        area_definition=area_definition,
+        sample_order=sample_order.model_copy(
+            update={"original_address": f"Fixture City, rue {road}, fixture building"}
+        ),
+    )
+    assert result.status == "resolved" and result.route_id == "CITY"
+
+
+def test_road_name_does_not_override_applicable_service_assignment(sample_order):
+    def bulky_area(order, key):
+        return CompanyGeoArea(
+            reference=key,
+            name=ROUTES[key].label,
+            assignments=(CompanyGeoAssignment(branch_id="B", route_id="BULKY_SHARED"),),
+        )
+
+    _, result, _, _ = run(
+        Model(
+            {"action": "search_company", "query": "Achrafiye"},
+            {"action": "finish", "status": "resolved", "area": "Achrafiye - الاشرفية"},
+        ),
+        area_definition=bulky_area,
+        sample_order=sample_order.model_copy(
+            update={
+                "parcel_service": ParcelService.BULKY_HEAVY,
+                "original_address": "Achrafiye, rue Broumana, fixture building",
+            }
+        ),
+    )
+    assert result.status == "resolved" and result.route_id == "BULKY_SHARED"
+
+
+@pytest.mark.parametrize("clarified", [False, True])
+def test_a_street_alone_or_new_clarification_does_not_create_a_road_conflict(
+    sample_order, clarified
+):
+    _, result, _, _ = run(
+        Model(
+            {"action": "search_company", "query": "Broumana"},
+            {"action": "finish", "status": "resolved", "area": "Broumana - برمانا المتن"},
+        ),
+        sample_order=sample_order.model_copy(
+            update={
+                "original_address": "Achrafiye, rue Broumana" if clarified else "rue Broumana",
+                "clarified_address": "Broumana, fixture building" if clarified else None,
+            }
+        ),
+    )
+    assert result.status == "resolved" and result.route_id == "R5"
+
+
+def test_google_city_does_not_prevent_searching_the_specific_original_clue(sample_order):
+    async def places(query):
+        return [{"reference": "google:place:fixture", "areas": ["locality: Fixture City"]}]
+
+    _, result, _, _ = run(
+        Model(
+            {"action": "google_place", "query": "Kaslik street"},
+            {"action": "search_company", "query": "Kaslik"},
+            {"action": "finish", "status": "resolved", "area": "Jounieh Kaslik - جونيه كسليك"},
+        ),
+        places=places,
+        sample_order=sample_order,
+    )
+    assert result.route_id == "R4"
+
+
+def test_same_name_business_result_elsewhere_does_not_force_a_destination_conflict(sample_order):
+    async def places(query):
+        return [
+            {
+                "reference": "google:place:remote-fixture",
+                "name": "Palace Sweets",
+                "areas": ["locality: Other Town"],
+            }
+        ]
+
+    _, result, _, events = run(
+        Model(
+            {"action": "search_company", "query": "Kaslik"},
+            {"action": "google_place", "query": "Palace Sweets"},
+            {"action": "search_company", "query": "Palace Sweets"},
+            {"action": "finish", "status": "resolved", "area": "Jounieh Kaslik - جونيه كسليك"},
+        ),
+        places=places,
+        sample_order=sample_order.model_copy(
+            update={"original_address": "Kaslik, near Palace Sweets, fixture building"}
+        ),
+    )
+    assert result.status == "resolved" and result.route_id == "R4"
+    assert "observation" not in events[-1]
+
+
+@pytest.mark.parametrize("locality", ["Kaslik", None])
+def test_google_locality_context_is_explicit_and_preserved_in_the_observation(
+    sample_order, locality
+):
+    queries = []
+
+    async def places(query):
+        queries.append(query)
+        return [{"reference": "google:place:shop", "name": "Local shop"}]
+
+    _, result, _, events = run(
+        Model(
+            {"action": "google_place", "query": "Local shop", "locality": locality},
+            {"action": "search_company", "query": "Kaslik"},
+            {"action": "finish", "status": "resolved", "area": "Jounieh Kaslik - جونيه كسليك"},
+        ),
+        places=places,
+        sample_order=sample_order,
+    )
+    assert queries == ["Local shop, Kaslik" if locality else "Local shop"]
+    observation = events[0]["observation"]
+    assert observation["query"] == "Local shop"
+    assert observation["locality_context"] == locality
+    assert observation["places"] == [{"name": "Local shop"}]
+    assert ("No locality context supplied" in observation["scope"]) == (locality is None)
+    assert "google:place:shop" in result.evidence_references
+
+
+@pytest.mark.parametrize("shared_service_route", [False, True])
+def test_google_observation_compares_company_names_using_the_orders_service(
+    sample_order, shared_service_route
+):
+    async def places(query):
+        assert query == "Rue Broumana, Achrafiye"
+        return [{"reference": "google:place:street", "name": "Local road"}]
+
+    def service_definition(order, key):
+        assert order.parcel_service == ParcelService.BULKY_HEAVY
+        return CompanyGeoArea(
+            reference=key,
+            name=ROUTES[key].label,
+            assignments=(
+                CompanyGeoAssignment(
+                    branch_id="B",
+                    route_id="SHARED" if shared_service_route else ROUTES[key].route_id,
+                ),
+            ),
+        )
+
+    _, result, _, events = run(
+        Model(
+            {"action": "google_place", "query": "Rue Broumana", "locality": "Achrafiye"},
+            {"action": "finish", "status": "resolved", "area": "Broumana - برمانا المتن"},
+            {"action": "search_company", "query": "Broumana", "locality": "Achrafiye"},
+            {"action": "finish", "status": "resolved", "area": "Achrafiye - الاشرفية"},
+        ),
+        places=places,
+        area_definition=service_definition,
+        sample_order=sample_order.model_copy(update={"parcel_service": ParcelService.BULKY_HEAVY}),
+    )
+    context = events[0]["observation"]["company_context"]
+    assert context["query_name_matches"][0]["area"] == "Broumana - برمانا المتن"
+    assert context["locality_name_matches"][0]["area"] == "Achrafiye - الاشرفية"
+    assert context["query_name_matches"][0]["route"] == ("SHARED" if shared_service_route else "R5")
+    assert context["locality_name_matches"][0]["route"] == (
+        "SHARED" if shared_service_route else "R1"
+    )
+    assert "exact label returned by search_company" in events[1]["observation"]["error"]
+    observation = events[2]["observation"]
+    assert observation["locality_context"] == "Achrafiye"
+    assert observation["locality_results"][0]["area"] == "Achrafiye - الاشرفية"
+    assert result.locality == "Achrafiye - الاشرفية"
+
+
+def test_oversized_google_context_can_be_corrected_without_using_lookup_budget(sample_order):
+    queries, reports = [], []
+
+    async def places(query):
+        queries.append(query)
+        return []
+
+    _, result, _, events = run(
+        Model(
+            {"action": "google_place", "query": "q" * 190, "locality": "l" * 20},
+            {"action": "google_place", "query": "Local shop", "locality": "Kaslik"},
+            {"action": "search_company", "query": "Kaslik"},
+            {"action": "finish", "status": "resolved", "area": "Jounieh Kaslik - جونيه كسليك"},
+        ),
+        places=places,
+        diagnostics=reports.append,
+        sample_order=sample_order,
+    )
+    assert "200 characters" in events[0]["observation"]["error"]
+    assert queries == ["Local shop, Kaslik"]
+    assert reports[0]["evidence_lookups"] == 1
+    assert result.status == "resolved"
+
+
+def test_truncated_search_requests_a_qualifier_and_can_remain_unresolved(sample_order):
+    search = CompanySearch(
+        [Area(f"Jdaide {i} - جديدة منطقة {i}", "Fixture", f"R{i}", "Route", i) for i in range(30)]
+    )
+    model = Model(
+        {"action": "search_company", "query": "جديدة"},
+        {"action": "finish", "status": "unresolved", "unresolved_because": "same_name_unclear"},
+    )
+    _, result, _, events = run(
+        model,
+        company=search,
+        area_definition=lambda order, key: CompanyGeoArea(
+            reference=str(key), name=search.areas[key].label, assignments=()
+        ),
+        sample_order=sample_order,
+    )
+    observation = events[0]["observation"]
+    assert len(observation["results"]) == 25 and observation["truncated"] is True
+    assert "qualifier" in observation["hint"]
+    assert result.reasons == ("ambiguous_destination",)
+
+
+def test_disabled_google_cannot_dispatch_or_consume_evidence_budget(sample_order):
+    reports = []
+    request = GeoResolutionRequest(
+        order=sample_order,
+        country_context="LB",
+        company_geography=SNAPSHOT,
+    )
+    model = Model(
+        {"action": "google_place", "query": "Kaslik"},
+        {"action": "search_company", "query": "Kaslik"},
+        {"action": "finish", "status": "resolved", "area": "Jounieh Kaslik - جونيه كسليك"},
+    )
+    events = []
+    resolver = ToolLoopResolver(
+        model,
+        None,
+        SEARCH,
+        definition,
+        diagnostics=reports.append,
+        trace=events.append,
+    )
+    result = asyncio.run(resolver.resolve_geography(request))
+    assert result.route_id == "R4"
+    assert "disabled" in events[0]["observation"]["error"]
+    assert "disabled" in model.messages[0]["content"]
+    assert reports[0]["evidence_lookups"] == reports[0]["evidence_http_requests"] == 0
 
 
 def test_finish_takes_route_from_the_company_definition(sample_order):

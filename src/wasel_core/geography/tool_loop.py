@@ -56,6 +56,7 @@ class LoopAction(Record):
     thought: str = Field(max_length=800)
     action: Literal["search_company", "google_place", "finish"]
     query: str | None = Field(default=None, max_length=200)
+    locality: str | None = Field(default=None, max_length=100)
     status: Literal["resolved", "unresolved"] | None = None
     area: str | None = None
     partial_area: str | None = None
@@ -97,7 +98,7 @@ class ToolLoopResolver:
     def __init__(
         self,
         model: GeographicReasoningModel,
-        places: PlaceSearch,
+        places: PlaceSearch | None,
         company: CompanySearch,
         area_definition: AreaDefinition,
         *,
@@ -205,11 +206,19 @@ class ToolLoopResolver:
         address = {"address": order.original_address}
         if order.clarified_address:
             address["clarified_address"] = order.clarified_address
+        instructions = INSTRUCTIONS
+        if self.places is None:
+            instructions += (
+                "\nGoogle Places is disabled for this evaluation. Do not call google_place. "
+                "Apply the same decision rules using the address, company searches and "
+                "your geographic knowledge; leave uncertain destinations unresolved."
+            )
         messages = [
-            {"role": "system", "content": INSTRUCTIONS},
+            {"role": "system", "content": instructions},
             {"role": "user", "content": json.dumps(address, ensure_ascii=False)},
         ]
         seen = {}
+        address_areas = {}
         place_references = []
         for _ in range(self.max_steps):
             context.start_model()
@@ -234,25 +243,93 @@ class ToolLoopResolver:
                 context.record("discarded_extra_output")
             context.record("tool_loop", action=action.action)
             if action.action == "search_company":
-                hits = self.company.search(action.query or "")
-                for hit in hits:
+                hits = self.company.search(
+                    action.query or "", limit=26, context=" ".join(address.values())
+                )
+                truncated = len(hits) > 25
+                hits = hits[:25]
+                locality_hits = (
+                    self.company.search(
+                        action.locality, limit=26, context=" ".join(address.values())
+                    )
+                    if action.locality
+                    else []
+                )
+                for hit in [*hits, *locality_hits[:25]]:
                     seen[hit.area.label] = hit.area
+                    if hit.address_specific:
+                        address_areas[hit.area.label] = hit.area
                 observation = {
-                    "results": [
-                        {
-                            "area": hit.area.label,
-                            "legacy_group": hit.area.group,
-                            "route": f"{hit.area.route_id} ({hit.area.route_name})",
-                            "match": hit.match,
-                        }
-                        for hit in hits
-                    ]
-                    or "no company area matched; try another spelling or name"
+                    "query": action.query,
+                    "results": self._company_results(order, hits)
+                    or (
+                        "No company area matched. Retry the complete proper name without a "
+                        "generic street/square type or town qualifier, keeping all words of "
+                        "the proper name; try another spelling or script."
+                    ),
+                    "scope": (
+                        "Assignments apply to this parcel service. matched_name explains the "
+                        "retrieval: name_mention is only an exact alias inside your query, not "
+                        "proof that a personal street name or landmark refers to that place. "
+                        "legacy_group shows the broad region to distinguish same-name places "
+                        "(an unqualified label in one region is not a default for another "
+                        "region), while sharing a legacy_group (such as Beirut) does not make "
+                        "one area a neighborhood inside another or define boundaries. "
+                        "address_match marks specific address clues inside a searched parent "
+                        "city/group. When an address pairs a stated town with a local street or "
+                        "descent named after an adjacent area on another route, neither contains "
+                        "the other; major highway corridors or containing districts are context."
+                    ),
                 }
+                if action.locality:
+                    observation["locality_context"] = action.locality
+                    observation["locality_results"] = self._company_results(
+                        order, locality_hits[:25]
+                    )
+                    if len(locality_hits) > 25:
+                        observation["locality_truncated"] = True
+                if truncated:
+                    observation["truncated"] = True
+                    observation["hint"] = "Search again with the town or district qualifier."
             elif action.action == "google_place":
-                observation = await self._places(action.query or "", context, place_references)
+                observation = await self._places(
+                    action.query or "",
+                    context,
+                    place_references,
+                    locality=action.locality,
+                    order=order,
+                )
             else:
                 problem = finish_problem(action, seen)
+                if (
+                    problem is None
+                    and action.status == "resolved"
+                    and action.area not in address_areas
+                ):
+                    chosen = seen[action.area]
+                    chosen_route = self._applicable_route(order, chosen)
+                    alternatives = sorted(
+                        area.label
+                        for area in address_areas.values()
+                        if chosen_route
+                        and (
+                            area.group == chosen.group
+                            or self.company.represents_group(chosen, area.group)
+                        )
+                        and (route := self._applicable_route(order, area))
+                        and route != chosen_route
+                    )
+                    if alternatives:
+                        context.record("specificity_guard")
+                        problem = (
+                            "Resolve the more specific destination named inside this town/group: "
+                            + ", ".join(alternatives)
+                            + ". Its different route is NOT a conflicting_places conflict with "
+                            "its own town. Choose the applicable neighborhood or public-place "
+                            "area instead of the broad town or an unmentioned area. If the clue's "
+                            "identity or relationship to the town is unclear, verify it with "
+                            "google_place and the address clues before deciding."
+                        )
                 if problem is None:
                     self._trace({"kind": "tool_loop_step", **step})
                     return self._finish(request, snapshot, action, seen, place_references)
@@ -266,7 +343,29 @@ class ToolLoopResolver:
             request, snapshot, status="unresolved", reasons=(Reason.EVALUATION_INCOMPLETE,)
         ), snapshot
 
-    async def _places(self, query, context, place_references):
+    def _company_results(self, order, hits):
+        results = []
+        for hit in hits:
+            route = self._applicable_route(order, hit.area)
+            results.append(
+                {
+                    "area": hit.area.label,
+                    "legacy_group": hit.area.group,
+                    "branch": route[0] if route else None,
+                    "route": route[1] if route else None,
+                    "match": hit.match,
+                    "matched_name": hit.matched_name,
+                    "address_match": hit.address_specific,
+                }
+            )
+        return results
+
+    async def _places(self, query, context, place_references, *, locality=None, order):
+        if self.places is None:
+            return {"error": "Google Places is disabled; decide with what you have."}
+        search_query = ", ".join(part.strip() for part in (query, locality or "") if part.strip())
+        if len(search_query) > 200:
+            return {"error": "Keep the combined query and locality within 200 characters."}
         try:
             context.start_lookup()
         except LimitReached as error:
@@ -275,7 +374,7 @@ class ToolLoopResolver:
             return {"error": "Google limit reached; decide with what you have."}
         context.evidence_attempts += 1
         try:
-            places = await self.places(query)
+            places = await self.places(search_query)
         except DependencyFailure as error:
             if isinstance(error, LimitReached) and error.code != "evidence_call_limit":
                 raise
@@ -286,7 +385,49 @@ class ToolLoopResolver:
             reference = place.pop("reference", None)
             if reference and reference not in place_references:
                 place_references.append(reference)
-        return {"places": places or [{"note": "no Google result"}]}
+        return {
+            "query": query,
+            "locality_context": locality,
+            "places": places or [{"note": "no Google result"}],
+            "company_context": {
+                "query_name_matches": self._company_results(order, self.company.search(query)),
+                "locality_name_matches": self._company_results(
+                    order, self.company.search(locality or "")
+                ),
+                "scope": (
+                    "Company name matches are routing context, not Google verification of "
+                    "identities; search_company must return the chosen label before finishing. "
+                    "A single-word name_mention inside a person's full name or landmark is not a "
+                    "company destination. If the address states no separate town and Google "
+                    "locates its street in the city of the matching company area, that area "
+                    "applies. If the address states a town on one route and a local street or "
+                    "descent named after an adjacent company area on another route, Google "
+                    "placing the street or a nearby building in the stated town does not resolve "
+                    "the route boundary between the two areas (conflicting_places); intercity "
+                    "highway corridors (such as an airport road through another town) or "
+                    "containing districts are context, not conflicts."
+                ),
+            },
+            "scope": (
+                (
+                    "Search within the supplied locality. "
+                    if locality
+                    else "No locality context supplied: this search may find namesakes "
+                    "anywhere in Lebanon. "
+                )
+                + "A remote namesake result in a distant region (such as a palace, square or "
+                "town for a near/7ad/قرب reference) is an unlisted local namesake, never a "
+                "conflicting_places conflict with an explicit locality. Establish the destination "
+                "area; individual buildings or local businesses need not each appear on Google, "
+                "and an unlocated local street does not invalidate a known town or neighborhood."
+            ),
+        }
+
+    def _applicable_route(self, order, area):
+        assignments = self.area_definition(order, area.key).assignments
+        if len(assignments) == 1 and assignments[0].branch_id and assignments[0].route_id:
+            return assignments[0].branch_id, assignments[0].route_id
+        return None
 
     def _finish(self, request, snapshot, action, seen, place_references):
         chosen = action.area if action.status == "resolved" else action.partial_area

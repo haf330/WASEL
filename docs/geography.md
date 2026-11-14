@@ -7,6 +7,28 @@ The active settings are `examples/geography-luna.toml`: GPT-6 Luna through Azure
 Google Places for landmarks, and one shared usage ledger. This local development
 setup does not establish production readiness.
 
+Company search retains vowel positions in Latin spelling variants, supports
+bounded cross-script matching, and keeps specific address-named candidates within
+the searched company group. Written bilingual aliases take precedence over
+transliteration; fallback supplies a missing script. Search results remain candidates, not geographic
+evidence. The optional Google-off resolver comparison and its unchanged production
+default are described in [routing setup](routing-intake.md).
+
+Search compares the requested name without fuzzy fragments of multiword streets,
+surnames or civic queries, and excludes standalone digits from aliases. Exact alias
+mentions remain visible with their matched name and a distinct match type, for the
+model to interpret. Embedded context matching retains specific areas within the
+searched town/group without fuzzy or short-consonant Latin fragments, while whole-name
+skeleton matching preserves group towns. The service-aware specificity
+guard directs the model toward those destinations. Road relationships are assessed
+with address clues and Google evidence, without a punctuation-dependent hard block.
+Google lookups accept a model-selected locality separately from the locating clue;
+observations distinguish that context from an unscoped search and remote namesakes.
+Both tools can display the clue and locality's company assignments together, so
+the model compares routing context with geographic evidence. Independent company
+matches beside Google findings do not assert geographic identity or replace the
+explicit company search required before finishing.
+
 ## Text files and console output
 
 Save TOML settings and optional credential files as UTF-8. The commands read these files explicitly as UTF-8 and
