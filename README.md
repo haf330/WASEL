@@ -33,7 +33,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
   reports to the Branch Manager, carries out the manager's decision or a bounded task, and handles
   silence, restarts and staff changes. It replaced the earlier tool-loop and reviewed agents on
   2026-11-14. Reply routing between open orders is in place; its live clarification rate needs an
-  owner decision. Simulated company and recording messaging only. Delay triggers are not built yet.
+  owner decision. Simulated company and recording messaging only. Delay-event and active-order
+  clock-input reads and per-branch staff settings exist in the simulator; delay triggers, clocks
+  and staff routing are not built yet.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.

@@ -109,8 +109,8 @@ team's own scenarios and grading, not a pass mark or a reliability claim.
 
 ## Company reads
 
-`CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has two reads, implemented
-only by the simulator. No real Talabetak operation for either is known.
+`CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has five reads, implemented
+only by the simulator. No real Talabetak operation for these reads is known.
 
 - `read_order_history` takes a `CompanyOrderReadRequest` and returns the order's steps. Each
   `OrderStep` keeps status, detail, holder, assigner, time, reason and branch as recorded.
@@ -118,6 +118,15 @@ only by the simulator. No real Talabetak operation for either is known.
   the company's delay and cancel-request counts.
 - `list_cancellation_rejections` returns a merchant's rejection events after a given
   sequence, oldest first. Each event holds the merchant's reply and contact.
+
+- `read_order_details` returns current and first-submitted order values (see below).
+- `list_delay_events` takes `DelayEventsRequest` and returns Delayed steps after a sequence.
+  Each `DelayEvent` keeps its stable reference, sequence, merchant, order, complete step and
+  source. The step keeps reason, detail, holder, branch and time without rewriting them.
+- `list_active_coordination_orders` takes `ActiveCoordinationOrdersRequest` and returns clock
+  inputs: first registration, delivery branch and current step. `current_branch_id` and
+  `last_step_at` are properties derived from that step. Missing values stay missing.
+  Both new request/result pairs live in `domain/coordination_reads.py`.
 
 Results are `found`, `no_information`, `access_denied`, `temporarily_unavailable` or
 `invalid_company_data`. Another merchant's order reads exactly like a missing one.
@@ -139,6 +148,21 @@ python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --n
 - A rejection adds no step. The order changes only when staff add one.
 - The event feed is read per merchant. Whether real events are pushed or polled is open.
 - A person holder is reachable at an invented `synthetic:<reference>` address.
+- Delay events reuse the persisted order-step row ID as a global cursor, and the order number
+  plus step sequence as event identity. Existing timelines work without a schema migration.
+  Cursors survive process restart; resetting the simulator requires restarting the reader cursor.
+  A hidden order blocks later delay events until visible, so advancing the cursor cannot skip it.
+- First registration means the first `In Warehouse` step, never order creation. The current
+  branch is the latest step's branch; missing branch information is not filled from earlier steps.
+- Active orders exclude a latest non-`Paid` status of `Delivered`, `Returned` or `Canceled`.
+  `Paid` alone does not establish delivery. `In Return` and `Request Cancel` stay active.
+  Orders without steps are included with missing clock inputs. These are simulator assumptions.
+- New reads are merchant-scoped and validate their response identity. Invalid data returns no
+  partial list; denied, unavailable and malformed results stay distinct from found empty lists.
+
+The new loopback endpoints are `/v1/coordination/delays` and
+`/v1/coordination/active-orders`. The company facade and HTTP client expose the same reads.
+D1 verifies these records and adapters, not case opening or model reasoning.
 
 The company questions are T009 in the workspace planning record.
 
@@ -160,6 +184,10 @@ python -m wasel_runtime --settings examples/simulator.toml sim-order-details --n
 72 hours for anything left out. 72 is a starting value to tune, not a confirmed company rule.
 Nothing reads these limits yet; the clocks are a later increment. `branch_managers` maps a branch to
 its manager, with no fallback. The order's delivery branch is used, or its current step's branch.
+`branch_staff` maps a branch to a separate staff contact. Duplicate branch IDs are rejected in
+both runtime settings and policy. `CompanyPolicy.branch_staff_for(branch)` returns only that
+mapping, or None; manager fallback and staff messaging will be added with delay routing.
+Existing settings without `branch_staff` still load with no staff mappings.
 
 ## Durable records
 
@@ -208,3 +236,12 @@ message told to someone matches the manager's decision. Live multi-case routing 
 cases; the extra clarification rate needs an owner decision. When a decision made after a manager task asks
 someone to act, their follow-through still runs through the investigator rather than the usual follow-through
 path.
+
+
+## Delay D1 verification — 2026-11-14
+
+1,937 application tests pass, including 27 new checks of delay cursors/restart, exact step
+content, clock inputs, missing values, terminal statuses, merchant isolation, visibility,
+malformed data, permissions, response binding, HTTP transport and staff settings. Ruff check
+and format pass. All data is invented; no model call or real company integration was used.
+Delay/clock case opening, staff role/routing and the investigator changes remain later work.
