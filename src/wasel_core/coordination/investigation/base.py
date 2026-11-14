@@ -171,12 +171,15 @@ class ConfirmationRead(Record):
     # M99: R151/R153 read "I can't confirm ..." as confirmed; a stated unknown has its own status.
     status: Literal["confirmed", "corrected", "not_confirmed", "not_addressed"]
     corrections: tuple[Correction, ...] = ()
+    # M101: bounded so a repeating list cannot run to the output cap.
     unconfirmed: tuple[
         Literal["customer_name", "customer_phone", "address", "order_price"], ...
-    ] = ()
+    ] = Field(default=(), max_length=4)
 
     @model_validator(mode="after")
     def _unconfirmed_only_when_not_confirmed(self):
+        if len(set(self.unconfirmed)) != len(self.unconfirmed):
+            raise ValueError("list each field in `unconfirmed` once")
         if (self.status == "not_confirmed") != bool(self.unconfirmed):
             raise ValueError(
                 "`not_confirmed` lists the fields in `unconfirmed`; other statuses do not"

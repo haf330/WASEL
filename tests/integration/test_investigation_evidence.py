@@ -158,8 +158,12 @@ def test_unconfirmed_fields_go_with_not_confirmed_only():
     for bad in (
         {"status": "not_confirmed"},
         {"status": "confirmed", "unconfirmed": ("order_price",)},
+        {"status": "not_confirmed", "unconfirmed": ("order_price", "order_price")},
+        {"status": "not_confirmed", "unconfirmed": ("address",) * 5},
     ):
         with pytest.raises(ValidationError):
             base.ConfirmationRead(**bad)
     assert "not_confirmed" in inv.PROMPT["read_confirmation"]
     assert "never confirming it" in inv.PROMPT["read_confirmation"]
+    schema = base.ConfirmationRead.model_json_schema()
+    assert schema["properties"]["unconfirmed"]["maxItems"] == 4
