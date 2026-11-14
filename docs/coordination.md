@@ -471,6 +471,13 @@ remain separately authorized work. No real company/messaging integration was tes
 incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
 use under the accepted per-run authorization rules.
 
+## Delay question set — R158, 2026-11-15
+
+Eight approved delay decision points from R150, R155 and R156 (owner labels, M112), three decide
+calls each. Hand grades: 20 acceptable, 4 other, 0 unacceptable. The others were read-only
+order-details checks: before an order-change report (3), and once because the wake reason
+`order_changed` was read as a data change. USD 0.014404420. Three samples per point.
+
 ## Cancellation regression after D5 — R157, 2026-11-15
 
 The 12 approved cancellation question-set points, rebuilt on `f62b2aa` with inputs matching
