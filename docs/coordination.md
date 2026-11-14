@@ -471,6 +471,19 @@ remain separately authorized work. No real company/messaging integration was tes
 incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
 use under the accepted per-run authorization rules.
 
+## Confirmation reader — stated unknowns (M99), 2026-11-14
+
+The details-check reader now has four statuses: `confirmed`, `corrected`, `not_confirmed`
+and `not_addressed`. `not_confirmed` means the sender says they do not know or cannot confirm
+one or more sent details and gives no replacement; `unconfirmed` lists those fields, and the
+schema requires the list exactly when the status is `not_confirmed`. Saying a detail is
+unknown is never confirming it, even if other details are confirmed. The decider sees the
+status and, only when present, the `unconfirmed` list; a `not_confirmed` reply is not re-asked
+like an unanswered check. Naming a problem without a replacement still reads as `confirmed`
+(unchanged). Checked offline on both triggers; the 12 saved cancellation decide inputs and the
+report input are identical, and only the reader prompt/schema differ. Live reader behavior is
+not yet verified.
+
 ## Branch-holder replay after M94–M97 — R153, 2026-11-14
 
 One authorized live replay on `ef4f2ef`, roles played from the approved sheets. Staff got

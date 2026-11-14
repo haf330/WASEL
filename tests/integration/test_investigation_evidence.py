@@ -109,3 +109,57 @@ def test_unknown_report_is_classified_from_structure_not_heading(tmp_path):
     [call] = [e for e in play._trace() if e.kind == "call" and e.data["name"] == "write_report"]
     assert call.data["result"]["problem_clear"] is False
     assert inv.runtime_identity()["agent"] == "investigation"
+
+
+# M99 (owner, 2026-11-14): R151/R153 read "I can't confirm ..." as confirmed.
+
+
+def test_stated_unknown_is_not_confirmed_and_is_not_asked_again(tmp_path):
+    models = Models()
+    play = started(
+        tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
+    )
+    models.queue(
+        "read_confirmation",
+        {"status": "not_confirmed", "corrections": [], "unconfirmed": ["customer_name"]},
+    )
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "Where is the parcel now?")]))
+    models.m["decide"].default = step("wait")
+    asyncio.run(play.reply("holder", "I called the number. I can't confirm the customer name."))
+    row = next(
+        r for r in models.m["decide"].seen[-1]["confirmations"] if r["role"] == "parcel_holder"
+    )
+    assert row["status"] == "not_confirmed" and row["unconfirmed"] == ["customer_name"]
+    last = [e for e in play.transcript() if e["who"] == "To Parcel holder"][-1]["text"]
+    assert "Where is the parcel now?" in last
+    assert inv.CONFIRM_AGAIN[0] not in last
+
+
+def test_confirmed_rows_keep_their_earlier_shape(tmp_path):
+    models = Models()
+    play = started(
+        tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
+    )
+    models.queue("decide", step("wait"))
+    asyncio.run(play.reply("holder", "The details are correct."))
+    row = next(
+        r for r in models.m["decide"].seen[-1]["confirmations"] if r["role"] == "parcel_holder"
+    )
+    assert row["status"] == "confirmed" and "unconfirmed" not in row
+
+
+def test_unconfirmed_fields_go_with_not_confirmed_only():
+    import pytest
+    from pydantic import ValidationError
+
+    from wasel_core.coordination.investigation import base
+
+    base.ConfirmationRead(status="not_confirmed", unconfirmed=("order_price",))
+    for bad in (
+        {"status": "not_confirmed"},
+        {"status": "confirmed", "unconfirmed": ("order_price",)},
+    ):
+        with pytest.raises(ValidationError):
+            base.ConfirmationRead(**bad)
+    assert "not_confirmed" in inv.PROMPT["read_confirmation"]
+    assert "never confirming it" in inv.PROMPT["read_confirmation"]

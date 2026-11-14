@@ -179,6 +179,9 @@ class EvidenceMixin:
                     "corrections": reading["corrections"],
                     "source_message_id": matching[-1].data["message_id"] if matching else None,
                 }
+                # M99: only present when someone said they cannot confirm a detail, so
+                # earlier case files keep their exact shape.
+                | ({"unconfirmed": reading["unconfirmed"]} if reading.get("unconfirmed") else {})
             )
         # Old cases without snapshots must not silently borrow current details.
         result += [

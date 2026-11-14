@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
 from wasel_core.coordination.tools import AgentAction, CaseTools, ToolRefused, check_outgoing
@@ -168,8 +168,20 @@ class Correction(Record):
 
 
 class ConfirmationRead(Record):
-    status: Literal["confirmed", "corrected", "not_addressed"]
+    # M99: R151/R153 read "I can't confirm ..." as confirmed; a stated unknown has its own status.
+    status: Literal["confirmed", "corrected", "not_confirmed", "not_addressed"]
     corrections: tuple[Correction, ...] = ()
+    unconfirmed: tuple[
+        Literal["customer_name", "customer_phone", "address", "order_price"], ...
+    ] = ()
+
+    @model_validator(mode="after")
+    def _unconfirmed_only_when_not_confirmed(self):
+        if (self.status == "not_confirmed") != bool(self.unconfirmed):
+            raise ValueError(
+                "`not_confirmed` lists the fields in `unconfirmed`; other statuses do not"
+            )
+        return self
 
 
 class DecisionRead(Record):

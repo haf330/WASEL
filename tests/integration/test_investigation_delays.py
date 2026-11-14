@@ -388,3 +388,17 @@ def test_restart_repairs_a_watch_with_no_pending_deadline(staff_case):
         d.kind == "timeline_check" and d.state == "pending"
         for d in store.case_deadlines(MERCHANT, case.case_id)
     )
+
+
+def test_delay_holder_stated_unknown_reads_not_confirmed(staff_case):
+    """M99 applies to both triggers through the shared reader."""
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    models.queue(
+        "read_confirmation",
+        {"status": "not_confirmed", "corrections": [], "unconfirmed": ["order_price"]},
+    )
+    asyncio.run(coord.receive(HOLDER, "I don't know the amount.", dedupe_key="holder"))
+    row = next(
+        r for r in models.m["decide"].seen[-1]["confirmations"] if r["role"] == "parcel_holder"
+    )
+    assert row["status"] == "not_confirmed" and row["unconfirmed"] == ["order_price"]
