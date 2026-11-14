@@ -471,6 +471,15 @@ remain separately authorized work. No real company/messaging integration was tes
 incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
 use under the accepted per-run authorization rules.
 
+## Translator dates and one-place unknowns (M105), 2026-11-15
+
+The translator now translates dates, days and month names into Arabic, keeping their numbers;
+people's names, order and phone numbers, addresses and places stay as written (R154 left
+“18 November” in English). The report writer's `decision_needed` no longer repeats a fact
+another part already marks unknown (R154 repeated one). Checked offline; the 12 saved
+cancellation decide inputs are identical, and only the translator and report writer prompts
+differ. Live wording is not yet verified.
+
 ## Report labels (M102), 2026-11-15
 
 Report labels follow current custody, on both triggers. A person who holds the parcel now is

@@ -167,3 +167,12 @@ def test_unconfirmed_fields_go_with_not_confirmed_only():
     assert "never confirming it" in inv.PROMPT["read_confirmation"]
     schema = base.ConfirmationRead.model_json_schema()
     assert schema["properties"]["unconfirmed"]["maxItems"] == 4
+
+
+def test_translator_and_report_prompts_carry_m105_rules():
+    """M105 (owner, 2026-11-15): R154 left a month name in English and repeated an unknown."""
+    assert "month names into Arabic" in inv.PROMPT["translate"]
+    assert "Do not repeat a fact another part already marks unknown." in inv.PROMPT["write_report"]
+    delay = inv.prompts_for("delay")
+    assert delay["translate"] == inv.PROMPT["translate"]
+    assert "Do not repeat a fact another part already marks unknown." in delay["write_report"]
