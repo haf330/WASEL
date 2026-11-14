@@ -3,8 +3,9 @@
 Local synthetic workflow, not production. The case investigator handles rejected cancellations: it asks
 the merchant and the people who held the parcel what happened, finds the cause, and reports to the Branch
 Manager, who decides. The same investigator also handles delays and clock cases with a separate
-rules card, quiet watching and conditional reporting. D4 mechanics are tested offline; live delay
-reasoning and draft playbook acceptance remain pending. No WhatsApp, CRM or company connection, and
+rules card, quiet watching and conditional reporting. D4 mechanics are tested offline; the first
+live No Answer path is checked in R150 after M91 draft approval. Other live D5 checks remain pending.
+No WhatsApp, CRM or company connection, and
 WASEL changes no company records and never contacts customers.
 
 ## The coordinator
@@ -432,3 +433,27 @@ report input match the preserved pre-D2a baseline exactly. IDs/time are controll
 values are masked. No real credentials or provider calls; USD 0. Delay reasoning, playbook approval,
 branch-holder cancellation live play and the 36-call regression remain D5 work. No scheduler is
 supplied. Real company/messaging support remains T009; this is not production acceptance.
+
+## First live delay check — R150, 2026-11-14
+
+Owner M91 approved the exact delay draft and four sheets, then asked Codex to play the roles
+for the first No Answer run. On application `ab0b5c3`, configured Luna/Azure asked only the
+current holder, saved an exact quoted agreement, and closed after a newer simulated Delivered
+step showed that agreement happened. It made no manager proposal or extra closing message.
+There was one outbound message and one Codex-played reply. One unchanged simulated hour added
+zero model calls/messages; the next scheduled check after delivery used one decide call to close.
+Total: six live model calls over three wakes, no retries/output corrections, $0.003546545
+provider-reported cost known for all calls. No product behavior was changed for the run.
+
+One minor internal source inference remains: the driver reply stated that the phone was silent
+without naming who said so, but notes made that an explicit customer statement relayed by the
+driver. The fact matched the approved sheet; its precise source was inferred and was not sent
+to another person. Codex knew the sheet and expected outcome, so this was an easy positive
+case, not independent human evidence or a reliability score. The simulated Delivered step was
+explicitly injected by the test conductor, never written to a real company by WASEL.
+
+The workspace R150 review contains the full trace, verbatim transcript and phase audit.
+Branch-holder cancellation, clock/order-change live cases, any replay and the 36-call regression
+remain separately authorized work. No real company/messaging integration was tested; D5 stays
+incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
+use under the accepted per-run authorization rules.

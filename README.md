@@ -42,7 +42,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
   messages/model calls until the timeline moves. Another delay/clock after agreement requires
   a manager report. Cancellation inputs remain identical on the saved 12-point set. Optional
   merchant contacts come from company history (configured fake contacts in the simulator).
-  D4 mechanics are checked offline; delay draft approval and live D5 checks remain pending.
+  D4 mechanics are checked offline. M91 approves the draft/sheets; the first live No Answer
+  play (R150, Codex playing approved roles) followed quiet watch to matching delivery closure.
+  Other delay/staff plays and the cancellation regression remain pending.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.
