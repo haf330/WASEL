@@ -431,8 +431,10 @@ def test_silence_after_being_asked_to_act_reaches_the_manager_without_a_model_ca
 
 def test_rejection_joining_delay_case_runs_the_cancellation_investigator(tmp_path, models):
     play = tool.CasePlay(tool.find_case("no-answer-bad-hour"), tmp_path / "state", models.factory)
-    # The fixture already has a Delayed step and a rejection. Detect delay first.
-    delayed_cases = asyncio.run(play._coordinator().poll_delays(tool.MERCHANT))
+    # Simulate a backlog from before D4 enabled pure delays, then resume on current code.
+    paused = play._coordinator()
+    paused.agent.supports_delay_triggers = False
+    delayed_cases = asyncio.run(paused.poll_delays(tool.MERCHANT))
     assert len({case.case_id for case in delayed_cases}) == 1
     delayed = delayed_cases[0]
     assert not models.m["decide"].seen
@@ -478,14 +480,14 @@ def test_delay_joining_cancellation_case_keeps_the_cancellation_investigator(tmp
     assert play.transcript() == before
 
 
-def test_pure_delay_stays_pending_without_calling_the_investigator(tmp_path, models):
+def test_pure_delay_runs_with_its_own_card(tmp_path, models):
     play = tool.CasePlay(tool.find_case("no-answer-bad-hour"), tmp_path / "state", models.factory)
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]))
+    models.m["decide"].default = step("wait")
     delayed_cases = asyncio.run(play._coordinator().poll_delays(tool.MERCHANT))
     assert len({case.case_id for case in delayed_cases}) == 1
-    delayed = delayed_cases[0]
-    assert asyncio.run(play._coordinator().run_due()) == 0
-    assert all(not model.seen for model in models.m.values())
-    assert any(
-        d.state == "pending" for d in play.store.case_deadlines(tool.MERCHANT, delayed.case_id)
-    )
-    assert play.transcript() == []
+    seen = models.m["decide"].seen[0]
+    assert seen["rules_card"] == "delay"
+    assert "what_triggered_this_case" in seen["opening_messages"]
+    assert not any(m.get("source") == "cancellation_rejection" for m in seen["messages"])
+    assert any("What happened?" in text for text in sent_to(play, "Parcel holder"))

@@ -27,6 +27,7 @@ from wasel_core.coordination.tools import (
     send_proposal,
     tell_manager_follow_through,
 )
+from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.accounts import AccountContext, AccountContextRequest
 from wasel_core.domain.coordination import (
     CancellationRejection,
@@ -496,6 +497,9 @@ class CaseCoordinator:
         async with self.lock:
             now = self.clock()
             handled = 0
+            for case in self.store.open_delay_watches():
+                if is_watching(self.store, case):
+                    self._schedule_timeline_check(case)
             for deadline, case in self.store.due_work(now):
                 current = self.store.load_case(case.merchant_id, case.case_id)
                 if not current.is_open:
@@ -525,6 +529,10 @@ class CaseCoordinator:
         changed = history.current_step.sequence > case.last_seen_step
         if deadline.kind == DeadlineKind.MANAGER_FLAG:
             self.store.flag_case(merchant, case.case_id, reason="manager_silent", at=now)
+        if deadline.kind == DeadlineKind.PROPOSE_WITHOUT_ANSWER and not is_cancellation(
+            self.store, case
+        ):
+            self.store.require_delay_report(merchant, case.case_id, "cannot_or_silent")
         if changed:
             await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
         elif deadline.kind == DeadlineKind.REMINDER:
@@ -598,9 +606,13 @@ class CaseCoordinator:
     def _schedule_timeline_check(self, case) -> None:
         """After approval, look at the company timeline now and then; no model unless it moved."""
         proposals = self.store.case_proposals(case.merchant_id, case.case_id)
-        if not proposals or proposals[-1].state not in (
-            ProposalState.APPROVED,
-            ProposalState.CHANGED,
+        if not is_watching(self.store, case) and (
+            not proposals
+            or proposals[-1].state
+            not in (
+                ProposalState.APPROVED,
+                ProposalState.CHANGED,
+            )
         ):
             return
         now = self.clock()
@@ -642,6 +654,10 @@ class CaseCoordinator:
             self._retry(case, marker, "company_read_failed")
             return
         case = self._handling_case(self.store.load_case(merchant, case.case_id))
+        if is_watching(self.store, case) and history.current_step.sequence <= case.last_seen_step:
+            self.store.cancel_deadline(merchant, marker.deadline_id, at=self.clock())
+            self._schedule_timeline_check(case)
+            return
         wake = Wake(
             case=case,
             reason=reason,

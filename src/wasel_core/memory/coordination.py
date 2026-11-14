@@ -28,6 +28,7 @@ from wasel_core.domain.coordination import (
     DeadlineKind,
     DeadlineState,
     DecisionCommitment,
+    DelayWatch,
     InboundMessage,
     OutboundMessage,
     OutboundState,
@@ -209,6 +210,11 @@ class SQLiteCoordinationStore:
             if not fresh:
                 return case, False, None
             self._save_trigger(con, case, trigger)
+            if case.delay_watch and trigger.trigger != "rejected_cancellation":
+                case = case.model_copy(
+                    update={"delay_report_required": "new_trigger_after_agreement"}
+                )
+                self._replace_case(con, case)
             if rejection is not None:
                 thread = self._thread_for(con, rejection.merchant_contact, trigger.recorded_at)
                 self._add_participant(
@@ -331,6 +337,42 @@ class SQLiteCoordinationStore:
             "UPDATE coordination_cases SET payload=? WHERE case_id=?",
             (case.model_dump_json(), str(case.case_id)),
         )
+
+    def watch_delay(self, merchant_id, case_id, watch: DelayWatch, *, at):
+        """Persist agreement and cancel silence work atomically; preserve the wake marker."""
+        with self.database.transaction(write=True) as con:
+            case = self._case(con, merchant_id, case_id)
+            rejection = con.execute(
+                "SELECT 1 FROM coordination_triggers WHERE case_id=? "
+                "AND json_extract(payload,'$.trigger')='rejected_cancellation'",
+                (str(case_id),),
+            ).fetchone()
+            if not case.is_open or rejection or case.trigger == "rejected_cancellation":
+                raise MemoryConflict("Only an open delay case may wait quietly.")
+            if case.delay_report_required:
+                raise MemoryConflict("This delay case must report to the manager.")
+            self._replace_case(con, case.model_copy(update={"delay_watch": watch}))
+            rows = con.execute(
+                "SELECT * FROM coordination_deadlines WHERE case_id=? "
+                "AND state='pending' AND kind!='wake'",
+                (str(case_id),),
+            ).fetchall()
+            for row in rows:
+                self._resolve_deadline(con, self._decode_deadline(row), DeadlineState.CANCELLED, at)
+            self._audit(con, merchant_id, "coordination.delay_watching", case_id)
+
+    def open_delay_watches(self):
+        """Recover watch scheduling after interruption, including between deadline transitions."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT * FROM coordination_cases WHERE closed_at IS NULL"
+            ).fetchall()
+            return tuple(case for row in rows if (case := self._decode_case(row)).delay_watch)
+
+    def require_delay_report(self, merchant_id, case_id, reason):
+        with self.database.transaction(write=True) as con:
+            case = self._case(con, merchant_id, case_id)
+            self._replace_case(con, case.model_copy(update={"delay_report_required": reason}))
 
     def note_seen_step(self, merchant_id: str, case_id: UUID, step: int) -> None:
         with self.database.transaction(write=True) as con:

@@ -229,6 +229,14 @@ class SimulatedCoordination:
                         merchant_id=order["merchant"],
                         delivery_branch_id=order["delivery_branch"],
                         holder_contacts=_holder_contacts(steps),
+                        merchant_contact=next(
+                            (
+                                m.coordination_contact
+                                for m in self.accounts.catalog.merchants
+                                if m.merchant_id == order["merchant"]
+                            ),
+                            None,
+                        ),
                         steps=steps,
                         delay_count=sum(step.status == "Delayed" for step in steps),
                         request_cancel_count=sum(step.status == "Request Cancel" for step in steps),

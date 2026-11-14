@@ -127,6 +127,21 @@ class CaseTriggerRecord(CoordinationTrigger):
     case_id: UUID
 
 
+class DelayAgreementSource(Record):
+    message_id: UUID
+    thread_id: UUID
+    actor_reference: Text
+    quote: Text
+
+
+class DelayWatch(Record):
+    next_step: Text
+    sources: tuple[DelayAgreementSource, ...] = Field(min_length=1)
+    agreed_at_step: int = Field(strict=True, ge=0)
+    trigger_references: tuple[str, ...]
+    agreed_at: Timestamp
+
+
 class CoordinationCase(Record):
     """One investigation on an order; its opening trigger stays while later triggers attach."""
 
@@ -139,6 +154,8 @@ class CoordinationCase(Record):
     # Steps at opening and at the last wake: a later step is a staff change (M13, M28).
     opened_at_step: int = Field(default=0, strict=True, ge=0)
     last_seen_step: int = Field(default=0, strict=True, ge=0)
+    delay_watch: DelayWatch | None = None
+    delay_report_required: Text | None = None
     # Needs a person's attention, such as a silent manager (M12); the case stays open.
     flagged_at: Timestamp | None = None
     flag_reason: Text | None = None
@@ -303,7 +320,7 @@ class CaseProposal(Record):
     text: Text
     what_happened: Text
     proposed_solution: Text
-    claim_ids: tuple[UUID, ...] = Field(min_length=1)
+    claim_ids: tuple[UUID, ...]
     created_at: Timestamp
     state: ProposalState = ProposalState.PENDING
     decided_by: Text | None = None

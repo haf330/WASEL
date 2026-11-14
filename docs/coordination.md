@@ -2,8 +2,9 @@
 
 Local synthetic workflow, not production. The case investigator handles rejected cancellations: it asks
 the merchant and the people who held the parcel what happened, finds the cause, and reports to the Branch
-Manager, who decides. Delay/clock detection is built, but pure delay model calls remain deferred until
-the investigator supports those triggers. No WhatsApp, CRM or company connection, and
+Manager, who decides. The same investigator also handles delays and clock cases with a separate
+rules card, quiet watching and conditional reporting. D4 mechanics are tested offline; live delay
+reasoning and draft playbook acceptance remain pending. No WhatsApp, CRM or company connection, and
 WASEL changes no company records and never contacts customers.
 
 ## The coordinator
@@ -262,16 +263,72 @@ low-level record-only operation; coordinator event entry uses `accept_trigger` f
 A fresh trigger overtakes a pending retry while retaining its attempt count. Several triggers can
 share pending work, and all their records remain. Detection replays use durable trigger identities.
 
-The current investigator inherits `supports_delay_triggers = False`. Pure delay/clock cases
-keep pending work without model calls or silence messages until D4. D2a (owner M78/M80) gives
-a rejected cancellation priority permanently, regardless of which trigger opened the case.
-The coordinator derives agent and reply-router handling from the saved trigger records; a mixed
-case runs as a cancellation. Its saved opening and trigger records stay intact.
+The investigator now sets `supports_delay_triggers = True`. A rejected cancellation permanently
+selects cancellation handling from saved trigger records (M80), regardless of the saved opening.
+Cancellation inputs retain the rejection as message 0 and hide delay trigger records. Delay/clock
+inputs instead carry `what_triggered_this_case`, including the recorded delay or clock evidence.
+No merchant claim is invented for a delay opening.
 
-Until D4, cancellation model inputs contain the existing cancellation framing and rejection
-message 0. Delays appear only as ordinary company timeline steps, not delay-trigger records or
-a delay card. D4 will add the separate cards and enable pure delay investigation. Scripted tests
-verify D2/D2a's mechanics; this is not live delay reasoning evidence.
+The trigger-specific text is stored in `prompts/cancellation.json` and `prompts/delay.json`.
+Marked slots in the shared `decide.md` and `write_report.md` cores are filled from exactly one
+card. Cancellation assembly is byte-identical to the pre-D4 prompts. Neutral prompts are unchanged.
+`PROMPT_VERSION` hashes both cards, the core, playbooks and roles; `rules_card_selected` records
+the card on each investigator wake, and call traces identify the selected/shared prompt.
+
+### Quiet delay watching and required reports (M68, M71, M74, M82)
+
+The delay-only `quiet_wait` outcome supplies an agreed next step and exact incoming source quotes.
+Code validates each quote against the case's assigned incoming messages, re-reads company history,
+and saves a `DelayWatch`: message/thread/actor identities, quotes, agreement time, current company
+sequence and trigger references. Agreement and cancellation of pending silence/timeline deadlines
+are atomic; the pending wake stays recoverable until the coordinator schedules the timeline check.
+`run_due` repairs a missing timeline check from saved watch state after an interrupted transition.
+Case payload fields default to absent for old records; no database migration is required.
+
+Timeline checks make no model calls and send no messages when the timeline has not moved. Movement
+wakes the decider with the saved agreement. It may close only on a newer company step showing the
+agreed step happened; unrelated movement keeps the agreement open with another timeline check.
+Code rejects an old step, Delay or Request Cancel as quiet-watch completion. Whether another
+step actually matches the agreed action remains the decider's judgment, unverified live. Following
+a manager decision uses the shared post-decision behavior instead.
+
+The four report situations are a **starting list**, not company policy: an order change is needed;
+accounts conflict and nobody reachable can settle it; someone refuses/cannot do the next step or
+stays silent past the configured 24-hour rule; or a new delay/clock arrives after agreement.
+Judgment selects the first three; a selected report reason is persisted. Silence expiry and any
+fresh delay/clock trigger after agreement set required-report state in code (the latter atomically
+with trigger intake). That state refuses quiet wait, ordinary wait and pre-report company closure.
+Cancellation cases cannot save a quiet watch and retain reporting/M28 closure. A missing report
+manager is flagged; code does not invent a recipient. Reports after complete silence may have no
+person claims, with company evidence and missing accounts shown; cancellation tools still require
+claims. The record does not fabricate a person's words to satisfy a report.
+
+The report shares its parts and renderer. Delay reports replace `record_and_rejection` with
+`record_and_delay`, add `agreement`, and label the current holder's account. Cancellation report
+schemas and layout remain unchanged.
+
+### Merchant contact and delay draft causes
+
+M90 adds optional `CompanyOrderHistory.merchant_contact`. The simulator reads it from the merchant
+fixture's `coordination_contact` in `examples/accounts.json`, after the same merchant/permission
+checks as history. It is never inferred from merchant IDs and is not added as a participant until
+contact is needed. Delay investigations ask the merchant only for a relevant playbook test; no
+opening/blanket confirmation is sent to them. A needed but missing contact is flagged/traced and
+reported as a gap. Company availability of this contact is unverified under T009.
+
+`delay_playbook.json` is **a draft requiring owner approval before any live use**. It reuses the
+matching cancellation reason causes without changing `playbook.json`: No Answer, Wrong Number,
+Customer refused, Address not found and Customer not at address. Additional draft aids are:
+
+- **Postponed / will be delivered next time**, also matching Pattern D's Numerous Postpone:
+  find what prevented the attempt and what next step was already agreed. Preserve volunteered
+  limits. A later arrangement/order change needs the manager; only a voluntary step needing no
+  order change can be watched. A postponement label alone establishes no cause.
+- **No reason / clock only**: ask the current holder where the parcel is and what prevented its
+  next step. A clock alone proves no loss, blame or authority. Record location/actions/limits
+  as accounts, then apply the four report situations or quiet watching.
+
+All drafts remain simulator assumptions. No real integration or live reasoning acceptance is claimed.
 
 Every case read and write needs the merchant ID, and a wrong merchant reads as not found. A
 thread can span merchants, for example a branch manager's, so `case_messages` projects only
@@ -304,6 +361,10 @@ cases; the extra clarification rate needs an owner decision. When a decision mad
 someone to act, their follow-through still runs through the investigator rather than the usual follow-through
 path.
 
+
+## Earlier verification checkpoints (historical)
+
+The following entries describe their own increment boundary; current D4 behavior is above.
 
 ## Delay D1 verification — 2026-11-14
 
@@ -357,3 +418,17 @@ one report input match the preserved pre-D2a baseline exactly, with IDs/time con
 meaningful fields masked. Comparison output is ignored under scratch/coordination-delay-d3/release-after.
 No real credentials or provider calls were used; cost USD 0. Staff cancellation behavior has not
 been measured with a live model. D4 cards/quiet watching and authorized D5 plays/regression remain.
+
+## Delay D4 verification — 2026-11-14
+
+All 2,013 application tests pass, including 22 new D4 scripted/mocked/loopback checks.
+Two D2a pause tests now explicitly simulate a pre-D4 backlog and check enabled delay handling.
+Checks cover quiet agreement/restart/no-change polling/matching closure, unrelated movement,
+all four report situations, both clock kinds after agreement, staff-clock routing, mixed-case
+cancellation reporting, quiet-wait refusal for cancellations, source quotes, silence without
+claims, optional/missing merchant contact, HTTP scope and per-call prompt/schema selection.
+The 12 frozen cancellation inputs, actual scripted calls, all prompt/schema registries and one
+report input match the preserved pre-D2a baseline exactly. IDs/time are controlled; no meaningful
+values are masked. No real credentials or provider calls; USD 0. Delay reasoning, playbook approval,
+branch-holder cancellation live play and the 36-call regression remain D5 work. No scheduler is
+supplied. Real company/messaging support remains T009; this is not production acceptance.

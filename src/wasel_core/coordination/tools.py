@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from wasel_core.coordination.contacts import holder_route
+from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.coordination import (
     CaseCause,
     CaseClaim,
@@ -279,7 +280,8 @@ class CaseTools:
         for participant in self._participants().values():
             if participant.role == CoordinationRole.MERCHANT:
                 return self.store.load_thread(participant.thread_id).recipient
-        return None
+        # M90: company-provided optional contact, never synthesized from the merchant ID.
+        return self.history.merchant_contact if not is_cancellation(self.store, self.case) else None
 
     def _require_clear_holder(self, role, holder_step) -> None:
         """With several people in the flow, the model must say which one it means."""
@@ -793,7 +795,9 @@ class CaseTools:
             )
         claims = self._claims()
         numbers = action.claim_numbers or ()
-        if not numbers or any(not 1 <= number <= len(claims) for number in numbers):
+        if (not numbers and is_cancellation(self.store, self.case)) or any(
+            not 1 <= number <= len(claims) for number in numbers
+        ):
             raise ToolRefused("claim_numbers must cite at least one saved claim")
         self._require_replies_in()
         self._check_conclusion_once()
@@ -1014,7 +1018,29 @@ class CaseTools:
         if not reason:
             raise ToolRefused("reason is required")
         if action.basis == "company_step":
+            current = self.store.load_case(self.merchant_id, self.case.case_id)
+            if (
+                not is_cancellation(self.store, self.case)
+                and current.delay_report_required
+                and self._proposal() is None
+            ):
+                raise ToolRefused("This delay must report to the Branch Manager before closing.")
             self.history = await self._read()
+            if not is_cancellation(self.store, self.case) and not self._decision_made():
+                watch = current.delay_watch
+                step = next(
+                    (s for s in self.history.steps if s.sequence == action.step_sequence), None
+                )
+                if (
+                    watch is None
+                    or step is None
+                    or step.sequence <= watch.agreed_at_step
+                    or step.status in ("Delayed", "Delay", "Request Cancel")
+                ):
+                    raise ToolRefused(
+                        "Delay closure needs a newer company step showing "
+                        "the agreed next step happened."
+                    )
             sequences = {step.sequence for step in self.history.steps}
             if (
                 action.step_sequence not in sequences
@@ -1073,6 +1099,7 @@ class CaseTools:
         """One person's silence must not end the investigation before anyone else was asked."""
         if (
             not ASK_EVERYONE_FIRST
+            or not is_cancellation(self.store, self.case)
             or self.checked_everyone_asked
             or self.wake.reason != "case_opened"
         ):
@@ -1101,6 +1128,18 @@ class CaseTools:
 
     async def _tool_wait(self, action) -> dict:
         proposal = self._proposal()
+        if is_watching(self.store, self.case):
+            self.finished = "watching"
+            return {"watching": True}
+        current = self.store.load_case(self.merchant_id, self.case.case_id)
+        if (
+            not is_cancellation(self.store, self.case)
+            and current.delay_report_required
+            and proposal is None
+        ):
+            raise ToolRefused(
+                "This delay must report to the Branch Manager: " + current.delay_report_required
+            )
         self._require_merchant_told(proposal)
         self._check_everyone_asked_once()
         if (

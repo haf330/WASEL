@@ -16,6 +16,7 @@ from pydantic import Field
 
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
 from wasel_core.coordination.tools import AgentAction, CaseTools, ToolRefused, check_outgoing
+from wasel_core.coordination.watching import cancellation_opening, is_cancellation
 from wasel_core.domain.coordination import (
     CaseTraceEvent,
     CommitmentState,
@@ -273,12 +274,20 @@ class InvestigatorBase(CaseAgentBase):
         for step in steps:
             step["recorded_at_local"] = self._local(step.pop("occurred_at"))
         last = steps[-1]
-        view["opening_messages"] = {
-            "from_whoever_asked_to_cancel": " ".join(
-                str(last[key]) for key in ("reason", "detail") if last.get(key)
-            ),
-            "from_the_merchant": tools._claims()[0].statement.text,
-        }
+        if is_cancellation(tools.store, tools.case):
+            view["opening_messages"] = {
+                "from_whoever_asked_to_cancel": " ".join(
+                    str(last[key]) for key in ("reason", "detail") if last.get(key)
+                ),
+                "from_the_merchant": cancellation_opening(tools).statement.text,
+            }
+        else:
+            view["opening_messages"] = {
+                "what_triggered_this_case": [
+                    t.model_dump(mode="json")
+                    for t in tools.store.case_triggers(tools.merchant_id, tools.case.case_id)
+                ]
+            }
         holder = tools.history.current_step.holder
         view["holder_on_record"] = {
             "kind": holder.kind,
@@ -480,6 +489,11 @@ class InvestigatorBase(CaseAgentBase):
             contact = tools._contact(role, step)
             if contact is None:
                 continue
+            thread = tools.store.find_thread(contact)
+            if not is_cancellation(tools.store, case) and (
+                thread is None or thread.thread_id not in tools._participants()
+            ):
+                continue  # Delay contacts are asked only when the investigation needs them.
             thread = tools.store.thread_for(contact, at=tools.clock())
             if self._pending_confirmation(tools, thread) is None:
                 continue

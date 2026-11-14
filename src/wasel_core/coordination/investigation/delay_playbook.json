@@ -1,0 +1,47 @@
+{
+  "status": "DRAFT: requires owner approval before live use. Simulator assumptions; T009 open.",
+  "matching_cancellation_reasons": [
+    "No Answer",
+    "Wrong Number",
+    "Customer refused",
+    "Address not found",
+    "Customer not at address",
+    "Numerous Postpone (Pattern D; postponed draft below)"
+  ],
+  "additional_causes": [
+    {
+      "id": "D_POSTPONED",
+      "matches": [
+        "Numerous Postpone",
+        "postponed",
+        "will be delivered next time"
+      ],
+      "cause": "An attempt was postponed or a later delivery was mentioned; this does not establish why.",
+      "tests": [
+        {
+          "question": "What prevented the attempt and what next step is already agreed?",
+          "who": "parcel_holder",
+          "only_when": "not already explained"
+        }
+      ],
+      "when_established": "Preserve volunteered limits. Report if an order change or manager arrangement is needed. Watch only a voluntary agreed next step needing no order change."
+    },
+    {
+      "id": "D_CLOCK_ONLY",
+      "matches": [
+        "no reason",
+        "late_limit",
+        "no_action_limit"
+      ],
+      "cause": "A clock expired without an established cause; the parcel may be waiting for an operational step.",
+      "tests": [
+        {
+          "question": "Where is the parcel and what prevented its next step?",
+          "who": "current_holder",
+          "only_when": "no account supplied"
+        }
+      ],
+      "when_established": "Record location, actions and limits as attributed accounts. Do not infer loss, blame, or permission from elapsed time. Apply the delay report/quiet-wait rules."
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 import hashlib
 import json
 
+from wasel_core.coordination.watching import cancellation_opening, is_cancellation
 from wasel_core.domain.coordination import InboundMessage, OutboundState
 
 
@@ -45,25 +46,30 @@ class EvidenceMixin:
             }
             for view, message in zip(messages, tools._messages(), strict=True)
         ]
-        opening = tools._claims()[0]
-        result.insert(
-            0,
-            {
-                "number": 0,
-                "message_id": opening.statement.source_reference,
-                "from": "merchant",
-                "text": opening.statement.text,
-                "at": self._local(opening.statement.recorded_at),
-                "source": "cancellation_rejection",
-            },
-        )
+        if is_cancellation(tools.store, tools.case):
+            opening = cancellation_opening(tools)
+            result.insert(
+                0,
+                {
+                    "number": 0,
+                    "message_id": opening.statement.source_reference,
+                    "from": "merchant",
+                    "text": opening.statement.text,
+                    "at": self._local(opening.statement.recorded_at),
+                    "source": "cancellation_rejection",
+                },
+            )
         return result
 
     def _senders(self, tools):
         numbers = self._message_numbers(tools)
         people = tools._participants()
         steps = self._thread_steps(tools)
-        result = {0: {"from": "merchant", "source": "cancellation_rejection"}}
+        result = (
+            {0: {"from": "merchant", "source": "cancellation_rejection"}}
+            if is_cancellation(tools.store, tools.case)
+            else {}
+        )
         for message in tools._messages():
             role = people[message.thread_id].role.value
             result[numbers[str(message.message_id)]] = {

@@ -89,6 +89,7 @@ class CompanyOrderHistory(Record):
     delivery_branch_id: Text | None = None
     # How to reach the people named as holders in the steps, when the company knows (T009).
     holder_contacts: tuple[HolderContact, ...] = ()
+    merchant_contact: MessageRecipient | None = None
     steps: tuple[OrderStep, ...] = Field(min_length=1)
     delay_count: int = Field(strict=True, ge=0)
     request_cancel_count: int = Field(strict=True, ge=0)
