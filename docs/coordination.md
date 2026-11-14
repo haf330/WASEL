@@ -479,7 +479,8 @@ Report labels follow current custody, on both triggers. A person who holds the p
 staff as its source (`branch_staff`), so staff accounts are no longer written as a holder's.
 The report writer refers to people by role and as “they”, never assuming gender. Checked
 offline; the 12 saved cancellation decide inputs are identical, and only the report writer's
-prompt and difference-source schema differ. Live report wording is not yet verified.
+prompt and difference-source schema differ. One live replay (R154) showed the earlier driver
+as “Person who held the parcel” and “they” throughout; one case, not a reliability score.
 
 ## Confirmation reader — stated unknowns (M99), 2026-11-14
 
