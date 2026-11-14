@@ -471,6 +471,14 @@ remain separately authorized work. No real company/messaging integration was tes
 incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
 use under the accepted per-run authorization rules.
 
+## Clock handover play — R156, 2026-11-15
+
+First live clock play on `0a01e7e`. Both clocks opened one case. Current-branch staff were
+asked first, without a details check; their reported handover to the assigned driver became
+the agreed next step and was watched quietly. Silence and an unchanged timeline check made no
+calls. A recorded Picked Up step (standing in for the sheet's unsupported Out For Delivery)
+closed the case as the completed handover, not as delivery. USD 0.002879705. One case.
+
 ## Wrong-number delay play — R155, 2026-11-15
 
 First live play of the wrong-number delay sheet on `dad1e59`, roles played from the approved
