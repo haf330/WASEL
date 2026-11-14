@@ -55,7 +55,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   custody (“Person who held the parcel” for earlier holders), staff can be a difference
   source, and the writer assumes no gender; checked offline and in one live replay (R154). The wrong-number delay
   play (R155) reported correctly and the clock play (R156) closed on the watched handover;
-  the cancellation regression and delay question set are still open. WASEL cannot yet tell driver-requested cancellations from branch
+  the cancellation regression (R157) graded 35 acceptable and 1 other of 36; the delay
+  question set is still open. WASEL cannot yet tell driver-requested cancellations from branch
   or merchant ones (M97); the company record field is a T009 question.
 
 Earlier increment notes that used to fill this README are in

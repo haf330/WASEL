@@ -471,6 +471,13 @@ remain separately authorized work. No real company/messaging integration was tes
 incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
 use under the accepted per-run authorization rules.
 
+## Cancellation regression after D5 — R157, 2026-11-15
+
+The 12 approved cancellation question-set points, rebuilt on `f62b2aa` with inputs matching
+R149's, got three decide calls each. Hand grades: 35 acceptable, 1 other, 0 unacceptable (R149:
+36 acceptable). The other proposed a report while the merchant's reply was still owed, which the
+code refuses. Same inputs and prompt, so sampling variation. USD 0.033326050.
+
 ## Clock handover play — R156, 2026-11-15
 
 First live clock play on `0a01e7e`. Both clocks opened one case. Current-branch staff were
