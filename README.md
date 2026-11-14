@@ -48,9 +48,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   reply confirmed; its generic details check also blocked staff fact gathering. Since M94/M95
   (2026-11-14) staff never get the details check, and on rejected cancellations they get no
   opening message: they are asked last, only for a named custody or condition fact, and are
-  still told the manager's decision. This is checked offline only. The confirmation-reader
-  error, the report's staff attribution, remaining delay/clock plays and the cancellation
-  regression are still open. WASEL cannot yet tell driver-requested cancellations from branch
+  still told the manager's decision. Checked offline, and in one live replay (R153) where
+  staff got no message and the driver's account led to the report. The confirmation reader
+  still reads a stated unknown as confirmed (seen again on a driver in R153); the report's
+  labels, remaining delay/clock plays and the cancellation regression are still open. WASEL cannot yet tell driver-requested cancellations from branch
   or merchant ones (M97); the company record field is a T009 question.
 
 Earlier increment notes that used to fill this README are in

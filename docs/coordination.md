@@ -471,6 +471,17 @@ remain separately authorized work. No real company/messaging integration was tes
 incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
 use under the accepted per-run authorization rules.
 
+## Branch-holder replay after M94–M97 — R153, 2026-11-14
+
+One authorized live replay on `ef4f2ef`, roles played from the approved sheets. Staff got
+no message of any kind; the decider asked only the previous driver, and after the merchant's
+details reply and the driver's account it sent one report to the configured Branch Manager.
+Eight calls, no retries/corrections, USD 0.005178945. The confirmation reader marked the
+driver's “I can't confirm the customer name or the amount” as `confirmed`, so the R151
+error is general, not specific to staff. The report still labels the previous driver
+“Parcel holder”. The merchant was not asked for the customer's account. The `custody_gap`
+path was not exercised live. No product behavior changed for this run.
+
 ## Branch-holder cancellation check — R151, 2026-11-14
 
 Owner M92 authorized one Codex-played approved-sheet run on application `1f0c5e4` (unchanged
