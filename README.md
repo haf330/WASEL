@@ -44,7 +44,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
   merchant contacts come from company history (configured fake contacts in the simulator).
   D4 mechanics are checked offline. M91 approves the draft/sheets; the first live No Answer
   play (R150, Codex playing approved roles) followed quiet watch to matching delivery closure.
-  Other delay/staff plays and the cancellation regression remain pending.
+  R151 reached the branch-holder cancellation report, but falsely marked a staff unknown-details
+  reply confirmed; its generic details check also blocked staff fact gathering. These issues,
+  remaining delay/clock plays and the cancellation regression are still open.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.

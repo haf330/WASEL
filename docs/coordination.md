@@ -457,3 +457,26 @@ Branch-holder cancellation, clock/order-change live cases, any replay and the 36
 remain separately authorized work. No real company/messaging integration was tested; D5 stays
 incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
 use under the accepted per-run authorization rules.
+
+## Branch-holder cancellation check — R151, 2026-11-14
+
+Owner M92 authorized one Codex-played approved-sheet run on application `1f0c5e4` (unchanged
+runtime). The cancellation card stayed active on all five wakes. The previous driver,
+merchant and branch staff supplied separate accounts, and one pending report reached the
+configured Branch Manager. Staff received no execution instruction. The case remains open
+for the manager; it did not enter quiet watching or close. No manager decision was invented.
+
+This was a partial result. A fixed customer-details check to staff blocked the first attempted
+parcel-facts question under the one-open-question rule until staff replied. More seriously,
+the confirmation reader marked “I do not know whether the customer phone, address or amount
+are correct.” as `confirmed`. That is a semantic error, even though JSON validation passed.
+The final report preserved the staff uncertainty and branch-delay unknown; the internal
+confirmation result is still wrong. These observations are not fixed by the successful report.
+
+Fifteen live calls across five wakes (nine decide, one translate, four confirmation reads and
+one report writer), no retries/output corrections; USD 0.011808890 provider-reported cost,
+known for all calls. Five outbound messages and four Codex-played replies. Exact transcript,
+raw trace, audit and review are in the workspace R151 record. No product behavior changed,
+no replay or other paid run occurred, and no real integration was tested. D5 stays incomplete.
+General confirmation/role-sensitive flow fixes should be checked on both trigger kinds, with
+any cancellation input/schema changes reviewed under M83/M89 before an authorized live replay.
