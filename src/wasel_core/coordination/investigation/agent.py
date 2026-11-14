@@ -146,6 +146,21 @@ class DecideStep(Record):
     closing: base.Closing | None = None
 
 
+class StaffAsk(Ask):
+    to: Literal["merchant", "parcel_holder", "branch_staff", "branch_manager"]
+
+
+class StaffTell(Tell):
+    to: Literal["merchant", "parcel_holder", "branch_staff", "branch_manager"]
+
+
+class StaffDecideStep(DecideStep):
+    """Additional fact contacts only for branch-holder/staff cases; default schema stays frozen."""
+
+    ask: tuple[StaffAsk, ...] = Field(default=(), max_length=2)
+    tell: StaffTell | None = None
+
+
 class Translation(Record):
     arabic_text: str = Field(max_length=1500)
 
@@ -202,15 +217,24 @@ class ModelCalls:
 
     async def ask(self, name, content, context, trace):
         seen = len(context.events)
+        schema = SCHEMAS[name]
+        if name == "decide" and (
+            "branch_holder_contact" in content.get("people", {})
+            or "branch_staff" in content.get("role_limits", {})
+        ):
+            schema = StaffDecideStep
+        model = self.models[name]
+        if schema is not SCHEMAS[name] and hasattr(model, "with_schema"):
+            model = model.with_schema(schema.model_json_schema(), f"investigation_{name}_staff")
         messages = [
             {"role": "system", "content": PROMPT[name]},
             {"role": "user", "content": json.dumps(content, ensure_ascii=False, default=str)},
         ]
         for _ in range(3):
             context.start_model()
-            raw = await self.models[name].complete(messages, context)
+            raw = await model.complete(messages, context)
             try:
-                result = SCHEMAS[name].model_validate(json.JSONDecoder().raw_decode(raw.strip())[0])
+                result = schema.model_validate(json.JSONDecoder().raw_decode(raw.strip())[0])
             except (ValueError, ValidationError) as error:
                 messages.append({"role": "assistant", "content": raw})
                 messages.append(
@@ -496,7 +520,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         ):
             view.pop(key, None)
         holder = view.pop("holder_on_record", None)
-        view["role_limits"] = ROLE_LIMITS
+        view["role_limits"] = base.role_limits_for(tools.store, tools.case)
         if holder:
             view["record_shows"] = {
                 "parcel_with": holder,
@@ -562,7 +586,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         read = await self._call(
             tools,
             "read_decision",
-            {"report": proposal.text, "manager_reply": message.text, "role_limits": ROLE_LIMITS},
+            {
+                "report": proposal.text,
+                "manager_reply": message.text,
+                "role_limits": base.role_limits_for(tools.store, tools.case),
+            },
         )
         if read.kind == "unclear":
             return None
@@ -573,8 +601,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             )
             return None
         self._trace(case, "open_decision_after_task", decision=read.kind, quote=quote)
-        people = [(CoordinationRole.MERCHANT, None)]
-        people += [(CoordinationRole.PARCEL_HOLDER, step) for step in self._holder_steps(tools)]
+        people = self._case_people(tools)
         acting = False
         for role, step in people:
             if tools._contact(role, step) is None:
@@ -770,6 +797,15 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         (owner, 2026-11-12).
         """
         role = CoordinationRole(ask.to)
+        holder_step = ask.holder_step
+        if role == CoordinationRole.BRANCH_MANAGER and holder_step is None:
+            holder_step = tools.history.current_step.sequence
+        role, holder_step = tools.holder_target(role, holder_step)
+        if role == CoordinationRole.BRANCH_MANAGER and tools.holder_route().role != role:
+            return ["The current holder has a staff contact; use it before manager fallback."]
+        if role == CoordinationRole.BRANCH_STAFF and ask.kind == "request":
+            return ["Branch staff provide facts only; ask a question, not an action request."]
+        ask = ask.model_copy(update={"holder_step": holder_step})
         try:
             tools._require_clear_holder(role, ask.holder_step)
         except ToolRefused as refusal:
@@ -820,7 +856,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             case,
             "open_asked",
             id=f"Q{count + 1}",
-            to=ask.to,
+            to=role.value,
             thread_id=str(sent.thread_id),
             about=ask.about,
             question=ask.question,

@@ -8,6 +8,7 @@ diagnostics file and the case trace.
 import json
 import os
 import sqlite3
+from copy import copy
 from pathlib import Path
 
 import httpx
@@ -43,6 +44,12 @@ class LiveCoordinationModel:
         self.transport = transport
         self.schema = schema
         self.schema_name = schema_name
+
+    def with_schema(self, schema: dict, schema_name: str):
+        """Per-call schema selection without changing another case's shared model instance."""
+        selected = copy(self)
+        selected.schema, selected.schema_name = schema, schema_name
+        return selected
 
     async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
         key = os.environ.get("OPENROUTER_API_KEY")

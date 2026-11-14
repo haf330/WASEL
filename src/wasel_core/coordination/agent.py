@@ -19,6 +19,7 @@ from typing import Protocol
 from uuid import UUID
 
 from wasel_core.coordination.clocks import clock_triggers
+from wasel_core.coordination.contacts import holder_route
 from wasel_core.coordination.messages import CaseMessenger
 from wasel_core.coordination.routing import ReplyRouter
 from wasel_core.coordination.tools import (
@@ -648,6 +649,17 @@ class CaseCoordinator:
             account_context=context,
             history=history,
         )
+        route = holder_route(history, self.policy)
+        if route.contact is None:
+            self.store.flag_case(
+                merchant, case.case_id, reason="no_reachable_holder", at=self.clock()
+            )
+            self._trace(case, "holder_unreachable", step_sequence=route.step_sequence)
+        elif history.current_step.holder.kind in ("branch", "virtual"):
+            thread = self.store.thread_for(route.contact, at=self.clock())
+            self.store.add_participant(
+                merchant, case.case_id, thread.thread_id, route.role, at=self.clock()
+            )
         await self._resume_unsent_proposal(wake)
         outcome = await self.agent.run(wake)
         if outcome.status == "failed":

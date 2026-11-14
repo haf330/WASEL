@@ -54,6 +54,17 @@
         "change company records or contact the customer",
         "inspect a parcel, warehouse or branch; it learns from people's accounts and tool results"
       ]
+    },
+    "branch_staff": {
+      "can": [
+        "report where the parcel is as far as they know, their own actions and limits, and why it has not moved",
+        "pass on another person's words with their source clear"
+      ],
+      "cannot": [
+        "decide, arrange or assign a delivery, route, driver, return or order change for WASEL",
+        "change company records through WASEL",
+        "receive private manager messages or facts from other orders"
+      ]
     }
   }
 }

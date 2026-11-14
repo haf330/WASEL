@@ -36,6 +36,7 @@ class CoordinationRole(StrEnum):
     # Anyone named as a holder in the company steps: a driver, warehouse staff or someone else.
     PARCEL_HOLDER = "parcel_holder"
     BRANCH_MANAGER = "branch_manager"
+    BRANCH_STAFF = "branch_staff"
 
     @classmethod
     def _missing_(cls, value):
@@ -49,6 +50,7 @@ class CoordinationRole(StrEnum):
             "merchant": "merchant",
             "parcel_holder": "person who held the parcel",
             "branch_manager": "Branch Manager",
+            "branch_staff": "Branch staff",
         }[self.value]
 
 

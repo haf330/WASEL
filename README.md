@@ -37,7 +37,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
   clock-input reads and per-branch staff settings exist in the simulator. Delay/clock detection
   records triggers in one open case per order, with Beirut night deferral for clocks. Delay
   model calls are deferred for pure delay/clock cases until the investigator is extended. A
-  rejection in a mixed case selects cancellation handling; staff routing remains unbuilt.
+  rejection in a mixed case selects cancellation handling. Current branch/virtual holders route
+  through branch staff, then the current-branch manager; staff answer facts only. Pure delay
+  investigation and its rules card remain unbuilt.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.

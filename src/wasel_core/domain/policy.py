@@ -96,7 +96,7 @@ class CompanyPolicy(Record):
         return None
 
     def branch_staff_for(self, branch_id: str | None) -> MessageRecipient | None:
-        """Staff mapping only; delay routing owns the manager fallback (M70)."""
+        """Staff mapping only; holder routing owns the manager fallback (M86)."""
         for item in self.branch_staff:
             if item.branch_id == branch_id:
                 return item.recipient

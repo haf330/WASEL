@@ -204,8 +204,32 @@ or configured limit creates a different crossing. Old expired clocks remain cons
 the order's delivery branch, or its current step's branch.
 `branch_staff` maps a branch to a separate staff contact. Duplicate branch IDs are rejected in
 both runtime settings and policy. `CompanyPolicy.branch_staff_for(branch)` returns only that
-mapping, or None; manager fallback and staff messaging will be added with delay routing.
+mapping, or None. `coordination/contacts.py` resolves the current holder for both cancellation
+and delay cases: a person uses their timeline contact; a branch or virtual holder uses the
+current step's branch staff, then that branch's manager. It never substitutes the delivery
+branch for missing current-branch data. An explicit older person step stays reachable.
+A missing holder contact flags `no_reachable_holder` and records `holder_unreachable`.
 Existing settings without `branch_staff` still load with no staff mappings.
+
+The manager fallback answers facts about current custody. It does not change where the
+cancellation report goes: the delivery-branch manager, or current-branch manager if delivery
+branch is unknown. A fact reply from another manager cannot approve or close that report.
+Before a proposal, a manager asked for holder facts uses the ordinary fact-answer silence
+path; the manager decision deadline applies once a proposal exists.
+
+`branch_staff` is a distinct participant/claim role. It can report location, actions, limits
+and why the parcel has not moved. Staff cannot decide, change orders or receive execution
+requests. They may be told the relevant manager decision without being assigned to execute it.
+Staff limits appear in model inputs only when staff participate. Branch-holder/staff cases use
+an expanded decide schema for staff and fact-manager Ask/Tell targets. Ordinary person-holder
+cases keep the original schema, prompts and role limits. The live adapter selects the expanded
+schema on a per-call copy, preserving the default for other cases. Trigger-neutral prompts and
+the cancellation report schema remain unchanged.
+
+Staff writer/reminder context uses only that case's assigned messages on their thread. Outgoing
+staff text uses the existing other-order and verbatim manager-text checks; a refused generated
+staff reminder falls back to the original fixed reminder. Semantic paraphrase/privacy and staff
+question quality still require live review; scripted tests establish the mechanics only.
 
 ## Durable records
 
@@ -217,7 +241,7 @@ Existing settings without `branch_staff` still load with no staff mappings.
 | `CoordinationCase` | One open case per merchant/order, enforced by a partial unique index. Closes once, with actor, time and reason, and cancels pending deadlines. |
 | `CaseTriggerRecord` | Every new trigger attaches to the open case, or opens one after closure. Identity is consumed even after closure. Evidence, trace and pending wake are committed together by `accept_trigger`. |
 | `PersonThread` | One thread per channel and recipient, however many cases that person is in. |
-| `CaseParticipant` | Merchant, parcel holder (anyone named as a holder, shown as "person who held the parcel") or branch manager, one role per case. Customers have no role. |
+| `CaseParticipant` | Merchant, parcel holder, branch staff or branch manager; one role per person per case. Customers have no role. |
 | `OutboundMessage` | Saved as claimed before sending. Case must be open, include the person, and the text must name its order number. |
 | `InboundMessage` | Saved in arrival order; a repeated delivery is saved once. An assignment needs an open case and that person taking part. Multiple exact excerpts are attached atomically. A refused late reply stays on the thread. |
 | `ReplyHold` | Saves an ambiguous message and eligible case IDs without assigning it. A later message must name the selected order; resolution links both messages atomically. |
@@ -271,7 +295,7 @@ Only recording messaging is used. A provider reporting acceptance is not proof o
 
 ## Not implemented
 
-Delay investigation, staff routing, watched agreements, the delay playground, a background
+Delay investigation, watched agreements, the delay playground, a background
 runner for polls/sweeps/`run_due`, and every real adapter remain incomplete. Trigger intake and
 one-open-case enforcement are transactional across workers; concurrent execution of case agents
 is not protected by a distributed wake lock. Code cannot check that a
@@ -316,3 +340,20 @@ All 1,969 application tests, including three new investigator tests, and Ruff pa
 model call or credential loading; cancellation model quality is still subject to the separately
 authorized 36-call regression. The workspace tool is documented in
 `experiments/coordination-play/cancellation_equivalence.md`.
+
+
+## Delay D3 verification — 2026-11-14
+
+Shared holder routing and staff facts are implemented for cancellation and delay entry paths.
+Pure delay model calls remain disabled until D4; their routing is checked through scripted
+agents using the same core tools. All 1,991 application tests pass, including 22 new D3 checks;
+Ruff check/format pass. Coverage includes both triggers and every holder route, missing contact,
+staff reply attribution, a scripted cancellation report/decision/closure path, staff privacy and
+reminders, current-manager fact fallback versus report-manager authority, and mocked HTTP schema
+selection without mutating the default model instance.
+
+All 12 cancellation point inputs, actual scripted messages/schemas, prompt/schema registries and
+one report input match the preserved pre-D2a baseline exactly, with IDs/time controlled and no
+meaningful fields masked. Comparison output is ignored under scratch/coordination-delay-d3/release-after.
+No real credentials or provider calls were used; cost USD 0. Staff cancellation behavior has not
+been measured with a live model. D4 cards/quiet watching and authorized D5 plays/regression remain.
