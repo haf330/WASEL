@@ -50,8 +50,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   opening message: they are asked last, only for a named custody or condition fact, and are
   still told the manager's decision. Checked offline, and in one live replay (R153) where
   staff got no message and the driver's account led to the report. The confirmation reader
-  read a stated unknown as confirmed (R151, R153); since M99 it has a `not_confirmed` status
-  for that, checked offline only. The report's labels, remaining delay/clock plays and the
+  read a stated unknown as confirmed (R151, R153); since M99/M101 it has a `not_confirmed` status
+  for that, verified offline and on six fixed live replies. The report's labels, remaining delay/clock plays and the
   cancellation regression are still open. WASEL cannot yet tell driver-requested cancellations from branch
   or merchant ones (M97); the company record field is a T009 question.
 

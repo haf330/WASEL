@@ -481,8 +481,12 @@ unknown is never confirming it, even if other details are confirmed. The decider
 status and, only when present, the `unconfirmed` list; a `not_confirmed` reply is not re-asked
 like an unanswered check. Naming a problem without a replacement still reads as `confirmed`
 (unchanged). Checked offline on both triggers; the 12 saved cancellation decide inputs and the
-report input are identical, and only the reader prompt/schema differ. Live reader behavior is
-not yet verified.
+report input are identical, and only the reader prompt/schema differ. M101 caps `unconfirmed`
+at four distinct fields, after an uncapped first live check ran past the input limit (most
+likely a repeating list). A live check then read six fixed replies once each on Luna, all as
+expected: the R151 staff and R153 driver replies read `not_confirmed` with the right fields,
+and confirmed, corrected, not-addressed and mixed controls were right. Six calls, USD 0.0005984.
+These are six single reads, not a reliability score.
 
 ## Branch-holder replay after M94–M97 — R153, 2026-11-14
 
