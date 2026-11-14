@@ -172,7 +172,10 @@ def test_unconfirmed_fields_go_with_not_confirmed_only():
 def test_translator_and_report_prompts_carry_m105_rules():
     """M105 (owner, 2026-11-15): R154 left a month name in English and repeated an unknown."""
     assert "month names into Arabic" in inv.PROMPT["translate"]
-    assert "Do not repeat a fact another part already marks unknown." in inv.PROMPT["write_report"]
+    # M107 replaced M105's report sentence after M106 showed it did not stop the repeat.
+    rule = "Write each such fact only here, once"
+    assert rule in inv.PROMPT["write_report"]
+    assert "only the Branch Manager can establish does not go here" in inv.PROMPT["write_report"]
     delay = inv.prompts_for("delay")
     assert delay["translate"] == inv.PROMPT["translate"]
-    assert "Do not repeat a fact another part already marks unknown." in delay["write_report"]
+    assert rule in delay["write_report"]
