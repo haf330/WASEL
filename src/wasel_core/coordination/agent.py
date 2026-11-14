@@ -321,11 +321,24 @@ class CaseCoordinator:
                         changed.append(case)
             return tuple(changed)
 
-    def _can_wake(self, case) -> bool:
-        """D2 rollout: never give delay evidence to the cancellation-only investigator."""
-        return getattr(self.agent, "supports_delay_triggers", False) or all(
+    def _handling_case(self, case: CoordinationCase) -> CoordinationCase:
+        """M80: a rejection permanently selects cancellation handling, regardless of arrival order.
+
+        Keep the saved case's opening and all trigger records intact. Only the agent/router
+        snapshot's handling trigger changes; delay evidence remains ordinary timeline steps.
+        """
+        if any(
             record.trigger == CaseTrigger.REJECTED_CANCELLATION
             for record in self.store.case_triggers(case.merchant_id, case.case_id)
+        ):
+            return case.model_copy(update={"trigger": CaseTrigger.REJECTED_CANCELLATION})
+        return case
+
+    def _can_wake(self, case) -> bool:
+        """D2a rollout: mixed cases run as cancellations; pure delay work still waits for D4."""
+        return (
+            getattr(self.agent, "supports_delay_triggers", False)
+            or self._handling_case(case).trigger == CaseTrigger.REJECTED_CANCELLATION
         )
 
     async def receive(
@@ -347,7 +360,7 @@ class CaseCoordinator:
             if not open_cases:
                 # A late reply stays on the thread and wakes nothing.
                 return ReceiveResult("no_open_case")
-            open_cases = tuple(open_cases)
+            open_cases = tuple(self._handling_case(case) for case in open_cases)
             pending = self.store.pending_hold(thread.thread_id)
             routed = None
             routing_attempted = False
@@ -627,7 +640,7 @@ class CaseCoordinator:
         if history is None:
             self._retry(case, marker, "company_read_failed")
             return
-        case = self.store.load_case(merchant, case.case_id)
+        case = self._handling_case(self.store.load_case(merchant, case.case_id))
         wake = Wake(
             case=case,
             reason=reason,

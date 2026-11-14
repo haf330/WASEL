@@ -2,7 +2,7 @@
 
 Local synthetic workflow, not production. The case investigator handles rejected cancellations: it asks
 the merchant and the people who held the parcel what happened, finds the cause, and reports to the Branch
-Manager, who decides. Delay/clock detection is built, but delay model calls remain deferred until
+Manager, who decides. Delay/clock detection is built, but pure delay model calls remain deferred until
 the investigator supports those triggers. No WhatsApp, CRM or company connection, and
 WASEL changes no company records and never contacts customers.
 
@@ -238,11 +238,16 @@ low-level record-only operation; coordinator event entry uses `accept_trigger` f
 A fresh trigger overtakes a pending retry while retaining its attempt count. Several triggers can
 share pending work, and all their records remain. Detection replays use durable trigger identities.
 
-The current investigator inherits `supports_delay_triggers = False`. Any case containing a
-delay/clock trigger keeps its pending work and does not run models or silence messages, including
-if the case originally opened on a rejection. Ordinary cancellation cases continue as before.
-D4 will enable this capability with trigger-aware case files and prompts. Scripted test agents
-opt in to verify D2's wakes; this is not live delay reasoning evidence.
+The current investigator inherits `supports_delay_triggers = False`. Pure delay/clock cases
+keep pending work without model calls or silence messages until D4. D2a (owner M78/M80) gives
+a rejected cancellation priority permanently, regardless of which trigger opened the case.
+The coordinator derives agent and reply-router handling from the saved trigger records; a mixed
+case runs as a cancellation. Its saved opening and trigger records stay intact.
+
+Until D4, cancellation model inputs contain the existing cancellation framing and rejection
+message 0. Delays appear only as ordinary company timeline steps, not delay-trigger records or
+a delay card. D4 will add the separate cards and enable pure delay investigation. Scripted tests
+verify D2/D2a's mechanics; this is not live delay reasoning evidence.
 
 Every case read and write needs the merchant ID, and a wrong merchant reads as not found. A
 thread can span merchants, for example a branch manager's, so `case_messages` projects only
@@ -294,3 +299,20 @@ Delay, mixed triggers, closure/replay, branch clocks and missing inputs, local n
 concurrent intake, transaction failure, a fresh store resuming pending work, and legacy upgrade.
 No provider calls or credentials were used. Staff routing and delay investigator reasoning remain
 D3/D4 work; D5 still requires separately authorized live runs.
+
+
+## Delay D2a verification — 2026-11-14
+
+The owner revised the design in M78–M89: retain D1/D2, share one core, and supply only the case's
+cancellation or delay rules card (clock cases use delay). Branch staff will apply to both kinds
+in D3; cards, report enforcement and quiet delay watching remain D4 work.
+
+D2a unpauses mixed rejection/delay cases and leaves pure delay cases pending. Before product
+edits, the 12-point cancellation baseline and a scripted report were captured with controlled
+fixture IDs and simulator time. All 12 point inputs, actual scripted call messages/schemas,
+prompt/schema registries and one report input matched exactly afterward; no meaningful fields
+were masked. A deliberately changed merchant opening failed the comparator as expected.
+All 1,969 application tests, including three new investigator tests, and Ruff pass. No live
+model call or credential loading; cancellation model quality is still subject to the separately
+authorized 36-call regression. The workspace tool is documented in
+`experiments/coordination-play/cancellation_equivalence.md`.
