@@ -18,6 +18,7 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from wasel_core.coordination.clocks import clock_triggers
 from wasel_core.coordination.messages import CaseMessenger
 from wasel_core.coordination.routing import ReplyRouter
 from wasel_core.coordination.tools import (
@@ -29,19 +30,22 @@ from wasel_core.domain.accounts import AccountContext, AccountContextRequest
 from wasel_core.domain.coordination import (
     CancellationRejection,
     CancellationRejectionsRequest,
-    CaseClaim,
     CaseDeadline,
     CaseTraceEvent,
     CaseTrigger,
     CommitmentState,
     CoordinationCase,
     CoordinationRole,
+    CoordinationTrigger,
     DeadlineKind,
     OutboundMessage,
     OutboundState,
     ProposalState,
 )
-from wasel_core.domain.exceptions import AttributedStatement
+from wasel_core.domain.coordination_reads import (
+    ActiveCoordinationOrdersRequest,
+    DelayEventsRequest,
+)
 from wasel_core.domain.logistics import (
     CompanyOrderHistory,
     CompanyOrderReadRequest,
@@ -92,6 +96,7 @@ class CaseAgentBase:
     """Runs one wake and records it; a subclass supplies `_loop`."""
 
     prompt_version = "coordination-agent"
+    supports_delay_triggers = False
 
     def __init__(
         self,
@@ -246,42 +251,82 @@ class CaseCoordinator:
             return tuple(opened)
 
     async def _open_rejection(self, event: CancellationRejection) -> CoordinationCase | None:
-        now = self.clock()
-        case, created = self.store.open_case(
-            CoordinationCase(
-                merchant_id=event.merchant_id,
-                company_order_number=event.company_order_number,
-                trigger=CaseTrigger.REJECTED_CANCELLATION,
-                trigger_reference=event.event_reference,
-                opened_at=now,
-                opened_at_step=event.step_sequence,
-                last_seen_step=event.step_sequence,
-            )
+        trigger = CoordinationTrigger(
+            merchant_id=event.merchant_id,
+            company_order_number=event.company_order_number,
+            trigger=CaseTrigger.REJECTED_CANCELLATION,
+            trigger_reference=event.event_reference,
+            step_sequence=event.step_sequence,
+            occurred_at=event.occurred_at,
+            recorded_at=self.clock(),
+            data=event.model_dump(mode="json"),
         )
-        claims = self.store.case_claims(case.merchant_id, case.case_id)
-        if not created and claims:
+        return await self._accept_trigger(trigger, rejection=event)
+
+    async def _accept_trigger(self, trigger, *, rejection=None):
+        case, fresh, marker = self.store.accept_trigger(trigger, rejection=rejection)
+        if not fresh:
             return None
-        thread = self.store.thread_for(event.merchant_contact, at=now)
-        self.store.add_participant(
-            case.merchant_id, case.case_id, thread.thread_id, CoordinationRole.MERCHANT, at=now
-        )
-        deadline = self._wake_marker(case, "case_opened")
-        if not claims:
-            self.store.add_claim(
-                case.merchant_id,
-                CaseClaim(
-                    case_id=case.case_id,
-                    role=CoordinationRole.MERCHANT,
-                    statement=AttributedStatement(
-                        actor_reference=event.merchant_contact.recipient_reference,
-                        text=event.merchant_reply,
-                        source_reference=event.event_reference,
-                        recorded_at=now,
-                    ),
-                ),
-            )
-        await self._wake(case, "case_opened", deadline)
+        if self._can_wake(case):
+            await self._wake(case, marker.note, marker)
         return self.store.load_case(case.merchant_id, case.case_id)
+
+    async def poll_delays(self, merchant_id: str) -> tuple[CoordinationCase, ...]:
+        """Attach each new Delayed event immediately; repeated events create no new work."""
+        async with self.lock:
+            context = await self._context(merchant_id)
+            if context is None:
+                return ()
+            # The durable event identities are the consumption record, including after closure.
+            request = DelayEventsRequest(account_context=context)
+            result = await self.company.list_delay_events(request)
+            if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
+                return ()
+            changed = []
+            for event in result.events:
+                case = await self._accept_trigger(
+                    CoordinationTrigger(
+                        merchant_id=event.merchant_id,
+                        company_order_number=event.company_order_number,
+                        trigger=CaseTrigger.DELAY,
+                        trigger_reference=event.event_reference,
+                        step_sequence=event.step.sequence,
+                        occurred_at=event.step.occurred_at,
+                        recorded_at=self.clock(),
+                        data=event.model_dump(mode="json"),
+                    )
+                )
+                if case is not None:
+                    changed.append(case)
+            return tuple(changed)
+
+    async def check_clocks(self, merchant_id: str) -> tuple[CoordinationCase, ...]:
+        """Scheduled caller's sweep; evaluate per-branch late and inactivity crossings."""
+        async with self.lock:
+            context = await self._context(merchant_id)
+            if context is None:
+                return ()
+            request = ActiveCoordinationOrdersRequest(account_context=context)
+            result = await self.company.list_active_coordination_orders(request)
+            if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
+                return ()
+            changed = []
+            for order in result.orders:
+                triggers, skipped = clock_triggers(order, self.policy, self.clock())
+                for reason in skipped:
+                    self.store.note_clock_skip(merchant_id, order.company_order_number, reason)
+                for trigger in triggers:
+                    case = await self._accept_trigger(trigger)
+                    if case is not None:
+                        changed.append(case)
+            return tuple(changed)
+
+    def _can_wake(self, case) -> bool:
+        """D2 rollout: never give delay evidence to the cancellation-only investigator."""
+        return getattr(self.agent, "supports_delay_triggers", False) or all(
+            record.trigger == CaseTrigger.REJECTED_CANCELLATION
+            for record in self.store.case_triggers(case.merchant_id, case.case_id)
+        )
 
     async def receive(
         self, recipient: MessageRecipient, text: str, *, dedupe_key: str
@@ -449,6 +494,8 @@ class CaseCoordinator:
 
     async def _handle_deadline(self, deadline: CaseDeadline, case: CoordinationCase) -> bool:
         merchant, now = case.merchant_id, self.clock()
+        if not self._can_wake(case):
+            return False
         if deadline.kind == DeadlineKind.WAKE:
             await self._wake(case, deadline.note or "resumed", deadline)
             return True
@@ -572,6 +619,8 @@ class CaseCoordinator:
         return marker
 
     async def _wake(self, case, reason, marker: CaseDeadline) -> None:
+        if not self._can_wake(case):
+            return
         merchant = case.merchant_id
         context = await self._context(merchant)
         history = await self._history(case, context) if context else None

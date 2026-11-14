@@ -1,4 +1,4 @@
-"""Durable Stage 4 cases, threads, claims, messages, deadlines, proposals, trace (schema 10).
+"""Durable Stage 4 cases, threads, claims, messages, deadlines, proposals, trace and triggers.
 
 Merchant scope applies to every case read and write; a person's thread can span cases and
 merchants, so what a thread may touch is limited to the cases it participates in. Audit
@@ -12,6 +12,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from wasel_core.domain.coordination import (
+    CancellationRejection,
     CaseCause,
     CaseClaim,
     CaseDeadline,
@@ -19,9 +20,12 @@ from wasel_core.domain.coordination import (
     CaseParticipant,
     CaseProposal,
     CaseTraceEvent,
+    CaseTriggerRecord,
     CommitmentState,
     CoordinationCase,
     CoordinationRole,
+    CoordinationTrigger,
+    DeadlineKind,
     DeadlineState,
     DecisionCommitment,
     InboundMessage,
@@ -30,6 +34,7 @@ from wasel_core.domain.coordination import (
     PersonThread,
     ProposalState,
 )
+from wasel_core.domain.exceptions import AttributedStatement
 from wasel_core.domain.memory import AuditEntry
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
 from wasel_core.memory.cases import insert_audit
@@ -94,31 +99,208 @@ class SQLiteCoordinationStore:
             raise MemoryNotFound("coordination case absent in supplied merchant scope")
         return self._decode_case(row)
 
+    def _open_case(self, con, candidate):
+        row = con.execute(
+            "SELECT c.* FROM coordination_triggers t JOIN coordination_cases c "
+            "ON c.case_id=t.case_id WHERE t.merchant_id=? AND t.trigger_reference=?",
+            (candidate.merchant_id, candidate.trigger_reference),
+        ).fetchone()
+        if row is not None:
+            case = self._decode_case(row)
+            if case.company_order_number != candidate.company_order_number:
+                raise MemoryConflict("trigger reference already belongs to another order")
+            return case, False, False
+        row = con.execute(
+            "SELECT * FROM coordination_cases WHERE merchant_id=? AND company_order_number=? "
+            "AND closed_at IS NULL",
+            (candidate.merchant_id, candidate.company_order_number),
+        ).fetchone()
+        if row is not None:
+            return self._decode_case(row), False, True
+        con.execute(
+            "INSERT INTO coordination_cases VALUES (?,?,?,?,?,?)",
+            (
+                str(candidate.case_id),
+                candidate.merchant_id,
+                candidate.company_order_number,
+                candidate.trigger_reference,
+                None,
+                candidate.model_dump_json(),
+            ),
+        )
+        self._audit(con, candidate.merchant_id, "coordination.case_opened", candidate.case_id)
+        return candidate, True, True
+
+    def _save_trigger(self, con, case, trigger):
+        record = CaseTriggerRecord(**trigger.model_dump(), case_id=case.case_id)
+        con.execute(
+            "INSERT INTO coordination_triggers VALUES (?,?,?,?)",
+            (
+                case.merchant_id,
+                record.trigger_reference,
+                str(case.case_id),
+                record.model_dump_json(),
+            ),
+        )
+        trace = CaseTraceEvent(
+            case_id=case.case_id,
+            kind="trigger_received",
+            data=record.model_dump(mode="json"),
+            recorded_at=record.recorded_at,
+        )
+        con.execute(
+            "INSERT INTO coordination_trace (case_id,payload) VALUES (?,?)",
+            (str(case.case_id), trace.model_dump_json()),
+        )
+        self._audit(
+            con, case.merchant_id, "coordination.trigger_received", case.case_id, record.trigger
+        )
+
     def open_case(self, case: CoordinationCase) -> tuple[CoordinationCase, bool]:
-        """Save a new case; a repeated trigger reference returns the saved case unchanged."""
+        """One open case per order; save later trigger identities without creating a second case."""
         case = CoordinationCase.model_validate_json(case.model_dump_json())
         if not case.is_open:
             raise ValueError("a new coordination case must be open")
         with self.database.transaction(write=True) as con:
+            saved, created, fresh = self._open_case(con, case)
+            if fresh:
+                self._save_trigger(
+                    con,
+                    saved,
+                    CoordinationTrigger(
+                        merchant_id=case.merchant_id,
+                        company_order_number=case.company_order_number,
+                        trigger=case.trigger,
+                        trigger_reference=case.trigger_reference,
+                        step_sequence=case.opened_at_step,
+                        occurred_at=case.opened_at,
+                        recorded_at=case.opened_at,
+                    ),
+                )
+            return saved, created
+
+    def accept_trigger(
+        self, trigger: CoordinationTrigger, *, rejection: CancellationRejection | None = None
+    ) -> tuple[CoordinationCase, bool, CaseDeadline | None]:
+        """Atomically attach evidence, cancellation opening if any, trace and a pending wake.
+
+        Replays return the original case even after closure and schedule no new work.
+        A pending wake can cover several attached triggers; none of their records is lost.
+        """
+        trigger = CoordinationTrigger.model_validate_json(trigger.model_dump_json())
+        if rejection is not None and (
+            trigger.trigger != "rejected_cancellation"
+            or rejection.event_reference != trigger.trigger_reference
+            or rejection.merchant_id != trigger.merchant_id
+            or rejection.company_order_number != trigger.company_order_number
+        ):
+            raise ValueError("rejection must match its trigger")
+        candidate = CoordinationCase(
+            merchant_id=trigger.merchant_id,
+            company_order_number=trigger.company_order_number,
+            trigger=trigger.trigger,
+            trigger_reference=trigger.trigger_reference,
+            opened_at=trigger.recorded_at,
+            opened_at_step=trigger.step_sequence,
+            last_seen_step=trigger.step_sequence,
+        )
+        with self.database.transaction(write=True) as con:
+            case, _, fresh = self._open_case(con, candidate)
+            if not fresh:
+                return case, False, None
+            self._save_trigger(con, case, trigger)
+            if rejection is not None:
+                thread = self._thread_for(con, rejection.merchant_contact, trigger.recorded_at)
+                self._add_participant(
+                    con, case, thread.thread_id, CoordinationRole.MERCHANT, trigger.recorded_at
+                )
+                claim = CaseClaim(
+                    case_id=case.case_id,
+                    role=CoordinationRole.MERCHANT,
+                    statement=AttributedStatement(
+                        actor_reference=rejection.merchant_contact.recipient_reference,
+                        text=rejection.merchant_reply,
+                        source_reference=rejection.event_reference,
+                        recorded_at=trigger.recorded_at,
+                    ),
+                )
+                con.execute(
+                    "INSERT INTO coordination_claims (claim_id,case_id,payload) VALUES (?,?,?)",
+                    (str(claim.claim_id), str(case.case_id), claim.model_dump_json()),
+                )
+                self._audit(
+                    con, case.merchant_id, "coordination.claim_saved", case.case_id, claim.role
+                )
+            # A fresh trigger overtakes a delayed retry; preserve its attempt count.
             row = con.execute(
-                "SELECT * FROM coordination_cases WHERE merchant_id=? AND trigger_reference=?",
-                (case.merchant_id, case.trigger_reference),
+                "SELECT * FROM coordination_deadlines WHERE case_id=? AND kind='wake' "
+                "AND state='pending'",
+                (str(case.case_id),),
             ).fetchone()
-            if row is not None:
-                return self._decode_case(row), False
+            pending = self._decode_deadline(row) if row else None
+            if pending:
+                self._resolve_deadline(con, pending, DeadlineState.CANCELLED, trigger.recorded_at)
+            marker = CaseDeadline(
+                case_id=case.case_id,
+                kind=DeadlineKind.WAKE,
+                due_at=trigger.recorded_at,
+                created_at=trigger.recorded_at,
+                note="case_opened" if case.case_id == candidate.case_id else "trigger_received",
+                attempt=pending.attempt if pending else 0,
+            )
             con.execute(
-                "INSERT INTO coordination_cases VALUES (?,?,?,?,?,?)",
+                "INSERT INTO coordination_deadlines VALUES (?,?,?,?,?,?,?)",
                 (
+                    str(marker.deadline_id),
                     str(case.case_id),
-                    case.merchant_id,
-                    case.company_order_number,
-                    case.trigger_reference,
+                    marker.kind,
                     None,
-                    case.model_dump_json(),
+                    _instant(marker.due_at),
+                    marker.state,
+                    marker.model_dump_json(),
                 ),
             )
-            self._audit(con, case.merchant_id, "coordination.case_opened", case.case_id)
-        return case, True
+            return case, True, marker
+
+    def case_triggers(self, merchant_id: str, case_id: UUID) -> tuple[CaseTriggerRecord, ...]:
+        with self.database.transaction() as con:
+            case = self._case(con, merchant_id, case_id)
+            rows = con.execute(
+                "SELECT * FROM coordination_triggers WHERE case_id=? ORDER BY rowid",
+                (str(case_id),),
+            ).fetchall()
+            records = []
+            for row in rows:
+                record = (
+                    decode(CaseTriggerRecord, row["payload"])
+                    if row["payload"]
+                    else CaseTriggerRecord(
+                        case_id=case_id,
+                        merchant_id=merchant_id,
+                        company_order_number=case.company_order_number,
+                        trigger=case.trigger,
+                        trigger_reference=case.trigger_reference,
+                        step_sequence=case.opened_at_step,
+                        occurred_at=case.opened_at,
+                        recorded_at=case.opened_at,
+                        data={"legacy_opening": True},
+                    )
+                )
+                if (
+                    record.case_id != case_id
+                    or record.merchant_id != merchant_id
+                    or record.company_order_number != case.company_order_number
+                    or record.trigger_reference != row["trigger_reference"]
+                    or record.merchant_id != row["merchant_id"]
+                ):
+                    raise InvalidMemory("stored trigger identity mismatch")
+                records.append(record)
+            return tuple(records)
+
+    def note_clock_skip(self, merchant_id: str, number: str, reason: str) -> None:
+        """Log missing clock inputs without inventing a case or timestamp."""
+        with self.database.transaction(write=True) as con:
+            self._audit(con, merchant_id, "coordination.clock_skipped", number, reason)
 
     def load_case(self, merchant_id: str, case_id: UUID) -> CoordinationCase:
         with self.database.transaction() as con:
@@ -221,24 +403,27 @@ class SQLiteCoordinationStore:
 
     def thread_for(self, recipient: MessageRecipient, *, at: datetime) -> PersonThread:
         """The person's one thread, created the first time they are needed (M16)."""
-        recipient = MessageRecipient.model_validate_json(recipient.model_dump_json())
         with self.database.transaction(write=True) as con:
-            row = con.execute(
-                "SELECT * FROM coordination_threads WHERE channel=? AND recipient_reference=?",
-                (recipient.channel, recipient.recipient_reference),
-            ).fetchone()
-            if row is not None:
-                return self._decode_thread(row)
-            thread = PersonThread(recipient=recipient, created_at=at)
-            con.execute(
-                "INSERT INTO coordination_threads VALUES (?,?,?,?)",
-                (
-                    str(thread.thread_id),
-                    recipient.channel,
-                    recipient.recipient_reference,
-                    thread.model_dump_json(),
-                ),
-            )
+            return self._thread_for(con, recipient, at)
+
+    def _thread_for(self, con, recipient, at):
+        recipient = MessageRecipient.model_validate_json(recipient.model_dump_json())
+        row = con.execute(
+            "SELECT * FROM coordination_threads WHERE channel=? AND recipient_reference=?",
+            (recipient.channel, recipient.recipient_reference),
+        ).fetchone()
+        if row is not None:
+            return self._decode_thread(row)
+        thread = PersonThread(recipient=recipient, created_at=at)
+        con.execute(
+            "INSERT INTO coordination_threads VALUES (?,?,?,?)",
+            (
+                str(thread.thread_id),
+                recipient.channel,
+                recipient.recipient_reference,
+                thread.model_dump_json(),
+            ),
+        )
         return thread
 
     def find_thread(self, recipient: MessageRecipient) -> PersonThread | None:
@@ -276,19 +461,22 @@ class SQLiteCoordinationStore:
     ) -> CaseParticipant:
         """Add a person to a case; the same role again is harmless, another is a conflict."""
         with self.database.transaction(write=True) as con:
-            self._case(con, merchant_id, case_id)
-            self._thread(con, thread_id)
-            current = self._participant(con, case_id, thread_id)
-            if current is not None:
-                if current.role != role:
-                    raise MemoryConflict("person already has another role in this case")
-                return current
-            record = CaseParticipant(case_id=case_id, thread_id=thread_id, role=role, added_at=at)
-            con.execute(
-                "INSERT INTO coordination_participants VALUES (?,?,?)",
-                (str(case_id), str(thread_id), record.model_dump_json()),
-            )
-            self._audit(con, merchant_id, "coordination.participant_added", case_id, role)
+            case = self._case(con, merchant_id, case_id)
+            return self._add_participant(con, case, thread_id, role, at)
+
+    def _add_participant(self, con, case, thread_id, role, at):
+        self._thread(con, thread_id)
+        current = self._participant(con, case.case_id, thread_id)
+        if current is not None:
+            if current.role != role:
+                raise MemoryConflict("person already has another role in this case")
+            return current
+        record = CaseParticipant(case_id=case.case_id, thread_id=thread_id, role=role, added_at=at)
+        con.execute(
+            "INSERT INTO coordination_participants VALUES (?,?,?)",
+            (str(case.case_id), str(thread_id), record.model_dump_json()),
+        )
+        self._audit(con, case.merchant_id, "coordination.participant_added", case.case_id, role)
         return record
 
     def participants(self, merchant_id: str, case_id: UUID) -> tuple[CaseParticipant, ...]:

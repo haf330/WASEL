@@ -108,8 +108,25 @@ class CancellationRejectionsResult(Record):
         )
 
 
+class CoordinationTrigger(Record):
+    """A detected event, separate from an opening claim or an order's case (M41)."""
+
+    merchant_id: Text
+    company_order_number: Text
+    trigger: CaseTrigger
+    trigger_reference: Text
+    step_sequence: int = Field(default=0, strict=True, ge=0)
+    occurred_at: Timestamp
+    recorded_at: Timestamp
+    data: dict = Field(default_factory=dict)
+
+
+class CaseTriggerRecord(CoordinationTrigger):
+    case_id: UUID
+
+
 class CoordinationCase(Record):
-    """One trigger on one order. The trigger reference stops the same event opening twice."""
+    """One investigation on an order; its opening trigger stays while later triggers attach."""
 
     case_id: UUID = Field(default_factory=uuid4)
     merchant_id: Text

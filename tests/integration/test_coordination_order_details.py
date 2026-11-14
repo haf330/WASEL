@@ -159,10 +159,12 @@ def test_cases_for_order_are_scoped_and_include_closed_ones(database):
             )
         )[0]
 
-    first, second = case(MERCHANT, "a"), case(MERCHANT, "b")
+    first = case(MERCHANT, "a")
+    store.close_case(MERCHANT, first.case_id, closed_by="m", reason="r", at=NOW)
+    # M41 permits a later case after closure, not two open cases on this order.
+    second = case(MERCHANT, "b")
     case("fixture-merchant-beta", "c")
     case(MERCHANT, "d", order="SIM-2")
-    store.close_case(MERCHANT, first.case_id, closed_by="m", reason="r", at=NOW)
     found = store.cases_for_order(MERCHANT, "SIM-1")
     assert [c.case_id for c in found] == [first.case_id, second.case_id]
     assert not found[0].is_open

@@ -2,7 +2,8 @@
 
 Local synthetic workflow, not production. The case investigator handles rejected cancellations: it asks
 the merchant and the people who held the parcel what happened, finds the cause, and reports to the Branch
-Manager, who decides. Delay triggers are not built yet. No WhatsApp, CRM or company connection, and
+Manager, who decides. Delay/clock detection is built, but delay model calls remain deferred until
+the investigator supports those triggers. No WhatsApp, CRM or company connection, and
 WASEL changes no company records and never contacts customers.
 
 ## The coordinator
@@ -10,8 +11,13 @@ WASEL changes no company records and never contacts customers.
 `CaseCoordinator` (`wasel_core/coordination/agent.py`) turns events into wakes. Between events nothing
 runs and no model is called.
 
-- `poll_rejections(merchant_id)` opens a case per new rejection and saves the merchant's reply as a
-  claim. A repeated event opens nothing.
+- `poll_rejections(merchant_id)` opens or wakes the order's one open case and saves each new
+  rejection as an attributed merchant claim. A repeated event opens and wakes nothing.
+- `poll_delays(merchant_id)` records every new Delayed step immediately, including the first.
+  A delay opening saves its company step, not a merchant claim, and adds no merchant participant.
+- `check_clocks(merchant_id)` sweeps active orders for late and no-action limits. An external
+  caller must schedule the sweep; no background runner is supplied. Both methods return a case
+  for each fresh trigger; several triggers can return the same case.
 - `receive(recipient, text, dedupe_key=...)` saves a person's message once on their thread. A person
   the agent has not contacted is ignored; a reply when no case is open stays on the thread. With one
   open case, code attaches the reply without a routing call unless it explicitly names another order.
@@ -182,8 +188,20 @@ python -m wasel_runtime --settings examples/simulator.toml sim-order-details --n
 `coordination_limits` in the settings file sets each branch's `late_limit_hours` and
 `no_action_limit_hours`. `CompanyPolicy.coordination_limits_for(branch)` returns them, using
 72 hours for anything left out. 72 is a starting value to tune, not a confirmed company rule.
-Nothing reads these limits yet; the clocks are a later increment. `branch_managers` maps a branch to
-its manager, with no fallback. The order's delivery branch is used, or its current step's branch.
+`check_clocks` uses the delivery branch's late limit from first registration and the current
+branch's no-action limit from the latest step. A new step restarts inactivity. A clock expiring
+from 21:00 inclusive to 08:00 exclusive Beirut time becomes due at the next local 08:00,
+including across daylight-saving changes. Delay events have no night deferral.
+
+Missing first registration or delivery branch skips the late clock and records
+`coordination.clock_skipped` in the audit log; inactivity still runs when its inputs exist.
+Missing current step or current branch skips/logs inactivity without guessing another branch.
+Repeating an unchanged expiry cannot wake or reopen a case. Late identity uses registration,
+delivery branch and limit; inactivity identity also uses its step sequence. Changing the basis
+or configured limit creates a different crossing. Old expired clocks remain consumed after closure.
+
+`branch_managers` maps a branch to its manager, with no fallback. Cancellation routing uses
+the order's delivery branch, or its current step's branch.
 `branch_staff` maps a branch to a separate staff contact. Duplicate branch IDs are rejected in
 both runtime settings and policy. `CompanyPolicy.branch_staff_for(branch)` returns only that
 mapping, or None; manager fallback and staff messaging will be added with delay routing.
@@ -191,12 +209,13 @@ Existing settings without `branch_staff` still load with no staff mappings.
 
 ## Durable records
 
-`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 11; run
+`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 12; run
 `db-upgrade` on an older database) saves:
 
 | Record | Rule the store enforces |
 |---|---|
-| `CoordinationCase` | The same trigger reference opens one case. Closes once, with actor, time and reason, and cancels its pending deadlines. |
+| `CoordinationCase` | One open case per merchant/order, enforced by a partial unique index. Closes once, with actor, time and reason, and cancels pending deadlines. |
+| `CaseTriggerRecord` | Every new trigger attaches to the open case, or opens one after closure. Identity is consumed even after closure. Evidence, trace and pending wake are committed together by `accept_trigger`. |
 | `PersonThread` | One thread per channel and recipient, however many cases that person is in. |
 | `CaseParticipant` | Merchant, parcel holder (anyone named as a holder, shown as "person who held the parcel") or branch manager, one role per case. Customers have no role. |
 | `OutboundMessage` | Saved as claimed before sending. Case must be open, include the person, and the text must name its order number. |
@@ -207,6 +226,23 @@ Existing settings without `branch_staff` still load with no staff mappings.
 | `CaseProposal` | One pending per case. Decided once, with the manager's message and words. |
 | `DecisionCommitment` | One per person per proposal. Answered once with exact words; a late answer can replace `no_answer`. |
 | `CaseTraceEvent` | Append-only. Holds message text and model reasoning, so it is staff-only. |
+
+Schema 12 backfills legacy opening-trigger identities without inventing their original event
+payloads. An upgrade with duplicate open cases on one order refuses and rolls back; it never
+chooses or closes a case. Resolve those old cases before upgrading. Normal opening still requires
+an explicit `db-upgrade`, and no existing local runtime database was opened for this increment.
+
+`case_triggers(merchant_id, case_id)` exposes each source record. Cancellation participant,
+opening claim, trigger evidence and wake now share one transaction. `open_case` remains the
+low-level record-only operation; coordinator event entry uses `accept_trigger` for durable wakes.
+A fresh trigger overtakes a pending retry while retaining its attempt count. Several triggers can
+share pending work, and all their records remain. Detection replays use durable trigger identities.
+
+The current investigator inherits `supports_delay_triggers = False`. Any case containing a
+delay/clock trigger keeps its pending work and does not run models or silence messages, including
+if the case originally opened on a rejection. Ordinary cancellation cases continue as before.
+D4 will enable this capability with trigger-aware case files and prompts. Scripted test agents
+opt in to verify D2's wakes; this is not live delay reasoning evidence.
 
 Every case read and write needs the merchant ID, and a wrong merchant reads as not found. A
 thread can span merchants, for example a branch manager's, so `case_messages` projects only
@@ -230,8 +266,10 @@ Only recording messaging is used. A provider reporting acceptance is not proof o
 
 ## Not implemented
 
-Delay and limit triggers, the playground, a background runner that calls `run_due`, and every real adapter.
-Two coordinators running at once on one database are not protected from each other. Code cannot check that a
+Delay investigation, staff routing, watched agreements, the delay playground, a background
+runner for polls/sweeps/`run_due`, and every real adapter remain incomplete. Trigger intake and
+one-open-case enforcement are transactional across workers; concurrent execution of case agents
+is not protected by a distributed wake lock. Code cannot check that a
 message told to someone matches the manager's decision. Live multi-case routing has been probed on invented
 cases; the extra clarification rate needs an owner decision. When a decision made after a manager task asks
 someone to act, their follow-through still runs through the investigator rather than the usual follow-through
@@ -245,3 +283,14 @@ content, clock inputs, missing values, terminal statuses, merchant isolation, vi
 malformed data, permissions, response binding, HTTP transport and staff settings. Ruff check
 and format pass. All data is invented; no model call or real company integration was used.
 Delay/clock case opening, staff role/routing and the investigator changes remain later work.
+
+
+## Delay D2 verification — 2026-11-14
+
+1,966 application tests pass, including 29 new scripted trigger/clock checks; Ruff check and
+format pass. The frozen 12-point cancellation decide-input set rebuilds offline. No before/after
+input-equivalence or live behavior claim is made from that rebuild. Tests cover first/repeated
+Delay, mixed triggers, closure/replay, branch clocks and missing inputs, local night/DST bounds,
+concurrent intake, transaction failure, a fresh store resuming pending work, and legacy upgrade.
+No provider calls or credentials were used. Staff routing and delay investigator reasoning remain
+D3/D4 work; D5 still requires separately authorized live runs.
