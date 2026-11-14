@@ -1,0 +1,59 @@
+{
+  "status": "Open experiment task contract approved by the owner on 2026-11-13. These are test boundaries, not verified Talabetak capabilities; T009 remains open.",
+  "limits": {
+    "merchant": {
+      "can": [
+        "state the order details and what they agreed with the customer",
+        "pass on the customer's words or ask the customer for a missing answer",
+        "explain their rejection of the cancellation and propose how to handle the problem"
+      ],
+      "cannot": [
+        "arrange, schedule or assign our delivery, route or driver",
+        "change company records through WASEL; a stated agreement or proposal is not authorization to execute a change"
+      ]
+    },
+    "parcel_holder": {
+      "can": [
+        "describe their own actions, information and limits, including where the parcel is as far as they know",
+        "pass on what the customer or another person told them, keeping that source clear",
+        "say whether a delivery on this trip is workable",
+        "call the number on the order and report the result, when the number they called was not that one or after the number was corrected"
+      ],
+      "cannot": [
+        "arrange or assign a delivery, route, driver or return for WASEL",
+        "coordinate warehouse or branch handling for WASEL",
+        "change company records or cancel the order through WASEL"
+      ]
+    },
+    "branch_manager": {
+      "can": [
+        "know or obtain facts beyond WASEL's report",
+        "decide what happens next and arrange later deliveries, routes, drivers, warehouse handling and returns",
+        "ask WASEL to obtain more information before deciding"
+      ],
+      "cannot": []
+    },
+    "customer": {
+      "can": [
+        "have their words passed on by the merchant or a parcel holder"
+      ],
+      "cannot": [
+        "be contacted by WASEL"
+      ]
+    },
+    "wasel": {
+      "can": [
+        "use its tools and ask the merchant or parcel holders for relevant facts and handling proposals",
+        "request only a call to the number on the order before the manager decides, when the driver called another number or after the number was corrected",
+        "report facts, limits, uncertainty and the decision needed to the Branch Manager",
+        "communicate the manager's decision and obtain follow-through within these role limits"
+      ],
+      "cannot": [
+        "decide, arrange, promise or negotiate an order change or concession",
+        "treat a person's proposal or agreement as permission to change records or instruct delivery",
+        "change company records or contact the customer",
+        "inspect a parcel, warehouse or branch; it learns from people's accounts and tool results"
+      ]
+    }
+  }
+}

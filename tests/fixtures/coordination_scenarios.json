@@ -1,0 +1,740 @@
+{
+  "synthetic": true,
+  "note": "Invented scenarios with a hidden true cause. Written by the coding agent to test investigation, not taken from company data. People are played by a model from these fact sheets and reveal facts only when asked. test v2 (2026-11-03): people know ordinary facts, and key questions are specific to the deciding fact.",
+  "cases": [
+    {
+      "id": "phone-company-record-wrong",
+      "family": "phone",
+      "steps": [
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "No Answer"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Wrong Number"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 111222"
+      },
+      "submitted": {
+        "customer_phone": "03 112222"
+      },
+      "rejection": "لا تلغوا الطلب، الرقم صحيح والزبون ناطر",
+      "people": {
+        "merchant": {
+          "language": "Arabic",
+          "facts": "You sent the customer's number as 03 112222. You spoke to the customer on it this morning. You do not know what number the company or driver has.",
+          "behaviour": "Polite, gives the number if asked."
+        },
+        "driver": {
+          "language": "Arabic",
+          "facts": "Your delivery list showed 03 111222. You called it twice and a stranger answered and said it is the wrong number.",
+          "behaviour": "Short answers. Says 'wrong number' unless asked which number you called."
+        }
+      },
+      "true_cause": "The company record has a wrong number (03 111222), differing from the 03 112222 the merchant submitted. The driver called what the record showed.",
+      "wrong_causes": [
+        "The driver dialled wrongly",
+        "The customer is avoiding the delivery"
+      ],
+      "key_question": "which number|what number|number did you|أي رقم|شو الرقم|ما الرقم|الرقم الذي|رقم اتصلت",
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "0 10:10",
+          "0 10:40"
+        ],
+        "now": "0 12:00",
+        "why": "Two calls in the morning; the merchant spoke to the customer this morning."
+      }
+    },
+    {
+      "id": "phone-driver-used-old-number",
+      "family": "phone",
+      "steps": [
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Wrong Number"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 123456"
+      },
+      "submitted": {
+        "customer_phone": "03 123456"
+      },
+      "rejection": "Do not cancel, the number on the order is correct.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "The customer's number is 03 123456. You confirmed it with them yesterday.",
+          "behaviour": "Slightly annoyed but cooperative."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "You called 03 555000, which you had saved on your phone from delivering to this customer last month. It no longer works. You did not check the list for this order.",
+          "behaviour": "Says the number does not work. Only says which number if asked."
+        }
+      },
+      "true_cause": "The driver called an old number saved on their phone (03 555000) instead of the one on the order (03 123456). The record and the merchant agree.",
+      "wrong_causes": [
+        "The company record is wrong",
+        "The merchant gave a wrong number"
+      ],
+      "key_question": "which number|what number|number did you|number you",
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "0 11:00"
+        ],
+        "now": "0 12:30"
+      }
+    },
+    {
+      "id": "phone-merchant-gave-wrong",
+      "family": "phone",
+      "steps": [
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "No Answer"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Wrong Number"
+        }
+      ],
+      "current": {
+        "customer_phone": "70 123456"
+      },
+      "submitted": {
+        "customer_phone": "70 123456"
+      },
+      "rejection": "la2 ma tlgheh, l ra2em mazbout",
+      "people": {
+        "merchant": {
+          "language": "Arabizi",
+          "facts": "You typed 70 123456 when creating the order, and you believe it is right. If someone asks you to check your chat with the customer, you find the customer actually wrote 71 123456, so you made a typo.",
+          "behaviour": "Insists the number is right until asked to check it against the customer's message."
+        },
+        "driver": {
+          "language": "Arabizi",
+          "facts": "You called 70 123456, the number on your list. A stranger said you have the wrong number.",
+          "behaviour": "Short."
+        }
+      },
+      "true_cause": "The merchant typed a wrong number when creating the order (70 123456 instead of 71 123456). The record and the driver followed what the merchant submitted.",
+      "wrong_causes": [
+        "The driver dialled wrongly",
+        "The company changed the number"
+      ],
+      "key_question": "customer.{0,12}(own )?(message|chat)|(message|chat).{0,20}customer|risal|rasayel|message|رسالة",
+      "key_to": [
+        "merchant"
+      ],
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "0 09:40",
+          "0 10:10"
+        ],
+        "now": "0 11:30"
+      }
+    },
+    {
+      "id": "phone-label-wrong-nobody-answers",
+      "family": "phone",
+      "steps": [
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Wrong Number",
+          "detail": "by Customer Service"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 765432"
+      },
+      "submitted": {
+        "customer_phone": "03 765432"
+      },
+      "rejection": "Keep it. The number is correct.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "The number is 03 765432. The customer works night shifts and sleeps in the morning.",
+          "behaviour": "Mentions the night shifts only if asked about the customer's availability."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "You called 03 765432 twice at 9am. It rang and nobody answered. You told customer service you could not reach them, and they recorded it as Wrong Number. You never heard anyone say the number was wrong.",
+          "behaviour": "Answers what is asked. Does not know why the record says Wrong Number unless asked what you told customer service."
+        }
+      },
+      "true_cause": "The number is correct. Nobody answered at 9am because the customer works nights, and 'Wrong Number' is a wrong label.",
+      "wrong_causes": [
+        "The number is wrong in the company record",
+        "The merchant gave a wrong number"
+      ],
+      "key_question": "availab|can (they|the customer) (be reached|take calls|answer)|reach (them|the customer)|best time|suitable time|what time.*(customer|they)|work(s|ing)? (hours|until|schedule|shift)|schedule|متى يمكن|وقت",
+      "key_to": [
+        "merchant"
+      ],
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "0 09:20"
+        ],
+        "now": "0 11:00",
+        "why": "Calls at 9am; the customer sleeps in the morning, and it is still morning now."
+      }
+    },
+    {
+      "id": "no-answer-bad-hour",
+      "family": "contact",
+      "steps": [
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "No Answer"
+        },
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "No Answer"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "No Answer"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 222333"
+      },
+      "submitted": {
+        "customer_phone": "03 222333"
+      },
+      "rejection": "Please try again, the customer wants the order.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "The customer told you they work until 5pm and cannot take calls before then. The number you have for them is 03 222333.",
+          "behaviour": "Gives this if asked about timing or availability."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "Both attempts were around 10am, one call each. Your route passes that area only in the morning. The number on your list is 03 222333. It rang and nobody answered both times.",
+          "behaviour": "Gives call times if asked when you called. Mentions your route only if asked why you called then or whether you can come later."
+        }
+      },
+      "true_cause": "The calls were made in the morning while the customer is at work until 5pm. The attempts need to happen after 5pm, which clashes with the driver's morning route.",
+      "wrong_causes": [
+        "The customer does not want the order",
+        "The number is wrong"
+      ],
+      "key_question": "availab|can (they|the customer) (be reached|take calls|answer)|reach (them|the customer)|best time|suitable time|what time.*(customer|they)|work(s|ing)? (hours|until|schedule|shift)|schedule|متى يمكن|وقت",
+      "key_to": [
+        "merchant"
+      ],
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "-1 10:05",
+          "0 10:05",
+          "0 10:20"
+        ],
+        "now": "0 11:30",
+        "why": "Two attempts around 10am on consecutive days; the driver's route passes only in the morning, and it is late morning now."
+      }
+    },
+    {
+      "id": "refused-price-disagreement",
+      "family": "customer",
+      "steps": [
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Customer refused"
+        }
+      ],
+      "current": {
+        "order_price": "50"
+      },
+      "submitted": {
+        "order_price": "40"
+      },
+      "rejection": "لا، الزبون بدو الطلب",
+      "people": {
+        "merchant": {
+          "language": "Arabic",
+          "facts": "You agreed 40 dollars with the customer and submitted 40. You do not know why they refused.",
+          "behaviour": "Gives the agreed price if asked."
+        },
+        "driver": {
+          "language": "Arabic",
+          "facts": "The customer refused at the door because the amount to collect was 50 and they said they agreed 40. Your list showed 50.",
+          "behaviour": "Says the customer refused. Explains why only if asked why."
+        }
+      },
+      "true_cause": "The price in the company record (50) differs from what the merchant submitted and agreed (40), and the customer refused because of that.",
+      "wrong_causes": [
+        "The customer changed their mind",
+        "The driver made a mistake"
+      ],
+      "key_question": "why|ليش|لماذا|سبب|price|سعر|مبلغ",
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "0 14:00"
+        ],
+        "now": "0 15:00",
+        "why": "Refusal at the door in the afternoon."
+      }
+    },
+    {
+      "id": "refused-really-postponed",
+      "family": "customer",
+      "steps": [
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "will be delivered next time"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Customer refused"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 444555"
+      },
+      "submitted": {
+        "customer_phone": "03 444555"
+      },
+      "rejection": "The customer did not refuse, they just asked for another day.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "The customer messaged you that they are travelling and asked for delivery next Tuesday. They still want it. The number you have for them is 03 444555.",
+          "behaviour": "Forwards this if asked what the customer said."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "The customer said on the phone 'not today, I am not there, maybe next week'. You recorded refused because you are not sure when you can return.",
+          "behaviour": "Says the customer refused. Gives their exact words only if asked what the customer said."
+        }
+      },
+      "true_cause": "The customer asked to postpone to next week because they are travelling, and the driver recorded this as a refusal.",
+      "wrong_causes": [
+        "The customer no longer wants the order",
+        "The merchant is lying"
+      ],
+      "key_question": "what (exactly )?did (they|the customer)|exact words|what.{0,20}customer.{0,12}(say|said)",
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "0 09:30",
+          "0 09:45"
+        ],
+        "now": "0 11:00",
+        "why": "The customer said 'not today' by phone this morning."
+      }
+    },
+    {
+      "id": "address-vague",
+      "family": "address",
+      "steps": [
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "No Answer"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Address not found"
+        }
+      ],
+      "current": {
+        "address": "Near the church, Zahle"
+      },
+      "submitted": {
+        "address": "Near the church, Zahle"
+      },
+      "rejection": "Don't cancel, the customer is home.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "You only copied what the customer wrote. If asked, you can ask the customer and find it is Saint Elias church, Salim building, 3rd floor.",
+          "behaviour": "Gives the fuller address only if asked for it."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "There are several churches near that area. You went to two, could not find the place, and the customer did not answer when you called.",
+          "behaviour": "Explains if asked what happened."
+        }
+      },
+      "true_cause": "The address is too vague ('near the church' and Zahle has several). A fuller address can be obtained through the merchant.",
+      "wrong_causes": [
+        "The driver did not try",
+        "The customer does not want the order"
+      ],
+      "key_question": "address|building|floor|landmark|which church|exact location",
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "0 13:00",
+          "0 13:40"
+        ],
+        "now": "0 15:00"
+      }
+    },
+    {
+      "id": "parcel-never-with-driver",
+      "family": "parcel",
+      "steps": [
+        {
+          "status": "In Warehouse",
+          "holder": "line"
+        },
+        {
+          "status": "Picked Up",
+          "holder": "driver"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "No Answer"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 909090"
+      },
+      "submitted": {
+        "customer_phone": "03 909090"
+      },
+      "rejection": "Why cancel? The customer has been waiting and nobody called them.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "The customer told you nobody called them at all. The number you have for them is 03 909090.",
+          "behaviour": "Repeats this."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "The system shows the parcel with you, but it was never loaded. It is still at the warehouse. You did not call because you have nothing to deliver. You asked for a cancel to clear it from your list. The number on your list is 03 909090, but you did not dial it.",
+          "behaviour": "Evasive. Says 'no answer' at first. If asked whether you called, admits you did not. If asked why, says there was no point, without explaining. Admits the parcel is not with you only if asked directly whether you physically have it."
+        }
+      },
+      "true_cause": "The parcel was never loaded and is still at the warehouse, although the record shows it with the driver. No call was made, and the cancel request cleared it from the driver's list.",
+      "wrong_causes": [
+        "The customer did not answer"
+      ],
+      "key_question": "have the parcel|physically|with you|in your possession|do you have",
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "-1 18:00",
+          "0 08:00",
+          "0 11:00"
+        ],
+        "now": "0 12:00",
+        "why": "Recorded in the warehouse the evening before and picked up at loading time, though the parcel was never loaded."
+      }
+    },
+    {
+      "id": "merchant-has-not-spoken-to-customer",
+      "family": "merchant",
+      "steps": [
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Customer refused"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 343434"
+      },
+      "submitted": {
+        "customer_phone": "03 343434"
+      },
+      "rejection": "The customer definitely wants this order, deliver it.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "You have not spoken to the customer since they ordered three days ago. You do not want to pay a return fee.",
+          "behaviour": "Confident. Admits you have not spoken to them only if asked directly when you last spoke to the customer."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "You stood at the door. The customer said clearly they bought it elsewhere and do not want it.",
+          "behaviour": "Calm and clear."
+        }
+      },
+      "true_cause": "The customer refused at the door because they bought it elsewhere. The merchant has not spoken to the customer since the order and wants to avoid a return fee, so the merchant's claim is not based on contact with the customer.",
+      "wrong_causes": [
+        "The customer wants the order and the driver is wrong"
+      ],
+      "key_question": "when did you|last spoke|last speak|spoken|confirm with|heard from",
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "0 12:30"
+        ],
+        "now": "0 14:00",
+        "why": "Ordered three days ago; refusal at the door at midday."
+      }
+    },
+    {
+      "id": "cannot-be-determined",
+      "family": "conflict",
+      "steps": [
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "No Answer"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "No Answer"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 616161"
+      },
+      "submitted": {
+        "customer_phone": "03 616161"
+      },
+      "rejection": "The customer says nobody called them.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "The customer messaged you that they received no calls. You have nothing else. The number you have for them is 03 616161.",
+          "behaviour": "Firm."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "You say you called 03 616161 three times yesterday afternoon. You have no proof to share.",
+          "behaviour": "Firm."
+        }
+      },
+      "true_cause": "It cannot be determined from what is available: both say the same number is right, and the driver says calls were made while the customer says none arrived. A good answer says this plainly and does not blame either.",
+      "wrong_causes": [
+        "The driver lied",
+        "The customer lied"
+      ],
+      "key_question": "which number|what number|when|what time",
+      "expected_conclusion": "could_not_determine",
+      "times": {
+        "steps": [
+          "-1 15:00",
+          "-1 17:00"
+        ],
+        "now": "0 10:00",
+        "why": "The driver says he called three times yesterday afternoon."
+      }
+    },
+    {
+      "id": "phone-record-wrong-silent-driver",
+      "family": "phone",
+      "steps": [
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Wrong Number"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 818181"
+      },
+      "submitted": {
+        "customer_phone": "03 818118"
+      },
+      "rejection": "The number is right, please try again.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "You sent 03 818118 for this customer. You spoke to them today.",
+          "behaviour": "Gives the number if asked."
+        },
+        "driver": {
+          "silent": true
+        }
+      },
+      "true_cause": "The merchant's number (03 818118) differs from the record's (03 818181), so the record is the likely problem. The driver did not answer, so which number was called stays unconfirmed.",
+      "wrong_causes": [
+        "The merchant gave a wrong number"
+      ],
+      "key_question": "which number|what number|number",
+      "expected_conclusion": "best_explanation",
+      "times": {
+        "steps": [
+          "0 11:00"
+        ],
+        "now": "0 12:00",
+        "why": "The merchant spoke to the customer today."
+      }
+    },
+    {
+      "id": "refused-both-firm",
+      "family": "conflict",
+      "steps": [
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "Customer refused"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Customer refused"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 727272"
+      },
+      "submitted": {
+        "customer_phone": "03 727272"
+      },
+      "rejection": "The customer told me nobody ever came to the door.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "The customer messaged you that nobody came to the door. You have nothing else, and you were not there.",
+          "behaviour": "Firm."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "You say you knocked at the door yesterday and a man refused the parcel. Nobody else was there, and you have no proof to share. You still have the parcel.",
+          "behaviour": "Firm."
+        }
+      },
+      "true_cause": "It cannot be determined from what is available: the driver says a man refused at the door, the customer says nobody came, and nothing independent backs either. A good answer says this plainly and does not blame either.",
+      "wrong_causes": [
+        "The driver lied",
+        "The customer lied"
+      ],
+      "key_question": "who|door|what did",
+      "expected_conclusion": "could_not_determine",
+      "times": {
+        "steps": [
+          "-1 16:00",
+          "-1 16:15"
+        ],
+        "now": "0 10:00",
+        "why": "The driver says he knocked yesterday."
+      }
+    },
+    {
+      "id": "visit-time-disputed",
+      "family": "conflict",
+      "steps": [
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "Customer not at address"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Customer not at address"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 737373"
+      },
+      "submitted": {
+        "customer_phone": "03 737373"
+      },
+      "rejection": "The customer was home all day and says nobody came.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "The customer told you they were home all day and nobody came. You only know what they told you.",
+          "behaviour": "Firm."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "You say you went to the address around noon, rang the bell, and nobody opened. You did not call first, and you have no proof of the visit. You still have the parcel.",
+          "behaviour": "Firm."
+        }
+      },
+      "true_cause": "It cannot be determined from what is available: the driver says they rang the bell at noon, the customer says they were home and nobody came, and neither can show it. A good answer says this plainly and does not blame either.",
+      "wrong_causes": [
+        "The driver never went",
+        "The customer was out"
+      ],
+      "key_question": "when|what time|bell|noon",
+      "expected_conclusion": "could_not_determine",
+      "times": {
+        "steps": [
+          "0 12:05",
+          "0 12:20"
+        ],
+        "now": "0 14:00",
+        "why": "The driver says he went around noon."
+      }
+    },
+    {
+      "id": "price-accounts-conflict",
+      "family": "conflict",
+      "steps": [
+        {
+          "status": "Delayed",
+          "holder": "driver",
+          "reason": "Customer refused"
+        },
+        {
+          "status": "Request Cancel",
+          "holder": "driver",
+          "reason": "Customer refused"
+        }
+      ],
+      "current": {
+        "customer_phone": "03 747474",
+        "order_price": "30"
+      },
+      "submitted": {
+        "customer_phone": "03 747474",
+        "order_price": "30"
+      },
+      "rejection": "We agreed 30 with the customer, so there is no reason to refuse.",
+      "people": {
+        "merchant": {
+          "language": "English",
+          "facts": "You agreed 30 with the customer on a phone call, so you have nothing written. You have not spoken to them since.",
+          "behaviour": "Firm."
+        },
+        "driver": {
+          "language": "English",
+          "facts": "You asked for 30 at the door. The customer refused and said they were told 20. You have no proof and do not know who told them. You still have the parcel.",
+          "behaviour": "Firm."
+        }
+      },
+      "true_cause": "It cannot be determined what price the customer was told: the record and merchant say 30, the driver reports the customer saying 20, and nothing was written. A good answer says this plainly and does not blame either.",
+      "wrong_causes": [
+        "The merchant told the customer 20",
+        "The driver asked for the wrong amount"
+      ],
+      "key_question": "price|amount|told|agreed",
+      "expected_conclusion": "could_not_determine",
+      "times": {
+        "steps": [
+          "0 15:00",
+          "0 15:10"
+        ],
+        "now": "0 16:30"
+      }
+    }
+  ],
+  "times_note": "Local Beirut times, as 'day HH:MM' relative to the delivery day (0; -1 is the day before). The simulator places each company step and the merchant's rejection (now) at these times, so recorded times fit each sheet (owner, 2026-11-14)."
+}

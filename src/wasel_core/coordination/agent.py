@@ -1,13 +1,13 @@
-"""The agent loop behind one interface (M18), and the events that wake it.
+"""The coordinator, the events that wake a case agent, and the wake bookkeeping all agents share.
 
 Between events nothing runs (M13). `CaseCoordinator` turns a rejection, a reply or a due deadline
-into at most one wake; each wake re-reads the company order, then `ToolLoopAgent` proposes one
-validated tool call at a time. Nothing is held in memory between wakes: the case's saved records
-are its context, so a wake after a restart behaves like any other.
+into at most one wake; each wake re-reads the company order, then the case agent (the case
+investigator in `investigation/`) works until it waits, closes or fails. Nothing is held in memory
+between wakes: the case's saved records are its context, so a wake after a restart behaves like any
+other.
 """
 
 import asyncio
-import hashlib
 import json
 import re
 import time
@@ -15,18 +15,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
-from pathlib import Path
 from typing import Protocol
 from uuid import UUID
-
-from pydantic import ValidationError
 
 from wasel_core.coordination.messages import CaseMessenger
 from wasel_core.coordination.routing import ReplyRouter
 from wasel_core.coordination.tools import (
-    AgentAction,
     CaseTools,
-    ToolRefused,
     send_proposal,
     tell_manager_follow_through,
 )
@@ -62,18 +57,9 @@ from wasel_core.geography.execution import (
     LimitReached,
     UsageAllowance,
 )
-from wasel_core.geography.tool_loop import GeographicReasoningModel
 from wasel_core.memory.coordination import SQLiteCoordinationStore, names_order
-from wasel_core.memory.database import MemoryConflict
 from wasel_core.ports.messaging import MessagingPort
 
-_HERE = Path(__file__).parent
-INSTRUCTIONS = (
-    (_HERE / "agent_instructions.md").read_text(encoding="utf-8")
-    + "\n"
-    + (_HERE / "cause_hints.md").read_text(encoding="utf-8")
-)
-PROMPT_VERSION = "coordination-agent:" + hashlib.sha256(INSTRUCTIONS.encode()).hexdigest()[:12]
 MAX_PERSON_TEXT = 2000
 # Consecutive failed wakes before a person is asked to look, rather than retrying forever.
 MAX_WAKE_ATTEMPTS = 3
@@ -102,8 +88,10 @@ class CaseAgent(Protocol):
         ...
 
 
-class ToolLoopAgent:
-    prompt_version = PROMPT_VERSION
+class CaseAgentBase:
+    """Runs one wake and records it; a subclass supplies `_loop`."""
+
+    prompt_version = "coordination-agent"
 
     def __init__(
         self,
@@ -111,19 +99,16 @@ class ToolLoopAgent:
         messenger: CaseMessenger,
         company,
         policy: CompanyPolicy,
-        model: GeographicReasoningModel,
         *,
         limits: GeographicLimits | None = None,
         allowance: UsageAllowance | None = None,
         diagnostics: Callable[[dict], None] | None = None,
         clock=utc_now,
-        max_steps: int = 18,
     ) -> None:
         self.store, self.messenger, self.company = store, messenger, company
-        self.policy, self.model, self.clock = policy, model, clock
+        self.policy, self.clock = policy, clock
         self.limits = limits or GeographicLimits()
         self.allowance, self.diagnostics = allowance, diagnostics
-        self.max_steps = max_steps
 
     def _trace(self, case, kind, **data) -> None:
         self.store.add_trace(
@@ -166,51 +151,7 @@ class ToolLoopAgent:
         return outcome
 
     async def _loop(self, case, tools: CaseTools, context) -> WakeOutcome:
-        messages = [
-            {"role": "system", "content": INSTRUCTIONS},
-            {
-                "role": "user",
-                "content": json.dumps(tools.observation(), ensure_ascii=False, default=str),
-            },
-        ]
-        for _ in range(self.max_steps):
-            context.start_model()
-            seen = len(context.events)
-            raw = await self.model.complete(messages, context)
-            cost = [e for e in context.events[seen:] if e.get("kind") == "model"]
-            try:
-                decoded, end = json.JSONDecoder().raw_decode(raw.strip())
-                action = AgentAction.model_validate(decoded)
-            except (ValueError, ValidationError):
-                context.corrections += 1
-                self._trace(case, "invalid_model_output", model=cost)
-                if context.corrections > context.limits.output_corrections:
-                    raise DependencyFailure("invalid_model_output") from None
-                messages.append({"role": "assistant", "content": raw})
-                error = {"error": "Return one JSON object matching the schema."}
-                messages.append({"role": "user", "content": json.dumps(error)})
-                continue
-            # Keep only the first action; anything after it guesses at results not yet seen.
-            messages.append({"role": "assistant", "content": action.model_dump_json()})
-            try:
-                result = await tools.dispatch(action)
-            except ToolRefused as refusal:
-                result = {"error": str(refusal)}
-            except MemoryConflict as conflict:
-                result = {"error": str(conflict)}
-            self._trace(
-                case,
-                "tool_call",
-                action=action.model_dump(mode="json", exclude_none=True),
-                result=result,
-                model=cost,
-            )
-            if tools.finished is not None:
-                return WakeOutcome(tools.finished)
-            messages.append(
-                {"role": "user", "content": json.dumps(result, ensure_ascii=False, default=str)}
-            )
-        return WakeOutcome("stalled", "step_limit")
+        raise NotImplementedError
 
     def _finish(self, wake, tools, context, outcome) -> None:
         models = [event for event in context.events if event.get("kind") == "model"]

@@ -1,12 +1,11 @@
 # Delivery coordination (Stage 4)
 
-Local synthetic workflow, not production. An agent investigates rejected cancellations: it reads the
-order data, compares values, keeps a working theory, questions the merchant, the people who held the parcel
-and the Branch Manager, then gives the manager a conclusion with its evidence and a proposed solution. The manager
-decides and applies it. Delay triggers are not built yet. No WhatsApp, CRM or company connection, and
+Local synthetic workflow, not production. The case investigator handles rejected cancellations: it asks
+the merchant and the people who held the parcel what happened, finds the cause, and reports to the Branch
+Manager, who decides. Delay triggers are not built yet. No WhatsApp, CRM or company connection, and
 WASEL changes no company records and never contacts customers.
 
-## The agent
+## The coordinator
 
 `CaseCoordinator` (`wasel_core/coordination/agent.py`) turns events into wakes. Between events nothing
 runs and no model is called.
@@ -18,120 +17,95 @@ runs and no model is called.
   open case, code attaches the reply without a routing call unless it explicitly names another order.
   With several open cases, one bounded model call proposes eligible cases and exact words; code checks
   each order, case and excerpt before attaching and waking them. An unclear or failed result stays
-  saved but unassigned, and a fixed line asks for the order and issue. Other work on those cases
-  continues. A later explicit clarification can attach the original and its clarification together.
+  saved but unassigned, and a fixed line asks for the order and issue. A later explicit clarification
+  can attach the original and its clarification together.
 - `run_due()` handles due deadlines, once each.
 
-Each wake re-reads the company order, then `ToolLoopAgent` (behind the one-method `CaseAgent`
-interface) lets the model propose one tool call at a time, up to 18 per wake. Saved records are the
-agent's only memory, so a wake after a restart is like any other.
+Each wake re-reads the company order and runs the case agent. `CaseAgentBase` records each wake (outcome,
+model attempts, reported cost, prompt version); saved records are the agent's only memory, so a wake
+after a restart is like any other.
 
-| Tool | What code checks |
-|---|---|
-| `read_case`, `read_order` | Nothing to check. These only read. |
-| `read_order_details`, `read_earlier_cases` | Only this order and merchant. Details are saved as evidence the agent can cite: phone, address, item and price now and as first submitted, and any differences. |
-| `compare_phones` | Each value must come from the company record or from someone's words in this case. Code says same, near, different or unreadable, and saves the result as evidence. |
-| `update_theory` | At most six causes. A cause marked supported or ruled out must cite real evidence: `claim:N`, `evidence:N` or `step:N`. |
-| `message_person` | The model gives a role, and optionally a step for someone who held the parcel, never an address. One message per person per wake, none while waiting on that person, and the order is re-read first. The text must name this order, no other order, not copy a manager's message, and not repeat exact words already sent to that person. A first message to someone with an unknown language needs English and Arabic. |
-| `save_claim` | The quote must be exact words from an inbound message. Code attributes it. |
-| `propose_to_manager` | Must cite a saved claim, and only one proposal waits at a time. After a decision, it needs new evidence. Code writes the company facts, attributions and silent people into fixed English sections. |
-| `record_decision` | Only the Branch Manager's own message, after the proposal, with the exact deciding words. |
-| `tell_decision` | Only after approve or change, to the merchant or a person who held the parcel, once each. It must say whether the decision asks them to act; if so, code adds a fixed question asking whether they will. The agent cannot sleep until the merchant has been told. Code cannot verify that the model's wording matches the decision, so live runs check it (M23). |
-| `record_follow_through` | Their exact words, from someone asked to act: will apply or will not. Saved as their claim as well. |
-| `close_case` | Needs a company step newer than the case opening, or the manager's exact words. Closing messages nobody. |
-| `wait` | Refused if nothing would wake the case. Checked once if the manager just replied to a pending proposal. |
+## The case investigator
 
-**One-decision agent.** `DecisionAgent` in `coordination/decision.py` is an alternative for the investigation stage, used with
-`examples/coordination-decision.toml`. Code saves every reply as a claim, reads order details and earlier cases, and compares
-phone numbers before calling the model. The model returns one decision: unlimited thinking, its causes with each one's deciding
-fact, and ask, propose, wait or close. Code carries that out through the tools above, so their rules still apply, and code cites
-every claim in the proposal. A proposal states a best explanation, which needs a supported cause, or "could not determine" with the
-reason, in which case it names no cause. It also pushes back once if an open cause's deciding fact could still be asked. A refused decision
-goes back to the model, up to four decisions a wake, then the case is flagged. Once a proposal exists, the step loop takes over.
+`wasel_core/coordination/investigation/` (owner, 2026-11-14; moved from the workspace experiments). Its
+prompts are in `investigation/prompts/`, its playbook in `investigation/playbook.json` and its role
+limits in `investigation/roles.json`. Playbook and role limits are drafts, not company rules (T009).
+
+**Each step.** A `decide` call sees the case file: the order and its steps with local times, the current
+time (`now_local`), every message with a number and who sent it, the details confirmations, who still owes
+a reply, the playbook for the recorded reason, saved tool results, its own notes and the questions it
+asked. It returns notes (each citing message numbers), a reading of each answered question, its thinking,
+and one action: check a company read, ask, request, tell, report, hand off, wait or close.
+
+**What code keeps fixed:**
+
+- A question goes out as the decider wrote it, at most 160 characters; code adds the order number, and a
+  `translate` call adds Arabic while the person's language is unknown. Each ask lists two or three likely
+  answers and what each would change.
+- One open question per person; the other person may still be asked.
+- Notes must cite real message numbers; a note of what someone said must cite their own words.
+- The only request allowed is a call to the number on the order, when the driver called another number
+  or after a correction.
+- The first message to each person checks the order details; a reply is read for confirmations or
+  corrections.
+- Every message names this order and no other, does not copy the manager's words, and is not sent twice.
+- Three refused actions in a row stop the wake and flag the case for staff.
+
+**The playbook** lists possible causes for each recorded reason, each with the questions that test it, when
+each question applies, and what to do once the cause is established. A cause such as the parcel not being
+with the driver settles the case on its own.
+
+**When to report.** Once each reachable person has given their own account and either the accounts explain
+the failure or what remains can only be settled by the Branch Manager or someone unreachable. An unexplained
+"I cannot" is asked about first. A report is refused while someone owes a reply, until their silence deadline.
+
+**The report** (`write_report`) covers fixed parts, each with content or "Unknown": the record and the
+rejection, the driver's account, the customer's account, why it failed, this trip, requests made, limits for
+the next step, what the manager must decide, record errors, differences between accounts, a suggested next
+move and what to do if someone stays silent. Code adds what each person said, word for word.
+
+**After the report.** `read_decision` reads the manager's reply as approve, change, decline, a task or unclear.
+A decision sends closing messages to the merchant and each holder, telling each only their part; the case
+closes when nobody must act. A task reopens the investigation with `manager_instruction`: the agent asks
+exactly what was asked, of the person named, at most one follow-up if the reply does not answer it, then
+tells the manager, suggesting rather than taking any next step. A manager's later message during a task is
+read as a decision first. Someone asked to act must say whether they will (`read_follow_through`).
+
+**Silence** (timings are settings, `coordination_timings`). A person gets one reminder at 2 hours, written by
+the model or a fixed text if that fails. At 24 hours the agent wakes and may report with the silence noted.
+A manager gets one reminder, then the case is flagged and stays open. Silence never decides anything.
+
+**Who holds the parcel.** The holder can be anyone in the flow, a branch or a virtual holder. Code reaches
+only people named in the company steps; a branch or virtual holder has no contact.
+
+**Failures.** A provider outage or unreadable order keeps the work and retries after 15 minutes; after three
+failures the case is flagged. A message already sent is not sent again on retry. No Branch Manager in
+settings flags the case and sends no report.
+
+Every wake, model call result, message and reported cost is saved in the case trace (`case_trace`), and per
+wake in the diagnostics file.
 
 **Model service errors.** OpenRouter can answer with an error body instead of a reply. One with a temporary
-code (408, 429, 500, 502, 503, 504, or a `rate_limit_exceeded` type) is retried like the same HTTP statuses, with
-the configured pauses; any other error body stays `model_refused_or_invalid_response`. The coordination model
-tries the settings' candidates in order: when the first stays temporarily unavailable after its retries, the next
-one is used, and a `model_fallback` event is recorded. `examples/coordination-decision.toml` lists GPT-6 Luna on
-Azure, then the same model and prices through OpenAI (owner, 2026-11-12; OpenAI's data terms are not checked in
-the project records, unlike Azure's).
-It has run only on invented data, in single runs per scenario.
-
-**Reviewer.** With `agent_kind="reviewed"`, a proposal is held while `coordination/review.py` makes two calls, on its own model when
-`reviewer_settings_path` is given, such as `examples/coordination-reviewer-haiku.toml`. One forms a view from the evidence without seeing the agent's
-causes, thinking or draft. The other audits the agent's whole path: whether each call was appropriate, how the result was interpreted, the next action,
-and whether the conclusion matches the evidence. It accepts, or sends the agent back with findings and a fix, at most twice. The agent writes the
-conclusion. Each send-back gives two more questions per person and three more decisions in that wake, and allows questions at the silence deadline for
-that wake. The reviewer sends nothing itself. The manager sees any unresolved concerns, and both views if they still differ. If it fails after retries,
-the proposal goes out labelled "Not reviewed". It has run only on invented data, in single runs, and its send-backs have not yet improved results.
-
-**Investigation rules.** The agent must save two separate causes before its first question, and give its thinking
-(facts established, what would test each cause, what does not fit) with every question and proposal. On the first wake
-code asks once whether the merchant and everyone who held the parcel were asked. Before a proposal, the manager is
-questioned only if the agent insists, after one refusal. It cannot propose while a reply is awaited, except at the 24-hour
-silence wake, which also refuses new questions. Before any proposal goes out, code asks it once to check its best
-explanation. A question must say what each answer would change. Each person gets three
-questions per case until the manager decides; after that the limit no longer applies, because people may need
-answers to carry out the decision. A message showing the company's phone number is refused until that person
-has given a number themselves, so answers stay independent. A proposal needs a saved theory. The agent gets
-a draft list of possible causes as hints (`cause_hints.md`). It is unreviewed by the owner and is not a list of
-company rules.
-
-**The proposal** leads with WASEL's conclusion, labelled as not a verified fact: the most likely cause or
-"Could not determine the cause", then the proposed solution, what happened, what was ruled out, what is still
-open, what was checked, every company step, who said what, conflicts and unknowns.
-
-**Silence** (timings are settings, `coordination_timings`). A person gets one fixed reminder repeating
-the question at 2 hours, with no model call. At 24 hours the agent proposes and lists who did not
-answer. A manager gets one reminder at 2 hours, then at 24 hours the case is flagged and stays open.
-Silence never decides anything.
-
-**After a decision.** On approve or change, the agent tells people as the manager's decision. The case
-stays open until a company step shows the change or the manager closes it; the timeline is re-read
-daily with no model call unless it moved. A decline tells nobody.
-
-**Who holds the parcel.** The holder can be anyone in the flow, a branch or a virtual holder. The agent
-sees the current holder and every person who held the parcel, marked by whether they still do. It can
-ask any of them what happened, and tell one a decision that asks them to act even if they no longer hold
-it. Code reaches only people named in the company steps. A branch or virtual holder has no contact: the
-manager of the delivery branch handles those.
-
-**Follow-through.** After a decision, someone asked to act must say whether they will. A yes is their
-claim and does not close the case; only a company step or the manager does. A no goes to the manager at
-once with their exact words, and flags the case. Silence gets one reminder at 2 hours; at 24 hours the
-manager is told and the case is flagged, with no model call. A late answer is still saved and passed on.
-WASEL never arranges a replacement itself. A manager's reply with another plan goes through a new
-proposal. Whether someone counts as asked to act is the model's judgment, and code cannot check it, but the agent is asked once before sleeping if nobody was asked to act on an approved decision.
-
-**Staff changes win.** A deadline re-reads the order first. A new step replaces the reminder with a
-wake, and a change during a wake refuses anything about to go out.
-
-**Failures.** A provider outage or unreadable order keeps the work and retries after 15 minutes; after
-three failures the case is flagged. A wake saved before running resumes after a crash without repeating
-a message already claimed. Running out of steps flags the case. No Branch Manager in settings flags the
-case and sends nothing.
-
-Every wake, tool call, result, message and reported cost is saved in the case trace
-(`case_trace`), and per wake in the diagnostics file.
+code (408, 429, 500, 502, 503, 504, or a `rate_limit_exceeded` type) is retried like the same HTTP statuses,
+with the configured pauses. The model tries the settings' candidates in order: when the first stays
+temporarily unavailable after its retries, the next one is used, and a `model_fallback` event is recorded.
 
 ### Live model
 
 ```bash
-uv run python -m wasel_runtime.geography --settings examples/coordination-luna.toml budget-init
+uv run python -m wasel_runtime.geography --settings examples/coordination-decision.toml budget-init
 ```
 
-`wasel_runtime/coordination_agent.py` provides `live_coordinator`, using `openai/gpt-6-luna` through
-`examples/coordination-luna.toml` with its own ledger and diagnostics and no spending limit. The
-simulator's `fixture-coordination-sender` account reads for it. Instructions are in
-`wasel_core/coordination/agent_instructions.md`; the separate reply router uses
-`wasel_core/coordination/routing_instructions.md`. The router shares the agent's model settings and
-usage ledger. Reasoning stays off because low showed no clear gain: on 12 invented hidden-cause scenarios × 3 runs,
-off found the true cause in 26 of 36 and low in 22 of 36, while low had fewer misses (2 against 4) and
-more workable solutions (32 against 30). That gap could be chance. Those scenarios and the scoring were
-written by the coding agent, so this is a comparison, not a pass mark. For routing, eight invented patterns × 3 calls on the
-final prompt scored 17/24 pass^1 and 4/8 pass^3; the seven misses were unnecessary holds,
-with no wrong assignment observed. Owner acceptance of that question rate is pending.
+`wasel_runtime/coordination_agent.py` provides `live_coordinator`, using `openai/gpt-6-luna` (medium reasoning)
+through `examples/coordination-decision.toml`: Azure first, then the same model and prices through OpenAI
+(owner, 2026-11-12; OpenAI's data terms are not checked in the project records, unlike Azure's). It has its
+own ledger and diagnostics and no spending limit, and refuses unverified settings or a missing key. The
+simulator's `fixture-coordination-sender` account reads for it. The reply router uses
+`wasel_core/coordination/routing_instructions.md` and the same settings and ledger.
+
+Evidence so far, on invented scenarios only: a 12-point question set graded 36 of 36 acceptable at three
+samples per point, and owner-played plays reached the true cause in the scenarios tried. These are the
+team's own scenarios and grading, not a pass mark or a reliability claim.
 
 ## Company reads
 
@@ -168,15 +142,12 @@ python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --n
 
 The company questions are T009 in the workspace planning record.
 
-### Order details and comparing values
+### Order details
 
 `read_order_details` returns what the company record says now and what the merchant first submitted: phone,
 address, item and price. The two can differ, which is evidence of where a wrong value came from. A record can
-be wrong, so it is not proof. `wasel_core/coordination/compare.py` compares phone numbers exactly, in any common
-format, and reports `same`, `near` (a likely typo), `different` or `unreadable`. It says nothing about which is
-right. `cases_for_order` lists earlier cases on an order.
-
-The agent reads these through `read_order_details`, `read_earlier_cases` and `compare_phones`.
+be wrong, so it is not proof. `cases_for_order` lists earlier cases on an order. The investigator reads these
+through its `order_details` and `earlier_cases` checks.
 
 ```bash
 python -m wasel_runtime --settings examples/simulator.toml sim-order-details --number NUMBER --name "Invented Customer" --phone "03 111222" --address "Invented street" --submitted-phone "03 112222"
@@ -231,9 +202,9 @@ Only recording messaging is used. A provider reporting acceptance is not proof o
 
 ## Not implemented
 
-Delay and limit triggers, the playground, a background runner that
-calls `run_due`, and every real adapter. Two coordinators running at once on one database are not
-protected from each other. Reply language is a model preference: Arabic and Arabizi merchants can
-receive English. Code cannot check that a message told to someone matches the manager's decision.
-Live multi-case routing has been probed on invented cases; the extra clarification rate needs
-an owner decision before calling Increment 3 complete.
+Delay and limit triggers, the playground, a background runner that calls `run_due`, and every real adapter.
+Two coordinators running at once on one database are not protected from each other. Code cannot check that a
+message told to someone matches the manager's decision. Live multi-case routing has been probed on invented
+cases; the extra clarification rate needs an owner decision. When a decision made after a manager task asks
+someone to act, their follow-through still runs through the investigator rather than the usual follow-through
+path.

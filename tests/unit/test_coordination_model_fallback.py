@@ -40,7 +40,10 @@ def run(handler, monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "SECRET-ROUTER-KEY")
     settings = load_geo_settings(SETTINGS)
     model = LiveCoordinationModel(
-        settings, transport=httpx.MockTransport(handler), schema={"type": "object"}
+        settings,
+        transport=httpx.MockTransport(handler),
+        schema={"type": "object"},
+        schema_name="fallback_check",
     )
 
     async def scenario():

@@ -28,12 +28,12 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
   branch recipient routing, a model-read merchant confirmation conversation with
   labelled merchant notes, and one recorded notice sent only after confirmation.
-- [Delivery coordination](docs/coordination.md): a model-driven agent for rejected cancellations
-  that investigates order data and attributed claims from the merchant, parcel holders and Branch Manager,
-  gives the manager a conclusion and proposed solution, tracks whether those asked to act will apply the decision, and handles silence, restarts
-  and staff changes. Increment 3 adds case-scoped reply attribution and durable ambiguity holds;
-  its live model check found excess clarification questions, so acceptance is pending. Simulated company and recording messaging only. Delay
-  triggers are not built yet.
+- [Delivery coordination](docs/coordination.md): the case investigator for rejected cancellations.
+  It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
+  reports to the Branch Manager, carries out the manager's decision or a bounded task, and handles
+  silence, restarts and staff changes. It replaced the earlier tool-loop and reviewed agents on
+  2026-11-14. Reply routing between open orders is in place; its live clarification rate needs an
+  owner decision. Simulated company and recording messaging only. Delay triggers are not built yet.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.

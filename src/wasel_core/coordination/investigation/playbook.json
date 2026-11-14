@@ -1,0 +1,366 @@
+{
+ "status": "Open experiment only (owner, 2026-11-13, checklist cleanup). Draft investigation aids, not company rules (T009). Built from the audit in checklist_cleanup_draft_2026-11-13.md; menu/checklists.json is unchanged.",
+ "note": "Possible causes for this kind of failure, each with the questions that test it and what to do once it is established. Ask the person's own account first. Once a cause is established, stop asking questions that only test the other causes: do what it allows, then report. A cause marked `settles_on_its_own` explains the failure by itself: once it is established, the other causes no longer matter. When no reachable person can settle the remaining causes, report them as open. Use answers already given. The recorded reason may be wrong.",
+ "general": {
+  "first": [
+   {
+    "id": "E0",
+    "question": "The driver's own account of what happened on this delivery",
+    "who": "parcel_holder"
+   }
+  ],
+  "checks": [
+   {
+    "id": "E1",
+    "question": "Phone, address and price now, against what the merchant first submitted",
+    "tool": "order_details"
+   },
+   {
+    "id": "E2",
+    "question": "Earlier cases on this order and how they ended",
+    "tool": "earlier_cases"
+   }
+  ],
+  "customer_side": [
+   {
+    "id": "C1",
+    "question": "What the customer says happened, through the merchant",
+    "who": "merchant",
+    "also_from": [
+     "parcel_holder"
+    ],
+    "only_when": "the customer's account is not already known: what the merchant passes on about what the customer experienced, in the rejection or a reply, counts as known"
+   }
+  ],
+  "causes": [
+   {
+    "id": "C_NO_ATTEMPT",
+    "cause": "A barrier prevented a delivery attempt; a missing visit alone does not establish this",
+    "tests": [
+     {
+      "id": "E5",
+      "question": "Whether the driver went to the address",
+      "who": "parcel_holder",
+      "only_when": "his own account does not already say"
+     },
+     {
+      "id": "E8",
+      "question": "Whether the driver called or spoke to the customer",
+      "who": "parcel_holder",
+      "only_when": "his own account does not already say"
+     },
+     {
+      "id": "E3",
+      "question": "Why he neither went nor called",
+      "who": "parcel_holder",
+      "only_when": "he neither went nor called"
+     }
+    ]
+   },
+   {
+    "id": "C_NO_PARCEL",
+    "cause": "The parcel was not with the driver",
+    "tests": [
+     {
+      "id": "E4",
+      "question": "Whether the parcel is physically with him",
+      "who": "parcel_holder",
+      "only_when": "he neither went nor called, or says he cannot go, or says the parcel is not with him"
+     }
+    ],
+    "when_established": "This settles the case on its own: stop testing the other causes. Ask where the parcel is, as far as he knows; then report.",
+    "settles_on_its_own": true
+   }
+  ],
+  "after_the_cause": {
+   "note": "Only once the cause is settled, and only when the answer affects what the manager decides.",
+   "a_delivery_on_this_trip_needs": [
+    "The parcel is with the driver",
+    "The driver can still go there on this trip",
+    "The customer can receive it today",
+    "What stopped the delivery is fixed or can be fixed now"
+   ]
+  },
+  "report_topics_only": [
+   {
+    "id": "C2",
+    "topic": "Any limit the customer gave on when or how they can receive it, as they said it",
+    "note": "Report it when someone gives it; do not ask for it during the investigation."
+   }
+  ]
+ },
+ "reasons": {
+  "No Answer": {
+   "causes": [
+    {
+     "id": "C_NUMBER",
+     "cause": "The number called was not the number on the order",
+     "tests": [
+      {
+       "id": "K1",
+       "question": "Which number the driver called",
+       "who": "parcel_holder",
+       "only_when": "the customer's side says nobody called, or something else suggests he dialled another number"
+      },
+      {
+       "id": "K2",
+       "question": "Where he took that number from: the order list or his own phone",
+       "who": "parcel_holder",
+       "only_when": "the customer's side says nobody called, or something else suggests he dialled another number"
+      }
+     ],
+     "when_established": "Ask him to call the number on the order and tell you the result; then report."
+    },
+    {
+     "id": "C_HOUR",
+     "cause": "The calls came at a time the customer could not answer",
+     "tests": [
+      {
+       "id": "N5",
+       "question": "At what time of day he called",
+       "who": "parcel_holder",
+       "only_when": "he called"
+      },
+      {
+       "id": "C1",
+       "question": "What the customer says happened, through the merchant",
+       "who": "merchant",
+       "only_when": "the customer's account is not already known"
+      }
+     ],
+     "when_established": "Ask the driver once whether he can come at a time the customer said they can answer or receive it, judging today from the current time; then report."
+    },
+    {
+     "id": "C_PHONE",
+     "cause": "The customer's phone was off, busy or out of service",
+     "tests": [
+      {
+       "id": "K3",
+       "question": "What happened on the call: rang with no answer, switched off, busy, or out of service",
+       "who": "parcel_holder",
+       "only_when": "he called and the customer's side does not already explain the missed call"
+      }
+     ]
+    }
+   ]
+  },
+  "Wrong Number": {
+   "causes": [
+    {
+     "id": "C_CALLED_OTHER",
+     "cause": "The driver called a number other than the one on the order",
+     "tests": [
+      {
+       "id": "K1",
+       "question": "Which number the driver called",
+       "who": "parcel_holder",
+       "only_when": "he called"
+      },
+      {
+       "id": "K2",
+       "question": "Where he took that number from: the order list or his own phone",
+       "who": "parcel_holder",
+       "only_when": "he called"
+      }
+     ],
+     "when_established": "Ask him to call the number on the order and tell you the result; then report."
+    },
+    {
+     "id": "C_RECORD_WRONG",
+     "cause": "The number on the order is not the customer's real number",
+     "tests": [
+      {
+       "id": "P4",
+       "question": "The number the merchant has for the customer",
+       "who": "merchant",
+       "only_when": "the merchant has not already said the number on the order is correct"
+      },
+      {
+       "id": "P5",
+       "question": "Where the number on the order came from",
+       "who": "merchant",
+       "only_when": "he called the number on the order and it reached a stranger or was out of service"
+      }
+     ]
+    },
+    {
+     "id": "C_MISLABEL",
+     "cause": "The number was right, nobody answered, and it was recorded as a wrong number",
+     "tests": [
+      {
+       "id": "K3",
+       "question": "What happened on the call: rang with no answer, a stranger answered, switched off, busy, or out of service",
+       "who": "parcel_holder",
+       "only_when": "he called the number on the order"
+      }
+     ]
+    }
+   ]
+  },
+  "Customer refused": {
+   "causes": [
+    {
+     "id": "C_DOES_NOT_WANT",
+     "cause": "The customer does not want the order",
+     "tests": [
+      {
+       "id": "R1",
+       "question": "The customer's own words when refusing",
+       "who": "parcel_holder"
+      },
+      {
+       "id": "R4",
+       "question": "Whether they refused the order, or only that moment or day",
+       "who": "parcel_holder",
+       "only_when": "their words do not already say"
+      }
+     ]
+    },
+    {
+     "id": "C_NOT_NOW",
+     "cause": "The customer wanted it, but not at that moment or day",
+     "tests": [
+      {
+       "id": "R1",
+       "question": "The customer's own words when refusing",
+       "who": "parcel_holder"
+      },
+      {
+       "id": "R4",
+       "question": "Whether they refused the order, or only that moment or day",
+       "who": "parcel_holder",
+       "only_when": "their words do not already say"
+      }
+     ]
+    },
+    {
+     "id": "C_AMOUNT",
+     "cause": "The amount to pay was not what the customer expected",
+     "tests": [
+      {
+       "id": "R5",
+       "question": "The amount the driver asked the customer for",
+       "who": "parcel_holder",
+       "only_when": "the refusal mentions price or payment"
+      },
+      {
+       "id": "R6",
+       "question": "The amount the merchant agreed with the customer",
+       "who": "merchant",
+       "only_when": "the refusal mentions price or payment"
+      }
+     ]
+    },
+    {
+     "id": "C_SOMEONE_ELSE",
+     "cause": "Someone other than the customer refused",
+     "tests": [
+      {
+       "id": "R2",
+       "question": "Whether it was at the door or by phone",
+       "who": "parcel_holder",
+       "only_when": "his account does not already say"
+      },
+      {
+       "id": "R3",
+       "question": "Who refused: the customer or someone else at the address",
+       "who": "parcel_holder",
+       "only_when": "it was at the door"
+      }
+     ]
+    }
+   ]
+  },
+  "Address not found": {
+   "causes": [
+    {
+     "id": "C_ADDRESS_INCOMPLETE",
+     "cause": "The address is incomplete or unclear",
+     "tests": [
+      {
+       "id": "A1",
+       "question": "Which part of the address could not be found",
+       "who": "parcel_holder"
+      }
+     ]
+    },
+    {
+     "id": "C_LOOKED_ELSEWHERE",
+     "cause": "The driver looked in the wrong place",
+     "tests": [
+      {
+       "id": "A2",
+       "question": "Where the driver looked",
+       "who": "parcel_holder"
+      }
+     ]
+    },
+    {
+     "id": "C_NO_DIRECTIONS",
+     "cause": "The customer could not be reached for directions",
+     "tests": [
+      {
+       "id": "A3",
+       "question": "What happened when he called the customer for directions",
+       "who": "parcel_holder",
+       "only_when": "he called for directions"
+      }
+     ]
+    }
+   ]
+  },
+  "Customer not at address": {
+   "causes": [
+    {
+     "id": "C_OTHER_PLACE",
+     "cause": "The driver went to a different place than the address",
+     "tests": [
+      {
+       "id": "H5",
+       "question": "Whether the place the driver went is the one in the address",
+       "who": "parcel_holder",
+       "only_when": "he went"
+      }
+     ]
+    },
+    {
+     "id": "C_AWAY",
+     "cause": "The customer was away at that time",
+     "tests": [
+      {
+       "id": "H2",
+       "question": "At what time the driver was at the door",
+       "who": "parcel_holder",
+       "only_when": "he went and his account does not already say"
+      },
+      {
+       "id": "C1",
+       "question": "What the customer says happened, through the merchant",
+       "who": "merchant",
+       "only_when": "the customer's account is not already known"
+      }
+     ]
+    },
+    {
+     "id": "C_NOT_HEARD",
+     "cause": "Someone was there but did not hear or answer",
+     "tests": [
+      {
+       "id": "H1",
+       "question": "What the driver did at the door: rang, knocked or called",
+       "who": "parcel_holder",
+       "only_when": "he went and his account does not already say"
+      },
+      {
+       "id": "H6",
+       "question": "What the person there said",
+       "who": "parcel_holder",
+       "only_when": "the driver himself says someone was there"
+      }
+     ],
+     "note": "No question can settle this when the accounts conflict; keep it open in the report."
+    }
+   ]
+  }
+ }
+}

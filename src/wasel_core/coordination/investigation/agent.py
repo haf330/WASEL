@@ -1,0 +1,915 @@
+"""The case investigator: a decider that thinks and chooses freely, with the playbook for the
+recorded reason.
+
+Moved into the application from the workspace open experiment (owner, 2026-11-14). Code owns
+identities and evidence, and keeps a few limits, each for a stated reason:
+- the right people and case, and the case stages;
+- a question goes out as the decider wrote it: code adds the order number and fixed parts, and a
+  translate call only translates (R114: a rewording changed a question's meaning);
+- one open question per person, so one person's silence does not stop questions to the other;
+- notes cite messages by number; code checks the numbers exist and attaches who sent them;
+- the report covers fixed parts, each with content or "unknown";
+- three refused actions in a row stop the wake, and the case goes to staff;
+- no duplicate sends. The base module supplies confirmations, sending, reminders and everything
+  after the report.
+"""
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, ValidationError, model_validator
+
+from wasel_core.coordination.agent import WakeOutcome
+from wasel_core.coordination.investigation import base
+from wasel_core.coordination.investigation.base import ROLE_LIMITS
+from wasel_core.coordination.investigation.evidence import EvidenceMixin
+from wasel_core.coordination.investigation.progress import ProgressMixin
+from wasel_core.coordination.tools import AgentAction, ToolRefused
+from wasel_core.domain.coordination import CauseState, CoordinationRole, InboundMessage
+from wasel_core.domain.records import Record
+from wasel_core.geography.execution import DependencyFailure
+from wasel_core.memory.database import MemoryConflict
+
+HERE = Path(__file__).parent
+PROMPT = {
+    path.stem: path.read_text(encoding="utf-8") for path in sorted((HERE / "prompts").glob("*.md"))
+}
+PROMPT_VERSION = (
+    "coordination-investigation:"
+    + hashlib.sha256(
+        json.dumps(PROMPT, sort_keys=True, ensure_ascii=False).encode()
+        + (HERE / "playbook.json").read_bytes()
+        + (HERE / "roles.json").read_bytes()
+    ).hexdigest()[:12]
+)
+MAX_REFUSED_IN_A_ROW = 3
+# Owner, 2026-11-12: a short question asks one thing. Bundles in R116, R117 and R119 ran to about
+# 190 to 220
+# characters.
+MAX_QUESTION_CHARS = 160
+CONFIRM_AGAIN = (
+    "Please also confirm the order details we sent you.",
+    "يرجى أيضاً تأكيد تفاصيل الطلب التي أرسلناها لك.",
+)
+
+
+def runtime_identity():
+    """Instruction, schema and playbook identity plus source hashes, for run records."""
+    paths = sorted(HERE.glob("*.py")) + [HERE / "playbook.json", HERE / "roles.json"]
+    paths += [HERE.parent / name for name in ("agent.py", "tools.py", "messages.py", "routing.py")]
+    return {
+        "agent": "investigation",
+        "prompts": {f"{name}.md": text for name, text in PROMPT.items()},
+        "roles": ROLE_LIMITS,
+        "schemas": {name: schema.model_json_schema() for name, schema in SCHEMAS.items()},
+        "playbooks": {reason: playbook_for(reason) for reason in PLAYBOOK["reasons"]},
+        "unknown_reason": playbook_for(None),
+        "source_hashes": {
+            path.name if path.parent == HERE else f"coordination/{path.name}": hashlib.sha256(
+                path.read_bytes()
+            ).hexdigest()
+            for path in paths
+        },
+    }
+
+
+# What the decider returns
+
+
+class Note(Record):
+    """One line of the agent's case record. `refs` are message numbers; code checks them and adds
+    who sent each.
+    """
+
+    text: str = Field(max_length=500)
+    kind: Literal["said", "record", "judgment", "unknown"]
+    refs: tuple[int, ...] = ()
+
+
+class LedgerUpdate(Record):
+    """The decider's reading of where one asked question stands. Whether a reply came is code's to
+    say.
+    """
+
+    question: str = Field(max_length=80)  # its id, read from the start (R122)
+    addressed: bool
+    known: bool
+    part_unknown: str | None = Field(default=None, max_length=300)
+    refs: tuple[int, ...] = ()
+
+
+class LikelyAnswer(Record):
+    """A reply the person could realistically give, and what it would change (owner, 2026-11-13)."""
+
+    answer: str = Field(max_length=160)
+    changes: Literal["cause", "report", "manager_decision", "nothing"]
+    how: str = Field(max_length=200)
+
+
+class Ask(Record):
+    to: Literal["merchant", "parcel_holder"]
+    holder_step: int | None = None
+    kind: Literal["question", "request"]
+    about: str = Field(max_length=160)
+    question: str = Field(max_length=400)
+    answers: tuple[LikelyAnswer, ...] = Field(min_length=2, max_length=3)
+
+
+class Tell(Record):
+    to: Literal["merchant", "parcel_holder", "branch_manager"]
+    holder_step: int | None = None
+    kind: Literal["answer", "result", "manager_update"]
+    note: str = Field(max_length=800)
+
+
+class Handoff(Record):
+    issue: str = Field(max_length=500)
+    next_owner: str = Field(max_length=120)
+
+
+class DecideStep(Record):
+    """One step: the case record, the question ledger, thinking, then one action."""
+
+    notes: tuple[Note, ...]
+    ledger: tuple[LedgerUpdate, ...] = ()
+    thinking: str
+    next: Literal["check", "ask", "tell", "report", "handoff", "wait", "close"]
+    check: Literal["order_steps", "order_details", "earlier_cases"] | None = None
+    refresh_reason: str | None = Field(default=None, max_length=400)
+    ask: tuple[Ask, ...] = Field(default=(), max_length=2)
+    tell: Tell | None = None
+    handoff: Handoff | None = None
+    closing: base.Closing | None = None
+
+
+class Translation(Record):
+    arabic_text: str = Field(max_length=1500)
+
+
+class Report(Record):
+    """The report covers each part, with content or "unknown" (owner, 2026-11-12)."""
+
+    problem_clear: bool
+    record_and_rejection: str = Field(min_length=1, max_length=500)
+    driver_account: str = Field(min_length=1, max_length=600)
+    customer_account: str = Field(min_length=1, max_length=600)
+    cause: str = Field(min_length=1, max_length=500)
+    this_trip: str = Field(min_length=1, max_length=400)
+    requests_and_results: str = Field(min_length=1, max_length=400)
+    limits: str = Field(min_length=1, max_length=500)
+    decision_needed: str = Field(min_length=1, max_length=500)
+    record_errors: tuple[str, ...] = ()
+    differences: tuple[base.Difference, ...] = ()
+    suggestion: str = Field(min_length=1, max_length=800)
+    if_no_response: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _differences_have_two_sources(self):
+        # R122: a person's own correction was listed as two accounts that differ (owner,
+        # 2026-11-12).
+        for item in self.differences:
+            if (item.first.source, item.first.holder_step) == (
+                item.second.source,
+                item.second.holder_step,
+            ):
+                raise ValueError(
+                    "a difference needs two different sources; write a person's own correction in "
+                    "their account"
+                )
+        return self
+
+
+SCHEMAS = {
+    "write_message": base.Written,
+    "read_confirmation": base.ConfirmationRead,
+    "read_decision": base.DecisionRead,
+    "read_follow_through": base.FollowThroughRead,
+    "decide": DecideStep,
+    "translate": Translation,
+    "write_report": Report,
+}
+
+
+@dataclass
+class ModelCalls:
+    """One model per named call, each with its prompt and schema."""
+
+    models: dict
+
+    async def ask(self, name, content, context, trace):
+        seen = len(context.events)
+        messages = [
+            {"role": "system", "content": PROMPT[name]},
+            {"role": "user", "content": json.dumps(content, ensure_ascii=False, default=str)},
+        ]
+        for _ in range(3):
+            context.start_model()
+            raw = await self.models[name].complete(messages, context)
+            try:
+                result = SCHEMAS[name].model_validate(json.JSONDecoder().raw_decode(raw.strip())[0])
+            except (ValueError, ValidationError) as error:
+                messages.append({"role": "assistant", "content": raw})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": f"Return one JSON object matching the schema. Problem: "
+                        f"{str(error)[:400]}",
+                    }
+                )
+                continue
+            cost = [e for e in context.events[seen:] if e.get("kind") == "model"]
+            trace("call", name=name, result=result.model_dump(mode="json"), model=cost)
+            return result
+        raise DependencyFailure("invalid_model_output")
+
+
+def question_id(raw: str) -> str:
+    """The leading question id, as in "Q1" or "Q1: Please…" (R122: the decider added the question's
+    start).
+    """
+    found = re.match(r"\s*(Q\d+)\b", raw)
+    return found.group(1) if found else raw.strip()
+
+
+PLAYBOOK = json.loads((HERE / "playbook.json").read_text(encoding="utf-8"))
+
+
+def playbook_for(reason: str | None) -> dict:
+    """The cause-based playbook for the recorded reason: possible causes, the questions that test
+    each and when they apply, and what to do once one is established (owner, 2026-11-13). Help,
+    not a script; drafts, not company rules (T009). Built from playbook.json.
+    """
+    general = PLAYBOOK["general"]
+    specific = PLAYBOOK["reasons"].get(reason, {})
+    return {
+        "recorded_reason": reason,
+        "note": PLAYBOOK["note"],
+        "first": general["first"],
+        "checks": general["checks"],
+        "customer_side": general["customer_side"],
+        "possible_causes": general["causes"] + specific.get("causes", []),
+        "after_the_cause": general["after_the_cause"],
+        "report_topics_only": general["report_topics_only"],
+    }
+
+
+class InvestigationReportTools(base.InvestigationTools):
+    """The report layout: each covered part, then what each person said, word for word."""
+
+    def _render(self, what, solution, claims, conflicts, unknowns, checked, undetermined=None):
+        report = self.report
+        lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
+        lines += [
+            f"WASEL report for order {self.case.company_order_number}",
+            f"Case: {self.case.case_id}",
+            "",
+        ]
+        for title, value in (
+            ("The record and the merchant's rejection", report.record_and_rejection),
+            ("The driver's account", report.driver_account),
+            ("The customer's account", report.customer_account),
+            (
+                "Why it failed" if report.problem_clear else "Why it failed (not determined)",
+                report.cause,
+            ),
+            ("This trip", report.this_trip),
+            ("Requests made and their results", report.requests_and_results),
+            ("Limits for the next step", report.limits),
+            ("What you need to decide", report.decision_needed),
+        ):
+            lines += [f"{title}:", value, ""]
+        if report.record_errors:
+            lines += ["Errors on the record:", *[f"- {item}" for item in report.record_errors], ""]
+        lines += ["Suggested next move:", solution, ""]
+        if report.if_no_response:
+            lines += ["If they stay silent:", report.if_no_response, ""]
+        if report.differences:
+            lines.append("Where accounts differ:")
+            for item in report.differences:
+                lines.append(
+                    f"- {base._who(item.first.model_dump())}: {base._sentence(item.first.text)} "
+                    f"{base._who(item.second.model_dump())}: {base._sentence(item.second.text)}"
+                )
+            lines.append("")
+        if self.said_lines:
+            lines += ["What each person said:", *[f"- {line}" for line in self.said_lines], ""]
+        lines.append("Reply with what should happen.")
+        return "\n".join(lines)
+
+
+class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
+    prompt_version = PROMPT_VERSION
+
+    # Closing messages after a manager decision (owner, 2026-11-13, after R140).
+
+    def _others_must_act(self, tools, role: str) -> list[str]:
+        """Who else the latest manager decision asks to act, so this person is not told the case is
+        closed.
+        """
+        reads = [
+            e.data["result"]
+            for e in self._events(tools, "call")
+            if e.data.get("name") == "read_decision"
+        ]
+        acting = (reads[-1] or {}).get("who_must_act") or [] if reads else []
+        return [other for other in acting if other != role]
+
+    async def _call(self, tools, name, content):
+        if name == "write_message" and content.get("kind") == "closing":
+            # A closing message does not ask for the details check (owner, 2026-11-14, after R143).
+            content = {
+                **content,
+                "others_must_act": self._others_must_act(tools, content["to"]),
+                "also_ask_to_confirm": False,
+            }
+        return await super()._call(tools, name, content)
+
+    async def _send(
+        self, case, tools, role, holder_step, written, kind, asks_to_act=None
+    ) -> list[str]:
+        if kind == "closing" and not asks_to_act and self._others_must_act(tools, role.value):
+            # The case is not finished while someone else must still act.
+            written = base.Written(
+                text=base._without_closed(written.text),
+                arabic_text=written.arabic_text and base._without_closed(written.arabic_text),
+            )
+        return await super()._send(case, tools, role, holder_step, written, kind, asks_to_act)
+
+    # The decider reads replies itself; code keeps them word for word.
+
+    async def _read_replies(self, tools) -> None:
+        return None
+
+    def _facts(self, tools) -> list[dict]:
+        participants = tools._participants()
+        steps = self._thread_steps(tools)
+        facts = []
+        for message in tools._messages():
+            if not isinstance(message, InboundMessage) or not message.text.strip():
+                continue
+            role = participants[message.thread_id].role
+            if role not in base.PEOPLE_ROLES:
+                continue
+            facts.append(
+                {
+                    "id": f"F{len(facts) + 1}",
+                    "thread_id": str(message.thread_id),
+                    "role": role.value,
+                    "holder_step": steps.get(str(message.thread_id)),
+                    "of": "self",
+                    "text": message.text,
+                    "replaced_by": None,
+                }
+            )
+        return facts
+
+    def _said_lines(self, tools) -> tuple:
+        """Each reply, word for word, with the question it answered (owner, after R122)."""
+        lines = [
+            f'Merchant, rejecting the cancellation: "{tools._claims()[0].statement.text.strip()}"'
+        ]
+        asked = self._events(tools, "open_asked")
+        participants = tools._participants()
+        steps = self._thread_steps(tools)
+        for message in tools._messages():
+            if not isinstance(message, InboundMessage) or not message.text.strip():
+                continue
+            role = participants[message.thread_id].role
+            if role not in base.PEOPLE_ROLES:
+                continue
+            label = base.ROLE_LABEL[role.value]
+            step = steps.get(str(message.thread_id))
+            label += f" (step {step})" if step is not None else ""
+            before = [
+                e
+                for e in asked
+                if e.data["thread_id"] == str(message.thread_id)
+                and e.recorded_at <= message.received_at
+            ]
+            question = f', asked "{before[-1].data["question"]}"' if before else ""
+            lines.append(f'{label}{question}: "{message.text.strip()}"')
+        return tuple(lines)
+
+    # Evidence: messages by number, notes citing them, and the question ledger
+
+    def _bad_refs(self, tools, step) -> list[int]:
+        known = set(self._senders(tools))
+        refs = [ref for note in step.notes for ref in note.refs] + [
+            ref for entry in step.ledger for ref in entry.refs
+        ]
+        return sorted({ref for ref in refs if ref not in known})
+
+    def _invalid_evidence(self, tools, step):
+        sources = self._senders(tools)
+        if any(
+            "from" not in sources.get(ref, {})
+            for note in step.notes
+            if note.kind == "said"
+            for ref in note.refs
+        ):
+            return [
+                "A said note must cite incoming words or rejection message 0, not an outgoing "
+                "question."
+            ]
+        questions = {q["id"]: q for q in self._ledger(tools)}
+        for entry in step.ledger:
+            question = questions.get(question_id(entry.question))
+            if entry.known and (not entry.addressed or not question or not question["replied"]):
+                return ["A known answer requires an addressed question and an actual reply."]
+            if question and any(
+                sources.get(ref, {}).get("thread_id") != question["thread_id"]
+                or "from" not in sources.get(ref, {})
+                for ref in entry.refs
+            ):
+                return [
+                    "Question evidence must cite an incoming reply from that question's person."
+                ]
+        return []
+
+    def _ledger(self, tools) -> list[dict]:
+        """Every question asked: code says whether a reply came since; the decider's latest reading
+        says the rest.
+        """
+        readings = {}
+        for event in self._events(tools, "open_step"):
+            for entry in event.data["step"].get("ledger") or ():
+                readings[question_id(entry["question"])] = entry
+        ledger = []
+        for event in self._events(tools, "open_asked"):
+            data = event.data
+            replied = any(
+                isinstance(m, InboundMessage)
+                and str(m.thread_id) == data["thread_id"]
+                and m.received_at >= event.recorded_at
+                for m in tools._messages()
+            )
+            reading = readings.get(data["id"], {})
+            ledger.append(
+                {
+                    "id": data["id"],
+                    "to": data["to"],
+                    "about": data["about"],
+                    "question": data["question"],
+                    "thread_id": data["thread_id"],
+                    "holder_step": data.get("holder_step"),
+                    "replied": replied,
+                    "addressed": reading.get("addressed"),
+                    "known": reading.get("known"),
+                    "part_unknown": reading.get("part_unknown"),
+                    "refs": reading.get("refs", []),
+                    "state": "waiting"
+                    if not replied
+                    else "not_interpreted"
+                    if not reading
+                    else "known"
+                    if reading.get("known")
+                    else "partial_or_uncertain"
+                    if reading.get("addressed")
+                    else "not_addressed",
+                }
+            )
+        return ledger
+
+    # What the decider sees
+
+    def _open_file(self, tools, stage, not_done) -> dict:
+        view = self._case_file(tools, stage, [])
+        view["messages"] = self._evidence_messages(tools, view["messages"])
+        for key in (
+            "checklist",
+            "your_chain",
+            "facts",
+            "asked",
+            "open_questions",
+            "ways_forward",
+            "your_last_scenarios",
+            "your_last_thinking",
+            "your_last_cause",
+            "messages_to_people_before_report",
+            "held_for_you",
+            "not_done",
+            "questions_to_you",
+        ):
+            view.pop(key, None)
+        holder = view.pop("holder_on_record", None)
+        view["role_limits"] = ROLE_LIMITS
+        if holder:
+            view["record_shows"] = {
+                "parcel_with": holder,
+                "note": "What the company system shows; use it as the starting point. When the "
+                "accounts do not "
+                "explain the failure, consider whether a recorded fact behind your next step "
+                "needs checking.",
+            }
+        view["playbook"] = playbook_for(self._reason(tools))
+        cached = self._cached_checks(tools)
+        view["tool_results"] = {tool: data["result"] for tool, data in cached.items()}
+        view["stale_tool_results"] = sorted(
+            {e.data["tool"] for e in self._events(tools, "open_check") if not e.data.get("refused")}
+            - cached.keys()
+        )
+        view["send_issues"] = [e.data for e in self._events(tools, "open_send_issue")]
+        view["your_notes"] = self._notes_view(tools)
+        view["questions_asked"] = self._ledger(tools)
+        view["your_last_thinking"] = self._last(tools, "thinking")
+        if not_done:
+            view["not_done"] = not_done
+        return view
+
+    def _last(self, tools, key):
+        steps = self._events(tools, "open_step")
+        return steps[-1].data["step"].get(key) if steps else None
+
+    def _report_case(self, tools) -> dict:
+        view = self._open_file(tools, "investigating", [])
+        for key in ("stage", "your_last_thinking", "playbook"):
+            view.pop(key, None)
+        view["handoff_issues"] = [e.data["issue"] for e in self._events(tools, "open_handoff")]
+        view["decision_basis"] = self._last(tools, "thinking")
+        view["everything_said"] = [
+            {"role": c.role.value, "words": c.statement.text} for c in tools._claims()
+        ]
+        return view
+
+    # The loop
+
+    async def _decision_after_task(self, case, tools, stage) -> WakeOutcome | None:
+        """A manager message while a manager task is active is read as a decision first (owner,
+        2026-11-14, after R146): a new task replaces the old one; a decision tells everyone and
+        closes when nobody must act; anything unclear goes to the decider as before.
+        """
+        if (
+            stage != "investigating"
+            or not self._manager_task(tools)
+            or tools.wake.reason != f"reply_from_{CoordinationRole.BRANCH_MANAGER.value}"
+        ):
+            return None
+        number, message = self._latest_from(tools, CoordinationRole.BRANCH_MANAGER)
+        if message is None:
+            return None
+        proposal = tools._proposal()
+        already = {e.data.get("message_id") for e in self._events(tools, "open_decision_read")}
+        if (
+            getattr(proposal, "decision_message_id", None) == message.message_id
+            or str(message.message_id) in already
+        ):
+            return None  # this reply was already read as the decision or task
+        self._trace(case, "open_decision_read", message_id=str(message.message_id))
+        read = await self._call(
+            tools,
+            "read_decision",
+            {"report": proposal.text, "manager_reply": message.text, "role_limits": ROLE_LIMITS},
+        )
+        if read.kind == "unclear":
+            return None
+        quote = read.quote if read.quote and read.quote in message.text else message.text
+        if read.kind == "task":
+            self._trace(
+                case, "manager_task", proposal_id=str(proposal.proposal_id), task=read.task or quote
+            )
+            return None
+        self._trace(case, "open_decision_after_task", decision=read.kind, quote=quote)
+        people = [(CoordinationRole.MERCHANT, None)]
+        people += [(CoordinationRole.PARCEL_HOLDER, step) for step in self._holder_steps(tools)]
+        acting = False
+        for role, step in people:
+            if tools._contact(role, step) is None:
+                continue
+            asks = role.value in read.who_must_act
+            acting = acting or asks
+            closing = base.Message(
+                role=role,
+                holder_step=step,
+                kind="result",
+                need=read.what_happens or "The manager has decided.",
+            )
+            problems = await self._deliver(
+                case, tools, closing, "The manager decided.", kind="closing", asks_to_act=asks
+            )
+            if problems:
+                self._trace(case, "open_result", result="; ".join(problems))
+        if not acting:
+            await self._run(
+                tools,
+                AgentAction(
+                    thought="open",
+                    tool="close_case",
+                    basis="manager",
+                    reason="The manager decided and everyone was told.",
+                    message_number=number,
+                    quote=quote,
+                ),
+            )
+        return WakeOutcome(tools.finished or "waiting")
+
+    async def _steps(self, case, tools, stage) -> WakeOutcome:
+        decided = await self._decision_after_task(case, tools, stage)
+        if decided is not None:
+            return decided
+        not_done: list[str] = []
+        refused_in_a_row = 0
+        for _ in range(base.MAX_STEPS_PER_WAKE):
+            step = await self._call(tools, "decide", self._open_file(tools, stage, not_done))
+            bad = self._bad_refs(tools, step)
+            asked = {event.data["id"] for event in self._events(tools, "open_asked")}
+            unknown = sorted(
+                {
+                    entry.question
+                    for entry in step.ledger
+                    if question_id(entry.question) not in asked
+                }
+            )
+            if bad:
+                not_done = [
+                    (
+                        f"Message numbers {', '.join(map(str, bad))} are not in this case. Cite "
+                        f"only the "
+                        "`number` of a message in `messages`."
+                    )
+                ]
+            elif unknown:
+                # R118: the decider named questions by their text, so its readings never matched
+                # (owner, 2026-11-12).
+                not_done = [
+                    (
+                        f"ledger names {', '.join(unknown)}, which are not question ids. Use the "
+                        f"`id` of a "
+                        "question in `questions_asked`, such as Q1."
+                    )
+                ]
+            elif evidence_problems := self._invalid_evidence(tools, step):
+                not_done = evidence_problems
+            else:
+                self._trace(case, "open_step", step=step.model_dump(mode="json"), stage=stage)
+                not_done = await self._act(case, tools, step, stage)
+                self._trace(case, "open_result", result="; ".join(not_done) if not_done else "done")
+            refused_in_a_row = refused_in_a_row + 1 if not_done else 0
+            if refused_in_a_row >= MAX_REFUSED_IN_A_ROW:
+                self._trace(
+                    case,
+                    "open_handoff",
+                    issue="Three actions in a row were refused: " + "; ".join(not_done),
+                    next_owner="staff",
+                )
+                return WakeOutcome("stalled", "agent_actions_refused")
+            if tools.finished is not None:
+                return WakeOutcome(tools.finished)
+            if not not_done and step.next == "wait":
+                return WakeOutcome("stalled", "nothing_to_wait_for")
+        return WakeOutcome("stalled", "step_limit")
+
+    async def _act(self, case, tools, step, stage) -> list[str]:
+        if stage != "investigating" and step.next not in ("tell", "wait", "handoff"):
+            return [
+                f"The report is with the Branch Manager (stage {stage}): only tell, wait or "
+                f"handoff."
+            ]
+        if step.next == "check":
+            if step.check is None:
+                return ["next is check, but check is empty."]
+            previous = [
+                e
+                for e in self._events(tools, "open_check")
+                if e.data["tool"] == step.check and not e.data.get("refused")
+            ]
+            if (
+                previous
+                and step.check in self._cached_checks(tools)
+                and not (step.refresh_reason or "").strip()
+            ):
+                self._trace(
+                    case,
+                    "open_check",
+                    tool=step.check,
+                    result=previous[-1].data["result"],
+                    refused=[],
+                    reused=True,
+                    input_version=self._check_version(tools),
+                )
+                return [
+                    "That tool result is already available. Choose a useful next action, or "
+                    "explain a fresh read."
+                ]
+            result, refused = await self._run(
+                tools, AgentAction(thought="open", tool=base.CHECK_TOOLS[step.check])
+            )
+            self._trace(
+                case,
+                "open_check",
+                tool=step.check,
+                result=result,
+                refused=refused,
+                refresh_reason=step.refresh_reason,
+                input_version=self._check_version(tools),
+            )
+            return refused
+        if step.next == "ask":
+            if not step.ask:
+                return ["next is ask, but ask is empty."]
+            if len({ask.to for ask in step.ask}) < len(step.ask):
+                return ["One question per person: two asks must go to different people."]
+            problems = []
+            for ask in step.ask:
+                problems += await self._ask(case, tools, ask)
+            return problems
+        if step.next == "tell":
+            if step.tell is None:
+                return ["next is tell, but tell is empty."]
+            message = base.Message(
+                role=CoordinationRole(step.tell.to),
+                holder_step=step.tell.holder_step,
+                kind=step.tell.kind,
+                need=step.tell.note,
+            )
+            return await self._deliver(case, tools, message, step.tell.note)
+        if step.next == "report":
+            await self._send_confirmations(case, tools)
+            _, refused = await self._report(case, tools)
+            return refused
+        if step.next == "handoff":
+            if step.handoff is None:
+                return ["next is handoff, but handoff is empty."]
+            self._trace(
+                case, "open_handoff", issue=step.handoff.issue, next_owner=step.handoff.next_owner
+            )
+            tools.store.flag_case(
+                tools.merchant_id,
+                tools.case.case_id,
+                reason=f"handoff: {step.handoff.issue}"[:300],
+                at=tools.clock(),
+            )
+            tools.finished = "flagged"
+            return []
+        if step.next == "close":
+            if step.closing is None:
+                return ["closing is required to close the case."]
+            _, refused = await self._run(
+                tools,
+                AgentAction(
+                    thought="open",
+                    tool="close_case",
+                    basis="company_step",
+                    reason=step.closing.reason,
+                    step_sequence=step.closing.step_sequence,
+                ),
+            )
+            return refused
+        await self._send_confirmations(case, tools)
+        _, refused = await self._run(
+            tools, AgentAction(thought="open", tool="wait", reason=(step.thinking or "wait")[:500])
+        )
+        return refused
+
+    async def _ask(self, case, tools, ask) -> list[str]:
+        """The question goes out as the decider wrote it. Code adds the order number and fixed
+        parts; a translate call gives the Arabic when the person's language is not known yet
+        (owner, 2026-11-12).
+        """
+        role = CoordinationRole(ask.to)
+        try:
+            tools._require_clear_holder(role, ask.holder_step)
+        except ToolRefused as refusal:
+            return [str(refusal)]
+        contact = tools._contact(role, ask.holder_step)
+        if contact is None:
+            return [f"No contact for {ask.to}."]
+        thread = tools.store.find_thread(contact)
+        if thread is not None and tools._awaiting_reply(thread.thread_id):
+            return [
+                f"The {ask.to} has not answered your last question yet: one open question per "
+                f"person."
+            ]
+        text = ask.question.strip()
+        if len(text) > MAX_QUESTION_CHARS:
+            return [
+                (
+                    f"Ask one thing: your question to the {ask.to} is {len(text)} characters; at "
+                    f"most "
+                    f"{MAX_QUESTION_CHARS}."
+                )
+            ]
+        fixed = thread is not None and self._unconfirmed(tools, thread)
+        known = role == CoordinationRole.MERCHANT or (
+            thread is not None and tools._language_known(thread.thread_id)
+        )
+        arabic = None
+        if not known:
+            arabic = (await self._call(tools, "translate", {"text": text})).arabic_text
+        if fixed:
+            text, arabic = f"{text} {CONFIRM_AGAIN[0]}", arabic and f"{arabic} {CONFIRM_AGAIN[1]}"
+        try:
+            problems = await self._send(
+                case,
+                tools,
+                role,
+                ask.holder_step,
+                base.Written(text=text, arabic_text=arabic),
+                ask.kind,
+            )
+        except (ToolRefused, MemoryConflict) as refusal:
+            return [str(refusal)]
+        if problems:
+            return problems
+        sent = tools.store.find_thread(contact)
+        count = len(self._events(tools, "open_asked"))
+        self._trace(
+            case,
+            "open_asked",
+            id=f"Q{count + 1}",
+            to=ask.to,
+            thread_id=str(sent.thread_id),
+            about=ask.about,
+            question=ask.question,
+            question_kind=ask.kind,
+            holder_step=ask.holder_step,
+        )
+        return []
+
+    async def _report(self, case, tools):
+        """The report, covering each part. The application refuses it while someone owes a reply,
+        unless their silence deadline passed.
+        """
+        try:
+            tools._require_replies_in()
+        except ToolRefused as refusal:
+            return None, [str(refusal)]
+        report = await self._call(tools, "write_report", self._report_case(tools))
+        tools.report, tools.state_bundle = report, {"open_questions": []}
+        tools.said_lines, tools.not_asked = self._said_lines(tools), ()
+        causes = tools._causes()
+        _, refused = await self._run(
+            tools,
+            AgentAction(
+                thought="open",
+                tool="update_theory",
+                cause_number=causes[0].number if causes else None,
+                cause_description=report.cause[:400],
+                cause_state=CauseState.OPEN,
+                evidence_refs=(),
+            ),
+        )
+        if refused:
+            return None, refused
+        tools.__class__ = InvestigationReportTools  # the report layout with every covered part
+        unknowns = tuple(
+            note["text"] for note in self._notes_view(tools) if note["kind"] == "unknown"
+        )
+        return await self._run(
+            tools,
+            AgentAction(
+                thought="open",
+                tool="propose_to_manager",
+                what_happened=f"{report.cause} {report.this_trip}"[:900],
+                proposed_solution=report.suggestion,
+                claim_numbers=tuple(range(1, len(tools._claims()) + 1)),
+                unknowns=unknowns,
+                established=(),
+                cause_tests=(),
+                does_not_fit=(),
+            ),
+        )
+
+
+def investigation_coordinator(
+    store,
+    messaging,
+    company,
+    policy,
+    clock=None,
+    *,
+    actor_reference,
+    calls,
+    limits,
+    allowance,
+    router=None,
+    diagnostics=None,
+):
+    """The application's coordinator for rejected cancellations, with the case investigator."""
+    timing = {"clock": clock} if clock else {}
+    return base.InvestigationCoordinator(
+        store,
+        messaging,
+        company,
+        policy,
+        lambda messenger: CaseInvestigator(
+            store,
+            messenger,
+            company,
+            policy,
+            limits=limits,
+            allowance=allowance,
+            calls=calls,
+            diagnostics=diagnostics,
+            **timing,
+        ),
+        actor_reference=actor_reference,
+        router=router,
+        calls=calls,
+        limits=limits,
+        allowance=allowance,
+        **timing,
+    )

@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from wasel_core.coordination.compare import compare_phones
 from wasel_core.domain.accounts import AccountContextRequest
 from wasel_core.domain.coordination import CoordinationCase
 from wasel_core.domain.logistics import CompanyOrderReadRequest, OrderDetails
@@ -168,35 +167,3 @@ def test_cases_for_order_are_scoped_and_include_closed_ones(database):
     assert [c.case_id for c in found] == [first.case_id, second.case_id]
     assert not found[0].is_open
     assert store.cases_for_order(MERCHANT, "SIM-absent") == ()
-
-
-@pytest.mark.parametrize(
-    ("first", "second", "relation"),
-    [
-        ("03 123456", "+961 3 123456", "same"),
-        ("03-123-456", "03123456", "same"),
-        ("٠٣ ١٢٣٤٥٦", "03 123456", "same"),
-        ("03 123456", "03 123457", "near"),
-        ("03 111222", "03 112222", "near"),
-        ("03 123456", "03 132456", "near"),
-        ("03 123456", "70 987654", "different"),
-        ("03 123456", "not a number", "unreadable"),
-        ("", "03 123456", "unreadable"),
-        ("12", "03 123456", "unreadable"),
-    ],
-)
-def test_phone_comparison(first, second, relation):
-    assert compare_phones(first, second).relation == relation
-
-
-def test_phone_comparison_says_nothing_about_which_is_right():
-    result = compare_phones("03 123456", "03 123457")
-    assert result.first_normalized == "+9613123456"
-    assert result.second_normalized == "+9613123457"
-    assert set(result.model_dump()) == {
-        "first",
-        "second",
-        "relation",
-        "first_normalized",
-        "second_normalized",
-    }

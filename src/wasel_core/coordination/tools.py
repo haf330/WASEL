@@ -14,7 +14,6 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from wasel_core.coordination.compare import compare_phones, normalized_phone, phones_in
 from wasel_core.domain.coordination import (
     CaseCause,
     CaseClaim,
@@ -46,7 +45,6 @@ MAX_QUESTIONS_PER_PERSON = 3
 # A reviewer's send-back gives the agent room to act on it (M63). A starting value to tune.
 EXTRA_QUESTIONS_PER_SEND_BACK = 2
 MAX_CAUSES = 6
-MIN_CAUSES_TO_ASK = 2
 CHECK_BEFORE_PROPOSING = True
 ASK_EVERYONE_FIRST = True
 FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم بذلك؟ الرجاء الرد."
@@ -73,14 +71,10 @@ class AgentAction(Record):
 
     thought: str = Field(max_length=800)
     tool: Literal[
-        "read_case",
         "read_order",
         "read_order_details",
         "read_earlier_cases",
-        "compare_phones",
         "update_theory",
-        "message_person",
-        "save_claim",
         "propose_to_manager",
         "record_decision",
         "tell_decision",
@@ -89,12 +83,9 @@ class AgentAction(Record):
         "wait",
     ]
     role: CoordinationRole | None = None
-    what_answer_changes: str | None = Field(default=None, max_length=400)
     established: tuple[Thinking, ...] | None = None
     cause_tests: tuple[Thinking, ...] | None = None
     does_not_fit: tuple[Thinking, ...] | None = None
-    first_value: str | None = Field(default=None, max_length=60)
-    second_value: str | None = Field(default=None, max_length=60)
     cause_number: int | None = None
     cause_description: str | None = Field(default=None, max_length=400)
     cause_state: CauseState | None = None
@@ -180,16 +171,6 @@ class CaseTools:
             and message.thread_id == thread_id
             and message.dedupe_key.startswith("wake:")
         )
-
-    def send_backs(self) -> int:
-        return sum(
-            1
-            for event in self.store.case_trace(self.merchant_id, self.case.case_id)
-            if event.kind == "review_send_back"
-        )
-
-    def question_limit(self) -> int:
-        return MAX_QUESTIONS_PER_PERSON + EXTRA_QUESTIONS_PER_SEND_BACK * self.send_backs()
 
     def _proposal(self) -> CaseProposal | None:
         proposals = self.store.case_proposals(self.merchant_id, self.case.case_id)
@@ -440,60 +421,14 @@ class CaseTools:
             raise DependencyFailure("company_read_failed", temporary=True)
         return result.details
 
-    @staticmethod
-    def _record_phones(details) -> dict[str, str]:
-        """Each number in the record, normalized, with where it appears."""
-        phones: dict[str, str] = {}
-        if details is None:
-            return phones
-        versions = (
-            ("the current company record", details.current),
-            ("the originally submitted order", details.originally_submitted),
-        )
-        for label, version in versions:
-            if version is None:
-                continue
-            for value in (version.customer_phone, version.alternative_phone):
-                number = normalized_phone(value, "LB") if value else None
-                if number is not None:
-                    phones.setdefault(number, label)
-        return phones
-
-    def _said_phones(self, thread_id=None) -> dict[str, str]:
-        """Numbers people wrote in this case, with who wrote them; or only this person's."""
-        participants = self._participants()
-        said: dict[str, str] = {}
-        for message in self._messages():
-            if isinstance(message, InboundMessage) and (
-                thread_id is None or message.thread_id == thread_id
-            ):
-                who = participants[message.thread_id].role.label
-                for number in phones_in(message.text):
-                    said.setdefault(number, f"the {who}")
-        if thread_id is None or (
-            participants.get(thread_id) is not None
-            and participants[thread_id].role == CoordinationRole.MERCHANT
-        ):
-            # The merchant's CRM reply is a claim with no message on the thread.
-            for claim in self._claims():
-                if claim.role == CoordinationRole.MERCHANT:
-                    for number in phones_in(claim.statement.text):
-                        said.setdefault(number, "the merchant")
-        return said
-
-    async def _require_answers_stay_independent(self, thread, text) -> None:
-        """Never show the company's number to someone who has not given it themselves (M47)."""
-        written = text.replace(self.case.company_order_number, " ")
-        shown = phones_in(written)
-        if not shown:
-            return
-        record = self._record_phones(await self._details())
-        own = self._said_phones(thread.thread_id)
-        if any(number in record and number not in own for number in shown):
-            raise ToolRefused(
-                "Do not show the company's phone number to this person. Ask which number they "
-                "have, so their answer is independent."
-            )
+    def _display(self, reference) -> str:
+        """A person's name from the company steps, or their reference if it holds none."""
+        for contact in self.history.holder_contacts:
+            if contact.recipient.recipient_reference == reference:
+                for step in self.history.steps:
+                    if step.holder.reference == contact.reference and step.holder.display_name:
+                        return step.holder.display_name
+        return reference
 
     # Rules for outgoing text
 
@@ -515,13 +450,13 @@ class CaseTools:
             ):
                 raise ToolRefused("The text copies the manager's message. Do not share it.")
 
-    def _compose(self, role, thread, action) -> str:
-        text = (action.text or "").strip()
+    def _compose(self, role, thread, text, arabic_text=None) -> str:
+        text = (text or "").strip()
         if not text:
             raise ToolRefused("text is required")
         known = role == CoordinationRole.MERCHANT or self._language_known(thread.thread_id)
         if not known:
-            arabic = (action.arabic_text or "").strip()
+            arabic = (arabic_text or "").strip()
             if not ARABIC_LETTER.search(arabic):
                 raise ToolRefused(
                     "This person's language is unknown: text must be English and arabic_text the "
@@ -577,9 +512,6 @@ class CaseTools:
     async def dispatch(self, action: AgentAction) -> dict:
         tool = getattr(self, f"_tool_{action.tool}")
         return await tool(action)
-
-    async def _tool_read_case(self, action) -> dict:
-        return self.observation()
 
     async def _tool_read_order(self, action) -> dict:
         self.history = await self._read()
@@ -648,32 +580,6 @@ class CaseTools:
                 for case in earlier
             ]
         }
-
-    async def _tool_compare_phones(self, action) -> dict:
-        """Compare numbers from the record or people's words; code decides how they relate."""
-        known = self._said_phones()
-        for value, source in self._record_phones(await self._details()).items():
-            known[value] = f"{known[value]} and {source}" if value in known else source
-        result = compare_phones(action.first_value or "", action.second_value or "")
-        sources = []
-        for value in (result.first_normalized, result.second_normalized):
-            if value is None:
-                return {
-                    "relation": result.relation,
-                    "note": "A value could not be read as a phone.",
-                }
-            if value not in known:
-                raise ToolRefused(
-                    "Compare only numbers from the company record or written by someone in this "
-                    "case. Read the order details first if you need the record's number."
-                )
-            sources.append(known[value])
-        number = self._note_evidence(
-            "comparison",
-            f"{action.first_value} (from {sources[0]}) and {action.second_value} (from "
-            f"{sources[1]}): {result.relation.value}.",
-        )
-        return {"relation": result.relation, "evidence_number": number}
 
     def _check_refs(self, refs) -> tuple[str, ...]:
         limits = {
@@ -744,20 +650,6 @@ class CaseTools:
                 }
         return None
 
-    def _check_manager_question_once(self, role) -> None:
-        """The manager decides at the end, so investigation questions go to others first."""
-        if (
-            role != CoordinationRole.BRANCH_MANAGER
-            or self._proposal() is not None
-            or self.checked_manager_question
-        ):
-            return
-        self.checked_manager_question = True
-        raise ToolRefused(
-            "The Branch Manager decides at the end, and is not part of the investigation. Nothing "
-            "was sent. Ask someone else. Send this again only if nobody else could know the answer."
-        )
-
     def _require_replies_in(self) -> None:
         """Answers still coming could change the conclusion; only the deadline ends the wait."""
         if self.wake.reason == "no_answer":
@@ -773,68 +665,6 @@ class CaseTools:
                 "the silence deadline will wake you, and you can propose then."
             )
 
-    async def _tool_message_person(self, action) -> dict:
-        self._require_thinking(action)
-        if not self._decision_made():
-            if self.wake.reason == "no_answer" and not self.sent_back_this_wake:
-                raise ToolRefused(
-                    "Someone stayed silent past the deadline. Do not ask more: propose with what "
-                    "is known, and say who did not answer."
-                )
-            if len(self._causes()) < MIN_CAUSES_TO_ASK:
-                raise ToolRefused(
-                    f"Save at least {MIN_CAUSES_TO_ASK} separate possible causes with "
-                    "update_theory before asking anyone, one idea each."
-                )
-        role = action.role
-        if role is None:
-            raise ToolRefused("role is required")
-        if not (action.what_answer_changes or "").strip():
-            raise ToolRefused(
-                "what_answer_changes is required: say what each possible answer would change."
-            )
-        self._check_manager_question_once(role)
-        self._require_clear_holder(role, action.holder_step)
-        contact = self._contact(role, action.holder_step)
-        if contact is None:
-            raise ToolRefused(
-                f"No contact for {role.value} at that step. A branch or virtual holder has no "
-                "contact. Choose another person or propose."
-            )
-        thread = self.store.thread_for(contact, at=self.clock())
-        if thread.thread_id in self.messaged:
-            raise ToolRefused("One message per person per wake. Combine your questions.")
-        if self._awaiting_reply(thread.thread_id):
-            raise ToolRefused(
-                f"Still waiting for {role.value}'s reply; a reminder is set. Do not ask again."
-            )
-        if (
-            not self._decision_made()
-            and self._questions_asked(thread.thread_id) >= self.question_limit()
-        ):
-            raise ToolRefused(
-                f"You have asked this person {self.question_limit()} questions on this case. "
-                "Stop asking them, and propose with what is known."
-            )
-        key = f"wake:{self.wake.reference}:{thread.thread_id}"
-        if self.store.outbound_by_key(thread.thread_id, key) is not None:
-            raise ToolRefused("Already sent to this person for this wake.")
-        await self._require_unchanged()
-        text = self._compose(role, thread, action)
-        self._check_outgoing(role, text)
-        await self._require_answers_stay_independent(thread, text)
-        if any(
-            isinstance(sent, OutboundMessage) and sent.request.text == text
-            for sent in self.store.thread_messages(thread.thread_id)
-        ):
-            raise ToolRefused("You already sent this person these exact words. Do not repeat them.")
-        message = await self._send(role, thread, text, key)
-        self.messaged.add(thread.thread_id)
-        if message.state != OutboundState.SENT:
-            return {"sent": False, "state": message.state, "note": "Not repeated automatically."}
-        self._schedule_silence(role, thread)
-        return {"sent": True}
-
     def _inbound(self, number: int | None) -> InboundMessage:
         messages = self._messages()
         if number is None or not 1 <= number <= len(messages):
@@ -843,32 +673,6 @@ class CaseTools:
         if not isinstance(message, InboundMessage):
             raise ToolRefused("That message was sent by WASEL, not by a person.")
         return message
-
-    async def _tool_save_claim(self, action) -> dict:
-        message = self._inbound(action.message_number)
-        if not contains_exact(message.text, action.quote):
-            raise ToolRefused("quote must be exact words from that message")
-        quote = action.quote.strip()
-        participant = self._participants()[message.thread_id]
-        speaker = self.store.load_thread(message.thread_id).recipient.recipient_reference
-        for number, claim in enumerate(self._claims(), start=1):
-            if claim.source_message_id == message.message_id and claim.statement.text == quote:
-                return {"saved": True, "claim_number": number}
-        self.store.add_claim(
-            self.merchant_id,
-            CaseClaim(
-                case_id=self.case.case_id,
-                role=participant.role,
-                source_message_id=message.message_id,
-                statement=AttributedStatement(
-                    actor_reference=speaker,
-                    text=quote,
-                    source_reference=f"message:{message.message_id}",
-                    recorded_at=self.clock(),
-                ),
-            ),
-        )
-        return {"saved": True, "claim_number": len(self._claims())}
 
     def save_replies_as_claims(self) -> None:
         """Save every reply in full, attributed by code, so the model cannot misquote one."""
@@ -990,112 +794,11 @@ class CaseTools:
         )
         return await send_proposal(self, proposal, contact)
 
-    def _display(self, reference) -> str:
-        """A person's name from the company steps, or their reference if it holds none."""
-        for contact in self.history.holder_contacts:
-            if contact.recipient.recipient_reference == reference:
-                for step in self.history.steps:
-                    if step.holder.reference == contact.reference and step.holder.display_name:
-                        return step.holder.display_name
-        return reference
-
-    def _describe_ref(self, ref) -> str:
-        kind, _, number = ref.partition(":")
-        if kind == "claim":
-            return f"claim {number}"
-        if kind == "step":
-            return f"company step {number}"
-        return f'"{self._evidence()[int(number) - 1].summary}"'
-
-    def _cause_line(self, cause) -> str:
-        evidence = "; ".join(self._describe_ref(ref) for ref in cause.evidence_refs)
-        return f"- {cause.description}" + (f" Evidence: {evidence}." if evidence else "")
-
-    def _conclusion_lines(self, supported, undetermined) -> list[str]:
-        lines = [f"Most likely cause:\n{self._cause_line(cause)}" for cause in supported] or [
-            f"Could not determine the cause. {undetermined or ''}".strip()
-        ]
-        review = self.review
-        if review is None:
-            return lines
-        if not review.reviewed:
-            lines.append(
-                "Not reviewed: the independent review failed, so nobody checked this conclusion."
-            )
-            return lines
-        if review.concerns:
-            lines += ["", "The independent reviewer's unresolved concerns:"]
-            lines += [f"- {concern}" for concern in review.concerns]
-        if review.reviewer_view:
-            lines += ["", "The independent reviewer concluded differently:"]
-            lines.append(f"- {review.reviewer_view}")
-        if not review.concerns and not review.reviewer_view:
-            lines.append("An independent review of this investigation found no problem.")
-        return lines
-
     def _render(
         self, what, solution, claims, conflicts, unknowns, checked, undetermined=None
     ) -> str:
         """Fixed English sections (M22, M45); code writes the facts, attributions and theory."""
-        causes = self._causes()
-        supported = [c for c in causes if c.state == CauseState.SUPPORTED]
-        ruled_out = [c for c in causes if c.state == CauseState.RULED_OUT]
-        still_open = [c for c in causes if c.state == CauseState.OPEN]
-        if undetermined:
-            # An undetermined conclusion names no cause, so any it leaned towards stays open.
-            still_open = supported + still_open
-            supported = []
-        conclusion = self._conclusion_lines(supported, undetermined)
-        lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
-        lines += [
-            f"WASEL proposal for order {self.case.company_order_number}",
-            f"Case: {self.case.case_id}",
-            f"Why: {self.case.trigger.value.replace('_', ' ')}",
-            "",
-            "WASEL's conclusion (not a verified fact):",
-            *conclusion,
-            "",
-            "Proposed solution:",
-            solution,
-            "",
-            "What happened:",
-            what,
-            "",
-            "Ruled out:",
-            *([self._cause_line(cause) for cause in ruled_out] or ["- Nothing."]),
-            "",
-            "Still open:",
-            *([self._cause_line(cause) for cause in still_open] or ["- Nothing."]),
-            "",
-            "What was checked:",
-            *([f"- {item}" for item in checked] or ["- Not stated."]),
-            "",
-            "Company record, every step:",
-            *(
-                f"{step.sequence}. {step.status}, holder "
-                f"{step.holder.display_name or step.holder.reference or step.holder.kind}"
-                + (f", reason: {step.reason}" if step.reason else "")
-                for step in self.history.steps
-            ),
-            "",
-            "Who said what (statements, not verified):",
-            *(
-                f"- [claim {number}] {claim.role.label} "
-                f"({self._display(claim.statement.actor_reference)}): "
-                f'"{claim.statement.text}"'
-                for number, claim in claims
-            ),
-            "",
-            "Conflicts:",
-            *([f"- {item}" for item in conflicts] or ["- None recorded."]),
-            "",
-            "Unknown:",
-            *([f"- {item}" for item in unknowns] or ["- Nothing recorded."]),
-            "",
-            "Please reply: approve, change (say how) or decline. You apply any change in the "
-            "company system; WASEL changes nothing.",
-        ]
-        return "\n".join(lines)
+        raise NotImplementedError  # the case agent renders its own report
 
     async def _tool_record_decision(self, action) -> dict:
         proposal = self._proposal()
@@ -1156,7 +859,7 @@ class CaseTools:
         if self.store.outbound_by_key(thread.thread_id, key) is not None:
             raise ToolRefused("This person was already told this decision.")
         await self._require_unchanged()
-        text = self._compose(role, thread, action)
+        text = self._compose(role, thread, action.text, action.arabic_text)
         self._check_outgoing(role, text)
         if action.asks_to_act:
             text = f"{text}\n\n{FOLLOW_THROUGH_QUESTION}"
