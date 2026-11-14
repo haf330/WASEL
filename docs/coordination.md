@@ -478,7 +478,9 @@ people's names, order and phone numbers, addresses and places stay as written (R
 “18 November” in English). The report writer's `decision_needed` no longer repeats a fact
 another part already marks unknown (R154 repeated one). Checked offline; the 12 saved
 cancellation decide inputs are identical, and only the translator and report writer prompts
-differ. Live wording is not yet verified.
+differ. A live check (M106) translated three dated questions correctly. On R154's case the
+report still gave the same unknown under limits and, as a task, under the decision, so the
+repetition fix did not work there.
 
 ## Report labels (M102), 2026-11-15
 
