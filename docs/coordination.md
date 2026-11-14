@@ -480,7 +480,9 @@ another part already marks unknown (R154 repeated one). Checked offline; the 12 
 cancellation decide inputs are identical, and only the translator and report writer prompts
 differ. A live check (M106) translated three dated questions correctly. On R154's case the
 report still gave the same unknown under limits and, as a task, under the decision, so the
-repetition fix did not work there.
+repetition fix did not work there. M107 gives such a fact one home: a fact only the Branch Manager
+can establish goes only under `decision_needed`, and `limits` no longer holds it. On R154's
+replayed case one live report call then gave it once, under the decision.
 
 ## Report labels (M102), 2026-11-15
 
