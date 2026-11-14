@@ -6,9 +6,11 @@ the manager's own words (M10, M12). The company order is re-read before anything
 staff change wins over an old plan (M13). A rule failure returns a refusal for the model to act on.
 """
 
+import json
 import re
+from dataclasses import dataclass
 from datetime import timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -41,12 +43,29 @@ ARABIC_LETTER = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
 MIN_COPIED_TEXT = 15
 # Questions to one person in one case, a starting value to tune (M50).
 MAX_QUESTIONS_PER_PERSON = 3
+# A reviewer's send-back gives the agent room to act on it (M63). A starting value to tune.
+EXTRA_QUESTIONS_PER_SEND_BACK = 2
 MAX_CAUSES = 6
+MIN_CAUSES_TO_ASK = 2
+CHECK_BEFORE_PROPOSING = True
+ASK_EVERYONE_FIRST = True
 FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم بذلك؟ الرجاء الرد."
+
+
+@dataclass(frozen=True)
+class ReviewOutcome:
+    """What the manager is told about the review (M59, M63). The conclusion stays the agent's."""
+
+    reviewed: bool
+    concerns: tuple[str, ...] = ()
+    reviewer_view: str | None = None
 
 
 class ToolRefused(Exception):
     """A rule refused the action. The text goes back to the model, never to a person."""
+
+
+Thinking = Annotated[str, Field(max_length=300)]
 
 
 class AgentAction(Record):
@@ -71,6 +90,9 @@ class AgentAction(Record):
     ]
     role: CoordinationRole | None = None
     what_answer_changes: str | None = Field(default=None, max_length=400)
+    established: tuple[Thinking, ...] | None = None
+    cause_tests: tuple[Thinking, ...] | None = None
+    does_not_fit: tuple[Thinking, ...] | None = None
     first_value: str | None = Field(default=None, max_length=60)
     second_value: str | None = Field(default=None, max_length=60)
     cause_number: int | None = None
@@ -83,6 +105,7 @@ class AgentAction(Record):
     arabic_text: str | None = Field(default=None, max_length=1500)
     message_number: int | None = None
     quote: str | None = Field(default=None, max_length=800)
+    could_not_determine: str | None = Field(default=None, max_length=1500)
     what_happened: str | None = Field(default=None, max_length=1500)
     proposed_solution: str | None = Field(default=None, max_length=800)
     claim_numbers: tuple[int, ...] | None = None
@@ -121,6 +144,14 @@ class CaseTools:
         self.asked_about_decision = False
         self.asked_about_follow_through = False
         self.asked_who_acts = False
+        self.checked_conclusion = False
+        self.checked_everyone_asked = False
+        self.checked_manager_question = False
+        self.checked_deciding_facts = False
+        self.review: ReviewOutcome | None = None
+        self.sent_back_this_wake = 0
+        self.case_facts: dict = {}
+        self.model_context = None
 
     # What the model sees
 
@@ -149,6 +180,16 @@ class CaseTools:
             and message.thread_id == thread_id
             and message.dedupe_key.startswith("wake:")
         )
+
+    def send_backs(self) -> int:
+        return sum(
+            1
+            for event in self.store.case_trace(self.merchant_id, self.case.case_id)
+            if event.kind == "review_send_back"
+        )
+
+    def question_limit(self) -> int:
+        return MAX_QUESTIONS_PER_PERSON + EXTRA_QUESTIONS_PER_SEND_BACK * self.send_backs()
 
     def _proposal(self) -> CaseProposal | None:
         proposals = self.store.case_proposals(self.merchant_id, self.case.case_id)
@@ -239,7 +280,7 @@ class CaseTools:
             "waiting_for_their_reply": joined and self._awaiting_reply(thread.thread_id),
             "questions_left": None
             if self._decision_made()
-            else MAX_QUESTIONS_PER_PERSON
+            else self.question_limit()
             - (self._questions_asked(thread.thread_id) if thread is not None else 0),
         }
 
@@ -334,6 +375,7 @@ class CaseTools:
                 {"number": number, "kind": item.kind, "summary": item.summary}
                 for number, item in enumerate(self._evidence(), start=1)
             ],
+            "your_latest_thinking": self._latest_thinking(),
             "working_theory": [
                 {
                     "number": cause.number,
@@ -610,7 +652,8 @@ class CaseTools:
     async def _tool_compare_phones(self, action) -> dict:
         """Compare numbers from the record or people's words; code decides how they relate."""
         known = self._said_phones()
-        known = {**known, **self._record_phones(await self._details())}
+        for value, source in self._record_phones(await self._details()).items():
+            known[value] = f"{known[value]} and {source}" if value in known else source
         result = compare_phones(action.first_value or "", action.second_value or "")
         sources = []
         for value in (result.first_normalized, result.second_normalized):
@@ -682,7 +725,67 @@ class CaseTools:
         )
         return {"saved": True, "cause_number": cause.number, "state": cause.state}
 
+    @staticmethod
+    def _require_thinking(action) -> None:
+        if None in (action.established, action.cause_tests, action.does_not_fit):
+            raise ToolRefused(
+                "Think first: give established, cause_tests and does_not_fit. An empty list is "
+                "fine for does_not_fit."
+            )
+
+    def _latest_thinking(self) -> dict | None:
+        """Thinking from the latest question or proposal; a new wake has no other memory of it."""
+        for event in reversed(self.store.case_trace(self.merchant_id, self.case.case_id)):
+            action = event.data.get("action", {}) if event.kind == "tool_call" else {}
+            if "cause_tests" in action and "error" not in event.data.get("result", {}):
+                return {
+                    field: action.get(field, [])
+                    for field in ("established", "cause_tests", "does_not_fit")
+                }
+        return None
+
+    def _check_manager_question_once(self, role) -> None:
+        """The manager decides at the end, so investigation questions go to others first."""
+        if (
+            role != CoordinationRole.BRANCH_MANAGER
+            or self._proposal() is not None
+            or self.checked_manager_question
+        ):
+            return
+        self.checked_manager_question = True
+        raise ToolRefused(
+            "The Branch Manager decides at the end, and is not part of the investigation. Nothing "
+            "was sent. Ask someone else. Send this again only if nobody else could know the answer."
+        )
+
+    def _require_replies_in(self) -> None:
+        """Answers still coming could change the conclusion; only the deadline ends the wait."""
+        if self.wake.reason == "no_answer":
+            return
+        waiting = [
+            participant.role.value
+            for thread_id, participant in self._participants().items()
+            if self._awaiting_reply(thread_id)
+        ]
+        if waiting:
+            raise ToolRefused(
+                f"Still waiting for a reply from {', '.join(waiting)}. Call wait: their reply or "
+                "the silence deadline will wake you, and you can propose then."
+            )
+
     async def _tool_message_person(self, action) -> dict:
+        self._require_thinking(action)
+        if not self._decision_made():
+            if self.wake.reason == "no_answer" and not self.sent_back_this_wake:
+                raise ToolRefused(
+                    "Someone stayed silent past the deadline. Do not ask more: propose with what "
+                    "is known, and say who did not answer."
+                )
+            if len(self._causes()) < MIN_CAUSES_TO_ASK:
+                raise ToolRefused(
+                    f"Save at least {MIN_CAUSES_TO_ASK} separate possible causes with "
+                    "update_theory before asking anyone, one idea each."
+                )
         role = action.role
         if role is None:
             raise ToolRefused("role is required")
@@ -690,6 +793,7 @@ class CaseTools:
             raise ToolRefused(
                 "what_answer_changes is required: say what each possible answer would change."
             )
+        self._check_manager_question_once(role)
         self._require_clear_holder(role, action.holder_step)
         contact = self._contact(role, action.holder_step)
         if contact is None:
@@ -706,10 +810,10 @@ class CaseTools:
             )
         if (
             not self._decision_made()
-            and self._questions_asked(thread.thread_id) >= MAX_QUESTIONS_PER_PERSON
+            and self._questions_asked(thread.thread_id) >= self.question_limit()
         ):
             raise ToolRefused(
-                f"You have asked this person {MAX_QUESTIONS_PER_PERSON} questions on this case. "
+                f"You have asked this person {self.question_limit()} questions on this case. "
                 "Stop asking them, and propose with what is known."
             )
         key = f"wake:{self.wake.reference}:{thread.thread_id}"
@@ -766,6 +870,34 @@ class CaseTools:
         )
         return {"saved": True, "claim_number": len(self._claims())}
 
+    def save_replies_as_claims(self) -> None:
+        """Save every reply in full, attributed by code, so the model cannot misquote one."""
+        participants = self._participants()
+        saved = {claim.source_message_id for claim in self._claims()}
+        for message in self._messages():
+            if (
+                not isinstance(message, InboundMessage)
+                or message.message_id in saved
+                or not message.text.strip()
+            ):
+                continue
+            self.store.add_claim(
+                self.merchant_id,
+                CaseClaim(
+                    case_id=self.case.case_id,
+                    role=participants[message.thread_id].role,
+                    source_message_id=message.message_id,
+                    statement=AttributedStatement(
+                        actor_reference=self.store.load_thread(
+                            message.thread_id
+                        ).recipient.recipient_reference,
+                        text=message.text.strip(),
+                        source_reference=f"message:{message.message_id}",
+                        recorded_at=self.clock(),
+                    ),
+                ),
+            )
+
     def _new_evidence_since(self, proposal: CaseProposal) -> bool:
         if self.history.current_step.sequence > proposal.decided_at_step:
             return True
@@ -776,7 +908,29 @@ class CaseTools:
             for message in self._messages()
         )
 
+    def _check_conclusion_once(self) -> None:
+        """Asked once a wake, before the manager sees anything, so the theory can still change."""
+        if self.checked_conclusion or not CHECK_BEFORE_PROPOSING:
+            return
+        self.checked_conclusion = True
+        theory = [
+            {"number": c.number, "state": c.state, "cause": c.description} for c in self._causes()
+        ]
+        raise ToolRefused(
+            "Nothing was sent. Check your conclusion once, then call propose_to_manager again. "
+            f"Your theory: {json.dumps(theory, ensure_ascii=False)}. "
+            "(1) What is your best explanation of why this failed, and what supports it? A fact "
+            "someone reported is not an explanation. "
+            "(2) You do not need proof: the proposal is labelled as not verified, and the manager "
+            "decides. Mark your best-supported explanation as supported even if it is uncertain, "
+            "and list what is unknown. "
+            "(3) Ruled out needs evidence against a cause. Not proven leaves it open. "
+            "Say the cause could not be determined only when your causes are truly balanced. The "
+            "proposed solution should act on your best explanation."
+        )
+
     async def _tool_propose_to_manager(self, action) -> dict:
+        self._require_thinking(action)
         what, solution = (
             (action.what_happened or "").strip(),
             (action.proposed_solution or "").strip(),
@@ -798,6 +952,8 @@ class CaseTools:
         numbers = action.claim_numbers or ()
         if not numbers or any(not 1 <= number <= len(claims) for number in numbers):
             raise ToolRefused("claim_numbers must cite at least one saved claim")
+        self._require_replies_in()
+        self._check_conclusion_once()
         await self._require_unchanged()
         contact = self._contact(CoordinationRole.BRANCH_MANAGER)
         if contact is None:
@@ -819,6 +975,7 @@ class CaseTools:
             action.conflicts or (),
             unknowns,
             action.what_was_checked or (),
+            action.could_not_determine,
         )
         proposal = self.store.save_proposal(
             self.merchant_id,
@@ -854,12 +1011,41 @@ class CaseTools:
         evidence = "; ".join(self._describe_ref(ref) for ref in cause.evidence_refs)
         return f"- {cause.description}" + (f" Evidence: {evidence}." if evidence else "")
 
-    def _render(self, what, solution, claims, conflicts, unknowns, checked) -> str:
+    def _conclusion_lines(self, supported, undetermined) -> list[str]:
+        lines = [f"Most likely cause:\n{self._cause_line(cause)}" for cause in supported] or [
+            f"Could not determine the cause. {undetermined or ''}".strip()
+        ]
+        review = self.review
+        if review is None:
+            return lines
+        if not review.reviewed:
+            lines.append(
+                "Not reviewed: the independent review failed, so nobody checked this conclusion."
+            )
+            return lines
+        if review.concerns:
+            lines += ["", "The independent reviewer's unresolved concerns:"]
+            lines += [f"- {concern}" for concern in review.concerns]
+        if review.reviewer_view:
+            lines += ["", "The independent reviewer concluded differently:"]
+            lines.append(f"- {review.reviewer_view}")
+        if not review.concerns and not review.reviewer_view:
+            lines.append("An independent review of this investigation found no problem.")
+        return lines
+
+    def _render(
+        self, what, solution, claims, conflicts, unknowns, checked, undetermined=None
+    ) -> str:
         """Fixed English sections (M22, M45); code writes the facts, attributions and theory."""
         causes = self._causes()
         supported = [c for c in causes if c.state == CauseState.SUPPORTED]
         ruled_out = [c for c in causes if c.state == CauseState.RULED_OUT]
         still_open = [c for c in causes if c.state == CauseState.OPEN]
+        if undetermined:
+            # An undetermined conclusion names no cause, so any it leaned towards stays open.
+            still_open = supported + still_open
+            supported = []
+        conclusion = self._conclusion_lines(supported, undetermined)
         lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
         lines += [
             f"WASEL proposal for order {self.case.company_order_number}",
@@ -867,10 +1053,7 @@ class CaseTools:
             f"Why: {self.case.trigger.value.replace('_', ' ')}",
             "",
             "WASEL's conclusion (not a verified fact):",
-            *(
-                [f"Most likely cause:\n{self._cause_line(cause)}" for cause in supported]
-                or ["Could not determine the cause."]
-            ),
+            *conclusion,
             "",
             "Proposed solution:",
             solution,
@@ -1111,9 +1294,48 @@ class CaseTools:
         self.finished = "closed"
         return {"closed": True}
 
+    def _not_yet_asked(self) -> list[str]:
+        """The merchant and everyone who held the parcel, among those with no question yet."""
+        people = [("the merchant", self._contact(CoordinationRole.MERCHANT))]
+        holders = {}
+        for step in self.history.steps:
+            if step.holder.kind == "person":
+                holders[step.holder.reference] = step
+        people += [
+            (
+                f"the person at holder_step {step.sequence}",
+                self.history.holder_contact(step.sequence),
+            )
+            for step in holders.values()
+        ]
+        names = []
+        for name, contact in people:
+            thread = self.store.find_thread(contact) if contact else None
+            if contact and (thread is None or not self._questions_asked(thread.thread_id)):
+                names.append(name)
+        return names
+
+    def _check_everyone_asked_once(self) -> None:
+        """One person's silence must not end the investigation before anyone else was asked."""
+        if (
+            not ASK_EVERYONE_FIRST
+            or self.checked_everyone_asked
+            or self.wake.reason != "case_opened"
+        ):
+            return
+        self.checked_everyone_asked = True
+        unasked = self._not_yet_asked()
+        if unasked:
+            raise ToolRefused(
+                f"You have not asked {', '.join(unasked)}. If one person stays silent, the "
+                "deadline ends the questions, so ask now anyone who might know something, in this "
+                "wake. If someone truly cannot help, call wait again."
+            )
+
     async def _tool_wait(self, action) -> dict:
         proposal = self._proposal()
         self._require_merchant_told(proposal)
+        self._check_everyone_asked_once()
         if (
             self.wake.reason == f"reply_from_{CoordinationRole.BRANCH_MANAGER.value}"
             and proposal is not None

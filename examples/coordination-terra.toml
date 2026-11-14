@@ -1,0 +1,29 @@
+# Test only: GPT-6.1 Terra as the coordination agent, to compare with Luna (owner, 2026-11-04). Not a
+# model decision. Azure's route: OpenRouter lists it as zero data retention and supporting structured
+# output (checked 2026-11-04). Shares the coordination usage ledger.
+usage_ledger = "../data/coordination-usage.sqlite3"
+diagnostics_file = "../logs/coordination-diagnostics.jsonl"
+# Required by the shared settings format; the agent makes no Google calls.
+google_request_upper_usd = "0"
+provider_terms_checked = true
+pricing_checked_at = "2026-10-29T00:00:00Z"
+dataset = "synthetic"
+
+[[candidates]]
+model = "openai/gpt-6.1-terra"
+provider = "azure"
+response_provider = "Azure"
+input_usd_per_million = "1"
+output_usd_per_million = "5"
+max_output_tokens = 16000
+max_input_bytes = 150000
+token_parameter = "max_completion_tokens"
+reasoning_effort = "medium"
+
+# One wake: one decision plus room for corrections and reviews, and the step loop after a proposal.
+[limits]
+total_seconds = 600
+model_seconds = 120
+model_attempts = 24
+output_corrections = 2
+model_retries = 2

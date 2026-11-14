@@ -41,7 +41,37 @@ agent's only memory, so a wake after a restart is like any other.
 | `close_case` | Needs a company step newer than the case opening, or the manager's exact words. Closing messages nobody. |
 | `wait` | Refused if nothing would wake the case. Checked once if the manager just replied to a pending proposal. |
 
-**Investigation rules.** A question must say what each answer would change. Each person gets three
+**One-decision agent.** `DecisionAgent` in `coordination/decision.py` is an alternative for the investigation stage, used with
+`examples/coordination-decision.toml`. Code saves every reply as a claim, reads order details and earlier cases, and compares
+phone numbers before calling the model. The model returns one decision: unlimited thinking, its causes with each one's deciding
+fact, and ask, propose, wait or close. Code carries that out through the tools above, so their rules still apply, and code cites
+every claim in the proposal. A proposal states a best explanation, which needs a supported cause, or "could not determine" with the
+reason, in which case it names no cause. It also pushes back once if an open cause's deciding fact could still be asked. A refused decision
+goes back to the model, up to four decisions a wake, then the case is flagged. Once a proposal exists, the step loop takes over.
+
+**Model service errors.** OpenRouter can answer with an error body instead of a reply. One with a temporary
+code (408, 429, 500, 502, 503, 504, or a `rate_limit_exceeded` type) is retried like the same HTTP statuses, with
+the configured pauses; any other error body stays `model_refused_or_invalid_response`. The coordination model
+tries the settings' candidates in order: when the first stays temporarily unavailable after its retries, the next
+one is used, and a `model_fallback` event is recorded. `examples/coordination-decision.toml` lists GPT-6 Luna on
+Azure, then the same model and prices through OpenAI (owner, 2026-11-12; OpenAI's data terms are not checked in
+the project records, unlike Azure's).
+It has run only on invented data, in single runs per scenario.
+
+**Reviewer.** With `agent_kind="reviewed"`, a proposal is held while `coordination/review.py` makes two calls, on its own model when
+`reviewer_settings_path` is given, such as `examples/coordination-reviewer-haiku.toml`. One forms a view from the evidence without seeing the agent's
+causes, thinking or draft. The other audits the agent's whole path: whether each call was appropriate, how the result was interpreted, the next action,
+and whether the conclusion matches the evidence. It accepts, or sends the agent back with findings and a fix, at most twice. The agent writes the
+conclusion. Each send-back gives two more questions per person and three more decisions in that wake, and allows questions at the silence deadline for
+that wake. The reviewer sends nothing itself. The manager sees any unresolved concerns, and both views if they still differ. If it fails after retries,
+the proposal goes out labelled "Not reviewed". It has run only on invented data, in single runs, and its send-backs have not yet improved results.
+
+**Investigation rules.** The agent must save two separate causes before its first question, and give its thinking
+(facts established, what would test each cause, what does not fit) with every question and proposal. On the first wake
+code asks once whether the merchant and everyone who held the parcel were asked. Before a proposal, the manager is
+questioned only if the agent insists, after one refusal. It cannot propose while a reply is awaited, except at the 24-hour
+silence wake, which also refuses new questions. Before any proposal goes out, code asks it once to check its best
+explanation. A question must say what each answer would change. Each person gets three
 questions per case until the manager decides; after that the limit no longer applies, because people may need
 answers to carry out the decision. A message showing the company's phone number is refused until that person
 has given a number themselves, so answers stay independent. A proposal needs a saved theory. The agent gets
