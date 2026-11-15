@@ -42,6 +42,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
   branch recipient routing, a model-read merchant confirmation conversation with
   labelled merchant notes, and one recorded notice sent only after confirmation.
+- Conversation front door (`wasel_core.conversation`): one entry for every incoming message.
+  Code rules send it to the continue-or-save question, a menu choice, the topic a reply or tap
+  belongs to, the person's active order or pickup, their open coordination cases, or a fixed
+  menu reply; each person's current topic is kept in SQLite (schema 13). Intake and pickup are
+  not yet connected to it. Offline tests only.
 - [Delivery coordination](docs/coordination.md): one case investigator for rejected cancellations and delays/clocks.
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
   reports to the Branch Manager, carries out the manager's decision (watching the company record until

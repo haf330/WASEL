@@ -440,3 +440,22 @@ def test_the_decider_sees_a_new_company_step_wake(staff_case):
     company.state.advance(25 * 3600)
     asyncio.run(coord.run_due())
     assert models.m["decide"].seen[-1]["wake"]["reason"] == "new_company_step"
+
+
+def test_the_front_door_hands_a_holders_reply_to_the_real_coordinator(staff_case):
+    """CR-1: with no task of their own, a person with an open case reaches coordination."""
+    from wasel_core.conversation.front_door import FrontDoor, Incoming
+    from wasel_core.coordination.entry import CoordinationFrontEntry
+    from wasel_core.memory.topics import SQLiteTopicMemory
+
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    entry = CoordinationFrontEntry(coord)
+    assert entry.has_open_cases(HOLDER)
+    sent = [m for m in store.thread_messages(store.find_thread(HOLDER).thread_id)]
+    ours = next(m for m in sent if hasattr(m, "send_result") and m.send_result)
+    assert entry.owns_message(HOLDER, ours.send_result.provider_reference)
+    door = FrontDoor(SQLiteTopicMemory(store.database), messaging, {}, entry, company.state.now)
+    routed = asyncio.run(
+        door.receive(Incoming(person=HOLDER, text="I called twice.", dedupe_key="fd-1"))
+    )
+    assert routed.route == "coordination:attached"

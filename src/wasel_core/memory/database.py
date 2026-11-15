@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -135,6 +135,18 @@ MIGRATIONS = {
         "SELECT merchant_id,trigger_reference,case_id FROM coordination_cases",
         "CREATE TRIGGER coordination_trigger_no_update BEFORE UPDATE ON coordination_triggers "
         "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    # CR-1: one current topic per person, and which topic each of our messages belongs to.
+    13: (
+        "CREATE TABLE topics (topic_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
+        "kind TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('active','saved','closed')), "
+        "started_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+        "CREATE UNIQUE INDEX one_active_topic ON topics(person) WHERE state='active'",
+        "CREATE TABLE topic_people (person TEXT PRIMARY KEY, language TEXT, pending_menu TEXT)",
+        "CREATE TABLE topic_messages (provider_reference TEXT PRIMARY KEY, "
+        "topic_id TEXT NOT NULL REFERENCES topics(topic_id), recorded_at TEXT NOT NULL)",
+        "CREATE TABLE topic_inbound (dedupe_key TEXT PRIMARY KEY, person TEXT NOT NULL, "
+        "recorded_at TEXT NOT NULL)",
     ),
 }
 
