@@ -47,7 +47,9 @@ runs and no model is called.
      First live check (workspace M121, 2026-11-15, 21 invented items × 3): zero wrong
      attachments, but the Decisions choice picked "unclear" every time, so 36 of 42 replies that
      belonged to a case were held. The span path was 6 of 6. The choice question needs rework
-     before this path is useful.
+     before this path is useful. Since then the call asks one yes/no question per case, with each
+     case's latest question in it, and attaches only on one clear yes (≥ 0.8) with every other
+     case a clear no (≤ 0.2). Its rerun (M122): zero wrong, but 10 of 14 still held.
   An unclear or failed result stays saved but unassigned, and a fixed line asks which order, with
   one tap per order ("Order N", the order number and a neutral issue label) plus "Something else"
   for up to nine cases. The text stands alone for channels without taps. A later explicit
