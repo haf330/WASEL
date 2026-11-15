@@ -12,7 +12,9 @@ Check quantities, money/precision, field association and correction history. Rea
 Exact weight is optional; an absent weight is supported/absent. Supplied weight
 must match its source and be positive. parcel_service needs explicit merchant
 evidence: normal, bulky_heavy or explicit unknown. An omitted category stays
-unclassified; unknown is uncertainty, never normal. Neither 1X, fragility, price,
+unclassified; unknown is uncertainty, never normal. When the merchant never mentions the
+parcel's size or category and none is recorded, parcel_service is supported with source
+absent, like an absent weight: not uncertain and not a finding. Neither 1X, fragility, price,
 merchant identity nor any numeric threshold establishes category. No kilograms
 may be manufactured from a category. Category uncertainty alone does not block
 intake/submission: alternative service assignments may remain unresolved for
