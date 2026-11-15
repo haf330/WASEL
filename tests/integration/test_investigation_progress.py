@@ -226,3 +226,20 @@ def test_a_setback_step_goes_to_the_manager_and_never_closes(tmp_path):
     assert any(
         "A newer company step shows Delayed (No Answer) after the decision" in n for n in notices
     )
+
+
+def test_a_matching_step_at_the_deadline_closes_without_a_not_seen_notice(tmp_path):
+    models, play = decided_and_promised(tmp_path)
+    sequence = play.company.coordination.add_step(
+        play.number, "In Warehouse", holder=BRANCH_HOLDER
+    ).sequence
+    models.queue(
+        "read_decision_step",
+        {"done": True, "step_sequence": sequence, "why": "It is back at the branch."},
+    )
+    play.wait_due(25)
+    case = play.store.load_case(play.merchant, play.case_id)
+    # This fixture's branch has no contact, so the move flags `no_reachable_holder`; not ours.
+    assert case.closed_at is not None and case.flag_reason != "decision_not_seen"
+    notices = [e["text"] for e in play.transcript() if e["who"] == "To Branch Manager"]
+    assert not any("No newer company step" in n for n in notices)

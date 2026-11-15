@@ -678,7 +678,13 @@ class CaseCoordinator:
         ):
             self.store.require_delay_report(merchant, case.case_id, "cannot_or_silent")
         if deadline.kind == DeadlineKind.DECISION_NOT_SEEN:
-            await self._decision_not_seen(case, history)
+            # Judge any newer step first, so the notice never contradicts a step already there.
+            if changed:
+                await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
+            current = self.store.load_case(merchant, case.case_id)
+            if current.is_open:
+                await self._decision_not_seen(current, history)
+            return True
         if changed:
             await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
         elif deadline.kind == DeadlineKind.REMINDER:
