@@ -180,3 +180,12 @@ def test_the_live_router_has_its_own_capped_settings(monkeypatch):
     assert isinstance(router.chooser, LiveDecisionsChooser)
     assert all(e.max_output_tokens == ROUTER_MAX_OUTPUT_TOKENS for e in router.model.endpoints)
     assert all(e.reasoning_effort == "low" for e in router.model.endpoints)
+
+
+def test_a_reply_naming_an_order_outside_the_open_cases_holds_without_a_call():
+    first, second = case("SIM-A-1001"), case("SIM-B-1002")
+    chooser, spans, reports = Chooser("case_1"), SpanModel(), []
+    router = ReplyRouter(spans, chooser=chooser, allowance=Allowance(), diagnostics=reports.append)
+    assert route(router, "SIM-C-1003 was delivered already", (first, second)) is None
+    assert chooser.calls == [] and spans.calls == 0
+    assert reports[0]["path"] == "unlisted_order" and reports[0]["status"] == "held"
