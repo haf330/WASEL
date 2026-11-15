@@ -42,6 +42,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
   branch recipient routing, a model-read merchant confirmation conversation with
   labelled merchant notes, and one recorded notice sent only after confirmation.
+- [Order-message turn](docs/intake-turn.md) (`wasel_runtime.intake_turn`): bounded tool-call
+  loop, semantic review and repair, and reply, moved from the workspace playground (CR-4b step 2).
+  Six intake calls per message; every call recorded, with optional application-ledger
+  reservations and no spending limit. The playground now supplies that ledger in live mode.
+  A live replay after the move is pending; the application front-door task is step 3.
 - Order conversations save and resume (CR-4b step 1): `SingleOrderConversation.save()` returns
   JSON-ready state (the intake's details, evidence, transcript, history and address state, plus
   the conversation's review findings and turn) and `load()` restores it on a conversation built
@@ -56,8 +61,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - Conversation front door (`wasel_core.conversation`): one entry for every incoming message.
   Code rules send it to the continue-or-save question, a menu choice, the topic a reply or tap
   belongs to, the person's active order or pickup, their open coordination cases, or a fixed
-  menu reply; each person's current topic is kept in SQLite (schema 13). Intake and pickup are
-  not yet connected to it. Offline tests only.
+  menu reply; each person's current topic is kept in SQLite (schema 13). The workspace
+  playground connects intake and pickup to it and was live-checked (CR-4a).
+  An application host with a draft timer remains pending (CR-4b step 3).
 - Merchant outbox (`wasel_core.conversation.outbox`, schema 14): placed in front of the channel
   for coordination, it holds messages to a merchant busy in an order or pickup behind one notice
   (Answer now / After this order) and sends them as one numbered message when the merchant is
