@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from wasel_core.coordination.routing import CaseChoice, ReplyRouter
+from wasel_core.coordination.routing import ReplyRouter
 from wasel_core.domain.coordination import CaseTrigger, CoordinationCase
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext, GeographicLimits
 from wasel_runtime.coordination_decisions import DECISIONS_MODEL, LiveDecisionsChooser
@@ -37,21 +37,21 @@ def context():
     return EvaluationContext(GeographicLimits(), Allowance())
 
 
-def decisions_reply(choice="case_1", probabilities=None, **extra):
+def decisions_reply(answers=None, **extra):
     return {
         "model": DECISIONS_MODEL + "-20261006",
         "provider": "OpenAI",
-        "answers": {
-            "case": {
-                "type": "choice",
-                "choice": choice,
-                "confidence": 0.9,
-                "probabilities": probabilities or {"case_1": 0.95, "case_2": 0.03, "unclear": 0.02},
-            }
-        },
+        "answers": answers
+        or {"case_1": {"type": "noul", "noul": 0.95}, "case_2": {"type": "noul", "noul": 0.03}},
         "usage": {"input_tokens": 300, "output_tokens": 0, "cost": 0.00003},
         **extra,
     }
+
+
+QUESTIONS = {
+    "case_1": {"instructions": "Answers?", "true": "yes A", "false": "no"},
+    "case_2": {"instructions": "Answers?", "true": "yes B", "false": "no"},
+}
 
 
 def transport(reply, status=200, seen=None):
@@ -68,17 +68,18 @@ def key(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "SYNTHETIC-TEST-KEY")
 
 
-def test_the_adapter_pins_openai_denies_collection_and_reads_the_choice():
+def test_the_adapter_asks_one_yes_no_question_per_case_and_reads_each():
     seen = []
     chooser = LiveDecisionsChooser(transport=transport(decisions_reply(), seen=seen))
     ctx = context()
-    picked = asyncio.run(chooser.choose({"current_reply": "hi"}, "Which?", {"case_1": "A"}, ctx))
-    assert picked.choice == "case_1" and picked.probabilities["case_1"] == 0.95
+    yes = asyncio.run(chooser.judge({"new_reply": "hi"}, QUESTIONS, ctx))
+    assert yes == {"case_1": 0.95, "case_2": 0.03}
     body = seen[0]
     assert body["model"] == DECISIONS_MODEL
     assert body["provider"]["only"] == ["openai"] and body["provider"]["allow_fallbacks"] is False
     assert body["provider"]["data_collection"] == "deny" and "zdr" not in body["provider"]
-    assert body["questions"]["case"]["type"] == "choice"
+    assert {q["type"] for q in body["questions"].values()} == {"noul"}
+    assert body["questions"]["case_1"]["criteria"] == {"true": "yes A", "false": "no"}
     model_events = [e for e in ctx.events if e["kind"] == "model"]
     assert model_events and model_events[0]["reported_cost_usd"] == "0.00003"
 
@@ -89,24 +90,30 @@ def test_the_adapter_pins_openai_denies_collection_and_reads_the_choice():
         ({"error": {"message": "No endpoints found", "code": 404}}, 404),
         (decisions_reply(model="openai/other-model"), 200),
         (decisions_reply(provider="Azure"), 200),
-        ({**decisions_reply(), "answers": {"case": {"type": "refusal"}}}, 200),
+        (
+            decisions_reply({"case_1": {"type": "refusal"}, "case_2": {"type": "noul", "noul": 0}}),
+            200,
+        ),
+        (decisions_reply({"case_1": {"type": "noul", "noul": 0.9}}), 200),
     ],
 )
 def test_the_adapter_turns_bad_answers_into_failures(reply, status):
     chooser = LiveDecisionsChooser(transport=transport(reply, status))
     with pytest.raises(DependencyFailure):
-        asyncio.run(chooser.choose({"current_reply": "hi"}, "Which?", {"case_1": "A"}, context()))
+        asyncio.run(chooser.judge({"new_reply": "hi"}, QUESTIONS, context()))
 
 
 class Chooser:
-    def __init__(self, choice, probability=0.95, fail=False):
-        self.choice, self.probability, self.fail, self.calls = choice, probability, fail, []
+    """Scripted judge: `yes` maps case keys to probabilities; missing keys are 0."""
 
-    async def choose(self, state, instructions, criteria, context):
-        self.calls.append((state, criteria))
+    def __init__(self, yes=None, fail=False):
+        self.yes, self.fail, self.calls = yes or {}, fail, []
+
+    async def judge(self, state, questions, context):
+        self.calls.append((state, questions))
         if self.fail:
             raise DependencyFailure("unsupported_provider_request")
-        return CaseChoice(choice=self.choice, probabilities={self.choice: self.probability})
+        return {key: self.yes.get(key, 0.0) for key in questions}
 
 
 class SpanModel:
@@ -122,28 +129,40 @@ def route(router, text, cases, **kwargs):
     return asyncio.run(router.route(text, cases, **kwargs))
 
 
-def test_a_confident_choice_sends_the_whole_reply_to_that_case():
+def test_one_clear_yes_sends_the_whole_reply_to_that_case():
     first, second = case("SIM-A-1001"), case("SIM-B-1002")
-    chooser, spans = Chooser("case_2"), SpanModel()
+    chooser, spans = Chooser({"case_2": 0.9}), SpanModel()
     router = ReplyRouter(spans, chooser=chooser, allowance=Allowance())
-    routed = route(router, "I went at noon", (first, second))
-    assert [(r.case.case_id, r.exact_words) for r in routed] == [(second.case_id, "I went at noon")]
+    conversations = {second.case_id: [{"we_said": "Order SIM-B-1002: where is it?"}]}
+    routed = route(router, "On the shelf", (first, second), conversations=conversations)
+    assert [(r.case.case_id, r.exact_words) for r in routed] == [(second.case_id, "On the shelf")]
     assert spans.calls == 0
-    state, criteria = chooser.calls[0]
-    assert set(criteria) == {"case_1", "case_2", "unclear"}
-    assert state["cases"]["case_1"]["order_number"] == "SIM-A-1001"
+    state, questions = chooser.calls[0]
+    assert set(questions) == {"case_1", "case_2"}
+    assert "Order SIM-B-1002: where is it?" in questions["case_2"]["true"]
+    assert state["this_persons_open_cases"]["case_2"]["our_latest_question"].endswith(
+        "where is it?"
+    )
 
 
-@pytest.mark.parametrize("choice,probability", [("case_1", 0.6), ("unclear", 0.99)])
-def test_a_low_or_unclear_choice_holds(choice, probability):
+@pytest.mark.parametrize(
+    "yes",
+    [
+        {"case_1": 0.6},  # not a clear yes
+        {"case_1": 0.9, "case_2": 0.85},  # two yeses
+        {"case_1": 0.9, "case_2": 0.4},  # the other is not a clear no
+        {},  # no yes at all
+    ],
+)
+def test_anything_but_one_clear_yes_holds(yes):
     first, second = case("SIM-A-1001"), case("SIM-B-1002")
-    router = ReplyRouter(SpanModel(), chooser=Chooser(choice, probability), allowance=Allowance())
+    router = ReplyRouter(SpanModel(), chooser=Chooser(yes), allowance=Allowance())
     assert route(router, "I went at noon", (first, second)) is None
 
 
 def test_a_reply_naming_two_orders_and_a_held_clarification_use_the_span_model():
     first, second = case("SIM-A-1001"), case("SIM-B-1002")
-    chooser, spans = Chooser("case_1"), SpanModel()
+    chooser, spans = Chooser({"case_1": 0.9}), SpanModel()
     router = ReplyRouter(spans, chooser=chooser, allowance=Allowance())
     route(router, "SIM-A-1001 is ready; SIM-B-1002 should wait", (first, second))
     route(router, "Order SIM-A-1001", (first, second), held_text="it is ready")
@@ -152,7 +171,7 @@ def test_a_reply_naming_two_orders_and_a_held_clarification_use_the_span_model()
 
 def test_a_choice_naming_another_order_than_the_reply_is_refused_by_the_gate():
     first, second = case("SIM-A-1001"), case("SIM-B-1002")
-    router = ReplyRouter(SpanModel(), chooser=Chooser("case_1"), allowance=Allowance())
+    router = ReplyRouter(SpanModel(), chooser=Chooser({"case_1": 0.9}), allowance=Allowance())
     assert route(router, "SIM-B-1002 is ready", (first, second)) is None
 
 
@@ -161,7 +180,7 @@ def test_a_failed_choice_call_holds_and_is_reported():
     reports = []
     router = ReplyRouter(
         SpanModel(),
-        chooser=Chooser("case_1", fail=True),
+        chooser=Chooser(fail=True),
         allowance=Allowance(),
         diagnostics=reports.append,
     )
@@ -184,7 +203,7 @@ def test_the_live_router_has_its_own_capped_settings(monkeypatch):
 
 def test_a_reply_naming_an_order_outside_the_open_cases_holds_without_a_call():
     first, second = case("SIM-A-1001"), case("SIM-B-1002")
-    chooser, spans, reports = Chooser("case_1"), SpanModel(), []
+    chooser, spans, reports = Chooser({"case_1": 0.9}), SpanModel(), []
     router = ReplyRouter(spans, chooser=chooser, allowance=Allowance(), diagnostics=reports.append)
     assert route(router, "SIM-C-1003 was delivered already", (first, second)) is None
     assert chooser.calls == [] and spans.calls == 0

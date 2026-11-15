@@ -1,9 +1,9 @@
 """OpenAI's Decisions API through OpenRouter's alpha endpoint, for reply routing (M118).
 
-One `choice` question per call. The request pins the OpenAI provider with no fallback and asks
-for `data_collection: deny`. It does not require zero data retention: no zero-retention
-endpoint serves this model on OpenRouter (M119), and the owner accepted that for routing
-calls only (M120). The endpoint is alpha; its shape may change.
+One yes/no question per case per call (M122). The request pins the OpenAI provider with no
+fallback and asks for `data_collection: deny`. It does not require zero data retention: no
+zero-retention endpoint serves this model on OpenRouter (M119), and the owner accepted that
+for routing calls only (M120). The endpoint is alpha; its shape may change.
 """
 
 import json
@@ -13,7 +13,6 @@ from decimal import Decimal, InvalidOperation
 
 import httpx
 
-from wasel_core.coordination.routing import CaseChoice
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
 from wasel_runtime.geography.http import JsonHTTP
 
@@ -26,12 +25,14 @@ MAX_INPUT_BYTES = 60_000
 
 
 class LiveDecisionsChooser:
+    """One yes/no (`noul`) question per case in a single request (M122)."""
+
     def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.transport = transport
 
-    async def choose(
-        self, state: dict, instructions: str, criteria: dict[str, str], context: EvaluationContext
-    ) -> CaseChoice:
+    async def judge(
+        self, state: dict, questions: dict[str, dict], context: EvaluationContext
+    ) -> dict[str, float]:
         key = os.environ.get("OPENROUTER_API_KEY")
         if not key:
             raise DependencyFailure("missing_credentials")
@@ -39,7 +40,12 @@ class LiveDecisionsChooser:
             "model": DECISIONS_MODEL,
             "state": state,
             "questions": {
-                "case": {"type": "choice", "instructions": instructions, "criteria": criteria}
+                name: {
+                    "type": "noul",
+                    "instructions": spec["instructions"],
+                    "criteria": {"true": spec["true"], "false": spec["false"]},
+                }
+                for name, spec in questions.items()
             },
             "provider": {
                 "only": [DECISIONS_PROVIDER],
@@ -66,10 +72,10 @@ class LiveDecisionsChooser:
                 body=body,
                 headers={"Authorization": "Bearer " + key},
             )
-        return self._answer(reply, context, time.monotonic() - started)
+        return self._answers(reply, set(questions), context, time.monotonic() - started)
 
     @staticmethod
-    def _answer(reply: dict, context: EvaluationContext, elapsed: float) -> CaseChoice:
+    def _answers(reply: dict, names: set, context: EvaluationContext, elapsed: float) -> dict:
         try:
             if "error" in reply:
                 raise DependencyFailure("model_refused_or_invalid_response")
@@ -79,16 +85,20 @@ class LiveDecisionsChooser:
             provider = reply.get("provider")
             if not isinstance(provider, str) or provider.casefold() != DECISIONS_PROVIDER:
                 raise DependencyFailure("unexpected_provider")
-            answer = reply["answers"]["case"]
-            if answer.get("type") == "refusal":
-                raise DependencyFailure("model_refusal")
-            if answer.get("type") != "choice":
+            answers = reply["answers"]
+            if set(answers) != names:
                 raise DependencyFailure("invalid_model_response")
-            probabilities = {
-                str(option): float(value) for option, value in answer["probabilities"].items()
-            }
-            if any(not 0 <= value <= 1 for value in probabilities.values()):
-                raise DependencyFailure("invalid_model_response")
+            result = {}
+            for name in names:
+                answer = answers[name]
+                if answer.get("type") == "refusal":
+                    raise DependencyFailure("model_refusal")
+                if answer.get("type") != "noul":
+                    raise DependencyFailure("invalid_model_response")
+                value = float(answer["noul"])
+                if not 0 <= value <= 1:
+                    raise DependencyFailure("invalid_model_response")
+                result[name] = value
             usage = reply.get("usage") or {}
             cost = usage.get("cost")
             if cost is not None:
@@ -104,10 +114,6 @@ class LiveDecisionsChooser:
                 completion_tokens=usage.get("output_tokens"),
                 reported_cost_usd=str(cost) if cost is not None else None,
             )
-            return CaseChoice(
-                choice=str(answer["choice"]),
-                probabilities=probabilities,
-                confidence=answer.get("confidence"),
-            )
+            return result
         except (KeyError, TypeError, ValueError, AttributeError, InvalidOperation):
             raise DependencyFailure("invalid_model_response") from None
