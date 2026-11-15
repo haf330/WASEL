@@ -15,6 +15,12 @@ from wasel_core.domain.coordination import (
     CancellationRejectionsRequest,
     CancellationRejectionsResult,
 )
+from wasel_core.domain.coordination_reads import (
+    ActiveCoordinationOrdersRequest,
+    ActiveCoordinationOrdersResult,
+    DelayEventsRequest,
+    DelayEventsResult,
+)
 from wasel_core.domain.creation import CompanyOrderCreationRequest, CompanyOrderCreationResult
 from wasel_core.domain.logistics import (
     CompanyOrderDetailsResult,
@@ -262,5 +268,25 @@ class SimulatorHTTPClient:
             request,
             CancellationRejectionsResult,
             "cancellation rejections",
+            {"merchant_id": request.account_context.merchant_id},
+        )
+
+    async def list_delay_events(self, request):
+        request = DelayEventsRequest.model_validate_json(request.model_dump_json())
+        return await self._read(
+            "/v1/coordination/delays",
+            request,
+            DelayEventsResult,
+            "delay events",
+            {"merchant_id": request.account_context.merchant_id},
+        )
+
+    async def list_active_coordination_orders(self, request):
+        request = ActiveCoordinationOrdersRequest.model_validate_json(request.model_dump_json())
+        return await self._read(
+            "/v1/coordination/active-orders",
+            request,
+            ActiveCoordinationOrdersResult,
+            "active coordination orders",
             {"merchant_id": request.account_context.merchant_id},
         )

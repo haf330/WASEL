@@ -12,10 +12,11 @@ from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
-from wasel_core.coordination.tools import AgentAction, CaseTools, ToolRefused
+from wasel_core.coordination.tools import AgentAction, CaseTools, ToolRefused, check_outgoing
+from wasel_core.coordination.watching import cancellation_opening, is_cancellation
 from wasel_core.domain.coordination import (
     CaseTraceEvent,
     CommitmentState,
@@ -31,7 +32,30 @@ from wasel_core.memory.database import MemoryConflict
 
 HERE = Path(__file__).parent
 # What each role may do, a draft (owner); company facts stay under T009.
-ROLE_LIMITS = json.loads((HERE / "roles.json").read_text(encoding="utf-8"))["limits"]
+_ROLES = json.loads((HERE / "roles.json").read_text(encoding="utf-8"))
+ALL_ROLE_LIMITS = _ROLES["limits"]
+ROLE_LIMITS = {role: limits for role, limits in ALL_ROLE_LIMITS.items() if role != "branch_staff"}
+# M94: on a rejected cancellation staff hold the parcel but did not see the attempt.
+CANCELLATION_ROLE_LIMITS = {
+    **ALL_ROLE_LIMITS,
+    "branch_staff": {
+        "can": ALL_ROLE_LIMITS["branch_staff"]["can"],
+        "cannot": [
+            *ALL_ROLE_LIMITS["branch_staff"]["cannot"],
+            *_ROLES["cancellation_branch_staff_cannot"],
+        ],
+    },
+}
+
+
+def role_limits_for(store, case):
+    if any(
+        p.role == CoordinationRole.BRANCH_STAFF
+        for p in store.participants(case.merchant_id, case.case_id)
+    ):
+        return CANCELLATION_ROLE_LIMITS if is_cancellation(store, case) else ALL_ROLE_LIMITS
+    return ROLE_LIMITS
+
 
 LOCAL = ZoneInfo("Asia/Beirut")
 
@@ -46,7 +70,11 @@ CHECK_TOOLS = {
     "earlier_cases": "read_earlier_cases",
 }
 
-PEOPLE_ROLES = (CoordinationRole.MERCHANT, CoordinationRole.PARCEL_HOLDER)
+PEOPLE_ROLES = (
+    CoordinationRole.MERCHANT,
+    CoordinationRole.PARCEL_HOLDER,
+    CoordinationRole.BRANCH_STAFF,
+)
 
 EXPECTS_REPLY = ("question", "request", "confirmation")
 
@@ -74,7 +102,8 @@ class Closing(Record):
 
 
 class AccountSide(Record):
-    source: Literal["merchant", "parcel_holder", "customer", "record"]
+    # M102: staff accounts had no source of their own and were labelled "Parcel holder".
+    source: Literal["merchant", "parcel_holder", "branch_staff", "customer", "record"]
     holder_step: int | None = None
     text: str = Field(max_length=200)
 
@@ -87,6 +116,8 @@ class Difference(Record):
 ROLE_LABEL = {
     "merchant": "Merchant",
     "parcel_holder": "Parcel holder",
+    "branch_staff": "Branch staff",
+    "branch_manager": "Branch Manager",
     "customer": "Customer",
     "record": "Record",
 }
@@ -120,8 +151,22 @@ def _sentence(text: str) -> str:
     return text if text.rstrip("\"'”’)").endswith((".", "!", "?")) else text + "."
 
 
-def _who(ref: dict) -> str:
+def holder_label(history, holder_step=None) -> str:
+    """M102: "Parcel holder" only for a person who holds it now; earlier holders say so."""
+    current = history.current_step if history is not None else None
+    if (
+        current is not None
+        and current.holder.kind == "person"
+        and (holder_step is None or holder_step == current.sequence)
+    ):
+        return ROLE_LABEL["parcel_holder"]
+    return "Person who held the parcel"
+
+
+def _who(ref: dict, history=None) -> str:
     role = ref.get("role") or ref.get("source")
+    if role == "parcel_holder" and history is not None:
+        return holder_label(history, ref.get("holder_step"))
     # No fixed "(through the merchant)" for the customer: the story says who passed each part on
     # (R091).
     return ROLE_LABEL.get(role, role)
@@ -138,8 +183,23 @@ class Correction(Record):
 
 
 class ConfirmationRead(Record):
-    status: Literal["confirmed", "corrected", "not_addressed"]
+    # M99: R151/R153 read "I can't confirm ..." as confirmed; a stated unknown has its own status.
+    status: Literal["confirmed", "corrected", "not_confirmed", "not_addressed"]
     corrections: tuple[Correction, ...] = ()
+    # M101: bounded so a repeating list cannot run to the output cap.
+    unconfirmed: tuple[
+        Literal["customer_name", "customer_phone", "address", "order_price"], ...
+    ] = Field(default=(), max_length=4)
+
+    @model_validator(mode="after")
+    def _unconfirmed_only_when_not_confirmed(self):
+        if len(set(self.unconfirmed)) != len(self.unconfirmed):
+            raise ValueError("list each field in `unconfirmed` once")
+        if (self.status == "not_confirmed") != bool(self.unconfirmed):
+            raise ValueError(
+                "`not_confirmed` lists the fields in `unconfirmed`; other statuses do not"
+            )
+        return self
 
 
 class DecisionRead(Record):
@@ -256,18 +316,26 @@ class InvestigatorBase(CaseAgentBase):
         for step in steps:
             step["recorded_at_local"] = self._local(step.pop("occurred_at"))
         last = steps[-1]
-        view["opening_messages"] = {
-            "from_whoever_asked_to_cancel": " ".join(
-                str(last[key]) for key in ("reason", "detail") if last.get(key)
-            ),
-            "from_the_merchant": tools._claims()[0].statement.text,
-        }
+        if is_cancellation(tools.store, tools.case):
+            view["opening_messages"] = {
+                "from_whoever_asked_to_cancel": " ".join(
+                    str(last[key]) for key in ("reason", "detail") if last.get(key)
+                ),
+                "from_the_merchant": cancellation_opening(tools).statement.text,
+            }
+        else:
+            view["opening_messages"] = {
+                "what_triggered_this_case": [
+                    t.model_dump(mode="json")
+                    for t in tools.store.case_triggers(tools.merchant_id, tools.case.case_id)
+                ]
+            }
         holder = tools.history.current_step.holder
         view["holder_on_record"] = {
             "kind": holder.kind,
             "name": holder.display_name or holder.reference,
         }
-        view["role_limits"] = ROLE_LIMITS
+        view["role_limits"] = role_limits_for(tools.store, tools.case)
         view["confirmations"] = self._confirmations_view(tools)
         view["waiting_for"] = self._waiting_view(tools)
         view["stage"] = stage
@@ -298,7 +366,12 @@ class InvestigatorBase(CaseAgentBase):
         thread = tools.store.find_thread(contact) if contact else None
         conversation = []
         if thread is not None:
-            for message in tools.store.thread_messages(thread.thread_id):
+            visible = (
+                [m for m in tools._messages() if m.thread_id == thread.thread_id]
+                if role == CoordinationRole.BRANCH_STAFF
+                else tools.store.thread_messages(thread.thread_id)
+            )
+            for message in visible:
                 if isinstance(message, InboundMessage):
                     conversation.append({"they_said": message.text})
                 else:
@@ -313,6 +386,8 @@ class InvestigatorBase(CaseAgentBase):
     ) -> list[str]:
         """Write and send one message. Returns problems for the deciding step."""
         kind = kind or message.kind
+        role, holder_step = tools.holder_target(message.role, message.holder_step)
+        message = message.model_copy(update={"role": role, "holder_step": holder_step})
         contact, thread, conversation, known = self._thread_view(
             tools, message.role, message.holder_step
         )
@@ -343,7 +418,7 @@ class InvestigatorBase(CaseAgentBase):
             "why": why,
             "share": message.share,
             "must_act_on_decision": asks_to_act,
-            "role_limits": ROLE_LIMITS,
+            "role_limits": role_limits_for(tools.store, tools.case),
             "also_ask_to_confirm": self._unconfirmed(tools, thread),
             "language_known": known,
             "conversation_with_them": conversation,
@@ -404,7 +479,7 @@ class InvestigatorBase(CaseAgentBase):
                 return ["These exact words were already sent to this person."]
             prefix = "wake" if kind in EXPECTS_REPLY else kind
             confirmation = (
-                self._pending_confirmation(tools, thread) if kind in EXPECTS_REPLY else None
+                self._pending_confirmation(tools, thread, role) if kind in EXPECTS_REPLY else None
             )
             if confirmation:
                 label = "SIMULATED - no real delivery\n"
@@ -441,7 +516,10 @@ class InvestigatorBase(CaseAgentBase):
     def _confirmation_text(self, tools) -> str:
         return CONFIRMATION.format(number=tools.case.company_order_number, **tools.confirm_values)
 
-    def _pending_confirmation(self, tools, thread) -> str | None:
+    def _pending_confirmation(self, tools, thread, role=None) -> str | None:
+        # M95: staff can only read back the label or record the check repeats.
+        if role == CoordinationRole.BRANCH_STAFF:
+            return None
         sent = {e.data["thread_id"] for e in self._events(tools, "confirmation_sent")}
         if str(thread.thread_id) in sent or not getattr(tools, "confirm_values", None):
             return None
@@ -451,12 +529,18 @@ class InvestigatorBase(CaseAgentBase):
         """At the start, everyone not yet sent one gets the confirmation on its own."""
         if not tools.confirm_values:
             return
-        people = [(CoordinationRole.MERCHANT, None)]
-        people += [(CoordinationRole.PARCEL_HOLDER, step) for step in self._holder_steps(tools)]
+        people = self._case_people(tools)
         for role, step in people:
+            if role == CoordinationRole.BRANCH_STAFF:
+                continue  # M94/M95: no details check or opening message to staff.
             contact = tools._contact(role, step)
             if contact is None:
                 continue
+            thread = tools.store.find_thread(contact)
+            if not is_cancellation(tools.store, case) and (
+                thread is None or thread.thread_id not in tools._participants()
+            ):
+                continue  # Delay contacts are asked only when the investigation needs them.
             thread = tools.store.thread_for(contact, at=tools.clock())
             if self._pending_confirmation(tools, thread) is None:
                 continue
@@ -473,6 +557,15 @@ class InvestigatorBase(CaseAgentBase):
                 "confirmation",
                 confirmation=True,
             )
+
+    def _case_people(self, tools):
+        people = [(CoordinationRole.MERCHANT, None)]
+        people += [(CoordinationRole.PARCEL_HOLDER, step) for step in self._holder_steps(tools)]
+        if tools.history.current_step.holder.kind in ("branch", "virtual"):
+            route = tools.holder_route()
+            if route.contact is not None and route.role == CoordinationRole.BRANCH_STAFF:
+                people.append((route.role, route.step_sequence))
+        return people
 
     def _holder_steps(self, tools) -> list[int]:
         steps = {}
@@ -509,16 +602,26 @@ class InvestigatorBase(CaseAgentBase):
         for number in range(len(tools._messages()), 0, -1):
             message = tools._messages()[number - 1]
             if isinstance(message, InboundMessage) and participants[message.thread_id].role == role:
+                if role == CoordinationRole.BRANCH_MANAGER and tools.store.load_thread(
+                    message.thread_id
+                ).recipient != tools._contact(role):
+                    continue
                 return number, message
         return None, None
 
     async def _after_report(self, case, tools) -> WakeOutcome:
         number, message = self._latest_from(tools, CoordinationRole.BRANCH_MANAGER)
         proposal = tools._proposal()
+        if message is None or message.received_at < proposal.created_at:
+            return await self._steps(case, tools, "report_with_manager")
         read = await self._call(
             tools,
             "read_decision",
-            {"report": proposal.text, "manager_reply": message.text, "role_limits": ROLE_LIMITS},
+            {
+                "report": proposal.text,
+                "manager_reply": message.text,
+                "role_limits": role_limits_for(tools.store, tools.case),
+            },
         )
         if read.kind == "unclear":
             ask = Message(
@@ -559,8 +662,7 @@ class InvestigatorBase(CaseAgentBase):
                 case, "manager_task", proposal_id=str(proposal.proposal_id), task=read.task or quote
             )
             return await self._steps(case, tools, "investigating")
-        people = [(CoordinationRole.MERCHANT, None)]
-        people += [(CoordinationRole.PARCEL_HOLDER, step) for step in self._holder_steps(tools)]
+        people = self._case_people(tools)
         acting = False
         for role, step in people:
             if tools._contact(role, step) is None:
@@ -676,9 +778,18 @@ class InvestigationCoordinator(CaseCoordinator):
             p.thread_id: p.role for p in self.store.participants(case.merchant_id, case.case_id)
         }
         role = participants.get(deadline.thread_id)
+        visible = (
+            [
+                m
+                for m in self.store.case_messages(case.merchant_id, case.case_id)
+                if m.thread_id == thread.thread_id
+            ]
+            if role == CoordinationRole.BRANCH_STAFF
+            else self.store.thread_messages(thread.thread_id)
+        )
         conversation = [
             {"they_said": m.text} if isinstance(m, InboundMessage) else {"we_said": m.request.text}
-            for m in self.store.thread_messages(thread.thread_id)
+            for m in visible
         ]
         context = EvaluationContext(self.limits, self.allowance)
 
@@ -702,7 +813,7 @@ class InvestigationCoordinator(CaseCoordinator):
             )
             or role == CoordinationRole.MERCHANT,
             "conversation_with_them": conversation,
-            "role_limits": ROLE_LIMITS,
+            "role_limits": role_limits_for(self.store, case),
         }
         try:
             written = await self.calls.ask("write_message", brief, context, trace)
@@ -714,6 +825,12 @@ class InvestigationCoordinator(CaseCoordinator):
             text = f"{text}\n\n{written.arabic_text}"
         if self.policy.simulated:
             text = f"SIMULATED - no real delivery\n{text}"
+        if role == CoordinationRole.BRANCH_STAFF:
+            try:
+                check_outgoing(self.store, case, role, text)
+            except ToolRefused as refusal:
+                trace("staff_reminder_refused", reason=str(refusal))
+                return await super()._remind(case, deadline)
         await self.messenger.send(
             deadline.thread_id,
             ((case.merchant_id, case.case_id),),

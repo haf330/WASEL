@@ -1,0 +1,404 @@
+"""D4 scripted mechanics. Invented scenarios; no claim of live reasoning acceptance."""
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+import test_coordination_staff as staff_support
+from test_coordination_records import DRIVER, MERCHANT, person
+from test_coordination_staff import (
+    BRANCH,
+    DELIVERY_MANAGER,
+    STAFF,
+    agent_tools,
+    seed,
+)
+from test_investigation_agent import REPORT, Models, ask, step
+
+from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
+from wasel_core.coordination.investigation import agent as inv
+
+staff_case = staff_support.staff_case
+
+HOLDER = person("synthetic:driver-7")
+QUOTE = "I reached the customer. We agreed I will deliver on this trip."
+
+
+def prepare(fixture, holder=DRIVER, trigger="delay"):
+    company, store, policy = fixture
+    number = seed(company, holder, trigger)
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coord = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]))
+    models.m["decide"].default = step("wait")
+    opened = asyncio.run(
+        coord.poll_delays(MERCHANT) if trigger == "delay" else coord.poll_rejections(MERCHANT)
+    )
+    return company, store, policy, number, models, messaging, coord, opened[0]
+
+
+def quiet(fixture):
+    values = prepare(fixture)
+    company, store, policy, number, models, messaging, coord, case = values
+    # Derive the reply number from actual evidence identity instead of assuming send count.
+    original = models.m["decide"].default
+
+    def agree(_):
+        seen = models.m["decide"].seen[-1]
+        number = next(m["number"] for m in seen["messages"] if m.get("text") == QUOTE)
+        return step(
+            "quiet_wait",
+            agreement={
+                "next_step": "Delivery on this trip",
+                "sources": [{"message": number, "quote": QUOTE}],
+            },
+        )
+
+    models.m["decide"].default = agree
+    asyncio.run(coord.receive(HOLDER, QUOTE, dedupe_key="agreement"))
+    models.m["decide"].default = original
+    assert store.load_case(MERCHANT, case.case_id).delay_watch is not None
+    return values
+
+
+def report(models, reason=None):
+    models.queue("decide", step("report", **({"report_reason": reason} if reason else {})))
+    payload = dict(REPORT)
+    payload["record_and_delay"] = payload.pop("record_and_rejection")
+    payload["agreement"] = "Delivery on this trip was agreed." if reason is None else "None"
+    models.queue("write_report", payload)
+
+
+def test_quiet_wait_survives_restart_checks_without_models_and_closes_on_matching_step(staff_case):
+    company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
+    watch = store.load_case(MERCHANT, case.case_id).delay_watch
+    assert watch.sources[0].quote == QUOTE
+    assert watch.sources[0].actor_reference == HOLDER.recipient_reference
+    assert watch.agreed_at_step == 1
+    pending = [d for d in store.case_deadlines(MERCHANT, case.case_id) if d.state == "pending"]
+    assert [d.kind for d in pending] == ["timeline_check"]
+    calls = sum(len(m.seen) for m in models.m.values())
+    sent = len(messaging.messages)
+    company.state.advance(25 * 3600)
+    restarted = models.factory(store, messaging, company, policy, company.state.now)
+    asyncio.run(restarted.run_due())
+    assert sum(len(m.seen) for m in models.m.values()) == calls
+    assert len(messaging.messages) == sent
+    company.coordination.add_step(number, "Delivered", holder=DRIVER, branch_id="current")
+    models.queue(
+        "decide",
+        step(
+            "close",
+            closing={
+                "step_sequence": 2,
+                "reason": "Delivered records the agreed delivery on this trip.",
+            },
+        ),
+    )
+    company.state.advance(25 * 3600)
+    asyncio.run(restarted.run_due())
+    assert not store.load_case(MERCHANT, case.case_id).is_open
+    assert not store.case_proposals(MERCHANT, case.case_id)
+    assert not models.m["write_report"].seen
+
+
+def test_unrelated_movement_keeps_agreement_open(staff_case):
+    company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
+    company.coordination.add_step(number, "In Warehouse", holder=BRANCH, branch_id="current")
+    company.state.advance(25 * 3600)
+    asyncio.run(coord.run_due())
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.is_open and current.delay_watch.agreed_at_step == 1
+    assert models.m["decide"].seen[-1]["agreed_next_step"]["next_step"] == "Delivery on this trip"
+    assert not store.case_proposals(MERCHANT, case.case_id)
+    assert any(
+        d.kind == "timeline_check" and d.state == "pending"
+        for d in store.case_deadlines(MERCHANT, case.case_id)
+    )
+
+
+@pytest.mark.parametrize("reason", ["order_change", "unsettled_conflict", "cannot_or_silent"])
+def test_three_judged_report_situations_reach_manager(staff_case, reason):
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    report(models, reason)
+    asyncio.run(coord.receive(HOLDER, "An invented account needing a decision.", dedupe_key=reason))
+    assert store.load_case(MERCHANT, case.case_id).delay_report_required == reason
+    assert len(store.case_proposals(MERCHANT, case.case_id)) == 1
+    seen = models.m["write_report"].seen[-1]
+    assert seen["rules_card"] == "delay"
+    assert "from_the_merchant" not in seen["opening_messages"]
+    thread = store.find_thread(DELIVERY_MANAGER)
+    assert thread is not None
+
+
+@pytest.mark.parametrize("kind", ["delay", "late_limit", "no_action_limit"])
+def test_new_trigger_after_agreement_requires_report_and_refuses_quiet_or_close(staff_case, kind):
+    company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
+    if kind == "delay":
+        company.coordination.add_step(number, "Delayed", holder=DRIVER, branch_id="current")
+        report(models)
+        asyncio.run(coord.poll_delays(MERCHANT))
+    else:
+        from wasel_core.domain.coordination import CoordinationTrigger
+
+        trigger = CoordinationTrigger(
+            merchant_id=MERCHANT,
+            company_order_number=number,
+            trigger=kind,
+            trigger_reference="invented:" + kind,
+            step_sequence=1,
+            occurred_at=company.state.now(),
+            recorded_at=company.state.now(),
+            data={"limit": 72},
+        )
+        _, _, marker = store.accept_trigger(trigger)
+        # Both close and quiet waiting must be refused before the queued report.
+        models.queue(
+            "decide",
+            step(
+                "quiet_wait",
+                agreement={"next_step": "Try later", "sources": [{"message": 1, "quote": QUOTE}]},
+            ),
+            step("close", closing={"step_sequence": 1, "reason": "Unproven."}),
+        )
+        report(models)
+        asyncio.run(coord._wake(case, "trigger_received", marker))
+    assert (
+        store.load_case(MERCHANT, case.case_id).delay_report_required
+        == "new_trigger_after_agreement"
+    )
+    assert store.case_proposals(MERCHANT, case.case_id)
+    assert store.load_case(MERCHANT, case.case_id).delay_watch is not None
+
+
+def test_clock_case_asks_current_branch_staff(staff_case):
+    company, store, policy = staff_case
+    number = company.state.add_portal_order(MERCHANT)
+    company.coordination.add_step(number, "In Warehouse", holder=BRANCH, branch_id="current")
+    company.coordination.set_delivery_branch(number, "delivery")
+    company.state.advance(96 * 3600)
+    models, messaging = Models(), RecordingMessagingAdapter()
+    models.queue("decide", step("ask", ask=[ask("branch_staff", "Where is the parcel?")]))
+    models.m["decide"].default = step("wait")
+    coord = models.factory(store, messaging, company, policy, company.state.now)
+    cases = asyncio.run(coord.check_clocks(MERCHANT))
+    assert cases and len({c.case_id for c in cases}) == 1
+    assert models.m["decide"].seen[0]["rules_card"] == "delay"
+    assert store.find_thread(STAFF)
+    assert not store.find_thread(DELIVERY_MANAGER)
+
+
+def test_mixed_case_switches_to_cancellation_and_reports(staff_case):
+    company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
+    company.coordination.add_step(number, "Request Cancel", holder=DRIVER, branch_id="current")
+    company.coordination.reject_cancellation(number, "Keep this order", "synthetic:merchant")
+    models.queue("decide", step("wait"))
+    asyncio.run(coord.poll_rejections(MERCHANT))
+    models.queue("decide", step("report"))
+    models.queue("write_report", REPORT)
+    asyncio.run(
+        coord.receive(person("synthetic:merchant"), "Details are correct.", dedupe_key="merchant")
+    )
+    assert store.case_proposals(MERCHANT, case.case_id)
+    seen = models.m["decide"].seen[-1]
+    assert seen["case"]["trigger"] == "rejected_cancellation"
+    assert "rules_card" not in seen and "agreed_next_step" not in seen
+    assert seen["messages"][0]["text"] == "Keep this order"
+
+
+def test_cancellation_quiet_wait_is_refused_by_code(staff_case):
+    company, store, policy, number, models, messaging, coord, case = prepare(
+        staff_case, trigger="rejection"
+    )
+    tools = agent_tools(coord, case, company, store, policy)
+    refused = asyncio.run(coord.agent._quiet_wait(case, tools, SimpleNamespace(agreement=None)))
+    assert "cannot wait quietly" in refused[0]
+    assert store.load_case(MERCHANT, case.case_id).delay_watch is None
+
+
+def test_agreement_cannot_cite_outgoing_or_fabricated_quote(staff_case):
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    models.queue(
+        "decide",
+        step(
+            "quiet_wait",
+            agreement={
+                "next_step": "Deliver",
+                "sources": [{"message": 1, "quote": "Invented agreement"}],
+            },
+        ),
+    )
+    asyncio.run(coord.receive(HOLDER, "Only an account; no agreement.", dedupe_key="not-agreed"))
+    assert store.load_case(MERCHANT, case.case_id).delay_watch is None
+    assert any("exact words" in str(v.get("not_done")) for v in models.m["decide"].seen)
+
+
+def test_silence_requires_report_even_without_an_incoming_claim(staff_case):
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    report(models)
+    company.state.advance(25 * 3600)
+    asyncio.run(coord.run_due())
+    assert store.case_proposals(MERCHANT, case.case_id)
+    assert not store.case_claims(MERCHANT, case.case_id)
+    assert store.load_case(MERCHANT, case.case_id).delay_report_required == "cannot_or_silent"
+
+
+def test_cards_and_neutral_prompts_remain_separate():
+    delay = inv.prompts_for("delay")
+    assert "A merchant rejected" not in delay["decide"]
+    assert "new_trigger_after_agreement" in delay["decide"]
+    assert "new_trigger_after_agreement" not in inv.PROMPT["decide"]
+    for name in (
+        "write_message",
+        "translate",
+        "read_confirmation",
+        "read_decision",
+        "read_follow_through",
+    ):
+        assert delay[name] == inv.PROMPT[name]
+    assert "record_and_rejection" in inv.Report.model_json_schema()["properties"]
+    assert "record_and_rejection" not in inv.DelayReport.model_json_schema()["properties"]
+
+
+def test_optional_merchant_contact_is_used_only_when_asked(staff_case):
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    merchant = person("synthetic:merchant")
+    assert store.find_thread(merchant) is None
+    models.queue("decide", step("ask", ask=[ask("merchant", "What number did the customer give?")]))
+    asyncio.run(coord.receive(HOLDER, "The number reached a stranger.", dedupe_key="holder"))
+    thread = store.find_thread(merchant)
+    assert thread is not None
+    assert any(
+        "What number did the customer give?" in m.request.text
+        for m in store.thread_messages(thread.thread_id)
+        if hasattr(m, "request")
+    )
+
+
+def test_missing_merchant_contact_is_a_recorded_gap(staff_case, monkeypatch):
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    original = company.read_order_history
+
+    async def without_contact(request):
+        result = await original(request)
+        return result.model_copy(
+            update={"history": result.history.model_copy(update={"merchant_contact": None})}
+        )
+
+    monkeypatch.setattr(company, "read_order_history", without_contact)
+    models.queue("decide", step("ask", ask=[ask("merchant", "What number did the customer give?")]))
+    report(models)
+    asyncio.run(coord.receive(HOLDER, "The number reached a stranger.", dedupe_key="holder"))
+    assert store.load_case(MERCHANT, case.case_id).flag_reason == "no_merchant_contact"
+    assert store.case_proposals(MERCHANT, case.case_id)
+    assert any(e.kind == "contact_unreachable" for e in store.case_trace(MERCHANT, case.case_id))
+
+
+@pytest.mark.parametrize(
+    "status,sequence", [("Delayed", 2), ("Request Cancel", 2), ("Delivered", 1)]
+)
+def test_watch_cannot_close_on_delay_cancel_request_or_old_step(staff_case, status, sequence):
+    from wasel_core.coordination.tools import AgentAction, ToolRefused
+
+    company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
+    company.coordination.add_step(number, status, holder=DRIVER, branch_id="current")
+    tools = agent_tools(coord, case, company, store, policy)
+    with pytest.raises(ToolRefused, match="newer company step"):
+        asyncio.run(
+            tools._tool_close_case(
+                AgentAction(
+                    thought="test",
+                    tool="close_case",
+                    basis="company_step",
+                    step_sequence=sequence,
+                    reason="An unproven resolution.",
+                )
+            )
+        )
+    assert store.load_case(MERCHANT, case.case_id).is_open
+
+
+def test_history_optional_merchant_contact_round_trips_and_is_scoped(
+    company, simulator_settings, simulator_url
+):
+    from test_coordination_records import BETA, context
+
+    from wasel_core.domain.logistics import CompanyOrderReadRequest
+    from wasel_runtime.simulator.client import SimulatorHTTPClient
+
+    number = seed(company, DRIVER, "delay")
+    client = SimulatorHTTPClient(simulator_url)
+    result = asyncio.run(
+        client.read_order_history(
+            CompanyOrderReadRequest(company_order_number=number, account_context=context(company))
+        )
+    )
+    assert result.history.merchant_contact == person("synthetic:merchant")
+    other = company.state.add_portal_order(BETA)
+    company.coordination.add_step(other, "Delayed", holder=DRIVER, branch_id="current")
+    denied = asyncio.run(
+        client.read_order_history(
+            CompanyOrderReadRequest(company_order_number=other, account_context=context(company))
+        )
+    )
+    assert denied.history is None
+
+
+def test_model_calls_select_delay_prompt_and_schema_without_mutating_shared_model():
+    import json
+
+    from wasel_core.geography.execution import EvaluationContext, GeographicLimits
+
+    seen = []
+
+    class Model:
+        def __init__(self, schema=None):
+            self.schema = schema
+
+        def with_schema(self, schema, name):
+            return Model(schema)
+
+        async def complete(self, messages, context):
+            seen.append((self.schema, messages[0]["content"]))
+            return json.dumps(step("wait"))
+
+    original = Model()
+    calls = inv.ModelCalls({"decide": original})
+    for content in ({"rules_card": "delay"}, {}):
+        asyncio.run(
+            calls.ask(
+                "decide", content, EvaluationContext(GeographicLimits(), None), lambda *a, **k: None
+            )
+        )
+    assert "quiet_wait" in str(seen[0][0])
+    assert "new_trigger_after_agreement" in seen[0][1]
+    assert seen[1] == (None, inv.PROMPT["decide"])
+    assert original.schema is None
+
+
+def test_restart_repairs_a_watch_with_no_pending_deadline(staff_case):
+    company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
+    # Simulate interruption between the old deadline transition and scheduling its successor.
+    store.cancel_deadlines(MERCHANT, case.case_id, at=company.state.now())
+    calls = sum(len(m.seen) for m in models.m.values())
+    restarted = models.factory(store, messaging, company, policy, company.state.now)
+    assert asyncio.run(restarted.run_due()) == 0
+    assert sum(len(m.seen) for m in models.m.values()) == calls
+    assert any(
+        d.kind == "timeline_check" and d.state == "pending"
+        for d in store.case_deadlines(MERCHANT, case.case_id)
+    )
+
+
+def test_delay_holder_stated_unknown_reads_not_confirmed(staff_case):
+    """M99 applies to both triggers through the shared reader."""
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    models.queue(
+        "read_confirmation",
+        {"status": "not_confirmed", "corrections": [], "unconfirmed": ["order_price"]},
+    )
+    asyncio.run(coord.receive(HOLDER, "I don't know the amount.", dedupe_key="holder"))
+    row = next(
+        r for r in models.m["decide"].seen[-1]["confirmations"] if r["role"] == "parcel_holder"
+    )
+    assert row["status"] == "not_confirmed" and row["unconfirmed"] == ["order_price"]

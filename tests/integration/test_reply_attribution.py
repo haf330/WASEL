@@ -1,0 +1,132 @@
+"""M117 reply attribution before any model: taps, reply-to, the one waiting case. Scripted."""
+
+import asyncio
+
+import investigation_support as tool
+import pytest
+from test_investigation_agent import Models, ask, step
+
+from wasel_core.domain.coordination import OutboundMessage
+
+MERCHANT = tool.MERCHANT
+HELD = "they will be home"
+
+
+@pytest.fixture
+def play(tmp_path):
+    models = Models()
+    models.m["decide"].default = step("wait")
+    play = tool.CasePlay(tool.find_case("no-answer-bad-hour"), tmp_path / "state", models.factory)
+    play.add_second(tool.find_case("refused-really-postponed"))
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("merchant", "What did the customer say?")]),
+        step("wait"),
+        step("ask", ask=[ask("merchant", "What did the customer say?")]),
+        step("wait"),
+    )
+    asyncio.run(play.open_case())
+    assert len(play.case_ids) == 2
+    play.models = models
+    return play
+
+
+def receive(play, text, **signals):
+    return asyncio.run(
+        play._coordinator().receive(
+            tool.person("merchant"), text, dedupe_key=f"r:{text}:{signals}", **signals
+        )
+    )
+
+
+def merchant_thread(play):
+    return play.store.find_thread(tool.person("merchant"))
+
+
+def last_outbound(play):
+    sent = [
+        m
+        for m in play.store.thread_messages(merchant_thread(play).thread_id)
+        if isinstance(m, OutboundMessage)
+    ]
+    return sent[-1]
+
+
+def case_texts(play, case_id):
+    return [getattr(m, "text", None) for m in play.store.case_messages(MERCHANT, case_id)]
+
+
+def test_a_hold_offers_one_tap_per_order_with_neutral_labels(play):
+    assert receive(play, HELD).status == "which_order"
+    request = last_outbound(play).request
+    assert [c.title for c in request.choices] == ["Order 1", "Order 2", "Something else"]
+    assert [c.choice_id for c in request.choices[:2]] == [str(i) for i in play.case_ids]
+    for choice, case_id in zip(request.choices, play.case_ids, strict=False):
+        number = play.store.load_case(MERCHANT, case_id).company_order_number
+        assert choice.description == f"{number} · Cancellation"
+    assert "which order did you mean" in request.text.lower()
+
+
+def test_a_tap_attaches_the_held_reply_to_the_chosen_case(play):
+    receive(play, HELD)
+    second = play.case_ids[1]
+    result = receive(play, "Order 2", choice=str(second))
+    assert result.status == "attached" and result.case_ids == (second,)
+    assert HELD in case_texts(play, second)
+    assert HELD not in case_texts(play, play.case_ids[0])
+
+
+def test_something_else_asks_in_text_without_taps(play):
+    receive(play, HELD)
+    assert receive(play, "Something else", choice="other").status == "which_order"
+    assert last_outbound(play).request.choices == ()
+
+
+def test_a_reply_to_one_of_our_messages_attaches_to_that_case(play):
+    first = play.case_ids[0]
+    ours = [
+        m
+        for m in play.store.case_messages(MERCHANT, first)
+        if isinstance(m, OutboundMessage)
+        and m.thread_id == merchant_thread(play).thread_id
+        and m.send_result is not None
+        and play.store.message_case_ids(m.message_id) == {first}
+    ][-1]
+    result = receive(play, HELD, reply_to=ours.send_result.provider_reference)
+    assert result.status == "attached" and result.case_ids == (first,)
+
+
+def test_a_reply_to_a_message_serving_both_cases_does_not_choose(play):
+    receive(play, HELD)
+    both = last_outbound(play)
+    assert play.store.message_case_ids(both.message_id) == set(play.case_ids)
+    assert receive(play, "yes", reply_to=both.send_result.provider_reference).status != "attached"
+
+
+def test_an_unknown_reply_to_falls_back_to_holding(play):
+    assert receive(play, HELD, reply_to="recording:not-ours").status == "which_order"
+
+
+def test_the_one_case_waiting_for_this_person_takes_the_reply(play):
+    first, second = play.case_ids
+    now = play.company.state.now()
+    play.store.cancel_deadlines(MERCHANT, second, at=now, thread_id=merchant_thread(play).thread_id)
+    result = receive(play, HELD)
+    assert result.status == "attached" and result.case_ids == (first,)
+
+
+def test_the_waiting_shortcut_ends_after_24_hours(play):
+    second = play.case_ids[1]
+    now = play.company.state.now()
+    play.store.cancel_deadlines(MERCHANT, second, at=now, thread_id=merchant_thread(play).thread_id)
+    play.company.state.advance(25 * 3600)
+    assert receive(play, HELD).status == "which_order"
+
+
+def test_the_waiting_shortcut_refuses_a_reply_naming_another_order(play):
+    first, second = play.case_ids
+    now = play.company.state.now()
+    play.store.cancel_deadlines(MERCHANT, second, at=now, thread_id=merchant_thread(play).thread_id)
+    other = play.store.load_case(MERCHANT, second).company_order_number
+    result = receive(play, f"{other} is fine now")
+    assert first not in result.case_ids

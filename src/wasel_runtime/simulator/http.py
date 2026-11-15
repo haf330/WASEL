@@ -9,6 +9,10 @@ from pydantic import ValidationError
 
 from wasel_core.domain.accounts import AccountContextRequest
 from wasel_core.domain.coordination import CancellationRejectionsRequest
+from wasel_core.domain.coordination_reads import (
+    ActiveCoordinationOrdersRequest,
+    DelayEventsRequest,
+)
 from wasel_core.domain.creation import CompanyOrderCreationRequest
 from wasel_core.domain.logistics import CompanyOrderReadRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
@@ -26,6 +30,11 @@ ROUTES = {
     "/v1/pickup/orders": (PickupReadRequest, "list_orders_awaiting_pickup"),
     "/v1/orders/history": (CompanyOrderReadRequest, "read_order_history"),
     "/v1/orders/details": (CompanyOrderReadRequest, "read_order_details"),
+    "/v1/coordination/delays": (DelayEventsRequest, "list_delay_events"),
+    "/v1/coordination/active-orders": (
+        ActiveCoordinationOrdersRequest,
+        "list_active_coordination_orders",
+    ),
     "/v1/coordination/rejections": (
         CancellationRejectionsRequest,
         "list_cancellation_rejections",

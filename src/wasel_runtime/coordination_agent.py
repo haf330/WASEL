@@ -8,6 +8,7 @@ diagnostics file and the case trace.
 import json
 import os
 import sqlite3
+from copy import copy
 from pathlib import Path
 
 import httpx
@@ -20,10 +21,14 @@ from wasel_core.coordination.investigation.agent import (
 )
 from wasel_core.coordination.routing import ReplyRouter, RoutingDecision
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
+from wasel_runtime.coordination_decisions import LiveDecisionsChooser
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel
 from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
+
+# Starting cap for the span router; lower it once R3 shows real usage (M118).
+ROUTER_MAX_OUTPUT_TOKENS = 2000
 
 
 class LiveCoordinationModel:
@@ -43,6 +48,12 @@ class LiveCoordinationModel:
         self.transport = transport
         self.schema = schema
         self.schema_name = schema_name
+
+    def with_schema(self, schema: dict, schema_name: str):
+        """Per-call schema selection without changing another case's shared model instance."""
+        selected = copy(self)
+        selected.schema, selected.schema_name = schema, schema_name
+        return selected
 
     async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
         key = os.environ.get("OPENROUTER_API_KEY")
@@ -119,13 +130,29 @@ def live_coordinator(
             for name, schema in SCHEMAS.items()
         }
     )
+    # The span router's answer is a short JSON object: its own output cap, with low
+    # reasoning so the cap is not spent before the answer (M118). Reasoning counts toward it.
+    router_settings = settings.model_copy(
+        update={
+            "candidates": tuple(
+                endpoint.model_copy(
+                    update={
+                        "max_output_tokens": ROUTER_MAX_OUTPUT_TOKENS,
+                        "reasoning_effort": "low",
+                    }
+                )
+                for endpoint in settings.candidates
+            )
+        }
+    )
     router = ReplyRouter(
         LiveCoordinationModel(
-            settings,
+            router_settings,
             transport=transport,
             schema=RoutingDecision.model_json_schema(),
             schema_name="coordination_reply_route",
         ),
+        chooser=LiveDecisionsChooser(transport=transport),
         limits=settings.limits,
         allowance=ledger,
         diagnostics=report,

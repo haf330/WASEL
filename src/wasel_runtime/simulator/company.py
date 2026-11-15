@@ -4,6 +4,10 @@ import asyncio
 
 from wasel_core.domain.accounts import AccountContextRequest
 from wasel_core.domain.coordination import CancellationRejectionsRequest
+from wasel_core.domain.coordination_reads import (
+    ActiveCoordinationOrdersRequest,
+    DelayEventsRequest,
+)
 from wasel_core.domain.creation import CompanyOrderCreationRequest
 from wasel_core.domain.logistics import CompanyOrderReadRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
@@ -78,3 +82,11 @@ class SimulatedCompany:
     async def list_cancellation_rejections(self, request):
         request = CancellationRejectionsRequest.model_validate_json(request.model_dump_json())
         return await asyncio.to_thread(self.coordination.rejections, request, self.scenario)
+
+    async def list_delay_events(self, request):
+        request = DelayEventsRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.coordination.delays, request, self.scenario)
+
+    async def list_active_coordination_orders(self, request):
+        request = ActiveCoordinationOrdersRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.coordination.active_orders, request, self.scenario)

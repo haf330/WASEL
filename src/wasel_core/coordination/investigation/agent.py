@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, ValidationError, model_validator
+from pydantic import Field, ValidationError, create_model, model_validator
 
 from wasel_core.coordination.agent import WakeOutcome
 from wasel_core.coordination.investigation import base
@@ -29,20 +29,46 @@ from wasel_core.coordination.investigation.base import ROLE_LIMITS
 from wasel_core.coordination.investigation.evidence import EvidenceMixin
 from wasel_core.coordination.investigation.progress import ProgressMixin
 from wasel_core.coordination.tools import AgentAction, ToolRefused
-from wasel_core.domain.coordination import CauseState, CoordinationRole, InboundMessage
+from wasel_core.coordination.watching import cancellation_opening, is_cancellation, is_watching
+from wasel_core.domain.coordination import (
+    CauseState,
+    CoordinationRole,
+    DelayAgreementSource,
+    DelayWatch,
+    InboundMessage,
+    OutboundMessage,
+    OutboundState,
+)
 from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure
 from wasel_core.memory.database import MemoryConflict
 
 HERE = Path(__file__).parent
-PROMPT = {
+CORE = {
     path.stem: path.read_text(encoding="utf-8") for path in sorted((HERE / "prompts").glob("*.md"))
 }
+CARDS = {
+    card: json.loads((HERE / "prompts" / f"{card}.json").read_text())
+    for card in ("cancellation", "delay")
+}
+
+
+def prompts_for(card):
+    result = dict(CORE)
+    for name in ("decide", "write_report"):
+        for slot, value in CARDS[card].items():
+            result[name] = result[name].replace("{{" + slot + "}}", value)
+    return result
+
+
+# Public cancellation registry stays byte-identical for existing callers and M83 captures.
+PROMPT = prompts_for("cancellation")
 PROMPT_VERSION = (
     "coordination-investigation:"
     + hashlib.sha256(
-        json.dumps(PROMPT, sort_keys=True, ensure_ascii=False).encode()
+        json.dumps({"core": CORE, "cards": CARDS}, sort_keys=True, ensure_ascii=False).encode()
         + (HERE / "playbook.json").read_bytes()
+        + (HERE / "delay_playbook.json").read_bytes()
         + (HERE / "roles.json").read_bytes()
     ).hexdigest()[:12]
 )
@@ -59,10 +85,25 @@ CONFIRM_AGAIN = (
 
 def runtime_identity():
     """Instruction, schema and playbook identity plus source hashes, for run records."""
-    paths = sorted(HERE.glob("*.py")) + [HERE / "playbook.json", HERE / "roles.json"]
-    paths += [HERE.parent / name for name in ("agent.py", "tools.py", "messages.py", "routing.py")]
+    paths = sorted(HERE.glob("*.py")) + [
+        HERE / "playbook.json",
+        HERE / "roles.json",
+        HERE / "delay_playbook.json",
+    ]
+    paths += [
+        HERE.parent / name
+        for name in ("agent.py", "tools.py", "messages.py", "routing.py", "watching.py")
+    ]
     return {
         "agent": "investigation",
+        "rules_cards": CARDS,
+        "prompt_cores": CORE,
+        "delay_prompts": prompts_for("delay"),
+        "delay_schemas": {
+            "decide": DelayDecideStep.model_json_schema(),
+            "write_report": DelayReport.model_json_schema(),
+        },
+        "delay_playbook": DELAY_PLAYBOOK,
         "prompts": {f"{name}.md": text for name, text in PROMPT.items()},
         "roles": ROLE_LIMITS,
         "schemas": {name: schema.model_json_schema() for name, schema in SCHEMAS.items()},
@@ -146,6 +187,59 @@ class DecideStep(Record):
     closing: base.Closing | None = None
 
 
+class StaffAsk(Ask):
+    to: Literal["merchant", "parcel_holder", "branch_staff", "branch_manager"]
+
+
+class StaffTell(Tell):
+    to: Literal["merchant", "parcel_holder", "branch_staff", "branch_manager"]
+
+
+class StaffDecideStep(DecideStep):
+    """Additional fact contacts only for branch-holder/staff cases; default schema stays frozen."""
+
+    ask: tuple[StaffAsk, ...] = Field(default=(), max_length=2)
+    tell: StaffTell | None = None
+
+
+class CancellationStaffAsk(StaffAsk):
+    custody_gap: str | None = Field(
+        default=None,
+        max_length=300,
+        description=(
+            "Required when asking branch_staff: the fact about where the parcel is or its "
+            "condition that the record and the people who held it cannot give."
+        ),
+    )
+
+
+class CancellationStaffDecideStep(StaffDecideStep):
+    """Branch-holder cancellations (M94): staff questions name the custody gap they fill."""
+
+    ask: tuple[CancellationStaffAsk, ...] = Field(default=(), max_length=2)
+
+
+class AgreementQuote(Record):
+    message: int = Field(strict=True, gt=0)
+    quote: str = Field(min_length=1, max_length=800)
+
+
+class Agreement(Record):
+    next_step: str = Field(min_length=1, max_length=500)
+    sources: tuple[AgreementQuote, ...] = Field(min_length=1)
+
+
+class DelayDecideStep(StaffDecideStep):
+    next: Literal["check", "ask", "tell", "report", "handoff", "wait", "close", "quiet_wait"]
+    agreement: Agreement | None = None
+    report_reason: (
+        Literal[
+            "order_change", "unsettled_conflict", "cannot_or_silent", "new_trigger_after_agreement"
+        ]
+        | None
+    ) = None
+
+
 class Translation(Record):
     arabic_text: str = Field(max_length=1500)
 
@@ -183,6 +277,23 @@ class Report(Record):
         return self
 
 
+# Shared report parts retain the frozen cancellation schema. Delay substitutes the opening
+# field and adds the agreement; all other parts and validation are shared.
+DelayReport = create_model(
+    "DelayReport",
+    **{
+        ("record_and_delay" if name == "record_and_rejection" else name): (field.annotation, field)
+        for name, field in Report.model_fields.items()
+    },
+    agreement=(str, Field(min_length=1, max_length=800)),
+    __validators__={
+        "_differences_have_two_sources": model_validator(mode="after")(
+            Report._differences_have_two_sources
+        )
+    },
+)
+
+
 SCHEMAS = {
     "write_message": base.Written,
     "read_confirmation": base.ConfirmationRead,
@@ -202,15 +313,36 @@ class ModelCalls:
 
     async def ask(self, name, content, context, trace):
         seen = len(context.events)
+        schema = SCHEMAS[name]
+        card = content.get("rules_card", "cancellation")
+        if card == "delay" and name == "decide":
+            schema = DelayDecideStep
+        elif card == "delay" and name == "write_report":
+            schema = DelayReport
+        if (
+            card == "cancellation"
+            and name == "decide"
+            and (
+                "branch_holder_contact" in content.get("people", {})
+                or "branch_staff" in content.get("role_limits", {})
+            )
+        ):
+            schema = CancellationStaffDecideStep
+        model = self.models[name]
+        if schema is not SCHEMAS[name] and hasattr(model, "with_schema"):
+            model = model.with_schema(
+                schema.model_json_schema(),
+                f"investigation_{name}_{card if card == 'delay' else 'staff'}",
+            )
         messages = [
-            {"role": "system", "content": PROMPT[name]},
+            {"role": "system", "content": prompts_for(card)[name]},
             {"role": "user", "content": json.dumps(content, ensure_ascii=False, default=str)},
         ]
         for _ in range(3):
             context.start_model()
-            raw = await self.models[name].complete(messages, context)
+            raw = await model.complete(messages, context)
             try:
-                result = SCHEMAS[name].model_validate(json.JSONDecoder().raw_decode(raw.strip())[0])
+                result = schema.model_validate(json.JSONDecoder().raw_decode(raw.strip())[0])
             except (ValueError, ValidationError) as error:
                 messages.append({"role": "assistant", "content": raw})
                 messages.append(
@@ -222,7 +354,13 @@ class ModelCalls:
                 )
                 continue
             cost = [e for e in context.events[seen:] if e.get("kind") == "model"]
-            trace("call", name=name, result=result.model_dump(mode="json"), model=cost)
+            trace(
+                "call",
+                name=name,
+                result=result.model_dump(mode="json"),
+                model=cost,
+                rules_card=card if name in ("decide", "write_report") else "shared",
+            )
             return result
         raise DependencyFailure("invalid_model_output")
 
@@ -257,6 +395,38 @@ def playbook_for(reason: str | None) -> dict:
     }
 
 
+DELAY_PLAYBOOK = json.loads((HERE / "delay_playbook.json").read_text())
+
+
+def delay_playbook_for(reason):
+    reused = playbook_for(reason)
+
+    # Reuse reason causes, with delay disposition rather than cancellation's always-report rule.
+    def adapt(value):
+        if isinstance(value, str):
+            return value.replace("then report", "then apply the delay report/quiet-wait rules")
+        if isinstance(value, list):
+            return [adapt(v) for v in value]
+        if isinstance(value, dict):
+            return {k: adapt(v) for k, v in value.items()}
+        return value
+
+    return {
+        "recorded_reason": reason,
+        "draft_status": DELAY_PLAYBOOK["status"],
+        "first": "Ask the current holder for their own account. Branch staff give facts only.",
+        "matching_cancellation_reasons": DELAY_PLAYBOOK["matching_cancellation_reasons"],
+        "possible_causes": adapt(reused["possible_causes"])
+        + [
+            cause
+            for cause in DELAY_PLAYBOOK["additional_causes"]
+            if (reason or "no reason").casefold() in [r.casefold() for r in cause["matches"]]
+        ],
+        "note": "Ask the merchant only when a relevant test needs their information. "
+        "Follow the selected delay card for reporting or quiet watching.",
+    }
+
+
 class InvestigationReportTools(base.InvestigationTools):
     """The report layout: each covered part, then what each person said, word for word."""
 
@@ -269,8 +439,20 @@ class InvestigationReportTools(base.InvestigationTools):
             "",
         ]
         for title, value in (
-            ("The record and the merchant's rejection", report.record_and_rejection),
-            ("The driver's account", report.driver_account),
+            (
+                "The record and the merchant's rejection"
+                if isinstance(report, Report)
+                else "The delay or clock and the agreement",
+                report.record_and_rejection
+                if isinstance(report, Report)
+                else f"{report.record_and_delay}\nAgreed next step: {report.agreement}",
+            ),
+            (
+                "The driver's account"
+                if isinstance(report, Report)
+                else "The current holder's account",
+                report.driver_account,
+            ),
             ("The customer's account", report.customer_account),
             (
                 "Why it failed" if report.problem_clear else "Why it failed (not determined)",
@@ -291,8 +473,10 @@ class InvestigationReportTools(base.InvestigationTools):
             lines.append("Where accounts differ:")
             for item in report.differences:
                 lines.append(
-                    f"- {base._who(item.first.model_dump())}: {base._sentence(item.first.text)} "
-                    f"{base._who(item.second.model_dump())}: {base._sentence(item.second.text)}"
+                    f"- {base._who(item.first.model_dump(), self.history)}: "
+                    f"{base._sentence(item.first.text)} "
+                    f"{base._who(item.second.model_dump(), self.history)}: "
+                    f"{base._sentence(item.second.text)}"
                 )
             lines.append("")
         if self.said_lines:
@@ -303,6 +487,12 @@ class InvestigationReportTools(base.InvestigationTools):
 
 class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     prompt_version = PROMPT_VERSION
+    supports_delay_triggers = True
+
+    async def _loop(self, case, tools, context):
+        card = "cancellation" if is_cancellation(tools.store, case) else "delay"
+        self._trace(case, "rules_card_selected", card=card, prompt_version=PROMPT_VERSION)
+        return await super()._loop(case, tools, context)
 
     # Closing messages after a manager decision (owner, 2026-11-13, after R140).
 
@@ -369,20 +559,30 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
 
     def _said_lines(self, tools) -> tuple:
         """Each reply, word for word, with the question it answered (owner, after R122)."""
-        lines = [
-            f'Merchant, rejecting the cancellation: "{tools._claims()[0].statement.text.strip()}"'
-        ]
+        lines = (
+            [
+                'Merchant, rejecting the cancellation: "'
+                f'{cancellation_opening(tools).statement.text.strip()}"'
+            ]
+            if is_cancellation(tools.store, tools.case)
+            else []
+        )
         asked = self._events(tools, "open_asked")
         participants = tools._participants()
         steps = self._thread_steps(tools)
+        only = self._holder_steps(tools)
         for message in tools._messages():
             if not isinstance(message, InboundMessage) or not message.text.strip():
                 continue
             role = participants[message.thread_id].role
             if role not in base.PEOPLE_ROLES:
                 continue
-            label = base.ROLE_LABEL[role.value]
             step = steps.get(str(message.thread_id))
+            if role == CoordinationRole.PARCEL_HOLDER:
+                held = step if step is not None else (only[0] if len(only) == 1 else None)
+                label = base.holder_label(tools.history, held)
+            else:
+                label = base.ROLE_LABEL[role.value]
             label += f" (step {step})" if step is not None else ""
             before = [
                 e
@@ -496,7 +696,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         ):
             view.pop(key, None)
         holder = view.pop("holder_on_record", None)
-        view["role_limits"] = ROLE_LIMITS
+        view["role_limits"] = base.role_limits_for(tools.store, tools.case)
         if holder:
             view["record_shows"] = {
                 "parcel_with": holder,
@@ -506,6 +706,14 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 "needs checking.",
             }
         view["playbook"] = playbook_for(self._reason(tools))
+        if not is_cancellation(tools.store, tools.case):
+            view["rules_card"] = "delay"
+            view["playbook"] = delay_playbook_for(self._reason(tools))
+            current = tools.store.load_case(tools.merchant_id, tools.case.case_id)
+            view["agreed_next_step"] = (
+                current.delay_watch.model_dump(mode="json") if current.delay_watch else None
+            )
+            view["report_required"] = current.delay_report_required
         cached = self._cached_checks(tools)
         view["tool_results"] = {tool: data["result"] for tool, data in cached.items()}
         view["stale_tool_results"] = sorted(
@@ -562,7 +770,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         read = await self._call(
             tools,
             "read_decision",
-            {"report": proposal.text, "manager_reply": message.text, "role_limits": ROLE_LIMITS},
+            {
+                "report": proposal.text,
+                "manager_reply": message.text,
+                "role_limits": base.role_limits_for(tools.store, tools.case),
+            },
         )
         if read.kind == "unclear":
             return None
@@ -573,8 +785,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             )
             return None
         self._trace(case, "open_decision_after_task", decision=read.kind, quote=quote)
-        people = [(CoordinationRole.MERCHANT, None)]
-        people += [(CoordinationRole.PARCEL_HOLDER, step) for step in self._holder_steps(tools)]
+        people = self._case_people(tools)
         acting = False
         for role, step in people:
             if tools._contact(role, step) is None:
@@ -668,6 +879,21 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 f"The report is with the Branch Manager (stage {stage}): only tell, wait or "
                 f"handoff."
             ]
+        delay = not is_cancellation(tools.store, tools.case)
+        if delay and getattr(step, "report_reason", None):
+            tools.store.require_delay_report(tools.merchant_id, case.case_id, step.report_reason)
+        current = tools.store.load_case(tools.merchant_id, case.case_id)
+        if (
+            delay
+            and current.delay_report_required
+            and tools._proposal() is None
+            and step.next in ("quiet_wait", "close", "wait")
+        ):
+            return [
+                "This delay must report to the Branch Manager: " + current.delay_report_required
+            ]
+        if step.next == "quiet_wait":
+            return await self._quiet_wait(case, tools, step)
         if step.next == "check":
             if step.check is None:
                 return ["next is check, but check is empty."]
@@ -719,6 +945,16 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         if step.next == "tell":
             if step.tell is None:
                 return ["next is tell, but tell is empty."]
+            role, _ = tools.holder_target(CoordinationRole(step.tell.to), step.tell.holder_step)
+            if (
+                role == CoordinationRole.BRANCH_STAFF
+                and is_cancellation(tools.store, case)
+                and not self._has_spoken(tools, role)
+            ):
+                return [
+                    "On a rejected cancellation, branch staff get no message until they are "
+                    "asked for a custody fact; the manager's decision reaches them on its own."
+                ]
             message = base.Message(
                 role=CoordinationRole(step.tell.to),
                 holder_step=step.tell.holder_step,
@@ -758,11 +994,110 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 ),
             )
             return refused
-        await self._send_confirmations(case, tools)
+        if not is_watching(tools.store, case):
+            await self._send_confirmations(case, tools)
         _, refused = await self._run(
             tools, AgentAction(thought="open", tool="wait", reason=(step.thinking or "wait")[:500])
         )
         return refused
+
+    async def _quiet_wait(self, case, tools, step):
+        if is_cancellation(tools.store, case):
+            return ["Cancellation cases cannot wait quietly; report or close under M28."]
+        agreement = getattr(step, "agreement", None)
+        if agreement is None:
+            return ["quiet_wait needs the agreed next step and exact incoming source quotes."]
+        try:
+            tools._require_replies_in()
+            await tools._require_unchanged()
+            numbers = self._message_numbers(tools)
+            incoming = {
+                numbers[str(m.message_id)]: m
+                for m in tools._messages()
+                if isinstance(m, InboundMessage)
+            }
+            sources = []
+            for ref in agreement.sources:
+                message = incoming.get(ref.message)
+                if message is None or not ref.quote.strip() or ref.quote not in message.text:
+                    return [
+                        "Agreement quotes must be exact words from incoming messages in this case."
+                    ]
+                sources.append(
+                    DelayAgreementSource(
+                        message_id=message.message_id,
+                        thread_id=message.thread_id,
+                        actor_reference=tools.store.load_thread(
+                            message.thread_id
+                        ).recipient.recipient_reference,
+                        quote=ref.quote,
+                    )
+                )
+            watch = DelayWatch(
+                next_step=agreement.next_step,
+                sources=tuple(sources),
+                agreed_at_step=tools.history.current_step.sequence,
+                trigger_references=tuple(
+                    t.trigger_reference
+                    for t in tools.store.case_triggers(tools.merchant_id, case.case_id)
+                ),
+                agreed_at=tools.clock(),
+            )
+            tools.store.watch_delay(tools.merchant_id, case.case_id, watch, at=tools.clock())
+            self._trace(case, "delay_agreed", agreement=watch.model_dump(mode="json"))
+            tools.finished = "watching"
+            return []
+        except (ToolRefused, MemoryConflict) as refusal:
+            return [str(refusal)]
+
+    def _has_spoken(self, tools, role) -> bool:
+        participants = tools._participants()
+        return any(
+            isinstance(m, InboundMessage)
+            and m.thread_id in participants
+            and participants[m.thread_id].role == role
+            for m in tools._messages()
+        )
+
+    def _cancellation_staff_problems(self, tools, ask) -> list[str]:
+        """M94: on a rejected cancellation staff are asked last, and only for custody facts."""
+        if not (getattr(ask, "custody_gap", None) or "").strip():
+            return [
+                "On a rejected cancellation, ask branch staff only for a fact about where the "
+                "parcel is or its condition that the record and the people who held it cannot "
+                "give; name that fact in custody_gap."
+            ]
+        asked = {e.data["thread_id"] for e in self._events(tools, "open_asked")}
+        messages = tools._messages()
+        waiting = []
+        for step in self._holder_steps(tools):
+            contact = tools._contact(CoordinationRole.PARCEL_HOLDER, step)
+            thread = tools.store.find_thread(contact) if contact is not None else None
+            if contact is None:
+                continue
+            if thread is None or str(thread.thread_id) not in asked:
+                waiting.append(f"step {step} (not asked yet)")
+                continue
+            answered = any(
+                isinstance(m, InboundMessage) and m.thread_id == thread.thread_id for m in messages
+            )
+            reminded = any(
+                isinstance(m, OutboundMessage)
+                and m.thread_id == thread.thread_id
+                and m.state == OutboundState.SENT
+                and m.dedupe_key.startswith("reminder:")
+                for m in messages
+            )
+            if not (answered or reminded):
+                waiting.append(f"step {step} (no answer or reminder yet)")
+        if waiting:
+            return [
+                "On a rejected cancellation, branch staff are asked only after each reachable "
+                "person who held the parcel was asked and answered or was reminded: "
+                + ", ".join(waiting)
+                + "."
+            ]
+        return []
 
     async def _ask(self, case, tools, ask) -> list[str]:
         """The question goes out as the decider wrote it. Code adds the order number and fixed
@@ -770,12 +1105,33 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         (owner, 2026-11-12).
         """
         role = CoordinationRole(ask.to)
+        holder_step = ask.holder_step
+        if role == CoordinationRole.BRANCH_MANAGER and holder_step is None:
+            holder_step = tools.history.current_step.sequence
+        role, holder_step = tools.holder_target(role, holder_step)
+        if role == CoordinationRole.BRANCH_MANAGER and tools.holder_route().role != role:
+            return ["The current holder has a staff contact; use it before manager fallback."]
+        if role == CoordinationRole.BRANCH_STAFF and ask.kind == "request":
+            return ["Branch staff provide facts only; ask a question, not an action request."]
+        if role == CoordinationRole.BRANCH_STAFF and is_cancellation(tools.store, case):
+            problems = self._cancellation_staff_problems(tools, ask)
+            if problems:
+                return problems
+        ask = ask.model_copy(update={"holder_step": holder_step})
         try:
             tools._require_clear_holder(role, ask.holder_step)
         except ToolRefused as refusal:
             return [str(refusal)]
         contact = tools._contact(role, ask.holder_step)
         if contact is None:
+            if role == CoordinationRole.MERCHANT and not is_cancellation(tools.store, case):
+                tools.store.flag_case(
+                    tools.merchant_id, case.case_id, reason="no_merchant_contact", at=tools.clock()
+                )
+                self._trace(case, "contact_unreachable", role=role.value)
+                tools.store.require_delay_report(
+                    tools.merchant_id, case.case_id, "cannot_or_silent"
+                )
             return [f"No contact for {ask.to}."]
         thread = tools.store.find_thread(contact)
         if thread is not None and tools._awaiting_reply(thread.thread_id):
@@ -820,7 +1176,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             case,
             "open_asked",
             id=f"Q{count + 1}",
-            to=ask.to,
+            to=role.value,
             thread_id=str(sent.thread_id),
             about=ask.about,
             question=ask.question,
@@ -888,7 +1244,7 @@ def investigation_coordinator(
     router=None,
     diagnostics=None,
 ):
-    """The application's coordinator for rejected cancellations, with the case investigator."""
+    """The shared investigator coordinator for rejected cancellations and delays/clocks."""
     timing = {"clock": clock} if clock else {}
     return base.InvestigationCoordinator(
         store,

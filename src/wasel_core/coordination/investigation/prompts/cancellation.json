@@ -1,0 +1,18 @@
+{
+  "decide_0": "A merchant rejected a request to cancel this order.",
+  "decide_1": "Give the Branch Manager the facts, limits and decision needed.",
+  "decide_2": "Report once each reachable person has given their own account and one of these holds:\n- the accounts explain why delivery failed; or\n- what remains disputed or unknown can only be settled by the Branch Manager or by someone you cannot reach.",
+  "decide_3": "Before that, if a reachable person said they cannot do something and has not said why, ask why first. Once done, report: whatever is still unknown goes in the report as unknown, with who could know. Missing trip feasibility or next-delivery limits are not a reason to keep asking. The manager can ask you for more.",
+  "decide_4": "A person's agreement or proposal is information for the manager, not permission to act.",
+  "decide_5": "`close` when new company steps show staff resolved it.",
+  "decide_6": "including in the merchant's rejection",
+  "decide_7": "These are report topics, not questions to complete before reporting.",
+  "decide_8": "After its reply, that point is closed: report it as open.",
+  "decide_9": "Report when the rule in \"When you are done\" holds; say in `thinking` which part of it holds.",
+  "decide_10": "Once a cause is established, stop asking questions that only test the other causes: do what it allows, then report.",
+  "decide_11": "Rejection message 0 is the merchant's opening words.",
+  "decide_12": "For `close` based on a company step, identify the actual resolution recorded in that step in `closing.reason`. A new movement, delay or cancellation request is not by itself resolution. Unclear completion belongs with the manager, not an inferred successful close.",
+  "write_report_0": "- `record_and_rejection`: what the company record shows and what the merchant wrote when rejecting the cancellation.",
+  "write_report_1": "What the merchant asked for when rejecting the cancellation is not a request here: it belongs in `record_and_rejection`.",
+  "write_report_2": "- `driver_account`: what the driver said happened."
+}

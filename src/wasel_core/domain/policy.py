@@ -55,6 +55,7 @@ class CompanyPolicy(Record):
     pickup_fallback_recipient: MessageRecipient | None = None
     coordination_limits: tuple[BranchCoordinationLimits, ...] = ()
     branch_managers: tuple[BranchRecipient, ...] = ()
+    branch_staff: tuple[BranchRecipient, ...] = ()
     coordination_timings: CoordinationTimings = CoordinationTimings()
 
     @model_validator(mode="after")
@@ -68,6 +69,9 @@ class CompanyPolicy(Record):
         managers = [item.branch_id for item in self.branch_managers]
         if len(managers) != len(set(managers)):
             raise ValueError("duplicate branch managers")
+        staff = [item.branch_id for item in self.branch_staff]
+        if len(staff) != len(set(staff)):
+            raise ValueError("duplicate branch staff contacts")
         return self
 
     def coordination_limits_for(self, branch_id: str) -> BranchCoordinationLimits:
@@ -87,6 +91,13 @@ class CompanyPolicy(Record):
     def branch_manager_for(self, branch_id: str | None) -> MessageRecipient | None:
         """No fallback: without a manager the case is flagged and nothing is sent (M25)."""
         for item in self.branch_managers:
+            if item.branch_id == branch_id:
+                return item.recipient
+        return None
+
+    def branch_staff_for(self, branch_id: str | None) -> MessageRecipient | None:
+        """Staff mapping only; holder routing owns the manager fallback (M86)."""
+        for item in self.branch_staff:
             if item.branch_id == branch_id:
                 return item.recipient
         return None

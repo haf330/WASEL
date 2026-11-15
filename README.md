@@ -42,12 +42,37 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
   branch recipient routing, a model-read merchant confirmation conversation with
   labelled merchant notes, and one recorded notice sent only after confirmation.
-- [Delivery coordination](docs/coordination.md): the case investigator for rejected cancellations.
+- [Delivery coordination](docs/coordination.md): one case investigator for rejected cancellations and delays/clocks.
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
   reports to the Branch Manager, carries out the manager's decision or a bounded task, and handles
   silence, restarts and staff changes. It replaced the earlier tool-loop and reviewed agents on
-  2026-11-14. Reply routing between open orders is in place; its live clarification rate needs an
-  owner decision. Simulated company and recording messaging only. Delay triggers are not built yet.
+  2026-11-14. Reply routing between open orders uses taps, reply-to and the one waiting case before
+  a model call that sees each case's own conversation: OpenAI's Decisions API for replies
+  naming at most one order, Luna for the rest (M117/M118); its live quality is not yet measured. Simulated company and recording messaging only. Delay-event and active-order
+  clock-input reads and per-branch staff settings exist in the simulator. Delay/clock detection
+  records triggers in one open case per order, with Beirut night deferral for clocks. Delay
+  cases now use a delay rules card, and a rejection permanently selects the cancellation card.
+  Current branch/virtual holders route through branch staff, then the current-branch manager;
+  staff answer facts only. An agreed next step needing no order change can be watched without
+  messages/model calls until the timeline moves. Another delay/clock after agreement requires
+  a manager report. Cancellation inputs remain identical on the saved 12-point set. Optional
+  merchant contacts come from company history (configured fake contacts in the simulator).
+  D4 mechanics are checked offline. M91 approves the draft/sheets; the first live No Answer
+  play (R150, Codex playing approved roles) followed quiet watch to matching delivery closure.
+  R151 reached the branch-holder cancellation report, but falsely marked a staff unknown-details
+  reply confirmed; its generic details check also blocked staff fact gathering. Since M94/M95
+  (2026-11-14) staff never get the details check, and on rejected cancellations they get no
+  opening message: they are asked last, only for a named custody or condition fact, and are
+  still told the manager's decision. Checked offline, and in one live replay (R153) where
+  staff got no message and the driver's account led to the report. The confirmation reader
+  read a stated unknown as confirmed (R151, R153); since M99/M101 it has a `not_confirmed` status
+  for that, verified offline and on six fixed live replies. Since M102 report labels follow current
+  custody (“Person who held the parcel” for earlier holders), staff can be a difference
+  source, and the writer assumes no gender; checked offline and in one live replay (R154). The wrong-number delay
+  play (R155) reported correctly and the clock play (R156) closed on the watched handover;
+  the cancellation regression (R157) graded 35 acceptable and 1 other of 36; the delay
+  question set (R158) graded 20 acceptable and 4 other of 24, with no unacceptable action. WASEL cannot yet tell driver-requested cancellations from branch
+  or merchant ones (M97); the company record field is a T009 question.
 
 Earlier increment notes that used to fill this README are in
 [docs/history.md](docs/history.md), moved unchanged on 2026-11-01.

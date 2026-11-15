@@ -7,6 +7,7 @@ from pydantic import Field, StrictBool, model_validator
 
 from wasel_core.domain.accounts import AccountOrderDefaults
 from wasel_core.domain.enums import EntryMode
+from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.domain.records import Record, Text
 
 
@@ -22,6 +23,7 @@ class MerchantFixture(Record):
     display_name: Text
     defaults: AccountOrderDefaults = AccountOrderDefaults()
     pickup: MerchantPickupFixture | None = None
+    coordination_contact: MessageRecipient | None = None
 
 
 class AccountFixture(Record):

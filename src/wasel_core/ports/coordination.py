@@ -6,6 +6,12 @@ from wasel_core.domain.coordination import (
     CancellationRejectionsRequest,
     CancellationRejectionsResult,
 )
+from wasel_core.domain.coordination_reads import (
+    ActiveCoordinationOrdersRequest,
+    ActiveCoordinationOrdersResult,
+    DelayEventsRequest,
+    DelayEventsResult,
+)
 from wasel_core.domain.logistics import (
     CompanyOrderDetailsResult,
     CompanyOrderHistoryResult,
@@ -16,7 +22,7 @@ from wasel_core.domain.logistics import (
 class CompanyCoordinationPort(Protocol):
     """Read-only company records for delivery coordination.
 
-    No real Talabetak operation for either read is known, and whether events are
+    No real Talabetak operation for these reads is known, and whether events are
     pushed or must be polled is open. Adapters keep the company's own words and
     distinguish denied access, temporary unavailability and invalid company data.
     """
@@ -41,4 +47,18 @@ class CompanyCoordinationPort(Protocol):
         self, request: CancellationRejectionsRequest
     ) -> CancellationRejectionsResult:
         """Return the merchant's rejection events after the request's sequence, oldest first."""
+        ...
+
+    async def list_delay_events(self, request: DelayEventsRequest) -> DelayEventsResult:
+        """Return merchant-scoped Delayed steps after a cursor, oldest first."""
+        ...
+
+    async def list_active_coordination_orders(
+        self, request: ActiveCoordinationOrdersRequest
+    ) -> ActiveCoordinationOrdersResult:
+        """Return active orders with available registration, branch and last-step inputs.
+
+        No company definition of active or registration is verified; simulator choices
+        are documented separately. Missing inputs must not be inferred from creation.
+        """
         ...

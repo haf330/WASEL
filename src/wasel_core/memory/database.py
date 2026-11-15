@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -123,6 +123,19 @@ MIGRATIONS = {
         "case_id TEXT NOT NULL REFERENCES coordination_cases(case_id), "
         "number INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(case_id,number))",
     ),
+    12: (
+        "CREATE UNIQUE INDEX one_open_coordination_case ON coordination_cases"
+        "(merchant_id,company_order_number) WHERE closed_at IS NULL",
+        "CREATE TABLE coordination_triggers (merchant_id TEXT NOT NULL, "
+        "trigger_reference TEXT NOT NULL,case_id TEXT NOT NULL "
+        "REFERENCES coordination_cases(case_id),payload TEXT, "
+        "PRIMARY KEY(merchant_id,trigger_reference))",
+        # Legacy mappings prevent reprocessing an opening trigger after upgrade.
+        "INSERT INTO coordination_triggers (merchant_id,trigger_reference,case_id) "
+        "SELECT merchant_id,trigger_reference,case_id FROM coordination_cases",
+        "CREATE TRIGGER coordination_trigger_no_update BEFORE UPDATE ON coordination_triggers "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
 }
 
 
@@ -198,6 +211,16 @@ class SQLiteDatabase:
             if current not in MIGRATIONS:
                 raise InvalidMemory("unsupported database version")
             for number in range(current + 1, SCHEMA_VERSION + 1):
+                if (
+                    number == 12
+                    and con.execute(
+                        "SELECT 1 FROM coordination_cases WHERE closed_at IS NULL "
+                        "GROUP BY merchant_id,company_order_number HAVING COUNT(*)>1 LIMIT 1"
+                    ).fetchone()
+                ):
+                    raise InvalidMemory(
+                        "duplicate open coordination cases; resolve them before upgrading"
+                    )
                 for statement in MIGRATIONS[number]:
                     con.execute(statement)
             con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")

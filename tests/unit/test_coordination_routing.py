@@ -115,6 +115,28 @@ def test_same_number_across_merchants_does_not_select_a_case():
     )
 
 
+def test_a_reply_naming_no_order_can_go_to_one_case_only():
+    """M117: a current reply may be placed from its case's conversation, never split."""
+    first, second = case("SIM-A-1001"), case("SIM-B-1002")
+    text = "I went at noon and nobody opened"
+    chosen = validate_decision(decide(choice(first, text)), text, (first, second))
+    assert [item.case.case_id for item in chosen] == [first.case_id]
+    assert (
+        validate_decision(
+            decide(choice(first, "I went at noon"), choice(second, "nobody opened")),
+            text,
+            (first, second),
+        )
+        is None
+    )
+
+
+def test_a_reply_naming_one_order_cannot_go_to_another():
+    first, second = case("SIM-A-1001"), case("SIM-B-1002")
+    text = "SIM-B-1002 is ready"
+    assert validate_decision(decide(choice(first, text)), text, (first, second)) is None
+
+
 def test_held_reply_needs_a_new_explicit_order_and_issue_if_needed():
     first, second = case("SIM-A-1001"), case("SIM-B-1002")
     held = "it is ready"
@@ -170,3 +192,25 @@ def test_one_model_call_and_failed_result_is_held():
     outage = Script(DependencyFailure("provider_outage"))
     assert asyncio.run(ReplyRouter(outage).route(text, (first, second))) is None
     assert outage.calls == 1
+
+
+def test_the_router_sees_each_cases_own_conversation():
+    first, second = case("SIM-A-1001"), case("SIM-B-1002")
+    script = Script({"unclear": True, "spans": []})
+    router = ReplyRouter(script)
+    seen = []
+    original = script.complete
+
+    async def capture(messages, context):
+        seen.append(messages)
+        return await original(messages, context)
+
+    script.complete = capture
+    conversation = {first.case_id: [{"we_said": "Order SIM-A-1001: what happened?"}]}
+    asyncio.run(router.route("I went at noon", (first, second), conversations=conversation))
+    task = json.loads(seen[0][1]["content"])
+    by_id = {c["case_id"]: c for c in task["eligible_cases"]}
+    assert by_id[str(first.case_id)]["conversation_with_this_person"] == [
+        {"we_said": "Order SIM-A-1001: what happened?"}
+    ]
+    assert by_id[str(second.case_id)]["conversation_with_this_person"] == []

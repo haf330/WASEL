@@ -13,6 +13,12 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from wasel_core.domain.coordination import CancellationRejection, CancellationRejectionsResult
+from wasel_core.domain.coordination_reads import (
+    ActiveCoordinationOrder,
+    ActiveCoordinationOrdersResult,
+    DelayEvent,
+    DelayEventsResult,
+)
 from wasel_core.domain.logistics import (
     CompanyOrderDetails,
     CompanyOrderDetailsResult,
@@ -223,6 +229,14 @@ class SimulatedCoordination:
                         merchant_id=order["merchant"],
                         delivery_branch_id=order["delivery_branch"],
                         holder_contacts=_holder_contacts(steps),
+                        merchant_contact=next(
+                            (
+                                m.coordination_contact
+                                for m in self.accounts.catalog.merchants
+                                if m.merchant_id == order["merchant"]
+                            ),
+                            None,
+                        ),
                         steps=steps,
                         delay_count=sum(step.status == "Delayed" for step in steps),
                         request_cancel_count=sum(step.status == "Request Cancel" for step in steps),
@@ -321,3 +335,113 @@ class SimulatedCoordination:
                     reason="Synthetic rejection events are malformed",
                 )
             return CancellationRejectionsResult(**fields, status="found", events=events)
+
+    def delays(self, request, scenario):
+        """Reuse persisted step IDs as a stable event cursor, including pre-existing steps."""
+        merchant = request.account_context.merchant_id
+        with self.state.transaction() as con:
+            fields = dict(
+                merchant_id=merchant,
+                input_fingerprint=request.fingerprint(),
+                evaluated_at=self.state.now(con),
+            )
+            failure = self._failure(request, scenario, con)
+            if failure:
+                return DelayEventsResult(**fields, status=failure[0], reason=failure[1])
+            rows = con.execute(
+                "SELECT s.id,s.number,s.sequence,s.payload,o.visible_at FROM order_steps s "
+                "JOIN orders o ON o.number=s.number WHERE o.merchant=? AND s.id>? ORDER BY s.id",
+                (merchant, request.after_sequence),
+            )
+            try:
+                events = []
+                for row in rows:
+                    # Stop at a hidden order so a later cursor cannot skip its delay.
+                    if datetime.fromisoformat(row["visible_at"]) > fields["evaluated_at"]:
+                        break
+                    step = OrderStep.model_validate_json(row["payload"])
+                    if step.sequence != row["sequence"]:
+                        raise ValueError("step sequence does not match its stored identity")
+                    if step.status == "Delayed":
+                        events.append(
+                            DelayEvent(
+                                event_reference=f"sim-delay:{row['number']}:{row['sequence']}",
+                                sequence=row["id"],
+                                company_order_number=row["number"],
+                                merchant_id=merchant,
+                                step=step,
+                                source_reference="simulator:order-steps",
+                            )
+                        )
+                return DelayEventsResult(**fields, status="found", events=tuple(events))
+            except ValueError:
+                return DelayEventsResult(
+                    **fields,
+                    status="invalid_company_data",
+                    reason="Synthetic delay steps are malformed",
+                )
+
+    def active_orders(self, request, scenario):
+        """Our assumptions: first In Warehouse registers; terminal status ends clock checks.
+
+        Paid is bookkeeping, not delivery: inspect the latest non-Paid status for
+        completion. No step/branch means missing clock inputs, never a guessed value.
+        """
+        merchant = request.account_context.merchant_id
+        with self.state.transaction() as con:
+            fields = dict(
+                merchant_id=merchant,
+                input_fingerprint=request.fingerprint(),
+                evaluated_at=self.state.now(con),
+            )
+            failure = self._failure(request, scenario, con)
+            if failure:
+                return ActiveCoordinationOrdersResult(
+                    **fields, status=failure[0], reason=failure[1]
+                )
+            rows = con.execute(
+                "SELECT * FROM orders WHERE merchant=? ORDER BY sequence", (merchant,)
+            ).fetchall()
+            try:
+                orders = []
+                for order in rows:
+                    if datetime.fromisoformat(order["visible_at"]) > fields["evaluated_at"]:
+                        continue
+                    steps = self._steps(con, order["number"])
+                    if steps:
+                        # Validate ordering as well as each individual step.
+                        history = CompanyOrderHistory(
+                            company_order_number=order["number"],
+                            merchant_id=merchant,
+                            steps=steps,
+                            delay_count=sum(s.status == "Delayed" for s in steps),
+                            request_cancel_count=sum(s.status == "Request Cancel" for s in steps),
+                            observed_at=fields["evaluated_at"],
+                            source_reference="simulator:order-steps",
+                        )
+                        steps = history.steps
+                    last_status = next(
+                        (s.status for s in reversed(steps) if s.status != "Paid"), None
+                    )
+                    if last_status in ("Delivered", "Returned", "Canceled"):
+                        continue
+                    registered = next((s for s in steps if s.status == "In Warehouse"), None)
+                    orders.append(
+                        ActiveCoordinationOrder(
+                            company_order_number=order["number"],
+                            merchant_id=merchant,
+                            first_registered_at=registered.occurred_at if registered else None,
+                            delivery_branch_id=order["delivery_branch"],
+                            current_step=steps[-1] if steps else None,
+                            source_reference="simulator:order-steps",
+                        )
+                    )
+                return ActiveCoordinationOrdersResult(
+                    **fields, status="found", orders=tuple(orders)
+                )
+            except ValueError:
+                return ActiveCoordinationOrdersResult(
+                    **fields,
+                    status="invalid_company_data",
+                    reason="Synthetic active order data is malformed",
+                )

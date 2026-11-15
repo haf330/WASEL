@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Self
 from uuid import UUID
 
-from pydantic import model_validator
+from pydantic import Field, model_serializer, model_validator
 
 from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.records import Fingerprint, Record, Text, Timestamp
@@ -22,11 +22,38 @@ class MessageRecipient(Record):
     recipient_reference: Text
 
 
+class MessageChoice(Record):
+    """One tappable option (M117). The id goes back with the tap; only title/description show."""
+
+    choice_id: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=24)
+    description: str | None = Field(default=None, max_length=72)
+
+
 class TextMessage(Record):
     message_reference: UUID
     recipient: MessageRecipient
     text: Text
     conversation_id: UUID | None = None
+    # One-tap options (M117), at most 10. A channel without them sends the text alone, which
+    # must stand on its own. Left out of the serialized form when empty, so fingerprints and
+    # saved messages from before stay unchanged.
+    choices: tuple[MessageChoice, ...] = Field(default=(), max_length=10)
+
+    @model_validator(mode="after")
+    def _distinct_choices(self) -> Self:
+        ids = [choice.choice_id for choice in self.choices]
+        titles = [choice.title for choice in self.choices]
+        if len(set(ids)) != len(ids) or len(set(titles)) != len(titles):
+            raise ValueError("choice ids and titles must be unique")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_choices(self, handler):
+        data = handler(self)
+        if not self.choices:
+            data.pop("choices", None)
+        return data
 
 
 class MessageSendResult(Record):

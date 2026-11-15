@@ -14,6 +14,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from wasel_core.coordination.contacts import holder_route
+from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.coordination import (
     CaseCause,
     CaseClaim,
@@ -118,6 +120,26 @@ def render_step(step) -> dict:
 def contains_exact(text: str, quote: str | None) -> bool:
     quote = (quote or "").strip()
     return bool(quote) and quote in text
+
+
+def check_outgoing(store, case, role, text):
+    """Case-scoped text checks, also used for staff reminders."""
+    if not names_order(text, case.company_order_number):
+        raise ToolRefused("Every message must name this order's number.")
+    for number in store.order_numbers_except(case.company_order_number):
+        if names_order(text, number):
+            raise ToolRefused("The text names another order. Refer only to this order.")
+    if role == CoordinationRole.BRANCH_MANAGER:
+        return
+    participants = {p.thread_id: p for p in store.participants(case.merchant_id, case.case_id)}
+    for message in store.case_messages(case.merchant_id, case.case_id):
+        if (
+            isinstance(message, InboundMessage)
+            and participants[message.thread_id].role == CoordinationRole.BRANCH_MANAGER
+            and len(message.text.strip()) >= MIN_COPIED_TEXT
+            and message.text.strip() in text
+        ):
+            raise ToolRefused("The text copies the manager's message. Do not share it.")
 
 
 class CaseTools:
@@ -227,15 +249,39 @@ class CaseTools:
             isinstance(message, InboundMessage) for message in self.store.thread_messages(thread_id)
         )
 
+    def holder_route(self, holder_step=None):
+        return holder_route(self.history, self.policy, holder_step)
+
+    def holder_target(self, role, holder_step=None):
+        """Resolve the current holder alias to a fact contact, without changing report routing."""
+        if (
+            role == CoordinationRole.PARCEL_HOLDER
+            and (holder_step is None or self.history.current_step.sequence == holder_step)
+            and self.history.current_step.holder.kind in ("branch", "virtual")
+        ):
+            route = self.holder_route(holder_step)
+            return route.role or role, route.step_sequence
+        return role, holder_step
+
     def _contact(self, role: CoordinationRole, holder_step: int | None = None):
         if role == CoordinationRole.PARCEL_HOLDER:
-            return self.history.holder_contact(holder_step)
+            # Explicit older person steps remain reachable; the default follows current custody.
+            return self.holder_route(holder_step).contact
+        if role == CoordinationRole.BRANCH_STAFF:
+            route = self.holder_route(holder_step)
+            return route.contact if route.role == role else None
         if role == CoordinationRole.BRANCH_MANAGER:
-            return self.policy.branch_manager_for(self._branch())
+            branch = (
+                self.history.current_step.branch_id if holder_step is not None else self._branch()
+            )
+            if holder_step is not None and holder_step != self.history.current_step.sequence:
+                return None
+            return self.policy.branch_manager_for(branch)
         for participant in self._participants().values():
             if participant.role == CoordinationRole.MERCHANT:
                 return self.store.load_thread(participant.thread_id).recipient
-        return None
+        # M90: company-provided optional contact, never synthesized from the merchant ID.
+        return self.history.merchant_contact if not is_cancellation(self.store, self.case) else None
 
     def _require_clear_holder(self, role, holder_step) -> None:
         """With several people in the flow, the model must say which one it means."""
@@ -275,6 +321,16 @@ class CaseTools:
             role.value: self._person_view(self._contact(role), role)
             for role in (CoordinationRole.MERCHANT, CoordinationRole.BRANCH_MANAGER)
         }
+        if current.kind in ("branch", "virtual"):
+            route = self.holder_route()
+            people["branch_holder_contact"] = {
+                "role": route.role.value if route.role else None,
+                "holder_step": route.step_sequence,
+                "branch_id": self.history.current_step.branch_id,
+                **self._person_view(route.contact, route.role),
+            }
+            if route.role == CoordinationRole.BRANCH_STAFF and route.contact is not None:
+                people["branch_staff"] = self._person_view(route.contact, route.role)
         people["current_holder"] = current.model_dump(mode="json", exclude_none=True)
         people["people_who_held_the_parcel"] = [
             {
@@ -433,22 +489,7 @@ class CaseTools:
     # Rules for outgoing text
 
     def _check_outgoing(self, role: CoordinationRole, text: str) -> None:
-        if not names_order(text, self.case.company_order_number):
-            raise ToolRefused("Every message must name this order's number.")
-        for number in self.store.order_numbers_except(self.case.company_order_number):
-            if names_order(text, number):
-                raise ToolRefused("The text names another order. Refer only to this order.")
-        if role == CoordinationRole.BRANCH_MANAGER:
-            return
-        participants = self._participants()
-        for message in self._messages():
-            if (
-                isinstance(message, InboundMessage)
-                and participants[message.thread_id].role == CoordinationRole.BRANCH_MANAGER
-                and len(message.text.strip()) >= MIN_COPIED_TEXT
-                and message.text.strip() in text
-            ):
-                raise ToolRefused("The text copies the manager's message. Do not share it.")
+        check_outgoing(self.store, self.case, role, text)
 
     def _compose(self, role, thread, text, arabic_text=None) -> str:
         text = (text or "").strip()
@@ -491,7 +532,7 @@ class CaseTools:
         now = self.clock()
         if self._awaiting_commitment(thread.thread_id) is not None:
             final = (DeadlineKind.FOLLOW_THROUGH_SILENT, timings.silence_hours)
-        elif role == CoordinationRole.BRANCH_MANAGER:
+        elif role == CoordinationRole.BRANCH_MANAGER and self._proposal() is not None:
             final = (DeadlineKind.MANAGER_FLAG, timings.manager_flag_hours)
         else:
             final = (DeadlineKind.PROPOSE_WITHOUT_ANSWER, timings.silence_hours)
@@ -754,7 +795,9 @@ class CaseTools:
             )
         claims = self._claims()
         numbers = action.claim_numbers or ()
-        if not numbers or any(not 1 <= number <= len(claims) for number in numbers):
+        if (not numbers and is_cancellation(self.store, self.case)) or any(
+            not 1 <= number <= len(claims) for number in numbers
+        ):
             raise ToolRefused("claim_numbers must cite at least one saved claim")
         self._require_replies_in()
         self._check_conclusion_once()
@@ -808,8 +851,10 @@ class CaseTools:
             raise ToolRefused("decision is required")
         message = self._inbound(action.message_number)
         participant = self._participants()[message.thread_id]
-        if participant.role != CoordinationRole.BRANCH_MANAGER:
-            raise ToolRefused("Only the Branch Manager decides.")
+        if participant.role != CoordinationRole.BRANCH_MANAGER or self.store.load_thread(
+            message.thread_id
+        ).recipient != self._contact(CoordinationRole.BRANCH_MANAGER):
+            raise ToolRefused("Only the report's Branch Manager decides.")
         if message.received_at < proposal.created_at:
             raise ToolRefused("That message came before the proposal.")
         if not contains_exact(message.text, action.quote):
@@ -846,8 +891,14 @@ class CaseTools:
         ):
             raise ToolRefused("Nothing was approved. There is no decision to tell.")
         role = action.role
-        if role not in (CoordinationRole.MERCHANT, CoordinationRole.PARCEL_HOLDER):
-            raise ToolRefused("A decision is told to the merchant or a parcel_holder.")
+        if role not in (
+            CoordinationRole.MERCHANT,
+            CoordinationRole.PARCEL_HOLDER,
+            CoordinationRole.BRANCH_STAFF,
+        ):
+            raise ToolRefused("A decision is told to the merchant, parcel_holder or branch_staff.")
+        if role == CoordinationRole.BRANCH_STAFF and action.asks_to_act:
+            raise ToolRefused("Branch staff provide facts only; do not assign them execution.")
         if action.asks_to_act is None:
             raise ToolRefused("asks_to_act is required: does the decision ask this person to act?")
         self._require_clear_holder(role, action.holder_step)
@@ -967,7 +1018,29 @@ class CaseTools:
         if not reason:
             raise ToolRefused("reason is required")
         if action.basis == "company_step":
+            current = self.store.load_case(self.merchant_id, self.case.case_id)
+            if (
+                not is_cancellation(self.store, self.case)
+                and current.delay_report_required
+                and self._proposal() is None
+            ):
+                raise ToolRefused("This delay must report to the Branch Manager before closing.")
             self.history = await self._read()
+            if not is_cancellation(self.store, self.case) and not self._decision_made():
+                watch = current.delay_watch
+                step = next(
+                    (s for s in self.history.steps if s.sequence == action.step_sequence), None
+                )
+                if (
+                    watch is None
+                    or step is None
+                    or step.sequence <= watch.agreed_at_step
+                    or step.status in ("Delayed", "Delay", "Request Cancel")
+                ):
+                    raise ToolRefused(
+                        "Delay closure needs a newer company step showing "
+                        "the agreed next step happened."
+                    )
             sequences = {step.sequence for step in self.history.steps}
             if (
                 action.step_sequence not in sequences
@@ -979,8 +1052,12 @@ class CaseTools:
             closed_by, detail = "wasel:agent", f"company step {action.step_sequence}"
         elif action.basis == "manager":
             message = self._inbound(action.message_number)
-            if self._participants()[message.thread_id].role != CoordinationRole.BRANCH_MANAGER:
-                raise ToolRefused("Only the Branch Manager's message can close this way.")
+            if self._participants()[
+                message.thread_id
+            ].role != CoordinationRole.BRANCH_MANAGER or self.store.load_thread(
+                message.thread_id
+            ).recipient != self._contact(CoordinationRole.BRANCH_MANAGER):
+                raise ToolRefused("Only the report's Branch Manager can close this way.")
             if not contains_exact(message.text, action.quote):
                 raise ToolRefused("quote must be the manager's exact words")
             closed_by = self.store.load_thread(message.thread_id).recipient.recipient_reference
@@ -1022,6 +1099,7 @@ class CaseTools:
         """One person's silence must not end the investigation before anyone else was asked."""
         if (
             not ASK_EVERYONE_FIRST
+            or not is_cancellation(self.store, self.case)
             or self.checked_everyone_asked
             or self.wake.reason != "case_opened"
         ):
@@ -1035,14 +1113,40 @@ class CaseTools:
                 "wake. If someone truly cannot help, call wait again."
             )
 
+    def _report_manager_replied(self, proposal) -> bool:
+        for message in reversed(self._messages()):
+            if (
+                isinstance(message, InboundMessage)
+                and self._participants()[message.thread_id].role == CoordinationRole.BRANCH_MANAGER
+            ):
+                return (
+                    self.store.load_thread(message.thread_id).recipient
+                    == self._contact(CoordinationRole.BRANCH_MANAGER)
+                    and message.received_at >= proposal.created_at
+                )
+        return False
+
     async def _tool_wait(self, action) -> dict:
         proposal = self._proposal()
+        if is_watching(self.store, self.case):
+            self.finished = "watching"
+            return {"watching": True}
+        current = self.store.load_case(self.merchant_id, self.case.case_id)
+        if (
+            not is_cancellation(self.store, self.case)
+            and current.delay_report_required
+            and proposal is None
+        ):
+            raise ToolRefused(
+                "This delay must report to the Branch Manager: " + current.delay_report_required
+            )
         self._require_merchant_told(proposal)
         self._check_everyone_asked_once()
         if (
             self.wake.reason == f"reply_from_{CoordinationRole.BRANCH_MANAGER.value}"
             and proposal is not None
             and proposal.state == ProposalState.PENDING
+            and self._report_manager_replied(proposal)
             and not self.asked_about_decision
         ):
             # A decision that is not recorded does not exist, so check once before sleeping.

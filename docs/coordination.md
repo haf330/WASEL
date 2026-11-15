@@ -2,7 +2,10 @@
 
 Local synthetic workflow, not production. The case investigator handles rejected cancellations: it asks
 the merchant and the people who held the parcel what happened, finds the cause, and reports to the Branch
-Manager, who decides. Delay triggers are not built yet. No WhatsApp, CRM or company connection, and
+Manager, who decides. The same investigator also handles delays and clock cases with a separate
+rules card, quiet watching and conditional reporting. D4 mechanics are tested offline; the first
+live No Answer path is checked in R150 after M91 draft approval. Other live D5 checks remain pending.
+No WhatsApp, CRM or company connection, and
 WASEL changes no company records and never contacts customers.
 
 ## The coordinator
@@ -10,15 +13,40 @@ WASEL changes no company records and never contacts customers.
 `CaseCoordinator` (`wasel_core/coordination/agent.py`) turns events into wakes. Between events nothing
 runs and no model is called.
 
-- `poll_rejections(merchant_id)` opens a case per new rejection and saves the merchant's reply as a
-  claim. A repeated event opens nothing.
-- `receive(recipient, text, dedupe_key=...)` saves a person's message once on their thread. A person
-  the agent has not contacted is ignored; a reply when no case is open stays on the thread. With one
-  open case, code attaches the reply without a routing call unless it explicitly names another order.
-  With several open cases, one bounded model call proposes eligible cases and exact words; code checks
-  each order, case and excerpt before attaching and waking them. An unclear or failed result stays
-  saved but unassigned, and a fixed line asks for the order and issue. A later explicit clarification
-  can attach the original and its clarification together.
+- `poll_rejections(merchant_id)` opens or wakes the order's one open case and saves each new
+  rejection as an attributed merchant claim. A repeated event opens and wakes nothing.
+- `poll_delays(merchant_id)` records every new Delayed step immediately, including the first.
+  A delay opening saves its company step, not a merchant claim, and adds no merchant participant.
+- `check_clocks(merchant_id)` sweeps active orders for late and no-action limits. An external
+  caller must schedule the sweep; no background runner is supplied. Both methods return a case
+  for each fresh trigger; several triggers can return the same case.
+- `receive(recipient, text, dedupe_key=..., reply_to=None, choice=None)` saves a person's message
+  once on their thread. A person the agent has not contacted is ignored; a reply when no case is open
+  stays on the thread. Attribution, in order (M117):
+  1. A tapped option (`choice`) resolves the held reply to the chosen case; "Something else" asks
+     again in text.
+  2. A reply to one of our messages (`reply_to`, the channel's id of that message) attaches to that
+     message's case when exactly one of its cases is open; if all are closed it stays on the thread.
+  3. With several open cases, if exactly one is waiting for this person's answer to a message sent
+     within 24 hours, and the reply names no other order, it attaches there with no model call.
+  4. With one open case, code attaches the reply unless it explicitly names another order.
+  5. Otherwise one model call, which sees each case's own conversation with this person (M118):
+     - A reply naming at most one order (and not clarifying a held reply) goes to OpenAI's
+       Decisions API through OpenRouter (`openai/gpt-6-luna-decisions`, alpha endpoint
+       `/api/alpha/decisions`, `wasel_runtime/coordination_decisions.py`): one choice over the
+       cases plus "unclear". The whole reply goes to the chosen case only when its probability
+       is at least 0.9 (provisional; the R3 test set will set it). This call pins the OpenAI
+       provider and denies data collection but has no zero-retention guarantee: none exists for
+       this model on OpenRouter, and the owner accepted that for routing only (M120).
+     - A reply naming two or more orders, or a held clarification, goes to the Luna span call,
+       with its own 2,000-token output cap and low reasoning.
+     Code then accepts the result only if the words are in the reply, each case is open on this
+     thread, a reply naming orders goes exactly to those orders, and a reply naming none goes to a
+     single case.
+  An unclear or failed result stays saved but unassigned, and a fixed line asks which order, with
+  one tap per order ("Order N", the order number and a neutral issue label) plus "Something else"
+  for up to nine cases. The text stands alone for channels without taps. A later explicit
+  clarification can attach the original and its clarification together.
 - `run_due()` handles due deadlines, once each.
 
 Each wake re-reads the company order and runs the case agent. `CaseAgentBase` records each wake (outcome,
@@ -109,8 +137,8 @@ team's own scenarios and grading, not a pass mark or a reliability claim.
 
 ## Company reads
 
-`CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has two reads, implemented
-only by the simulator. No real Talabetak operation for either is known.
+`CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has five reads, implemented
+only by the simulator. No real Talabetak operation for these reads is known.
 
 - `read_order_history` takes a `CompanyOrderReadRequest` and returns the order's steps. Each
   `OrderStep` keeps status, detail, holder, assigner, time, reason and branch as recorded.
@@ -118,6 +146,15 @@ only by the simulator. No real Talabetak operation for either is known.
   the company's delay and cancel-request counts.
 - `list_cancellation_rejections` returns a merchant's rejection events after a given
   sequence, oldest first. Each event holds the merchant's reply and contact.
+
+- `read_order_details` returns current and first-submitted order values (see below).
+- `list_delay_events` takes `DelayEventsRequest` and returns Delayed steps after a sequence.
+  Each `DelayEvent` keeps its stable reference, sequence, merchant, order, complete step and
+  source. The step keeps reason, detail, holder, branch and time without rewriting them.
+- `list_active_coordination_orders` takes `ActiveCoordinationOrdersRequest` and returns clock
+  inputs: first registration, delivery branch and current step. `current_branch_id` and
+  `last_step_at` are properties derived from that step. Missing values stay missing.
+  Both new request/result pairs live in `domain/coordination_reads.py`.
 
 Results are `found`, `no_information`, `access_denied`, `temporarily_unavailable` or
 `invalid_company_data`. Another merchant's order reads exactly like a missing one.
@@ -139,6 +176,21 @@ python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --n
 - A rejection adds no step. The order changes only when staff add one.
 - The event feed is read per merchant. Whether real events are pushed or polled is open.
 - A person holder is reachable at an invented `synthetic:<reference>` address.
+- Delay events reuse the persisted order-step row ID as a global cursor, and the order number
+  plus step sequence as event identity. Existing timelines work without a schema migration.
+  Cursors survive process restart; resetting the simulator requires restarting the reader cursor.
+  A hidden order blocks later delay events until visible, so advancing the cursor cannot skip it.
+- First registration means the first `In Warehouse` step, never order creation. The current
+  branch is the latest step's branch; missing branch information is not filled from earlier steps.
+- Active orders exclude a latest non-`Paid` status of `Delivered`, `Returned` or `Canceled`.
+  `Paid` alone does not establish delivery. `In Return` and `Request Cancel` stay active.
+  Orders without steps are included with missing clock inputs. These are simulator assumptions.
+- New reads are merchant-scoped and validate their response identity. Invalid data returns no
+  partial list; denied, unavailable and malformed results stay distinct from found empty lists.
+
+The new loopback endpoints are `/v1/coordination/delays` and
+`/v1/coordination/active-orders`. The company facade and HTTP client expose the same reads.
+D1 verifies these records and adapters, not case opening or model reasoning.
 
 The company questions are T009 in the workspace planning record.
 
@@ -158,19 +210,73 @@ python -m wasel_runtime --settings examples/simulator.toml sim-order-details --n
 `coordination_limits` in the settings file sets each branch's `late_limit_hours` and
 `no_action_limit_hours`. `CompanyPolicy.coordination_limits_for(branch)` returns them, using
 72 hours for anything left out. 72 is a starting value to tune, not a confirmed company rule.
-Nothing reads these limits yet; the clocks are a later increment. `branch_managers` maps a branch to
-its manager, with no fallback. The order's delivery branch is used, or its current step's branch.
+`check_clocks` uses the delivery branch's late limit from first registration and the current
+branch's no-action limit from the latest step. A new step restarts inactivity. A clock expiring
+from 21:00 inclusive to 08:00 exclusive Beirut time becomes due at the next local 08:00,
+including across daylight-saving changes. Delay events have no night deferral.
+
+Missing first registration or delivery branch skips the late clock and records
+`coordination.clock_skipped` in the audit log; inactivity still runs when its inputs exist.
+Missing current step or current branch skips/logs inactivity without guessing another branch.
+Repeating an unchanged expiry cannot wake or reopen a case. Late identity uses registration,
+delivery branch and limit; inactivity identity also uses its step sequence. Changing the basis
+or configured limit creates a different crossing. Old expired clocks remain consumed after closure.
+
+`branch_managers` maps a branch to its manager, with no fallback. Cancellation routing uses
+the order's delivery branch, or its current step's branch.
+`branch_staff` maps a branch to a separate staff contact. Duplicate branch IDs are rejected in
+both runtime settings and policy. `CompanyPolicy.branch_staff_for(branch)` returns only that
+mapping, or None. `coordination/contacts.py` resolves the current holder for both cancellation
+and delay cases: a person uses their timeline contact; a branch or virtual holder uses the
+current step's branch staff, then that branch's manager. It never substitutes the delivery
+branch for missing current-branch data. An explicit older person step stays reachable.
+A missing holder contact flags `no_reachable_holder` and records `holder_unreachable`.
+Existing settings without `branch_staff` still load with no staff mappings.
+
+The manager fallback answers facts about current custody. It does not change where the
+cancellation report goes: the delivery-branch manager, or current-branch manager if delivery
+branch is unknown. A fact reply from another manager cannot approve or close that report.
+Before a proposal, a manager asked for holder facts uses the ordinary fact-answer silence
+path; the manager decision deadline applies once a proposal exists.
+
+`branch_staff` is a distinct participant/claim role. It can report location, actions, limits
+and why the parcel has not moved. Staff cannot decide, change orders or receive execution
+requests. They may be told the relevant manager decision without being assigned to execute it.
+Staff limits appear in model inputs only when staff participate. Branch-holder/staff cases use
+an expanded decide schema for staff and fact-manager Ask/Tell targets. Ordinary person-holder
+cases keep the original schema, prompts and role limits. The live adapter selects the expanded
+schema on a per-call copy, preserving the default for other cases. Trigger-neutral prompts and
+the cancellation report schema remain unchanged.
+
+Staff never receive the customer-details check, on either trigger (M95): they can only
+read back the label or record it repeats. On a rejected cancellation staff hold the parcel
+but did not see the attempt (M94), so they get no opening message. A staff question must name
+the custody or condition fact it fills (`custody_gap`, only in the branch-holder cancellation
+decide schema), and code refuses it until every reachable person who held the parcel was
+asked and either answered or was sent a reminder. A `tell` to staff is refused until staff
+have written. Staff still receive the manager's decision when the parcel is at their branch
+(M96). Their role limits on cancellations carry these two rules; delay staff limits and delay
+routing (staff first for a branch holder) are unchanged. The 12 saved cancellation points
+have no staff, so their inputs stay identical. Branch- or merchant-requested cancellations
+are outside WASEL (M97), but the company read has no requester field yet, so nothing filters
+on it.
+
+Staff writer/reminder context uses only that case's assigned messages on their thread. Outgoing
+staff text uses the existing other-order and verbatim manager-text checks; a refused generated
+staff reminder falls back to the original fixed reminder. Semantic paraphrase/privacy and staff
+question quality still require live review; scripted tests establish the mechanics only.
 
 ## Durable records
 
-`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 11; run
+`SQLiteCoordinationStore` (`wasel_core/memory/coordination.py`, application schema 12; run
 `db-upgrade` on an older database) saves:
 
 | Record | Rule the store enforces |
 |---|---|
-| `CoordinationCase` | The same trigger reference opens one case. Closes once, with actor, time and reason, and cancels its pending deadlines. |
+| `CoordinationCase` | One open case per merchant/order, enforced by a partial unique index. Closes once, with actor, time and reason, and cancels pending deadlines. |
+| `CaseTriggerRecord` | Every new trigger attaches to the open case, or opens one after closure. Identity is consumed even after closure. Evidence, trace and pending wake are committed together by `accept_trigger`. |
 | `PersonThread` | One thread per channel and recipient, however many cases that person is in. |
-| `CaseParticipant` | Merchant, parcel holder (anyone named as a holder, shown as "person who held the parcel") or branch manager, one role per case. Customers have no role. |
+| `CaseParticipant` | Merchant, parcel holder, branch staff or branch manager; one role per person per case. Customers have no role. |
 | `OutboundMessage` | Saved as claimed before sending. Case must be open, include the person, and the text must name its order number. |
 | `InboundMessage` | Saved in arrival order; a repeated delivery is saved once. An assignment needs an open case and that person taking part. Multiple exact excerpts are attached atomically. A refused late reply stays on the thread. |
 | `ReplyHold` | Saves an ambiguous message and eligible case IDs without assigning it. A later message must name the selected order; resolution links both messages atomically. |
@@ -179,6 +285,84 @@ its manager, with no fallback. The order's delivery branch is used, or its curre
 | `CaseProposal` | One pending per case. Decided once, with the manager's message and words. |
 | `DecisionCommitment` | One per person per proposal. Answered once with exact words; a late answer can replace `no_answer`. |
 | `CaseTraceEvent` | Append-only. Holds message text and model reasoning, so it is staff-only. |
+
+Schema 12 backfills legacy opening-trigger identities without inventing their original event
+payloads. An upgrade with duplicate open cases on one order refuses and rolls back; it never
+chooses or closes a case. Resolve those old cases before upgrading. Normal opening still requires
+an explicit `db-upgrade`, and no existing local runtime database was opened for this increment.
+
+`case_triggers(merchant_id, case_id)` exposes each source record. Cancellation participant,
+opening claim, trigger evidence and wake now share one transaction. `open_case` remains the
+low-level record-only operation; coordinator event entry uses `accept_trigger` for durable wakes.
+A fresh trigger overtakes a pending retry while retaining its attempt count. Several triggers can
+share pending work, and all their records remain. Detection replays use durable trigger identities.
+
+The investigator now sets `supports_delay_triggers = True`. A rejected cancellation permanently
+selects cancellation handling from saved trigger records (M80), regardless of the saved opening.
+Cancellation inputs retain the rejection as message 0 and hide delay trigger records. Delay/clock
+inputs instead carry `what_triggered_this_case`, including the recorded delay or clock evidence.
+No merchant claim is invented for a delay opening.
+
+The trigger-specific text is stored in `prompts/cancellation.json` and `prompts/delay.json`.
+Marked slots in the shared `decide.md` and `write_report.md` cores are filled from exactly one
+card. Cancellation assembly is byte-identical to the pre-D4 prompts. Neutral prompts are unchanged.
+`PROMPT_VERSION` hashes both cards, the core, playbooks and roles; `rules_card_selected` records
+the card on each investigator wake, and call traces identify the selected/shared prompt.
+
+### Quiet delay watching and required reports (M68, M71, M74, M82)
+
+The delay-only `quiet_wait` outcome supplies an agreed next step and exact incoming source quotes.
+Code validates each quote against the case's assigned incoming messages, re-reads company history,
+and saves a `DelayWatch`: message/thread/actor identities, quotes, agreement time, current company
+sequence and trigger references. Agreement and cancellation of pending silence/timeline deadlines
+are atomic; the pending wake stays recoverable until the coordinator schedules the timeline check.
+`run_due` repairs a missing timeline check from saved watch state after an interrupted transition.
+Case payload fields default to absent for old records; no database migration is required.
+
+Timeline checks make no model calls and send no messages when the timeline has not moved. Movement
+wakes the decider with the saved agreement. It may close only on a newer company step showing the
+agreed step happened; unrelated movement keeps the agreement open with another timeline check.
+Code rejects an old step, Delay or Request Cancel as quiet-watch completion. Whether another
+step actually matches the agreed action remains the decider's judgment, unverified live. Following
+a manager decision uses the shared post-decision behavior instead.
+
+The four report situations are a **starting list**, not company policy: an order change is needed;
+accounts conflict and nobody reachable can settle it; someone refuses/cannot do the next step or
+stays silent past the configured 24-hour rule; or a new delay/clock arrives after agreement.
+Judgment selects the first three; a selected report reason is persisted. Silence expiry and any
+fresh delay/clock trigger after agreement set required-report state in code (the latter atomically
+with trigger intake). That state refuses quiet wait, ordinary wait and pre-report company closure.
+Cancellation cases cannot save a quiet watch and retain reporting/M28 closure. A missing report
+manager is flagged; code does not invent a recipient. Reports after complete silence may have no
+person claims, with company evidence and missing accounts shown; cancellation tools still require
+claims. The record does not fabricate a person's words to satisfy a report.
+
+The report shares its parts and renderer. Delay reports replace `record_and_rejection` with
+`record_and_delay`, add `agreement`, and label the current holder's account. Cancellation report
+schemas and layout remain unchanged.
+
+### Merchant contact and delay draft causes
+
+M90 adds optional `CompanyOrderHistory.merchant_contact`. The simulator reads it from the merchant
+fixture's `coordination_contact` in `examples/accounts.json`, after the same merchant/permission
+checks as history. It is never inferred from merchant IDs and is not added as a participant until
+contact is needed. Delay investigations ask the merchant only for a relevant playbook test; no
+opening/blanket confirmation is sent to them. A needed but missing contact is flagged/traced and
+reported as a gap. Company availability of this contact is unverified under T009.
+
+`delay_playbook.json` is **a draft requiring owner approval before any live use**. It reuses the
+matching cancellation reason causes without changing `playbook.json`: No Answer, Wrong Number,
+Customer refused, Address not found and Customer not at address. Additional draft aids are:
+
+- **Postponed / will be delivered next time**, also matching Pattern D's Numerous Postpone:
+  find what prevented the attempt and what next step was already agreed. Preserve volunteered
+  limits. A later arrangement/order change needs the manager; only a voluntary step needing no
+  order change can be watched. A postponement label alone establishes no cause.
+- **No reason / clock only**: ask the current holder where the parcel is and what prevented its
+  next step. A clock alone proves no loss, blame or authority. Record location/actions/limits
+  as accounts, then apply the four report situations or quiet watching.
+
+All drafts remain simulator assumptions. No real integration or live reasoning acceptance is claimed.
 
 Every case read and write needs the merchant ID, and a wrong merchant reads as not found. A
 thread can span merchants, for example a branch manager's, so `case_messages` projects only
@@ -202,9 +386,211 @@ Only recording messaging is used. A provider reporting acceptance is not proof o
 
 ## Not implemented
 
-Delay and limit triggers, the playground, a background runner that calls `run_due`, and every real adapter.
-Two coordinators running at once on one database are not protected from each other. Code cannot check that a
+Delay investigation, watched agreements, the delay playground, a background
+runner for polls/sweeps/`run_due`, and every real adapter remain incomplete. Trigger intake and
+one-open-case enforcement are transactional across workers; concurrent execution of case agents
+is not protected by a distributed wake lock. Code cannot check that a
 message told to someone matches the manager's decision. Live multi-case routing has been probed on invented
 cases; the extra clarification rate needs an owner decision. When a decision made after a manager task asks
 someone to act, their follow-through still runs through the investigator rather than the usual follow-through
 path.
+
+
+## Earlier verification checkpoints (historical)
+
+The following entries describe their own increment boundary; current D4 behavior is above.
+
+## Delay D1 verification — 2026-11-14
+
+1,937 application tests pass, including 27 new checks of delay cursors/restart, exact step
+content, clock inputs, missing values, terminal statuses, merchant isolation, visibility,
+malformed data, permissions, response binding, HTTP transport and staff settings. Ruff check
+and format pass. All data is invented; no model call or real company integration was used.
+Delay/clock case opening, staff role/routing and the investigator changes remain later work.
+
+
+## Delay D2 verification — 2026-11-14
+
+1,966 application tests pass, including 29 new scripted trigger/clock checks; Ruff check and
+format pass. The frozen 12-point cancellation decide-input set rebuilds offline. No before/after
+input-equivalence or live behavior claim is made from that rebuild. Tests cover first/repeated
+Delay, mixed triggers, closure/replay, branch clocks and missing inputs, local night/DST bounds,
+concurrent intake, transaction failure, a fresh store resuming pending work, and legacy upgrade.
+No provider calls or credentials were used. Staff routing and delay investigator reasoning remain
+D3/D4 work; D5 still requires separately authorized live runs.
+
+
+## Delay D2a verification — 2026-11-14
+
+The owner revised the design in M78–M89: retain D1/D2, share one core, and supply only the case's
+cancellation or delay rules card (clock cases use delay). Branch staff will apply to both kinds
+in D3; cards, report enforcement and quiet delay watching remain D4 work.
+
+D2a unpauses mixed rejection/delay cases and leaves pure delay cases pending. Before product
+edits, the 12-point cancellation baseline and a scripted report were captured with controlled
+fixture IDs and simulator time. All 12 point inputs, actual scripted call messages/schemas,
+prompt/schema registries and one report input matched exactly afterward; no meaningful fields
+were masked. A deliberately changed merchant opening failed the comparator as expected.
+All 1,969 application tests, including three new investigator tests, and Ruff pass. No live
+model call or credential loading; cancellation model quality is still subject to the separately
+authorized 36-call regression. The workspace tool is documented in
+`experiments/coordination-play/cancellation_equivalence.md`.
+
+
+## Delay D3 verification — 2026-11-14
+
+Shared holder routing and staff facts are implemented for cancellation and delay entry paths.
+Pure delay model calls remain disabled until D4; their routing is checked through scripted
+agents using the same core tools. All 1,991 application tests pass, including 22 new D3 checks;
+Ruff check/format pass. Coverage includes both triggers and every holder route, missing contact,
+staff reply attribution, a scripted cancellation report/decision/closure path, staff privacy and
+reminders, current-manager fact fallback versus report-manager authority, and mocked HTTP schema
+selection without mutating the default model instance.
+
+All 12 cancellation point inputs, actual scripted messages/schemas, prompt/schema registries and
+one report input match the preserved pre-D2a baseline exactly, with IDs/time controlled and no
+meaningful fields masked. Comparison output is ignored under scratch/coordination-delay-d3/release-after.
+No real credentials or provider calls were used; cost USD 0. Staff cancellation behavior has not
+been measured with a live model. D4 cards/quiet watching and authorized D5 plays/regression remain.
+
+## Delay D4 verification — 2026-11-14
+
+All 2,013 application tests pass, including 22 new D4 scripted/mocked/loopback checks.
+Two D2a pause tests now explicitly simulate a pre-D4 backlog and check enabled delay handling.
+Checks cover quiet agreement/restart/no-change polling/matching closure, unrelated movement,
+all four report situations, both clock kinds after agreement, staff-clock routing, mixed-case
+cancellation reporting, quiet-wait refusal for cancellations, source quotes, silence without
+claims, optional/missing merchant contact, HTTP scope and per-call prompt/schema selection.
+The 12 frozen cancellation inputs, actual scripted calls, all prompt/schema registries and one
+report input match the preserved pre-D2a baseline exactly. IDs/time are controlled; no meaningful
+values are masked. No real credentials or provider calls; USD 0. Delay reasoning, playbook approval,
+branch-holder cancellation live play and the 36-call regression remain D5 work. No scheduler is
+supplied. Real company/messaging support remains T009; this is not production acceptance.
+
+## First live delay check — R150, 2026-11-14
+
+Owner M91 approved the exact delay draft and four sheets, then asked Codex to play the roles
+for the first No Answer run. On application `ab0b5c3`, configured Luna/Azure asked only the
+current holder, saved an exact quoted agreement, and closed after a newer simulated Delivered
+step showed that agreement happened. It made no manager proposal or extra closing message.
+There was one outbound message and one Codex-played reply. One unchanged simulated hour added
+zero model calls/messages; the next scheduled check after delivery used one decide call to close.
+Total: six live model calls over three wakes, no retries/output corrections, $0.003546545
+provider-reported cost known for all calls. No product behavior was changed for the run.
+
+One minor internal source inference remains: the driver reply stated that the phone was silent
+without naming who said so, but notes made that an explicit customer statement relayed by the
+driver. The fact matched the approved sheet; its precise source was inferred and was not sent
+to another person. Codex knew the sheet and expected outcome, so this was an easy positive
+case, not independent human evidence or a reliability score. The simulated Delivered step was
+explicitly injected by the test conductor, never written to a real company by WASEL.
+
+The workspace R150 review contains the full trace, verbatim transcript and phase audit.
+Branch-holder cancellation, clock/order-change live cases, any replay and the 36-call regression
+remain separately authorized work. No real company/messaging integration was tested; D5 stays
+incomplete and T009 stays open. The playbook remains a simulator draft, now owner-approved for
+use under the accepted per-run authorization rules.
+
+## Delay question set — R158, 2026-11-15
+
+Eight approved delay decision points from R150, R155 and R156 (owner labels, M112), three decide
+calls each. Hand grades: 20 acceptable, 4 other, 0 unacceptable. The others were read-only
+order-details checks: before an order-change report (3), and once because the wake reason
+`order_changed` was read as a data change. USD 0.014404420. Three samples per point.
+
+## Cancellation regression after D5 — R157, 2026-11-15
+
+The 12 approved cancellation question-set points, rebuilt on `f62b2aa` with inputs matching
+R149's, got three decide calls each. Hand grades: 35 acceptable, 1 other, 0 unacceptable (R149:
+36 acceptable). The other proposed a report while the merchant's reply was still owed, which the
+code refuses. Same inputs and prompt, so sampling variation. USD 0.033326050.
+
+## Clock handover play — R156, 2026-11-15
+
+First live clock play on `0a01e7e`. Both clocks opened one case. Current-branch staff were
+asked first, without a details check; their reported handover to the assigned driver became
+the agreed next step and was watched quietly. Silence and an unchanged timeline check made no
+calls. A recorded Picked Up step (standing in for the sheet's unsupported Out For Delivery)
+closed the case as the completed handover, not as delivery. USD 0.002879705. One case.
+
+## Wrong-number delay play — R155, 2026-11-15
+
+First live play of the wrong-number delay sheet on `dad1e59`, roles played from the approved
+sheets. Delay card throughout. The agent asked the driver, then the merchant for the customer's
+number, and sent an order-change report proposing 03 112222; it did not change the order or
+quiet-wait. The merchant's reply read `corrected`. Nine calls, USD 0.006879385. One case.
+
+## Translator dates and one-place unknowns (M105), 2026-11-15
+
+The translator now translates dates, days and month names into Arabic, keeping their numbers;
+people's names, order and phone numbers, addresses and places stay as written (R154 left
+“18 November” in English). The report writer's `decision_needed` no longer repeats a fact
+another part already marks unknown (R154 repeated one). Checked offline; the 12 saved
+cancellation decide inputs are identical, and only the translator and report writer prompts
+differ. A live check (M106) translated three dated questions correctly. On R154's case the
+report still gave the same unknown under limits and, as a task, under the decision, so the
+repetition fix did not work there. M107 gives such a fact one home: a fact only the Branch Manager
+can establish goes only under `decision_needed`, and `limits` no longer holds it. On R154's
+replayed case one live report call then gave it once, under the decision.
+
+## Report labels (M102), 2026-11-15
+
+Report labels follow current custody, on both triggers. A person who holds the parcel now is
+“Parcel holder”; a person who held it at an earlier step is “Person who held the parcel”, in
+“What each person said” and in “Where accounts differ”. A difference may now name branch
+staff as its source (`branch_staff`), so staff accounts are no longer written as a holder's.
+The report writer refers to people by role and as “they”, never assuming gender. Checked
+offline; the 12 saved cancellation decide inputs are identical, and only the report writer's
+prompt and difference-source schema differ. One live replay (R154) showed the earlier driver
+as “Person who held the parcel” and “they” throughout; one case, not a reliability score.
+
+## Confirmation reader — stated unknowns (M99), 2026-11-14
+
+The details-check reader now has four statuses: `confirmed`, `corrected`, `not_confirmed`
+and `not_addressed`. `not_confirmed` means the sender says they do not know or cannot confirm
+one or more sent details and gives no replacement; `unconfirmed` lists those fields, and the
+schema requires the list exactly when the status is `not_confirmed`. Saying a detail is
+unknown is never confirming it, even if other details are confirmed. The decider sees the
+status and, only when present, the `unconfirmed` list; a `not_confirmed` reply is not re-asked
+like an unanswered check. Naming a problem without a replacement still reads as `confirmed`
+(unchanged). Checked offline on both triggers; the 12 saved cancellation decide inputs and the
+report input are identical, and only the reader prompt/schema differ. M101 caps `unconfirmed`
+at four distinct fields, after an uncapped first live check ran past the input limit (most
+likely a repeating list). A live check then read six fixed replies once each on Luna, all as
+expected: the R151 staff and R153 driver replies read `not_confirmed` with the right fields,
+and confirmed, corrected, not-addressed and mixed controls were right. Six calls, USD 0.0005984.
+These are six single reads, not a reliability score.
+
+## Branch-holder replay after M94–M97 — R153, 2026-11-14
+
+One authorized live replay on `ef4f2ef`, roles played from the approved sheets. Staff got
+no message of any kind; the decider asked only the previous driver, and after the merchant's
+details reply and the driver's account it sent one report to the configured Branch Manager.
+Eight calls, no retries/corrections, USD 0.005178945. The confirmation reader marked the
+driver's “I can't confirm the customer name or the amount” as `confirmed`, so the R151
+error is general, not specific to staff. The report still labels the previous driver
+“Parcel holder”. The merchant was not asked for the customer's account. The `custody_gap`
+path was not exercised live. No product behavior changed for this run.
+
+## Branch-holder cancellation check — R151, 2026-11-14
+
+Owner M92 authorized one Codex-played approved-sheet run on application `1f0c5e4` (unchanged
+runtime). The cancellation card stayed active on all five wakes. The previous driver,
+merchant and branch staff supplied separate accounts, and one pending report reached the
+configured Branch Manager. Staff received no execution instruction. The case remains open
+for the manager; it did not enter quiet watching or close. No manager decision was invented.
+
+This was a partial result. A fixed customer-details check to staff blocked the first attempted
+parcel-facts question under the one-open-question rule until staff replied. More seriously,
+the confirmation reader marked “I do not know whether the customer phone, address or amount
+are correct.” as `confirmed`. That is a semantic error, even though JSON validation passed.
+The final report preserved the staff uncertainty and branch-delay unknown; the internal
+confirmation result is still wrong. These observations are not fixed by the successful report.
+
+Fifteen live calls across five wakes (nine decide, one translate, four confirmation reads and
+one report writer), no retries/output corrections; USD 0.011808890 provider-reported cost,
+known for all calls. Five outbound messages and four Codex-played replies. Exact transcript,
+raw trace, audit and review are in the workspace R151 record. No product behavior changed,
+no replay or other paid run occurred, and no real integration was tested. D5 stays incomplete.
+General confirmation/role-sensitive flow fixes should be checked on both trigger kinds, with
+any cancellation input/schema changes reviewed under M83/M89 before an authorized live replay.

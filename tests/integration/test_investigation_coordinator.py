@@ -424,3 +424,70 @@ def test_silence_after_being_asked_to_act_reaches_the_manager_without_a_model_ca
     assert record.state == "no_answer"
     assert "flagged for a person (follow_through_silent)" in play.status()
     assert len(models.m["decide"].seen) == calls["decide"]
+
+
+# D2a: rejection priority, without changing cancellation prompts or exposing delay triggers.
+
+
+def test_rejection_joining_delay_case_runs_the_cancellation_investigator(tmp_path, models):
+    play = tool.CasePlay(tool.find_case("no-answer-bad-hour"), tmp_path / "state", models.factory)
+    # Simulate a backlog from before D4 enabled pure delays, then resume on current code.
+    paused = play._coordinator()
+    paused.agent.supports_delay_triggers = False
+    delayed_cases = asyncio.run(paused.poll_delays(tool.MERCHANT))
+    assert len({case.case_id for case in delayed_cases}) == 1
+    delayed = delayed_cases[0]
+    assert not models.m["decide"].seen
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait"))
+    (joined,) = asyncio.run(play._coordinator().poll_rejections(tool.MERCHANT))
+    assert joined.case_id == delayed.case_id
+    play.case_id = joined.case_id
+    seen = models.m["decide"].seen[0]
+    assert seen["case"]["trigger"] == "rejected_cancellation"
+    assert seen["opening_messages"]["from_the_merchant"] == play.case["rejection"]
+    assert seen["messages"][0]["number"] == 0
+    assert seen["messages"][0]["source"] == "cancellation_rejection"
+    assert seen["messages"][0]["text"] == play.case["rejection"]
+    assert "Delayed" in [s["status"] for s in seen["case"]["current_order"]["steps"]]
+    assert "triggers" not in seen and "trigger_records" not in seen
+    assert "sim-delay:" not in json.dumps(seen)
+    assert any("What happened?" in text for text in sent_to(play, "Parcel holder"))
+    # Storage retains the actual opening; routing and agent snapshots use cancellation mode.
+    assert play.store.load_case(tool.MERCHANT, joined.case_id).trigger == "delay"
+    case = play.store.load_case(tool.MERCHANT, joined.case_id)
+    assert play._coordinator()._handling_case(case).trigger == "rejected_cancellation"
+    models.queue("decide", step("wait"))
+    assert asyncio.run(play.reply("holder", "I called twice.")) == ""
+    assert models.m["decide"].seen[-1]["case"]["trigger"] == "rejected_cancellation"
+
+
+def test_delay_joining_cancellation_case_keeps_the_cancellation_investigator(tmp_path, models):
+    play = started(
+        tmp_path,
+        models,
+        step("ask", ask=[ask("parcel_holder", "What happened?")]),
+        step("wait"),
+    )
+    before = play.transcript()
+    models.m["decide"].default = lambda _: step("wait")
+    joined_cases = asyncio.run(play._coordinator().poll_delays(tool.MERCHANT))
+    assert {case.case_id for case in joined_cases} == {play.case_id}
+    seen = models.m["decide"].seen[-1]
+    assert seen["case"]["trigger"] == "rejected_cancellation"
+    assert seen["messages"][0]["source"] == "cancellation_rejection"
+    assert "sim-delay:" not in json.dumps(seen)
+    assert any("What happened?" in text for text in sent_to(play, "Parcel holder"))
+    assert play.transcript() == before
+
+
+def test_pure_delay_runs_with_its_own_card(tmp_path, models):
+    play = tool.CasePlay(tool.find_case("no-answer-bad-hour"), tmp_path / "state", models.factory)
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]))
+    models.m["decide"].default = step("wait")
+    delayed_cases = asyncio.run(play._coordinator().poll_delays(tool.MERCHANT))
+    assert len({case.case_id for case in delayed_cases}) == 1
+    seen = models.m["decide"].seen[0]
+    assert seen["rules_card"] == "delay"
+    assert "what_triggered_this_case" in seen["opening_messages"]
+    assert not any(m.get("source") == "cancellation_rejection" for m in seen["messages"])
+    assert any("What happened?" in text for text in sent_to(play, "Parcel holder"))

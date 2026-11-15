@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Self
 from uuid import UUID, uuid4
 
-from pydantic import Field, model_validator
+from pydantic import Field, model_serializer, model_validator
 
 from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.exceptions import AttributedStatement
@@ -36,6 +36,7 @@ class CoordinationRole(StrEnum):
     # Anyone named as a holder in the company steps: a driver, warehouse staff or someone else.
     PARCEL_HOLDER = "parcel_holder"
     BRANCH_MANAGER = "branch_manager"
+    BRANCH_STAFF = "branch_staff"
 
     @classmethod
     def _missing_(cls, value):
@@ -49,6 +50,7 @@ class CoordinationRole(StrEnum):
             "merchant": "merchant",
             "parcel_holder": "person who held the parcel",
             "branch_manager": "Branch Manager",
+            "branch_staff": "Branch staff",
         }[self.value]
 
 
@@ -108,8 +110,40 @@ class CancellationRejectionsResult(Record):
         )
 
 
+class CoordinationTrigger(Record):
+    """A detected event, separate from an opening claim or an order's case (M41)."""
+
+    merchant_id: Text
+    company_order_number: Text
+    trigger: CaseTrigger
+    trigger_reference: Text
+    step_sequence: int = Field(default=0, strict=True, ge=0)
+    occurred_at: Timestamp
+    recorded_at: Timestamp
+    data: dict = Field(default_factory=dict)
+
+
+class CaseTriggerRecord(CoordinationTrigger):
+    case_id: UUID
+
+
+class DelayAgreementSource(Record):
+    message_id: UUID
+    thread_id: UUID
+    actor_reference: Text
+    quote: Text
+
+
+class DelayWatch(Record):
+    next_step: Text
+    sources: tuple[DelayAgreementSource, ...] = Field(min_length=1)
+    agreed_at_step: int = Field(strict=True, ge=0)
+    trigger_references: tuple[str, ...]
+    agreed_at: Timestamp
+
+
 class CoordinationCase(Record):
-    """One trigger on one order. The trigger reference stops the same event opening twice."""
+    """One investigation on an order; its opening trigger stays while later triggers attach."""
 
     case_id: UUID = Field(default_factory=uuid4)
     merchant_id: Text
@@ -120,6 +154,8 @@ class CoordinationCase(Record):
     # Steps at opening and at the last wake: a later step is a staff change (M13, M28).
     opened_at_step: int = Field(default=0, strict=True, ge=0)
     last_seen_step: int = Field(default=0, strict=True, ge=0)
+    delay_watch: DelayWatch | None = None
+    delay_report_required: Text | None = None
     # Needs a person's attention, such as a silent manager (M12); the case stays open.
     flagged_at: Timestamp | None = None
     flag_reason: Text | None = None
@@ -166,6 +202,19 @@ class InboundMessage(Record):
     text: Text
     dedupe_key: Text
     received_at: Timestamp
+    # M117 channel signals: the channel's id of our message this one answers, and the id of
+    # a tapped option. Absent from the serialized form when unset, so saved messages and
+    # model inputs from before stay unchanged.
+    reply_to: Text | None = None
+    choice: Text | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_signals(self, handler):
+        data = handler(self)
+        for key in ("reply_to", "choice"):
+            if data.get(key) is None:
+                data.pop(key, None)
+        return data
 
 
 class OutboundState(StrEnum):
@@ -284,7 +333,7 @@ class CaseProposal(Record):
     text: Text
     what_happened: Text
     proposed_solution: Text
-    claim_ids: tuple[UUID, ...] = Field(min_length=1)
+    claim_ids: tuple[UUID, ...]
     created_at: Timestamp
     state: ProposalState = ProposalState.PENDING
     decided_by: Text | None = None

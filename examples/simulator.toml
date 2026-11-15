@@ -34,6 +34,11 @@ no_action_limit_hours = 72
 branch_id = "fixture-branch"
 recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
 
+# Simulated contact for branch/virtual holders in both case kinds (M86; T009 open).
+[[branch_staff]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:branch-staff" }
+
 # Starting silence and wake timings; guesses to tune, not company rules.
 [coordination_timings]
 reminder_hours = 2

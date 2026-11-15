@@ -49,6 +49,7 @@ class RuntimeSettings(Record):
     pickup_fallback_recipient: MessageRecipient | None = None
     coordination_limits: tuple[BranchCoordinationLimits, ...] = ()
     branch_managers: tuple[BranchRecipient, ...] = ()
+    branch_staff: tuple[BranchRecipient, ...] = ()
     coordination_timings: CoordinationTimings = CoordinationTimings()
 
     @model_validator(mode="after")
@@ -71,6 +72,9 @@ class RuntimeSettings(Record):
         managers = [item.branch_id for item in self.branch_managers]
         if len(managers) != len(set(managers)):
             raise ValueError("duplicate branch managers")
+        staff = [item.branch_id for item in self.branch_staff]
+        if len(staff) != len(set(staff)):
+            raise ValueError("duplicate branch staff contacts")
         return self
 
     def require_simulator(self) -> None:
@@ -95,6 +99,7 @@ class FilePolicy:
             pickup_fallback_recipient=settings.pickup_fallback_recipient,
             coordination_limits=settings.coordination_limits,
             branch_managers=settings.branch_managers,
+            branch_staff=settings.branch_staff,
             coordination_timings=settings.coordination_timings,
         )
 
