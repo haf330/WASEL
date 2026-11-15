@@ -434,3 +434,34 @@ def test_each_language_gets_its_own_task_name_until_the_language_is_known(world)
     english, arabic = last(world).text.split("\n", 1)[1].split("\n\n")
     assert "unfinished new order" in english and "طلب" not in english
     assert "طلب جديد" in arabic and "new order" not in arabic
+
+
+@pytest.mark.parametrize("reopened", [False, True])
+def test_idle_save_notice_and_retention_use_the_last_topic_activity(world, reopened):
+    world["memory"].set_language(MERCHANT, "en")
+    if reopened:
+        draft = saved_order(world)
+        world["clock"].advance(days=2)
+        world["send"](choice=f"{OPEN_DRAFT}{draft.topic_id}")
+    else:
+        world["send"](menu=TopicKind.ORDER)
+    world["send"]("Invented customer details")
+    topic = world["memory"].active(MERCHANT)
+    changed_at = topic.updated_at
+    expected = changed_at + timedelta(days=7)
+    world["clock"].advance(hours=25)
+    due(world)
+    row = world["memory"].draft(topic.topic_id)
+    assert datetime.fromisoformat(row["last_change_at"]) == changed_at
+    notice = next(
+        m
+        for m in reversed(world["messaging"].messages)
+        if "Your unfinished order was saved" in m.text
+    )
+    assert f"until {expected.day} {expected.strftime('%b')}." in notice.text
+    world["clock"].now = changed_at + timedelta(days=6, seconds=1)
+    due(world)
+    assert f"deleted on {expected.day} {expected.strftime('%b')}." in last(world).text
+    world["clock"].now = expected + timedelta(seconds=1)
+    due(world)
+    assert world["memory"].draft(topic.topic_id)["payload"] is None

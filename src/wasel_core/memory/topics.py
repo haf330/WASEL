@@ -212,6 +212,12 @@ class SQLiteTopicMemory:
 
     def save_draft(self, topic_id: UUID, payload: str, at: datetime) -> None:
         with self.database.transaction(write=True) as con:
+            row = con.execute(
+                "SELECT updated_at FROM topics WHERE topic_id=?", (str(topic_id),)
+            ).fetchone()
+            if row is None:
+                raise MemoryConflict("draft topic is missing")
+            changed_at = row["updated_at"]
             con.execute(
                 "UPDATE topics SET state='saved', updated_at=? WHERE topic_id=?",
                 (at.isoformat(), str(topic_id)),
@@ -220,7 +226,7 @@ class SQLiteTopicMemory:
                 "INSERT INTO topic_drafts (topic_id,payload,saved_at,last_change_at) "
                 "VALUES (?,?,?,?) ON CONFLICT(topic_id) DO UPDATE SET payload=excluded.payload, "
                 "saved_at=excluded.saved_at, reminded_at=NULL",
-                (str(topic_id), payload, at.isoformat(), at.isoformat()),
+                (str(topic_id), payload, at.isoformat(), changed_at),
             )
             con.execute("DELETE FROM topic_order_state WHERE topic_id=?", (str(topic_id),))
 

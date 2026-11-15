@@ -55,7 +55,9 @@ from the channel host. `runtime.start_timer()` runs due actions once at startup 
 The timer stops on a failure and retains the exception in `runtime.timer_error`; the
 playground exposes its error type in the front-door state. The host must inspect and
 resolve it before restarting the timer. There is no hidden retry of a failed tick.
-CR7's idle save, pickup close, reminder and deletion rules are unchanged.
+CR7's idle save, pickup close, reminder and deletion rules are unchanged. Initial idle
+saving retains the prior topic activity time; the idle-save notice, reminder and deletion
+all use that stored last-change time plus `keep_days`, including after reopening a draft.
 
 Existing application databases need explicit `db-upgrade`; opening an old schema refuses.
 The workspace playground offers `--upgrade-front-door` for its selected topic database.
@@ -75,5 +77,17 @@ queued one background job and closed the topic: 2 calls, USD 0.000603715. No sem
 Google, company-submission or real messaging call ran in that replay. Step 3 changes state
 and runtime wiring, not model instructions. Offline tests cover the real state lifecycle,
 account isolation, timer serialization/failure, schema upgrade and the moved turn through a
-host restart and simulated submission. A live check of the final task/timer composition has
-not run and still needs its own go-ahead under CR12.
+host restart and simulated submission.
+
+The final task/timer composition was live-checked under CR14 (9 calls, USD 0.004708780):
+reviewed summary; active-order restore in a new process; one accepted simulated submission;
+second-order idle save; draft reopen in a fresh process; automatic reminder and deletion.
+An accelerated test clock and 0.05-second timer exercised the same rules; product defaults
+stayed unchanged. A local harness assertion was corrected after confirmation; the saved
+submission was inspected without repeating confirmation or its model calls.
+
+The run exposed inconsistent expiry-date text after reopening a draft. That correction,
+and retention from prior activity on first idle save, pass offline regression cases;
+no additional paid run was made. One model reply exposed internal geographic routing status,
+which the accepted merchant-chat design excludes. That wording issue remains open. This
+single run establishes narrow wiring evidence, not broad extraction or response quality.

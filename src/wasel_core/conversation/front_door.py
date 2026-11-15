@@ -391,7 +391,9 @@ class FrontDoor:
             if topic.kind == TopicKind.PICKUP:
                 await self._say(topic.person, None, _bilingual(PICKUP_CLOSED, language))
             else:
-                until = _day(now + timedelta(days=t.keep_days))
+                draft = self.memory.draft(topic.topic_id)
+                changed_at = datetime.fromisoformat(draft["last_change_at"])
+                until = _day(changed_at + timedelta(days=t.keep_days))
                 await self._say(
                     topic.person,
                     None,
