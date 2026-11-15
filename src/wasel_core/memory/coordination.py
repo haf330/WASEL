@@ -562,6 +562,11 @@ class SQLiteCoordinationStore:
             raise InvalidMemory("stored message identity mismatch")
         return message
 
+    def message_case_ids(self, message_id: UUID) -> set[UUID]:
+        """The cases a saved message belongs to (an outgoing message can serve several)."""
+        with self.database.transaction() as con:
+            return self._linked_cases(con, message_id)
+
     def _linked_cases(self, con, message_id) -> set[UUID]:
         rows = con.execute(
             "SELECT case_id FROM coordination_message_cases WHERE message_id=?",
@@ -577,6 +582,7 @@ class SQLiteCoordinationStore:
         *,
         dedupe_key: str,
         at: datetime,
+        choices: tuple = (),
     ) -> tuple[OutboundMessage, bool]:
         """Save a message before it is sent. False means an earlier claim stands: do not send.
 
@@ -618,6 +624,7 @@ class SQLiteCoordinationStore:
                     recipient=thread.recipient,
                     text=text,
                     conversation_id=thread_id,
+                    choices=tuple(choices),
                 ),
                 dedupe_key=dedupe_key,
                 claimed_at=at,
@@ -700,7 +707,14 @@ class SQLiteCoordinationStore:
             return tuple(self._decode_message(row) for row in rows)
 
     def record_inbound(
-        self, thread_id: UUID, text: str, *, dedupe_key: str, at: datetime
+        self,
+        thread_id: UUID,
+        text: str,
+        *,
+        dedupe_key: str,
+        at: datetime,
+        reply_to: str | None = None,
+        choice: str | None = None,
     ) -> tuple[InboundMessage, bool]:
         """Save a person's message in arrival order; a repeated delivery is saved once."""
         with self.database.transaction(write=True) as con:
@@ -713,7 +727,12 @@ class SQLiteCoordinationStore:
             if row is not None:
                 return self._decode_message(row), False
             message = InboundMessage(
-                thread_id=thread_id, text=text, dedupe_key=dedupe_key, received_at=at
+                thread_id=thread_id,
+                text=text,
+                dedupe_key=dedupe_key,
+                received_at=at,
+                reply_to=reply_to,
+                choice=choice,
             )
             con.execute(
                 "INSERT INTO coordination_messages (message_id,thread_id,direction,dedupe_key,"
@@ -862,8 +881,10 @@ class SQLiteCoordinationStore:
                 raise InvalidMemory("invalid held reply candidates") from error
             if not routes or any(str(case_id) not in candidates for _, case_id, _, _ in routes):
                 raise MemoryConflict("resolved case was not eligible when reply was held")
+            # A tapped option (M117) is explicit evidence of its case, like a named order.
             if any(
-                not names_order(
+                clarification.choice != str(case_id)
+                and not names_order(
                     clarification.text, self._case(con, merchant_id, case_id).company_order_number
                 )
                 for merchant_id, case_id, _, _ in routes

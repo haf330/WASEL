@@ -112,10 +112,9 @@ def validate_decision(
             or span.exact_words not in source_text
         ):
             return None
-        # An ambiguous reply cannot be routed from thread context alone. A later
-        # clarification must explicitly name the selected order in the new text.
-        order_evidence = current_text if span.source == "held" else source_text
-        if not names_order(order_evidence, case.company_order_number):
+        # A later clarification must explicitly name the selected order in the new text
+        # (M38). A current reply may be placed from its case's conversation (M117).
+        if span.source == "held" and not names_order(current_text, case.company_order_number):
             return None
         # A later bare order number cannot silently contradict the only order
         # explicitly named by the saved original reply.
@@ -139,10 +138,13 @@ def validate_decision(
         for case in cases
         if names_order(source_text, case.company_order_number)
     }
-    if "current" in sources and named_orders != {
-        item.case.company_order_number for item in assigned
-    }:
-        return None
+    if "current" in sources:
+        # A reply naming orders goes exactly to the orders it names. One naming none can
+        # go to one case only: nothing in it could justify splitting it (M117).
+        if named_orders and named_orders != {item.case.company_order_number for item in assigned}:
+            return None
+        if not named_orders and len(assigned) != 1:
+            return None
     for item in assigned:
         other_orders = {
             case.company_order_number
@@ -179,6 +181,7 @@ class ReplyRouter:
         cases: tuple[CoordinationCase, ...],
         *,
         held_text: str | None = None,
+        conversations: dict | None = None,
     ) -> tuple[AssignedSpan, ...] | None:
         """One structured call. A provider or validation failure means hold and ask."""
         context = EvaluationContext(self.limits, self.allowance)
@@ -190,6 +193,10 @@ class ReplyRouter:
                     "case_id": str(case.case_id),
                     "order_number": case.company_order_number,
                     "issue": case.trigger.value,
+                    # Only this person's own exchange on the case, oldest first (M117).
+                    "conversation_with_this_person": list(
+                        (conversations or {}).get(case.case_id, ())
+                    ),
                 }
                 for case in cases
             ],

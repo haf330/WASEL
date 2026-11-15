@@ -20,13 +20,24 @@ runs and no model is called.
 - `check_clocks(merchant_id)` sweeps active orders for late and no-action limits. An external
   caller must schedule the sweep; no background runner is supplied. Both methods return a case
   for each fresh trigger; several triggers can return the same case.
-- `receive(recipient, text, dedupe_key=...)` saves a person's message once on their thread. A person
-  the agent has not contacted is ignored; a reply when no case is open stays on the thread. With one
-  open case, code attaches the reply without a routing call unless it explicitly names another order.
-  With several open cases, one bounded model call proposes eligible cases and exact words; code checks
-  each order, case and excerpt before attaching and waking them. An unclear or failed result stays
-  saved but unassigned, and a fixed line asks for the order and issue. A later explicit clarification
-  can attach the original and its clarification together.
+- `receive(recipient, text, dedupe_key=..., reply_to=None, choice=None)` saves a person's message
+  once on their thread. A person the agent has not contacted is ignored; a reply when no case is open
+  stays on the thread. Attribution, in order (M117):
+  1. A tapped option (`choice`) resolves the held reply to the chosen case; "Something else" asks
+     again in text.
+  2. A reply to one of our messages (`reply_to`, the channel's id of that message) attaches to that
+     message's case when exactly one of its cases is open; if all are closed it stays on the thread.
+  3. With several open cases, if exactly one is waiting for this person's answer to a message sent
+     within 24 hours, and the reply names no other order, it attaches there with no model call.
+  4. With one open case, code attaches the reply unless it explicitly names another order.
+  5. Otherwise one bounded model call gets each case's own conversation with this person and
+     proposes cases and exact words. Code accepts it only if the words are in the reply, each case
+     is open on this thread, a reply naming orders goes exactly to those orders, and a reply naming
+     none goes to a single case.
+  An unclear or failed result stays saved but unassigned, and a fixed line asks which order, with
+  one tap per order ("Order N", the order number and a neutral issue label) plus "Something else"
+  for up to nine cases. The text stands alone for channels without taps. A later explicit
+  clarification can attach the original and its clarification together.
 - `run_due()` handles due deadlines, once each.
 
 Each wake re-reads the company order and runs the case agent. `CaseAgentBase` records each wake (outcome,

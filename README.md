@@ -32,8 +32,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
   reports to the Branch Manager, carries out the manager's decision or a bounded task, and handles
   silence, restarts and staff changes. It replaced the earlier tool-loop and reviewed agents on
-  2026-11-14. Reply routing between open orders is in place; its live clarification rate needs an
-  owner decision. Simulated company and recording messaging only. Delay-event and active-order
+  2026-11-14. Reply routing between open orders uses taps, reply-to and the one waiting case before
+  a model call that sees each case's own conversation (M117); its live quality is not yet measured. Simulated company and recording messaging only. Delay-event and active-order
   clock-input reads and per-branch staff settings exist in the simulator. Delay/clock detection
   records triggers in one open case per order, with Beirut night deferral for clocks. Delay
   cases now use a delay rules card, and a rejection permanently selects the cancellation card.

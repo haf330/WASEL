@@ -24,9 +24,10 @@ class CaseMessenger:
         text: str,
         *,
         dedupe_key: str,
+        choices: tuple = (),
     ) -> OutboundMessage:
         claimed, created = self.store.claim_outbound(
-            thread_id, cases, text, dedupe_key=dedupe_key, at=self.clock()
+            thread_id, cases, text, dedupe_key=dedupe_key, at=self.clock(), choices=choices
         )
         if not created:
             return claimed

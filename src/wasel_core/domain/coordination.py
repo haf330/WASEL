@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Self
 from uuid import UUID, uuid4
 
-from pydantic import Field, model_validator
+from pydantic import Field, model_serializer, model_validator
 
 from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.exceptions import AttributedStatement
@@ -202,6 +202,19 @@ class InboundMessage(Record):
     text: Text
     dedupe_key: Text
     received_at: Timestamp
+    # M117 channel signals: the channel's id of our message this one answers, and the id of
+    # a tapped option. Absent from the serialized form when unset, so saved messages and
+    # model inputs from before stay unchanged.
+    reply_to: Text | None = None
+    choice: Text | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_signals(self, handler):
+        data = handler(self)
+        for key in ("reply_to", "choice"):
+            if data.get(key) is None:
+                data.pop(key, None)
+        return data
 
 
 class OutboundState(StrEnum):

@@ -40,6 +40,8 @@ from wasel_core.domain.coordination import (
     CoordinationRole,
     CoordinationTrigger,
     DeadlineKind,
+    DeadlineState,
+    InboundMessage,
     OutboundMessage,
     OutboundState,
     ProposalState,
@@ -53,7 +55,7 @@ from wasel_core.domain.logistics import (
     CompanyOrderReadRequest,
     LogisticsReadStatus,
 )
-from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.domain.messaging import MessageChoice, MessageRecipient
 from wasel_core.domain.policy import CompanyPolicy
 from wasel_core.domain.records import utc_now
 from wasel_core.geography.execution import (
@@ -67,6 +69,17 @@ from wasel_core.memory.coordination import SQLiteCoordinationStore, names_order
 from wasel_core.ports.messaging import MessagingPort
 
 MAX_PERSON_TEXT = 2000
+# M117 reply attribution: a waiting case is one asked within this window; a tap list holds
+# at most nine orders plus "Something else"; labels name only a neutral issue.
+WAITING_WINDOW = timedelta(hours=24)
+MAX_ORDER_CHOICES = 9
+OTHER_CHOICE = "other"
+ISSUE_LABEL = {
+    CaseTrigger.REJECTED_CANCELLATION: "Cancellation",
+    CaseTrigger.DELAY: "Delay",
+    CaseTrigger.LATE_LIMIT: "Delay",
+    CaseTrigger.NO_ACTION_LIMIT: "Delay",
+}
 # Consecutive failed wakes before a person is asked to look, rather than retrying forever.
 MAX_WAKE_ATTEMPTS = 3
 
@@ -344,9 +357,19 @@ class CaseCoordinator:
         )
 
     async def receive(
-        self, recipient: MessageRecipient, text: str, *, dedupe_key: str
+        self,
+        recipient: MessageRecipient,
+        text: str,
+        *,
+        dedupe_key: str,
+        reply_to: str | None = None,
+        choice: str | None = None,
     ) -> ReceiveResult:
-        """Save a person's message and wake the case it belongs to."""
+        """Save a person's message and wake the case it belongs to.
+
+        `reply_to` is the channel's id of our message this one answers, and `choice` the id
+        of a tapped option, when the channel supplies them (M117).
+        """
         async with self.lock:
             thread = self.store.find_thread(recipient)
             if thread is None:
@@ -354,7 +377,12 @@ class CaseCoordinator:
                 return ReceiveResult("unknown_person")
             now = self.clock()
             message, created = self.store.record_inbound(
-                thread.thread_id, text[:MAX_PERSON_TEXT], dedupe_key=dedupe_key, at=now
+                thread.thread_id,
+                text[:MAX_PERSON_TEXT],
+                dedupe_key=dedupe_key,
+                at=now,
+                reply_to=reply_to,
+                choice=choice,
             )
             if not created:
                 return ReceiveResult("duplicate")
@@ -364,6 +392,9 @@ class CaseCoordinator:
                 return ReceiveResult("no_open_case")
             open_cases = tuple(self._handling_case(case) for case in open_cases)
             pending = self.store.pending_hold(thread.thread_id)
+            signalled = await self._route_by_signal(thread, message, open_cases, pending, now)
+            if signalled is not None:
+                return signalled
             routed = None
             routing_attempted = False
             if pending is not None:
@@ -384,7 +415,12 @@ class CaseCoordinator:
                     await self._wake_replies((case,), thread.thread_id, now)
                     return ReceiveResult("attached", (case.case_id,))
                 if self.router is not None and len(open_cases) > 1:
-                    routed = await self.router.route(message.text, open_cases, held_text=held.text)
+                    routed = await self.router.route(
+                        message.text,
+                        open_cases,
+                        held_text=held.text,
+                        conversations=self._router_conversations(thread, open_cases),
+                    )
                     routing_attempted = True
                     if (
                         routed is not None
@@ -416,7 +452,11 @@ class CaseCoordinator:
                 await self._wake_replies((case,), thread.thread_id, now)
                 return ReceiveResult("attached", (case.case_id,))
             if not routing_attempted and len(open_cases) > 1 and self.router is not None:
-                routed = await self.router.route(message.text, open_cases)
+                routed = await self.router.route(
+                    message.text,
+                    open_cases,
+                    conversations=self._router_conversations(thread, open_cases),
+                )
             if routed is not None and any(item.source != "current" for item in routed):
                 routed = None
             if routed is None:
@@ -432,6 +472,98 @@ class CaseCoordinator:
             chosen = tuple(item.case for item in routed)
             await self._wake_replies(chosen, thread.thread_id, now)
             return ReceiveResult("attached", tuple(case.case_id for case in chosen))
+
+    async def _route_by_signal(self, thread, message, open_cases, pending, now):
+        """Code-only attribution before any model (M117): a tap, a reply to one of our
+        messages, or the one case waiting for this person's answer. None means go on."""
+        if message.choice is not None and pending is not None:
+            held, candidate_ids = pending
+            if message.choice == OTHER_CHOICE:
+                await self._ask_which_order(thread, message, open_cases, offer_choices=False)
+                return ReceiveResult("which_order")
+            for case in open_cases:
+                if str(case.case_id) == message.choice and case.case_id in candidate_ids:
+                    self.store.resolve_hold(
+                        held.message_id,
+                        message.message_id,
+                        ((case.merchant_id, case.case_id, held.text, message.text),),
+                        at=now,
+                    )
+                    await self._wake_replies((case,), thread.thread_id, now)
+                    return ReceiveResult("attached", (case.case_id,))
+        if message.reply_to is not None:
+            ours = [
+                m
+                for m in self.store.thread_messages(thread.thread_id)
+                if isinstance(m, OutboundMessage)
+                and m.send_result is not None
+                and m.send_result.provider_reference == message.reply_to
+            ]
+            if ours:
+                linked = self.store.message_case_ids(ours[-1].message_id)
+                targets = [c for c in open_cases if c.case_id in linked]
+                if not targets:
+                    # It answers a message whose cases are all closed: keep it on the
+                    # thread rather than giving it to another case.
+                    return ReceiveResult("no_open_case")
+                if len(targets) == 1 and not self._names_other_order(
+                    message.text, targets[0].company_order_number
+                ):
+                    return await self._attach_one(targets[0], thread, message, now)
+        if len(open_cases) > 1:
+            waiting = self._waiting_cases(thread, open_cases, now)
+            if len(waiting) == 1 and not self._names_other_order(
+                message.text, waiting[0].company_order_number
+            ):
+                return await self._attach_one(waiting[0], thread, message, now)
+        return None
+
+    async def _attach_one(self, case, thread, message, now):
+        self.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)
+        await self._wake_replies((case,), thread.thread_id, now)
+        return ReceiveResult("attached", (case.case_id,))
+
+    def _router_conversations(self, thread, open_cases, limit=6):
+        """Each case's own exchange with this person only, oldest first (M117)."""
+        conversations = {}
+        for case in open_cases:
+            lines = []
+            for m in self.store.case_messages(case.merchant_id, case.case_id):
+                if m.thread_id != thread.thread_id:
+                    continue
+                if isinstance(m, InboundMessage):
+                    lines.append({"they_said": m.text})
+                elif isinstance(m, OutboundMessage) and not m.dedupe_key.startswith("which:"):
+                    lines.append({"we_said": m.request.text})
+            conversations[case.case_id] = lines[-limit:]
+        return conversations
+
+    def _waiting_cases(self, thread, open_cases, now):
+        """Cases waiting for this person's answer to a message sent within the last 24 hours."""
+        waiting_kinds = (
+            DeadlineKind.REMINDER,
+            DeadlineKind.PROPOSE_WITHOUT_ANSWER,
+            DeadlineKind.MANAGER_FLAG,
+            DeadlineKind.FOLLOW_THROUGH_SILENT,
+        )
+        found = []
+        for case in open_cases:
+            pending = any(
+                d.thread_id == thread.thread_id
+                and d.state == DeadlineState.PENDING
+                and d.kind in waiting_kinds
+                for d in self.store.case_deadlines(case.merchant_id, case.case_id)
+            )
+            if not pending:
+                continue
+            asked = [
+                m.claimed_at
+                for m in self.store.case_messages(case.merchant_id, case.case_id)
+                if isinstance(m, OutboundMessage) and m.thread_id == thread.thread_id
+            ]
+            if asked and now - max(asked) <= WAITING_WINDOW:
+                found.append(case)
+        return found
 
     async def _wake_replies(self, cases, thread_id, now) -> None:
         for case in cases:
@@ -473,23 +605,34 @@ class CaseCoordinator:
             for reference in references
         )
 
-    async def _ask_which_order(self, thread, message, open_cases) -> None:
-        """Ask about the saved reply's order and issue without assigning it."""
+    async def _ask_which_order(self, thread, message, open_cases, offer_choices=True) -> None:
+        """Ask which order the saved reply meant, without assigning it. With nine or fewer
+        cases, also offer one tap per order (M117); the text stands alone for channels
+        without taps. Labels name only the order and a neutral issue."""
         numbers = ", ".join(dict.fromkeys(c.company_order_number for c in open_cases))
         text = (
-            f"For your previous reply, which order and issue did you mean? {numbers}. "
-            "Please answer with the order number and, if that order has two issues, "
-            "say cancellation or delay.\n\n"
-            f"لردك السابق، أي طلب وأي موضوع تقصد؟ {numbers}. "
-            "اذكر رقم الطلب والموضوع إذا كان له أكثر من مشكلة."
+            f"For your previous reply, which order did you mean? {numbers}. "
+            "Please answer with the order number.\n\n"
+            f"لردك السابق، أي طلب تقصد؟ {numbers}. اذكر رقم الطلب."
         )
         if self.policy.simulated:
             text = f"SIMULATED - no real delivery\n{text}"
+        choices = ()
+        if offer_choices and len(open_cases) <= MAX_ORDER_CHOICES:
+            choices = tuple(
+                MessageChoice(
+                    choice_id=str(case.case_id),
+                    title=f"Order {index}",
+                    description=f"{case.company_order_number} · {ISSUE_LABEL[case.trigger]}"[:72],
+                )
+                for index, case in enumerate(open_cases, start=1)
+            ) + (MessageChoice(choice_id=OTHER_CHOICE, title="Something else"),)
         await self.messenger.send(
             thread.thread_id,
             tuple((case.merchant_id, case.case_id) for case in open_cases),
             text,
-            dedupe_key=f"which:{message.message_id}",
+            dedupe_key=f"which:{message.message_id}:{'taps' if choices else 'text'}",
+            choices=choices,
         )
 
     async def run_due(self) -> int:
