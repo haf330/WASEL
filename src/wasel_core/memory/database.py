@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -154,6 +154,12 @@ MIGRATIONS = {
         "CREATE TABLE topic_held (held_reference TEXT PRIMARY KEY, person TEXT NOT NULL, "
         "request TEXT NOT NULL, held_at TEXT NOT NULL, released_reference TEXT, "
         "released_at TEXT)",
+    ),
+    # CR-3: a saved task's own data, removed when the draft expires (CR7).
+    15: (
+        "CREATE TABLE topic_drafts (topic_id TEXT PRIMARY KEY REFERENCES topics(topic_id), "
+        "payload TEXT, saved_at TEXT NOT NULL, last_change_at TEXT NOT NULL, "
+        "reminded_at TEXT, deleted_at TEXT)",
     ),
 }
 

@@ -2,6 +2,7 @@
 Invented people and stand-in tasks; no model or provider calls."""
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -11,7 +12,10 @@ from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.conversation.front_door import (
     BACK,
     CONTINUE,
+    DELETE_DRAFT,
+    OPEN_DRAFT,
     SAVE_AND_START,
+    START_NEW,
     FrontDoor,
     Incoming,
 )
@@ -33,6 +37,9 @@ class Clock:
         self.now += timedelta(seconds=1)
         return self.now
 
+    def advance(self, **delta):
+        self.now += timedelta(**delta)
+
 
 class Task:
     """Stand-in order or pickup conversation: says what it got, finishes on "done"."""
@@ -53,8 +60,10 @@ class Task:
 
     async def save_draft(self, topic):
         self.saved.append(topic.topic_id)
+        return json.dumps({"seen": self.seen})
 
-    async def resume(self, topic):
+    async def resume(self, topic, draft):
+        self.resumed_with = draft
         return TaskReply(texts=(f"{self.name} resumed.",))
 
 
@@ -112,6 +121,7 @@ def world(tmp_path):
         door=door,
         path=path,
         outbox=outbox,
+        clock=clock,
     )
 
 
@@ -307,3 +317,112 @@ def test_people_with_no_task_are_never_held(world):
     result = coordination_says(world, "Order 4001: what happened?")
     assert not result.provider_reference.startswith("held:")
     assert world["messaging"].messages[-1].text == "Order 4001: what happened?"
+
+
+def due(world):
+    return asyncio.run(world["door"]().run_due())
+
+
+def saved_order(world):
+    """An order with two messages, saved by starting a pickup."""
+    world["send"](menu=TopicKind.ORDER)
+    world["send"]("Ahmad, Hamra")
+    world["send"](menu=TopicKind.PICKUP)
+    world["send"](choice=SAVE_AND_START)
+    world["send"]("done")  # the pickup finishes
+    return world["memory"].saved_drafts(MERCHANT)[0]
+
+
+def test_a_saved_order_keeps_its_data_and_reopens_as_a_labelled_draft(world):
+    draft = saved_order(world)
+    assert json.loads(world["memory"].draft(draft.topic_id)["payload"]) == {
+        "seen": ["Ahmad, Hamra"]
+    }
+    routed = world["send"](choice=f"{OPEN_DRAFT}{draft.topic_id}")
+    assert routed.route == "resumed"
+    assert json.loads(world["order"].resumed_with) == {"seen": ["Ahmad, Hamra"]}
+    assert last(world).text.startswith("Draft order from 16 Nov / مسودة طلب من 16 تشرين الثاني")
+
+
+def test_choosing_new_order_offers_the_drafts_first(world):
+    draft = saved_order(world)
+    assert world["send"](menu=TopicKind.ORDER).route == "offered_drafts"
+    offer = last(world)
+    assert "You have a draft order saved" in offer.text
+    assert [c.choice_id for c in offer.choices] == [f"{OPEN_DRAFT}{draft.topic_id}", START_NEW]
+    assert world["send"](choice=START_NEW).route == "started"
+    assert world["memory"].active(MERCHANT).topic_id != draft.topic_id
+
+
+def test_a_draft_cannot_open_over_a_current_task(world):
+    draft = saved_order(world)
+    world["send"](menu=TopicKind.PICKUP)
+    assert world["send"](choice=f"{OPEN_DRAFT}{draft.topic_id}").route == "finish_first"
+
+
+def test_a_pickup_is_closed_not_kept_as_a_draft(world):
+    world["send"](menu=TopicKind.PICKUP)
+    pickup = world["memory"].active(MERCHANT)
+    world["send"](choice=ANSWER_NOW)
+    assert world["memory"].topic(pickup.topic_id).state == TopicState.CLOSED
+    assert world["memory"].saved_drafts(MERCHANT) == ()
+
+
+def test_an_idle_order_becomes_a_draft_and_held_messages_go_out(world):
+    world["send"](menu=TopicKind.ORDER)
+    coordination_says(world, "Order 4001: what happened?")
+    world["clock"].advance(hours=23)
+    assert due(world) == 0
+    world["clock"].advance(hours=2)
+    assert due(world) == 1
+    assert world["memory"].active(MERCHANT) is None
+    texts = [m.text for m in world["messaging"].messages]
+    assert any(t.startswith("Your unfinished order was saved as a draft") for t in texts)
+    assert texts[-1] == "Order 4001: what happened?"
+
+
+def test_an_idle_pickup_is_closed(world):
+    world["send"](menu=TopicKind.PICKUP)
+    world["clock"].advance(hours=25)
+    due(world)
+    assert world["memory"].active(MERCHANT) is None
+    assert "pickup request was closed" in last(world).text
+
+
+def test_a_draft_is_reminded_once_on_day_six_and_its_data_deleted_on_day_seven(world):
+    draft = saved_order(world)
+    world["clock"].advance(days=5, hours=23)
+    assert due(world) == 0
+    world["clock"].advance(hours=2)
+    assert due(world) == 1
+    reminder = last(world)
+    assert "You have a draft order from 16 Nov" in reminder.text
+    assert [c.choice_id for c in reminder.choices] == [
+        f"{OPEN_DRAFT}{draft.topic_id}",
+        f"{DELETE_DRAFT}{draft.topic_id}",
+    ]
+    assert due(world) == 0, "reminded once"
+    world["clock"].advance(days=1)
+    due(world)
+    row = world["memory"].draft(draft.topic_id)
+    assert row["payload"] is None and row["deleted_at"] is not None
+    assert world["memory"].topic(draft.topic_id).state == TopicState.CLOSED
+
+
+def test_delete_now_removes_the_draft_data(world):
+    draft = saved_order(world)
+    assert world["send"](choice=f"{DELETE_DRAFT}{draft.topic_id}").route == "deleted"
+    assert world["memory"].draft(draft.topic_id)["payload"] is None
+
+
+def test_working_on_a_draft_restarts_its_seven_days(world):
+    draft = saved_order(world)
+    world["clock"].advance(days=5)
+    world["send"](choice=f"{OPEN_DRAFT}{draft.topic_id}")
+    world["send"]("customer phone 03 111222")
+    world["send"](menu=TopicKind.PICKUP)
+    world["send"](choice=SAVE_AND_START)
+    world["send"]("done")
+    world["clock"].advance(days=3)
+    due(world)
+    assert world["memory"].draft(draft.topic_id)["payload"] is not None

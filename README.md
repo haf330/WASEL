@@ -52,6 +52,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
   (Answer now / After this order) and sends them as one numbered message when the merchant is
   free; that merchant's reminder and silence timers wait and restart at release. The front door
   itself sends through the plain channel. Offline tests only.
+- Drafts (schema 15): a saved order keeps its task data and reopens from the menu offer, an Open
+  draft button or Back to my task, labelled “Draft order from 14 Nov”. `FrontDoor.run_due()`
+  applies `DraftTimings` (our defaults, CR7): an order idle 24 hours becomes a draft, a pickup
+  idle 24 hours is closed, one reminder on day 6 offers Open draft / Delete now, and on day 7
+  the draft's data is deleted (a record without it stays). Offline tests only.
 - Coordination messages about one case start with a topic label: order number and customer name,
   then a neutral issue word (“Order 4001 · Ahmad — delivery delay”), with the issue word also in
   Arabic until the person has written (CR9). Labels are kept in memory per wake.

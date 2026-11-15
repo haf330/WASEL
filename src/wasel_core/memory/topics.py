@@ -190,3 +190,93 @@ class SQLiteTopicMemory:
                 (person_key(person),),
             ).fetchone()
         return _topic(row) if row else None
+
+    # CR-3: drafts.
+
+    def touch(self, topic_id: UUID, at: datetime) -> None:
+        """The person did something on this topic: its idle and draft clocks restart."""
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "UPDATE topics SET updated_at=? WHERE topic_id=?", (at.isoformat(), str(topic_id))
+            )
+            con.execute(
+                "UPDATE topic_drafts SET last_change_at=?, reminded_at=NULL "
+                "WHERE topic_id=? AND deleted_at IS NULL",
+                (at.isoformat(), str(topic_id)),
+            )
+
+    def save_draft(self, topic_id: UUID, payload: str, at: datetime) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "UPDATE topics SET state='saved', updated_at=? WHERE topic_id=?",
+                (at.isoformat(), str(topic_id)),
+            )
+            con.execute(
+                "INSERT INTO topic_drafts (topic_id,payload,saved_at,last_change_at) "
+                "VALUES (?,?,?,?) ON CONFLICT(topic_id) DO UPDATE SET payload=excluded.payload, "
+                "saved_at=excluded.saved_at, reminded_at=NULL",
+                (str(topic_id), payload, at.isoformat(), at.isoformat()),
+            )
+
+    def draft(self, topic_id: UUID):
+        with self.database.transaction() as con:
+            return con.execute(
+                "SELECT * FROM topic_drafts WHERE topic_id=?", (str(topic_id),)
+            ).fetchone()
+
+    def saved_drafts(self, person: MessageRecipient) -> tuple[Topic, ...]:
+        """Saved drafts still holding their data, newest change first."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT t.* FROM topics t JOIN topic_drafts d ON d.topic_id=t.topic_id "
+                "WHERE t.person=? AND t.state='saved' AND d.deleted_at IS NULL "
+                "ORDER BY d.last_change_at DESC",
+                (person_key(person),),
+            ).fetchall()
+        return tuple(_topic(row) for row in rows)
+
+    def reopen(self, topic_id: UUID, at: datetime) -> None:
+        """Refused (MemoryConflict) if the person already has an active topic."""
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "UPDATE topics SET state='active', updated_at=? WHERE topic_id=? AND state='saved'",
+                (at.isoformat(), str(topic_id)),
+            )
+
+    def delete_draft(self, topic_id: UUID, at: datetime) -> None:
+        """Remove the draft's data; only that a draft existed, and when, stays (CR7)."""
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "UPDATE topic_drafts SET payload=NULL, deleted_at=? WHERE topic_id=?",
+                (at.isoformat(), str(topic_id)),
+            )
+            con.execute(
+                "UPDATE topics SET state='closed', updated_at=? WHERE topic_id=?",
+                (at.isoformat(), str(topic_id)),
+            )
+
+    def mark_reminded(self, topic_id: UUID, at: datetime) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "UPDATE topic_drafts SET reminded_at=? WHERE topic_id=?",
+                (at.isoformat(), str(topic_id)),
+            )
+
+    def idle_active(self, before: datetime) -> tuple[Topic, ...]:
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT * FROM topics WHERE state='active' AND updated_at<?",
+                (before.isoformat(),),
+            ).fetchall()
+        return tuple(_topic(row) for row in rows)
+
+    def drafts_changed_before(self, before: datetime):
+        """(topic, draft row) for live drafts last changed before `before`."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT t.*, d.reminded_at AS reminded_at FROM topics t "
+                "JOIN topic_drafts d ON d.topic_id=t.topic_id "
+                "WHERE t.state='saved' AND d.deleted_at IS NULL AND d.last_change_at<?",
+                (before.isoformat(),),
+            ).fetchall()
+        return tuple((_topic(row), row["reminded_at"]) for row in rows)

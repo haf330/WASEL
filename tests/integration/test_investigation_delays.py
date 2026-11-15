@@ -499,7 +499,7 @@ def test_a_busy_merchant_gets_coordinations_question_only_when_free(staff_case):
 
     class Order:
         async def save_draft(self, topic):
-            pass
+            return "{}"
 
     door = FrontDoor(
         memory,

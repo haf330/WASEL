@@ -11,18 +11,30 @@ Rules, in order (owner decisions CR1, CR5, CR8 in the workspace routing discussi
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from wasel_core.conversation.outbox import AFTER_THIS, ANSWER_NOW, MerchantOutbox
-from wasel_core.conversation.topics import TaskReply, Topic, TopicKind, TopicState, label
+from wasel_core.conversation.topics import (
+    DraftTimings,
+    TaskReply,
+    Topic,
+    TopicKind,
+    TopicState,
+    draft_label,
+    label,
+)
 from wasel_core.domain.messaging import MessageChoice, MessageRecipient, TextMessage
 from wasel_core.memory.topics import SQLiteTopicMemory
 from wasel_core.ports.messaging import MessagingPort
 
 CONTINUE = "topic:continue"
 BACK = "topic:back"
+START_NEW = "topic:start_new"
+OPEN_DRAFT = "topic:open:"  # followed by the draft's topic id
+DELETE_DRAFT = "topic:delete:"
+MAX_DRAFT_CHOICES = 3
 SAVE_AND_START = "topic:save_and_start"
 MENU_REPLY = (
     "Please choose what you need from the menu.",
@@ -45,6 +57,27 @@ GO_BACK = (
     "When you are done, tap below to go back to your {kind}.",
     "عند الانتهاء، اضغط أدناه للعودة إلى {kind}.",
 )
+DRAFTS_WAITING = (
+    "You have {count} saved. Open one, or start a new order?",
+    "لديك {count_ar} محفوظة. هل تفتح واحدة أم تبدأ طلباً جديداً؟",
+)
+FINISH_FIRST = (
+    "Please finish or save your current {current} first, then open the draft.",
+    "يرجى إنهاء أو حفظ {current} الحالي أولاً، ثم فتح المسودة.",
+)
+AUTO_SAVED = (
+    "Your unfinished order was saved as a draft. You can open it until {until}.",
+    "تم حفظ طلبك غير المكتمل كمسودة. يمكنك فتحه حتى {until}.",
+)
+PICKUP_CLOSED = (
+    "Your pickup request was closed because it was not finished. Nothing was sent.",
+    "تم إغلاق طلب الاستلام لأنه لم يكتمل. لم يُرسل شيء.",
+)
+REMINDER = (
+    "You have a draft order from {date}. Finish it or it will be deleted on {until}.",
+    "لديك مسودة طلب من {date}. أكملها وإلا ستُحذف في {until}.",
+)
+DELETED = ("Your draft was deleted.", "تم حذف المسودة.")
 FINISHED_ELSEWHERE = (
     "That {kind} is already finished. Please choose what you need from the menu.",
     "{kind} انتهى. يرجى اختيار ما تحتاجه من القائمة.",
@@ -59,8 +92,11 @@ class TaskHandler(Protocol):
 
     async def start(self, topic: Topic) -> TaskReply: ...
     async def receive(self, topic: Topic, text: str) -> TaskReply: ...
-    async def save_draft(self, topic: Topic) -> None: ...
-    async def resume(self, topic: Topic) -> TaskReply: ...
+    async def save_draft(self, topic: Topic) -> str:
+        """The task's own state as JSON text, kept until the draft expires (CR-3)."""
+        ...
+
+    async def resume(self, topic: Topic, draft: str | None) -> TaskReply: ...
 
 
 class CoordinationEntry(Protocol):
@@ -113,10 +149,12 @@ class FrontDoor:
         coordination: CoordinationEntry,
         clock: Callable[[], datetime],
         outbox: MerchantOutbox | None = None,
+        timings: DraftTimings | None = None,
     ) -> None:
         self.memory, self.messaging = memory, messaging
         self.handlers, self.coordination, self.clock = handlers, coordination, clock
         self.outbox = outbox
+        self.timings = timings or DraftTimings()
 
     async def receive(self, event: Incoming) -> Routed:
         if not self.memory.claim_inbound(event.person, event.dedupe_key, self.clock()):
@@ -144,11 +182,22 @@ class FrontDoor:
             return Routed("waiting_until_done", active.topic_id)
         if event.choice == BACK:
             return await self._back(person, active)
+        if event.choice and event.choice.startswith(OPEN_DRAFT):
+            return await self._open(person, UUID(event.choice[len(OPEN_DRAFT) :]), active)
+        if event.choice and event.choice.startswith(DELETE_DRAFT):
+            return await self._delete(person, UUID(event.choice[len(DELETE_DRAFT) :]))
+        if event.choice == START_NEW and active is None:
+            self.memory.set_pending_menu(person, None)
+            return await self._start(person, TopicKind.ORDER)
         if event.menu is not None:
             if active is not None:
                 self.memory.set_pending_menu(person, event.menu)
                 await self._ask_continue_or_new(event, active, event.menu)
                 return Routed("asked_continue_or_new", active.topic_id)
+            drafts = self.memory.saved_drafts(person)
+            if event.menu == TopicKind.ORDER and drafts:
+                await self._offer_drafts(person, drafts)
+                return Routed("offered_drafts")
             return await self._start(person, event.menu)
         if event.reply_to is not None and self.memory.held_in_release(event.reply_to):
             # A reply to released coordination messages: follow a single one; with several,
@@ -180,6 +229,7 @@ class FrontDoor:
         return Routed("started", topic.topic_id)
 
     async def _continue(self, topic: Topic, text: str) -> Routed:
+        self.memory.touch(topic.topic_id, self.clock())
         await self._reply(topic, await self.handlers[topic.kind].receive(topic, text))
         return Routed("task", topic.topic_id)
 
@@ -225,8 +275,7 @@ class FrontDoor:
             text = _bilingual(CONTINUING, language, current=label(active.kind, language).lower())
             await self._say(event.person, active, text)
             return Routed("continued", active.topic_id)
-        await self.handlers[active.kind].save_draft(active)
-        self.memory.set_state(active.topic_id, TopicState.SAVED, self.clock())
+        await self._save(active)
         return await self._start(event.person, pending)
 
     async def _reply(self, topic: Topic, reply: TaskReply) -> None:
@@ -241,10 +290,10 @@ class FrontDoor:
     async def _answer_now(self, person, active: Topic | None) -> Routed:
         """CR4: save the task as a draft and send what coordination held."""
         if active is not None:
-            await self.handlers[active.kind].save_draft(active)
-            self.memory.set_state(active.topic_id, TopicState.SAVED, self.clock())
+            await self._save(active)
         released = await self._release(person)
-        saved = self.memory.latest_saved(person)
+        drafts = self.memory.saved_drafts(person)
+        saved = drafts[0] if drafts else None
         if released and saved is not None:
             language = self.memory.language(person)
             text = _bilingual(GO_BACK, language, kind=label(saved.kind, language).lower())
@@ -257,14 +306,120 @@ class FrontDoor:
             text = _bilingual(CONTINUING, language, current=label(active.kind, language).lower())
             await self._say(person, active, text)
             return Routed("continued", active.topic_id)
-        saved = self.memory.latest_saved(person)
-        if saved is None:
+        drafts = self.memory.saved_drafts(person)
+        if not drafts:
             await self._say(person, None, _bilingual(MENU_REPLY, self.memory.language(person)))
             return Routed("menu_reply")
-        self.memory.set_state(saved.topic_id, TopicState.ACTIVE, self.clock())
-        topic = self.memory.topic(saved.topic_id)
-        await self._reply(topic, await self.handlers[topic.kind].resume(topic))
-        return Routed("resumed", topic.topic_id)
+        return await self._open(person, drafts[0].topic_id, None)
+
+    # CR-3: drafts.
+
+    async def _save(self, topic: Topic) -> None:
+        """An order is kept as a draft with its data; a pickup is closed (CR7: nothing sent)."""
+        now = self.clock()
+        if topic.kind == TopicKind.PICKUP:
+            self.memory.set_state(topic.topic_id, TopicState.CLOSED, now)
+            return
+        payload = await self.handlers[topic.kind].save_draft(topic)
+        self.memory.save_draft(topic.topic_id, payload, now)
+
+    async def _offer_drafts(self, person, drafts) -> None:
+        language = self.memory.language(person)
+        shown = drafts[:MAX_DRAFT_CHOICES]
+        count = "a draft order" if len(drafts) == 1 else f"{len(drafts)} draft orders"
+        count_ar = "مسودة طلب" if len(drafts) == 1 else f"{len(drafts)} مسودات طلبات"
+        text = _bilingual(DRAFTS_WAITING, language, count=count, count_ar=count_ar)
+        choices = tuple(
+            MessageChoice(
+                choice_id=f"{OPEN_DRAFT}{d.topic_id}",
+                title=f"Open {d.started_at.day} {d.started_at.strftime('%b')}"
+                + (
+                    f" ({n})"
+                    if sum(x.started_at.date() == d.started_at.date() for x in shown) > 1
+                    else ""
+                ),
+            )
+            for n, d in enumerate(shown, start=1)
+        ) + (MessageChoice(choice_id=START_NEW, title="Start new"),)
+        self.memory.set_pending_menu(person, TopicKind.ORDER)
+        await self._say(person, None, text, choices=choices)
+
+    async def _open(self, person, topic_id: UUID, active: Topic | None) -> Routed:
+        topic = self.memory.topic(topic_id)
+        draft = self.memory.draft(topic_id)
+        language = self.memory.language(person)
+        if topic is None or topic.person != person or draft is None or draft["deleted_at"]:
+            await self._say(person, None, _bilingual(MENU_REPLY, language))
+            return Routed("menu_reply")
+        if active is not None:
+            current = label(active.kind, language).lower()
+            await self._say(person, active, _bilingual(FINISH_FIRST, language, current=current))
+            return Routed("finish_first", active.topic_id)
+        self.memory.set_pending_menu(person, None)
+        now = self.clock()
+        self.memory.reopen(topic_id, now)
+        self.memory.touch(topic_id, now)
+        topic = self.memory.topic(topic_id)
+        await self._reply(topic, await self.handlers[topic.kind].resume(topic, draft["payload"]))
+        return Routed("resumed", topic_id)
+
+    async def _delete(self, person, topic_id: UUID) -> Routed:
+        topic = self.memory.topic(topic_id)
+        if topic is not None and topic.person == person and topic.state == TopicState.SAVED:
+            self.memory.delete_draft(topic_id, self.clock())
+            await self._say(person, None, _bilingual(DELETED, self.memory.language(person)))
+            return Routed("deleted", topic_id)
+        await self._say(person, None, _bilingual(MENU_REPLY, self.memory.language(person)))
+        return Routed("menu_reply")
+
+    async def run_due(self) -> int:
+        """CR7 timings, run now and then by the runtime: idle tasks, reminders, deletions."""
+        now, t = self.clock(), self.timings
+        handled = 0
+        for topic in self.memory.idle_active(now - timedelta(hours=t.idle_hours)):
+            language = self.memory.language(topic.person)
+            await self._save(topic)
+            if topic.kind == TopicKind.PICKUP:
+                await self._say(topic.person, None, _bilingual(PICKUP_CLOSED, language))
+            else:
+                until = _day(now + timedelta(days=t.keep_days))
+                await self._say(
+                    topic.person,
+                    None,
+                    _bilingual(AUTO_SAVED, language, until=until),
+                    choices=(
+                        MessageChoice(
+                            choice_id=f"{OPEN_DRAFT}{topic.topic_id}", title="Open draft"
+                        ),
+                    ),
+                )
+            await self._release(topic.person)
+            handled += 1
+        for topic, _ in self.memory.drafts_changed_before(now - timedelta(days=t.keep_days)):
+            self.memory.delete_draft(topic.topic_id, now)
+            handled += 1
+        for topic, reminded in self.memory.drafts_changed_before(
+            now - timedelta(days=t.remind_day)
+        ):
+            if reminded:
+                continue
+            draft = self.memory.draft(topic.topic_id)
+            changed = datetime.fromisoformat(draft["last_change_at"])
+            language = self.memory.language(topic.person)
+            text = _bilingual(
+                REMINDER,
+                language,
+                date=_day(topic.started_at),
+                until=_day(changed + timedelta(days=t.keep_days)),
+            )
+            choices = (
+                MessageChoice(choice_id=f"{OPEN_DRAFT}{topic.topic_id}", title="Open draft"),
+                MessageChoice(choice_id=f"{DELETE_DRAFT}{topic.topic_id}", title="Delete now"),
+            )
+            await self._say(topic.person, None, text, choices=choices)
+            self.memory.mark_reminded(topic.topic_id, now)
+            handled += 1
+        return handled
 
     async def _release(self, person) -> tuple[str, ...]:
         """CR3/CR4: once the person is free, held coordination messages go out and their clock
@@ -279,7 +434,13 @@ class FrontDoor:
     async def _say(self, person, topic: Topic | None, text: str, choices=()) -> None:
         """Send one message, starting with its topic label (CR8), and remember its topic."""
         if topic is not None:
-            text = f"{label(topic.kind, self.memory.language(person))}\n{text}"
+            language = self.memory.language(person)
+            heading = (
+                draft_label(topic.started_at, language)
+                if self.memory.draft(topic.topic_id) is not None
+                else label(topic.kind, language)
+            )
+            text = f"{heading}\n{text}"
         now = self.clock()
         request = TextMessage(
             message_reference=uuid5(NAMESPACE_URL, f"front-door:{person}:{now.isoformat()}:{text}"),
@@ -290,3 +451,7 @@ class FrontDoor:
         result = await self.messaging.send_text(request)
         if topic is not None and result.provider_reference is not None:
             self.memory.remember_message(result.provider_reference, topic.topic_id, now)
+
+
+def _day(moment: datetime) -> str:
+    return f"{moment.day} {moment.strftime('%b')}"
