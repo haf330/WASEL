@@ -310,6 +310,7 @@ the card on each investigator wake, and call traces identify the selected/shared
 ### Quiet delay watching and required reports (M68, M71, M74, M82)
 
 The delay-only `quiet_wait` outcome supplies an agreed next step and exact incoming source quotes.
+A later time or day agreed with the customer is not an order change by itself (M130).
 Code validates each quote against the case's assigned incoming messages, re-reads company history,
 and saves a `DelayWatch`: message/thread/actor identities, quotes, agreement time, current company
 sequence and trigger references. Agreement and cancellation of pending silence/timeline deadlines
