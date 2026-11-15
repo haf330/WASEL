@@ -30,7 +30,8 @@ runs and no model is called.
   3. With several open cases, if exactly one is waiting for this person's answer to a message sent
      within 24 hours, and the reply names no other order, it attaches there with no model call.
   4. With one open case, code attaches the reply unless it explicitly names another order.
-  5. Otherwise one model call, which sees each case's own conversation with this person (M118):
+  5. A reply naming an order outside this person's open cases is held with no model call.
+  6. Otherwise one model call, which sees each case's own conversation with this person (M118):
      - A reply naming at most one order (and not clarifying a held reply) goes to OpenAI's
        Decisions API through OpenRouter (`openai/gpt-6-luna-decisions`, alpha endpoint
        `/api/alpha/decisions`, `wasel_runtime/coordination_decisions.py`): one choice over the

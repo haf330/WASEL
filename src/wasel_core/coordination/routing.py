@@ -95,6 +95,22 @@ _ISSUE_WORDS = {
 }
 
 
+def names_unlisted_order(text: str, numbers: set[str]) -> bool:
+    """A reply that refers to an order outside this person's open cases cannot be placed in
+    one of them (same reference rules as the coordinator's contradiction check)."""
+    references = re.findall(r"(?<![\w-])SIM-[\w-]+(?![\w-])", text, re.IGNORECASE)
+    references += re.findall(
+        r"(?:\border\b|\borders\b|\bطلب\b|\bالطلب\b)\s*[:#-]?\s*([\w-]+)",
+        text,
+        re.IGNORECASE,
+    )
+    return any(
+        reference not in numbers
+        and (any(char.isdigit() for char in reference) or reference.isupper())
+        for reference in references
+    )
+
+
 def _issue_named(case: CoordinationCase, words: str) -> bool:
     return any(re.search(pattern, words, re.IGNORECASE) for pattern in _ISSUE_WORDS[case.trigger])
 
@@ -186,6 +202,10 @@ def validate_decision(
     return tuple(assigned)
 
 
+class _Held(Exception):
+    """Internal: a reply held before any model call."""
+
+
 class ReplyRouter:
     def __init__(
         self,
@@ -249,8 +269,15 @@ class ReplyRouter:
             if self.chooser is not None and held_text is None and len(named) <= 1
             else "spans"
         )
+        numbers = {c.company_order_number for c in cases}
+        if held_text is None and names_unlisted_order(current_text, numbers):
+            path = "unlisted_order"  # held with no model call
         try:
             async with asyncio.timeout(context.remaining()):
+                if path == "unlisted_order":
+                    decision = RoutingDecision(unclear=True, spans=())
+                    result = None
+                    raise _Held
                 context.start_model()
                 if path == "choice":
                     decision = await self._choose(task, current_text, cases, context)
@@ -259,6 +286,8 @@ class ReplyRouter:
                     decision = RoutingDecision.model_validate_json(raw)
                 result = validate_decision(decision, current_text, cases, held_text)
                 status = "assigned" if result is not None else "held"
+        except _Held:
+            pass
         except (
             DependencyFailure,
             LimitReached,
