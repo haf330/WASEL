@@ -426,3 +426,11 @@ def test_working_on_a_draft_restarts_its_seven_days(world):
     world["clock"].advance(days=3)
     due(world)
     assert world["memory"].draft(draft.topic_id)["payload"] is not None
+
+
+def test_each_language_gets_its_own_task_name_until_the_language_is_known(world):
+    world["send"](menu=TopicKind.ORDER)
+    world["send"](menu=TopicKind.PICKUP)
+    english, arabic = last(world).text.split("\n", 1)[1].split("\n\n")
+    assert "unfinished new order" in english and "طلب" not in english
+    assert "طلب جديد" in arabic and "new order" not in arabic

@@ -17,6 +17,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from wasel_core.conversation.outbox import AFTER_THIS, ANSWER_NOW, MerchantOutbox
 from wasel_core.conversation.topics import (
+    LABELS,
     DraftTimings,
     TaskReply,
     Topic,
@@ -132,7 +133,9 @@ class Routed:
 
 
 def _bilingual(pair: tuple[str, str], language: str | None, **values) -> str:
-    english, arabic = (part.format(**values) for part in pair)
+    """A value given as (english, arabic) fills each language's sentence with its own words."""
+    english = pair[0].format(**{k: v[0] if isinstance(v, tuple) else v for k, v in values.items()})
+    arabic = pair[1].format(**{k: v[1] if isinstance(v, tuple) else v for k, v in values.items()})
     if language == "en":
         return english
     if language == "ar":
@@ -177,7 +180,7 @@ class FrontDoor:
         if event.choice == AFTER_THIS and active is not None:
             self.memory.set_notice(person, "after")
             language = self.memory.language(person)
-            text = _bilingual(WAITING, language, current=label(active.kind, language).lower())
+            text = _bilingual(WAITING, language, current=_names(active.kind))
             await self._say(person, active, text)
             return Routed("waiting_until_done", active.topic_id)
         if event.choice == BACK:
@@ -237,7 +240,7 @@ class FrontDoor:
         if active is not None and topic.topic_id == active.topic_id:
             return await self._continue(active, event.text)
         language = self.memory.language(event.person)
-        kind = label(topic.kind, language)
+        kind = _names(topic.kind)
         pair = SAVED_ELSEWHERE if topic.state == TopicState.SAVED else FINISHED_ELSEWHERE
         await self._say(event.person, None, _bilingual(pair, language, kind=kind))
         return Routed("old_topic", topic.topic_id)
@@ -257,8 +260,8 @@ class FrontDoor:
         text = _bilingual(
             CONTINUE_OR_NEW,
             language,
-            current=label(active.kind, language).lower(),
-            new=label(new, language).lower(),
+            current=_names(active.kind),
+            new=_names(new),
         )
         choices = (
             MessageChoice(choice_id=CONTINUE, title="Continue"),
@@ -272,7 +275,7 @@ class FrontDoor:
             return await self._start(event.person, pending)
         if event.choice == CONTINUE:
             language = self.memory.language(event.person)
-            text = _bilingual(CONTINUING, language, current=label(active.kind, language).lower())
+            text = _bilingual(CONTINUING, language, current=_names(active.kind))
             await self._say(event.person, active, text)
             return Routed("continued", active.topic_id)
         await self._save(active)
@@ -296,14 +299,14 @@ class FrontDoor:
         saved = drafts[0] if drafts else None
         if released and saved is not None:
             language = self.memory.language(person)
-            text = _bilingual(GO_BACK, language, kind=label(saved.kind, language).lower())
+            text = _bilingual(GO_BACK, language, kind=_names(saved.kind))
             await self._say(person, None, text, choices=(BACK_CHOICE,))
         return Routed("answer_now", active.topic_id if active else None)
 
     async def _back(self, person, active: Topic | None) -> Routed:
         if active is not None:
             language = self.memory.language(person)
-            text = _bilingual(CONTINUING, language, current=label(active.kind, language).lower())
+            text = _bilingual(CONTINUING, language, current=_names(active.kind))
             await self._say(person, active, text)
             return Routed("continued", active.topic_id)
         drafts = self.memory.saved_drafts(person)
@@ -352,7 +355,7 @@ class FrontDoor:
             await self._say(person, None, _bilingual(MENU_REPLY, language))
             return Routed("menu_reply")
         if active is not None:
-            current = label(active.kind, language).lower()
+            current = _names(active.kind)
             await self._say(person, active, _bilingual(FINISH_FIRST, language, current=current))
             return Routed("finish_first", active.topic_id)
         self.memory.set_pending_menu(person, None)
@@ -455,3 +458,9 @@ class FrontDoor:
 
 def _day(moment: datetime) -> str:
     return f"{moment.day} {moment.strftime('%b')}"
+
+
+def _names(kind: TopicKind) -> tuple[str, str]:
+    """A task's name inside a sentence: English words for English, Arabic for Arabic."""
+    english, arabic = LABELS[kind]
+    return english.lower(), arabic
