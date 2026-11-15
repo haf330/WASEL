@@ -402,3 +402,32 @@ def test_delay_holder_stated_unknown_reads_not_confirmed(staff_case):
         r for r in models.m["decide"].seen[-1]["confirmations"] if r["role"] == "parcel_holder"
     )
     assert row["status"] == "not_confirmed" and row["unconfirmed"] == ["order_price"]
+
+
+def test_required_report_may_wait_for_an_owed_reply_without_stalling(staff_case):
+    """M129 (R161): a saved report reason must not forbid waiting for an answer still owed."""
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("parcel_holder", "Did it ring with no answer?")]),
+        step("report", report_reason="order_change"),  # refused: a reply is owed
+        step("wait"),
+    )
+    asyncio.run(coord.receive(HOLDER, "The customer asked for tomorrow.", dedupe_key="first"))
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.flagged_at is None
+    assert current.delay_report_required == "order_change"
+    assert not store.case_proposals(MERCHANT, case.case_id)
+
+    report(models, "order_change")
+    asyncio.run(coord.receive(HOLDER, "It rang, nobody answered.", dedupe_key="second"))
+    assert len(store.case_proposals(MERCHANT, case.case_id)) == 1
+    assert store.load_case(MERCHANT, case.case_id).flagged_at is None
+
+
+def test_required_report_still_refuses_wait_when_no_reply_is_owed(staff_case):
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    models.queue("decide", step("wait", report_reason="order_change"))
+    report(models, "order_change")
+    asyncio.run(coord.receive(HOLDER, "The customer asked for tomorrow.", dedupe_key="only"))
+    assert len(store.case_proposals(MERCHANT, case.case_id)) == 1

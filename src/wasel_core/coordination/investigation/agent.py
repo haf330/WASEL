@@ -888,6 +888,8 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             and current.delay_report_required
             and tools._proposal() is None
             and step.next in ("quiet_wait", "close", "wait")
+            # M129: the report is refused while a reply is owed, so waiting for it stays allowed.
+            and not (step.next == "wait" and tools._replies_owed())
         ):
             return [
                 "This delay must report to the Branch Manager: " + current.delay_report_required

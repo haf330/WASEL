@@ -691,6 +691,14 @@ class CaseTools:
                 }
         return None
 
+    def _replies_owed(self) -> bool:
+        """True while someone still owes an answer that could change the conclusion."""
+        try:
+            self._require_replies_in()
+        except ToolRefused:
+            return True
+        return False
+
     def _require_replies_in(self) -> None:
         """Answers still coming could change the conclusion; only the deadline ends the wait."""
         if self.wake.reason == "no_answer":
@@ -1136,6 +1144,7 @@ class CaseTools:
             not is_cancellation(self.store, self.case)
             and current.delay_report_required
             and proposal is None
+            and not self._replies_owed()  # M129: the report waits for an owed reply
         ):
             raise ToolRefused(
                 "This delay must report to the Branch Manager: " + current.delay_report_required

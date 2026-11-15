@@ -329,7 +329,8 @@ accounts conflict and nobody reachable can settle it; someone refuses/cannot do 
 stays silent past the configured 24-hour rule; or a new delay/clock arrives after agreement.
 Judgment selects the first three; a selected report reason is persisted. Silence expiry and any
 fresh delay/clock trigger after agreement set required-report state in code (the latter atomically
-with trigger intake). That state refuses quiet wait, ordinary wait and pre-report company closure.
+with trigger intake). That state refuses quiet wait, ordinary wait and pre-report company closure; ordinary wait stays
+allowed only while someone still owes a reply, since the report is refused until then (M129).
 Cancellation cases cannot save a quiet watch and retain reporting/M28 closure. A missing report
 manager is flagged; code does not invent a recipient. Reports after complete silence may have no
 person claims, with company evidence and missing accounts shown; cancellation tools still require
