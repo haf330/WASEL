@@ -44,6 +44,10 @@ runs and no model is called.
      Code then accepts the result only if the words are in the reply, each case is open on this
      thread, a reply naming orders goes exactly to those orders, and a reply naming none goes to a
      single case.
+     First live check (workspace M121, 2026-11-15, 21 invented items × 3): zero wrong
+     attachments, but the Decisions choice picked "unclear" every time, so 36 of 42 replies that
+     belonged to a case were held. The span path was 6 of 6. The choice question needs rework
+     before this path is useful.
   An unclear or failed result stays saved but unassigned, and a fixed line asks which order, with
   one tap per order ("Order N", the order number and a neutral issue label) plus "Something else"
   for up to nine cases. The text stands alone for channels without taps. A later explicit
