@@ -42,6 +42,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
   branch recipient routing, a model-read merchant confirmation conversation with
   labelled merchant notes, and one recorded notice sent only after confirmation.
+- Order conversations save and resume (CR-4b step 1): `SingleOrderConversation.save()` returns
+  JSON-ready state (the intake's details, evidence, transcript, history and address state, plus
+  the conversation's review findings and turn) and `load()` restores it on a conversation built
+  with the current account and settings. A confirmed or submitted order is not saveable. A
+  review summary survives only with a durable review store; otherwise the order is checked again.
 - Semantic review requests are kept compact (2026-11-16): the full conversation and current
   order always, a change history instead of per-revision state copies, only the latest review
   plus outstanding findings, and the definitions the reviewer needs in its own instructions.

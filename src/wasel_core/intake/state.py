@@ -790,6 +790,67 @@ class Intake:
             if "clarified_address" not in accepted:
                 accepted.append("clarified_address")
 
+    # CR-4b: everything a resumed conversation needs; account and configuration come from the
+    # host again, never from saved data.
+    SAVED = (
+        "id",
+        "interpretation_pending",
+        "details",
+        "evidence",
+        "invalid",
+        "semantic",
+        "complete",
+        "cancelled",
+        "intent_unclear",
+        "address_quality",
+        "address_challenged",
+        "address_evidence",
+        "address_observations",
+        "address_dialogue_kind",
+        "place_presentation",
+        "selectable_presentation",
+        "selected_place",
+        "address_question_message_id",
+        "revision",
+        "transcript",
+        "trace",
+        "last_error",
+        "history",
+    )
+
+    def save(self) -> dict:
+        """The conversation's state as JSON-ready data, to resume it later (drafts)."""
+        return {
+            "format": "wasel-intake-state-v1",
+            "state": dump({name: getattr(self, name) for name in self.SAVED}),
+            "created": self.created.isoformat(),
+            "updated": self.updated.isoformat(),
+            "address_question_options": dump(list(self.address_question_options)),
+            "presented_places": [f.model_dump(mode="json") for f in self.presented_places.values()],
+            "selectable_places": [
+                f.model_dump(mode="json") for f in self.selectable_places.values()
+            ],
+        }
+
+    def load(self, saved: dict) -> None:
+        """Resume from `save()` on an instance built with the current account and settings."""
+        if saved.get("format") != "wasel-intake-state-v1":
+            raise ValueError("Unknown saved intake format.")
+        for name, value in saved["state"].items():
+            if name in self.SAVED:
+                setattr(self, name, deepcopy(value))
+        self.created = datetime.fromisoformat(saved["created"])
+        self.updated = datetime.fromisoformat(saved["updated"])
+        self.address_question_options = tuple(saved["address_question_options"])
+        self.presented_places = {
+            f.reference: f
+            for f in (GeoEvidenceFinding.model_validate(v) for v in saved["presented_places"])
+        }
+        self.selectable_places = {
+            f.reference: f
+            for f in (GeoEvidenceFinding.model_validate(v) for v in saved["selectable_places"])
+        }
+
     def export(self):
         return {
             "format": "wasel-single-order-intake-v1",

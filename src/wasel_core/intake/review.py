@@ -6,8 +6,9 @@ from uuid import UUID, uuid4
 from pydantic import TypeAdapter
 
 from wasel_core.checking import OrderChecker, OrderReviewer, ReviewRefused
+from wasel_core.domain.address_assessment import AddressAssessmentResult
 from wasel_core.domain.messaging import MessageRecipient, MessageSendResult, TextMessage
-from wasel_core.domain.order_review import SummaryReply
+from wasel_core.domain.order_review import ReviewKey, SummaryReply
 from wasel_core.domain.records import Timestamp, utc_now
 from wasel_core.intake.replies import submission_reply
 from wasel_core.intake.semantic import ReviewUnavailable, audit_request
@@ -68,6 +69,45 @@ class SingleOrderConversation:
 
     def review(self):
         return self.reviewer.store.load(self.key) if self.key else None
+
+    def save(self) -> dict:
+        """CR-4b: the conversation between turns, to resume a draft. A review summary survives
+        only when the reviewer's store is durable; otherwise the order is checked again."""
+        if self.submission_started or self.confirmed_saved:
+            raise ValueError("A confirmed or submitted order is not a draft.")
+        return {
+            "format": "wasel-order-conversation-v1",
+            "intake": self.intake.save(),
+            "semantic_hold": self.semantic_hold,
+            "semantic_findings": sorted(self.semantic_findings),
+            "semantic_audits": deepcopy(self.semantic_audits),
+            "summary_was_presented": self.summary_was_presented,
+            "turn": self.turn,
+            "review_notice": self.review_notice,
+            "correction_pending": self.correction_pending,
+            "address_assessment": self.address_assessment.model_dump(mode="json")
+            if self.address_assessment
+            else None,
+            "key": self.key.model_dump(mode="json") if self.key else None,
+        }
+
+    def load(self, saved: dict) -> None:
+        if saved.get("format") != "wasel-order-conversation-v1":
+            raise ValueError("Unknown saved conversation format.")
+        self.intake.load(saved["intake"])
+        self.semantic_hold = saved["semantic_hold"]
+        self.semantic_findings = set(saved["semantic_findings"])
+        self.semantic_audits = deepcopy(saved["semantic_audits"])
+        self.summary_was_presented = saved["summary_was_presented"]
+        self.turn = saved["turn"]
+        self.review_notice = saved["review_notice"]
+        self.correction_pending = saved["correction_pending"]
+        self.address_assessment = (
+            AddressAssessmentResult.model_validate(saved["address_assessment"])
+            if saved["address_assessment"]
+            else None
+        )
+        self.key = ReviewKey.model_validate(saved["key"]) if saved["key"] else None
 
     def begin_turn(self, message_id: str, text: str, *, occurred_at=None):
         if self.submission_started or self.confirmed_saved:
