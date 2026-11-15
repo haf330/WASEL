@@ -40,6 +40,7 @@ class CoordinationTimings(Record):
     silence_hours: int = Field(default=24, strict=True, gt=0)
     manager_flag_hours: int = Field(default=24, strict=True, gt=0)
     timeline_check_hours: int = Field(default=24, strict=True, gt=0)
+    decision_check_hours: int = Field(default=24, strict=True, gt=0)  # M131
     retry_minutes: int = Field(default=15, strict=True, gt=0)
 
 

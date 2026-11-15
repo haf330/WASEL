@@ -7,7 +7,7 @@ drafts, not company rules (T009).
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -15,12 +15,21 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, model_validator
 
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
-from wasel_core.coordination.tools import AgentAction, CaseTools, ToolRefused, check_outgoing
+from wasel_core.coordination.tools import (
+    NOT_COMPLETION,
+    AgentAction,
+    CaseTools,
+    ToolRefused,
+    check_outgoing,
+    tell_manager_decision_update,
+)
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation
 from wasel_core.domain.coordination import (
+    CaseDeadline,
     CaseTraceEvent,
     CommitmentState,
     CoordinationRole,
+    DeadlineKind,
     InboundMessage,
     OutboundMessage,
     OutboundState,
@@ -216,6 +225,14 @@ class FollowThroughRead(Record):
     quote: str | None = None
 
 
+class DecisionStepRead(Record):
+    """M131: whether newer company steps show the manager's decision was carried out."""
+
+    done: bool
+    step_sequence: int | None = None
+    why: str
+
+
 class InvestigationTools(CaseTools):
     report: Record | None = None
     state_bundle: dict | None = None
@@ -278,6 +295,11 @@ class InvestigatorBase(CaseAgentBase):
         if proposal is not None and not self._manager_task(tools):
             if await self._follow_through(case, tools) and tools.finished is not None:
                 return WakeOutcome(tools.finished)
+            if tools._decision_watch() is not None and tools.wake.reason in (
+                "order_changed",
+                "trigger_received",
+            ):
+                return await self._check_decision_steps(case, tools)
             return await self._steps(case, tools, "decided")
         return await self._steps(case, tools, "investigating")
 
@@ -741,21 +763,107 @@ class InvestigatorBase(CaseAgentBase):
             for r in tools.store.case_commitments(case.merchant_id, case.case_id)
             if r.state == CommitmentState.AWAITING
         ]
-        if handled and not still:
-            number, message = self._latest_from(tools, CoordinationRole.BRANCH_MANAGER)
-            if message is not None:
-                await self._run(
-                    tools,
-                    AgentAction(
-                        thought="split",
-                        tool="close_case",
-                        basis="manager",
-                        reason="Everyone who had to act answered.",
-                        message_number=number,
-                        quote=message.text,
-                    ),
-                )
+        proposal = tools._proposal()
+        mine = [
+            r
+            for r in tools.store.case_commitments(case.merchant_id, case.case_id)
+            if proposal is not None and r.proposal_id == proposal.proposal_id
+        ]
+        if (
+            handled
+            and not still
+            and mine
+            and all(r.state == CommitmentState.WILL_APPLY for r in mine)
+            and tools._decision_watch() is None
+        ):
+            # M131: a promise is not the result. Watch the company record until it shows it.
+            tools.history = await tools._read()
+            self._trace(
+                case,
+                "decision_watch_started",
+                proposal_id=str(proposal.proposal_id),
+                step_sequence=tools.history.current_step.sequence,
+            )
+            now = tools.clock()
+            hours = tools.policy.coordination_timings.decision_check_hours
+            tools.store.schedule_deadline(
+                case.merchant_id,
+                CaseDeadline(
+                    case_id=case.case_id,
+                    kind=DeadlineKind.DECISION_NOT_SEEN,
+                    due_at=now + timedelta(hours=hours),
+                    created_at=now,
+                ),
+            )
+            tools.finished = "waiting"
         return handled
+
+    async def _check_decision_steps(self, case, tools) -> WakeOutcome:
+        """M131: read only steps after the last one read; close on one showing the decision."""
+        watch = tools._decision_watch()
+        tools.history = await tools._read()
+        newer = [s for s in tools.history.steps if s.sequence > watch["seen"]]
+        if not newer:
+            return WakeOutcome("waiting")
+        latest = max(s.sequence for s in newer)
+        candidates = [s for s in newer if s.status not in NOT_COMPLETION]
+        read = None
+        if candidates:
+            read = await self._call(
+                tools,
+                "read_decision_step",
+                {
+                    "decision": tools._proposal().decision_words,
+                    "newer_company_steps": [
+                        {
+                            "sequence": s.sequence,
+                            "status": s.status,
+                            "holder": s.holder.display_name,
+                            "reason": s.reason,
+                            "detail": s.detail,
+                            "at": self._local(s.occurred_at),
+                        }
+                        for s in newer
+                    ],
+                },
+            )
+        self._trace(
+            case, "decision_watch_seen", proposal_id=watch["proposal_id"], step_sequence=latest
+        )
+        if (
+            read is not None
+            and read.done
+            and read.step_sequence in {s.sequence for s in candidates}
+        ):
+            _, refused = await self._run(
+                tools,
+                AgentAction(
+                    thought="split",
+                    tool="close_case",
+                    basis="company_step",
+                    step_sequence=read.step_sequence,
+                    reason=f"The decision was carried out: {read.why}"[:500],
+                ),
+            )
+            if not refused:
+                return WakeOutcome(tools.finished or "closed")
+        setbacks = [s for s in newer if s.status in NOT_COMPLETION]
+        if setbacks:
+            setback = setbacks[-1]
+            await tell_manager_decision_update(
+                store=tools.store,
+                messenger=tools.messenger,
+                policy=tools.policy,
+                case=case,
+                history=tools.history,
+                text=f"A newer company step shows {setback.status}"
+                + (f" ({setback.reason})" if setback.reason else "")
+                + " after the decision. WASEL is still watching for the decided step.",
+                key=f"setback:{setback.sequence}",
+                flag_reason=None,
+                clock=tools.clock,
+            )
+        return WakeOutcome("waiting")
 
 
 def _without_closed(text: str) -> str:

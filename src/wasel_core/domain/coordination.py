@@ -284,6 +284,8 @@ class DeadlineKind(StrEnum):
     MANAGER_FLAG = "manager_flag"
     TIMELINE_CHECK = "timeline_check"
     FOLLOW_THROUGH_SILENT = "follow_through_silent"
+    # M131: nobody saw the promised step in the company record in time.
+    DECISION_NOT_SEEN = "decision_not_seen"
     # Saved before a wake runs, so a crash or provider outage leaves the work to resume.
     WAKE = "wake"
 

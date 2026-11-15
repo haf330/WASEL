@@ -25,6 +25,7 @@ from wasel_core.coordination.routing import ReplyRouter
 from wasel_core.coordination.tools import (
     CaseTools,
     send_proposal,
+    tell_manager_decision_update,
     tell_manager_follow_through,
 )
 from wasel_core.coordination.watching import is_cancellation, is_watching
@@ -676,6 +677,8 @@ class CaseCoordinator:
             self.store, case
         ):
             self.store.require_delay_report(merchant, case.case_id, "cannot_or_silent")
+        if deadline.kind == DeadlineKind.DECISION_NOT_SEEN:
+            await self._decision_not_seen(case, history)
         if changed:
             await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
         elif deadline.kind == DeadlineKind.REMINDER:
@@ -688,6 +691,33 @@ class CaseCoordinator:
         elif deadline.kind == DeadlineKind.FOLLOW_THROUGH_SILENT:
             await self._follow_through_silent(case, deadline, history)
         return True
+
+    async def _decision_not_seen(self, case, history) -> None:
+        """M131: the promised step is not in the company record yet. Fixed text, no model."""
+        proposals = self.store.case_proposals(case.merchant_id, case.case_id)
+        if not proposals:
+            return
+        proposal = proposals[-1]
+        said = []
+        for record in self.store.case_commitments(case.merchant_id, case.case_id):
+            if record.proposal_id == proposal.proposal_id and record.words:
+                speaker = self.store.load_thread(record.thread_id).recipient.recipient_reference
+                said.append(f"The {record.role.label} ({speaker}) said: “{record.words}”")
+        text = (
+            "No newer company step shows that the decision was carried out: "
+            f"“{proposal.decision_words}”. " + " ".join(said)
+        ).strip()
+        await tell_manager_decision_update(
+            store=self.store,
+            messenger=self.messenger,
+            policy=self.policy,
+            case=case,
+            history=history,
+            text=text,
+            key=f"not-seen:{proposal.proposal_id}",
+            flag_reason="decision_not_seen",
+            clock=self.clock,
+        )
 
     async def _follow_through_silent(self, case, deadline, history) -> None:
         """No answer on whether they will apply it: tell the manager. No model call (M33)."""

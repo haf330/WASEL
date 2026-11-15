@@ -9,7 +9,8 @@ from test_investigation_agent import REPORT, Models, ask, started, step
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.investigation import agent as inv
 from wasel_core.coordination.tools import AgentAction
-from wasel_core.domain.coordination import CommitmentState
+from wasel_core.domain.coordination import CommitmentState, DeadlineKind
+from wasel_core.domain.logistics import ParcelHolder
 
 
 def test_uncertain_send_is_not_a_successful_question(tmp_path, monkeypatch):
@@ -123,3 +124,105 @@ def test_original_decision_cannot_close_with_unresolved_required_action(state):
     )
     _, refused = asyncio.run(agent._run(tools, action))
     assert "unresolved or refused" in refused[0]
+
+
+BRANCH_HOLDER = ParcelHolder(kind="branch", reference="fixture-branch", display_name="Branch")
+
+
+def decided_and_promised(tmp_path):
+    """A report, a decision that asks the merchant to act, and their yes (M131)."""
+    models = Models()
+    play = started(
+        tmp_path,
+        models,
+        step(
+            "ask",
+            ask=[
+                ask("parcel_holder", "What happened?"),
+                ask("merchant", "What did the customer say?"),
+            ],
+        ),
+        step("wait"),
+    )
+    models.queue("decide", step("wait"))
+    asyncio.run(play.reply("holder", "Details correct. I called."))
+    models.queue("decide", step("report"))
+    models.queue("write_report", REPORT)
+    asyncio.run(play.reply("merchant", "Details correct. Customer cannot receive today."))
+    models.queue(
+        "read_decision",
+        {
+            "kind": "approve",
+            "quote": "Approved. Merchant sends the parcel back to the branch.",
+            "what_happens": "The parcel goes back to the branch.",
+            "who_must_act": ["merchant"],
+        },
+    )
+    asyncio.run(play.reply("manager", "Approved. Merchant sends the parcel back to the branch."))
+    models.queue("read_follow_through", {"answer": "will_apply", "quote": "Yes, I will."})
+    asyncio.run(play.reply("merchant", "Yes, I will."))
+    return models, play
+
+
+def deadlines(play, kind):
+    return [
+        d
+        for d in play.store.case_deadlines(play.merchant, play.case_id)
+        if d.kind == kind and d.state == "pending"
+    ]
+
+
+def test_a_promise_keeps_the_case_open_until_a_company_step_shows_it(tmp_path):
+    models, play = decided_and_promised(tmp_path)
+    case = play.store.load_case(play.merchant, play.case_id)
+    assert case.closed_at is None and case.flagged_at is None
+    assert deadlines(play, DeadlineKind.DECISION_NOT_SEEN)
+    reads = len(models.m["read_decision_step"].seen)
+
+    play.company.coordination.add_step(play.number, "Transfer", holder=BRANCH_HOLDER)
+    models.queue("read_decision_step", {"done": False, "why": "Moved, not yet back."})
+    play.wait_due(24)
+    assert play.store.load_case(play.merchant, play.case_id).closed_at is None
+    assert len(models.m["read_decision_step"].seen) == reads + 1
+
+    sequence = play.company.coordination.add_step(
+        play.number, "In Warehouse", holder=BRANCH_HOLDER
+    ).sequence
+    models.queue(
+        "read_decision_step",
+        {"done": True, "step_sequence": sequence, "why": "It is back at the branch."},
+    )
+    play.wait_due(24)
+    case = play.store.load_case(play.merchant, play.case_id)
+    assert case.closed_at is not None and f"company step {sequence}" in case.closure_reason
+    # Only the steps after the last one read were shown.
+    shown = models.m["read_decision_step"].seen[-1]["newer_company_steps"]
+    assert [s["sequence"] for s in shown] == [sequence]
+
+
+def test_no_matching_step_in_time_tells_the_manager_and_flags(tmp_path):
+    models, play = decided_and_promised(tmp_path)
+    before = len(models.m["read_decision_step"].seen)
+    play.wait_due(25)
+    case = play.store.load_case(play.merchant, play.case_id)
+    assert case.closed_at is None and case.flag_reason == "decision_not_seen"
+    notice = [e["text"] for e in play.transcript() if e["who"] == "To Branch Manager"][-1]
+    assert "No newer company step shows that the decision was carried out" in notice
+    assert "“Yes, I will.”" in notice
+    assert len(models.m["read_decision_step"].seen) == before
+
+
+def test_a_setback_step_goes_to_the_manager_and_never_closes(tmp_path):
+    models, play = decided_and_promised(tmp_path)
+    play.company.coordination.add_step(
+        play.number, "Delayed", holder=BRANCH_HOLDER, reason="No Answer"
+    )
+    before = len(models.m["read_decision_step"].seen)
+    play.wait_due(24)
+    case = play.store.load_case(play.merchant, play.case_id)
+    assert case.closed_at is None
+    assert len(models.m["read_decision_step"].seen) == before
+    notices = [e["text"] for e in play.transcript() if e["who"] == "To Branch Manager"]
+    assert any(
+        "A newer company step shows Delayed (No Answer) after the decision" in n for n in notices
+    )

@@ -52,6 +52,10 @@ ASK_EVERYONE_FIRST = True
 FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم بذلك؟ الرجاء الرد."
 
 
+# Statuses that never show an agreed or decided step happened.
+NOT_COMPLETION = ("Delayed", "Delay", "Request Cancel")
+
+
 @dataclass(frozen=True)
 class ReviewOutcome:
     """What the manager is told about the review (M59, M63). The conclusion stays the agent's."""
@@ -205,6 +209,24 @@ class CaseTools:
             ProposalState.APPROVED,
             ProposalState.CHANGED,
         )
+
+    def _decision_watch(self) -> dict | None:
+        """M131: the step a promised decision is watched from, and the last step already read."""
+        proposal = self._proposal()
+        if proposal is None:
+            return None
+        started, seen = None, None
+        for event in self.store.case_trace(self.merchant_id, self.case.case_id):
+            if event.data.get("proposal_id") != str(proposal.proposal_id):
+                continue
+            if event.kind == "decision_watch_started":
+                started = event.data["step_sequence"]
+                seen = started
+            elif event.kind == "decision_watch_seen" and started is not None:
+                seen = max(seen, event.data["step_sequence"])
+        if started is None:
+            return None
+        return {"proposal_id": str(proposal.proposal_id), "from_step": started, "seen": seen}
 
     def _waiting_threads(self) -> set:
         waiting_kinds = (
@@ -1043,11 +1065,25 @@ class CaseTools:
                     watch is None
                     or step is None
                     or step.sequence <= watch.agreed_at_step
-                    or step.status in ("Delayed", "Delay", "Request Cancel")
+                    or step.status in NOT_COMPLETION
                 ):
                     raise ToolRefused(
                         "Delay closure needs a newer company step showing "
                         "the agreed next step happened."
+                    )
+            watch = self._decision_watch()
+            if watch is not None:
+                step = next(
+                    (s for s in self.history.steps if s.sequence == action.step_sequence), None
+                )
+                if (
+                    step is None
+                    or step.sequence <= watch["from_step"]
+                    or step.status in (NOT_COMPLETION)
+                ):
+                    raise ToolRefused(
+                        "A watched decision closes only on a newer company step showing it "
+                        "happened."
                     )
             sequences = {step.sequence for step in self.history.steps}
             if (
@@ -1244,6 +1280,32 @@ async def tell_manager_follow_through(
         ((case.merchant_id, case.case_id),),
         "\n".join(lines),
         dedupe_key=f"followthrough:{key}:{record.proposal_id}:{record.thread_id}",
+    )
+
+
+async def tell_manager_decision_update(
+    *, store, messenger, policy, case, history, text, key, flag_reason, clock
+) -> None:
+    """Fixed notice to the manager while a decision is watched (M131). No model call."""
+    if flag_reason is not None:
+        store.flag_case(case.merchant_id, case.case_id, reason=flag_reason, at=clock())
+    contact = policy.branch_manager_for(
+        history.delivery_branch_id or history.current_step.branch_id
+    )
+    thread = store.find_thread(contact) if contact else None
+    if thread is None:
+        return
+    lines = ["SIMULATED - no real delivery"] if policy.simulated else []
+    lines += [f"WASEL update for order {case.company_order_number}", text]
+    if flag_reason is not None:
+        lines.append(
+            "Please reply with what should happen next. WASEL has not arranged anyone else."
+        )
+    await messenger.send(
+        thread.thread_id,
+        ((case.merchant_id, case.case_id),),
+        "\n".join(lines),
+        dedupe_key=f"decision-watch:{key}:{case.case_id}",
     )
 
 

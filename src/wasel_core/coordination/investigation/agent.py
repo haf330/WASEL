@@ -299,6 +299,7 @@ SCHEMAS = {
     "read_confirmation": base.ConfirmationRead,
     "read_decision": base.DecisionRead,
     "read_follow_through": base.FollowThroughRead,
+    "read_decision_step": base.DecisionStepRead,
     "decide": DecideStep,
     "translate": Translation,
     "write_report": Report,

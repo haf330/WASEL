@@ -96,6 +96,11 @@ closes when nobody must act. A task reopens the investigation with `manager_inst
 exactly what was asked, of the person named, at most one follow-up if the reply does not answer it, then
 tells the manager, suggesting rather than taking any next step. A manager's later message during a task is
 read as a decision first. Someone asked to act must say whether they will (`read_follow_through`).
+When everyone asked to act says they will, the case stays open and watches the company record (M131).
+New steps are read once each by `read_decision_step`; the case closes on a newer step that shows the
+decision happened. Delayed or Request Cancel never counts and sends the manager a fixed update. If no
+such step appears within `decision_check_hours` (24), a fixed notice tells the manager and the case is
+flagged `decision_not_seen`, still open. These notices use no model call.
 
 **Silence** (timings are settings, `coordination_timings`). A person gets one reminder at 2 hours, written by
 the model or a fixed text if that fails. At 24 hours the agent wakes and may report with the silence noted.

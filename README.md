@@ -44,7 +44,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   labelled merchant notes, and one recorded notice sent only after confirmation.
 - [Delivery coordination](docs/coordination.md): one case investigator for rejected cancellations and delays/clocks.
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
-  reports to the Branch Manager, carries out the manager's decision or a bounded task, and handles
+  reports to the Branch Manager, carries out the manager's decision (watching the company record until
+  it shows a promised step, M131) or a bounded task, and handles
   silence, restarts and staff changes. It replaced the earlier tool-loop and reviewed agents on
   2026-11-14. Reply routing between open orders uses taps, reply-to and the one waiting case before
   Luna, which sees each case's own conversation, attaches a reply to the case whose question it
