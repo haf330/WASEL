@@ -302,6 +302,7 @@ class SingleOrderConversation:
                         self.review(),
                         self.semantic_audits,
                         address_assessment=self.snapshot().get("address_assessment"),
+                        outstanding=self.semantic_findings,
                     )
                     try:
                         report = await self.semantic_reviewer(request)
@@ -313,6 +314,7 @@ class SingleOrderConversation:
                                 self.review(),
                                 self.semantic_audits,
                                 address_assessment=self.snapshot().get("address_assessment"),
+                                outstanding=self.semantic_findings,
                             )["input_fingerprint"]
                             != request["input_fingerprint"]
                         ):

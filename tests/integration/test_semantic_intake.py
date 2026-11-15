@@ -34,7 +34,7 @@ def test_audit_precedes_checking_and_send(flow):
         assert flow.company.calls == 0
         assert not flow.messaging.messages
         assert request["conversation"][0]["id"] == "fixture"
-        assert request["tool_history"]
+        assert request["change_history"]
         return report(request)
 
     flow.semantic_reviewer = audit
@@ -206,4 +206,27 @@ def test_later_pass_without_resolution_cannot_erase_finding(flow):
     ready(flow)
     apply(flow, text="perfect")
     assert flow.semantic_hold and not flow.review()
-    assert calls[-1]["semantic_history"]
+    assert calls[-1]["latest_semantic_review"]
+    assert calls[-1]["outstanding_findings"] == ["fragile"]
+
+
+def test_review_request_sends_changes_not_state_copies_and_only_the_latest_review(flow):
+    """Owner, 2026-11-16: manage the reviewer's context; never cut the merchant's words."""
+    calls = []
+
+    async def audit(request):
+        calls.append(request)
+        return report(request, "fragile" if len(calls) == 1 else None)
+
+    flow.semantic_reviewer = audit
+    ready(flow)
+    apply(flow, text="perfect")
+    request = calls[-1]
+    assert "tool_history" not in request and "semantic_history" not in request
+    for revision in request["change_history"]:
+        assert "state" not in revision
+        assert all({"field", "before", "after", "evidence"} <= set(c) for c in revision["changes"])
+    assert request["latest_semantic_review"]["input_fingerprint"] == calls[-2]["input_fingerprint"]
+    assert request["earlier_semantic_reviews"] == len(calls) - 2
+    merchant = [m["text"] for m in request["conversation"] if m["role"] == "merchant"]
+    assert merchant[-1] == "perfect"

@@ -42,6 +42,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
   branch recipient routing, a model-read merchant confirmation conversation with
   labelled merchant notes, and one recorded notice sent only after confirmation.
+- Semantic review requests are kept compact (2026-11-16): the full conversation and current
+  order always, a change history instead of per-revision state copies, only the latest review
+  plus outstanding findings, and the definitions the reviewer needs in its own instructions.
+  Offline measurement (`experiments/review-context/measure.py` in the workspace): about half
+  the earlier size on a scripted 10-message order. Not yet compared live.
 - Conversation front door (`wasel_core.conversation`): one entry for every incoming message.
   Code rules send it to the continue-or-save question, a menu choice, the topic a reply or tap
   belongs to, the person's active order or pickup, their open coordination cases, or a fixed

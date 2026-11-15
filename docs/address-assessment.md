@@ -59,7 +59,9 @@ fail. Conditional source requirements identify the missing evidence field.
 
 Planning and replies receive the full visible conversation plus current state.
 Their state projection keeps current semantic status, latest audit and evidence
-for outstanding findings, while full audit history remains with semantic review.
+for outstanding findings. Semantic review receives the full conversation, the current order,
+a change history (each revision's changed values with evidence, not state copies), the latest
+review and outstanding findings (2026-11-16); the intake instructions are no longer resent.
 Replies receive the actual settled result.
 Duplicate planning exchanges, nested repair snapshots and derived canonical-order /
 company-check request payloads are excluded from this reply projection. Accepted

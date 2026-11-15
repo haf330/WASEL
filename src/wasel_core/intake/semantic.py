@@ -50,41 +50,68 @@ class AuditReport(Record):
         return self
 
 
-def audit_request(intake, proposal, review, semantic_history=(), *, address_assessment=None):
-    """Copy full sources/results; derived model claims are not source truth."""
+def _changes(trace) -> list[dict]:
+    """Each accepted revision as what changed, not a full state copy (owner, 2026-11-16).
+
+    Every revision stays, with its tool result; only unchanged values are left out. The
+    current full order is sent once as `candidate`.
+    """
+    before, out = {}, []
+    for item in trace:
+        state = item["result"].get("state", {})
+        details, evidence = state.get("details", {}), state.get("evidence", {})
+        changed = [
+            {
+                "field": name,
+                "before": before.get(name),
+                "after": details.get(name),
+                "evidence": evidence.get(name),
+            }
+            for name in sorted(set(before) | set(details))
+            if before.get(name) != details.get(name)
+        ]
+        out.append(
+            {
+                "revision": item["revision"],
+                "intent": (item.get("proposal") or {}).get("intent"),
+                "result": {k: v for k, v in item["result"].items() if k != "state"},
+                "changes": changed,
+                "issues": state.get("issues"),
+                "complete": state.get("complete"),
+                "cancelled": state.get("cancelled"),
+            }
+        )
+        before = dict(details)
+    return out
+
+
+def audit_request(
+    intake,
+    proposal,
+    review,
+    semantic_history=(),
+    *,
+    address_assessment=None,
+    outstanding=(),
+):
+    """The full conversation and current order, with derived history kept compact.
+
+    Owner direction, 2026-11-16: never cut the merchant's words; send changes instead of
+    repeated state copies, and only the latest review plus what it left unresolved.
+    """
     state = intake.snapshot()
+    history = list(semantic_history)
     payload = {
         "address_assessment": address_assessment,
         "conversation": intake.transcript,
         "candidate": {k: v for k, v in state.items() if k not in ("transcript", "trace")},
         "trusted_account": intake.account.model_dump(mode="json"),
         "proposal": proposal.model_dump(mode="json"),
-        "tool_history": [
-            {
-                "revision": item["revision"],
-                "proposal": item["proposal"],
-                "result": {key: value for key, value in item["result"].items() if key != "state"},
-                "state": {
-                    key: value
-                    for key, value in item["result"]["state"].items()
-                    if key
-                    in (
-                        "details",
-                        "evidence",
-                        "issues",
-                        "missing",
-                        "complete",
-                        "cancelled",
-                        "address_quality",
-                        "address_review",
-                        "address_challenged",
-                    )
-                },
-            }
-            for item in intake.trace
-        ],
+        "change_history": _changes(intake.trace),
         "prior_review": review.model_dump(mode="json") if review else None,
-        "semantic_history": semantic_history,
+        "latest_semantic_review": history[-1] if history else None,
+        "earlier_semantic_reviews": max(len(history) - 1, 0),
+        "outstanding_findings": sorted(outstanding),
         "required_audit_fields": AUDIT_FIELDS,
     }
     encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
