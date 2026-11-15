@@ -1336,3 +1336,22 @@ def test_v6_application_database_upgrades_and_keeps_data(tmp_path):
         assert con.execute("SELECT COUNT(*) FROM pickup_requests").fetchone()[0] == 1
     case = new_case(SQLiteCoordinationStore(database))
     assert SQLiteCoordinationStore(database).load_case(MERCHANT, case.case_id) == case
+
+
+def test_a_labelled_message_repeats_after_restart_without_the_label_cache(store, database):
+    """Labels live in memory; a repeat after restart must still be the same message."""
+    case = new_case(store)
+    thread = joined(store, case)
+    messaging = CountingMessaging()
+    cases = ((MERCHANT, case.case_id),)
+    text = f"Order {ORDER}: is the customer reachable?"
+    labelled = CaseMessenger(store, messaging)
+    labelled.set_label(case.case_id, ORDER, "Ahmad", "delay")
+    first = asyncio.run(labelled.send(thread.thread_id, cases, text, dedupe_key="ask"))
+    assert first.request.text.startswith(f"Order {ORDER} · Ahmad — delivery delay")
+    again = asyncio.run(
+        CaseMessenger(reopened(database), messaging).send(
+            thread.thread_id, cases, text, dedupe_key="ask"
+        )
+    )
+    assert again == first and len(messaging.messages) == 1

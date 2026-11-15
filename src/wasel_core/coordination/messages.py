@@ -4,18 +4,59 @@ A claim saved before an interrupted or uncertain send is never sent again. A rep
 dedupe key returns the saved message without calling the messaging port.
 """
 
+import re
 from uuid import UUID
 
-from wasel_core.domain.coordination import OutboundMessage, OutboundState
+from wasel_core.domain.coordination import InboundMessage, OutboundMessage, OutboundState
 from wasel_core.domain.messaging import MessageStatus
 from wasel_core.domain.records import utc_now
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.ports.messaging import MessagingPort
 
+BANNER = "SIMULATED - no real delivery"
+# CR8/CR9: neutral issue words for the topic label; never a hint of blame.
+ISSUES = {
+    "cancellation": ("cancellation request", "طلب إلغاء"),
+    "delay": ("delivery delay", "تأخير التوصيل"),
+    "clock": ("parcel check", "متابعة الطرد"),
+}
+
+
+LABEL_LINE = re.compile(r"^Order \S+( · .+)? — .+")
+
+
+def _without_label(text: str) -> str:
+    lines = text.split("\n")
+    at = 1 if lines and lines[0] == BANNER else 0
+    if at < len(lines) and LABEL_LINE.match(lines[at]):
+        del lines[at]
+    return "\n".join(lines)
+
 
 class CaseMessenger:
     def __init__(self, store: SQLiteCoordinationStore, messaging: MessagingPort, *, clock=utc_now):
         self.store, self.messaging, self.clock = store, messaging, clock
+        # Label per case, set when a wake has read the order details; kept in memory only.
+        self.labels: dict[UUID, tuple[str, str]] = {}
+
+    def set_label(self, case_id: UUID, order: str, customer: str | None, issue: str) -> None:
+        """CR9: order number and customer name, then the issue word; no area."""
+        english, arabic = ISSUES[issue]
+        name = f" · {customer}" if customer and customer != "-" else ""
+        # Numbers and names stay as written; only the issue word is translated.
+        self.labels[case_id] = (f"Order {order}{name} — {english}", arabic)
+
+    def _labelled(self, thread_id: UUID, cases, text: str) -> str:
+        """One case: its label goes first (after the simulation banner). Arabic is added until
+        the person has written to us, as for questions."""
+        if len(cases) != 1 or cases[0][1] not in self.labels:
+            return text
+        english, arabic = self.labels[cases[0][1]]
+        known = any(isinstance(m, InboundMessage) for m in self.store.thread_messages(thread_id))
+        label = english if known else f"{english} / {arabic}"
+        if text.startswith(BANNER + "\n"):
+            return f"{BANNER}\n{label}\n{text[len(BANNER) + 1 :]}"
+        return f"{label}\n{text}"
 
     async def send(
         self,
@@ -26,6 +67,11 @@ class CaseMessenger:
         dedupe_key: str,
         choices: tuple = (),
     ) -> OutboundMessage:
+        existing = self.store.outbound_by_key(thread_id, dedupe_key)
+        if existing is not None and _without_label(existing.request.text) == text:
+            # The same message again, labelled when first sent (labels live in memory only).
+            return existing
+        text = self._labelled(thread_id, cases, text)
         claimed, created = self.store.claim_outbound(
             thread_id, cases, text, dedupe_key=dedupe_key, at=self.clock(), choices=choices
         )

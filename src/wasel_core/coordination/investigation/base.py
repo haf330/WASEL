@@ -285,6 +285,19 @@ class InvestigatorBase(CaseAgentBase):
         tools.confirm_values = None
         tools.save_replies_as_claims()
         await self._load_confirm_values(tools)
+        if tools.confirm_values:
+            if is_cancellation(tools.store, case):
+                issue = "cancellation"
+            elif case.trigger == "delay":
+                issue = "delay"
+            else:
+                issue = "clock"
+            tools.messenger.set_label(
+                case.case_id,
+                case.company_order_number,
+                tools.confirm_values.get("customer_name"),
+                issue,
+            )
         await self._read_confirmations(tools)
         await self._read_replies(tools)
         proposal = tools._proposal()

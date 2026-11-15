@@ -524,3 +524,18 @@ def test_a_busy_merchant_gets_coordinations_question_only_when_free(staff_case):
     )
     released_at = company.state.now()
     assert abs(reminder.due_at - (released_at + timedelta(hours=2))) < timedelta(minutes=1)
+
+
+def test_coordination_messages_start_with_the_order_and_customer_label(staff_case):
+    """CR9: order number and customer name, then a neutral issue word; Arabic until they write."""
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    first = next(m for m in messaging.messages if m.recipient == HOLDER)
+    lines = first.text.split("\n")
+    at = 1 if lines[0] == "SIMULATED - no real delivery" else 0
+    assert lines[at].startswith(f"Order {number}")
+    assert lines[at].endswith(" — delivery delay / تأخير التوصيل")
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "Which number did you call?")]))
+    asyncio.run(coord.receive(HOLDER, "I called, no answer.", dedupe_key="lbl"))
+    later = [m for m in messaging.messages if m.recipient == HOLDER][-1]
+    label = later.text.split("\n")[at]
+    assert label.startswith(f"Order {number}") and label.endswith("— delivery delay")

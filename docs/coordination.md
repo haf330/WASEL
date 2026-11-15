@@ -102,6 +102,11 @@ decision happened. Delayed or Request Cancel never counts and sends the manager 
 such step appears within `decision_check_hours` (24), a fixed notice tells the manager and the case is
 flagged `decision_not_seen`, still open. These notices use no model call.
 
+**Topic labels (CR9).** A message about one case starts with "Order N · customer name — issue"
+(cancellation request, delivery delay or parcel check), after the simulation banner. The label
+comes from the order details read at each wake; a repeat of a message after a restart still
+matches without it.
+
 **Busy merchants (CR-2).** When coordination is given the merchant outbox as its channel, a
 message to a merchant who is in an order or pickup is held and reported as accepted with a
 `held:` reference; the merchant gets one notice instead. Reminder and silence deadlines on that
