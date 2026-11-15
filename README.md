@@ -46,7 +46,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   loop, semantic review and repair, and reply, moved from the workspace playground (CR-4b step 2).
   Six intake calls per message; every call recorded, with optional application-ledger
   reservations and no spending limit. The playground now supplies that ledger in live mode.
-  A live replay after the move is pending; the application front-door task is step 3.
+  A post-move intake-only live replay passed (2 calls, USD 0.000603715); this is a wiring
+  check, not broad reasoning acceptance.
 - Order conversations save and resume (CR-4b step 1): `SingleOrderConversation.save()` returns
   JSON-ready state (the intake's details, evidence, transcript, history and address state, plus
   the conversation's review findings and turn) and `load()` restores it on a conversation built
@@ -63,7 +64,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   belongs to, the person's active order or pickup, their open coordination cases, or a fixed
   menu reply; each person's current topic is kept in SQLite (schema 13). The workspace
   playground connects intake and pickup to it and was live-checked (CR-4a).
-  An application host with a draft timer remains pending (CR-4b step 3).
+  `wasel_runtime.order_task.OrderTask` checkpoints active order state and restores drafts;
+  `wasel_runtime.front_door.FrontDoorRuntime` serializes entry and runs a stoppable draft
+  timer (CR-4b step 3, schema 16). Hosts still supply account context and integrations.
+  This task/timer wiring is verified offline; no real channel is connected.
 - Merchant outbox (`wasel_core.conversation.outbox`, schema 14): placed in front of the channel
   for coordination, it holds messages to a merchant busy in an order or pickup behind one notice
   (Answer now / After this order) and sends them as one numbered message when the merchant is

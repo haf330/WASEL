@@ -72,6 +72,11 @@ class SQLiteTopicMemory:
                 "UPDATE topics SET state=?, updated_at=? WHERE topic_id=?",
                 (state.value, at.isoformat(), str(topic_id)),
             )
+            if state == TopicState.CLOSED:
+                con.execute("DELETE FROM topic_order_state WHERE topic_id=?", (str(topic_id),))
+                con.execute(
+                    "UPDATE topic_drafts SET payload=NULL WHERE topic_id=?", (str(topic_id),)
+                )
 
     def topic(self, topic_id: UUID) -> Topic | None:
         with self.database.transaction() as con:
@@ -217,6 +222,7 @@ class SQLiteTopicMemory:
                 "saved_at=excluded.saved_at, reminded_at=NULL",
                 (str(topic_id), payload, at.isoformat(), at.isoformat()),
             )
+            con.execute("DELETE FROM topic_order_state WHERE topic_id=?", (str(topic_id),))
 
     def draft(self, topic_id: UUID):
         with self.database.transaction() as con:
@@ -254,6 +260,28 @@ class SQLiteTopicMemory:
                 "UPDATE topics SET state='closed', updated_at=? WHERE topic_id=?",
                 (at.isoformat(), str(topic_id)),
             )
+            con.execute("DELETE FROM topic_order_state WHERE topic_id=?", (str(topic_id),))
+
+    def save_order_state(self, topic_id: UUID, payload: str) -> None:
+        """Checkpoint an active order without changing its label or retention clock."""
+        with self.database.transaction(write=True) as con:
+            row = con.execute(
+                "SELECT state,kind FROM topics WHERE topic_id=?", (str(topic_id),)
+            ).fetchone()
+            if row is None or row["state"] != "active" or row["kind"] != "order":
+                raise MemoryConflict("only an active order can be checkpointed")
+            con.execute(
+                "INSERT INTO topic_order_state (topic_id,payload) VALUES (?,?) "
+                "ON CONFLICT(topic_id) DO UPDATE SET payload=excluded.payload",
+                (str(topic_id), payload),
+            )
+
+    def order_state(self, topic_id: UUID) -> str | None:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT payload FROM topic_order_state WHERE topic_id=?", (str(topic_id),)
+            ).fetchone()
+        return row["payload"] if row else None
 
     def mark_reminded(self, topic_id: UUID, at: datetime) -> None:
         with self.database.transaction(write=True) as con:

@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -160,6 +160,11 @@ MIGRATIONS = {
         "CREATE TABLE topic_drafts (topic_id TEXT PRIMARY KEY REFERENCES topics(topic_id), "
         "payload TEXT, saved_at TEXT NOT NULL, last_change_at TEXT NOT NULL, "
         "reminded_at TEXT, deleted_at TEXT)",
+    ),
+    # CR-4b: active order state between turns, separate from saved-draft labels/timings.
+    16: (
+        "CREATE TABLE topic_order_state (topic_id TEXT PRIMARY KEY REFERENCES topics(topic_id), "
+        "payload TEXT NOT NULL)",
     ),
 }
 

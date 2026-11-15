@@ -363,7 +363,13 @@ class FrontDoor:
         self.memory.reopen(topic_id, now)
         self.memory.touch(topic_id, now)
         topic = self.memory.topic(topic_id)
-        await self._reply(topic, await self.handlers[topic.kind].resume(topic, draft["payload"]))
+        try:
+            reply = await self.handlers[topic.kind].resume(topic, draft["payload"])
+        except BaseException:
+            # A host/account/load failure must leave the original draft available.
+            self.memory.set_state(topic_id, TopicState.SAVED, now)
+            raise
+        await self._reply(topic, reply)
         return Routed("resumed", topic_id)
 
     async def _delete(self, person, topic_id: UUID) -> Routed:

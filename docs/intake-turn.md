@@ -1,11 +1,11 @@
-# Order-message turn (CR-4b step 2)
+# Order-message turn and front-door task (CR-4b)
 
 `wasel_runtime.intake_turn.run_turn(host, session, text)` runs one merchant message
 through the order-entry model, proposal tools, semantic review, at most one repair,
 and a final reply. The host supplies an `Intake` session, `conversation(session)`
 returning its `SingleOrderConversation`, `view(session)`, `endpoint`, `intake_only`
 and `routing_runtime`. This is the existing playground loop moved into the application;
-it is not yet a standalone channel host or the application front-door task (step 3).
+the application task below now connects it to the front door. No real channel host exists.
 
 `Endpoint` checks the configured provider, price and zero-retention route before
 model generation. At most six intake calls run per message. Geography has its own
@@ -28,8 +28,52 @@ An absent ledger or a ledger with a different limit stops startup before generat
 The per-call history remains at `scratch/intake-playground/usage.sqlite3`.
 These files are local runtime data and must stay out of version control.
 
-The pre-move loop was live-checked through the playground. After the move, the
-existing offline playground tests and application tests pass; a short real-model replay
-still needs its separate owner go-ahead under CR12. Real company and channel integrations
-remain unverified. Draft restoration is implemented separately through
-`SingleOrderConversation.save()/load()`; application task composition and timer are step 3.
+## Application order task and timer (step 3)
+
+`wasel_runtime.order_task.OrderTask(host_for, topic_memory)` implements the front door's
+order handler. `host_for(topic)` must select the trusted current merchant/account for that
+person. Its host supplies `new_session()`, a `sessions` dictionary,
+`conversation(session)` returning the real `SingleOrderConversation`, and
+`turn(session, text)` calling the application `run_turn`. The conversation recipient must
+match the topic's person. Restored state must match the current merchant and actor.
+The host owns company checking, review storage, background confirmation or submission,
+model endpoint and the final outcome view; none of those integrations is invented here.
+
+Each unfinished turn is checkpointed in SQLite `topic_order_state` (schema 16), without
+creating a draft label or changing the retention clock. Each turn reconstructs the real
+conversation with the original order and conversation IDs. Temporary host sessions are
+removed after use. A saved draft owns its payload instead of keeping a second checkpoint;
+reopening restores active state. Closing or deleting removes checkpoint and draft payloads.
+An absent checkpoint is an error, never permission to silently start another order.
+A failed restore leaves the saved draft available.
+
+Register the task under `TopicKind.ORDER` on an existing `FrontDoor`, then wrap the door
+with `FrontDoorRuntime(door, timer_seconds=60)`. Call synchronous `runtime.receive(event)`
+from the channel host. `runtime.start_timer()` runs due actions once at startup and every
+60 seconds, without requiring an inbound message; `runtime.close()` stops and joins it.
+`receive()` and `run_due()` share one process lock, so a timer cannot save half a turn.
+The timer stops on a failure and retains the exception in `runtime.timer_error`; the
+playground exposes its error type in the front-door state. The host must inspect and
+resolve it before restarting the timer. There is no hidden retry of a failed tick.
+CR7's idle save, pickup close, reminder and deletion rules are unchanged.
+
+Existing application databases need explicit `db-upgrade`; opening an old schema refuses.
+The workspace playground offers `--upgrade-front-door` for its selected topic database.
+It explicitly binds pre-step-3 single-account playground drafts to that invented account;
+the generic application task refuses an unbound old payload. Active state from the older
+in-memory host cannot be recovered if it was never saved.
+
+This is a single-process runtime. Checkpoints, outbound sends and company/background
+operations are not one transaction; this is not crash-proof exactly-once channel delivery.
+The existing submission journal still owns company-creation safety. Real company and
+channel integration remain unverified, and storage is still synthetic-only.
+
+## Verification
+
+After step 2, one real-model intake-only replay showed the full summary, accepted confirmation,
+queued one background job and closed the topic: 2 calls, USD 0.000603715. No semantic-review,
+Google, company-submission or real messaging call ran in that replay. Step 3 changes state
+and runtime wiring, not model instructions. Offline tests cover the real state lifecycle,
+account isolation, timer serialization/failure, schema upgrade and the moved turn through a
+host restart and simulated submission. A live check of the final task/timer composition has
+not run and still needs its own go-ahead under CR12.
