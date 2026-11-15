@@ -35,8 +35,10 @@ runs and no model is called.
      person, runs three times with a 900-token output cap and low reasoning. Code accepts a try
      only if the words are in the reply, each case is open on this thread, a reply naming orders
      goes exactly to those orders, and a reply naming none goes to a single case. The reply
-     attaches only when all three tries pass with the same cases. Live check on 21 invented
-     items (M123): 11 of 14 right, 3 held, 0 wrong. OpenAI's Decisions API was tried first and
+     attaches only when all three tries pass with the same cases. Luna is told to attach a reply
+     naming no order to the case whose latest question it answers, and to hold when it answers
+     two or none (M127). Live check (M127): 11 of 14 right on the 21 approved items and 8 of 12
+     on 18 held-out items, 0 wrong; 7 of 26 still held. OpenAI's Decisions API was tried first and
      held far more (M121, M122); its adapter (`wasel_runtime/coordination_decisions.py`) is kept
      but no longer called, so routing calls keep zero data retention.
   An unclear or failed result stays saved but unassigned, and a fixed line asks which order, with
