@@ -8,7 +8,7 @@ what, beyond participation, belongs to the agent's checks.
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from wasel_core.domain.coordination import (
@@ -1067,6 +1067,30 @@ class SQLiteCoordinationStore:
                 (_instant(at),),
             ).fetchall()
             return tuple(self._decode_deadline(row) for row in rows)
+
+    def restart_thread_deadlines(
+        self, thread_id: UUID, hours_by_kind: dict, *, at: datetime
+    ) -> int:
+        """CR3: a person's pending reminder and silence deadlines start again from `at`."""
+        changed = 0
+        with self.database.transaction(write=True) as con:
+            rows = con.execute(
+                "SELECT * FROM coordination_deadlines WHERE thread_id=? AND state='pending'",
+                (str(thread_id),),
+            ).fetchall()
+            for row in rows:
+                deadline = self._decode_deadline(row)
+                if deadline.kind not in hours_by_kind:
+                    continue
+                moved = deadline.model_copy(
+                    update={"due_at": at + timedelta(hours=hours_by_kind[deadline.kind])}
+                )
+                con.execute(
+                    "UPDATE coordination_deadlines SET due_at=?, payload=? WHERE deadline_id=?",
+                    (_instant(moved.due_at), moved.model_dump_json(), row["deadline_id"]),
+                )
+                changed += 1
+        return changed
 
     def fire_deadline(self, merchant_id: str, deadline_id: UUID, *, at: datetime) -> bool:
         """Take a due deadline once. False means someone already handled or cancelled it."""

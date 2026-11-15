@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -147,6 +147,13 @@ MIGRATIONS = {
         "topic_id TEXT NOT NULL REFERENCES topics(topic_id), recorded_at TEXT NOT NULL)",
         "CREATE TABLE topic_inbound (dedupe_key TEXT PRIMARY KEY, person TEXT NOT NULL, "
         "recorded_at TEXT NOT NULL)",
+    ),
+    # CR-2: coordination messages held for a merchant busy in an order or pickup.
+    14: (
+        "ALTER TABLE topic_people ADD COLUMN notice TEXT",
+        "CREATE TABLE topic_held (held_reference TEXT PRIMARY KEY, person TEXT NOT NULL, "
+        "request TEXT NOT NULL, held_at TEXT NOT NULL, released_reference TEXT, "
+        "released_at TEXT)",
     ),
 }
 

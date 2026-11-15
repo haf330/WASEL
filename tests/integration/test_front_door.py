@@ -3,19 +3,22 @@ Invented people and stand-in tasks; no model or provider calls."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.conversation.front_door import (
+    BACK,
     CONTINUE,
     SAVE_AND_START,
     FrontDoor,
     Incoming,
 )
+from wasel_core.conversation.outbox import AFTER_THIS, ANSWER_NOW, MerchantOutbox
 from wasel_core.conversation.topics import TaskReply, TopicKind, TopicState
 from wasel_core.domain.enums import SourceChannel
-from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.domain.messaging import MessageRecipient, TextMessage
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_core.memory.topics import SQLiteTopicMemory
 
@@ -51,6 +54,9 @@ class Task:
     async def save_draft(self, topic):
         self.saved.append(topic.topic_id)
 
+    async def resume(self, topic):
+        return TaskReply(texts=(f"{self.name} resumed.",))
+
 
 class Coordination:
     def __init__(self, open_cases=False, owned=()):
@@ -66,6 +72,10 @@ class Coordination:
         self.seen.append((text, reply_to, choice))
         return "attached"
 
+    def restart_silence(self, person):
+        self.restarted = getattr(self, "restarted", 0) + 1
+        return 1
+
 
 @pytest.fixture
 def world(tmp_path):
@@ -74,6 +84,7 @@ def world(tmp_path):
     memory = SQLiteTopicMemory(SQLiteDatabase(path, dataset="synthetic"))
     messaging, clock = RecordingMessagingAdapter(), Clock()
     order, pickup, coordination = Task("Order"), Task("Pickup"), Coordination()
+    outbox = MerchantOutbox(messaging, memory, clock, count_cases=lambda person: 2)
     state = {"n": 0}
 
     def door():
@@ -83,6 +94,7 @@ def world(tmp_path):
             {TopicKind.ORDER: order, TopicKind.PICKUP: pickup},
             coordination,
             clock,
+            outbox=outbox,
         )
 
     def send(text="", **fields):
@@ -99,6 +111,7 @@ def world(tmp_path):
         send=send,
         door=door,
         path=path,
+        outbox=outbox,
     )
 
 
@@ -222,3 +235,75 @@ def _first_provider(world):
         ).fetchone()
     assert row is not None, "no message was remembered"
     return row["provider_reference"]
+
+
+def coordination_says(world, text):
+    """Coordination sends through the outbox, as the runtime wires it."""
+    request = TextMessage(message_reference=uuid4(), recipient=MERCHANT, text=text)
+    return asyncio.run(world["outbox"].send_text(request))
+
+
+def test_while_in_an_order_coordination_waits_behind_one_notice(world):
+    world["send"](menu=TopicKind.ORDER)
+    before = len(world["messaging"].messages)
+    first = coordination_says(world, "SIMULATED - no real delivery\nOrder 4001: what happened?")
+    coordination_says(world, "SIMULATED - no real delivery\nOrder 4002: is it on the shelf?")
+    assert first.provider_reference.startswith("held:")
+    sent = world["messaging"].messages[before:]
+    assert len(sent) == 1, "only the notice goes out"
+    assert sent[0].text.startswith("2 orders need your answer. You can answer now")
+    assert [c.choice_id for c in sent[0].choices] == [ANSWER_NOW, AFTER_THIS]
+
+
+def test_answer_now_saves_the_order_and_sends_one_numbered_message(world):
+    world["send"](menu=TopicKind.ORDER)
+    order = world["memory"].active(MERCHANT)
+    coordination_says(world, "SIMULATED - no real delivery\nOrder 4001: what happened?")
+    coordination_says(world, "SIMULATED - no real delivery\nOrder 4002: is it on the shelf?")
+    assert world["send"](choice=ANSWER_NOW).route == "answer_now"
+    assert world["memory"].topic(order.topic_id).state == TopicState.SAVED
+    texts = [m.text for m in world["messaging"].messages]
+    combined = next(t for t in texts if "(1) Order 4001" in t)
+    assert combined == (
+        "SIMULATED - no real delivery\n(1) Order 4001: what happened?\n\n"
+        "(2) Order 4002: is it on the shelf?"
+    )
+    assert world["coordination"].restarted == 1
+    back = world["messaging"].messages[-1]
+    assert [c.choice_id for c in back.choices] == [BACK]
+    # Free now: typed text goes to coordination, and the back button resumes the order.
+    world["coordination"].open_cases = True
+    assert world["send"]("1 nobody answered").route == "coordination:attached"
+    assert world["send"](choice=BACK).route == "resumed"
+    assert world["memory"].active(MERCHANT).topic_id == order.topic_id
+
+
+def test_after_this_order_waits_until_the_order_is_done(world):
+    world["send"](menu=TopicKind.ORDER)
+    coordination_says(world, "Order 4001: what happened?")
+    assert world["send"](choice=AFTER_THIS).route == "waiting_until_done"
+    assert not any("Order 4001: what happened?" == m.text for m in world["messaging"].messages)
+    world["send"]("done")
+    assert world["messaging"].messages[-1].text == "Order 4001: what happened?"
+    assert world["coordination"].restarted == 1
+    assert world["memory"].held(MERCHANT) == ()
+
+
+def test_a_reply_to_the_released_message_goes_to_coordination(world):
+    world["send"](menu=TopicKind.ORDER)
+    coordination_says(world, "Order 4001: what happened?")
+    coordination_says(world, "Order 4002: is it on the shelf?")
+    world["send"](choice=ANSWER_NOW)
+    with world["memory"].database.transaction() as con:
+        released = con.execute("SELECT released_reference FROM topic_held LIMIT 1").fetchone()[
+            "released_reference"
+        ]
+    routed = world["send"]("2 yes it is", reply_to=released)
+    assert routed.route == "coordination:attached"
+    assert world["coordination"].seen[-1] == ("2 yes it is", None, None)
+
+
+def test_people_with_no_task_are_never_held(world):
+    result = coordination_says(world, "Order 4001: what happened?")
+    assert not result.provider_reference.startswith("held:")
+    assert world["messaging"].messages[-1].text == "Order 4001: what happened?"

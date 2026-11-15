@@ -24,6 +24,13 @@ class CoordinationFrontEntry:
             for m in self.coordinator.store.thread_messages(thread.thread_id)
         )
 
+    def count_open_cases(self, person: MessageRecipient) -> int:
+        thread = self.coordinator.store.find_thread(person)
+        return len(self.coordinator.store.open_cases_for_thread(thread.thread_id)) if thread else 0
+
+    def restart_silence(self, person: MessageRecipient) -> int:
+        return self.coordinator.restart_silence(person)
+
     async def receive(self, person, text, *, dedupe_key, reply_to, choice) -> str:
         result = await self.coordinator.receive(
             person, text, dedupe_key=dedupe_key, reply_to=reply_to, choice=choice

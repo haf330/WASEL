@@ -75,6 +75,12 @@ MAX_PERSON_TEXT = 2000
 WAITING_WINDOW = timedelta(hours=24)
 MAX_ORDER_CHOICES = 9
 OTHER_CHOICE = "other"
+# Deadlines that wait while a merchant's messages are held (CR3).
+SILENCE_KINDS = (
+    DeadlineKind.REMINDER,
+    DeadlineKind.PROPOSE_WITHOUT_ANSWER,
+    DeadlineKind.FOLLOW_THROUGH_SILENT,
+)
 ISSUE_LABEL = {
     CaseTrigger.REJECTED_CANCELLATION: "Cancellation",
     CaseTrigger.DELAY: "Delay",
@@ -243,6 +249,8 @@ class CaseCoordinator:
         self.store, self.company, self.policy = store, company, policy
         self.actor_reference, self.clock = actor_reference, clock
         self.messenger = CaseMessenger(store, messaging, clock=clock)
+        # CR-2: a merchant outbox in front of the channel says who is busy in an order.
+        self.holding = getattr(messaging, "is_holding", None)
         self.agent = agent_factory(self.messenger)
         self.router = router
         self.lock = asyncio.Lock()
@@ -656,6 +664,14 @@ class CaseCoordinator:
 
     async def _handle_deadline(self, deadline: CaseDeadline, case: CoordinationCase) -> bool:
         merchant, now = case.merchant_id, self.clock()
+        if (
+            self.holding is not None
+            and deadline.thread_id is not None
+            and deadline.kind in SILENCE_KINDS
+            and self.holding(self.store.load_thread(deadline.thread_id).recipient)
+        ):
+            # CR3: the person has not seen our question yet; their clock starts at release.
+            return False
         if not self._can_wake(case):
             return False
         if deadline.kind == DeadlineKind.WAKE:
@@ -781,6 +797,19 @@ class CaseCoordinator:
             proposal.state == ProposalState.PENDING
             for proposal in self.store.case_proposals(case.merchant_id, case.case_id)
         )
+
+    def restart_silence(self, person: MessageRecipient) -> int:
+        """CR3: after held messages go out, the person's reminder and silence start now."""
+        thread = self.store.find_thread(person)
+        if thread is None:
+            return 0
+        timings = self.policy.coordination_timings
+        hours = {
+            DeadlineKind.REMINDER: timings.reminder_hours,
+            DeadlineKind.PROPOSE_WITHOUT_ANSWER: timings.silence_hours,
+            DeadlineKind.FOLLOW_THROUGH_SILENT: timings.silence_hours,
+        }
+        return self.store.restart_thread_deadlines(thread.thread_id, hours, at=self.clock())
 
     def _schedule_timeline_check(self, case) -> None:
         """After approval, look at the company timeline now and then; no model unless it moved."""

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from wasel_core.conversation.topics import Topic, TopicKind, TopicState, person_key
 from wasel_core.domain.enums import SourceChannel
-from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.domain.messaging import MessageRecipient, TextMessage
 from wasel_core.memory.database import MemoryConflict, SQLiteDatabase
 
 
@@ -124,3 +124,69 @@ class SQLiteTopicMemory:
                 "ON CONFLICT(person) DO UPDATE SET pending_menu=excluded.pending_menu",
                 (person_key(person), kind.value if kind else None),
             )
+
+    # CR-2: the merchant outbox.
+
+    def notice(self, person: MessageRecipient) -> str | None:
+        """None, "sent" (Answer now / After this order offered) or "after" (they chose to wait)."""
+        row = self._person(person)
+        return row["notice"] if row else None
+
+    def set_notice(self, person: MessageRecipient, notice: str | None) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO topic_people (person,notice) VALUES (?,?) "
+                "ON CONFLICT(person) DO UPDATE SET notice=excluded.notice",
+                (person_key(person), notice),
+            )
+
+    def hold(self, held_reference: str, request: TextMessage, at: datetime) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO topic_held (held_reference,person,request,held_at) VALUES (?,?,?,?)",
+                (
+                    held_reference,
+                    person_key(request.recipient),
+                    request.model_dump_json(),
+                    at.isoformat(),
+                ),
+            )
+
+    def held(self, person: MessageRecipient) -> tuple[tuple[str, TextMessage], ...]:
+        """Messages still waiting for this person, oldest first."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT held_reference,request FROM topic_held WHERE person=? "
+                "AND released_reference IS NULL ORDER BY held_at, rowid",
+                (person_key(person),),
+            ).fetchall()
+        return tuple(
+            (row["held_reference"], TextMessage.model_validate_json(row["request"])) for row in rows
+        )
+
+    def mark_released(self, held_references, released_reference: str, at: datetime) -> None:
+        with self.database.transaction(write=True) as con:
+            con.executemany(
+                "UPDATE topic_held SET released_reference=?, released_at=? "
+                "WHERE held_reference=? AND released_reference IS NULL",
+                [(released_reference, at.isoformat(), ref) for ref in held_references],
+            )
+
+    def held_in_release(self, released_reference: str) -> tuple[str, ...]:
+        """The held messages one released message carried (to follow a reply to it)."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT held_reference FROM topic_held WHERE released_reference=? "
+                "ORDER BY held_at, rowid",
+                (released_reference,),
+            ).fetchall()
+        return tuple(row["held_reference"] for row in rows)
+
+    def latest_saved(self, person: MessageRecipient) -> Topic | None:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT * FROM topics WHERE person=? AND state='saved' "
+                "ORDER BY updated_at DESC LIMIT 1",
+                (person_key(person),),
+            ).fetchone()
+        return _topic(row) if row else None

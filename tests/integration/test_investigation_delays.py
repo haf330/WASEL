@@ -459,3 +459,68 @@ def test_the_front_door_hands_a_holders_reply_to_the_real_coordinator(staff_case
         door.receive(Incoming(person=HOLDER, text="I called twice.", dedupe_key="fd-1"))
     )
     assert routed.route == "coordination:attached"
+
+
+def test_a_busy_merchant_gets_coordinations_question_only_when_free(staff_case):
+    """CR-2 with the real coordinator: held behind one notice, no reminder while busy, and
+    the merchant's clock restarts when the question is released (CR3, CR4)."""
+    from datetime import timedelta
+
+    from wasel_core.conversation.front_door import FrontDoor, Incoming
+    from wasel_core.conversation.outbox import ANSWER_NOW, MerchantOutbox
+    from wasel_core.conversation.topics import Topic, TopicKind
+    from wasel_core.coordination.entry import CoordinationFrontEntry
+    from wasel_core.domain.coordination import DeadlineKind
+    from wasel_core.memory.topics import SQLiteTopicMemory
+
+    company, store, policy = staff_case
+    seed(company, DRIVER, "delay")
+    models, messaging = Models(), RecordingMessagingAdapter()
+    memory = SQLiteTopicMemory(store.database)
+    outbox = MerchantOutbox(messaging, memory, company.state.now)
+    coord = models.factory(store, outbox, company, policy, company.state.now)
+    merchant = person("synthetic:merchant")
+    now = company.state.now()
+    memory.start(Topic(person=merchant, kind=TopicKind.ORDER, started_at=now, updated_at=now))
+
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]))
+    models.m["decide"].default = step("wait")
+    case = asyncio.run(coord.poll_delays(MERCHANT))[0]
+    models.queue("decide", step("ask", ask=[ask("merchant", "What number did the customer give?")]))
+    asyncio.run(coord.receive(HOLDER, "The number reached a stranger.", dedupe_key="h1"))
+    question = "What number did the customer give?"
+    to_merchant = [m for m in messaging.messages if m.recipient == merchant]
+    assert len(to_merchant) == 1 and "need" in to_merchant[0].text, "only the notice"
+    assert memory.held(merchant) and question in memory.held(merchant)[0][1].text
+
+    company.state.advance(3 * 3600)
+    asyncio.run(coord.run_due())
+    assert len([m for m in messaging.messages if m.recipient == merchant]) == 1, "no reminder"
+
+    class Order:
+        async def save_draft(self, topic):
+            pass
+
+    door = FrontDoor(
+        memory,
+        messaging,
+        {TopicKind.ORDER: Order()},
+        CoordinationFrontEntry(coord),
+        company.state.now,
+        outbox=outbox,
+    )
+    routed = asyncio.run(
+        door.receive(Incoming(person=merchant, text="", dedupe_key="m1", choice=ANSWER_NOW))
+    )
+    assert routed.route == "answer_now"
+    assert any(question in m.text for m in messaging.messages if m.recipient == merchant)
+    thread = store.find_thread(merchant)
+    reminder = next(
+        d
+        for d in store.case_deadlines(MERCHANT, case.case_id)
+        if d.thread_id == thread.thread_id
+        and d.kind == DeadlineKind.REMINDER
+        and d.state == "pending"
+    )
+    released_at = company.state.now()
+    assert abs(reminder.due_at - (released_at + timedelta(hours=2))) < timedelta(minutes=1)

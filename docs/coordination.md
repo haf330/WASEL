@@ -102,6 +102,12 @@ decision happened. Delayed or Request Cancel never counts and sends the manager 
 such step appears within `decision_check_hours` (24), a fixed notice tells the manager and the case is
 flagged `decision_not_seen`, still open. These notices use no model call.
 
+**Busy merchants (CR-2).** When coordination is given the merchant outbox as its channel, a
+message to a merchant who is in an order or pickup is held and reported as accepted with a
+`held:` reference; the merchant gets one notice instead. Reminder and silence deadlines on that
+thread wait; when the merchant is free (Answer now, or the task ends) the held messages go out as
+one numbered message and those deadlines restart from then (`restart_silence`).
+
 **Silence** (timings are settings, `coordination_timings`). A person gets one reminder at 2 hours, written by
 the model or a fixed text if that fails. At 24 hours the agent wakes and may report with the silence noted.
 A manager gets one reminder, then the case is flagged and stays open. Silence never decides anything.

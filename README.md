@@ -47,6 +47,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
   belongs to, the person's active order or pickup, their open coordination cases, or a fixed
   menu reply; each person's current topic is kept in SQLite (schema 13). Intake and pickup are
   not yet connected to it. Offline tests only.
+- Merchant outbox (`wasel_core.conversation.outbox`, schema 14): placed in front of the channel
+  for coordination, it holds messages to a merchant busy in an order or pickup behind one notice
+  (Answer now / After this order) and sends them as one numbered message when the merchant is
+  free; that merchant's reminder and silence timers wait and restart at release. The front door
+  itself sends through the plain channel. Offline tests only.
 - [Delivery coordination](docs/coordination.md): one case investigator for rejected cancellations and delays/clocks.
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
   reports to the Branch Manager, carries out the manager's decision (watching the company record until
