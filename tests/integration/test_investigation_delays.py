@@ -431,3 +431,12 @@ def test_required_report_still_refuses_wait_when_no_reply_is_owed(staff_case):
     report(models, "order_change")
     asyncio.run(coord.receive(HOLDER, "The customer asked for tomorrow.", dedupe_key="only"))
     assert len(store.case_proposals(MERCHANT, case.case_id)) == 1
+
+
+def test_the_decider_sees_a_new_company_step_wake(staff_case):
+    """M134: a timeline move reaches the model as `new_company_step`, not `order_changed`."""
+    company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
+    company.coordination.add_step(number, "In Warehouse", holder=BRANCH, branch_id="current")
+    company.state.advance(25 * 3600)
+    asyncio.run(coord.run_due())
+    assert models.m["decide"].seen[-1]["wake"]["reason"] == "new_company_step"

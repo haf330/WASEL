@@ -243,3 +243,11 @@ def test_a_matching_step_at_the_deadline_closes_without_a_not_seen_notice(tmp_pa
     assert case.closed_at is not None and case.flag_reason != "decision_not_seen"
     notices = [e["text"] for e in play.transcript() if e["who"] == "To Branch Manager"]
     assert not any("No newer company step" in n for n in notices)
+
+
+def test_models_see_a_new_company_step_not_an_order_change():
+    """M134: the internal wake name `order_changed` misled a decider (R158)."""
+    from wasel_core.coordination.tools import MODEL_WAKE_NAMES
+
+    assert MODEL_WAKE_NAMES["order_changed"] == "new_company_step"
+    assert "corrected" not in inv.PROMPT["write_report"].split("`record_errors`")[1].split("\n")[0]

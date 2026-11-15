@@ -52,6 +52,8 @@ ASK_EVERYONE_FIRST = True
 FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم بذلك؟ الرجاء الرد."
 
 
+# M134: what models see as the wake reason; `order_changed` read as "order data changed" (R158).
+MODEL_WAKE_NAMES = {"order_changed": "new_company_step"}
 # Statuses that never show an agreed or decided step happened.
 NOT_COMPLETION = ("Delayed", "Delay", "Request Cancel")
 
@@ -417,7 +419,7 @@ class CaseTools:
         proposal = self._proposal()
         return {
             "now": self.clock().isoformat(),
-            "wake": {"reason": self.wake.reason},
+            "wake": {"reason": MODEL_WAKE_NAMES.get(self.wake.reason, self.wake.reason)},
             "case": {
                 "order": self.case.company_order_number,
                 "trigger": self.case.trigger,
