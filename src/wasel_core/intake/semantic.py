@@ -15,8 +15,12 @@ class ReviewUnavailable(Exception):
     """Both bounded technical review routes failed; no semantic verdict exists."""
 
 
+# Structured output may only name these (2026-11-16): an unknown name cannot be generated.
+AuditFieldName = Literal[*AUDIT_FIELDS]
+
+
 class AuditField(Record):
-    field: str
+    field: AuditFieldName
     verdict: Literal["supported", "contradicted", "uncertain"]
     source: Literal["merchant", "trusted_context", "tool", "absent"]
     evidence: list[Evidence] = Field(max_length=8)
