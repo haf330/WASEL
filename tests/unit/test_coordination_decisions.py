@@ -188,12 +188,24 @@ def test_a_failed_choice_call_holds_and_is_reported():
     assert reports[0]["status"] == "failed" and reports[0]["path"] == "choice"
 
 
-def test_the_live_router_has_its_own_capped_settings(monkeypatch):
+def test_the_live_router_has_its_own_capped_settings(monkeypatch, tmp_path):
+    import json
+    import re
     from pathlib import Path
 
     from wasel_runtime.coordination_agent import ROUTER_MAX_OUTPUT_TOKENS, live_coordinator
+    from wasel_runtime.geography.settings import load_geo_settings
+    from wasel_runtime.geography.usage import UsageLedger
 
-    settings = Path(__file__).parents[2] / "examples/coordination-decision.toml"
+    # A private copy: CI has no local usage ledger, and no real key is needed to build it.
+    text = (Path(__file__).parents[2] / "examples/coordination-decision.toml").read_text()
+    for key, name in (("usage_ledger", "usage.sqlite3"), ("diagnostics_file", "diag.jsonl")):
+        text = re.sub(rf"(?m)^{key}\s*=.*$", f"{key} = {json.dumps(str(tmp_path / name))}", text)
+    settings = tmp_path / "settings.toml"
+    settings.write_text(text)
+    loaded = load_geo_settings(settings)
+    UsageLedger.initialize(loaded.usage_ledger, loaded.total_usage_usd)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-used")
     coordinator = live_coordinator(None, None, None, None, settings, actor_reference="test")
     router = coordinator.router
     # M124: Luna for every reply, three agreeing tries, no Decisions call.
