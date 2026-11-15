@@ -47,8 +47,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   reports to the Branch Manager, carries out the manager's decision or a bounded task, and handles
   silence, restarts and staff changes. It replaced the earlier tool-loop and reviewed agents on
   2026-11-14. Reply routing between open orders uses taps, reply-to and the one waiting case before
-  a model call that sees each case's own conversation: OpenAI's Decisions API for replies
-  naming at most one order, Luna for the rest (M117/M118); its live quality is not yet measured. Simulated company and recording messaging only. Delay-event and active-order
+  Luna, which sees each case's own conversation and must agree on three tries (M124):
+  11 of 14 right and 0 wrong on invented replies, with 3 still asked "which order?". Simulated company and recording messaging only. Delay-event and active-order
   clock-input reads and per-branch staff settings exist in the simulator. Delay/clock detection
   records triggers in one open case per order, with Beirut night deferral for clocks. Delay
   cases now use a delay rules card, and a rejection permanently selects the cancellation card.

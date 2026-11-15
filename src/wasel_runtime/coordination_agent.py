@@ -21,14 +21,14 @@ from wasel_core.coordination.investigation.agent import (
 )
 from wasel_core.coordination.routing import ReplyRouter, RoutingDecision
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
-from wasel_runtime.coordination_decisions import LiveDecisionsChooser
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel
 from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
 
-# Starting cap for the span router; lower it once R3 shows real usage (M118).
-ROUTER_MAX_OUTPUT_TOKENS = 2000
+# Span router cap: about three times the largest output seen in M123 (299 tokens).
+ROUTER_MAX_OUTPUT_TOKENS = 900
+ROUTER_AGREEING_TRIES = 3
 
 
 class LiveCoordinationModel:
@@ -152,7 +152,8 @@ def live_coordinator(
             schema=RoutingDecision.model_json_schema(),
             schema_name="coordination_reply_route",
         ),
-        chooser=LiveDecisionsChooser(transport=transport),
+        # M124: Luna for every reply, three agreeing tries; no Decisions call.
+        agreeing_tries=ROUTER_AGREEING_TRIES,
         limits=settings.limits,
         allowance=ledger,
         diagnostics=report,

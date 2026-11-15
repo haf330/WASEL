@@ -196,7 +196,9 @@ def test_the_live_router_has_its_own_capped_settings(monkeypatch):
     settings = Path(__file__).parents[2] / "examples/coordination-decision.toml"
     coordinator = live_coordinator(None, None, None, None, settings, actor_reference="test")
     router = coordinator.router
-    assert isinstance(router.chooser, LiveDecisionsChooser)
+    # M124: Luna for every reply, three agreeing tries, no Decisions call.
+    assert router.chooser is None and router.agreeing_tries == 3
+    assert ROUTER_MAX_OUTPUT_TOKENS == 900
     assert all(e.max_output_tokens == ROUTER_MAX_OUTPUT_TOKENS for e in router.model.endpoints)
     assert all(e.reasoning_effort == "low" for e in router.model.endpoints)
 
@@ -208,3 +210,53 @@ def test_a_reply_naming_an_order_outside_the_open_cases_holds_without_a_call():
     assert route(router, "SIM-C-1003 was delivered already", (first, second)) is None
     assert chooser.calls == [] and spans.calls == 0
     assert reports[0]["path"] == "unlisted_order" and reports[0]["status"] == "held"
+
+
+class Sequence:
+    """Scripted span model answering from a list, one answer per call."""
+
+    def __init__(self, answers):
+        self.answers, self.calls = list(answers), 0
+
+    async def complete(self, messages, context):
+        self.calls += 1
+        return json.dumps(self.answers.pop(0))
+
+
+def span(case_, words):
+    return {
+        "unclear": False,
+        "spans": [
+            {
+                "case_id": str(case_.case_id),
+                "order_number": case_.company_order_number,
+                "exact_words": words,
+                "source": "current",
+            }
+        ],
+    }
+
+
+def test_three_agreeing_tries_attach():
+    first, second = case("SIM-A-1001"), case("SIM-B-1002")
+    text = "I went at noon"
+    model = Sequence([span(first, text)] * 3)
+    router = ReplyRouter(model, allowance=Allowance(), agreeing_tries=3)
+    routed = route(router, text, (first, second))
+    assert [r.case.case_id for r in routed] == [first.case_id] and model.calls == 3
+
+
+def test_tries_that_disagree_hold():
+    first, second = case("SIM-A-1001"), case("SIM-B-1002")
+    text = "I went at noon"
+    model = Sequence([span(first, text), span(second, text), span(first, text)])
+    router = ReplyRouter(model, allowance=Allowance(), agreeing_tries=3)
+    assert route(router, text, (first, second)) is None
+
+
+def test_one_unclear_try_holds_without_more_calls():
+    first, second = case("SIM-A-1001"), case("SIM-B-1002")
+    text = "I went at noon"
+    model = Sequence([span(first, text), {"unclear": True, "spans": []}, span(first, text)])
+    router = ReplyRouter(model, allowance=Allowance(), agreeing_tries=3)
+    assert route(router, text, (first, second)) is None and model.calls == 2

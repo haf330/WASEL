@@ -31,25 +31,14 @@ runs and no model is called.
      within 24 hours, and the reply names no other order, it attaches there with no model call.
   4. With one open case, code attaches the reply unless it explicitly names another order.
   5. A reply naming an order outside this person's open cases is held with no model call.
-  6. Otherwise one model call, which sees each case's own conversation with this person (M118):
-     - A reply naming at most one order (and not clarifying a held reply) goes to OpenAI's
-       Decisions API through OpenRouter (`openai/gpt-6-luna-decisions`, alpha endpoint
-       `/api/alpha/decisions`, `wasel_runtime/coordination_decisions.py`): one choice over the
-       cases plus "unclear". The whole reply goes to the chosen case only when its probability
-       is at least 0.9 (provisional; the R3 test set will set it). This call pins the OpenAI
-       provider and denies data collection but has no zero-retention guarantee: none exists for
-       this model on OpenRouter, and the owner accepted that for routing only (M120).
-     - A reply naming two or more orders, or a held clarification, goes to the Luna span call,
-       with its own 2,000-token output cap and low reasoning.
-     Code then accepts the result only if the words are in the reply, each case is open on this
-     thread, a reply naming orders goes exactly to those orders, and a reply naming none goes to a
-     single case.
-     First live check (workspace M121, 2026-11-15, 21 invented items × 3): zero wrong
-     attachments, but the Decisions choice picked "unclear" every time, so 36 of 42 replies that
-     belonged to a case were held. The span path was 6 of 6. The choice question needs rework
-     before this path is useful. Since then the call asks one yes/no question per case, with each
-     case's latest question in it, and attaches only on one clear yes (≥ 0.8) with every other
-     case a clear no (≤ 0.2). Its rerun (M122): zero wrong, but 10 of 14 still held.
+  6. Otherwise the Luna span call (M124), which sees each case's own conversation with this
+     person, runs three times with a 900-token output cap and low reasoning. Code accepts a try
+     only if the words are in the reply, each case is open on this thread, a reply naming orders
+     goes exactly to those orders, and a reply naming none goes to a single case. The reply
+     attaches only when all three tries pass with the same cases. Live check on 21 invented
+     items (M123): 11 of 14 right, 3 held, 0 wrong. OpenAI's Decisions API was tried first and
+     held far more (M121, M122); its adapter (`wasel_runtime/coordination_decisions.py`) is kept
+     but no longer called, so routing calls keep zero data retention.
   An unclear or failed result stays saved but unassigned, and a fixed line asks which order, with
   one tap per order ("Order N", the order number and a neutral issue label) plus "Something else"
   for up to nine cases. The text stands alone for channels without taps. A later explicit

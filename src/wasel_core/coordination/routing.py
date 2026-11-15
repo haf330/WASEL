@@ -216,11 +216,15 @@ class ReplyRouter:
         chooser: CaseJudgeModel | None = None,
         yes_cutoff: float = YES_CUTOFF,
         no_cutoff: float = NO_CUTOFF,
+        agreeing_tries: int = 1,
     ) -> None:
         # Hybrid (M118): `chooser` places a reply naming at most one order; `model` writes
         # exact spans for replies naming several orders and for held clarifications.
         self.chooser = chooser
         self.yes_cutoff, self.no_cutoff = yes_cutoff, no_cutoff
+        # M124: the span call runs this many times; a reply attaches only when every try
+        # passes the code gate with the same cases.
+        self.agreeing_tries = agreeing_tries
         self.model = model
         self.limits = limits or GeographicLimits()
         self.allowance = allowance
@@ -281,10 +285,11 @@ class ReplyRouter:
                 context.start_model()
                 if path == "choice":
                     decision = await self._choose(task, current_text, cases, context)
+                    result = validate_decision(decision, current_text, cases, held_text)
                 else:
-                    raw = await self.model.complete(messages, context)
-                    decision = RoutingDecision.model_validate_json(raw)
-                result = validate_decision(decision, current_text, cases, held_text)
+                    result = await self._agreeing_spans(
+                        messages, current_text, cases, held_text, context
+                    )
                 status = "assigned" if result is not None else "held"
         except _Held:
             pass
@@ -363,3 +368,18 @@ class ReplyRouter:
                 ),
             ),
         )
+
+    async def _agreeing_spans(self, messages, current_text, cases, held_text, context):
+        """Run the span call `agreeing_tries` times; keep the first result only if every
+        try passed the gate with the same cases (M124)."""
+        results = []
+        for attempt in range(self.agreeing_tries):
+            if attempt:
+                context.start_model()
+            raw = await self.model.complete(messages, context)
+            decision = RoutingDecision.model_validate_json(raw)
+            results.append(validate_decision(decision, current_text, cases, held_text))
+            if results[-1] is None:
+                return None
+        chosen = {frozenset(item.case.case_id for item in result) for result in results}
+        return results[0] if len(chosen) == 1 else None
