@@ -89,5 +89,31 @@ submission was inspected without repeating confirmation or its model calls.
 The run exposed inconsistent expiry-date text after reopening a draft. That correction,
 and retention from prior activity on first idle save, pass offline regression cases;
 no additional paid run was made. One model reply exposed internal geographic routing status,
-which the accepted merchant-chat design excludes. That wording issue remains open. This
-single run establishes narrow wiring evidence, not broad extraction or response quality.
+which the accepted merchant-chat design excludes. This single run establishes narrow
+wiring evidence, not broad extraction or response quality.
+
+## Merchant reply boundary (CR15, 2026-11-16)
+
+The observed leak came from an extra generated reply after the exact full summary was
+already displayed. When a fresh summary is ready for approval, `run_turn` now supplies
+only the short confirmation request in the proposal's English or Arabic response language.
+It makes no extra reply-model call for that transition. This does not approve the order,
+change geography, hide the full summary or bypass any blocking check.
+
+If the merchant previously could not provide more locating detail (`no_more_detail`),
+the normal address-checking profile still says that the address is incomplete and needs
+review before asking for confirmation. That is about the destination's insufficient detail,
+not an internal mapping failure. The collection-only profile still defers geographic work.
+
+Other turns, including later questions and requests for useful address detail, retain the
+natural model reply. Both intake profiles now explicitly forbid exposing company routing,
+mapping or assignment status; ordinary source-backed place information remains allowed.
+The confirmation boundary is code-enforced; the instruction for other turns remains a
+model instruction, not a general output filter or a proof of language accuracy.
+
+Six application regression checks cover the exact recorded disclosure, English/Arabic
+confirmation, a later question, an insufficient-address question and the address-review
+notice when no further detail is available. 2,200 application tests, 97 playground tests,
+Ruff and 11 README examples pass. The owner chose to keep verification offline for now;
+no new model calls were made. A focused three-message live probe is prepared in the
+workspace (`live_reply_boundary_probe.py`) and requires a later explicit go-ahead.

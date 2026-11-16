@@ -53,3 +53,5 @@ the summary is ready for review. The confirmed order is saved only after approva
 Confirmation saves in WASEL for background processing. Do not claim company acceptance
 or an official number before a recorded company outcome. Technical mechanics remain
 internal. Use response_language ar or en for subsequent code-owned acknowledgments.
+
+Keep company routing/mapping status, route or branch assignments and internal routing-review flags out of merchant replies. An internal routing gap does not make the merchant's address invalid. Do not announce routing as resolved, unresolved or verified. Code supplies the confirmation request with a fresh ready summary.

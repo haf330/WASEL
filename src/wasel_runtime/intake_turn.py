@@ -805,12 +805,21 @@ def run_turn(host, session, text):
                 )
                 summary_added = True
         session.trace[-1]["proposal_usage"] = usage
-        if host.intake_only and summary_added:
+        if summary_added and flow.snapshot()["review"]["status"] == "awaiting_approval":
+            # The exact summary is already displayed. Its next step belongs to the workflow,
+            # not another model call that can narrate private routing/check metadata (CR15).
             reply = (
                 "يرجى تأكيد الملخص أعلاه أو إخبارنا بما تريد تصحيحه."
                 if proposal.response_language == "ar"
                 else "Please confirm the summary above or tell us what to correct."
             )
+            if not host.intake_only and session.address_quality == "no_more_detail":
+                address_notice = (
+                    "العنوان ما زال غير مكتمل ويحتاج إلى مراجعة."
+                    if proposal.response_language == "ar"
+                    else "The address is still incomplete and needs review."
+                )
+                reply = address_notice + "\n" + reply
             session.transcript.append({"id": "a" + message_id[1:], "role": "agent", "text": reply})
             return host.view(session)
         # The reply needs the full visible conversation and actual settled result,

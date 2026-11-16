@@ -69,8 +69,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   timer (CR-4b step 3, schema 16). Hosts still supply account context and integrations.
   Final live wiring check (CR14): active-order restart/confirmation, saved-draft reopen,
   automatic reminder/deletion; 9 calls, USD 0.004708780. A discovered deadline mismatch is
-  corrected offline. Internal routing wording exposed in one reply remains open;
-  no real channel is connected.
+  corrected offline. CR15 protects the fresh-summary follow-up with a code-owned
+  confirmation request; other replies have explicit instructions to keep company routing
+  private. Six new offline checks pass; the owner deferred live verification of the change.
+  No real channel is connected.
 - Merchant outbox (`wasel_core.conversation.outbox`, schema 14): placed in front of the channel
   for coordination, it holds messages to a merchant busy in an order or pickup behind one notice
   (Answer now / After this order) and sends them as one numbered message when the merchant is
