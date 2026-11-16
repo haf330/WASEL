@@ -80,6 +80,17 @@ Local synthetic workflow, not production. Details live in `docs/`:
   confirmation request; other replies have explicit instructions to keep company routing
   private. Six new offline checks pass; the owner deferred live verification of the change.
   No real channel is connected.
+- Order result through the front door (OL1, schema 18): `OrderTask` links a confirmed order to
+  its topic before it is queued. Given `results=FrontDoorRuntime`, `ConfirmedOrders` sends the
+  company result under the “New order” label with a fixed next step (menu pointer; “start a
+  new order” when nothing was created), at once even if the merchant is in another task. Until
+  then a reply to that order gets “Your order is being sent. We will tell you the result
+  first.”; after a created order, “Changing an order after it is sent is not available yet.”
+  Given `reconcile=` as well, an unknown result promises a check, runs the saved one-claim
+  lookup on the next worker pass and sends one follow-up; a still-unverified result says so
+  and stops the job for investigation. Lookup timing/repeats, a host without `results`, real
+  channel delivery and existing-order changes remain open. Offline tests only; see
+  [confirmed background orders](docs/confirmed-background-orders.md).
 - Merchant outbox (`wasel_core.conversation.outbox`, schema 14): placed in front of the channel
   for coordination, it holds messages to a merchant busy in an order or pickup behind one notice
   (Answer now / After this order) and sends them as one numbered message when the merchant is

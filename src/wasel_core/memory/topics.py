@@ -100,6 +100,41 @@ class SQLiteTopicMemory:
             ).fetchone()
         return _topic(row) if row else None
 
+    # OL1: the company result of a confirmed order, linked to its closed topic.
+
+    def await_result(self, reference: str, topic_id: UUID) -> None:
+        """Recorded before the order is queued, so the result always finds its topic."""
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT OR IGNORE INTO topic_results (reference,topic_id,state) "
+                "VALUES (?,?,'pending')",
+                (reference, str(topic_id)),
+            )
+
+    def awaited(self, reference: str) -> tuple[Topic, str] | None:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT t.*, r.state AS result FROM topic_results r "
+                "JOIN topics t ON t.topic_id=r.topic_id WHERE r.reference=?",
+                (reference,),
+            ).fetchone()
+        return (_topic(row), row["result"]) if row else None
+
+    def set_result(self, reference: str, state: str) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute("UPDATE topic_results SET state=? WHERE reference=?", (state, reference))
+
+    def result_state(self, topic_id: UUID) -> str | None:
+        """The latest confirmed order of this topic: pending wins over a reported result."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT state FROM topic_results WHERE topic_id=?", (str(topic_id),)
+            ).fetchall()
+        states = {row["state"] for row in rows}
+        return next(
+            (s for s in ("pending", "created", "unknown", "not_created") if s in states), None
+        )
+
     def _person(self, person: MessageRecipient):
         with self.database.transaction() as con:
             return con.execute(

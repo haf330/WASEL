@@ -7,12 +7,16 @@ Rules, in order (owner decisions CR1, CR5, CR8 in the workspace routing discussi
 4. The person's active task continues.
 5. Open coordination cases: the coordination entry decides which case.
 6. Otherwise a fixed reply points to the menu. Nothing is guessed from the text.
+
+OL1 (owner decisions OL2-OL4 in the workspace order-loop discussion): a confirmed order's
+company result is reported through `report_result` under the order's label. Until then a
+reply to that order's messages gets a fixed "being sent" notice.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from wasel_core.conversation.outbox import AFTER_THIS, ANSWER_NOW, MerchantOutbox
@@ -82,6 +86,15 @@ DELETED = ("Your draft was deleted.", "تم حذف المسودة.")
 FINISHED_ELSEWHERE = (
     "That {kind} is already finished. Please choose what you need from the menu.",
     "{kind} انتهى. يرجى اختيار ما تحتاجه من القائمة.",
+)
+BEING_SENT = (
+    "Your order is being sent. We will tell you the result first.",
+    "يتم إرسال طلبك الآن. سنخبرك بالنتيجة أولاً.",
+)
+CHANGE_UNAVAILABLE = (
+    "This order was already sent. Changing an order after it is sent is not available yet. "
+    "Please choose what you need from the menu.",
+    "تم إرسال هذا الطلب. تعديل الطلب بعد إرساله غير متاح حالياً. يرجى اختيار ما تحتاجه من القائمة.",
 )
 
 
@@ -240,6 +253,14 @@ class FrontDoor:
         if active is not None and topic.topic_id == active.topic_id:
             return await self._continue(active, event.text)
         language = self.memory.language(event.person)
+        result = self.memory.result_state(topic.topic_id)
+        if result in ("pending", "created"):
+            # OL3/OL4: fixed notices; no model guesses what the reply asks for.
+            pair = BEING_SENT if result == "pending" else CHANGE_UNAVAILABLE
+            await self._say(event.person, topic, _bilingual(pair, language))
+            return Routed(
+                "being_sent" if result == "pending" else "change_unavailable", topic.topic_id
+            )
         kind = _names(topic.kind)
         pair = SAVED_ELSEWHERE if topic.state == TopicState.SAVED else FINISHED_ELSEWHERE
         await self._say(event.person, None, _bilingual(pair, language, kind=kind))
@@ -442,7 +463,31 @@ class FrontDoor:
             self.coordination.restart_silence(person)
         return released
 
-    async def _say(self, person, topic: Topic | None, text: str, choices=()) -> None:
+    def awaits_result(self, reference: str) -> bool:
+        found = self.memory.awaited(reference)
+        return found is not None and found[1] == "pending"
+
+    async def report_result(
+        self,
+        reference: str,
+        text: str,
+        *,
+        state: Literal["pending", "created", "not_created", "unknown"],
+        message_reference: UUID,
+    ):
+        """OL2: one result message for a confirmed order, under its label and linked to its
+        topic, sent at once even when the person is busy. The caller claims the send first and
+        never resends; the saved state changes only after the channel accepts the message."""
+        found = self.memory.awaited(reference)
+        if found is None or found[1] != "pending":
+            raise ValueError("No confirmed order is waiting for this result")
+        topic = found[0]
+        result = await self._say(topic.person, topic, text, reference=message_reference)
+        if result.status == "accepted":
+            self.memory.set_result(reference, state)
+        return result
+
+    async def _say(self, person, topic: Topic | None, text: str, choices=(), reference=None):
         """Send one message, starting with its topic label (CR8), and remember its topic."""
         if topic is not None:
             language = self.memory.language(person)
@@ -454,7 +499,8 @@ class FrontDoor:
             text = f"{heading}\n{text}"
         now = self.clock()
         request = TextMessage(
-            message_reference=uuid5(NAMESPACE_URL, f"front-door:{person}:{now.isoformat()}:{text}"),
+            message_reference=reference
+            or uuid5(NAMESPACE_URL, f"front-door:{person}:{now.isoformat()}:{text}"),
             recipient=person,
             text=text,
             choices=tuple(choices),
@@ -462,6 +508,7 @@ class FrontDoor:
         result = await self.messaging.send_text(request)
         if topic is not None and result.provider_reference is not None:
             self.memory.remember_message(result.provider_reference, topic.topic_id, now)
+        return result
 
 
 def _day(moment: datetime) -> str:

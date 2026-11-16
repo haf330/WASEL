@@ -3,8 +3,14 @@
 Explicit initialization, one lock per job, no incomplete-message persistence.
 Provider adapters own their existing bounded retries; job recovery never resends a
 claimed company creation or an uncertain notification. Real adapters are not supplied.
+
+OL1: with `results` (a front door) the outcome goes out under the order's label with the
+merchant's next step. With `reconcile` as well, an unknown outcome promises a check, runs the
+saved one-claim lookup on a later pass and sends one follow-up. When the lookup should run and
+whether it may repeat are not decided; an unverified result stops the job for investigation.
 """
 
+import asyncio
 import hashlib
 import os
 import sqlite3
@@ -14,7 +20,7 @@ from pathlib import Path
 from wasel_core.domain.geo import GeoResolution
 from wasel_core.domain.messaging import TextMessage
 from wasel_core.domain.order_review import ReviewKey
-from wasel_core.intake.replies import submission_reply
+from wasel_core.intake.replies import outcome_notice, submission_reply
 
 
 @contextmanager
@@ -52,10 +58,23 @@ def exclusive(path):
 
 
 class ConfirmedOrders:
-    def __init__(self, path, reviewer, checker, submitter, *, geography_context=None):
+    def __init__(
+        self,
+        path,
+        reviewer,
+        checker,
+        submitter,
+        *,
+        geography_context=None,
+        results=None,
+        reconcile=None,
+    ):
         self.path = Path(path)
         self.reviewer, self.checker, self.submitter = reviewer, checker, submitter
         self.geography_context = geography_context
+        # results: awaits_result(reference) and report_result(...), e.g. FrontDoorRuntime.
+        # reconcile: async (ReviewKey) -> ReconciliationOutcome, the host's saved lookup.
+        self.results, self.reconcile = results, reconcile
         if not self.path.is_file():
             raise ValueError("Initialize confirmed-order jobs explicitly")
 
@@ -100,7 +119,7 @@ class ConfirmedOrders:
 
     async def run_pending(self):
         for job in self.jobs():
-            if job["phase"] in ("done", "blocked", "notification_claimed"):
+            if job["phase"] in ("done", "blocked", "notification_claimed", "followup_claimed"):
                 continue
             with exclusive(str(self.path) + "." + job["id"] + ".lock") as owned:
                 if not owned:
@@ -166,17 +185,55 @@ class ConfirmedOrders:
             job["phase"] = "submitted"
         if job["phase"] == "submitted":
             outcome = await self.submitter.submit(key)  # Existing durable claim; zero resend.
-            from uuid import uuid4
+            checking = outcome.status == "unknown" and self.reconcile is not None
+            checking = checking and await self._notify(job, review, outcome, checking=True)
+            if not checking:
+                await self._notify(job, review, outcome)
+            self._phase(job, "checking" if checking else "done")
+            job["phase"] = "checking" if checking else "done"
+            if checking:
+                return  # The promised check runs on a later pass.
+        if job["phase"] == "checking":
+            found = await self.reconcile(key)
+            if found.persistence != "confirmed":
+                raise ValueError("Lookup persistence unconfirmed; investigation required")
+            await self._notify(job, review, found, claim="followup_claimed")
+            if found.status not in ("found", "not_created"):
+                raise ValueError("Order outcome unverified after lookup")
+            self._phase(job, "done")
 
+    async def _notify(self, job, review, outcome, *, checking=False, claim="notification_claimed"):
+        """One claimed send. False (nothing sent) when a promised check needs a front door
+        that is not waiting for this order."""
+        from uuid import uuid4
+
+        fronted = self.results is not None and await asyncio.to_thread(
+            self.results.awaits_result, job["id"]
+        )
+        if checking and not fronted:
+            return False
+        reference = uuid4()
+        # Claim before I/O. Crash/unknown delivery never automatically resends.
+        self._phase(job, claim)
+        if fronted:
+            text, state = outcome_notice(outcome, language=job["language"], checking=checking)
+            result = await asyncio.to_thread(
+                self.results.report_result,
+                job["id"],
+                text,
+                state=state,
+                message_reference=reference,
+            )
+            matches = result.message_reference == reference
+        else:
             message = TextMessage(
-                message_reference=uuid4(),
+                message_reference=reference,
                 recipient=review.recipient,
                 conversation_id=review.conversation_id,
                 text=submission_reply(outcome, language=job["language"]),
             )
-            # Claim before I/O. Crash/unknown delivery never automatically resends.
-            self._phase(job, "notification_claimed")
             result = await self.reviewer.messaging.send_text(message)
-            if not result.matches_request(message) or result.status != "accepted":
-                raise ValueError("Notification delivery unconfirmed")
-            self._phase(job, "done")
+            matches = result.matches_request(message)
+        if not matches or result.status != "accepted":
+            raise ValueError("Notification delivery unconfirmed")
+        return True

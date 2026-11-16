@@ -12,7 +12,12 @@ from wasel_core.conversation.topics import Topic, TopicKind, TopicState
 from wasel_core.domain.order_history import ConfirmedOrderHistory
 from wasel_core.domain.order_review import ReviewKey
 from wasel_core.domain.records import utc_now
-from wasel_core.memory.database import MemoryConflict, MemoryUnavailable, SQLiteDatabase
+from wasel_core.memory.database import (
+    SCHEMA_VERSION,
+    MemoryConflict,
+    MemoryUnavailable,
+    SQLiteDatabase,
+)
 from wasel_core.memory.order_history import SQLiteOrderHistory
 from wasel_core.memory.topics import SQLiteTopicMemory
 
@@ -260,10 +265,11 @@ def test_schema16_upgrade_preserves_existing_task_payload(tmp_path, flow):
     memory.save_order_state(topic.topic_id, "synthetic existing checkpoint")
     with sqlite3.connect(path) as con:
         con.execute("DROP TABLE order_history")
+        con.execute("DROP TABLE topic_results")
         con.execute("PRAGMA user_version=16")
     SQLiteDatabase.upgrade(path, dataset="synthetic")
     with sqlite3.connect(path) as con:
-        assert con.execute("PRAGMA user_version").fetchone()[0] == 17
+        assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert con.execute("SELECT COUNT(*) FROM order_history").fetchone()[0] == 0
 
     assert memory.order_state(topic.topic_id) == "synthetic existing checkpoint"

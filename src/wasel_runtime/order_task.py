@@ -80,6 +80,15 @@ class OrderTask:
             raise ValueError("Active order state is missing; no replacement order was started.")
         host, session, flow = self._open(topic, payload)
         shown = {e["id"] for e in session.transcript}
+        enqueue = getattr(flow, "confirmed_handler", None)
+        if enqueue is not None:
+            # OL1: link the order to this topic before it is queued, so the background result
+            # always finds its topic. An enqueue failure leaves the topic active and unchanged.
+            def confirmed(key, language):
+                self.memory.await_result(str(key.draft_id), topic.topic_id)
+                enqueue(key, language)
+
+            flow.confirmed_handler = confirmed
         try:
             # The synchronous model turn uses asyncio.run internally.
             try:

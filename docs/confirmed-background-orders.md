@@ -47,14 +47,39 @@ request. No separate operations message is sent.
 The existing `OrderSubmitter` owns dispatch claims, frozen requests and observed
 outcomes. Resuming a ready/submitted job reads an existing claim without recreating
 an order. Unknown creation remains unknown and never grants retry authority.
-Reconciliation tools exist separately; automatic reconciliation and safe creation
-retry orchestration remain incomplete.
+Reconciliation tools exist separately. One host-supplied lookup after an unknown result
+is described under OL1 below; broader automatic reconciliation and safe creation retry
+orchestration remain incomplete.
 
 The later outcome notification uses `submission_reply` and `MessagingPort`. A
 notification claim is saved before sending; unknown/failed delivery is not resent.
 Exceptions stop the job as blocked for investigation instead of unbounded retry.
 Blocked-job recovery and durable notification-receipt/retry support remain future
 work. Recording messaging establishes no real channel delivery.
+
+## Result through the front door (OL1)
+
+Owner decisions OL1–OL4 (2026-11-16). `ConfirmedOrders(..., results=, reconcile=)`:
+
+- `results` is a front door (`FrontDoorRuntime`: `awaits_result`, `report_result`). When the
+  order was confirmed through `OrderTask`, its topic waits for the result (schema 18,
+  `topic_results`), and the worker sends `outcome_notice` text through the front door: the
+  order's label, the result and a fixed next step. It is linked to the order topic and sent
+  at once, even when the merchant is in another task. The saved state (`created`,
+  `not_created`, `unknown`) changes only after the channel accepts the message. An order
+  that no topic waits for keeps the direct notice described above.
+- While the result is pending, a reply to one of that order's messages gets a fixed “being
+  sent” notice. After a created order, such a reply is told that changing a sent order is not
+  available yet. No model classifies these replies; other messages route as before.
+- `reconcile` is the host's saved lookup, `async (ReviewKey) -> ReconciliationOutcome`. With
+  it, an unknown creation result tells the merchant we are checking (phase `checking`), the
+  next worker pass runs the one-claim lookup, and one follow-up reports found or not created.
+  If the lookup does not establish the result, the merchant is told once that it needs a
+  manual check and the job stops as blocked. Without `reconcile`, no check is promised.
+
+Open: when the lookup should run after an unknown result and whether it may repeat (T007);
+recovery of blocked jobs; a host that uses `OrderTask` with background jobs but no `results`
+leaves the topic's result pending; real channel delivery; existing-order changes.
 
 The local playground opts in using `--intake-only --synthetic-submission
 --background-directory PATH`. Restarting with the same explicitly selected directory

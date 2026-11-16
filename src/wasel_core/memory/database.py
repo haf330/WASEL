@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -172,6 +172,13 @@ MIGRATIONS = {
         "CREATE INDEX order_history_key ON order_history(merchant_id,draft_id)",
         "CREATE TRIGGER order_history_no_update BEFORE UPDATE ON order_history "
         "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    # OL1: a confirmed order whose company result the merchant has not been told yet.
+    18: (
+        "CREATE TABLE topic_results (reference TEXT PRIMARY KEY, "
+        "topic_id TEXT NOT NULL REFERENCES topics(topic_id), state TEXT NOT NULL "
+        "CHECK(state IN ('pending','created','not_created','unknown')))",
+        "CREATE INDEX topic_results_topic ON topic_results(topic_id)",
     ),
 }
 

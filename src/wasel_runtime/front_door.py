@@ -31,6 +31,19 @@ class FrontDoorRuntime:
         with self.lock:
             return asyncio.run(self.door.run_due())
 
+    def awaits_result(self, reference: str) -> bool:
+        with self.lock:
+            return self.door.awaits_result(reference)
+
+    def report_result(self, reference: str, text: str, *, state: str, message_reference):
+        """OL2: the background worker's result message, serialized with merchant turns."""
+        with self.lock:
+            return asyncio.run(
+                self.door.report_result(
+                    reference, text, state=state, message_reference=message_reference
+                )
+            )
+
     def start_timer(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return

@@ -255,3 +255,43 @@ def submission_reply(outcome, *, language="en"):
             else " The local record could not be updated because it changed; review is needed."
         )
     return text
+
+
+def outcome_notice(outcome, *, language="en", checking=False):
+    """OL4: the result plus the merchant's next step, as fixed text.
+
+    Returns (text, state): "created", "not_created", "pending" while a promised check runs,
+    or "unknown". `checking` is true only when the host will run the saved lookup and send a
+    second message. No company process is described.
+    """
+    from wasel_core.domain.reconciliation import ReconciliationOutcome
+
+    ar = language == "ar"
+    status = outcome.status
+    if status in ("accepted", "found"):
+        more = " اختر من القائمة لأي طلب آخر." if ar else " Choose from the menu for anything else."
+        return submission_reply(outcome, language=language) + more, "created"
+    if status in ("rejected", "not_created", "failed"):
+        none = (" لم يُنشأ أي طلب." if ar else " No order was created.") * (status == "rejected")
+        more = (
+            " يمكنك بدء طلب جديد من القائمة." if ar else " You can start a new order from the menu."
+        )
+        return submission_reply(outcome, language=language) + none + more, "not_created"
+    if checking:
+        text = (
+            "لم نتمكن من تأكيد نتيجة طلبك بعد. نحن نتحقق وسنراسلك. يرجى عدم إرساله مرة أخرى."
+            if ar
+            else "We could not confirm the result of your order yet. We are checking and will "
+            "message you. Please do not send it again."
+        )
+        return text, "pending"
+    if isinstance(outcome, ReconciliationOutcome):
+        text = (
+            "ما زلنا غير قادرين على تأكيد نتيجة طلبك. يحتاج إلى تحقق يدوي. "
+            "يرجى عدم إرساله مرة أخرى."
+            if ar
+            else "We still could not confirm the result of your order. It needs a manual check. "
+            "Please do not send it again."
+        )
+        return text, "unknown"
+    return submission_reply(outcome, language=language), "unknown"
