@@ -91,6 +91,14 @@ Local synthetic workflow, not production. Details live in `docs/`:
   and stops the job for investigation. Lookup timing/repeats, a host without `results`, real
   channel delivery and existing-order changes remain open. Offline tests only; see
   [confirmed background orders](docs/confirmed-background-orders.md).
+- Single service (SV1, schema 20): `wasel_runtime.service.Service` builds one running system
+  on the simulator: one application database, the front door with bursts and an account
+  check for each sender, the order chat (collect and confirm in chat, geography and creation
+  after confirmation, second-model review on), the background worker with the result path,
+  and timers. `python -m wasel_runtime --settings FILE serve --console` starts it and lets
+  you talk to it locally; it needs the model key and makes paid calls. Offline tests with
+  scripted model answers only. No HTTP entry, pickup, coordination or operations view yet.
+  See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 7 seconds of
   quiet or 30 seconds at most; taps and menu choices are handled at once. A reply made stale

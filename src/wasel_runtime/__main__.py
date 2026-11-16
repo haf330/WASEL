@@ -28,6 +28,10 @@ def parser() -> argparse.ArgumentParser:
         "sim-serve",
     ):
         commands.add_parser(name)
+    service = commands.add_parser("serve", help="Start the single service (simulator only)")
+    service.add_argument("--console", action="store_true", help="Talk to it from this terminal")
+    service.add_argument("--sender", default="fixture-merchant-sender")
+    service.add_argument("--credentials-file", type=Path)
     clock = commands.add_parser("sim-advance")
     clock.add_argument("--seconds", type=int, required=True)
     permission = commands.add_parser("sim-permissions")
@@ -176,6 +180,10 @@ def run(args) -> dict:
 def main(argv=None) -> int:
     args = parser().parse_args(argv)
     try:
+        if args.command == "serve":
+            from wasel_runtime.serve import serve
+
+            return serve(load_settings(args.settings), args)
         # Keep JSON printable on legacy terminals without changing decoded values.
         print(json.dumps(run(args), ensure_ascii=True))
         return 0

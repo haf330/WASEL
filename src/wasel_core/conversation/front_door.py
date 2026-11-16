@@ -187,12 +187,16 @@ class FrontDoor:
         outbox: MerchantOutbox | None = None,
         timings: DraftTimings | None = None,
         bursts: BurstTimings | None = None,
+        admit=None,
     ) -> None:
         self.memory, self.messaging = memory, messaging
         self.handlers, self.coordination, self.clock = handlers, coordination, clock
         self.outbox = outbox
         self.timings = timings or DraftTimings()
         self.bursts = bursts
+        # SV1 (A3): async (person) -> None when the sender may use the service, else the
+        # fixed text to send. The host decides; nothing here knows about accounts.
+        self.admit = admit
         self._burst: tuple[HeldMessage, ...] = ()
         self.burst_errors: dict[MessageRecipient, Exception] = {}
 
@@ -220,6 +224,11 @@ class FrontDoor:
 
     async def _route(self, event: Incoming) -> Routed:
         person = event.person
+        if self.admit is not None:
+            refusal = await self.admit(person)
+            if refusal is not None:
+                await self._say(person, None, refusal)
+                return Routed("not_admitted")
         active = self.memory.active(person)
         pending = self.memory.pending_menu(person)
         if event.choice in (CONTINUE, SAVE_AND_START) and pending is not None:

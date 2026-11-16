@@ -15,6 +15,7 @@ import hashlib
 import os
 import sqlite3
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 from wasel_core.domain.geo import GeoResolution
@@ -68,15 +69,23 @@ class ConfirmedOrders:
         geography_context=None,
         results=None,
         reconcile=None,
+        lookup_wait_seconds: float = 0,
+        clock=None,
     ):
         self.path = Path(path)
+        if not self.path.is_file():
+            raise ValueError("Initialize confirmed-order jobs explicitly")
         self.reviewer, self.checker, self.submitter = reviewer, checker, submitter
         self.geography_context = geography_context
         # results: awaits_result(reference) and report_result(...), e.g. FrontDoorRuntime.
         # reconcile: async (ReviewKey) -> ReconciliationOutcome, the host's saved lookup.
         self.results, self.reconcile = results, reconcile
-        if not self.path.is_file():
-            raise ValueError("Initialize confirmed-order jobs explicitly")
+        # SV1 (C1): wait this long after an unknown result before the single lookup.
+        self.lookup_wait_seconds = lookup_wait_seconds
+        self.clock = clock or (lambda: datetime.now(UTC))
+        with sqlite3.connect(self.path) as con:
+            columns = {row[1] for row in con.execute("PRAGMA table_info(jobs)")}
+        self.timed = "changed_at" in columns  # older job files have no phase time
 
     @staticmethod
     def initialize(path):
@@ -86,7 +95,7 @@ class ConfirmedOrders:
             con.execute(
                 "CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, merchant TEXT NOT NULL, "
                 "language TEXT NOT NULL, confirmation TEXT NOT NULL, "
-                "phase TEXT NOT NULL, error TEXT)"
+                "phase TEXT NOT NULL, error TEXT, changed_at TEXT)"
             )
 
     def enqueue(self, key, language="en"):
@@ -96,7 +105,8 @@ class ConfirmedOrders:
         identity = hashlib.sha256(review.confirmation.model_dump_json().encode()).hexdigest()
         with sqlite3.connect(self.path) as con:
             con.execute(
-                "INSERT OR IGNORE INTO jobs VALUES (?,?,?,?,?,NULL)",
+                "INSERT OR IGNORE INTO jobs (id,merchant,language,confirmation,phase) "
+                "VALUES (?,?,?,?,?)",
                 (str(key.draft_id), key.merchant_id, language, identity, "queued"),
             )
             row = con.execute(
@@ -116,6 +126,11 @@ class ConfirmedOrders:
                 "UPDATE jobs SET phase=?,error=? WHERE id=? AND merchant=?",
                 (phase, error, job["id"], job["merchant"]),
             )
+            if self.timed:
+                con.execute(
+                    "UPDATE jobs SET changed_at=? WHERE id=? AND merchant=?",
+                    (self.clock().isoformat(), job["id"], job["merchant"]),
+                )
 
     async def run_pending(self):
         for job in self.jobs():
@@ -194,6 +209,11 @@ class ConfirmedOrders:
             if checking:
                 return  # The promised check runs on a later pass.
         if job["phase"] == "checking":
+            since = job.get("changed_at")
+            if self.lookup_wait_seconds and since:
+                waited = (self.clock() - datetime.fromisoformat(since)).total_seconds()
+                if waited < self.lookup_wait_seconds:
+                    return  # the company may not show a new order at once
             found = await self.reconcile(key)
             if found.persistence != "confirmed":
                 raise ValueError("Lookup persistence unconfirmed; investigation required")

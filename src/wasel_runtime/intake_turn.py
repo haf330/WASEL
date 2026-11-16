@@ -587,7 +587,9 @@ def run_turn(host, session, text, earlier=()):
             tool_calls[0]["function"]["arguments"], on_repeated=repeated_proposal
         )
 
-    flow.semantic_reviewer = None if host.intake_only else audit
+    # SV1 (A2): a host may keep the second-model review on in the collection profile.
+    reviewed = getattr(host, "semantic_review", not host.intake_only)
+    flow.semantic_reviewer = audit if reviewed else None
     flow.repair = repair
     turn = flow.begin_turn(message_id, text, earlier=earlier)
     before = flow.snapshot()

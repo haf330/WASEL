@@ -360,8 +360,10 @@ class SingleOrderConversation:
             )
         elif changed or proposal.intent == "finished":
             self.correction_pending = False
+        # With geography deferred the review is optional: it runs only when the host
+        # supplies a reviewer (SV1, A2). Otherwise it is required, as before.
         needs_audit = (
-            not self.intake.defer_geography
+            (not self.intake.defer_geography or self.semantic_reviewer is not None)
             and not self.intake.cancelled
             and (self.intake.complete or self.summary_was_presented or was_semantic_hold)
         )

@@ -11,6 +11,7 @@ to write a reply that is already out of date. A burst already saved is not appli
 """
 
 import asyncio
+import inspect
 import json
 from uuid import UUID
 
@@ -27,8 +28,10 @@ class OrderTask:
         # Only the former single-account playground may explicitly bind its old draft format.
         self.legacy_account = legacy_account
 
-    def _open(self, topic: Topic, payload: str | None = None):
+    async def _open(self, topic: Topic, payload: str | None = None):
         host = self.host_for(topic)
+        if inspect.isawaitable(host):  # a host may look the account up first (SV1)
+            host = await host
         session = host.new_session()
         temporary = session.id
         try:
@@ -73,7 +76,7 @@ class OrderTask:
         host.sessions.pop(session.id, None)
 
     async def start(self, topic: Topic) -> TaskReply:
-        host, session, flow = self._open(topic)
+        host, session, flow = await self._open(topic)
         try:
             self.memory.save_order_state(topic.topic_id, self._payload(session, flow))
             return TaskReply(texts=(ORDER_PROMPT,))
@@ -96,7 +99,7 @@ class OrderTask:
         payload = self.memory.order_state(topic.topic_id)
         if payload is None:
             raise ValueError("Active order state is missing; no replacement order was started.")
-        host, session, flow = self._open(topic, payload)
+        host, session, flow = await self._open(topic, payload)
         if burst is not None:
             session.newer_message = lambda: self.memory.pending_after(topic.person, burst)
             session.skip_reply = lambda: stale(self.memory, topic.person, burst)
@@ -157,7 +160,7 @@ class OrderTask:
             raise ValueError("Draft order state is missing.")
         # CR-4b step 1's playground drafts predate the account envelope. The current host
         # was single-merchant, so legacy migration must be explicit in that host.
-        host, session, flow = self._open(topic, draft)
+        host, session, flow = await self._open(topic, draft)
         try:
             self.memory.save_order_state(topic.topic_id, self._payload(session, flow))
             last = next(

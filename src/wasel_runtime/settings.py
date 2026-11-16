@@ -6,6 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, model_validator
 
+from wasel_core.conversation.topics import BurstTimings
 from wasel_core.domain.accounts import AccountOrderDefaults
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.messaging import MessageRecipient
@@ -26,6 +27,17 @@ class RetentionSettings(Record):
     messages_days: Positive | None = None
     audit_days: Positive | None = None
     journals_days: Positive | None = None
+
+
+class ServiceSettings(Record):
+    """SV1: the single service (owner decisions A2, B1, C1 in the workspace build plan)."""
+
+    # Model-usage records, apart from business records. Default: `usage/` beside the database.
+    usage_directory: Path | None = None
+    semantic_review: StrictBool = True
+    lookup_wait_seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 60
+    worker_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1
+    bursts: BurstTimings = BurstTimings()
 
 
 class RuntimeSettings(Record):
@@ -51,6 +63,7 @@ class RuntimeSettings(Record):
     branch_managers: tuple[BranchRecipient, ...] = ()
     branch_staff: tuple[BranchRecipient, ...] = ()
     coordination_timings: CoordinationTimings = CoordinationTimings()
+    service: ServiceSettings = ServiceSettings()
 
     @model_validator(mode="after")
     def check_safety(self) -> Self:
@@ -119,6 +132,9 @@ def load_settings(path: Path) -> RuntimeSettings:
     ):
         if field in data:
             data[field] = (path.resolve().parent / data[field]).resolve()
+    service = data.get("service")
+    if isinstance(service, dict) and "usage_directory" in service:
+        service["usage_directory"] = (path.resolve().parent / service["usage_directory"]).resolve()
     settings = RuntimeSettings.model_validate(data)
     FilePolicy(settings)
     from wasel_runtime.simulator.fixtures import load_catalogs

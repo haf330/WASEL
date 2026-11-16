@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -187,6 +187,12 @@ MIGRATIONS = {
         "reply_to TEXT, received_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)",
         "CREATE INDEX topic_pending_person ON topic_pending(person, sequence)",
         "ALTER TABLE topic_people ADD COLUMN skipped_reply INTEGER NOT NULL DEFAULT 0",
+    ),
+    # SV1: confirmed-order jobs live in the application database (one database, P2).
+    20: (
+        "CREATE TABLE jobs (id TEXT PRIMARY KEY, merchant TEXT NOT NULL, "
+        "language TEXT NOT NULL, confirmation TEXT NOT NULL, "
+        "phase TEXT NOT NULL, error TEXT, changed_at TEXT)",
     ),
 }
 
