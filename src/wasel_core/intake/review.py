@@ -121,12 +121,18 @@ class SingleOrderConversation:
         )
         self.key = ReviewKey.model_validate(saved["key"]) if saved["key"] else None
 
-    def begin_turn(self, message_id: str, text: str, *, occurred_at=None):
+    def begin_turn(self, message_id: str, text: str, *, occurred_at=None, earlier=()):
+        """`earlier` (MB1): (message_id, text) pairs sent just before this message in the
+        same burst. Each stays its own source message; all are read as one turn."""
         if self.submission_started or self.confirmed_saved:
             raise ReviewRefused("submission_started")
         if self.intake.cancelled:
             raise ValueError("Conversation is cancelled")
-        if not text.strip() or any(m["id"] == message_id for m in self.intake.transcript):
+        burst = (*earlier, (message_id, text))
+        known = {m["id"] for m in self.intake.transcript}
+        if any(not value.strip() or identity in known for identity, value in burst) or len(
+            {identity for identity, _ in burst}
+        ) != len(burst):
             raise ValueError("A new nonempty merchant message is required")
         received_at = TypeAdapter(Timestamp).validate_python(
             occurred_at if occurred_at is not None else utc_now()
@@ -146,6 +152,16 @@ class SingleOrderConversation:
         )
         self.active_message = message_id
         self.message_received_at = received_at
+        self.intake.current_messages = tuple(identity for identity, _ in burst)
+        for identity, value in earlier:
+            self.intake.transcript.append(
+                {
+                    "id": identity,
+                    "role": "merchant",
+                    "text": value,
+                    "occurred_at": received_at.isoformat(),
+                }
+            )
         self.intake.transcript.append(
             {
                 "id": message_id,

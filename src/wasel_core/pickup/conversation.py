@@ -27,6 +27,7 @@ from uuid import UUID
 
 from pydantic import Field, ValidationError
 
+from wasel_core.conversation.topics import NewerMessage
 from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.pickup import (
     MerchantNote,
@@ -262,6 +263,8 @@ class PickupConversation:
         self.transcript: list[dict] = []
         self.notes: tuple[MerchantNote, ...] = ()
         self.language: str | None = None
+        # MB1 (B6): set by the host; true when the merchant wrote again after this text.
+        self.newer_message: Callable[[], bool] | None = None
 
     async def start(self, context: AccountContext, pickup_reference: UUID) -> PickupReply:
         prepared = await self.coordinator.prepare(context, pickup_reference)
@@ -298,6 +301,11 @@ class PickupConversation:
         except (DependencyFailure, TimeoutError) as error:
             code = error.code if isinstance(error, DependencyFailure) else "evaluation_timeout"
             context.record("failure", code=code)
+        if turn is not None and turn.action == "confirm" and self.newer_message is not None:
+            if self.newer_message():
+                # Nothing is sent or kept; the host reads the messages together.
+                self.transcript.pop()
+                raise NewerMessage()
         reply = await self._apply(turn)
         self._report(context, latest, turn, outcome, reply)
         return reply

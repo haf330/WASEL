@@ -26,6 +26,7 @@ import httpx
 from pydantic import ValidationError
 
 import wasel_core.intake as intake_package
+from wasel_core.conversation.topics import NewerMessage
 from wasel_core.geography.execution import LimitReached
 from wasel_core.intake.semantic import AuditReport, ReviewUnavailable, audit_schema
 from wasel_core.intake.state import TOOL, Proposal
@@ -437,9 +438,14 @@ class Endpoint:
         }
 
 
-def run_turn(host, session, text):
+def run_turn(host, session, text, earlier=()):
     """One merchant message through the order turn. Returns `host.view(session)`, called at
-    the same points as before the move (a display failure inside the turn is handled there)."""
+    the same points as before the move (a display failure inside the turn is handled there).
+
+    MB1: `earlier` holds the texts sent just before `text` in the same burst; they are read
+    with it as one turn. A host may set `session.newer_message` (stop before confirming when
+    the merchant wrote again) and `session.skip_reply` (do not write a reply that is already
+    out of date)."""
     prompt = COLLECTION_PROMPT if host.intake_only else PROMPT
     flow = host.conversation(session)
     if flow.submission_started or flow.confirmed_saved:
@@ -448,12 +454,14 @@ def run_turn(host, session, text):
     if session.cancelled:
         raise ValueError("This conversation was cancelled. Start a new conversation.")
     # No spending limit (CR12); the six-call ceiling per message below still applies.
-    if len(text.encode()) > 6000 or len(session.transcript) >= 80:
+    if len("".join((*earlier, text)).encode()) > 6000 or len(session.transcript) >= 80:
         raise ValueError("Message/conversation limit reached. Export and start a new conversation.")
     if len(session.history) and session.last_error:
         # Rebuild the textual context from existing visible turns, avoiding half tool exchanges.
         session.history = []
-    message_id = "m" + str(1 + sum(m["role"] == "merchant" for m in session.transcript))
+    first = 1 + sum(m["role"] == "merchant" for m in session.transcript)
+    earlier = tuple((f"m{first + n}", value) for n, value in enumerate(earlier))
+    message_id = "m" + str(first + len(earlier))
     flow = host.conversation(session)
     calls_used = 0
     backup_used = False
@@ -581,7 +589,7 @@ def run_turn(host, session, text):
 
     flow.semantic_reviewer = None if host.intake_only else audit
     flow.repair = repair
-    turn = flow.begin_turn(message_id, text)
+    turn = flow.begin_turn(message_id, text, earlier=earlier)
     before = flow.snapshot()
     # Every invocation gets visible messages plus current state, never hidden future cases.
     visible = [{"id": m["id"], "role": m["role"], "text": m["text"]} for m in session.transcript]
@@ -589,6 +597,8 @@ def run_turn(host, session, text):
         "current_state": conversational_state(before),
         "conversation": visible,
     }
+    if earlier:
+        context["current_turn_messages"] = [identity for identity, _ in earlier] + [message_id]
     messages = [
         {"role": "system", "content": prompt},
         {
@@ -784,6 +794,12 @@ def run_turn(host, session, text):
         else:
             raise ValueError("Conversation planning limit reached before an order proposal")
         session.submission_language = proposal.response_language
+        if (
+            proposal.review_decision == "approve"
+            and getattr(session, "newer_message", lambda: False)()
+        ):
+            # B6: nothing has been applied or saved; the host reads the messages together.
+            raise NewerMessage()
         result = asyncio.run(flow.apply(proposal, turn=turn))
         applied = True
         if flow.submission_started or flow.confirmed_saved:
@@ -821,6 +837,10 @@ def run_turn(host, session, text):
                 )
                 reply = address_notice + "\n" + reply
             session.transcript.append({"id": "a" + message_id[1:], "role": "agent", "text": reply})
+            return host.view(session)
+        if getattr(session, "skip_reply", lambda: False)():
+            # B5: the merchant wrote again; the next turn's reply covers this one too.
+            session.trace[-1]["reply_skipped"] = True
             return host.view(session)
         # The reply needs the full visible conversation and actual settled result,
         # not duplicate planning exchanges and derived company-check request payloads.

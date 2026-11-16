@@ -43,11 +43,37 @@ class DraftTimings(Record):
     remind_day: int = Field(default=6, strict=True, gt=0)
 
 
+class BurstTimings(Record):
+    """MB1 (owner, 2026-11-16): messages sent in a row are handled together. Settings."""
+
+    wait_seconds: float = Field(default=7, gt=0)  # after the person's last message (B1)
+    longest_seconds: float = Field(default=30, gt=0)  # from the first held message (B2)
+
+
+class HeldMessage(Record):
+    """One message waiting to be handled with the others of its burst (B4)."""
+
+    sequence: int
+    dedupe_key: str
+    text: str
+    reply_to: str | None = None
+    received_at: datetime
+
+
+class NewerMessage(Exception):
+    """B6: the person wrote again before an action that cannot be undone. Nothing was done
+    or saved; the messages are read together on the next pass."""
+
+
 class TaskReply(Record):
     """What a task wants said back. The front door adds the topic label and sends it."""
 
     texts: tuple[str, ...] = ()
     finished: bool = False
+    # B5: records (an order summary, a result) and replies the task already checked.
+    always: bool = False
+    # B6: the turn stopped before acting because a newer message waits; nothing was saved.
+    superseded: bool = False
     # Set once the task knows which language the person writes in (labels follow it, CR8).
     language: Literal["en", "ar"] | None = None
 

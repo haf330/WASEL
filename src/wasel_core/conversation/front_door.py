@@ -11,6 +11,12 @@ Rules, in order (owner decisions CR1, CR5, CR8 in the workspace routing discussi
 OL1 (owner decisions OL2-OL4 in the workspace order-loop discussion): a confirmed order's
 company result is reported through `report_result` under the order's label. Until then a
 reply to that order's messages gets a fixed "being sent" notice.
+
+MB1 (owner decisions B1-B8 in the workspace message-bursts discussion), only when `bursts` is
+given: text messages are held and handled together after a short wait, as one turn with one
+reply; taps and menu choices are handled at once, after any held text. A reply made stale
+by a newer message is not sent (at most once in a row), and a task may stop before an
+action that cannot be undone when a newer message waits.
 """
 
 from collections.abc import Callable
@@ -22,7 +28,9 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from wasel_core.conversation.outbox import AFTER_THIS, ANSWER_NOW, MerchantOutbox
 from wasel_core.conversation.topics import (
     LABELS,
+    BurstTimings,
     DraftTimings,
+    HeldMessage,
     TaskReply,
     Topic,
     TopicKind,
@@ -112,6 +120,9 @@ class TaskHandler(Protocol):
 
     async def resume(self, topic: Topic, draft: str | None) -> TaskReply: ...
 
+    # Optional (B4): `async def receive_many(topic, messages: tuple[HeldMessage, ...])` takes a
+    # burst as separate messages. Without it the burst arrives as one text with line breaks.
+
 
 class CoordinationEntry(Protocol):
     def has_open_cases(self, person: MessageRecipient) -> bool: ...
@@ -156,6 +167,15 @@ def _bilingual(pair: tuple[str, str], language: str | None, **values) -> str:
     return f"{english}\n\n{arabic}"
 
 
+def stale(memory: SQLiteTopicMemory, person: MessageRecipient, after: int) -> bool:
+    """B5: true when the person wrote again after message `after`, so this reply should not
+    be sent. Never twice in a row: a fast typist still gets an answer."""
+    if memory.skipped_reply(person) or not memory.pending_after(person, after):
+        return False
+    memory.set_skipped_reply(person, True)
+    return True
+
+
 class FrontDoor:
     def __init__(
         self,
@@ -166,16 +186,32 @@ class FrontDoor:
         clock: Callable[[], datetime],
         outbox: MerchantOutbox | None = None,
         timings: DraftTimings | None = None,
+        bursts: BurstTimings | None = None,
     ) -> None:
         self.memory, self.messaging = memory, messaging
         self.handlers, self.coordination, self.clock = handlers, coordination, clock
         self.outbox = outbox
         self.timings = timings or DraftTimings()
+        self.bursts = bursts
+        self._burst: tuple[HeldMessage, ...] = ()
+        self.burst_errors: dict[MessageRecipient, Exception] = {}
+
+    def holds(self, event: Incoming) -> bool:
+        """B3: plain text waits for the rest of its burst; taps and menu choices do not."""
+        return self.bursts is not None and event.choice is None and event.menu is None
 
     async def receive(self, event: Incoming) -> Routed:
-        if not self.memory.claim_inbound(event.person, event.dedupe_key, self.clock()):
+        now = self.clock()
+        if self.holds(event):
+            held = self.memory.hold_inbound(
+                event.person, event.dedupe_key, event.text, event.reply_to, now
+            )
+            return Routed("held" if held else "duplicate")
+        if not self.memory.claim_inbound(event.person, event.dedupe_key, now):
             return Routed("duplicate")
         try:
+            if self.bursts is not None:
+                await self._flush(event.person)  # text sent just before the tap comes first
             return await self._route(event)
         except BaseException:
             # Nothing was decided, or the failure left it unclear: a redelivery may try again.
@@ -237,6 +273,77 @@ class FrontDoor:
         await self._say(person, None, _bilingual(MENU_REPLY, self.memory.language(person)))
         return Routed("menu_reply")
 
+    # MB1: bursts.
+
+    async def run_bursts(self, *, force: bool = False) -> int:
+        """Handle every burst whose wait is over (B1) or that has waited the longest allowed
+        (B2). A failure is kept in `burst_errors`; that burst waits for the person's next
+        message instead of being retried in a loop."""
+        if self.bursts is None:
+            return 0
+        now, handled = self.clock(), 0
+        wait = timedelta(seconds=self.bursts.wait_seconds)
+        longest = timedelta(seconds=self.bursts.longest_seconds)
+        for person, first, last in self.memory.pending_people():
+            if not force and now - last < wait and now - first < longest:
+                continue
+            try:
+                await self._flush(person)
+                self.burst_errors.pop(person, None)
+            except Exception as error:
+                self.memory.mark_pending_tried(person)
+                self.burst_errors[person] = error
+            handled += 1
+        return handled
+
+    async def _flush(self, person) -> None:
+        messages = self.memory.pending(person)
+        while messages:
+            target = self._target(person, messages[0])
+            count = 1
+            while count < len(messages) and self._target(person, messages[count]) == target:
+                count += 1
+            group, messages = messages[:count], messages[count:]
+            event = Incoming(
+                person=person,
+                text="\n".join(m.text for m in group),
+                dedupe_key=group[-1].dedupe_key,
+                reply_to=group[0].reply_to,
+            )
+            self._burst = group
+            try:
+                routed = await self._route(event)
+            finally:
+                self._burst = ()
+            if routed.route == "superseded":
+                return  # B6: read again together with the newer message
+            self.memory.clear_pending(person, group[-1].sequence)
+
+    def _target(self, person, message: HeldMessage):
+        """Where the routing rules send this text, so one burst is split only when its
+        messages belong to different work."""
+        active = self.memory.active(person)
+        reference = message.reply_to
+        if reference is not None:
+            if self.memory.held_in_release(reference):
+                return ("coordination", reference)
+            topic = self.memory.topic_for_message(reference)
+            if topic is not None:
+                same = active is not None and topic.topic_id == active.topic_id
+                return ("task" if same else "old", topic.topic_id)
+            if self.coordination.owns_message(person, reference):
+                return ("coordination", reference)
+        if active is not None:
+            return ("task", active.topic_id)
+        if self.coordination.has_open_cases(person):
+            return ("coordination", None)
+        return ("menu", None)
+
+    def newer(self, person) -> bool:
+        """B6, for a task about to do something that cannot be undone: has this person
+        written again since the burst being handled?"""
+        return bool(self._burst) and self.memory.pending_after(person, self._burst[-1].sequence)
+
     async def _start(self, person, kind: TopicKind) -> Routed:
         now = self.clock()
         topic = Topic(person=person, kind=kind, started_at=now, updated_at=now)
@@ -246,7 +353,21 @@ class FrontDoor:
 
     async def _continue(self, topic: Topic, text: str) -> Routed:
         self.memory.touch(topic.topic_id, self.clock())
-        await self._reply(topic, await self.handlers[topic.kind].receive(topic, text))
+        handler, group = self.handlers[topic.kind], self._burst
+        if group and hasattr(handler, "receive_many"):
+            reply = await handler.receive_many(topic, group)
+        else:
+            reply = await handler.receive(topic, text)
+        if reply.superseded:
+            return Routed("superseded", topic.topic_id)
+        if (
+            group
+            and reply.texts
+            and not (reply.finished or reply.always)
+            and stale(self.memory, topic.person, group[-1].sequence)
+        ):
+            return Routed("reply_skipped", topic.topic_id)  # B5
+        await self._reply(topic, reply)
         return Routed("task", topic.topic_id)
 
     async def _to_topic(self, event: Incoming, topic: Topic, active: Topic | None) -> Routed:
@@ -307,6 +428,8 @@ class FrontDoor:
             self.memory.set_language(topic.person, reply.language)
         for text in reply.texts:
             await self._say(topic.person, topic, text)
+        if reply.texts and self.bursts is not None:
+            self.memory.set_skipped_reply(topic.person, False)
         if reply.finished:
             self.memory.set_state(topic.topic_id, TopicState.CLOSED, self.clock())
             await self._release(topic.person)

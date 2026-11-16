@@ -245,6 +245,8 @@ class Intake:
         self.selected_place = None
         self.address_question_options = ()
         self.address_question_message_id = None
+        # MB1: merchant messages sent in a row and read as one turn (not saved between turns).
+        self.current_messages = ()
         self.revision = 0
         self.transcript = []
         self.trace = []
@@ -266,6 +268,11 @@ class Intake:
         self.presented_places = {f.reference: f for f in values}
         self.place_presentation = presentation_reference
 
+    def _current(self):
+        """The merchant messages of this turn: the latest, plus the rest of its burst."""
+        latest = next(m["id"] for m in reversed(self.transcript) if m["role"] == "merchant")
+        return {latest, *self.current_messages}
+
     def begin_place_turn(self):
         # Only evidence visible before this merchant message can be affirmed by it.
         self.selectable_places = dict(self.presented_places)
@@ -277,8 +284,7 @@ class Intake:
                 raise ValueError("Place evidence requires a selected reference")
             return None
         self.check_evidence(proposal.place_evidence)
-        latest = next(m["id"] for m in reversed(self.transcript) if m["role"] == "merchant")
-        if latest not in {e.message_id for e in proposal.place_evidence}:
+        if not self._current() & {e.message_id for e in proposal.place_evidence}:
             raise ValueError("Place selection requires current merchant evidence")
         place = self.selectable_places.get(proposal.place_reference)
         if not place or proposal.place_presentation != self.selectable_presentation:
@@ -529,13 +535,11 @@ class Intake:
             self.check_evidence(item.evidence)
         if proposal.intent != "no_change":
             self.check_evidence(proposal.intent_evidence)
-            latest = next(m["id"] for m in reversed(self.transcript) if m["role"] == "merchant")
-            if latest not in {r.message_id for r in proposal.intent_evidence}:
+            if not self._current() & {r.message_id for r in proposal.intent_evidence}:
                 raise ValueError("Intent changes need evidence from the current merchant message.")
         if proposal.review_decision != "none":
             self.check_evidence(proposal.review_evidence)
-            latest = next(m["id"] for m in reversed(self.transcript) if m["role"] == "merchant")
-            if latest not in {r.message_id for r in proposal.review_evidence}:
+            if not self._current() & {r.message_id for r in proposal.review_evidence}:
                 raise ValueError("Review interpretation requires current merchant evidence.")
         if proposal.address_quality != "unknown":
             self.check_evidence(proposal.address_evidence)
@@ -544,8 +548,7 @@ class Intake:
         if proposal.address_dialogue_evidence or proposal.address_dialogue_kind != "none":
             self.check_evidence(proposal.address_dialogue_evidence)
         if proposal.address_dialogue_kind != "none":
-            latest = next(m["id"] for m in reversed(self.transcript) if m["role"] == "merchant")
-            if latest not in {r.message_id for r in proposal.address_dialogue_evidence}:
+            if not self._current() & {r.message_id for r in proposal.address_dialogue_evidence}:
                 raise ValueError("Address dialogue requires current merchant evidence.")
         if any(f not in FIELDS for f in proposal.unresolved_fields):
             raise ValueError("Unresolved fields must be supported business fields.")

@@ -28,7 +28,8 @@ def confirmed_history(flow):
     review = flow.review()
     flow.confirmation_evidence()
     changes = []
-    needed = {flow.active_message}
+    # The approving burst is kept whole: a later message may qualify an earlier one.
+    needed = {flow.active_message, *flow.intake.current_messages}
     for raw, delta in zip(flow.intake.trace, _changes(flow.intake.trace), strict=True):
         for change in delta["changes"]:
             evidence = change["evidence"] or []

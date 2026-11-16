@@ -91,6 +91,13 @@ Local synthetic workflow, not production. Details live in `docs/`:
   and stops the job for investigation. Lookup timing/repeats, a host without `results`, real
   channel delivery and existing-order changes remain open. Offline tests only; see
   [confirmed background orders](docs/confirmed-background-orders.md).
+- Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
+  text messages and handles each person's burst as one turn with one reply after 7 seconds of
+  quiet or 30 seconds at most; taps and menu choices are handled at once. A reply made stale
+  by a newer message is not sent, and an order confirmation or pickup request is not carried
+  out while a newer message waits. Order turns read a burst as separate source messages.
+  Offline tests only; the real-model check of multi-message turns is prepared but not run,
+  and coordination has no re-check yet. See [message bursts](docs/message-bursts.md).
 - Merchant outbox (`wasel_core.conversation.outbox`, schema 14): placed in front of the channel
   for coordination, it holds messages to a merchant busy in an order or pickup behind one notice
   (Answer now / After this order) and sends them as one numbered message when the merchant is

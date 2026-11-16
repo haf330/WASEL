@@ -101,6 +101,27 @@ def test_confirmation_sends_once_and_closes(company, database, simulator_setting
     assert len(model.calls) == 1 and len(messaging.messages) == 1
 
 
+def test_no_request_is_sent_while_a_newer_message_waits(company, database, simulator_settings):
+    """MB1 (B6): the host says the merchant wrote again, so confirming waits for that text."""
+    from wasel_core.conversation.topics import NewerMessage
+
+    conversation, _, messaging, _ = setup(
+        company,
+        database,
+        simulator_settings,
+        turn("confirm", evidence="yes"),
+        turn("confirm", cited=2, evidence="yes"),
+    )
+    before = list(conversation.transcript)
+    conversation.newer_message = lambda: True
+    with pytest.raises(NewerMessage):
+        say(conversation, "yes")
+    assert conversation.transcript == before and conversation.status == "awaiting_confirmation"
+    assert messaging.messages == []
+    conversation.newer_message = lambda: False
+    assert say(conversation, "yes").status == "confirmed" and len(messaging.messages) == 1
+
+
 def test_notes_are_labelled_exact_merchant_statements(company, database, simulator_settings):
     conversation, model, messaging, _ = setup(
         company,

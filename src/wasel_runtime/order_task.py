@@ -4,13 +4,18 @@ The trusted host factory selects current account/settings for the topic's person
 provides new_session(), conversation(session), turn(session,text) and a sessions dictionary,
 as required by intake_turn. No company or channel implementation is selected here.
 The runtime serializes all calls; the task keeps no session cache or private draft copy.
+
+MB1: `receive_many` reads a burst as separate messages in one turn (the host's `turn` takes
+`earlier=`). It stops before confirming when the merchant wrote again, and asks the host not
+to write a reply that is already out of date. A burst already saved is not applied twice.
 """
 
 import asyncio
 import json
 from uuid import UUID
 
-from wasel_core.conversation.topics import TaskReply, Topic
+from wasel_core.conversation.front_door import stale
+from wasel_core.conversation.topics import NewerMessage, TaskReply, Topic
 from wasel_core.memory.topics import SQLiteTopicMemory
 
 ORDER_PROMPT = "Please send the order details: customer, phone, address and price."
@@ -49,14 +54,15 @@ class OrderTask:
             raise
 
     @staticmethod
-    def _payload(session, flow):
-        return json.dumps(
-            {
-                "merchant_id": session.account.merchant_id,
-                "actor_id": session.account.actor_id,
-                "conversation": flow.save(),
-            }
-        )
+    def _payload(session, flow, burst=None):
+        saved = {
+            "merchant_id": session.account.merchant_id,
+            "actor_id": session.account.actor_id,
+            "conversation": flow.save(),
+        }
+        if burst is not None:
+            saved["burst"] = burst  # the last held message already applied
+        return json.dumps(saved)
 
     @staticmethod
     def _finished(session, flow):
@@ -75,10 +81,25 @@ class OrderTask:
             self._discard(host, session)
 
     async def receive(self, topic: Topic, text: str) -> TaskReply:
+        return await self._turn(topic, (text,), None)
+
+    async def receive_many(self, topic: Topic, messages) -> TaskReply:
+        """B4: one turn for a burst; each message stays its own source message."""
+        payload = self.memory.order_state(topic.topic_id)
+        done = json.loads(payload).get("burst", 0) if payload else 0
+        fresh = tuple(m for m in messages if m.sequence > done)
+        if not fresh:
+            return TaskReply()  # saved before a crash; never applied twice
+        return await self._turn(topic, tuple(m.text for m in fresh), fresh[-1].sequence)
+
+    async def _turn(self, topic: Topic, texts, burst) -> TaskReply:
         payload = self.memory.order_state(topic.topic_id)
         if payload is None:
             raise ValueError("Active order state is missing; no replacement order was started.")
         host, session, flow = self._open(topic, payload)
+        if burst is not None:
+            session.newer_message = lambda: self.memory.pending_after(topic.person, burst)
+            session.skip_reply = lambda: stale(self.memory, topic.person, burst)
         shown = {e["id"] for e in session.transcript}
         enqueue = getattr(flow, "confirmed_handler", None)
         if enqueue is not None:
@@ -92,7 +113,13 @@ class OrderTask:
         try:
             # The synchronous model turn uses asyncio.run internally.
             try:
-                view = await asyncio.to_thread(host.turn, session, text)
+                if len(texts) == 1:
+                    view = await asyncio.to_thread(host.turn, session, texts[0])
+                else:
+                    view = await asyncio.to_thread(host.turn, session, texts[-1], texts[:-1])
+            except NewerMessage:
+                # B6: stopped before confirming. Nothing was saved; the saved state stands.
+                return TaskReply(superseded=True)
             except ValueError as refusal:
                 view = {"transcript": session.transcript}
                 refusal_text = str(refusal)
@@ -108,11 +135,12 @@ class OrderTask:
                 replies += (refusal_text,)
             finished = self._finished(session, flow)
             if not finished:
-                self.memory.save_order_state(topic.topic_id, self._payload(session, flow))
+                self.memory.save_order_state(topic.topic_id, self._payload(session, flow, burst))
             # FrontDoor closes the topic and clears state when this reply finishes.
             return TaskReply(
                 texts=replies,
                 finished=finished,
+                always=burst is not None,  # the turn itself decided what is still current
                 language=getattr(session, "submission_language", None),
             )
         finally:

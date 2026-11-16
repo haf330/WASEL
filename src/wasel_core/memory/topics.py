@@ -4,7 +4,13 @@ to, so a restart continues where it stopped."""
 from datetime import datetime
 from uuid import UUID
 
-from wasel_core.conversation.topics import Topic, TopicKind, TopicState, person_key
+from wasel_core.conversation.topics import (
+    HeldMessage,
+    Topic,
+    TopicKind,
+    TopicState,
+    person_key,
+)
 from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
 from wasel_core.memory.database import MemoryConflict, SQLiteDatabase
@@ -134,6 +140,99 @@ class SQLiteTopicMemory:
         return next(
             (s for s in ("pending", "created", "unknown", "not_created") if s in states), None
         )
+
+    # MB1: messages held for a short wait and handled together.
+
+    def hold_inbound(self, person, dedupe_key: str, text: str, reply_to, at: datetime) -> bool:
+        """Claim the delivery and hold its text in one step. False for a duplicate."""
+        try:
+            with self.database.transaction(write=True) as con:
+                con.execute(
+                    "INSERT INTO topic_inbound (dedupe_key,person,recorded_at) VALUES (?,?,?)",
+                    (dedupe_key, person_key(person), at.isoformat()),
+                )
+                con.execute(
+                    "INSERT INTO topic_pending (person,dedupe_key,text,reply_to,received_at) "
+                    "VALUES (?,?,?,?,?)",
+                    (person_key(person), dedupe_key, text, reply_to, at.isoformat()),
+                )
+        except MemoryConflict:
+            return False
+        return True
+
+    def pending(self, person: MessageRecipient) -> tuple[HeldMessage, ...]:
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT * FROM topic_pending WHERE person=? ORDER BY sequence",
+                (person_key(person),),
+            ).fetchall()
+        return tuple(
+            HeldMessage(
+                sequence=row["sequence"],
+                dedupe_key=row["dedupe_key"],
+                text=row["text"],
+                reply_to=row["reply_to"],
+                received_at=datetime.fromisoformat(row["received_at"]),
+            )
+            for row in rows
+        )
+
+    def pending_people(self):
+        """(person, first held, last held) for everyone with a message not yet tried. A
+        burst whose turn failed waits for the person's next message instead of looping."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT person, MIN(received_at) AS first, MAX(received_at) AS last "
+                "FROM topic_pending GROUP BY person HAVING MIN(attempts)=0 ORDER BY first"
+            ).fetchall()
+        people = []
+        for row in rows:
+            channel, reference = row["person"].split(":", 1)
+            person = MessageRecipient(channel=SourceChannel(channel), recipient_reference=reference)
+            people.append(
+                (
+                    person,
+                    datetime.fromisoformat(row["first"]),
+                    datetime.fromisoformat(row["last"]),
+                )
+            )
+        return tuple(people)
+
+    def pending_after(self, person: MessageRecipient, sequence: int) -> bool:
+        with self.database.transaction() as con:
+            return (
+                con.execute(
+                    "SELECT 1 FROM topic_pending WHERE person=? AND sequence>? LIMIT 1",
+                    (person_key(person), sequence),
+                ).fetchone()
+                is not None
+            )
+
+    def clear_pending(self, person: MessageRecipient, through: int) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "DELETE FROM topic_pending WHERE person=? AND sequence<=?",
+                (person_key(person), through),
+            )
+
+    def mark_pending_tried(self, person: MessageRecipient) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "UPDATE topic_pending SET attempts=attempts+1 WHERE person=?",
+                (person_key(person),),
+            )
+
+    def skipped_reply(self, person: MessageRecipient) -> bool:
+        row = self._person(person)
+        return bool(row and row["skipped_reply"])
+
+    def set_skipped_reply(self, person: MessageRecipient, skipped: bool) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO topic_people (person,skipped_reply) VALUES (?,?) "
+                "ON CONFLICT(person) DO UPDATE SET skipped_reply=excluded.skipped_reply",
+                (person_key(person), int(skipped)),
+            )
 
     def _person(self, person: MessageRecipient):
         with self.database.transaction() as con:

@@ -331,10 +331,12 @@ def test_schema17_upgrade_adds_results_and_keeps_topics(tmp_path):
     SQLiteDatabase.initialize(path, dataset="synthetic")
     with sqlite3.connect(path) as con:
         con.execute("INSERT INTO topics VALUES ('t','whatsapp:p','order','closed','2026','2026')")
+        con.execute("DROP TABLE topic_pending")
+        con.execute("ALTER TABLE topic_people DROP COLUMN skipped_reply")
         con.execute("DROP TABLE topic_results")
         con.execute("PRAGMA user_version=17")
     SQLiteDatabase.upgrade(path, dataset="synthetic")
     with sqlite3.connect(path) as con:
-        assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 18
+        assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert con.execute("SELECT COUNT(*) FROM topic_results").fetchone()[0] == 0
         assert con.execute("SELECT COUNT(*) FROM topics").fetchone()[0] == 1

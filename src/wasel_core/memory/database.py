@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -179,6 +179,14 @@ MIGRATIONS = {
         "topic_id TEXT NOT NULL REFERENCES topics(topic_id), state TEXT NOT NULL "
         "CHECK(state IN ('pending','created','not_created','unknown')))",
         "CREATE INDEX topic_results_topic ON topic_results(topic_id)",
+    ),
+    # MB1: a person's messages held for a short wait and handled together.
+    19: (
+        "CREATE TABLE topic_pending (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "person TEXT NOT NULL, dedupe_key TEXT NOT NULL UNIQUE, text TEXT NOT NULL, "
+        "reply_to TEXT, received_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)",
+        "CREATE INDEX topic_pending_person ON topic_pending(person, sequence)",
+        "ALTER TABLE topic_people ADD COLUMN skipped_reply INTEGER NOT NULL DEFAULT 0",
     ),
 }
 
