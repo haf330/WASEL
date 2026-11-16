@@ -41,8 +41,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Confirmed-order change history](docs/order-history.md) (schema 17): accepted field changes,
   source merchant messages, recorded summaries and exact approval evidence survive task close.
   History saves before background handoff or initial submission; storage failure stops handoff.
-  A trusted local timeline links the existing submission journal. Offline synthetic checks only;
-  legacy drafts are marked incomplete, and real-data retention is not approved.
+  A separate read-only localhost browser viewer lists one merchant's confirmed orders and shows
+  exact business evidence, initial submission and later saved reconciliation separately. Start
+  with `python -m wasel_runtime.order_history_viewer --help`; no model runtime is needed.
+  Offline synthetic checks only; legacy gaps are explicit, and real-data retention is not approved.
 - [Geographic resolution](docs/geography.md) and [routing setup](docs/routing-intake.md).
 - [Pickup coordination](docs/pickup-coordination.md): simulated company pickup reads,
   branch recipient routing, a model-read merchant confirmation conversation with
