@@ -2,9 +2,11 @@
 
 People often send several short messages in a row. Owner decisions B1–B8 (2026-11-16) are in
 the workspace `message_bursts_discussion.md`. Everything here is offline-tested on invented
-data with stand-in tasks and scripted model transport. **Not yet checked with a real model:**
-whether the model reads a multi-message turn correctly (a prepared, unrun workspace probe
-exists). No real channel is connected.
+data with stand-in tasks and scripted model transport. One real-model run (2026-11-16,
+workspace `burst_live_2026-11-16.md`): four messages in a row gave one reply with each field
+taken from its own message, and "Yes" followed by a correction did not confirm. A two-message
+approval and messages arriving mid-turn are not yet checked with a real model. No real
+channel is connected.
 
 ## Behaviour
 
@@ -47,7 +49,9 @@ saved before a crash is not applied twice.
 
 ## Open
 
-- Real-model check of multi-message turns (prepared, not run).
+- Real-model checks still missing: a two-message approval, a message arriving mid-turn, Arabic.
+- Seen in the live run, not caused by bursts: a price correction is refused when the model
+  cites a whole message containing a comma as the price evidence.
 - Whether the model ever approves from an early "yes" while ignoring a later correction in
   the same burst: guarded only by the instructions, not by code.
 - Coordination: bursts arrive as one text; no re-check before a manager's decision.
