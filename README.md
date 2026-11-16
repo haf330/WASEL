@@ -977,7 +977,8 @@ when another supported merchant price clause conflicts, even without a price
 proposal. The report labels SYN-ORD-064 as citation validation plus supplied price
 context; its historical citation-only acceptance remains unchanged. A supported
 plain-text `تصحيح السعر ...` can supersede earlier context; a model correction
-flag alone cannot. Raw evidence and independent valid changes are preserved.
+flag alone cannot. (Revised 2026-11-16, PE1: a correction the model cites from a later
+merchant message now supersedes earlier stated prices; see `docs/intake-grounding.md`.) Raw evidence and independent valid changes are preserved.
 General price-language/correction interpretation and partial/extra routing remain
 open. No price is inferred from unrelated numbers; see
 [supported forms and guards](docs/intake-grounding.md). No private source workbook is required.

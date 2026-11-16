@@ -32,6 +32,7 @@ from wasel_core.intake.grounding import (
     check_price_context,
     grounded_value,
     normalize_currency_price,
+    price_correction,
 )
 
 FIELDS = tuple(
@@ -245,6 +246,8 @@ class Intake:
         self.selected_place = None
         self.address_question_options = ()
         self.address_question_message_id = None
+        # PE1: the accepted cited price correction; earlier stated prices are superseded.
+        self.price_correction = None
         # MB1: merchant messages sent in a row and read as one turn (not saved between turns).
         self.current_messages = ()
         self.revision = 0
@@ -593,7 +596,17 @@ class Intake:
                         else (),
                     )
                     if change.field == "order_price":
-                        check_price_context(normalized, self.transcript, currency=proposed_currency)
+                        corrected = self.price_correction
+                        if change.kind == "correction":
+                            corrected = price_correction(
+                                [e.model_dump() for e in change.evidence], self.transcript
+                            )
+                        check_price_context(
+                            normalized,
+                            self.transcript,
+                            currency=proposed_currency,
+                            correction=corrected,
+                        )
                     if (
                         change.field == "clarified_address"
                         and previous
@@ -627,6 +640,8 @@ class Intake:
                         self.details.pop(change.field, None)
                     else:
                         self.details[change.field] = normalized
+                    if change.field == "order_price":
+                        self.price_correction = corrected
                     # Repeated values keep their accepted provenance; the proposal's
                     # fresh evidence remains available in the conversation trace.
                     if normalized != previous:
@@ -750,6 +765,7 @@ class Intake:
                     self.details["order_price"],
                     self.transcript,
                     currency=self.details.get("currency") or self.account.defaults.currency,
+                    correction=self.price_correction,
                 )
             except ValueError as error:
                 self.invalid["order_price"] = str(error)
@@ -819,6 +835,7 @@ class Intake:
         "selectable_presentation",
         "selected_place",
         "address_question_message_id",
+        "price_correction",
         "revision",
         "transcript",
         "trace",

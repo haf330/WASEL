@@ -109,6 +109,22 @@ currency; it must not cause a permanent hold after such a valid correction. Late
 conflicting statements reopen the hold. This finite correction vocabulary does
 not resolve arbitrary old/new chains or broader conversational meaning.
 
+**Revised 2026-11-16 (PE1, owner).** The label-only rule above made ordinary corrections
+impossible: after "price 20 USD", "make it 25" was held for good. Now a price change that the
+model proposes with `kind="correction"`, citing a later plain merchant message, supersedes
+prices stated in earlier messages (`price_correction`, saved as `Intake.price_correction`).
+Unchanged: a different later price without `kind="correction"` is held; two prices inside the
+correcting message, digit-adjacent commas and hedged or wordy excerpts are refused; a
+correction without a currency does not clear an earlier currency conflict; structured (JSON)
+records grant no such authority; a new price stated after the correction reopens the hold.
+A comma between words in a cited excerpt is no longer called a number separator; such an
+excerpt is refused as unsupported wording so the model is asked for a tighter quote.
+The earlier sentences "a model's `kind=\"correction\"` alone cannot" and
+"negated/quoted/unsupported correction wording grants no such authority" no longer hold for
+a later message: whether its wording really is a correction is now the model's and the
+semantic reviewer's judgement, and the merchant must confirm the new summary. Offline tests
+only; not yet rerun with a real model.
+
 The guard never writes a price, changes raw evidence or clears an invalid hold by
 itself. A valid cited price change is still required for repair, followed by fresh
 checks, a new summary and later confirmation. For example, citing `25$` while a

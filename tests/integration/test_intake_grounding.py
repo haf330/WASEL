@@ -137,16 +137,22 @@ def test_price_context_conflict_does_not_discard_independent_change(flow):
 @pytest.mark.parametrize(
     "fake_signal", ["21$", "مش تصحيح السعر 21$", '"تصحيح السعر 21$"', "تصحيح السعر 21$?"]
 )
-def test_price_context_model_flag_or_unsupported_correction_cannot_erase_conflict(
+def test_price_context_later_message_cited_as_correction_supersedes_earlier_prices(
     flow, fake_signal
 ):
+    """Revised by PE1 (owner, 2026-11-16): before, only a message starting with the
+    correction label could supersede an earlier price. Now a later merchant message that the
+    model cites as a correction does; whether its wording really is a correction is the
+    model's and the reviewer's judgement, and the merchant confirms the new summary."""
     intake = flow.intake
     intake.transcript = [
         dict(id="old", role="merchant", text="25$"),
         dict(id="note", role="merchant", text="السعر النهائي 21$"),
     ]
+    assert change(intake, "order_price", "21", fake_signal, excerpt="21$")["rejected"]
+    intake.transcript.pop()
     result = change(intake, "order_price", "21", fake_signal, excerpt="21$", kind="correction")
-    assert result["rejected"] and "order_price" in intake.invalid
+    assert result["accepted"] == ["order_price"] and "order_price" not in intake.invalid
 
 
 def test_price_context_explicit_correction_resolves_then_later_conflict_holds(flow):
@@ -743,3 +749,97 @@ def test_currency_marked_proposal_cannot_override_cited_amount(flow):
 def test_currency_marked_proposal_cannot_override_cited_currency(flow):
     result = change(flow.intake, "order_price", "20 LBP", "20$")
     assert not result["accepted"] and result["rejected"]
+
+
+# PE1 (owner, 2026-11-16): a later cited correction supersedes earlier stated prices.
+
+
+@pytest.mark.parametrize(
+    "text,excerpt",
+    [
+        ("wait, make the price 25 USD", "price 25 USD"),
+        ("wait, make the price 25 USD", "25 USD"),
+        ("make it 25", "25"),
+        ("change price to 25 USD", "25 USD"),
+        ("خليه 25 دولار", "25 دولار"),
+    ],
+)
+def test_later_cited_correction_replaces_the_earlier_price(flow, text, excerpt):
+    intake = flow.intake
+    assert change(intake, "order_price", "20", "price 20 USD")["accepted"]
+    result = change(intake, "order_price", "25", text, excerpt=excerpt, kind="correction")
+    assert result["accepted"] == ["order_price"] and "order_price" not in intake.invalid
+    assert intake.details["order_price"] == "25"
+    # The earlier statement stays superseded on later turns and after save/load.
+    assert not change(intake, "clarified_address", "near the bakery", "near the bakery")["rejected"]
+    restored = Intake(intake.account)
+    restored.load(intake.save())
+    assert not change(restored, "clarified_address", "second floor", "second floor")["rejected"]
+    assert restored.details["order_price"] == "25"
+
+
+def test_a_different_later_price_without_a_correction_is_still_held(flow):
+    intake = flow.intake
+    assert change(intake, "order_price", "20", "price 20 USD")["accepted"]
+    assert change(intake, "order_price", "25", "price 25 USD")["rejected"]
+    assert intake.details["order_price"] == "20"
+
+
+def test_whole_message_with_words_is_asked_for_a_tighter_quote_not_called_ambiguous(flow):
+    intake = flow.intake
+    assert change(intake, "order_price", "20", "price 20 USD")["accepted"]
+    text = "wait, make the price 25 USD"
+    (rejected,) = change(intake, "order_price", "25", text, kind="correction")["rejected"]
+    assert rejected["reason"] == "Invalid evidence: unsupported price wording."
+    assert intake.details["order_price"] == "20"
+
+
+@pytest.mark.parametrize(
+    "text,excerpt",
+    [
+        ("make it 1,500 LBP", "1,500 LBP"),  # a comma next to digits is still a separator
+        ("price 21 or 25 USD", "25 USD"),  # two prices in the correcting message
+        ("make it about 25 USD", "about 25 USD"),  # hedged wording
+    ],
+)
+def test_correction_keeps_the_number_and_wording_guards(flow, text, excerpt):
+    intake = flow.intake
+    assert change(intake, "order_price", "20", "price 20 USD")["accepted"]
+    value = "1500" if "1,500" in text else "25"
+    assert change(intake, "order_price", value, text, excerpt=excerpt, kind="correction")[
+        "rejected"
+    ]
+    assert intake.details["order_price"] == "20"
+
+
+def test_correction_without_a_currency_does_not_clear_a_currency_conflict(flow):
+    intake = flow.intake
+    intake.transcript = [
+        dict(id="old", role="merchant", text="25 USD"),
+        dict(id="note", role="merchant", text="price 21 LBP"),
+    ]
+    assert change(intake, "order_price", "21", "make it 21", excerpt="21", kind="correction")[
+        "rejected"
+    ]
+    result = change(
+        intake, "order_price", "21", "make it 21 USD", excerpt="21 USD", kind="correction"
+    )
+    assert result["accepted"] == ["order_price"]
+
+
+def test_a_new_price_after_the_correction_conflicts_until_corrected_again(flow):
+    intake = flow.intake
+    assert change(intake, "order_price", "20", "price 20 USD")["accepted"]
+    assert change(intake, "order_price", "25", "make it 25", excerpt="25", kind="correction")[
+        "accepted"
+    ]
+    change(
+        intake,
+        "clarified_address",
+        "second floor",
+        "price 30 USD\nsecond floor",
+        excerpt="second floor",
+    )
+    assert "order_price" in intake.invalid
+    result = change(intake, "order_price", "30", "yes 30 USD", excerpt="30 USD", kind="correction")
+    assert result["accepted"] == ["order_price"] and "order_price" not in intake.invalid

@@ -67,6 +67,24 @@ _LABEL = re.compile(
 )
 
 
+def price_correction(evidence, transcript):
+    """PE1 (owner, 2026-11-16): where a cited price correction starts. Prices the merchant
+    stated in earlier messages are superseded from the latest cited message on; an earlier
+    currency is superseded only when the correction states one."""
+    order = {message["id"]: index for index, message in enumerate(transcript)}
+    cited = [e for e in evidence if e["message_id"] in order]
+    if not cited:
+        return None
+    latest = max(cited, key=lambda e: order[e["message_id"]])["message_id"]
+    try:
+        if _structured(transcript[order[latest]]["text"]) is not None:
+            return None  # structured records stay governed by their cited fields only
+    except ValueError:
+        return None
+    stated = any(_CURRENCY.search(e["excerpt"]) for e in cited if e["message_id"] == latest)
+    return {"message_id": latest, "currency": bool(stated)}
+
+
 def _structured(excerpt):
     def unique(pairs):
         result = {}
@@ -149,7 +167,10 @@ def check_occurrences(text, excerpt, field):
                 raise ValueError("Invalid evidence: excerpt cuts a word or numeric token.")
 
 
-def _price(excerpt):
+def _price(excerpt, *, cited=False):
+    """`cited` (PE1): in a quoted excerpt a comma between words is punctuation, not a number
+    separator. The wording must still be a bare price phrase: words around the amount can
+    change its meaning, so they stay refused and the model is asked for a tighter quote."""
     text = " ".join(excerpt.translate(_DIGITS).casefold().split())
     currencies = {
         "USD" if token in ("usd", "$", "dollar", "dollars", "دولار") else "LBP"
@@ -164,7 +185,8 @@ def _price(excerpt):
         if not re.fullmatch(r"\d{1,3}(?:٬\d{3})+(?:\.\d+)?", text):
             raise ValueError("Ambiguity: invalid thousands grouping in price evidence.")
         text = text.replace("٬", "")
-    if "," in text or len(re.findall(r"(?<!\w)\d+(?:\.\d+)?(?!\w)", text)) > 1:
+    separator = re.search(r"\d\s*,|,\s*\d", text) if cited else "," in text
+    if separator or len(re.findall(r"(?<!\w)\d+(?:\.\d+)?(?!\w)", text)) > 1:
         raise ValueError("Ambiguity: separators or multiple candidate amounts need clarification.")
     if not re.fullmatch(r"-?\d+(?:\.\d+)?", text):
         raise ValueError("Invalid evidence: unsupported price wording.")
@@ -181,8 +203,11 @@ def normalize_currency_price(value, *, currency=None):
     return str(amount), next(iter(units), None)
 
 
-def check_price_context(value, messages, *, currency=None):
+def check_price_context(value, messages, *, currency=None, correction=None):
     """Compare supported complete merchant price clauses, never arbitrary numbers.
+
+    `correction` (PE1, from `price_correction`): an accepted cited correction supersedes
+    prices from earlier messages. Different prices within one message still conflict.
 
     Structured canonical price changes remain governed by cited evidence. Only
     their address carriers supply additional context; JSON key order cannot
@@ -194,6 +219,11 @@ def check_price_context(value, messages, *, currency=None):
     amounts, currencies = set(), set()
     ambiguous = False
     for message in messages:
+        if correction is not None and message["id"] == correction["message_id"]:
+            amounts.clear()
+            if correction["currency"]:
+                currencies.clear()
+                ambiguous = False
         if message["role"] != "merchant":
             continue
         try:
@@ -262,7 +292,7 @@ def grounded_value(field, value, sources, *, currency=None, parcel_answer_contex
         if field == "order_price":
             if isinstance(quote, bool) or not isinstance(quote, (str, int, Decimal)):
                 raise ValueError("Invalid evidence: unsupported cited price.")
-            amount, units = _price(str(quote))
+            amount, units = _price(str(quote), cited=record is None)
             # A numeric-only quote must not select a convenient occurrence when
             # adjacent explicit units disagree. Do not scan unrelated numbers.
             if record is None:
