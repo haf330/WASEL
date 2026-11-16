@@ -31,7 +31,9 @@ geographic results. See [routing setup](routing-intake.md).
   audits completed intake and every later reply after a summary exists, then
   invokes the checker and existing full-summary review when permitted. An optional
   `submitter=OrderSubmitter(...)` advances trusted confirmation to
-  the existing one-attempt workflow; omitting it preserves review-only behavior.
+  the existing one-attempt workflow. A submitter or background handler requires a durable
+  `history_store=SQLiteOrderHistory(database)` before handoff; omitting them preserves
+  review-only behavior. See [retained confirmation history](order-history.md).
 - `instructions.md` is the runtime instruction source loaded by the local model
   host. No separate intent classifier or readiness tool exists.
 - `TransientOrderReviews` implements the existing review-store protocol in process

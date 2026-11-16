@@ -15,6 +15,7 @@ from wasel_core.domain.messaging import MessageSendResult
 from wasel_core.domain.records import utc_now
 from wasel_core.intake.replies import submission_reply
 from wasel_core.memory.database import MemoryUnavailable, SQLiteDatabase
+from wasel_core.memory.order_history import SQLiteOrderHistory
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
 from wasel_core.memory.reconciliations import SQLiteReconciliations
 from wasel_core.memory.submissions import SQLiteSubmissions
@@ -33,6 +34,7 @@ def connected(flow, database, company):
     flow.semantic_reviewer = audit
     flow.checker = OrderChecker(Geography(), company)
     flow.reviewer = OrderReviewer(SQLiteOrderReviews(database), flow.messaging)
+    flow.history_store = SQLiteOrderHistory(database)
     flow.submitter = OrderSubmitter(SQLiteSubmissions(database), PreparedSimulatorCreation(company))
     flow.submitter.creation.execute_prepared = AsyncMock(
         wraps=flow.submitter.creation.execute_prepared

@@ -1,11 +1,16 @@
 """Deterministic readable business summary; no internal routing."""
 
+from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_checking import OrderCheckRequest
 
 
 def order_summary(request: OrderCheckRequest) -> str:
     """Full business content, no routing or inferred receipt total."""
-    order = request.order
+    return order_summary_for_order(request.order)
+
+
+def order_summary_for_order(order: CanonicalOrderDraft) -> str:
+    """The same exact summary from a compact order snapshot."""
     currency = order.currency.value if order.currency else "(currency not specified)"
     lines = [
         "Full order summary",

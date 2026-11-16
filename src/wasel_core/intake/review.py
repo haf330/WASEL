@@ -8,8 +8,10 @@ from pydantic import TypeAdapter
 from wasel_core.checking import OrderChecker, OrderReviewer, ReviewRefused
 from wasel_core.domain.address_assessment import AddressAssessmentResult
 from wasel_core.domain.messaging import MessageRecipient, MessageSendResult, TextMessage
+from wasel_core.domain.order_history import HistorySummary
 from wasel_core.domain.order_review import ReviewKey, SummaryReply
 from wasel_core.domain.records import Timestamp, utc_now
+from wasel_core.intake.history import confirmed_history, remember_summary
 from wasel_core.intake.replies import submission_reply
 from wasel_core.intake.semantic import ReviewUnavailable, audit_request
 from wasel_core.intake.state import Intake, Proposal
@@ -20,8 +22,8 @@ class SingleOrderConversation:
 
     The host owns synchronization, message IDs and model execution. It must call
     begin_turn before interpretation, then apply with that returned state token.
-    No transcript/incomplete-input persistence exists. Optional submission delegates
-    creation authority to the existing durable coordinator.
+    Draft save/load retains active input and summary history. Confirmed history saves
+    before optional handoff to the existing durable submission coordinator.
     """
 
     def __init__(
@@ -37,9 +39,13 @@ class SingleOrderConversation:
         address_assessor=None,
         submitter=None,
         confirmed_handler=None,
+        history_store=None,
     ):
         if recipient.channel != "whatsapp":
             raise ValueError("single-order conversation review is WhatsApp-only")
+        self.history_store = history_store
+        self.summary_history = []
+        self.history_complete = True
         self.confirmed_handler = confirmed_handler
         self.confirmed_saved = False
         self.submitter = submitter
@@ -77,6 +83,8 @@ class SingleOrderConversation:
             raise ValueError("A confirmed or submitted order is not a draft.")
         return {
             "format": "wasel-order-conversation-v1",
+            "summary_history": [s.model_dump(mode="json") for s in self.summary_history],
+            "history_complete": self.history_complete,
             "intake": self.intake.save(),
             "semantic_hold": self.semantic_hold,
             "semantic_findings": sorted(self.semantic_findings),
@@ -94,6 +102,10 @@ class SingleOrderConversation:
     def load(self, saved: dict) -> None:
         if saved.get("format") != "wasel-order-conversation-v1":
             raise ValueError("Unknown saved conversation format.")
+        self.summary_history = [
+            HistorySummary.model_validate(s) for s in saved.get("summary_history", [])
+        ]
+        self.history_complete = saved.get("history_complete", False)
         self.intake.load(saved["intake"])
         self.semantic_hold = saved["semantic_hold"]
         self.semantic_findings = set(saved["semantic_findings"])
@@ -252,7 +264,14 @@ class SingleOrderConversation:
         if turn != self.turn or not self.intake.interpretation_pending:
             raise ValueError("Stale or already applied interpretation")
         try:
+            remember_summary(self)
             outcome = await self._apply(proposal, turn=turn)
+            remember_summary(self)
+            if self.snapshot()["review"]["status"] == "confirmed":
+                if self.history_store is not None:
+                    self.history_store.save(confirmed_history(self))
+                elif self.submitter is not None or self.confirmed_handler is not None:
+                    raise ValueError("Durable history is required before confirmation handoff")
         except BaseException:
             self.fail_turn()
             raise

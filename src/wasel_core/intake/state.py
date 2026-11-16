@@ -763,7 +763,12 @@ class Intake:
             "state": {k: v for k, v in state.items() if k not in ("transcript", "trace")},
         }
         self.trace.append(
-            {"revision": self.revision, "proposal": proposal.model_dump(), "result": outcome}
+            {
+                "revision": self.revision,
+                "proposal": proposal.model_dump(),
+                "result": outcome,
+                "applied_at": datetime.now(UTC).isoformat(),
+            }
         )
         return outcome
 
