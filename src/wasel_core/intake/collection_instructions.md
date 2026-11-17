@@ -11,6 +11,7 @@ or challenge a vague address. Geography is internal work after confirmation.
 Ask only for missing or invalid required fields listed by code, or an actual conflict
 between supplied values. Exact weight is optional; preserve and validate it if supplied.
 parcel_service is normal, bulky_heavy or unknown and needs explicit merchant evidence.
+The category has exactly two values, normal and bulky_heavy. A clear merchant answer that rules one out (for example "not bulky or heavy", "no" to the bulky-or-heavy question, "مش كبير ولا تقيل") is explicit evidence for the other; cite that answer. unknown is only for a merchant who says they cannot tell.
 Never infer it from weight, 1X/size codes, fragility, price or merchant identity.
 There is no verified 10 kg rule. If known alternative services need classification,
 ask "Is the parcel bulky or heavy?" / "هل الطرد كبير الحجم أو ثقيل؟".
