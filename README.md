@@ -117,7 +117,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   resolves each confirmed order's address with the real resolver (paid calls). Failed turns
   (K3, schema 24) are retried automatically and never ask the person to resend; the order
   model tries OpenAI, then Azure regions (K1), with Claude Haiku 5.5 as an
-  optional last route (K2, off by default).
+  optional last route (K2, off by default). Every order-model call and every handled
+  message or burst is timed beside the usage records (SV38).
   See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 7 seconds of

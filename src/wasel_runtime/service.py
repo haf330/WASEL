@@ -11,15 +11,18 @@ changing its behaviour (owner decision F1): its messages pass through the mercha
 the front door hands it replies, and a driver thread polls company events and deadlines.
 The operations view (P7) reads this object and acts through it (`wasel_runtime.operations`).
 The turn lock is per process, so run one service per database.
+SV38: every handled message or burst is timed into `turns.sqlite3` beside the usage records.
 """
 
 import asyncio
+import sqlite3
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.checking import OrderChecker, OrderReviewer
-from wasel_core.conversation.front_door import FrontDoor, Incoming, Routed
+from wasel_core.conversation.front_door import FrontDoor, Incoming, Routed, TurnTiming
 from wasel_core.conversation.outbox import MerchantOutbox
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.coordination.entry import CoordinationFrontEntry
@@ -69,6 +72,45 @@ class NoCoordination:
         return "no_coordination"
 
 
+class TurnTimings:
+    """SV38: one row per handled message or burst, in its own file beside the model-usage
+    records (diagnostics, not business records). `real_started_at` is real UTC time, so a
+    turn can be matched with its model calls; `started_at` is the service clock (the
+    simulator's clock may be moved in tests). A failed write is counted, never raised: timing
+    must not stop a turn."""
+
+    def __init__(self, path: Path):
+        self.path, self.failures = path, 0
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(path) as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS turns(id INTEGER PRIMARY KEY, person TEXT, "
+                "messages INTEGER, outcome TEXT, started_at TEXT, real_started_at TEXT, "
+                "waited_seconds REAL, since_first_seconds REAL, handled_seconds REAL)"
+            )
+
+    def __call__(self, turn: TurnTiming) -> None:
+        real = datetime.now(UTC) - timedelta(seconds=turn.handled_seconds)
+        try:
+            with sqlite3.connect(self.path) as db:
+                db.execute(
+                    "INSERT INTO turns(person,messages,outcome,started_at,real_started_at,"
+                    "waited_seconds,since_first_seconds,handled_seconds) VALUES (?,?,?,?,?,?,?,?)",
+                    (
+                        turn.person,
+                        turn.messages,
+                        turn.outcome,
+                        turn.started_at.isoformat(),
+                        real.isoformat(),
+                        turn.waited_seconds,
+                        turn.since_first_seconds,
+                        turn.handled_seconds,
+                    ),
+                )
+        except sqlite3.Error:
+            self.failures += 1
+
+
 class Service:
     def __init__(
         self,
@@ -98,6 +140,8 @@ class Service:
         self.database = SQLiteDatabase(settings.application_database, dataset="synthetic")
         self.memory = SQLiteTopicMemory(self.database)
         options = settings.service
+        usage = options.usage_directory or (settings.application_database.parent / "usage")
+        self.turn_timings = TurnTimings(usage / "turns.sqlite3")
         # SV3: `pickup_conversation(coordinator)` returns a new conversation on the host's
         # model. Without it the menu choice gets a fixed "not available" reply.
         self.pickups = PickupCoordinator(
@@ -144,6 +188,7 @@ class Service:
             admit=self._admit,
             takeover=options.takeover,
             retries=options.retries,  # K3: failed turns are tried again by themselves
+            record_turn=self.turn_timings,
         )
         pickup.newer = self.door.newer
         self.runtime = FrontDoorRuntime(self.door)
@@ -299,6 +344,7 @@ class Service:
             if self.coordination_error
             else None,
             "burst_errors": len(self.door.burst_errors),
+            "turn_timing_failures": self.turn_timings.failures,
             "held_by_staff": len(self.memory.staff_holds()),
             "jobs": {
                 phase: sum(job["phase"] == phase for job in self.jobs.jobs())

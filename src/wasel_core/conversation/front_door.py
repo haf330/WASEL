@@ -23,8 +23,12 @@ is given: staff may write to people from the agent's number. From a reported sta
 a manual pause, the agent stays quiet for that one person: their text and taps are saved and
 not interpreted, coordination messages wait, and results of confirmed orders still go out.
 A hand-back, a menu choice by the person, or the quiet period ending returns the agent.
+
+SV38: with `record_turn`, every handled message or burst is reported with how long it waited
+and how long it took (`TurnTiming`), so slow replies can be explained. Recording only.
 """
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -194,6 +198,21 @@ def stale(memory: SQLiteTopicMemory, person: MessageRecipient, after: int) -> bo
     return True
 
 
+@dataclass(frozen=True)
+class TurnTiming:
+    """SV38: one handled message or burst. `waited_seconds` runs from the last message of the
+    burst to the start of handling (the burst wait); `since_first_seconds` from the first;
+    `handled_seconds` is the turn itself, replies included. `started_at` is the door's clock."""
+
+    person: str
+    messages: int
+    outcome: str
+    started_at: datetime
+    waited_seconds: float
+    since_first_seconds: float
+    handled_seconds: float
+
+
 class FrontDoor:
     def __init__(
         self,
@@ -208,6 +227,7 @@ class FrontDoor:
         admit=None,
         takeover: TakeoverTimings | None = None,
         retries: RetryTimings | None = None,
+        record_turn: Callable[["TurnTiming"], None] | None = None,
     ) -> None:
         self.memory, self.messaging = memory, messaging
         self.handlers, self.coordination, self.clock = handlers, coordination, clock
@@ -221,6 +241,7 @@ class FrontDoor:
         # K3: with `retries`, a failed burst is tried again on a timer; without, it waits for
         # the person's next message (B2, unchanged).
         self.retries = retries
+        self.record_turn = record_turn
         self._burst: tuple[HeldMessage, ...] = ()
         self.burst_errors: dict[MessageRecipient, Exception] = {}
 
@@ -282,7 +303,7 @@ class FrontDoor:
         try:
             if self.bursts is not None:
                 await self._flush(event.person)  # text sent just before the tap comes first
-            return await self._route(event)
+            return await self._timed(event.person, (), now, event)
         except BaseException:
             # Nothing was decided, or the failure left it unclear: a redelivery may try again.
             self.memory.release_inbound(event.dedupe_key)
@@ -419,12 +440,37 @@ class FrontDoor:
             )
             self._burst = group
             try:
-                routed = await self._route(event)
+                routed = await self._timed(person, group, None, event)
             finally:
                 self._burst = ()
             if routed.route == "superseded":
                 return  # B6: read again together with the newer message
             self.memory.clear_pending(person, group[-1].sequence)
+
+    async def _timed(self, person, group, received, event: Incoming) -> Routed:
+        """SV38: run one turn and report its wait and duration; the turn is unchanged."""
+        if self.record_turn is None:
+            return await self._route(event)
+        started, began = self.clock(), time.perf_counter()
+        first = group[0].received_at if group else received
+        last = group[-1].received_at if group else received
+        outcome = "failed"
+        try:
+            routed = await self._route(event)
+            outcome = routed.route
+            return routed
+        finally:
+            self.record_turn(
+                TurnTiming(
+                    person=person_key(person),
+                    messages=max(len(group), 1),
+                    outcome=outcome,
+                    started_at=started,
+                    waited_seconds=(started - last).total_seconds(),
+                    since_first_seconds=(started - first).total_seconds(),
+                    handled_seconds=time.perf_counter() - began,
+                )
+            )
 
     def _target(self, person, message: HeldMessage):
         """Where the routing rules send this text, so one burst is split only when its

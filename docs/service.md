@@ -80,6 +80,14 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   (default 60) and runs once.
 - **Usage records (B1).** `serve` keeps model-usage records in `service.usage_directory`
   (default `usage/` beside the database): `calls.sqlite3` and `reservations.sqlite3`.
+- **Timings (SV38).** Each order-model call in `calls.sqlite3` also records its phase
+  (`proposal` reads the message, `reply` writes the answer, `review` is the second-model
+  review), its real start time, its seconds, the seconds of route checks run just before it,
+  and the prompt tokens the provider reports as reused. Every handled message or burst is
+  timed in `turns.sqlite3` in the same folder: the burst wait after the last message, the
+  time since the first, and the turn's own duration (replies included). Recording only; a
+  failed timing write is counted in `health()` and never stops a turn. Pickup, coordination
+  and geography calls keep their own seconds in their diagnostics.
 
 ## Pickup (SV3)
 

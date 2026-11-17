@@ -19,6 +19,7 @@ import hashlib
 import json
 import sqlite3
 import time
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -157,8 +158,18 @@ def locating_fingerprint(state):
     return hashlib.sha256(json.dumps(clues, sort_keys=True).encode()).hexdigest()
 
 
+# SV38: how long each call took, so slow replies can be explained. Added to older files.
+TIMING_COLUMNS = {
+    "phase": "TEXT",  # proposal (reads the message), reply, or review
+    "started_at": "TEXT",  # real UTC time the request was sent
+    "seconds": "REAL",  # request sent to answer received (or failure)
+    "check_seconds": "REAL",  # route checks (public metadata) run just before, if any
+    "cached_tokens": "INTEGER",  # prompt tokens the provider reported as reused
+}
+
+
 class IntakeUsage:
-    """Every call recorded with its reported cost; no spending limit (owner, CR12).
+    """Every call recorded with its reported cost and timing; no spending limit (owner, CR12).
 
     Replaces the playground's USD 2 budget. With `ledger` (the application's `UsageLedger`),
     each call also reserves `CALL_RESERVATION` there before dispatch, like other model calls.
@@ -173,6 +184,10 @@ class IntakeUsage:
                 "model TEXT, provider TEXT, reported TEXT, prompt_tokens INTEGER, "
                 "completion_tokens INTEGER)"
             )
+            present = {row[1] for row in db.execute("PRAGMA table_info(attempts)")}
+            for name, kind in TIMING_COLUMNS.items():
+                if name not in present:
+                    db.execute(f"ALTER TABLE attempts ADD COLUMN {name} {kind}")
 
     def view(self):
         with sqlite3.connect(self.path) as db:
@@ -186,18 +201,28 @@ class IntakeUsage:
             "per_call_reservation_usd": str(CALL_RESERVATION),
         }
 
-    def reserve(self, model=MODEL, provider=PROVIDER):
+    def reserve(self, model=MODEL, provider=PROVIDER, *, phase=None, check_seconds=None):
         if self.ledger is not None:
             self.ledger.reserve(CALL_RESERVATION)
         with sqlite3.connect(self.path) as db:
             cursor = db.execute(
-                "INSERT INTO attempts(status,model,provider) VALUES('reserved',?,?)",
-                (model, provider),
+                "INSERT INTO attempts(status,model,provider,phase,started_at,check_seconds) "
+                "VALUES('reserved',?,?,?,?,?)",
+                (model, provider, phase, datetime.now(UTC).isoformat(), check_seconds),
             )
             return cursor.lastrowid
 
-    def finish(self, attempt, reply):
+    def elapsed(self, attempt, seconds):
+        """The time of a call that failed before `finish`; never overwrites a recorded time."""
+        with sqlite3.connect(self.path) as db:
+            db.execute(
+                "UPDATE attempts SET seconds=? WHERE id=? AND seconds IS NULL", (seconds, attempt)
+            )
+
+    def finish(self, attempt, reply, seconds=None):
         usage = reply.get("usage") or {}
+        details = usage.get("prompt_tokens_details")
+        cached = details.get("cached_tokens") if isinstance(details, dict) else None
         cost = usage.get("cost")
         amount = Decimal(str(cost)) if cost is not None else None
         if amount is not None and (not amount.is_finite() or amount < 0):
@@ -209,11 +234,13 @@ class IntakeUsage:
                 raise ValueError("Usage attempt is missing or already settled.")
             db.execute(
                 "UPDATE attempts SET status='returned',reported=?,prompt_tokens=?,"
-                "completion_tokens=? WHERE id=?",
+                "completion_tokens=?,seconds=?,cached_tokens=? WHERE id=?",
                 (
                     str(amount) if amount is not None else None,
                     usage.get("prompt_tokens"),
                     usage.get("completion_tokens"),
+                    seconds,
+                    cached if isinstance(cached, int) else None,
                     attempt,
                 ),
             )
@@ -329,14 +356,22 @@ class Endpoint:
             return self._generate(messages, model, provider, **options)
         failures = []
         for model, provider in self.routes:
+            checking = time.perf_counter()
             try:
                 self._ready(model, provider, audit)
             except (ValueError, TechnicalFailure, httpx.HTTPError) as error:
                 failures.append(f"{provider}: not usable ({str(error)[:120]})")
                 continue  # never call a route that fails our checks
+            checked = time.perf_counter() - checking
             for retry in (False, True):
                 try:
-                    message, usage = self._generate(messages, model, provider, **options)
+                    message, usage = self._generate(
+                        messages,
+                        model,
+                        provider,
+                        **options,
+                        check_seconds=None if retry or checked < 0.001 else checked,
+                    )
                     return message, usage | {"route_failures": failures}
                 except TechnicalFailure as error:
                     failures.append(f"{provider}: {str(error)[:160]}")
@@ -350,14 +385,26 @@ class Endpoint:
             self.verify(model, provider, audit=audit)
 
     def _generate(
-        self, messages, model, provider, *, proposal, timeout, audit, lookup, force_lookup
+        self,
+        messages,
+        model,
+        provider,
+        *,
+        proposal,
+        timeout,
+        audit,
+        lookup,
+        force_lookup,
+        check_seconds=None,
     ):
         verified = self.verified_at.get((model, provider, audit), 0)
         if time.time() - verified > 3600:
+            checking = time.perf_counter()
             try:
                 self.verify(model, provider, audit=audit)
             except httpx.HTTPError as error:
                 raise TechnicalFailure("Endpoint metadata service unavailable") from error
+            check_seconds = (check_seconds or 0) + time.perf_counter() - checking
         # Repeating identical pricing metadata does not reset/reserve any usage.
         body = {
             "model": model,
@@ -427,7 +474,9 @@ class Endpoint:
             raise ValueError(
                 f"Conversation context limit reached ({request_bytes} bytes; audit={audit}); no silent truncation. Export and start a new conversation."
             )
-        attempt = self.budget.reserve(model, provider)
+        phase = "review" if audit else "proposal" if proposal else "reply"
+        attempt = self.budget.reserve(model, provider, phase=phase, check_seconds=check_seconds)
+        sent = time.perf_counter()
         try:
             with httpx.Client(
                 timeout=min(timeout, MAX_CALL_SECONDS), trust_env=False, follow_redirects=False
@@ -455,11 +504,15 @@ class Endpoint:
                     f"Model request failed (HTTP {response.status_code}). {detail} No automatic retry or fallback. Reserved cost remains held."
                 )
             reply = response.json()
-            self.budget.finish(attempt, reply)
+            seconds = time.perf_counter() - sent
+            self.budget.finish(attempt, reply, seconds=seconds)
         except (httpx.HTTPError, json.JSONDecodeError):
             raise TechnicalFailure(
                 "Model connection failed or returned unusable data. No automatic retry. Reserved cost remains held; external usage may be unknown."
             ) from None
+        finally:
+            # A failed call keeps its time too (a no-op once `finish` recorded it).
+            self.budget.elapsed(attempt, time.perf_counter() - sent)
         expected_provider = self.route_names.get((model, provider), "").casefold()
         if (
             reply.get("model") != model
@@ -480,6 +533,8 @@ class Endpoint:
             "content_type": type(message.get("content")).__name__,
             "attempt": attempt,
             "route": provider,
+            "phase": phase,
+            "seconds": round(seconds, 3),
             "instruction_fingerprint": hashlib.sha256(
                 json.dumps(
                     [m.get("content") for m in body["messages"] if m.get("role") == "system"]
