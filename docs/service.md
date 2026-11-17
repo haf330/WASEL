@@ -205,7 +205,9 @@ test page; `create_app(..., test_chat=True)` needs the local channel.
   worker and one coordination pass), `advance` (move the simulator clock, the service's one
   clock, by up to 240 hours and run the draft timings), `website_order`, `delay` (adds a
   Delayed step) and `cancel_rejected` (adds a cancel request and the company's rejection,
-  addressed to the merchant's coordination contact). Coordination acts on these events only
+  addressed to the merchant's coordination contact). Both events name an invented driver
+  (`synthetic:driver-7`) as the holder and the merchant's branch, and a website order gets
+  invented details, so the coordination agent has people to ask. Coordination acts on these events only
   when the service runs with its model settings (paid calls).
 - Access: this machine only (as the operations page); posts need the page's per-process
   token in `X-Wasel-Token`, and a foreign `Origin` is refused.

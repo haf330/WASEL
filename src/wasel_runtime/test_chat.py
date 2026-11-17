@@ -21,7 +21,15 @@ from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_runtime.operations import Operations
 
-TEST_HOLDER = ParcelHolder(kind="virtual", reference="test-chat-line", display_name="Test line")
+# An invented driver holds the parcel; the simulator reaches a person holder at
+# `synthetic:<reference>`, so the coordination agent can ask them.
+TEST_DRIVER = ParcelHolder(kind="person", reference="driver-7", display_name="Invented Driver")
+TEST_DETAILS = {
+    "customer_name": "Invented Customer",
+    "customer_phone": "03 111222",
+    "address": "Invented street 5",
+    "order_price": "10 USD",
+}
 MAX_HOURS = 240
 
 
@@ -139,8 +147,11 @@ class TestChat:
         if action == "delay":
             number = self._order(values)
             reason = str(values.get("reason") or "Invented delay")[:300]
-            self.company.coordination.add_step(number, "Delayed", holder=TEST_HOLDER, reason=reason)
-            return f"Order {number} marked Delayed. " + self._run_now()
+            self._prepare(number)
+            self.company.coordination.add_step(
+                number, "Delayed", holder=TEST_DRIVER, branch_id=self._branch(number), reason=reason
+            )
+            return f"Order {number} marked Delayed (held by an invented driver). " + self._run_now()
         if action == "cancel_rejected":
             number = self._order(values)
             reply = str(values.get("reply") or "Invented reason for rejecting the cancel")[:300]
@@ -149,10 +160,40 @@ class TestChat:
             if not contact:
                 raise ValueError("No contact is known for this merchant.")
             coordination = self.company.coordination
-            coordination.add_step(number, "Request Cancel", holder=TEST_HOLDER)
+            self._prepare(number)
+            coordination.add_step(
+                number, "Request Cancel", holder=TEST_DRIVER, branch_id=self._branch(number)
+            )
             coordination.reject_cancellation(number, reply, contact)
             return f"Cancel request on {number} rejected by the company. " + self._run_now()
         raise ValueError("Unknown test control.")
+
+    def _branch(self, number) -> str | None:
+        accounts, _ = self.company.catalogs
+        merchant = self._merchant_of(number)
+        return next(
+            (
+                m.pickup.pickup_branch_id
+                for m in accounts.merchants
+                if m.merchant_id == merchant and m.pickup
+            ),
+            None,
+        )
+
+    def _prepare(self, number) -> None:
+        """Give an order a delivery branch and invented details once, like a company record."""
+        with self.company.state.transaction() as con:
+            row = con.execute(
+                "SELECT delivery_branch, source, (SELECT 1 FROM order_details d "
+                "WHERE d.number=o.number) AS detailed FROM orders o WHERE number=?",
+                (number,),
+            ).fetchone()
+        coordination = self.company.coordination
+        if row["delivery_branch"] is None and self._branch(number):
+            coordination.set_delivery_branch(number, self._branch(number))
+        if not row["detailed"] and row["source"] == "portal":
+            # Website orders only; an order WASEL created keeps what the merchant submitted.
+            coordination.set_order_details(number, TEST_DETAILS)
 
     def _run_now(self) -> str:
         service = self.service
