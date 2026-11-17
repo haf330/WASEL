@@ -17,6 +17,12 @@ given: text messages are held and handled together after a short wait, as one tu
 reply; taps and menu choices are handled at once, after any held text. A reply made stale
 by a newer message is not sent (at most once in a row), and a task may stop before an
 action that cannot be undone when a newer message waits.
+
+SN2 (owner decisions N1-N9 in the workspace shared-number discussion), only when `takeover`
+is given: staff may write to people from the agent's number. From a reported staff message or
+a manual pause, the agent stays quiet for that one person: their text and taps are saved and
+not interpreted, coordination messages wait, and results of confirmed orders still go out.
+A hand-back, a menu choice by the person, or the quiet period ending returns the agent.
 """
 
 from collections.abc import Callable
@@ -31,6 +37,7 @@ from wasel_core.conversation.topics import (
     BurstTimings,
     DraftTimings,
     HeldMessage,
+    TakeoverTimings,
     TaskReply,
     Topic,
     TopicKind,
@@ -188,6 +195,7 @@ class FrontDoor:
         timings: DraftTimings | None = None,
         bursts: BurstTimings | None = None,
         admit=None,
+        takeover: TakeoverTimings | None = None,
     ) -> None:
         self.memory, self.messaging = memory, messaging
         self.handlers, self.coordination, self.clock = handlers, coordination, clock
@@ -197,6 +205,7 @@ class FrontDoor:
         # SV1 (A3): async (person) -> None when the sender may use the service, else the
         # fixed text to send. The host decides; nothing here knows about accounts.
         self.admit = admit
+        self.takeover = takeover
         self._burst: tuple[HeldMessage, ...] = ()
         self.burst_errors: dict[MessageRecipient, Exception] = {}
 
@@ -204,8 +213,50 @@ class FrontDoor:
         """B3: plain text waits for the rest of its burst; taps and menu choices do not."""
         return self.bursts is not None and event.choice is None and event.menu is None
 
+    # SN2: staff takeover.
+
+    async def staff_wrote(self, person, text: str, message_id: str) -> Routed:
+        """N1/N9: the channel reports a message staff sent to this person. Each one restarts
+        the quiet period (N7). Text still waiting for its burst is kept for staff."""
+        if self.takeover is None:
+            raise ValueError("Staff takeover is not configured.")
+        now = self.clock()
+        if not self.memory.record_staff_message(person, message_id, text, now):
+            return Routed("duplicate")
+        self._hold_for_staff(person, now)
+        return Routed("staff_took_over")
+
+    async def pause(self, person) -> Routed:
+        """N1: the manual switch; works when the channel reports nothing."""
+        if self.takeover is None:
+            raise ValueError("Staff takeover is not configured.")
+        self._hold_for_staff(person, self.clock())
+        return Routed("staff_took_over")
+
+    def _hold_for_staff(self, person, now) -> None:
+        self.memory.set_staff_until(person, now + timedelta(hours=self.takeover.quiet_hours))
+        self.memory.move_pending_to_staff(person)
+
+    async def hand_back(self, person) -> Routed:
+        """N7: the agent returns. It says nothing by itself and replays nothing; coordination
+        messages that waited go out now, unless the person is busy in an order or pickup."""
+        if self.memory.staff_until(person) is None:
+            return Routed("not_held")
+        self.memory.set_staff_until(person, None)
+        await self._release(person)
+        return Routed("handed_back")
+
     async def receive(self, event: Incoming) -> Routed:
         now = self.clock()
+        if self.takeover is not None and self.memory.staff_until(event.person) is not None:
+            if event.menu is not None or not self.memory.staff_holding(event.person, now):
+                # N4: a menu choice is the person asking for the agent. N7: or time is up.
+                await self.hand_back(event.person)
+            else:
+                kept = self.memory.keep_for_staff(
+                    event.person, event.dedupe_key, event.text, event.reply_to, event.choice, now
+                )
+                return Routed("staff_holding" if kept else "duplicate")
         if self.holds(event):
             held = self.memory.hold_inbound(
                 event.person, event.dedupe_key, event.text, event.reply_to, now
@@ -538,6 +589,11 @@ class FrontDoor:
         """CR7 timings, run now and then by the runtime: idle tasks, reminders, deletions."""
         now, t = self.clock(), self.timings
         handled = 0
+        if self.takeover is not None:
+            for person, until in self.memory.staff_holds():
+                if now >= until:  # N7: quiet period over; held coordination goes out
+                    await self.hand_back(person)
+                    handled += 1
         for topic in self.memory.idle_active(now - timedelta(hours=t.idle_hours)):
             language = self.memory.language(topic.person)
             await self._save(topic)
@@ -588,7 +644,7 @@ class FrontDoor:
     async def _release(self, person) -> tuple[str, ...]:
         """CR3/CR4: once the person is free, held coordination messages go out and their clock
         starts now."""
-        if self.outbox is None or self.memory.active(person) is not None:
+        if self.outbox is None or self.outbox.is_holding(person):
             return ()
         released = await self.outbox.release(person)
         if released:

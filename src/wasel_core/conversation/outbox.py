@@ -44,8 +44,11 @@ class MerchantOutbox:
         self.count_cases = count_cases
 
     def is_holding(self, person: MessageRecipient) -> bool:
-        """Busy in an order or pickup: coordination's messages and silence clocks wait (CR3)."""
-        return self.memory.active(person) is not None
+        """Busy in an order or pickup, or held by staff (SN2, N6): coordination's messages
+        and silence clocks wait (CR3)."""
+        return self.memory.active(person) is not None or self.memory.staff_holding(
+            person, self.clock()
+        )
 
     async def send_text(self, request: TextMessage) -> MessageSendResult:
         person = request.recipient
@@ -54,7 +57,8 @@ class MerchantOutbox:
         now = self.clock()
         reference = f"held:{uuid4()}"
         self.memory.hold(reference, request, now)
-        if self.memory.notice(person) is None:
+        # While staff hold the conversation the agent says nothing, not even the notice.
+        if self.memory.notice(person) is None and not self.memory.staff_holding(person, now):
             await self._notice(person)
         return MessageSendResult(
             message_reference=request.message_reference,

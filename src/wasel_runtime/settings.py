@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, model_validator
 
-from wasel_core.conversation.topics import BurstTimings
+from wasel_core.conversation.topics import BurstTimings, TakeoverTimings
 from wasel_core.domain.accounts import AccountOrderDefaults
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.messaging import MessageRecipient
@@ -42,6 +42,7 @@ class ServiceSettings(Record):
     # SV3: the pickup model's own settings file; without it pickup is not offered.
     pickup_model_settings: Path | None = None
     bursts: BurstTimings = BurstTimings()
+    takeover: TakeoverTimings = TakeoverTimings()  # SN2: staff on the same number
 
 
 class RuntimeSettings(Record):

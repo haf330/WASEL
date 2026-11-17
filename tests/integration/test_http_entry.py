@@ -139,3 +139,22 @@ def test_a_short_secret_is_refused(simulator_settings, company):
     service = Service(simulator_settings, endpoint=Model(), company=company)
     with pytest.raises(ValueError, match="at least 16"):
         create_app(service, secret="short")
+
+
+def test_staff_events_pause_and_return_the_agent_over_http(web):
+    client, service, event, texts, _ = web
+    event("menu", menu="order")
+    said = len(texts())
+    assert event("staff_message", text="Hello from the office").json() == {
+        "route": "staff_took_over"
+    }
+    assert event(text="thanks, please call me").json() == {"route": "staff_holding"}
+    service.runtime.run_bursts(force=True)
+    assert len(texts()) == said and client.get("/health").json()["held_by_staff"] == 1
+    assert event("hand_back").json() == {"route": "handed_back"}
+    assert event("hand_back").json() == {"route": "not_held"}
+    assert event("pause").json() == {"route": "staff_took_over"}
+    assert event("menu", menu="order").json()["route"] == "asked_continue_or_new"
+    assert client.get("/health").json()["held_by_staff"] == 0
+    body = {"sender": SENDER, "message_id": "bad", "kind": "staff_message", "text": " "}
+    assert client.post("/channel/events", json=body, headers=AUTH).status_code == 422

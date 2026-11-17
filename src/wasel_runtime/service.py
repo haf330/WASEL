@@ -112,6 +112,7 @@ class Service:
             self.clock,
             bursts=options.bursts,
             admit=self._admit,
+            takeover=options.takeover,
         )
         pickup.newer = self.door.newer
         self.runtime = FrontDoorRuntime(self.door)
@@ -220,6 +221,7 @@ class Service:
             if self.runtime.timer_error
             else None,
             "burst_errors": len(self.door.burst_errors),
+            "held_by_staff": len(self.memory.staff_holds()),
             "jobs": {
                 phase: sum(job["phase"] == phase for job in self.jobs.jobs())
                 for phase in sorted({job["phase"] for job in self.jobs.jobs()})

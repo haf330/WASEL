@@ -7,7 +7,8 @@ behaviour is assumed here. `GET /channel/sent` returns what the local channel sa
 
 Protection for now (D1): the server listens on localhost only and every channel request
 must carry the shared secret in `X-Wasel-Secret`. This is not provider signature
-verification and not authentication of people.
+verification and not authentication of people. The same secret also covers the staff
+events (SN2), so whoever holds it can pause the agent for a person.
 """
 
 import hmac
@@ -33,7 +34,10 @@ class ChannelEvent(BaseModel):
 
     sender: str = Field(min_length=1, max_length=200)
     message_id: str = Field(min_length=1, max_length=200)
-    kind: Literal["text", "tap", "menu"]
+    # SN2: "staff_message" (staff wrote to `sender` from the shared number; needs `text`),
+    # "pause" and "hand_back" (controls for `sender`'s conversation; `message_id` is unused
+    # for these two but still required).
+    kind: Literal["text", "tap", "menu", "staff_message", "pause", "hand_back"]
     text: str = Field(default="", max_length=MAX_TEXT_BYTES)
     reply_to: str | None = Field(default=None, max_length=200)
     choice: str | None = Field(default=None, max_length=200)
@@ -47,16 +51,21 @@ class ChannelEvent(BaseModel):
             "text": bool(self.text.strip()),
             "tap": bool(self.choice),
             "menu": bool(self.menu),
+            "staff_message": bool(self.text.strip()),
         }
-        if not wanted[self.kind]:
-            raise ValueError(f"a {self.kind} event needs its {self.kind} value")
+        if not wanted.get(self.kind, True):
+            raise ValueError(f"a {self.kind} event needs its value")
         if (self.kind != "tap" and self.choice) or (self.kind != "menu" and self.menu):
             raise ValueError("an event carries one kind of action")
         return self
 
+    @property
+    def person(self) -> MessageRecipient:
+        return MessageRecipient(channel="whatsapp", recipient_reference=self.sender)
+
     def incoming(self) -> Incoming:
         return Incoming(
-            person=MessageRecipient(channel="whatsapp", recipient_reference=self.sender),
+            person=self.person,
             text=self.text if self.kind != "menu" else "",
             dedupe_key=self.message_id,
             reply_to=self.reply_to,
@@ -90,7 +99,14 @@ def create_app(service: Service, *, secret: str, channel=None, manage=True) -> F
     # serializes turns itself (D2).
     @app.post("/channel/events", dependencies=[Depends(allowed)])
     def receive(event: ChannelEvent) -> dict:
-        routed = service.receive(event.incoming())
+        if event.kind == "staff_message":
+            routed = service.runtime.staff_wrote(event.person, event.text, event.message_id)
+        elif event.kind == "pause":
+            routed = service.runtime.pause(event.person)
+        elif event.kind == "hand_back":
+            routed = service.runtime.hand_back(event.person)
+        else:
+            routed = service.receive(event.incoming())
         return {"route": routed.route}
 
     @app.get("/channel/sent", dependencies=[Depends(allowed)])

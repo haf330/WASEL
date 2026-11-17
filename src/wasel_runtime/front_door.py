@@ -32,12 +32,30 @@ class FrontDoorRuntime:
         self._thread: threading.Thread | None = None
 
     def receive(self, event: Incoming) -> Routed:
+        staffed = getattr(self.door, "takeover", None) is not None
+        if staffed and self.door.memory.staff_until(event.person) is not None:
+            # A conversation staff hold may be handed back by this event: take the lock.
+            with self.lock:
+                return asyncio.run(self.door.receive(event))
         if self._groups and self.door.holds(event):
             # MB1: holding a text message only writes to the database, so it never waits
             # behind a running turn; that turn can then see the newer message (B5/B6).
             return asyncio.run(self.door.receive(event))
         with self.lock:
             return asyncio.run(self.door.receive(event))
+
+    def staff_wrote(self, person, text: str, message_id: str) -> Routed:
+        """SN2: staff events are serialized with turns like any other entry."""
+        with self.lock:
+            return asyncio.run(self.door.staff_wrote(person, text, message_id))
+
+    def pause(self, person) -> Routed:
+        with self.lock:
+            return asyncio.run(self.door.pause(person))
+
+    def hand_back(self, person) -> Routed:
+        with self.lock:
+            return asyncio.run(self.door.hand_back(person))
 
     def run_bursts(self, *, force: bool = False) -> int:
         with self.lock:

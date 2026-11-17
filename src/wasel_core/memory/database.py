@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -199,6 +199,16 @@ MIGRATIONS = {
         "CREATE TABLE channel_sent (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
         "provider_reference TEXT NOT NULL UNIQUE, recipient TEXT NOT NULL, "
         "request TEXT NOT NULL, sent_at TEXT NOT NULL)",
+    ),
+    # SN2: staff may write from the agent's number; the agent steps back for that person.
+    22: (
+        "ALTER TABLE topic_people ADD COLUMN staff_until TEXT",
+        "CREATE TABLE staff_messages (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "person TEXT NOT NULL, message_id TEXT NOT NULL UNIQUE, text TEXT NOT NULL, "
+        "sent_at TEXT NOT NULL)",
+        "CREATE TABLE staff_inbound (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "person TEXT NOT NULL, dedupe_key TEXT NOT NULL UNIQUE, text TEXT NOT NULL, "
+        "reply_to TEXT, choice TEXT, received_at TEXT NOT NULL)",
     ),
 }
 

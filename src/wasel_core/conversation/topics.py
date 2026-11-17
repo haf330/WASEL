@@ -50,6 +50,12 @@ class BurstTimings(Record):
     longest_seconds: float = Field(default=30, gt=0)  # from the first held message (B2)
 
 
+class TakeoverTimings(Record):
+    """SN2 (owner, 2026-11-17): staff may write from the agent's number. A setting."""
+
+    quiet_hours: float = Field(default=2, gt=0)  # hand back after this long without staff (N7)
+
+
 class HeldMessage(Record):
     """One message waiting to be handled with the others of its burst (B4)."""
 

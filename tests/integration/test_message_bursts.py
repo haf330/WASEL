@@ -278,6 +278,9 @@ def test_schema18_upgrade_adds_held_messages(tmp_path):
     SQLiteDatabase.initialize(path, dataset="synthetic")
     with sqlite3.connect(path) as con:
         con.execute("INSERT INTO topic_people (person,language) VALUES ('whatsapp:p','ar')")
+        con.execute("DROP TABLE staff_messages")
+        con.execute("DROP TABLE staff_inbound")
+        con.execute("ALTER TABLE topic_people DROP COLUMN staff_until")
         con.execute("DROP TABLE channel_sent")
         con.execute("DROP TABLE jobs")
         con.execute("DROP TABLE topic_pending")

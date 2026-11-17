@@ -234,6 +234,93 @@ class SQLiteTopicMemory:
                 (person_key(person), int(skipped)),
             )
 
+    # SN2: staff hold a person's conversation; the agent stays quiet for that person.
+
+    def staff_until(self, person: MessageRecipient) -> datetime | None:
+        row = self._person(person)
+        return datetime.fromisoformat(row["staff_until"]) if row and row["staff_until"] else None
+
+    def staff_holding(self, person: MessageRecipient, now: datetime) -> bool:
+        until = self.staff_until(person)
+        return until is not None and now < until
+
+    def set_staff_until(self, person: MessageRecipient, until: datetime | None) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO topic_people (person,staff_until) VALUES (?,?) "
+                "ON CONFLICT(person) DO UPDATE SET staff_until=excluded.staff_until",
+                (person_key(person), until.isoformat() if until else None),
+            )
+
+    def staff_holds(self) -> tuple[tuple[MessageRecipient, datetime], ...]:
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT person, staff_until FROM topic_people WHERE staff_until IS NOT NULL"
+            ).fetchall()
+        holds = []
+        for row in rows:
+            channel, reference = row["person"].split(":", 1)
+            person = MessageRecipient(channel=SourceChannel(channel), recipient_reference=reference)
+            holds.append((person, datetime.fromisoformat(row["staff_until"])))
+        return tuple(holds)
+
+    def record_staff_message(self, person, message_id: str, text: str, at: datetime) -> bool:
+        """False when this staff message was already recorded."""
+        try:
+            with self.database.transaction(write=True) as con:
+                con.execute(
+                    "INSERT INTO staff_messages (person,message_id,text,sent_at) VALUES (?,?,?,?)",
+                    (person_key(person), message_id, text, at.isoformat()),
+                )
+        except MemoryConflict:
+            return False
+        return True
+
+    def keep_for_staff(self, person, dedupe_key, text, reply_to, choice, at: datetime) -> bool:
+        """Claim a delivery and keep it uninterpreted for staff. False for a duplicate."""
+        try:
+            with self.database.transaction(write=True) as con:
+                con.execute(
+                    "INSERT INTO topic_inbound (dedupe_key,person,recorded_at) VALUES (?,?,?)",
+                    (dedupe_key, person_key(person), at.isoformat()),
+                )
+                con.execute(
+                    "INSERT INTO staff_inbound (person,dedupe_key,text,reply_to,choice,"
+                    "received_at) VALUES (?,?,?,?,?,?)",
+                    (person_key(person), dedupe_key, text, reply_to, choice, at.isoformat()),
+                )
+        except MemoryConflict:
+            return False
+        return True
+
+    def move_pending_to_staff(self, person: MessageRecipient) -> int:
+        """Text still waiting for its burst when staff took over is kept, not interpreted."""
+        with self.database.transaction(write=True) as con:
+            moved = con.execute(
+                "INSERT INTO staff_inbound (person,dedupe_key,text,reply_to,received_at) "
+                "SELECT person,dedupe_key,text,reply_to,received_at FROM topic_pending "
+                "WHERE person=? ORDER BY sequence",
+                (person_key(person),),
+            ).rowcount
+            con.execute("DELETE FROM topic_pending WHERE person=?", (person_key(person),))
+        return moved
+
+    def kept_for_staff(self, person: MessageRecipient) -> tuple[str, ...]:
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT text FROM staff_inbound WHERE person=? ORDER BY sequence",
+                (person_key(person),),
+            ).fetchall()
+        return tuple(row["text"] for row in rows)
+
+    def staff_messages(self, person: MessageRecipient) -> tuple[str, ...]:
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT text FROM staff_messages WHERE person=? ORDER BY sequence",
+                (person_key(person),),
+            ).fetchall()
+        return tuple(row["text"] for row in rows)
+
     def _person(self, person: MessageRecipient):
         with self.database.transaction() as con:
             return con.execute(

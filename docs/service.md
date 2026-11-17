@@ -54,6 +54,29 @@ company and sends the request to the branch recipient through the service's chan
 Offline tests with scripted model answers. The pickup conversation was live-checked on its
 own earlier; it has not been run with a real model through the service.
 
+## Staff on the same number (SN2)
+
+Owner decisions N1–N9 are in the workspace `shared_number_discussion.md`. Company staff may
+write to people from the number the agent uses. The front door keeps a per-person "staff
+hold this conversation until …" time (`takeover=TakeoverTimings()`, default two quiet hours).
+
+- **Start.** A staff message the channel reports (`FrontDoor.staff_wrote`), or the manual
+  pause (`FrontDoor.pause`). Each staff message restarts the quiet period and is recorded.
+- **During it.** That person's text and button taps are saved (`staff_inbound`) and not
+  answered or interpreted; no model is called. Text still waiting for its burst is kept the
+  same way. Other people are unaffected. An unfinished order or pickup is kept; existing
+  timers are unchanged.
+- **Still sent.** Results of confirmed orders. Coordination messages wait in the merchant
+  outbox, without its notice.
+- **End.** `FrontDoor.hand_back`, a menu choice by the person, or the quiet period ending
+  (checked on the next event and by `run_due`). The agent says nothing by itself and does not
+  replay what was written meanwhile; waiting coordination messages go out.
+- **Web entry.** Event kinds `staff_message` (needs `text`; `sender` is the person staff
+  wrote to), `pause` and `hand_back`. `/health` reports `held_by_staff`.
+
+Offline tests only. Whether Talabetak's WhatsApp tool reports staff-sent messages is
+unknown; the manual pause works without it. Controls in an operations view are not built.
+
 ## Web entry (SV2)
 
 `wasel_runtime.http.create_app(service, secret=..., channel=...)` is a FastAPI application
@@ -92,6 +115,9 @@ lookup_wait_seconds = 60
 worker_seconds = 1
 port = 8780
 pickup_model_settings = "pickup-luna.toml"
+
+[service.takeover]
+quiet_hours = 2
 
 [service.bursts]
 wait_seconds = 7
