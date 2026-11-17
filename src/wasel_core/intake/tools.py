@@ -83,6 +83,10 @@ def decode_proposal(raw, *, on_repeated=None):
         ):
             raise ValueError("Undeclared model proposal fields; no action applied")
         candidate = Proposal.model_validate(value)
+        if candidate.intent == "continue" and not candidate.intent_evidence:
+            # SV46 (owner, 2026-11-17): an unquoted "still in progress" finishes, cancels and
+            # reopens nothing, so it is read as no change instead of refusing the reading.
+            candidate = candidate.model_copy(update={"intent": "no_change"})
         for action, evidence, inactive in (
             ("intent", "intent_evidence", "no_change"),
             ("address_quality", "address_evidence", "unknown"),

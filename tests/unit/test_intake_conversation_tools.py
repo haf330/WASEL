@@ -123,7 +123,8 @@ def test_minimal_proposal_preserves_state_and_legacy_dialogue_is_not_an_active_a
 @pytest.mark.parametrize(
     ("action", "value", "evidence"),
     [
-        ("intent", "continue", "intent_evidence"),
+        ("intent", "finished", "intent_evidence"),
+        ("intent", "cancel", "intent_evidence"),
         ("address_quality", "needs_detail", "address_evidence"),
         ("review_decision", "approve", "review_evidence"),
         ("place_reference", "source-place", "place_evidence"),
@@ -136,3 +137,11 @@ def test_missing_conditional_evidence_identifies_the_action_before_dispatch(
 
     with pytest.raises(ValueError, match=evidence):
         decode_proposal(json.dumps({"changes": [], action: value}))
+
+
+def test_an_unquoted_still_in_progress_is_read_as_no_change():
+    """SV46: it changes nothing, so it is not a reason to refuse the reading."""
+    from wasel_core.intake.tools import decode_proposal
+
+    value = decode_proposal(json.dumps({"changes": [], "intent": "continue"}))
+    assert value.intent == "no_change"
