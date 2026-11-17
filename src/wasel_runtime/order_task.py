@@ -9,9 +9,10 @@ MB1: `receive_many` reads a burst as separate messages in one turn (the host's `
 `earlier=`). It stops before confirming when the merchant wrote again, and asks the host not
 to write a reply that is already out of date. A burst already saved is not applied twice.
 
-SV10: the merchant never receives technical text. A failed turn (its error line in the
-transcript) or a refused turn gets one fixed bilingual apology; the technical text stays in
-the saved order state and goes to the service log.
+SV10/K3: the merchant never receives technical text. A failed or refused turn raises
+`TurnFailed` and saves nothing, so the front door can try the same messages again by itself;
+the technical text goes to the failure record and the service log. Once the order is
+confirmed, a later failure is only logged: the order is already saved.
 """
 
 import asyncio
@@ -21,16 +22,10 @@ import logging
 from uuid import UUID
 
 from wasel_core.conversation.front_door import stale
-from wasel_core.conversation.topics import NewerMessage, TaskReply, Topic
+from wasel_core.conversation.topics import NewerMessage, TaskReply, Topic, TurnFailed
 from wasel_core.memory.topics import SQLiteTopicMemory
 
 ORDER_PROMPT = "Please send the order details: customer, phone, address and price."
-TURN_FAILED = (
-    "Sorry, I could not process your last message. Please send it again. If this keeps "
-    "happening, choose New order from the menu to start again.\n\n"
-    "عذرًا، تعذّرت معالجة رسالتك الأخيرة. يرجى إرسالها مرة أخرى. إذا تكرر ذلك، اختر "
-    "طلب جديد من القائمة للبدء من جديد."
-)
 log = logging.getLogger("wasel.order")
 
 
@@ -150,8 +145,11 @@ class OrderTask:
                 failures.append(refusal_text)
             for failure in failures:
                 log.warning("order turn failed for topic %s: %s", topic.topic_id, failure)
-            if failures:
-                replies += (TURN_FAILED,)
+            confirmed = getattr(flow, "confirmed_saved", False) or getattr(
+                flow, "submission_started", False
+            )
+            if failures and not confirmed:
+                raise TurnFailed(" | ".join(failures))  # nothing saved; tried again later
             finished = self._finished(session, flow)
             if not finished:
                 self.memory.save_order_state(topic.topic_id, self._payload(session, flow, burst))

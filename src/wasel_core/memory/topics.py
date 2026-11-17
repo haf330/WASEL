@@ -1,6 +1,7 @@
 """SQLite topic memory (CR-1): each person's current topic and which topic our messages belong
 to, so a restart continues where it stopped."""
 
+import json
 from datetime import datetime
 from uuid import UUID
 
@@ -215,12 +216,92 @@ class SQLiteTopicMemory:
                 (person_key(person), through),
             )
 
-    def mark_pending_tried(self, person: MessageRecipient) -> None:
+    def mark_pending_tried(self, person: MessageRecipient, at: datetime | None = None) -> int:
+        """Count one failed try of this person's waiting messages; returns the most tries."""
         with self.database.transaction(write=True) as con:
             con.execute(
-                "UPDATE topic_pending SET attempts=attempts+1 WHERE person=?",
-                (person_key(person),),
+                "UPDATE topic_pending SET attempts=attempts+1, tried_at=? WHERE person=?",
+                (at.isoformat() if at else None, person_key(person)),
             )
+            row = con.execute(
+                "SELECT MAX(attempts) FROM topic_pending WHERE person=?", (person_key(person),)
+            ).fetchone()
+        return row[0] or 0
+
+    # K3: automatic retries of failed turns.
+
+    def retry_due(self, now: datetime, delays: tuple[float, ...]):
+        """People whose failed messages are due for their next automatic try."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT person, MIN(attempts) AS tries, MAX(tried_at) AS tried "
+                "FROM topic_pending GROUP BY person HAVING MIN(attempts) > 0"
+            ).fetchall()
+        due = []
+        for row in rows:
+            tries, tried = row["tries"], row["tried"]
+            if tries > len(delays) or tried is None:
+                continue  # retries used up: waiting for the team or the person
+            if (now - datetime.fromisoformat(tried)).total_seconds() >= delays[tries - 1]:
+                channel, reference = row["person"].split(":", 1)
+                due.append(
+                    MessageRecipient(channel=SourceChannel(channel), recipient_reference=reference)
+                )
+        return tuple(due)
+
+    def record_turn_failure(self, person, attempt: int, reason: str, texts, at: datetime):
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO turn_failures (person,attempt,reason,messages,at) VALUES (?,?,?,?,?)",
+                (
+                    person_key(person),
+                    attempt,
+                    reason,
+                    json.dumps(list(texts), ensure_ascii=False),
+                    at.isoformat(),
+                ),
+            )
+
+    def turn_failures(self, limit: int = 50):
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT * FROM turn_failures ORDER BY sequence DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [
+            {
+                "person": row["person"],
+                "attempt": row["attempt"],
+                "reason": row["reason"],
+                "messages": json.loads(row["messages"]),
+                "at": row["at"],
+            }
+            for row in rows
+        ]
+
+    def set_team(self, person: MessageRecipient, since: datetime | None) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO topic_people (person,team_since) VALUES (?,?) "
+                "ON CONFLICT(person) DO UPDATE SET team_since=excluded.team_since",
+                (person_key(person), since.isoformat() if since else None),
+            )
+
+    def team_people(self):
+        """People whose failed messages wait for the team, with since when."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT person, team_since FROM topic_people WHERE team_since IS NOT NULL"
+            ).fetchall()
+        return tuple((row["person"], datetime.fromisoformat(row["team_since"])) for row in rows)
+
+    def reset_tries(self, person: MessageRecipient) -> int:
+        """Operations "retry now": the waiting messages are handled again on the next tick."""
+        with self.database.transaction(write=True) as con:
+            changed = con.execute(
+                "UPDATE topic_pending SET attempts=0, tried_at=NULL WHERE person=?",
+                (person_key(person),),
+            ).rowcount
+        return changed
 
     def skipped_reply(self, person: MessageRecipient) -> bool:
         row = self._person(person)

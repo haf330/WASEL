@@ -56,6 +56,23 @@ class TakeoverTimings(Record):
     quiet_hours: float = Field(default=2, gt=0)  # hand back after this long without staff (N7)
 
 
+class RetryTimings(Record):
+    """K3 (owner, 2026-11-17): a failed turn is tried again by itself after these waits; the
+    person is never asked to send it again. A setting."""
+
+    delays_seconds: tuple[float, ...] = (10, 30, 120)
+    slow_after: int = Field(default=2, strict=True, gt=0)  # failures before the "slow" note
+
+
+class TurnFailed(Exception):
+    """A task could not handle the person's messages and saved nothing. `reason` is
+    technical text for records and logs only; it is never sent to the person."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
 class HeldMessage(Record):
     """One message waiting to be handled with the others of its burst (B4)."""
 

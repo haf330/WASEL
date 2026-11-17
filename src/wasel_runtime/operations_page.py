@@ -13,6 +13,7 @@ LABELS = {
     "record_not_created": "Checked: not created",
     "pause": "Pause the agent",
     "hand_back": "Hand back",
+    "retry_now": "Retry now",
 }
 
 STYLE = """
@@ -104,6 +105,38 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
                     _forms(token, job["id"], job["actions"]),
                 )
                 for job in view["stopped_jobs"]
+            ],
+        )
+    )
+
+    parts.append("<h2>Waiting for the team (automatic retries used up)</h2>")
+    parts.append(
+        _table(
+            ("Person", "Since", "Messages waiting", "Last failure", "Actions"),
+            [
+                (
+                    _t(w["person"]),
+                    _when(w["since"]),
+                    _t(w["messages"]),
+                    f"<small>{_t(w['last_reason'])}</small>",
+                    _forms(token, w["sender"], ["retry_now"]),
+                )
+                for w in view["waiting_for_team"]
+            ],
+        )
+    )
+    parts.append("<h2>Recent failed turns (kept for accountability)</h2>")
+    parts.append(
+        _table(
+            ("When", "Person", "Try", "Reason"),
+            [
+                (
+                    _when(f["at"]),
+                    _t(f["person"]),
+                    _t(f["attempt"]),
+                    f"<small>{_t(f['reason'])}</small>",
+                )
+                for f in view["turn_failures"]
             ],
         )
     )

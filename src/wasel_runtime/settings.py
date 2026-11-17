@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StrictBool, model_validator
 
-from wasel_core.conversation.topics import BurstTimings, TakeoverTimings
+from wasel_core.conversation.topics import BurstTimings, RetryTimings, TakeoverTimings
 from wasel_core.domain.accounts import AccountOrderDefaults
 from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
 from wasel_core.domain.messaging import MessageRecipient
@@ -50,8 +50,12 @@ class ServiceSettings(Record):
     # SV8 (J1): the real geographic resolver's routing settings file (for example
     # `routing-intake.toml`). Without it the worker treats geography as unresolved.
     geography_settings: Path | None = None
+    # K2 (owner, 2026-11-17): add Claude Haiku 5.5 as the order model's last route. Off until
+    # a paid check run shows it handles the order chat.
+    order_model_last_resort: StrictBool = False
     bursts: BurstTimings = BurstTimings()
     takeover: TakeoverTimings = TakeoverTimings()  # SN2: staff on the same number
+    retries: RetryTimings = RetryTimings()  # K3: automatic retries of failed turns
 
 
 class RuntimeSettings(Record):

@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -220,6 +220,17 @@ MIGRATIONS = {
         "action_id TEXT NOT NULL UNIQUE, actor TEXT NOT NULL, action TEXT NOT NULL, "
         "target TEXT NOT NULL, detail TEXT, result TEXT NOT NULL, at TEXT NOT NULL)",
         "CREATE TRIGGER operations_actions_no_update BEFORE UPDATE ON operations_actions "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    # K3: failed turns retry on a timer; every failure is kept; after the last retry the
+    # conversation waits for the team.
+    24: (
+        "ALTER TABLE topic_pending ADD COLUMN tried_at TEXT",
+        "ALTER TABLE topic_people ADD COLUMN team_since TEXT",
+        "CREATE TABLE turn_failures (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "person TEXT NOT NULL, attempt INTEGER NOT NULL, reason TEXT NOT NULL, "
+        "messages TEXT NOT NULL, at TEXT NOT NULL)",
+        "CREATE TRIGGER turn_failures_no_update BEFORE UPDATE ON turn_failures "
         "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
     ),
 }

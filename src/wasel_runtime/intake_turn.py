@@ -40,6 +40,16 @@ MODEL = "openai/gpt-6-luna"
 PROVIDER = "azure"
 BACKUP_MODEL = "openai/gpt-6-luna"
 BACKUP_PROVIDER = "azure"
+# K1 (owner, 2026-11-17): the order model's routes in order, all listed by OpenRouter as
+# zero-data-retention (the OpenAI route is not, so it is not used). K2: a different model
+# family as the last route, used only when a host turns it on.
+ROUTES = (
+    ("openai/gpt-6-luna", "azure"),
+    ("openai/gpt-6-luna", "azure/eu"),
+    ("openai/gpt-6-luna", "azure/us"),
+)
+LAST_RESORT = ("anthropic/claude-haiku-5.5", "google-vertex/europe")
+RATE_LIMIT_PAUSE = 3  # seconds before the one retry on the same route after HTTP 429
 REVIEW_PROMPT = (INTAKE / "semantic_instructions.md").read_text(encoding="utf-8")
 INPUT_PRICE = Decimal("0.75")
 OUTPUT_PRICE = Decimal("3.75")
@@ -222,8 +232,14 @@ class Endpoint:
         provider=PROVIDER,
         backup_model=BACKUP_MODEL,
         backup_provider=BACKUP_PROVIDER,
+        routes=None,
+        last_resort=None,
     ):
+        """`routes` (K1): try each (model, provider) in order; a rate-limited route is retried
+        once after a short pause. Without `routes`, the older main/backup pair is used."""
         self.key = key
+        self.routes = tuple(routes or ()) + ((last_resort,) if routes and last_resort else ())
+        self.pause = time.sleep
         self.budget = budget
         self.enabled = enabled
         self.model, self.provider = model, provider
@@ -294,8 +310,42 @@ class Endpoint:
             raise ValueError(
                 "Live model is disabled or credentials are missing. Restart with --live and an ignored credentials file."
             )
-        model = self.backup_model if backup else self.model
-        provider = self.backup_provider if backup else self.provider
+        options = dict(
+            proposal=proposal,
+            timeout=timeout,
+            audit=audit,
+            lookup=lookup,
+            force_lookup=force_lookup,
+        )
+        if not self.routes:
+            model = self.backup_model if backup else self.model
+            provider = self.backup_provider if backup else self.provider
+            return self._generate(messages, model, provider, **options)
+        failures = []
+        for model, provider in self.routes:
+            try:
+                self._ready(model, provider, audit)
+            except (ValueError, TechnicalFailure, httpx.HTTPError) as error:
+                failures.append(f"{provider}: not usable ({str(error)[:120]})")
+                continue  # never call a route that fails our checks
+            for retry in (False, True):
+                try:
+                    message, usage = self._generate(messages, model, provider, **options)
+                    return message, usage | {"route_failures": failures}
+                except TechnicalFailure as error:
+                    failures.append(f"{provider}: {str(error)[:160]}")
+                    if retry or "HTTP 429" not in str(error):
+                        break
+                    self.pause(RATE_LIMIT_PAUSE)
+        raise TechnicalFailure("All model routes failed. " + " | ".join(failures)[:900])
+
+    def _ready(self, model, provider, audit):
+        if time.time() - self.verified_at.get((model, provider, audit), 0) > 3600:
+            self.verify(model, provider, audit=audit)
+
+    def _generate(
+        self, messages, model, provider, *, proposal, timeout, audit, lookup, force_lookup
+    ):
         verified = self.verified_at.get((model, provider, audit), 0)
         if time.time() - verified > 3600:
             try:
@@ -499,7 +549,8 @@ def run_turn(host, session, text, earlier=()):
                 **kwargs,
             )
         except TechnicalFailure:
-            if not host.intake_only or backup or backup_used or calls_used >= 6:
+            chained = bool(getattr(host.endpoint, "routes", None))  # K1: already tried all
+            if chained or not host.intake_only or backup or backup_used or calls_used >= 6:
                 raise
             backup_used = True
             calls_used += 1
@@ -535,8 +586,8 @@ def run_turn(host, session, text, earlier=()):
             },
         ]
         for backup in (False, True):
-            if backup and backup_used:
-                break
+            if backup and (backup_used or getattr(host.endpoint, "routes", None)):
+                break  # K1: a route chain has already tried every route
             if backup:
                 backup_used = True
             try:
@@ -575,17 +626,57 @@ def run_turn(host, session, text, earlier=()):
                 ),
             },
         ]
-        message, usage = generate(messages, proposal=True)
-        session.semantic_calls.append(usage | {"phase": "intake_repair"})
-        tool_calls = message.get("tool_calls") or []
-        if (
-            len(tool_calls) != 1
-            or tool_calls[0].get("function", {}).get("name") != "propose_order_changes"
-        ):
-            raise ValueError("Expected exactly one repair proposal")
-        return decode_proposal(
-            tool_calls[0]["function"]["arguments"], on_repeated=repeated_proposal
-        )
+        # K4 (owner, 2026-11-17): a rejected answer gets one correction with the reason.
+        for correction in (False, True):
+            message, usage = generate(messages, proposal=True)
+            session.semantic_calls.append(
+                usage | {"phase": "intake_repair_correction" if correction else "intake_repair"}
+            )
+            tool_calls = message.get("tool_calls") or []
+            try:
+                if (
+                    len(tool_calls) != 1
+                    or tool_calls[0].get("function", {}).get("name") != "propose_order_changes"
+                ):
+                    raise ValueError("Expected exactly one repair proposal")
+                return decode_proposal(
+                    tool_calls[0]["function"]["arguments"], on_repeated=repeated_proposal
+                )
+            except (ValueError, ValidationError) as error:
+                if correction or not tool_calls:
+                    raise
+                reason = (
+                    [
+                        {"field": ".".join(map(str, e["loc"])), "reason": e["type"]}
+                        for e in error.errors()
+                    ]
+                    if isinstance(error, ValidationError)
+                    else [{"reason": str(error).split("\n")[0][:350]}]
+                )
+                session.model_normalizations.append(
+                    {"kind": "repair_validation_feedback", "count": 1}
+                )
+                messages = [
+                    *messages,
+                    {
+                        "role": "assistant",
+                        "content": message.get("content"),
+                        "tool_calls": tool_calls[:1],
+                    },
+                    {
+                        "role": "tool",
+                        "tool_call_id": tool_calls[0].get("id", "repair"),
+                        "content": json.dumps(
+                            {
+                                "validation_error": reason,
+                                "changes_applied": False,
+                                "instruction": "No changes have been saved. One correction remains. Return exactly one propose_order_changes call that fixes the reported problem, citing exact merchant quotes as evidence; omit any action you cannot support.",
+                            },
+                            ensure_ascii=False,
+                            separators=(",", ":"),
+                        ),
+                    },
+                ]
 
     # SV1 (A2): a host may keep the second-model review on in the collection profile.
     reviewed = getattr(host, "semantic_review", not host.intake_only)

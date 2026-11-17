@@ -163,3 +163,16 @@ def test_pickup_conversation_save_and_load_round_trip(world):
     assert again.status == "awaiting_confirmation" and len(again.transcript) == 3
     with pytest.raises(ValueError, match="Unknown saved pickup"):
         again.load({"format": "other"})
+
+
+def test_a_failed_pickup_turn_is_tried_again_not_answered_with_reply_again(world):
+    """K3: the pickup model's unusable answers no longer make WASEL ask the merchant to reply
+    again; the message waits for the automatic retry and the failure is recorded."""
+    world.send(menu=TopicKind.PICKUP)
+    before = world.sent()
+    world.model.outputs.extend(["not json"] * 3)
+    world.send("yes")
+    assert world.sent() == before
+    [failure] = world.service.memory.turn_failures()
+    assert "pickup model" in failure["reason"] and failure["messages"] == ["yes"]
+    assert world.service.memory.pending(MERCHANT)  # kept for the retry

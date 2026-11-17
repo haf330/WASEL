@@ -9,7 +9,7 @@ not yet been run with a real model.
 `wasel_runtime.service.Service(settings, endpoint=...)` builds and owns one running system:
 
 - the application database (topics, held messages, orders, reviews, history and jobs: one
-  SQLite file, schema 23);
+  SQLite file, schema 24);
 - the front door with message bursts, and a check that the sender has an account;
 - the order chat for each trusted sender (`wasel_runtime.order_host.OrderHost`);
 - the background order worker with the result path and the single lookup after an unknown
@@ -40,10 +40,25 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   on every turn. An unknown or denied sender gets one fixed bilingual sentence (A3) and
   nothing starts; any other account problem gets a fixed "try again later" sentence.
   Choosing between several merchants (data-entry staff) is not supported here yet.
-- **Failed turns (SV10).** The merchant never receives technical text. When an order turn
-  fails or is refused, the merchant gets one fixed bilingual apology asking them to send the
-  message again (or start a new order if it keeps happening); the technical line stays in the
-  saved order state and is logged as a warning (`wasel.order`). Pickup already worked this way.
+- **Failed turns (K3, owner 2026-11-17; replaces the SV10 apology).** The person is never
+  asked to send a message again and never receives technical text. When an order or pickup
+  turn fails (or is refused), the task saves nothing and raises `TurnFailed`; the front door
+  keeps the messages and tries them again by itself after 10 s, 30 s and 2 min
+  (`service.retries`). After the second failure the person gets one "we are a little slow"
+  note; after the last, "a team member will follow up", and the conversation appears on the
+  operations page with a "retry now" button. A new message from the person is handled
+  together with the waiting ones. Every failure is kept in `turn_failures` (append-only,
+  schema 24) with its technical reason and the messages, and logged (`wasel.order`). A
+  failure after the order is confirmed is only logged: the order is already saved. Events
+  that are not held (taps, menu choices) still fail back to the channel, which may resend.
+- **Order model routes (K1, K2).** Every route must be listed by OpenRouter as
+  zero-data-retention, or it is never called. The order chat tries Azure, then Azure EU,
+  then Azure US; a rate-limited route (HTTP 429) is retried once after 3 seconds first. The
+  OpenAI route is not used because it is not listed as zero-data-retention.
+  `service.order_model_last_resort = true` adds Claude Haiku 5.5 on Google Vertex (Europe) as
+  the last route; it is off until a paid check run shows it handles the order chat. Each
+  call records which route answered and which failed. A rejected answer from the review's
+  repair step gets one correction with the reason (K4), like the main proposal already did.
 - **Company.** The simulator's validation, creation and lookup are used, in process.
 - **Unknown result (C1).** The follow-up lookup waits `service.lookup_wait_seconds`
   (default 60) and runs once.
@@ -180,6 +195,8 @@ result message is being sent, the claimed message itself (schema 23).
 - **Record outcome** ("checked: created" / "checked: not created") sends a fixed bilingual
   final message and finishes the job. It is claimed first like the worker's own sends.
 - **Pause / hand back** call the staff-takeover controls for one sender.
+- **Retry now** (K3) tries again the messages of a person whose automatic retries are used
+  up; the page also lists the recent failed turns with their technical reasons.
 
 Every action is recorded in `operations_actions` (append-only) with the typed name, the
 action, its target, the result (`done`, `refused: …`, `failed: …`) and the time. Each form

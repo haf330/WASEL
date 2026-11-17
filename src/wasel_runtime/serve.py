@@ -22,7 +22,7 @@ from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_runtime.geography.settings import load_credentials_file
 from wasel_runtime.geography.usage import UsageLedger
-from wasel_runtime.intake_turn import Endpoint, IntakeUsage
+from wasel_runtime.intake_turn import LAST_RESORT, ROUTES, Endpoint, IntakeUsage
 from wasel_runtime.service import Service
 
 HELP = (
@@ -59,7 +59,11 @@ def live_endpoint(settings, credentials_file=None):
     if not ledger.is_file():
         UsageLedger.initialize(ledger, None)  # exclusive creation; never erases records
     endpoint = Endpoint(
-        key, IntakeUsage(directory / "calls.sqlite3", UsageLedger(ledger, None)), True
+        key,
+        IntakeUsage(directory / "calls.sqlite3", UsageLedger(ledger, None)),
+        True,
+        routes=ROUTES,  # K1: Azure, then its EU and US regions
+        last_resort=LAST_RESORT if settings.service.order_model_last_resort else None,
     )
     endpoint.verify()
     return endpoint

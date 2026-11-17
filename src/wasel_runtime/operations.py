@@ -8,7 +8,8 @@ model spending. Then only these actions, each recorded with the typed name and t
 - mark as told: a person confirms the merchant has that result; nothing is sent;
 - record outcome: after a manual check with the company, "created" or "not created"; sends
   the final message;
-- pause and hand back a conversation (the staff takeover of SN2).
+- pause and hand back a conversation (the staff takeover of SN2);
+- retry now (K3): messages whose automatic retries are used up are tried again.
 
 "Who" is a typed name: a record, not proof of identity. There is no sign-in; the web entry
 serves this page to this machine only (G2). Each action carries its own id: repeating it
@@ -49,7 +50,15 @@ EXPLAIN = {
     "unexpected": "An unexpected error stopped the job. No action here yet.",
 }
 
-ACTIONS = ("resend", "mark_told", "record_created", "record_not_created", "pause", "hand_back")
+ACTIONS = (
+    "resend",
+    "mark_told",
+    "record_created",
+    "record_not_created",
+    "pause",
+    "hand_back",
+    "retry_now",
+)
 
 
 class Refused(Exception):
@@ -91,9 +100,31 @@ class Operations:
                 }
                 for person, until in held_people
             ],
+            "waiting_for_team": self.waiting_for_team(),
+            "turn_failures": memory.turn_failures(20),
             "spending": self.spending(),
             "actions": self.recent_actions(),
         }
+
+    def waiting_for_team(self) -> list[dict]:
+        """K3: people whose messages failed every automatic retry."""
+        memory = self.service.memory
+        failures = memory.turn_failures(500)
+        waiting = []
+        for key, since in memory.team_people():
+            channel, reference = key.split(":", 1)
+            person = MessageRecipient(channel=channel, recipient_reference=reference)
+            last = next((f for f in failures if f["person"] == key), None)
+            waiting.append(
+                {
+                    "person": key,
+                    "sender": reference,
+                    "since": since.isoformat(),
+                    "messages": len(memory.pending(person)),
+                    "last_reason": last["reason"] if last else None,
+                }
+            )
+        return waiting
 
     def timers(self) -> dict:
         health = self.service.health()
@@ -248,6 +279,12 @@ class Operations:
             )
 
     def _apply(self, action, target) -> str:
+        if action == "retry_now":
+            person = MessageRecipient(channel="whatsapp", recipient_reference=target)
+            if not self.service.memory.reset_tries(person):
+                raise Refused("no failed messages are waiting for this person")
+            self.service.memory.set_team(person, None)
+            return "done"
         if action in ("pause", "hand_back"):
             person = MessageRecipient(channel="whatsapp", recipient_reference=target)
             runtime = self.service.runtime

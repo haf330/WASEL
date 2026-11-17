@@ -143,6 +143,7 @@ class Service:
             bursts=options.bursts,
             admit=self._admit,
             takeover=options.takeover,
+            retries=options.retries,  # K3: failed turns are tried again by themselves
         )
         pickup.newer = self.door.newer
         self.runtime = FrontDoorRuntime(self.door)

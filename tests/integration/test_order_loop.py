@@ -331,6 +331,8 @@ def test_schema17_upgrade_adds_results_and_keeps_topics(tmp_path):
     SQLiteDatabase.initialize(path, dataset="synthetic")
     with sqlite3.connect(path) as con:
         con.execute("INSERT INTO topics VALUES ('t','whatsapp:p','order','closed','2026','2026')")
+        con.execute("DROP TABLE turn_failures")
+        con.execute("ALTER TABLE topic_people DROP COLUMN team_since")
         con.execute("DROP TABLE operations_actions")
         con.execute("DROP TABLE staff_messages")
         con.execute("DROP TABLE staff_inbound")

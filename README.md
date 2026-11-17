@@ -114,7 +114,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   simulator controls (handle waiting now, move the clock, add a website order, mark an
   order delayed, reject a cancel request). Real geography (SV8) is an option, off by
   default: `service.geography_settings` names the routing settings and the worker then
-  resolves each confirmed order's address with the real resolver (paid calls).
+  resolves each confirmed order's address with the real resolver (paid calls). Failed turns
+  (K3, schema 24) are retried automatically and never ask the person to resend; the order
+  model falls back across zero-data-retention routes (K1), with Claude Haiku 5.5 as an
+  optional last route (K2, off by default).
   See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 7 seconds of

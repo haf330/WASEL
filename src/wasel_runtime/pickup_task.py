@@ -9,7 +9,7 @@ The host supplies the conversation (its model) and the sender's current account.
 import json
 from uuid import uuid4
 
-from wasel_core.conversation.topics import NewerMessage, TaskReply, Topic
+from wasel_core.conversation.topics import NewerMessage, TaskReply, Topic, TurnFailed
 from wasel_core.memory.topics import SQLiteTopicMemory
 
 UNAVAILABLE = "Pickup requests are not available right now.\n\nطلبات الاستلام غير متاحة حالياً."
@@ -69,6 +69,10 @@ class PickupTask:
         except NewerMessage:
             return TaskReply(superseded=True)  # nothing sent or saved; read together next
         waiting = reply.status == "awaiting_confirmation"
+        if waiting and reply.action is None:
+            # K3: the model could not be used. Nothing is saved or sent; the front door
+            # tries the same message again instead of asking the merchant to resend it.
+            raise TurnFailed("pickup model unavailable or its answers were rejected")
         if waiting:
             self._save(topic, conversation)
         # FrontDoor closes the topic and clears the saved state when this reply finishes.

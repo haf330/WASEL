@@ -37,6 +37,7 @@ from wasel_core.conversation.topics import (
     BurstTimings,
     DraftTimings,
     HeldMessage,
+    RetryTimings,
     TakeoverTimings,
     TaskReply,
     Topic,
@@ -44,6 +45,7 @@ from wasel_core.conversation.topics import (
     TopicState,
     draft_label,
     label,
+    person_key,
 )
 from wasel_core.domain.messaging import MessageChoice, MessageRecipient, TextMessage
 from wasel_core.memory.topics import SQLiteTopicMemory
@@ -98,6 +100,15 @@ REMINDER = (
     "لديك مسودة طلب من {date}. أكملها وإلا ستُحذف في {until}.",
 )
 DELETED = ("Your draft was deleted.", "تم حذف المسودة.")
+# K3: a failed turn is retried by itself; the person is never asked to send it again.
+SLOW = (
+    "We are a little slow right now. We have your message and will reply shortly.",
+    "نحن أبطأ قليلاً الآن. وصلتنا رسالتك وسنرد قريباً.",
+)
+TEAM = (
+    "We could not handle your message yet. A team member will follow up with you.",
+    "لم نتمكن من معالجة رسالتك بعد. سيتابع معك أحد أعضاء الفريق.",
+)
 FINISHED_ELSEWHERE = (
     "That {kind} is already finished. Please choose what you need from the menu.",
     "{kind} انتهى. يرجى اختيار ما تحتاجه من القائمة.",
@@ -196,6 +207,7 @@ class FrontDoor:
         bursts: BurstTimings | None = None,
         admit=None,
         takeover: TakeoverTimings | None = None,
+        retries: RetryTimings | None = None,
     ) -> None:
         self.memory, self.messaging = memory, messaging
         self.handlers, self.coordination, self.clock = handlers, coordination, clock
@@ -206,6 +218,9 @@ class FrontDoor:
         # fixed text to send. The host decides; nothing here knows about accounts.
         self.admit = admit
         self.takeover = takeover
+        # K3: with `retries`, a failed burst is tried again on a timer; without, it waits for
+        # the person's next message (B2, unchanged).
+        self.retries = retries
         self._burst: tuple[HeldMessage, ...] = ()
         self.burst_errors: dict[MessageRecipient, Exception] = {}
 
@@ -337,24 +352,56 @@ class FrontDoor:
 
     async def run_bursts(self, *, force: bool = False) -> int:
         """Handle every burst whose wait is over (B1) or that has waited the longest allowed
-        (B2). A failure is kept in `burst_errors`; that burst waits for the person's next
-        message instead of being retried in a loop."""
+        (B2). A failure is kept in `burst_errors` and recorded. With `retries` (K3) the burst
+        is tried again after each wait; otherwise it waits for the person's next message."""
         if self.bursts is None:
             return 0
         now, handled = self.clock(), 0
         wait = timedelta(seconds=self.bursts.wait_seconds)
         longest = timedelta(seconds=self.bursts.longest_seconds)
-        for person, first, last in self.memory.pending_people():
-            if not force and now - last < wait and now - first < longest:
-                continue
+        ready = [
+            person
+            for person, first, last in self.memory.pending_people()
+            if force or now - last >= wait or now - first >= longest
+        ]
+        if self.retries is not None:
+            due = self.memory.retry_due(now, self.retries.delays_seconds)
+            ready += [person for person in due if person not in ready]
+        for person in ready:
+            texts = [m.text for m in self.memory.pending(person)]
             try:
                 await self._flush(person)
                 self.burst_errors.pop(person, None)
+                if self.retries is not None and texts and self.memory.pending(person) == ():
+                    self._cleared(person)
             except Exception as error:
-                self.memory.mark_pending_tried(person)
-                self.burst_errors[person] = error
+                await self._failed(person, error, texts)
             handled += 1
         return handled
+
+    def _cleared(self, person) -> None:
+        if any(key == person_key(person) for key, _ in self.memory.team_people()):
+            self.memory.set_team(person, None)
+
+    async def _failed(self, person, error, texts) -> None:
+        """K3: keep the messages, record the failure, and tell the person only that we are
+        slow or that the team will follow up. Technical text never reaches them."""
+        now = self.clock()
+        tries = self.memory.mark_pending_tried(person, now)
+        self.burst_errors[person] = error
+        reason = getattr(error, "reason", None) or f"{type(error).__name__}: {error}"
+        self.memory.record_turn_failure(person, tries, reason[:4000], texts, now)
+        if self.retries is None:
+            return
+        language = self.memory.language(person)
+        try:
+            if tries == self.retries.slow_after <= len(self.retries.delays_seconds):
+                await self._say(person, None, _bilingual(SLOW, language))
+            if tries == len(self.retries.delays_seconds) + 1:
+                self.memory.set_team(person, now)
+                await self._say(person, None, _bilingual(TEAM, language))
+        except Exception:
+            pass  # the failure is recorded; a lost note must not hide it
 
     async def _flush(self, person) -> None:
         messages = self.memory.pending(person)
