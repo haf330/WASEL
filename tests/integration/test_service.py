@@ -392,3 +392,31 @@ def test_a_deferred_address_judgment_does_not_hold_the_summary(world):
     assert seen and seen[-1]["checked_later_not_in_this_chat"] == ["address_quality"]
     state = world.service.memory.order_state(world.service.memory.active(MERCHANT).topic_id)
     assert '"address_quality"' in state and '"contradicted"' in state  # still on record
+
+
+def test_an_arabic_merchant_gets_the_summary_in_arabic_and_can_approve_it(world):
+    """SV17: labels, heading and closing line follow the merchant's language; values are
+    exactly as recorded; the Arabic summary is the one approved and kept."""
+    original = world.model.generate
+
+    def arabic(messages, *, proposal, **kwargs):
+        reply, usage = original(messages, proposal=proposal, **kwargs)
+        for call in reply.get("tool_calls") or []:
+            answer = json.loads(call["function"]["arguments"])
+            answer["response_language"] = "ar"
+            call["function"]["arguments"] = json.dumps(answer)
+        return reply, usage
+
+    world.model.generate = arabic
+    world.send(menu=TopicKind.ORDER)
+    world.say(*(text for _, _, text, _ in DETAILS))
+    world.say("That is all.")
+    summary, request = world.sent()[-2:]
+    assert "فحوص شركة محاكاة · راجع هذا الطلب:" in summary and "ملخص الطلب الكامل" in summary
+    assert "الزبون: Rana Khoury" in summary and "الهاتف: +12025550123" in summary
+    assert "سعر الطلب (بدون رسوم التوصيل): 20 USD" in summary
+    assert "Customer:" not in summary and "Review this order" not in summary
+    assert request.endswith("يرجى تأكيد الملخص أعلاه أو إخبارنا بما تريد تصحيحه.")
+    world.say("Yes")
+    world.service.work_once()
+    assert "SIM-" in world.sent()[-1]  # approved and created from the Arabic summary

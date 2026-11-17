@@ -913,7 +913,11 @@ def run_turn(host, session, text, earlier=()):
                     {
                         "id": summary_id,
                         "role": "agent",
-                        "text": "SIMULATED COMPANY CHECKS · Review this order:\n"
+                        "text": (
+                            "فحوص شركة محاكاة · راجع هذا الطلب:\n"
+                            if proposal.response_language == "ar"
+                            else "SIMULATED COMPANY CHECKS · Review this order:\n"
+                        )
                         + review.summary.text,
                     }
                 )

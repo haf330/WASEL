@@ -123,7 +123,8 @@ class OrderReviewer:
             raise ReviewRefused("blocking_checks")
         return self._save(current, request=checks.request, checks=checks, invalidation_reason=None)
 
-    async def send_summary(self, key: ReviewKey) -> OrderReview:
+    async def send_summary(self, key: ReviewKey, *, language: str = "en") -> OrderReview:
+        """`language` (SV17): the merchant's language for the summary's fixed text."""
         current = self.store.load(key)
         self._checked(current)
         if current.summary is not None and not (
@@ -139,7 +140,7 @@ class OrderReviewer:
                 message_reference=uuid4(),
                 recipient=current.recipient,
                 conversation_id=current.conversation_id,
-                text=order_summary(current.request),
+                text=order_summary(current.request, language),
             ),
             summary_prepared_at=self.clock(),
             send_result=None,

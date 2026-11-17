@@ -9,7 +9,7 @@ from wasel_core.domain.cases import OrderConfirmation
 from wasel_core.domain.messaging import MessageSendResult, TextMessage
 from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_review import ReviewKey, SummaryReply
-from wasel_core.domain.order_summary import order_summary_for_order
+from wasel_core.domain.order_summary import is_order_summary
 from wasel_core.domain.records import Record, Text, Timestamp
 
 
@@ -41,7 +41,7 @@ class HistorySummary(Record):
 
     @model_validator(mode="after")
     def check_summary(self) -> Self:
-        if self.message.text != order_summary_for_order(self.order):
+        if not is_order_summary(self.message.text, self.order):
             raise ValueError("history summary must preserve exact business content")
         if self.send_result and (
             not self.send_result.matches_request(self.message)

@@ -36,6 +36,8 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
 - **Review scope (SV15, 2026-11-17).** With geography deferred, the review is told the
   address is checked later; its view on address quality is kept in the record but never
   holds the order, so a deferred judgment cannot block the summary (found in paid S2).
+- **Summary language (SV17).** The order summary's labels, heading and closing line follow
+  the merchant's language (Arabic or English); values stay exactly as recorded.
 - **Second-model review (A2).** On by default (`service.semantic_review`). The order
   conversation now runs the review with deferred geography when a reviewer is supplied; hosts
   that supply none behave as before. Not yet checked with a real model in this profile.

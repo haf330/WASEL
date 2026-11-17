@@ -50,8 +50,10 @@ map link, exact price and resolved currency, parcel count and all supplied
 parcel/preferences fields, including an explicit false fragile flag. Price
 excludes delivery charge; no final receipt total is guessed. A zero price without
 currency requires no currency question. Internal routing, account metadata and
-WASEL identifiers are excluded. The current renderer uses readable English labels;
-language selection and conversational wording are later intake work.
+WASEL identifiers are excluded. SV17 (2026-11-17): `send_summary(key, language=...)`
+writes the fixed labels, heading and closing line in the merchant's language (English or
+Arabic, from the turn's reply language; anything else uses English). Values are exactly as
+recorded in both. Stored reviews and history accept the exact summary in either language.
 
 ## What qualifies as presentation and confirmation evidence?
 

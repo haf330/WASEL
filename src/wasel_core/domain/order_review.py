@@ -9,7 +9,7 @@ from wasel_core.domain.cases import OrderConfirmation
 from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient, MessageSendResult, TextMessage
 from wasel_core.domain.order_checking import OrderCheckRequest, OrderCheckResult
-from wasel_core.domain.order_summary import order_summary
+from wasel_core.domain.order_summary import is_order_summary
 from wasel_core.domain.records import Fingerprint, Record, Text, Timestamp
 
 
@@ -81,7 +81,7 @@ class OrderReview(Record):
                 raise ValueError("summary evidence requires a summary")
         else:
             if (
-                self.summary.text != order_summary(self.request)
+                not is_order_summary(self.summary.text, self.request.order)
                 or self.summary.recipient != self.recipient
                 or self.summary.conversation_id != self.conversation_id
             ):
