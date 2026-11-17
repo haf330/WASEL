@@ -25,7 +25,7 @@ from wasel_runtime.intake_turn import Endpoint, IntakeUsage
 from wasel_runtime.service import Service
 
 HELP = (
-    "Type a message and press Enter. /order = choose New order from the menu, "
+    "Type a message and press Enter. /order and /pickup = choose from the menu, "
     "/tap ID = press a button, /now = handle waiting messages and background work now, "
     "/health, /quit."
 )
@@ -64,6 +64,16 @@ def live_endpoint(settings, credentials_file=None):
     return endpoint
 
 
+def pickup_factory(settings):
+    """Pickup conversations on the live pickup model, when its settings file is named."""
+    path = settings.service.pickup_model_settings
+    if path is None:
+        return None
+    from wasel_runtime.pickup_conversation import live_conversation
+
+    return lambda coordinator: live_conversation(coordinator, path)
+
+
 def console(service: Service, lines, out, sender: str) -> None:
     person = MessageRecipient(channel="whatsapp", recipient_reference=sender)
     print(HELP, file=out, flush=True)
@@ -76,6 +86,10 @@ def console(service: Service, lines, out, sender: str) -> None:
         elif line == "/now":
             service.runtime.run_bursts(force=True)
             service.work_once()
+        elif line == "/pickup":
+            service.receive(
+                Incoming(person=person, text="", dedupe_key=str(uuid4()), menu=TopicKind.PICKUP)
+            )
         elif line == "/order":
             service.receive(
                 Incoming(person=person, text="", dedupe_key=str(uuid4()), menu=TopicKind.ORDER)
@@ -92,7 +106,12 @@ def console(service: Service, lines, out, sender: str) -> None:
 def serve(settings, args) -> int:
     if args.console:
         endpoint = live_endpoint(settings, args.credentials_file)
-        service = Service(settings, endpoint=endpoint, messaging=ConsoleMessaging(sys.stdout))
+        service = Service(
+            settings,
+            endpoint=endpoint,
+            messaging=ConsoleMessaging(sys.stdout),
+            pickup_conversation=pickup_factory(settings),
+        )
         service.start()
         print("WASEL service running on the simulator. /quit to stop.", flush=True)
         try:
@@ -113,7 +132,9 @@ def serve(settings, args) -> int:
 
     endpoint = live_endpoint(settings, args.credentials_file)
     channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset="synthetic"))
-    service = Service(settings, endpoint=endpoint, messaging=channel)
+    service = Service(
+        settings, endpoint=endpoint, messaging=channel, pickup_conversation=pickup_factory(settings)
+    )
     app = create_app(service, secret=secret, channel=channel)
     # The server starts and stops the service's worker and timers with itself.
     uvicorn.run(app, host=settings.host, port=settings.service.port, log_level="warning")

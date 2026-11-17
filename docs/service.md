@@ -16,8 +16,7 @@ not yet been run with a real model.
   result;
 - the draft, burst and worker timers, with `start()`, `stop()` and `health()`.
 
-Until they join the service, coordination is absent (`NoCoordination`) and pickup is not
-offered.
+Coordination is absent until it joins the service (`NoCoordination`).
 
 ## Behaviour
 
@@ -36,6 +35,24 @@ offered.
   (default 60) and runs once.
 - **Usage records (B1).** `serve` keeps model-usage records in `service.usage_directory`
   (default `usage/` beside the database): `calls.sqlite3` and `reservations.sqlite3`.
+
+## Pickup (SV3)
+
+`wasel_runtime.pickup_task.PickupTask` puts the existing pickup conversation behind the
+front door. The service builds one `PickupCoordinator` that reads awaiting orders from the
+company and sends the request to the branch recipient through the service's channel.
+
+- The open conversation is saved after every turn (`PickupConversation.save()`/`load()`), in
+  the per-topic task-state table that orders use, so a restart continues it. The saved state
+  is tied to the merchant and actor; a different account cannot continue it.
+- The request is not sent while a newer message from the merchant waits (MB1, B6).
+- An idle pickup is still closed by the front door after 24 hours, never kept as a draft.
+- Pickup needs its own model. `serve` uses `service.pickup_model_settings` (for example
+  `examples/pickup-luna.toml`, whose usage ledger must already exist). Without it the menu
+  choice gets a fixed "not available" reply.
+
+Offline tests with scripted model answers. The pickup conversation was live-checked on its
+own earlier; it has not been run with a real model through the service.
 
 ## Web entry (SV2)
 
@@ -74,6 +91,7 @@ semantic_review = true
 lookup_wait_seconds = 60
 worker_seconds = 1
 port = 8780
+pickup_model_settings = "pickup-luna.toml"
 
 [service.bursts]
 wait_seconds = 7
@@ -92,7 +110,7 @@ WASEL_CHANNEL_SECRET=... python -m wasel_runtime --settings examples/simulator.t
 calls for each order turn. It serves the web entry on localhost and `service.port`, and
 needs `WASEL_CHANNEL_SECRET` (16 characters or more). `serve --console` instead talks to the
 service from the terminal as one sender (`--sender`, default the fixture merchant), with no
-web entry: `/order`, `/tap ID`, `/now`, `/health`, `/quit`.
+web entry: `/order`, `/pickup`, `/tap ID`, `/now`, `/health`, `/quit`.
 
 Checked on 2026-11-17 by starting the real server: health, a refused request without the
 secret, an unknown sender's fixed reply read back from `/channel/sent`, and a clean stop. No

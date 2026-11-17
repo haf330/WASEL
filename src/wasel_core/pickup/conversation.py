@@ -277,6 +277,27 @@ class PickupConversation:
         self.transcript.append({"n": 1, "from": "wasel", "text": text})
         return PickupReply(text=text, status=self.status)
 
+    def save(self) -> dict:
+        """The open conversation as JSON-ready data, so a restart can continue it (SV3)."""
+        return {
+            "format": "wasel-pickup-conversation-v1",
+            "draft": self.draft.model_dump(mode="json") if self.draft else None,
+            "status": self.status,
+            "transcript": list(self.transcript),
+            "notes": [note.model_dump(mode="json") for note in self.notes],
+            "language": self.language,
+        }
+
+    def load(self, saved: dict) -> None:
+        """Resume from `save()` on a conversation built with the current coordinator."""
+        if saved.get("format") != "wasel-pickup-conversation-v1":
+            raise ValueError("Unknown saved pickup conversation format.")
+        self.draft = PickupDraft.model_validate(saved["draft"]) if saved["draft"] else None
+        self.status = saved["status"]
+        self.transcript = [dict(entry) for entry in saved["transcript"]]
+        self.notes = tuple(MerchantNote.model_validate(note) for note in saved["notes"])
+        self.language = saved["language"]
+
     def _close(self, text, request) -> PickupReply:
         self.status = "closed"
         return PickupReply(text=text, status=self.status, request=request)

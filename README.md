@@ -99,7 +99,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   you talk to it locally; it needs the model key and makes paid calls. Offline tests with
   scripted model answers only. The web entry (SV2, schema 21, FastAPI) takes channel events
   at `POST /channel/events` on localhost with a shared secret, and a local channel saves
-  every sent message for `GET /channel/sent`. No pickup, coordination or operations view yet.
+  every sent message for `GET /channel/sent`. Pickup (SV3) runs behind the same front door
+  with its conversation saved per topic. No coordination or operations view yet.
   See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 7 seconds of

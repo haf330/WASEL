@@ -403,13 +403,14 @@ class SQLiteTopicMemory:
             con.execute("DELETE FROM topic_order_state WHERE topic_id=?", (str(topic_id),))
 
     def save_order_state(self, topic_id: UUID, payload: str) -> None:
-        """Checkpoint an active order without changing its label or retention clock."""
+        """Checkpoint an active task without changing its label or retention clock. The
+        table keeps its first name; since SV3 it holds any task's state (orders and pickups)."""
         with self.database.transaction(write=True) as con:
             row = con.execute(
-                "SELECT state,kind FROM topics WHERE topic_id=?", (str(topic_id),)
+                "SELECT state FROM topics WHERE topic_id=?", (str(topic_id),)
             ).fetchone()
-            if row is None or row["state"] != "active" or row["kind"] != "order":
-                raise MemoryConflict("only an active order can be checkpointed")
+            if row is None or row["state"] != "active":
+                raise MemoryConflict("only an active task can be checkpointed")
             con.execute(
                 "INSERT INTO topic_order_state (topic_id,payload) VALUES (?,?) "
                 "ON CONFLICT(topic_id) DO UPDATE SET payload=excluded.payload",

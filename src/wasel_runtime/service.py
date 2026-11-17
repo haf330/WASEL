@@ -5,8 +5,9 @@ front door with message bursts, the order chat per trusted sender, the backgroun
 worker with the result path, and the timers. Simulator mode only: the company is the
 synthetic simulator and messages go to the supplied messaging adapter (recorded by default).
 
-Not here yet: an HTTP entry, pickup, the coordination agent and an operations view. The
-turn lock is per process, so run one service per database.
+Pickup joins when the host supplies a pickup conversation (its model). Not here yet: the
+coordination agent and an operations view. The turn lock is per process, so run one service
+per database.
 """
 
 import asyncio
@@ -20,16 +21,19 @@ from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.accounts import AccountContextRequest
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
+from wasel_core.memory.pickups import SQLitePickupRequests
 from wasel_core.memory.reconciliations import SQLiteReconciliations
 from wasel_core.memory.submissions import SQLiteSubmissions
 from wasel_core.memory.topics import SQLiteTopicMemory
+from wasel_core.pickup.coordinator import PickupCoordinator
 from wasel_core.reconciliation import OrderReconciler
 from wasel_core.submission import OrderSubmitter
 from wasel_runtime.confirmed_orders import ConfirmedOrders
 from wasel_runtime.front_door import FrontDoorRuntime
 from wasel_runtime.order_host import OrderHost, UnresolvedGeography
 from wasel_runtime.order_task import OrderTask
-from wasel_runtime.settings import RuntimeSettings
+from wasel_runtime.pickup_task import PickupTask
+from wasel_runtime.settings import FilePolicy, RuntimeSettings
 from wasel_runtime.simulator.submission import PreparedSimulatorCreation
 
 UNKNOWN_SENDER = (
@@ -67,6 +71,7 @@ class Service:
         company=None,
         messaging=None,
         geography=None,
+        pickup_conversation=None,
         clock=None,
     ):
         settings.require_simulator()
@@ -82,7 +87,23 @@ class Service:
         self.database = SQLiteDatabase(settings.application_database, dataset="synthetic")
         self.memory = SQLiteTopicMemory(self.database)
         options = settings.service
-        handlers = {TopicKind.ORDER: OrderTask(self._order_host, self.memory)}
+        # SV3: `pickup_conversation(coordinator)` returns a new conversation on the host's
+        # model. Without it the menu choice gets a fixed "not available" reply.
+        self.pickups = PickupCoordinator(
+            company,
+            SQLitePickupRequests(self.database),
+            self.messaging,
+            FilePolicy(settings).get_policy(),
+        )
+        pickup = PickupTask(
+            (lambda: pickup_conversation(self.pickups)) if pickup_conversation else (lambda: None),
+            self._account_context,
+            self.memory,
+        )
+        handlers = {
+            TopicKind.ORDER: OrderTask(self._order_host, self.memory),
+            TopicKind.PICKUP: pickup,
+        }
         self.door = FrontDoor(
             self.memory,
             self.messaging,
@@ -92,6 +113,7 @@ class Service:
             bursts=options.bursts,
             admit=self._admit,
         )
+        pickup.newer = self.door.newer
         self.runtime = FrontDoorRuntime(self.door)
         self.jobs = ConfirmedOrders(
             settings.application_database,
@@ -115,6 +137,9 @@ class Service:
                 actor_reference=person.recipient_reference, source_channel=person.channel
             )
         )
+
+    async def _account_context(self, person):
+        return (await self._account(person)).context
 
     async def _admit(self, person):
         result = await self._account(person)

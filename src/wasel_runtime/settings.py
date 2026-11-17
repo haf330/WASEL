@@ -39,6 +39,8 @@ class ServiceSettings(Record):
     worker_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1
     # SV2: the web entry listens on `host` (localhost only) and this port.
     port: Annotated[int, Field(strict=True, ge=0, le=65535)] = 8780
+    # SV3: the pickup model's own settings file; without it pickup is not offered.
+    pickup_model_settings: Path | None = None
     bursts: BurstTimings = BurstTimings()
 
 
@@ -135,8 +137,10 @@ def load_settings(path: Path) -> RuntimeSettings:
         if field in data:
             data[field] = (path.resolve().parent / data[field]).resolve()
     service = data.get("service")
-    if isinstance(service, dict) and "usage_directory" in service:
-        service["usage_directory"] = (path.resolve().parent / service["usage_directory"]).resolve()
+    if isinstance(service, dict):
+        for field in ("usage_directory", "pickup_model_settings"):
+            if field in service:
+                service[field] = (path.resolve().parent / service[field]).resolve()
     settings = RuntimeSettings.model_validate(data)
     FilePolicy(settings)
     from wasel_runtime.simulator.fixtures import load_catalogs
