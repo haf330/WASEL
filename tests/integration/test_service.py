@@ -249,13 +249,15 @@ def test_service_settings_load_from_the_settings_file(tmp_path):
         (tmp_path / f"{name}.json").write_text(Path(f"examples/{name}.json").read_text())
     extra = (
         '\n[service]\nusage_directory = "usage"\nsemantic_review = false\n'
-        "lookup_wait_seconds = 5\n[service.bursts]\nwait_seconds = 3\n"
+        'lookup_wait_seconds = 5\ngeography_settings = "routing.toml"\n'
+        "[service.bursts]\nwait_seconds = 3\n"
     )
     (tmp_path / "service.toml").write_text(text + extra, encoding="utf-8")
     options = load_settings(tmp_path / "service.toml").service
     assert options.usage_directory == (tmp_path / "usage").resolve()
     assert not options.semantic_review and options.lookup_wait_seconds == 5
     assert options.bursts.wait_seconds == 3 and options.bursts.longest_seconds == 30
+    assert options.geography_settings == (tmp_path / "routing.toml").resolve()
 
 
 def test_console_drives_an_order_to_its_result(world):
@@ -276,3 +278,64 @@ def test_console_drives_an_order_to_its_result(world):
     assert "Please send the order details" in shown and "WASEL: New order" in shown
     assert "Official order number: " in shown and '"jobs": {"done": 1}' in shown
     assert world.model.proposals == 3  # nothing after /quit was sent
+
+
+def test_real_geography_is_an_option_the_worker_uses(world):
+    """SV8 (J1): a resolver with its own company reference reaches the background worker,
+    which checks the order against that reference's snapshot. Stand-in resolver; no calls."""
+    from wasel_core.domain.geo import GeoResolution
+    from wasel_core.domain.geographic_resolution import CompanyGeoSnapshot
+    from wasel_core.domain.records import utc_now
+
+    snapshot = CompanyGeoSnapshot(
+        source_references=("synthetic:mapping",),
+        scope_description="Synthetic service check",
+        coverage_complete=False,
+        mapping_version="service-v1",
+    )
+    seen = []
+
+    class Resolver:
+        reference = SimpleNamespace(snapshot_for=lambda order: snapshot)
+
+        async def resolve_with_context(self, request):
+            seen.append(request.company_geography)
+            result = GeoResolution(
+                draft_id=request.order.draft_id,
+                input_fingerprint=GeoResolution.fingerprint_for(
+                    request.order, country_code=request.country_context
+                ),
+                evaluated_at=utc_now(),
+                status="unresolved",
+                reasons=("missing_mapping",),
+                mapping_version="service-v1",
+            )
+            return result, request.company_geography
+
+    world.service = Service(
+        world.settings, endpoint=world.model, company=world.company, geography=Resolver()
+    )
+    world.send(menu=TopicKind.ORDER)
+    world.say(*(text for _, _, text, _ in DETAILS))
+    world.say("That is all.")
+    world.say("Yes")
+    world.service.work_once()
+    assert seen == [snapshot]
+    assert "Official order number: " in world.sent()[-1]
+
+
+def test_geography_setting_is_off_by_default_and_needs_its_data(tmp_path, simulator_settings):
+    from wasel_runtime.serve import live_geography
+
+    assert simulator_settings.service.geography_settings is None
+    assert live_geography(simulator_settings) is None
+    routing = tmp_path / "routing.toml"
+    routing.write_text(
+        'routing_data = "missing.json"\ngeography_settings = "geo.toml"\n'
+        "company_reference_processing_approved = true\n"
+        'approval_source = "test"\n[policy]\ndual_service_group = "Beirut"\n',
+        encoding="utf-8",
+    )
+    options = ServiceSettings(geography_settings=routing)
+    with pytest.raises((OSError, ValueError)):
+        live_geography(simulator_settings.model_copy(update={"service": options}))

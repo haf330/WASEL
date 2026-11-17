@@ -75,6 +75,20 @@ def pickup_factory(settings):
     return lambda coordinator: live_conversation(coordinator, path)
 
 
+def live_geography(settings, credentials_file=None):
+    """SV8 (J1): the real geographic resolver for the background worker, when its routing
+    settings file is named. It reads the private routing reference and calls the model and
+    Google Places with its own keys and usage ledger. Off by default."""
+    path = settings.service.geography_settings
+    if path is None:
+        return None
+    if credentials_file is not None and credentials_file.is_file():
+        load_credentials_file(credentials_file)
+    from wasel_runtime.intake_geography import IntakeGeography, IntakeGeographySettings
+
+    return IntakeGeography(IntakeGeographySettings.load(path))
+
+
 def coordinator_factory(settings):
     """The case coordinator on its live models, when its settings file is named."""
     options = settings.service
@@ -131,6 +145,7 @@ def serve(settings, args) -> int:
             settings,
             endpoint=endpoint,
             messaging=ConsoleMessaging(sys.stdout),
+            geography=live_geography(settings, args.credentials_file),
             pickup_conversation=pickup_factory(settings),
             coordinator=coordinator_factory(settings),
         )
@@ -158,6 +173,7 @@ def serve(settings, args) -> int:
         settings,
         endpoint=endpoint,
         messaging=channel,
+        geography=live_geography(settings, args.credentials_file),
         pickup_conversation=pickup_factory(settings),
         coordinator=coordinator_factory(settings),
     )

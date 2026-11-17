@@ -47,6 +47,9 @@ class ServiceSettings(Record):
     coordination_actor: Text | None = None
     coordination_merchants: tuple[Text, ...] = ()
     coordination_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 60
+    # SV8 (J1): the real geographic resolver's routing settings file (for example
+    # `routing-intake.toml`). Without it the worker treats geography as unresolved.
+    geography_settings: Path | None = None
     bursts: BurstTimings = BurstTimings()
     takeover: TakeoverTimings = TakeoverTimings()  # SN2: staff on the same number
 
@@ -145,7 +148,12 @@ def load_settings(path: Path) -> RuntimeSettings:
             data[field] = (path.resolve().parent / data[field]).resolve()
     service = data.get("service")
     if isinstance(service, dict):
-        for field in ("usage_directory", "pickup_model_settings", "coordination_model_settings"):
+        for field in (
+            "usage_directory",
+            "pickup_model_settings",
+            "coordination_model_settings",
+            "geography_settings",
+        ):
             if field in service:
                 service[field] = (path.resolve().parent / service[field]).resolve()
     settings = RuntimeSettings.model_validate(data)

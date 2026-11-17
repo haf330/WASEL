@@ -112,7 +112,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   (SV6): `serve --test-chat` also serves `GET /test-chat` on this machine, a page that
   drives the running service as any invented sender through the channel-event path, with
   simulator controls (handle waiting now, move the clock, add a website order, mark an
-  order delayed, reject a cancel request). See [the single service](docs/service.md).
+  order delayed, reject a cancel request). Real geography (SV8) is an option, off by
+  default: `service.geography_settings` names the routing settings and the worker then
+  resolves each confirmed order's address with the real resolver (paid calls).
+  See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 7 seconds of
   quiet or 30 seconds at most; taps and menu choices are handled at once. A reply made stale

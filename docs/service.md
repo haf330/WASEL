@@ -24,6 +24,15 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
 - **Order path (A1).** Details are collected and confirmed in the chat. Geography and
   company creation happen after confirmation in the worker. The chat's geography is always
   "unresolved"; the worker uses the geography passed to the service, or unresolved.
+- **Real geography (SV8, owner decision J1, 2026-11-17).** Off by default. With
+  `service.geography_settings` naming a routing settings file (for example
+  `examples/routing-intake.toml`), `serve` builds the real resolver (model plus Google
+  Places, Lebanon only, on the private routing reference that is not in Git) and the worker
+  checks each confirmed order against that reference's snapshot. It needs
+  `OPENROUTER_API_KEY` and `GOOGLE_MAPS_API_KEY` and records usage in geography's own
+  ledger; each order's address work is a paid call. Checked offline with a stand-in
+  resolver, and the real resolver was loaded locally without calls; not yet run in the
+  service with real calls.
 - **Second-model review (A2).** On by default (`service.semantic_review`). The order
   conversation now runs the review with deferred geography when a reviewer is supplied; hosts
   that supply none behave as before. Not yet checked with a real model in this profile.
@@ -222,6 +231,7 @@ coordination_model_settings = "coordination-decision.toml"
 coordination_actor = "fixture-coordination-sender"
 coordination_merchants = ["fixture-merchant"]
 coordination_seconds = 60
+geography_settings = "routing-intake.toml"   # optional, off when absent; paid calls
 
 [service.takeover]
 quiet_hours = 2

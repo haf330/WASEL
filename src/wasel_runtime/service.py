@@ -154,6 +154,8 @@ class Service:
             results=self.runtime,
             reconcile=self._reconcile,
             lookup_wait_seconds=options.lookup_wait_seconds,
+            # SV8: a real resolver checks against its own company reference snapshot.
+            geography_context=getattr(getattr(geography, "reference", None), "snapshot_for", None),
             clock=self.clock,
         )
         self.worker_error: Exception | None = None
