@@ -858,10 +858,17 @@ class SQLiteCoordinationStore:
             return message, case_ids
 
     def resolve_hold(
-        self, message_id: UUID, clarification_id: UUID, routes, *, at: datetime
+        self,
+        message_id: UUID,
+        clarification_id: UUID,
+        routes,
+        *,
+        at: datetime,
+        anchored_case_ids: tuple[UUID, ...] = (),
     ) -> None:
         """Assign saved words and their later clarification together, exactly once."""
         routes = tuple(routes)  # merchant, case, original excerpt, clarification excerpt
+        anchored = set(anchored_case_ids)
         with self.database.transaction(write=True) as con:
             hold = con.execute(
                 "SELECT * FROM coordination_reply_holds WHERE message_id=?", (str(message_id),)
@@ -881,9 +888,10 @@ class SQLiteCoordinationStore:
                 raise InvalidMemory("invalid held reply candidates") from error
             if not routes or any(str(case_id) not in candidates for _, case_id, _, _ in routes):
                 raise MemoryConflict("resolved case was not eligible when reply was held")
-            # A tapped option (M117) is explicit evidence of its case, like a named order.
+            # A tapped option (M117) or verified reply anchor (M138) is explicit case evidence.
             if any(
                 clarification.choice != str(case_id)
+                and case_id not in anchored
                 and not names_order(
                     clarification.text, self._case(con, merchant_id, case_id).company_order_number
                 )

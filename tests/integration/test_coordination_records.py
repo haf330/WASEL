@@ -993,6 +993,39 @@ def test_held_reply_survives_restart_and_resolves_with_later_evidence(store, dat
         )
 
 
+def test_resolve_hold_accepts_explicit_anchored_case_ids_only_when_selected(store):
+    first = new_case(store, order=ORDER)
+    second = new_case(store, order=OTHER_ORDER)
+    thread = joined(store, first)
+    joined(store, second)
+    original, _ = store.record_inbound(
+        thread.thread_id, "tomorrow", dedupe_key="held-anchor", at=NOW
+    )
+    store.hold_inbound(original.message_id, (first.case_id, second.case_id))
+    clarification, _ = store.record_inbound(
+        thread.thread_id, "Ahmad's order", dedupe_key="clear-anchor", at=NOW
+    )
+    with pytest.raises(MemoryConflict, match="selected order"):
+        store.resolve_hold(
+            original.message_id,
+            clarification.message_id,
+            ((MERCHANT, first.case_id, original.text, clarification.text),),
+            at=NOW,
+            anchored_case_ids=(second.case_id,),
+        )
+    store.resolve_hold(
+        original.message_id,
+        clarification.message_id,
+        ((MERCHANT, first.case_id, original.text, clarification.text),),
+        at=NOW,
+        anchored_case_ids=(first.case_id,),
+    )
+    assert [m.text for m in store.case_messages(MERCHANT, first.case_id)] == [
+        "tomorrow",
+        "Ahmad's order",
+    ]
+
+
 def test_assigned_reply_cannot_later_be_held(store):
     case = new_case(store)
     thread = joined(store, case)

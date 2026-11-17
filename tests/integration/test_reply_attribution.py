@@ -130,3 +130,116 @@ def test_the_waiting_shortcut_refuses_a_reply_naming_another_order(play):
     other = play.store.load_case(MERCHANT, second).company_order_number
     result = receive(play, f"{other} is fine now")
     assert first not in result.case_ids
+
+
+def test_customer_anchors_reach_router_and_resolve_a_held_reply(play):
+    import json
+
+    from wasel_core.coordination.routing import ReplyRouter
+
+    cases = tuple(play.store.load_case(MERCHANT, i) for i in play.case_ids)
+    for case, name in zip(cases, ("Ahmad", "Sara"), strict=True):
+        play.company.coordination.set_order_details(
+            case.company_order_number,
+            tool.BASE_DETAILS | {"customer_name": name},
+            tool.BASE_DETAILS | {"customer_name": name},
+        )
+    coordinator = play._coordinator()
+    seen = []
+
+    class Model:
+        async def complete(self, messages, context):
+            task = json.loads(messages[1]["content"])
+            seen.append(task)
+            if task["held_reply"]:
+                spans = [(cases[0], task["held_reply"], "held")]
+            else:
+                spans = [
+                    (cases[0], "Ahmad is tomorrow", "current"),
+                    (cases[1], "Sara still wants it", "current"),
+                ]
+            return json.dumps(
+                {
+                    "unclear": False,
+                    "spans": [
+                        {
+                            "case_id": str(c.case_id),
+                            "order_number": c.company_order_number,
+                            "exact_words": words,
+                            "source": source,
+                        }
+                        for c, words, source in spans
+                    ],
+                }
+            )
+
+    coordinator.router = ReplyRouter(Model())
+    result = asyncio.run(
+        coordinator.receive(
+            tool.person("merchant"), "Ahmad is tomorrow, Sara still wants it", dedupe_key="names"
+        )
+    )
+    assert result.case_ids == tuple(c.case_id for c in cases)
+    assert {c["customer_name"] for c in seen[0]["eligible_cases"]} == {"Ahmad", "Sara"}
+    assert receive(play, HELD).status == "which_order"
+    result = asyncio.run(
+        coordinator.receive(
+            tool.person("merchant"), "Ahmad's order", dedupe_key="name-clarification"
+        )
+    )
+    assert result.case_ids == (cases[0].case_id,)
+    assert HELD in case_texts(play, cases[0].case_id)
+    assert HELD not in case_texts(play, cases[1].case_id)
+
+
+def test_released_message_numbers_reach_router_in_original_order(play):
+    import json
+
+    from wasel_core.coordination.routing import ReplyRouter
+
+    cases = tuple(play.store.load_case(MERCHANT, i) for i in play.case_ids)
+    references = []
+    for case in reversed(cases):
+        messages = [
+            m
+            for m in play.store.case_messages(MERCHANT, case.case_id)
+            if isinstance(m, OutboundMessage)
+            and m.send_result is not None
+            and m.thread_id == merchant_thread(play).thread_id
+        ]
+        references.append(messages[-1].send_result.provider_reference)
+    seen = []
+
+    class Model:
+        async def complete(self, messages, context):
+            seen.append(json.loads(messages[1]["content"]))
+            return json.dumps(
+                {
+                    "unclear": False,
+                    "spans": [
+                        {
+                            "case_id": str(c.case_id),
+                            "order_number": c.company_order_number,
+                            "exact_words": words,
+                        }
+                        for c, words in zip(
+                            reversed(cases), ("(1) tomorrow", "(2) don't cancel"), strict=True
+                        )
+                    ],
+                }
+            )
+
+    coordinator = play._coordinator()
+    coordinator.router = ReplyRouter(Model())
+    result = asyncio.run(
+        coordinator.receive(
+            tool.person("merchant"),
+            "(1) tomorrow, (2) don't cancel",
+            dedupe_key="numbered",
+            released_references=tuple(references),
+        )
+    )
+    assert set(result.case_ids) == set(play.case_ids)
+    by_id = {c["case_id"]: c for c in seen[0]["eligible_cases"]}
+    assert by_id[str(cases[1].case_id)]["message_item_numbers"] == [1]
+    assert by_id[str(cases[0].case_id)]["message_item_numbers"] == [2]

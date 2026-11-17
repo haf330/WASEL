@@ -114,13 +114,64 @@ def _issue_named(case: CoordinationCase, words: str) -> bool:
     return any(re.search(pattern, words, re.IGNORECASE) for pattern in _ISSUE_WORDS[case.trigger])
 
 
+@dataclass(frozen=True)
+class OrderAnchors:
+    """Trusted order names and positions in the specific outbound message being answered."""
+
+    customer_names: dict[UUID, str]
+    numbered_cases: dict[int, tuple[UUID, ...]]
+
+    def names(self, text, case, cases):
+        if names_order(text, case.company_order_number):
+            return True
+        name = self.customer_names.get(case.case_id, "").strip()
+        if (
+            name
+            and name != "-"
+            and re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", text, re.IGNORECASE)
+        ):
+            owners = {
+                (c.merchant_id, c.company_order_number)
+                for c in cases
+                if self.customer_names.get(c.case_id, "").strip().casefold() == name.casefold()
+            }
+            if len(owners) == 1:
+                return True
+        return any(
+            case.case_id in self.numbered_cases.get(int(n), ())
+            and len(self.numbered_cases[int(n)]) == 1
+            for n in re.findall(r"\((\d+)\)", text)
+        )
+
+    def ambiguous(self, text, cases):
+        for name in set(self.customer_names.values()):
+            name = name.strip()
+            if not name or name == "-":
+                continue
+            if re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", text, re.IGNORECASE):
+                owners = {
+                    (c.merchant_id, c.company_order_number)
+                    for c in cases
+                    if self.customer_names.get(c.case_id, "").strip().casefold() == name.casefold()
+                }
+                if len(owners) > 1:
+                    return True
+        return any(
+            len(self.numbered_cases.get(int(n), ())) != 1 for n in re.findall(r"\((\d+)\)", text)
+        )
+
+
 def validate_decision(
     decision: RoutingDecision,
     current_text: str,
     cases: tuple[CoordinationCase, ...],
     held_text: str | None = None,
+    anchors: OrderAnchors | None = None,
 ) -> tuple[AssignedSpan, ...] | None:
     """Reject unsupported, omitted or cross-case spans without asking the model again."""
+    anchors = anchors or OrderAnchors({}, {})
+    if anchors.ambiguous(current_text, cases):
+        return None
     if decision.unclear or not decision.spans:
         return None
     by_id = {case.case_id: case for case in cases}
@@ -133,11 +184,14 @@ def validate_decision(
         return None
     source_text = held_text if "held" in sources else current_text
     assert source_text is not None
+    source_anchors = OrderAnchors(anchors.customer_names, {}) if "held" in sources else anchors
+    if source_anchors.ambiguous(source_text, cases):
+        return None
     held_named_orders = (
         {
             case.company_order_number
             for case in cases
-            if names_order(held_text, case.company_order_number)
+            if source_anchors.names(held_text, case, cases)
         }
         if held_text is not None and "held" in sources
         else set()
@@ -154,7 +208,7 @@ def validate_decision(
             return None
         # A later clarification must explicitly name the selected order in the new text
         # (M38). A current reply may be placed from its case's conversation (M117).
-        if span.source == "held" and not names_order(current_text, case.company_order_number):
+        if span.source == "held" and not anchors.names(current_text, case, cases):
             return None
         # A later bare order number cannot silently contradict the only order
         # explicitly named by the saved original reply.
@@ -176,7 +230,7 @@ def validate_decision(
     named_orders = {
         case.company_order_number
         for case in cases
-        if names_order(source_text, case.company_order_number)
+        if source_anchors.names(source_text, case, cases)
     }
     if "current" in sources:
         # A reply naming orders goes exactly to the orders it names. One naming none can
@@ -190,7 +244,7 @@ def validate_decision(
             case.company_order_number
             for case in cases
             if case.company_order_number != item.case.company_order_number
-            and names_order(item.exact_words, case.company_order_number)
+            and source_anchors.names(item.exact_words, case, cases)
         }
         for other in other_orders:
             if not any(
@@ -237,8 +291,10 @@ class ReplyRouter:
         *,
         held_text: str | None = None,
         conversations: dict | None = None,
+        anchors: OrderAnchors | None = None,
     ) -> tuple[AssignedSpan, ...] | None:
         """One structured call. A provider or validation failure means hold and ask."""
+        anchors = anchors or OrderAnchors({}, {})
         context = EvaluationContext(self.limits, self.allowance)
         task = {
             "current_reply": current_text,
@@ -248,6 +304,10 @@ class ReplyRouter:
                     "case_id": str(case.case_id),
                     "order_number": case.company_order_number,
                     "issue": case.trigger.value,
+                    "customer_name": anchors.customer_names.get(case.case_id),
+                    "message_item_numbers": [
+                        n for n, ids in anchors.numbered_cases.items() if case.case_id in ids
+                    ],
                     # Only this person's own exchange on the case, oldest first (M117).
                     "conversation_with_this_person": list(
                         (conversations or {}).get(case.case_id, ())
@@ -263,11 +323,7 @@ class ReplyRouter:
         result = None
         status = "held"
         failure_code = None
-        named = {
-            c.company_order_number
-            for c in cases
-            if names_order(current_text, c.company_order_number)
-        }
+        named = {c.company_order_number for c in cases if anchors.names(current_text, c, cases)}
         path = (
             "choice"
             if self.chooser is not None and held_text is None and len(named) <= 1
@@ -285,10 +341,10 @@ class ReplyRouter:
                 context.start_model()
                 if path == "choice":
                     decision = await self._choose(task, current_text, cases, context)
-                    result = validate_decision(decision, current_text, cases, held_text)
+                    result = validate_decision(decision, current_text, cases, held_text, anchors)
                 else:
                     result = await self._agreeing_spans(
-                        messages, current_text, cases, held_text, context
+                        messages, current_text, cases, held_text, context, anchors
                     )
                 status = "assigned" if result is not None else "held"
         except _Held:
@@ -337,7 +393,12 @@ class ReplyRouter:
             conversation = conversations.get(str(case.case_id), [])
             asked = _latest(conversation, "we_said") or "(nothing asked yet)"
             answered = _latest(conversation, "they_said")
-            summary[key] = {"order_number": case.company_order_number, "our_latest_question": asked}
+            summary[key] = next(
+                item.copy()
+                for item in task["eligible_cases"]
+                if item["case_id"] == str(case.case_id)
+            )
+            summary[key]["our_latest_question"] = asked
             if answered:
                 summary[key]["their_earlier_answer"] = answered
             questions[key] = {
@@ -369,7 +430,7 @@ class ReplyRouter:
             ),
         )
 
-    async def _agreeing_spans(self, messages, current_text, cases, held_text, context):
+    async def _agreeing_spans(self, messages, current_text, cases, held_text, context, anchors):
         """Run the span call `agreeing_tries` times; keep the first result only if every
         try passed the gate with the same cases (M124)."""
         results = []
@@ -378,7 +439,7 @@ class ReplyRouter:
                 context.start_model()
             raw = await self.model.complete(messages, context)
             decision = RoutingDecision.model_validate_json(raw)
-            results.append(validate_decision(decision, current_text, cases, held_text))
+            results.append(validate_decision(decision, current_text, cases, held_text, anchors))
             if results[-1] is None:
                 return None
         chosen = {frozenset(item.case.case_id for item in result) for result in results}

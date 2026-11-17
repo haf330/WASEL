@@ -21,7 +21,7 @@ from uuid import UUID
 from wasel_core.coordination.clocks import clock_triggers
 from wasel_core.coordination.contacts import holder_route
 from wasel_core.coordination.messages import CaseMessenger
-from wasel_core.coordination.routing import ReplyRouter
+from wasel_core.coordination.routing import OrderAnchors, ReplyRouter
 from wasel_core.coordination.tools import (
     CaseTools,
     send_proposal,
@@ -377,6 +377,7 @@ class CaseCoordinator:
         dedupe_key: str,
         reply_to: str | None = None,
         choice: str | None = None,
+        released_references: tuple[str, ...] = (),
     ) -> ReceiveResult:
         """Save a person's message and wake the case it belongs to.
 
@@ -405,7 +406,21 @@ class CaseCoordinator:
                 return ReceiveResult("no_open_case")
             open_cases = tuple(self._handling_case(case) for case in open_cases)
             pending = self.store.pending_hold(thread.thread_id)
-            signalled = await self._route_by_signal(thread, message, open_cases, pending, now)
+            anchors = await self._router_anchors(thread, open_cases, released_references)
+            signalled = (
+                None
+                if message.choice is None
+                and (
+                    released_references
+                    or anchors.ambiguous(message.text, open_cases)
+                    or any(
+                        anchors.names(message.text, c, open_cases)
+                        and not names_order(message.text, c.company_order_number)
+                        for c in open_cases
+                    )
+                )
+                else await self._route_by_signal(thread, message, open_cases, pending, now)
+            )
             if signalled is not None:
                 return signalled
             routed = None
@@ -415,7 +430,21 @@ class CaseCoordinator:
                 candidates = tuple(c for c in open_cases if c.case_id in candidate_ids)
                 if (
                     len(candidates) == 1
-                    and self._simple_clarification(message.text, candidates[0].company_order_number)
+                    and not anchors.ambiguous(message.text, open_cases)
+                    and (
+                        self._simple_clarification(message.text, candidates[0].company_order_number)
+                        or anchors.names(message.text, candidates[0], open_cases)
+                    )
+                    and not any(
+                        anchors.names(message.text, c, open_cases)
+                        for c in open_cases
+                        if c.case_id != candidates[0].case_id
+                    )
+                    and not any(
+                        anchors.names(held.text, c, open_cases)
+                        for c in open_cases
+                        if c.case_id != candidates[0].case_id
+                    )
                     and not self._names_other_order(held.text, candidates[0].company_order_number)
                 ):
                     case = candidates[0]
@@ -424,6 +453,9 @@ class CaseCoordinator:
                         message.message_id,
                         ((case.merchant_id, case.case_id, held.text, message.text),),
                         at=now,
+                        anchored_case_ids=(
+                            (case.case_id,) if anchors.names(message.text, case, open_cases) else ()
+                        ),
                     )
                     await self._wake_replies((case,), thread.thread_id, now)
                     return ReceiveResult("attached", (case.case_id,))
@@ -433,6 +465,7 @@ class CaseCoordinator:
                         open_cases,
                         held_text=held.text,
                         conversations=self._router_conversations(thread, open_cases),
+                        anchors=anchors,
                     )
                     routing_attempted = True
                     if (
@@ -453,12 +486,23 @@ class CaseCoordinator:
                                 for item in routed
                             ),
                             at=now,
+                            anchored_case_ids=tuple(
+                                item.case.case_id
+                                for item in routed
+                                if anchors.names(message.text, item.case, open_cases)
+                            ),
                         )
                         chosen = tuple(item.case for item in routed)
                         await self._wake_replies(chosen, thread.thread_id, now)
                         return ReceiveResult("attached", tuple(c.case_id for c in chosen))
-            if len(open_cases) == 1 and not self._names_other_order(
-                message.text, open_cases[0].company_order_number
+            if (
+                len(open_cases) == 1
+                and (
+                    not released_references
+                    or anchors.names(message.text, open_cases[0], open_cases)
+                )
+                and not anchors.ambiguous(message.text, open_cases)
+                and not self._names_other_order(message.text, open_cases[0].company_order_number)
             ):
                 case = open_cases[0]
                 self.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)
@@ -469,6 +513,7 @@ class CaseCoordinator:
                     message.text,
                     open_cases,
                     conversations=self._router_conversations(thread, open_cases),
+                    anchors=anchors,
                 )
             if routed is not None and any(item.source != "current" for item in routed):
                 routed = None
@@ -535,6 +580,34 @@ class CaseCoordinator:
         self.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)
         await self._wake_replies((case,), thread.thread_id, now)
         return ReceiveResult("attached", (case.case_id,))
+
+    async def _router_anchors(self, thread, cases, released_references):
+        names, numbered = {}, {}
+        contexts = {}
+        for case in cases:
+            if case.merchant_id not in contexts:
+                contexts[case.merchant_id] = await self._context(case.merchant_id)
+            context = contexts[case.merchant_id]
+            if context is not None:
+                request = CompanyOrderReadRequest(
+                    company_order_number=case.company_order_number, account_context=context
+                )
+                result = await self.company.read_order_details(request)
+                if result.status == LogisticsReadStatus.FOUND and result.matches_request(request):
+                    names[case.case_id] = result.details.current.customer_name
+        messages = self.store.thread_messages(thread.thread_id)
+        for index, reference in enumerate(released_references, 1):
+            linked = set()
+            for message in messages:
+                if (
+                    isinstance(message, OutboundMessage)
+                    and message.send_result is not None
+                    and message.send_result.provider_reference == reference
+                ):
+                    linked.update(self.store.message_case_ids(message.message_id))
+            # Preserve the original position, even if that case has since closed.
+            numbered[index] = tuple(c.case_id for c in cases if c.case_id in linked)
+        return OrderAnchors(names, numbered)
 
     def _router_conversations(self, thread, open_cases, limit=6):
         """Each case's own exchange with this person only, oldest first (M117)."""

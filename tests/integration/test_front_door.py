@@ -77,7 +77,8 @@ class Coordination:
     def owns_message(self, person, provider_reference):
         return provider_reference in self.owned
 
-    async def receive(self, person, text, *, dedupe_key, reply_to, choice):
+    async def receive(self, person, text, *, dedupe_key, reply_to, choice, released_references=()):
+        self.released_references = released_references
         self.seen.append((text, reply_to, choice))
         return "attached"
 
@@ -311,6 +312,7 @@ def test_a_reply_to_the_released_message_goes_to_coordination(world):
     routed = world["send"]("2 yes it is", reply_to=released)
     assert routed.route == "coordination:attached"
     assert world["coordination"].seen[-1] == ("2 yes it is", None, None)
+    assert world["coordination"].released_references == world["memory"].held_in_release(released)
 
 
 def test_people_with_no_task_are_never_held(world):

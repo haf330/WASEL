@@ -158,6 +158,7 @@ class CoordinationEntry(Protocol):
         dedupe_key: str,
         reply_to: str | None,
         choice: str | None,
+        released_references: tuple[str, ...] = (),
     ) -> str: ...
 
 
@@ -352,7 +353,9 @@ class FrontDoor:
             # coordination's router decides between their cases.
             carried = self.memory.held_in_release(event.reply_to)
             reply_to = carried[0] if len(carried) == 1 else None
-            return await self._to_coordination(event, reply_to=reply_to)
+            return await self._to_coordination(
+                event, reply_to=reply_to, released_references=carried if len(carried) > 1 else ()
+            )
         if event.reply_to is not None:
             topic = self.memory.topic_for_message(event.reply_to)
             if topic is not None:
@@ -540,13 +543,16 @@ class FrontDoor:
         await self._say(event.person, None, _bilingual(pair, language, kind=kind))
         return Routed("old_topic", topic.topic_id)
 
-    async def _to_coordination(self, event: Incoming, reply_to="unchanged") -> Routed:
+    async def _to_coordination(
+        self, event: Incoming, reply_to="unchanged", released_references=()
+    ) -> Routed:
         result = await self.coordination.receive(
             event.person,
             event.text,
             dedupe_key=event.dedupe_key,
             reply_to=event.reply_to if reply_to == "unchanged" else reply_to,
             choice=event.choice,
+            **({"released_references": released_references} if released_references else {}),
         )
         return Routed(f"coordination:{result}")
 

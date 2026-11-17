@@ -214,3 +214,99 @@ def test_the_router_sees_each_cases_own_conversation():
         {"we_said": "Order SIM-A-1001: what happened?"}
     ]
     assert by_id[str(second.case_id)]["conversation_with_this_person"] == []
+
+
+def test_customer_names_split_and_clarify_without_literal_order_numbers():
+    from wasel_core.coordination.routing import OrderAnchors
+
+    first, second = case("4001"), case("4002")
+    anchors = OrderAnchors({first.case_id: "Ahmad", second.case_id: "Sara"}, {})
+    words = ("Ahmad is tomorrow", "Sara still wants it")
+    decision = decide(choice(first, words[0]), choice(second, words[1]))
+    routed = validate_decision(decision, ", ".join(words), (first, second), anchors=anchors)
+    assert [item.case.case_id for item in routed] == [first.case_id, second.case_id]
+    held = validate_decision(
+        decide(choice(first, "tomorrow", "held")),
+        "Ahmad's order",
+        (first, second),
+        held_text="tomorrow",
+        anchors=anchors,
+    )
+    assert held[0].case.case_id == first.case_id
+    assert (
+        validate_decision(
+            decide(choice(second, words[0]), choice(first, words[1])),
+            ", ".join(words),
+            (first, second),
+            anchors=anchors,
+        )
+        is None
+    )
+    duplicate = OrderAnchors({first.case_id: "Ahmad", second.case_id: "Ahmad"}, {})
+    assert (
+        validate_decision(
+            decide(choice(first, "Ahmad is tomorrow")),
+            "Ahmad is tomorrow",
+            (first, second),
+            anchors=duplicate,
+        )
+        is None
+    )
+
+
+def test_numbered_anchors_use_message_positions_and_reject_missing_context():
+    from wasel_core.coordination.routing import OrderAnchors
+
+    first, second = case("4001"), case("4002")
+    anchors = OrderAnchors({}, {1: (second.case_id,), 2: (first.case_id,)})
+    words = ("(1) is tomorrow", "(2) don't cancel")
+    decision = decide(choice(second, words[0]), choice(first, words[1]))
+    text = ", ".join(words)
+    routed = validate_decision(decision, text, (first, second), anchors=anchors)
+    assert [item.case.case_id for item in routed] == [second.case_id, first.case_id]
+    assert validate_decision(decision, text, (first, second)) is None
+    assert (
+        validate_decision(
+            decide(choice(first, "(3) tomorrow")), "(3) tomorrow", (first, second), anchors=anchors
+        )
+        is None
+    )
+    assert (
+        validate_decision(
+            decide(choice(first, words[0]), choice(second, words[1])),
+            text,
+            (first, second),
+            anchors=anchors,
+        )
+        is None
+    )
+
+
+def test_router_passes_trusted_customer_and_number_anchors_to_model_and_gate():
+    from wasel_core.coordination.routing import OrderAnchors
+
+    first, second = case("4001"), case("4002")
+    anchors = OrderAnchors(
+        {first.case_id: "Ahmad", second.case_id: "Sara"},
+        {1: (first.case_id,), 2: (second.case_id,)},
+    )
+    words = ("(1) tomorrow", "(2) don't cancel")
+    seen = []
+
+    class Model:
+        async def complete(self, messages, context):
+            seen.append(json.loads(messages[1]["content"]))
+            return json.dumps(
+                {"unclear": False, "spans": [choice(first, words[0]), choice(second, words[1])]}
+            )
+
+    result = asyncio.run(
+        ReplyRouter(Model()).route(
+            ", ".join(words),
+            (first, second),
+            anchors=anchors,
+        )
+    )
+    assert len(result) == 2
+    assert seen[0]["eligible_cases"][0]["customer_name"] == "Ahmad"
+    assert seen[0]["eligible_cases"][1]["message_item_numbers"] == [2]

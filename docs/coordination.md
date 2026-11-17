@@ -616,3 +616,20 @@ raw trace, audit and review are in the workspace R151 record. No product behavio
 no replay or other paid run occurred, and no real integration was tested. D5 stays incomplete.
 General confirmation/role-sensitive flow fixes should be checked on both trigger kinds, with
 any cancellation input/schema changes reviewed under M83/M89 before an authorized live replay.
+
+## Customer and combined-message anchors (M138)
+
+The coordinator reads each eligible case's customer name from scoped company order
+details and passes it to ReplyRouter and the same Python validation gate. Exact,
+case-insensitive whole-name mentions identify an order only when unique among this
+person's open orders; no fuzzy names or inferred spellings. Customer names can also
+clarify a saved held reply. Missing names leave order-number routing available.
+
+The front door passes the original ordered held references when a reply targets a
+combined outbox message. The coordinator resolves each reference using this person's
+outbound case links and supplies its `(n)` positions. Closing a case never renumbers
+the message. Unknown/ambiguous positions and duplicate customer names are held.
+Numbering is scoped to that specific reply-to message, never inferred from case order.
+The model sees the same names/positions that validate its exact excerpts; cross-case,
+omission and held-reply contradiction checks also use those anchors. Scripted offline
+tests verify these paths; no fresh live-model quality claim is made.

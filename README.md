@@ -27,6 +27,12 @@ comparison (`tool-loop:57765a8f57ad`), the resolver scored 148/150 with 0 wrong 
 with Google disabled (`--no-google`); the 2026-11-01 scores above remain historical
 (note: 33 of 50 answer-key cases remain pending owner review).
 
+Coordination replies can identify an open order by its unique customer name as well as
+its order number. Replies to a released combined message also carry its original
+`(1)`, `(2)` positions into routing and validation. Duplicate names and unmapped
+positions are held; exact excerpts and cross-case checks still apply. Offline checks
+cover the wiring; real-model acceptance of these new anchors remains pending.
+
 ## What works today
 
 Local synthetic workflow, not production. Details live in `docs/`:

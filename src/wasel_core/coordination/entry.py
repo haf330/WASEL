@@ -31,8 +31,15 @@ class CoordinationFrontEntry:
     def restart_silence(self, person: MessageRecipient) -> int:
         return self.coordinator.restart_silence(person)
 
-    async def receive(self, person, text, *, dedupe_key, reply_to, choice) -> str:
+    async def receive(
+        self, person, text, *, dedupe_key, reply_to, choice, released_references=()
+    ) -> str:
         result = await self.coordinator.receive(
-            person, text, dedupe_key=dedupe_key, reply_to=reply_to, choice=choice
+            person,
+            text,
+            dedupe_key=dedupe_key,
+            reply_to=reply_to,
+            choice=choice,
+            released_references=released_references,
         )
         return result.status
