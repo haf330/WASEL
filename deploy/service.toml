@@ -54,6 +54,13 @@ host = "0.0.0.0"
 port = 8780
 log_level = "info"
 usage_directory = "/data/usage"
+pickup_model_settings = "pickup-luna.toml"
+coordination_model_settings = "coordination-decision.toml"
+coordination_actor = "fixture-coordination-sender"
+coordination_merchants = ["fixture-merchant"]
+# Optional real geography (mount your private routing reference + GOOGLE_MAPS_API_KEY, and
+# point geography_settings in that routing TOML to /app/deploy/geography-luna.toml):
+# geography_settings = "/data/routing-intake.toml"
 semantic_review = true
 lookup_wait_seconds = 60
 worker_seconds = 1

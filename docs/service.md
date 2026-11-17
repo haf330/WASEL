@@ -322,7 +322,7 @@ fresh volume. Use `--host`, `--port`, or `--log-level` to override `service.*` a
 default the fixture merchant), with no web entry: `/order`, `/pickup`, `/tap ID`, `/now`,
 `/health`, `/quit`.
 
-### Container deployment (S2)
+### Container deployment (S2 / S2b)
 
 - `Dockerfile`: Python 3.12 slim + `tzdata`, locked `uv` install, non-root user `wasel`,
   `/data` volume, `HEALTHCHECK` on `/health`, plus a `test` target for CI offline tests.
@@ -330,9 +330,25 @@ default the fixture merchant), with no web entry: `/order`, `/pickup`, `/tap ID`
   `--test-chat` off) bound to host loopback `127.0.0.1:8780:8780` with `restart: unless-stopped`
   and one local named volume `wasel_data:/data`. Optional `sim-chat` (`--profile sim`) runs
   `--test-chat` on `127.0.0.1:8781:8781` with its own `wasel_sim_data:/data` volume.
-- `deploy/Caddyfile.example`: TLS reverse-proxy template exposing only `/channel/events` and
+- `deploy/`: `service.toml` wires container-ready model configs (`deploy/pickup-luna.toml`,
+  `deploy/coordination-decision.toml`; `deploy/geography-luna.toml` is ready for a mounted
+  routing reference) whose usage ledgers and JSONL logs stay inside `/data/usage` and `/data/logs`.
+  `deploy/Caddyfile.example` is a TLS reverse-proxy template exposing only `/channel/events` and
   `/health` publicly; reach `/operations` on the host loopback or via SSH tunnel
   (`ssh -L 8780:127.0.0.1:8780 user@server`).
+- **Online backup & manual schema upgrade (S2b):**
+  - Take a live backup without stopping the container (`sqlite3.Connection.backup()` +
+    `PRAGMA quick_check` for all existing configured SQLite files: application, simulator,
+    usage `reservations`/`calls`/`turns`, and model ledgers; defaults to
+    `<data>/backups/<UTC timestamp>`):
+    ```sh
+    docker compose exec app python -m wasel_runtime --settings /app/deploy/service.toml db-backup
+    ```
+  - Application schema upgrades stay explicit (never silent on restart): `serve` checks the
+    existing database schema before opening model routes and fails fast if an upgrade is needed.
+    Before starting an image with a new `SCHEMA_VERSION`, run an online `db-backup`, stop `app`,
+    run `docker compose run --rm app python -m wasel_runtime --settings /app/deploy/service.toml db-upgrade`,
+    and start `app` again.
 
 Checked on 2026-11-17 by starting the real server: health, a refused request without the
 secret, an unknown sender's fixed reply read back from `/channel/sent`, and a clean stop. No

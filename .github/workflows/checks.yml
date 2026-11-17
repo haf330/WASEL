@@ -80,4 +80,5 @@ jobs:
           test "$ops_code" = "200"
           rebound_code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://127.0.0.1:18780/operations)
           test "$rebound_code" = "403"
+          docker exec wasel-smoke python -m wasel_runtime --settings /app/deploy/service.toml db-backup --output-dir /data/ci-backup | grep -q '"/data/ci-backup/wasel.sqlite3"'
           docker stop wasel-smoke

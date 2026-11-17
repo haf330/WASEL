@@ -23,7 +23,7 @@ from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.conversation.front_door import Incoming
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.messaging import MessageRecipient
-from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.database import InvalidMemory, SQLiteDatabase
 from wasel_runtime.geography.settings import load_credentials_file, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
 from wasel_runtime.intake_turn import LAST_RESORT, ROUTES, Endpoint, IntakeUsage
@@ -75,6 +75,17 @@ def ensure_service_storage(
         if not settings.simulator_database.exists():
             SimulatorState.initialize(settings.simulator_database)
             log.info("Initialized simulator database at %s", settings.simulator_database)
+    if settings.application_database.exists():
+        try:
+            SQLiteDatabase(settings.application_database, dataset="synthetic")
+        except InvalidMemory as error:
+            log.error(
+                "Application database %s failed schema check "
+                "(back up with db-backup, then run db-upgrade): %s",
+                settings.application_database,
+                error,
+            )
+            raise
     if not initialize_ledgers:
         return
     directory = settings.service.usage_directory or (settings.application_database.parent / "usage")

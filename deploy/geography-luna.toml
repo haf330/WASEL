@@ -1,0 +1,35 @@
+# Container geography model settings. Usage ledger and diagnostics live under /data (the
+# persisted Docker volume); missing ledgers are created automatically on `serve` when
+# `service.geography_settings` is wired to a mounted routing reference config.
+usage_ledger = "/data/usage/geographic-usage.sqlite3"
+diagnostics_file = "/data/logs/geographic-diagnostics.jsonl"
+# No spending limit (owner decision 2026-11-01); the ledger still records every
+# reservation. Set total_usage_usd and run budget-set-limit to restore one.
+google_request_upper_usd = "0.017"
+provider_terms_checked = true
+pricing_checked_at = "2026-10-29T00:00:00Z"
+dataset = "synthetic"
+
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "azure"
+response_provider = "Azure"
+input_usd_per_million = "0.1"
+output_usd_per_million = "0.5"
+max_output_tokens = 2048
+token_parameter = "max_completion_tokens"
+reasoning_effort = "none"
+
+# Sized for the tool-loop resolver: up to 10 short steps plus retries, and at
+# most 3 Google searches per address. Address assessment shares these limits.
+[limits]
+total_seconds = 180
+model_seconds = 30
+evidence_seconds = 10
+model_attempts = 12
+output_corrections = 2
+model_retries = 2
+evidence_lookups = 3
+findings = 5
+evidence_retries = 1
+evidence_http_requests = 4

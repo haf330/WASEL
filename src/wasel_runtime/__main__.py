@@ -28,6 +28,12 @@ def parser() -> argparse.ArgumentParser:
         "sim-serve",
     ):
         commands.add_parser(name)
+    backup = commands.add_parser("db-backup", help="Online SQLite backup of configured databases")
+    backup.add_argument(
+        "--output-dir",
+        type=Path,
+        help="Destination directory (default: <data>/backups/<UTC timestamp>)",
+    )
     service = commands.add_parser("serve", help="Start the single service (simulator only)")
     service.add_argument("--console", action="store_true", help="Talk to it from this terminal")
     service.add_argument("--sender", default="fixture-merchant-sender")
@@ -110,6 +116,10 @@ def run(args) -> dict:
     if args.command == "db-upgrade":
         SQLiteDatabase.upgrade(settings.application_database, dataset="synthetic")
         return {"upgraded": True, "dataset": "synthetic"}
+    if args.command == "db-backup":
+        from wasel_runtime.backup import backup_service_databases
+
+        return backup_service_databases(settings, output_dir=args.output_dir)
     if args.command.startswith("sim-"):
         from wasel_runtime.simulator.company import SimulatedCompany
         from wasel_runtime.simulator.fixtures import load_catalogs

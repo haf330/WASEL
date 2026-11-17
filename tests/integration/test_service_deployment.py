@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sqlite3
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,9 +10,11 @@ import pytest
 from pydantic import ValidationError
 from test_service import Model
 
-from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.database import SCHEMA_VERSION, SQLiteDatabase
 from wasel_runtime.__main__ import main
+from wasel_runtime.geography.settings import load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
+from wasel_runtime.intake_turn import IntakeUsage
 from wasel_runtime.serve import ensure_service_storage
 from wasel_runtime.service import Service
 from wasel_runtime.settings import ServiceSettings, load_settings
@@ -101,6 +104,26 @@ def test_deploy_service_toml_loads_and_validates():
         "192.168.0.0/16",
         "10.0.0.0/8",
     )
+    assert settings.service.pickup_model_settings == Path("deploy/pickup-luna.toml").resolve()
+    assert (
+        settings.service.coordination_model_settings
+        == Path("deploy/coordination-decision.toml").resolve()
+    )
+    assert settings.service.coordination_actor == "fixture-coordination-sender"
+    assert settings.service.coordination_merchants == ("fixture-merchant",)
+
+    for name, ledger_name, log_name in (
+        ("pickup-luna.toml", "pickup-usage.sqlite3", "pickup-diagnostics.jsonl"),
+        (
+            "coordination-decision.toml",
+            "coordination-usage.sqlite3",
+            "coordination-diagnostics.jsonl",
+        ),
+        ("geography-luna.toml", "geographic-usage.sqlite3", "geographic-diagnostics.jsonl"),
+    ):
+        model_settings = load_geo_settings(Path("deploy") / name)
+        assert model_settings.usage_ledger.parts[-3:] == ("data", "usage", ledger_name)
+        assert model_settings.diagnostics_file.parts[-3:] == ("data", "logs", log_name)
 
 
 @pytest.mark.parametrize(
@@ -210,6 +233,9 @@ def test_container_files_keep_test_chat_disabled_on_default_service():
         ".dockerignore",
         "docker-compose.yml",
         "deploy/service.toml",
+        "deploy/pickup-luna.toml",
+        "deploy/coordination-decision.toml",
+        "deploy/geography-luna.toml",
         "deploy/Caddyfile.example",
     ):
         assert Path(rel).is_file(), f"missing {rel}"
@@ -217,3 +243,142 @@ def test_container_files_keep_test_chat_disabled_on_default_service():
     app_section, sim_section = compose.split("sim-chat:", 1)
     assert "--test-chat" not in app_section
     assert 'profiles: ["sim"]' in sim_section and "--test-chat" in sim_section
+
+
+def test_db_backup_copies_live_wal_and_usage_databases_via_cli(tmp_path, company, capsys):
+    settings_path = _copy_settings(tmp_path, with_models=True)
+    settings = load_settings(settings_path)
+    ensure_service_storage(settings, initialize_databases=True, initialize_ledgers=True)
+    Service(settings, endpoint=Model(), company=company)
+    IntakeUsage(tmp_path / "usage" / "calls.sqlite3", None)
+    UsageLedger(tmp_path / "pickup-usage.sqlite3", None).reserve(Decimal("0.42"))
+
+    # Put application_database into WAL mode and keep an active read snapshot open during backup.
+    writer = sqlite3.connect(settings.application_database)
+    writer.execute("PRAGMA journal_mode=WAL")
+    writer.execute(
+        "INSERT INTO seen_messages (identity, recorded_at) VALUES (?, ?)",
+        ("wal-backup-probe", "2026-11-18T00:00:00Z"),
+    )
+    writer.commit()
+    reader = sqlite3.connect(f"{settings.application_database.as_uri()}?mode=ro", uri=True)
+    reader.execute("BEGIN")
+    try:
+        backup_dir = tmp_path / "manual-backup"
+        rc = main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-backup",
+                "--output-dir",
+                str(backup_dir),
+            ]
+        )
+        assert rc == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["skipped_missing"] == []
+        roles = {item["role"] for item in payload["backed_up"]}
+        assert roles == {
+            "application",
+            "simulator",
+            "usage_reservations",
+            "usage_calls",
+            "usage_turns",
+            "pickup_usage",
+            "coordination_usage",
+            "geography_usage",
+        }
+
+        # Existing target refuses overwrite.
+        rc_dup = main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-backup",
+                "--output-dir",
+                str(backup_dir),
+            ]
+        )
+        assert rc_dup == 1
+        err_payload = json.loads(capsys.readouterr().err)
+        assert err_payload["error"]["code"] == "invalid_input"
+    finally:
+        reader.close()
+        writer.close()
+
+    # Verify backed-up files are consistent, complete, and preserve WAL-committed rows.
+    SQLiteDatabase(backup_dir / "wasel.sqlite3", dataset="synthetic")
+    verify_con = sqlite3.connect(backup_dir / "wasel.sqlite3")
+    try:
+        row = verify_con.execute(
+            "SELECT recorded_at FROM seen_messages WHERE identity=?", ("wal-backup-probe",)
+        ).fetchone()
+        assert row == ("2026-11-18T00:00:00Z",)
+    finally:
+        verify_con.close()
+    assert (backup_dir / "simulator.sqlite3").is_file()
+    assert (backup_dir / "usage" / "calls.sqlite3").is_file()
+    assert (backup_dir / "usage" / "turns.sqlite3").is_file()
+    assert (backup_dir / "usage" / "reservations.sqlite3").is_file()
+    assert UsageLedger(backup_dir / "pickup-usage.sqlite3", None).reserved_usd == Decimal("0.42")
+
+    # Default --output-dir creates distinct timestamped folders under <data>/backups/.
+    assert main(["--settings", str(settings_path), "db-backup"]) == 0
+    first_out = Path(json.loads(capsys.readouterr().out)["output_dir"])
+    assert main(["--settings", str(settings_path), "db-backup"]) == 0
+    second_out = Path(json.loads(capsys.readouterr().out)["output_dir"])
+    assert first_out.parent == tmp_path / "backups"
+    assert first_out != second_out
+    assert (first_out / "wasel.sqlite3").is_file()
+    assert (second_out / "wasel.sqlite3").is_file()
+
+
+def test_db_backup_skips_missing_optional_files_and_fails_without_app_db(tmp_path, capsys):
+    settings_path = _copy_settings(tmp_path, with_models=False)
+    assert main(["--settings", str(settings_path), "db-backup"]) == 1
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "memory_failure"
+
+    SQLiteDatabase.initialize(tmp_path / "wasel.sqlite3", dataset="synthetic")
+    backup_dir = tmp_path / "minimal-backup"
+    assert (
+        main(["--settings", str(settings_path), "db-backup", "--output-dir", str(backup_dir)]) == 0
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert [item["role"] for item in payload["backed_up"]] == ["application"]
+    assert len(payload["skipped_missing"]) == 4
+    assert (backup_dir / "wasel.sqlite3").is_file()
+
+
+def test_serve_fails_fast_before_endpoint_when_schema_needs_upgrade(
+    tmp_path, monkeypatch, capsys, caplog
+):
+    settings_path = _copy_settings(tmp_path, with_models=False)
+    settings = load_settings(settings_path)
+    SQLiteDatabase.initialize(
+        settings.application_database, dataset="synthetic", version=SCHEMA_VERSION - 1
+    )
+    monkeypatch.setenv("WASEL_CHANNEL_SECRET", "test-channel-secret-0001")
+
+    import wasel_runtime.serve as serve_module
+
+    def fail_if_called(*_args, **_kwargs):
+        raise AssertionError("live_endpoint must not be called when schema needs upgrade")
+
+    monkeypatch.setattr(serve_module, "live_endpoint", fail_if_called)
+
+    with caplog.at_level(logging.ERROR, logger="wasel.serve"):
+        rc = main(["--settings", str(settings_path), "serve", "--auto-init"])
+    assert rc == 1
+    err_payload = json.loads(capsys.readouterr().err)
+    assert err_payload["error"]["code"] == "invalid_stored_data"
+    assert any("db-backup" in r.message and "db-upgrade" in r.message for r in caplog.records)
+
+    # Backup before upgrade, then explicit upgrade succeeds and unlocks opening.
+    backup_dir = tmp_path / "pre-upgrade"
+    assert (
+        main(["--settings", str(settings_path), "db-backup", "--output-dir", str(backup_dir)]) == 0
+    )
+    capsys.readouterr()
+    assert main(["--settings", str(settings_path), "db-upgrade"]) == 0
+    assert json.loads(capsys.readouterr().out)["upgraded"] is True
+    SQLiteDatabase(settings.application_database, dataset="synthetic")

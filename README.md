@@ -126,13 +126,17 @@ Local synthetic workflow, not production. Details live in `docs/`:
   optional last route (K2, off by default). Every order-model call and every handled
   message or burst is timed beside the usage records (SV38). On plain turns the reading call's
   drafted reply is sent without a second call (SV44).
-  Container packaging (S2): `Dockerfile` (non-root Python 3.12 slim + `tzdata`, `/health`
+  Container packaging (S2 / S2b): `Dockerfile` (non-root Python 3.12 slim + `tzdata`, `/health`
   probe returning 503 on worker/timer failures), `docker-compose.yml` (single `app` service
   with `--auto-init`, `restart: unless-stopped`, local named volume `wasel_data`, host
   loopback binding `127.0.0.1:8780`, optional `sim-chat` under `--profile sim`),
-  `deploy/service.toml`, `deploy/Caddyfile.example` (`/channel/events` + `/health` behind TLS;
+  `deploy/service.toml` wired with container-ready model configs (`deploy/pickup-luna.toml`,
+  `deploy/coordination-decision.toml`, `deploy/geography-luna.toml` keeping ledgers and logs in
+  `/data`), `deploy/Caddyfile.example` (`/channel/events` + `/health` behind TLS;
   `/operations` via host loopback or SSH tunnel), automatic missing usage-ledger creation on
-  `serve`, and a `container` job in `.github/workflows/checks.yml`.
+  `serve`, online `db-backup` (`sqlite3.Connection.backup()` across all existing configured
+  SQLite files), early fail-fast schema check before model-endpoint checks (keeping `db-upgrade`
+  explicit), and a `container` job in `.github/workflows/checks.yml`.
   See [the single service](docs/service.md).
 - Company connection plumbing (SV50, schema 25): coordination can read company updates from
   a saved position, page by page, with catch-up, no repeats and expired-position recovery,
@@ -947,11 +951,12 @@ Use only invented data. Stage 0 commands reject real mode and real-data saving. 
 python -m wasel_runtime --settings examples/simulator.toml config-check
 python -m wasel_runtime --settings examples/simulator.toml db-init
 python -m wasel_runtime --settings examples/simulator.toml db-upgrade
+python -m wasel_runtime --settings examples/simulator.toml db-backup
 python -m wasel_runtime --settings examples/simulator.toml history-delete --merchant MERCHANT --conversation CONVERSATION_UUID --actor ADMIN_REFERENCE
 python -m wasel_runtime --settings examples/simulator.toml journal-inspect --merchant MERCHANT --reference SUBMISSION_UUID
 ```
 
-`db-init` explicitly creates a new application database and refuses to overwrite an existing file. Normal opening uses SQLite read/write-existing mode. `db-upgrade` upgrades a recognized application database in a transaction, retaining existing cases. Database identities prevent treating a simulator file as an application file. `SQLiteDatabase(path, dataset="synthetic")` opens the file; `SQLiteCaseStorage(database)` provides the existing async case port. `SQLiteOperationMemory(database)` implements the operation-memory port synchronously for local trusted callers; future async workflows can offload these local operations. The one-second default lock wait is a local bound, not company retry guidance.
+`db-init` explicitly creates a new application database and refuses to overwrite an existing file. Normal opening uses SQLite read/write-existing mode. `db-upgrade` upgrades a recognized application database in a transaction, retaining existing cases. `db-backup` copies all existing configured SQLite databases (application, simulator, usage ledgers/timings/calls) online via `sqlite3.Connection.backup()` and `PRAGMA quick_check` into `--output-dir` (or `<data>/backups/<UTC timestamp>`) without overwriting existing backup files. Database identities prevent treating a simulator file as an application file. `SQLiteDatabase(path, dataset="synthetic")` opens the file; `SQLiteCaseStorage(database)` provides the existing async case port. `SQLiteOperationMemory(database)` implements the operation-memory port synchronously for local trusted callers; future async workflows can offload these local operations. The one-second default lock wait is a local bound, not company retry guidance.
 
 Case identity is globally unique, reads/replacements are merchant-scoped, and revisions are compared under a SQLite write transaction. A write and its audit entry commit together. An uncertain commit acknowledgment returns `unknown`; callers must not blindly repeat writes. Stored input is revalidated on load. There is no business-transition or authorization enforcement in storage.
 
