@@ -247,11 +247,9 @@ the owner's report of Talabetak's external-processing approval dated 2026-10-29.
 retention. Use invented customer inputs only. A missing reference, approval or
 credential stops startup; there is no silent simulated geographic fallback.
 
-From the parent workspace, with its existing environment:
-
-```bash
-uv run --project WASEL python experiments/intake-playground/server.py --live --routing-settings WASEL/examples/routing-intake.toml --port 8779
-```
+The workspace playground that hosted this was retired on 2026-11-17. In the single service
+the same resolver runs in the background worker when `service.geography_settings` names
+`examples/routing-intake.toml` (see `docs/service.md`). Historical playground notes:
 
 The host retains its separate US$2 intake ledger and six model HTTP starts per
 merchant turn, including geographic retries and semantic repair/backup. The last
