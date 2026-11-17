@@ -16,10 +16,15 @@ translation in `wasel_runtime.company_api.client` should change.
   (`company_feed_events`) does nothing. A delay re-reads the order's history to get its
   step; a later change wakes the open case. A failed read, or a lookup that fails, leaves the
   position where it was: the next pass catches up, including after a restart.
-- **Expired position.** If the company no longer keeps updates from the saved position, the
-  reading starts again from the oldest kept update (repeats are ignored), a gap is recorded
-  (`company_feed_gaps`) and the active orders are read again. Nothing pretends no update was
-  missed.
+- **How far back (SV51).** The first connection asks the company for its current position
+  (`after=LATEST`) and starts there: nothing from before WASEL connected opens a case; the
+  active orders are read to see what is late or stuck now. While catching up, a missed delay
+  or rejection older than 24 hours (`catch_up_hours`) opens no case; it is recorded as too
+  old, with one warning per pass. A change on an order with an open case still wakes it.
+- **Expired position.** If the company no longer keeps updates from the saved position, a gap
+  is recorded (`company_feed_gaps`), reading continues from the oldest update still kept
+  (only the last 24 hours can open cases, repeats are ignored) and the active orders are read
+  again. Nothing pretends no update was missed.
 - **`ContractCompany`** reads over HTTP with a bearer credential. Short failures (429, 5xx,
   timeouts, dropped connections) are retried twice, waiting as long as the company asks, up
   to 30 seconds. Every read ends as found, no information, access denied, temporarily

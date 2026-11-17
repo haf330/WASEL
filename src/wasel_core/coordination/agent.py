@@ -31,6 +31,8 @@ from wasel_core.coordination.tools import (
 from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.accounts import AccountContext, AccountContextRequest
 from wasel_core.domain.company_events import (
+    LATEST,
+    OLDEST_KEPT,
     CompanyEvent,
     CompanyEventKind,
     CompanyEventsRequest,
@@ -341,22 +343,39 @@ class CaseCoordinator:
     # SV50 (CC1–CC3): company updates read page by page from a saved position.
 
     async def poll_events(
-        self, merchant_id: str, *, limit: int = 100, max_pages: int = 20
+        self,
+        merchant_id: str,
+        *,
+        limit: int = 100,
+        max_pages: int = 20,
+        catch_up_hours: float = 24,
     ) -> FeedPoll:
         """Read new company updates from the saved position and handle each once.
 
         The position moves only after a whole page is handled, so a stop mid-page reads that
         page again and repeats are ignored (CC2). A failed read or a failed lookup leaves the
-        position where it was. An expired position starts again from the oldest kept update,
-        records a gap and re-reads the active orders (CC3)."""
+        position where it was. With no saved position yet (the first connection), reading
+        starts from the company's current position: earlier updates never open cases (CC6).
+        An expired position records a gap and reads what the company still keeps (CC3). A
+        missed delay or rejection older than `catch_up_hours` opens no case (CC7). Both the
+        first connection and a gap re-read the active orders."""
         async with self.lock:
-            poll, expired = await self._read_events(merchant_id, limit, max_pages)
-        if expired:
+            poll, sweep = await self._read_events(merchant_id, limit, max_pages, catch_up_hours)
+        if sweep:
             await self.check_clocks(merchant_id)
         return poll
 
-    async def _read_events(self, merchant_id, limit, max_pages):
-        totals = {"pages": 0, "events": 0, "handled": 0, "repeated": 0}
+    async def _start_from_now(self, context, merchant_id):
+        """CC6: save the company's current position. Returns the failed page, if any."""
+        request = CompanyEventsRequest(account_context=context, cursor=LATEST)
+        page = await self.company.read_company_events(request)
+        if not page.matches_request(request) or page.status != LogisticsReadStatus.FOUND:
+            return page
+        self.store.save_feed_cursor(merchant_id, page.next_cursor, at=self.clock())
+        return None
+
+    async def _read_events(self, merchant_id, limit, max_pages, catch_up_hours):
+        totals = {"pages": 0, "events": 0, "handled": 0, "repeated": 0, "too_old": 0}
 
         def summary(status, reason=None, **extra):
             return FeedPoll(
@@ -367,40 +386,63 @@ class CaseCoordinator:
         if context is None:
             return summary(LogisticsReadStatus.ACCESS_DENIED, "account_unavailable"), False
         cursor = self.store.feed_cursor(merchant_id)
+        if cursor is None:
+            failed = await self._start_from_now(context, merchant_id)
+            if failed is not None:
+                return summary(failed.status, failed.reason or "page_mismatch"), False
+            # The first connection: the active orders show what is late or stuck right now.
+            return summary(LogisticsReadStatus.FOUND, started_from_now=True), True
+        oldest = self.clock() - timedelta(hours=catch_up_hours)
+        expired = False
         for _ in range(max_pages):
             request = CompanyEventsRequest(account_context=context, cursor=cursor, limit=limit)
             page = await self.company.read_company_events(request)
             if not page.matches_request(request):
                 return summary(LogisticsReadStatus.INVALID_COMPANY_DATA, "page_mismatch"), False
-            if page.cursor_expired:
-                now = self.clock()
-                self.store.record_feed_gap(merchant_id, "cursor_expired", at=now)
-                self.store.save_feed_cursor(merchant_id, None, at=now)
-                return summary(page.status, page.reason, expired=True), True
+            if page.cursor_expired and not expired:
+                # CC3/CC7: WASEL was reading before and missed updates. Read what the company
+                # still keeps; only the last `catch_up_hours` can open cases.
+                self.store.record_feed_gap(merchant_id, "cursor_expired", at=self.clock())
+                expired, cursor = True, OLDEST_KEPT
+                self.store.save_feed_cursor(merchant_id, cursor, at=self.clock())
+                continue
             if page.status != LogisticsReadStatus.FOUND:
                 return summary(page.status, page.reason), False
             totals["pages"] += 1
             totals["events"] += len(page.events)
+            too_old = 0
             for event in page.events:
-                outcome = await self._handle_event(context, event)
+                outcome = await self._handle_event(context, event, oldest)
                 if outcome is None:  # a lookup it needs failed: read this page again later
                     return summary(
                         LogisticsReadStatus.TEMPORARILY_UNAVAILABLE, "lookup_failed"
                     ), False
+                too_old += outcome == "too_old"
                 totals["repeated" if outcome == "repeated" else "handled"] += 1
+            if too_old and not totals["too_old"]:  # one warning per reading pass
+                self.store.record_feed_gap(merchant_id, "updates_too_old", at=self.clock())
+            totals["too_old"] += too_old
             self.store.save_feed_cursor(merchant_id, page.next_cursor, at=self.clock())
             cursor = page.next_cursor
             if not page.has_more:
-                return summary(LogisticsReadStatus.FOUND), False
-        return summary(LogisticsReadStatus.FOUND, None, more_waiting=True), False
+                return summary(LogisticsReadStatus.FOUND, expired=expired), expired
+        return summary(LogisticsReadStatus.FOUND, None, more_waiting=True, expired=expired), expired
 
-    async def _handle_event(self, context, event: CompanyEvent) -> str | None:
+    async def _handle_event(self, context, event: CompanyEvent, oldest) -> str | None:
         """Handle one update once. Returns what happened, or None when a needed read failed."""
         merchant = event.merchant_id
         if self.store.feed_event_seen(merchant, event.event_id):
             return "repeated"
         outcome = "ignored"
-        if event.kind == CompanyEventKind.CANCELLATION_REJECTED:
+        starts_a_case = event.kind in (
+            CompanyEventKind.CANCELLATION_REJECTED,
+            CompanyEventKind.ORDER_DELAYED,
+        )
+        if starts_a_case and event.occurred_at < oldest:
+            # CC7: missed for too long to start a case now; the active-order sweep still
+            # finds the order if it is late or stuck.
+            outcome = "too_old"
+        elif event.kind == CompanyEventKind.CANCELLATION_REJECTED:
             outcome = "opened" if await self._open_rejection(event.rejection) else "known"
         elif event.kind == CompanyEventKind.ORDER_DELAYED:
             request = CompanyOrderReadRequest(

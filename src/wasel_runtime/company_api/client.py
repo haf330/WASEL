@@ -17,6 +17,7 @@ import httpx
 from pydantic import ValidationError
 
 from wasel_core.domain.company_events import (
+    LATEST,
     CompanyEvent,
     CompanyEventKind,
     CompanyEventsPage,
@@ -367,13 +368,16 @@ class ContractCompany:
                 "/v1/coordination/events",
                 {
                     "merchant_id": merchant,
-                    "after": request.cursor or "START",
+                    "after": request.cursor,
                     "limit": request.limit,
                 },
             )
             raw = body.get("events")
             if not isinstance(raw, list) or not body.get("next_cursor"):
                 raise ReadFailed(LogisticsReadStatus.INVALID_COMPANY_DATA, "bad_events_page")
+            if request.cursor == LATEST and raw:
+                # The current position comes without updates; anything else is not understood.
+                raise ReadFailed(LogisticsReadStatus.INVALID_COMPANY_DATA, "latest_with_events")
             contacts = None
             events = []
             for item in raw:

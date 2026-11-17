@@ -48,11 +48,19 @@ class CompanyEvent(Record):
         return self
 
 
+# SV51 (CC6): ask for the company's current position instead of reading from its oldest
+# kept update. A page for it has no events, only where to continue.
+LATEST = "LATEST"
+# After an expired position: read from the oldest update the company still keeps (CC3/CC7).
+OLDEST_KEPT = "START"
+
+
 class CompanyEventsRequest(Record):
-    """`cursor` is the saved position (None: from the oldest kept event)."""
+    """`cursor` is the saved position, LATEST for the company's current position, or
+    OLDEST_KEPT for the oldest update it still keeps."""
 
     account_context: AccountContext
-    cursor: Text | None = None
+    cursor: Text = LATEST
     limit: int = Field(default=100, strict=True, gt=0, le=500)
 
 
@@ -106,5 +114,8 @@ class FeedPoll(Record):
     events: int = Field(default=0, ge=0)
     handled: int = Field(default=0, ge=0)
     repeated: int = Field(default=0, ge=0)
+    # SV51: missed updates too old to open a case (CC7); a fresh start from now (CC6).
+    too_old: int = Field(default=0, ge=0)
+    started_from_now: bool = False
     expired: bool = False
     more_waiting: bool = False

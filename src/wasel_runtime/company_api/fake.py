@@ -171,6 +171,15 @@ class PretendTalabetak:
 
         @app.get("/v1/coordination/events")
         def events(merchant_id: str, after: str = START, limit: int = 100):
+            mine = [e for e in self.events if e["merchant_id"] == merchant_id]
+            if after == "LATEST":  # the current position, without updates (CC6)
+                last = mine[-1]["sequence"] if mine else 0
+                return {
+                    "merchant_id": merchant_id,
+                    "events": [],
+                    "next_cursor": f"cursor-{last}",
+                    "has_more": False,
+                }
             position = 0 if after == START else int(after.removeprefix("cursor-"))
             if after != START and position + 1 < self.faults.oldest_kept_sequence:
                 return self._error(410, "cursor_expired")

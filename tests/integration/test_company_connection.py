@@ -89,12 +89,23 @@ def world(staff_case):
         return number
 
     w.order = order
+    w.connect = lambda: asyncio.run(w.coord.poll_events(MERCHANT))
     w.poll = lambda coord=None: asyncio.run((coord or w.coord).poll_events(MERCHANT))
     w.cases = lambda number: store.cases_for_order(MERCHANT, number)
+    w.later = lambda hours: simulator.state.advance(int(hours * 3600))
     return w
 
 
-def test_a_delay_opens_one_case_and_the_position_is_saved(world):
+@pytest.fixture
+def connected(world):
+    """WASEL has connected once: it reads from the company's position at that moment."""
+    first = world.connect()
+    assert first.started_from_now and world.store.feed_cursor(MERCHANT) == "cursor-0"
+    return world
+
+
+def test_a_delay_opens_one_case_and_the_position_is_saved(connected):
+    world = connected
     number = world.order()
     world.models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]))
     poll = world.poll()
@@ -109,7 +120,8 @@ def test_a_delay_opens_one_case_and_the_position_is_saved(world):
     assert (again.events, len(world.cases(number))) == (0, 1)
 
 
-def test_long_lists_are_read_page_by_page_and_repeats_are_ignored(world):
+def test_long_lists_are_read_page_by_page_and_repeats_are_ignored(connected):
+    world = connected
     world.pretend.page_size = 1
     world.pretend.faults.repeat_last_event = True
     first, second, third = world.order(), world.order(), world.order()
@@ -119,7 +131,8 @@ def test_long_lists_are_read_page_by_page_and_repeats_are_ignored(world):
     assert world.store.feed_cursor(MERCHANT) == "cursor-3"
 
 
-def test_a_short_failure_is_retried_with_the_companys_wait(world):
+def test_a_short_failure_is_retried_with_the_companys_wait(connected):
+    world = connected
     world.order()
     world.pretend.faults.fail = [503, 0]  # temporarily down, then a dropped connection
     world.pretend.faults.retry_after_seconds = 7
@@ -128,7 +141,8 @@ def test_a_short_failure_is_retried_with_the_companys_wait(world):
     assert world.pauses[:2] == [7, 2]
 
 
-def test_a_longer_outage_keeps_the_position_and_catches_up_after_a_restart(world):
+def test_a_longer_outage_keeps_the_position_and_catches_up_after_a_restart(connected):
+    world = connected
     first = world.order()
     world.poll()
     second = world.order()
@@ -142,22 +156,25 @@ def test_a_longer_outage_keeps_the_position_and_catches_up_after_a_restart(world
     assert len(world.cases(first)) == 1
 
 
-def test_an_expired_position_starts_again_records_a_gap_and_rereads_active_orders(world):
+def test_an_expired_position_reads_what_is_still_kept_records_a_gap_and_rereads_orders(
+    connected,
+):
+    world = connected
     world.order()
     world.poll()
-    for _ in range(3):
-        world.order()
-    world.pretend.faults.oldest_kept_sequence = 4  # events 2 and 3 are no longer kept
+    lost, _, kept = world.order(), world.order(), world.order()
+    world.pretend.faults.oldest_kept_sequence = 4  # updates 2 and 3 are no longer kept
+    world.pretend.requests.clear()
     poll = world.poll()
-    assert poll.expired and poll.status == LogisticsReadStatus.NO_INFORMATION
+    assert poll.expired and poll.status == LogisticsReadStatus.FOUND and poll.handled == 1
     assert [gap["reason"] for gap in world.store.feed_gaps(MERCHANT)] == ["cursor_expired"]
-    assert world.store.feed_cursor(MERCHANT) is None
+    assert len(world.cases(kept)) == 1 and not world.cases(lost)
+    assert world.store.feed_cursor(MERCHANT) == "cursor-4"
     assert "/v1/coordination/orders" in world.pretend.requests  # active orders re-read
-    resumed = world.poll()
-    assert resumed.status == LogisticsReadStatus.FOUND and resumed.handled == 1
 
 
-def test_a_rejected_cancellation_opens_a_case_with_the_merchant_contact(world):
+def test_a_rejected_cancellation_opens_a_case_with_the_merchant_contact(connected):
+    world = connected
     number = world.order(delayed=False)
     sequence = world.pretend.add_step(
         number, "Request Cancel", holder=DRIVER, reason="Customer did not answer."
@@ -177,7 +194,8 @@ def test_a_rejected_cancellation_opens_a_case_with_the_merchant_contact(world):
     assert case.trigger == "rejected_cancellation"
 
 
-def test_a_later_change_wakes_the_open_case(world):
+def test_a_later_change_wakes_the_open_case(connected):
+    world = connected
     number = world.order()
     world.poll()
     seen = len(world.models.m["decide"].seen)
@@ -187,7 +205,8 @@ def test_a_later_change_wakes_the_open_case(world):
     assert "new_company_step" in reasons  # how the agent is told about "order_changed"
 
 
-def test_an_update_that_cannot_be_translated_stops_the_read_without_skipping_it(world):
+def test_an_update_that_cannot_be_translated_stops_the_read_without_skipping_it(connected):
+    world = connected
     number = world.order(delayed=False)
     world.pretend.add_event(
         "cancellation.rejected",
@@ -196,7 +215,7 @@ def test_an_update_that_cannot_be_translated_stops_the_read_without_skipping_it(
     )
     poll = world.poll()
     assert poll.status == LogisticsReadStatus.INVALID_COMPANY_DATA
-    assert world.store.feed_cursor(MERCHANT) is None and not world.cases(number)
+    assert world.store.feed_cursor(MERCHANT) == "cursor-0" and not world.cases(number)
 
 
 def test_denied_access_is_reported_as_denied(world):
@@ -204,6 +223,43 @@ def test_denied_access_is_reported_as_denied(world):
     poll = world.poll(world.coordinator(world.connection(token="wrong")))
     assert poll.status == LogisticsReadStatus.ACCESS_DENIED
     assert world.store.feed_cursor(MERCHANT) is None
+
+
+def test_the_first_connection_starts_from_now_and_opens_no_past_cases(world):
+    """CC6: updates from before WASEL connected never open cases."""
+    past = world.order()
+    world.pretend.requests.clear()
+    first = world.connect()
+    assert first.started_from_now and first.events == 0 and not world.cases(past)
+    assert world.store.feed_cursor(MERCHANT) == "cursor-1"
+    assert "/v1/coordination/orders" in world.pretend.requests  # what is late or stuck now
+    new = world.order()
+    world.poll()
+    assert len(world.cases(new)) == 1 and not world.cases(past)
+
+
+def test_after_a_long_outage_old_missed_updates_open_no_case(connected):
+    """CC7: a missed delay older than 24 hours is recorded, not followed up."""
+    world = connected
+    old = world.order()
+    world.later(25)  # WASEL was down for more than a day
+    recent = world.order()
+    poll = world.poll()
+    assert (poll.too_old, poll.handled) == (1, 2)
+    assert not world.cases(old) and len(world.cases(recent)) == 1
+    assert [gap["reason"] for gap in world.store.feed_gaps(MERCHANT)] == ["updates_too_old"]
+    assert world.store.feed_cursor(MERCHANT) == "cursor-2"
+
+
+def test_an_old_change_still_wakes_a_case_that_is_open(connected):
+    world = connected
+    number = world.order()
+    world.poll()
+    world.pretend.add_step(number, "Delivered", holder=DRIVER, event="order.changed")
+    world.later(30)
+    seen = len(world.models.m["decide"].seen)
+    world.poll()
+    assert world.models.m["decide"].seen[seen:]  # the open case was woken
 
 
 def test_a_history_that_changes_while_paging_is_read_again(world):
