@@ -104,7 +104,7 @@ def test_messages_sent_in_a_row_become_one_turn_and_one_reply(world):
     assert [world.send(t).route for t in ("Name is Rana", "phone 03 111222", "Hamra")] == [
         "held"
     ] * 3
-    assert world.later(3.9) == 0 and not world.order.bursts and not world.texts()
+    assert world.later(6.9) == 0 and not world.order.bursts and not world.texts()
     assert world.later(0.2) == 1
     (burst,) = world.order.bursts
     assert [m.text for m in burst] == ["Name is Rana", "phone 03 111222", "Hamra"]
@@ -117,12 +117,12 @@ def test_messages_sent_in_a_row_become_one_turn_and_one_reply(world):
 def test_each_message_restarts_the_wait_up_to_the_longest_wait(world):
     started(world)
     world.send("one")
-    for n in range(9):  # a message every 3 seconds: the 4-second wait never ends
-        assert world.later(3) == 0
+    for n in range(5):  # a message every 5 seconds: the 7-second wait never ends
+        assert world.later(5) == 0
         world.send(f"more {n}")
-    assert world.later(2.9) == 0  # 29.9 s since the first message
+    assert world.later(4.9) == 0  # 29.9 s since the first message
     assert world.later(0.2) == 1  # B2: 30 s, handle what we have
-    assert len(world.order.bursts[0]) == 10
+    assert len(world.order.bursts[0]) == 6
 
 
 def test_a_single_message_waits_only_the_short_wait(world):
