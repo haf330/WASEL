@@ -435,3 +435,23 @@ def test_the_summary_waits_for_the_parcel_type(world):
     world.say("That is all.")
     summary = next(text for text in reversed(world.sent()) if "Customer: Rana Khoury" in text)
     assert "Parcel service: Normal" in summary
+
+
+def test_a_plain_question_turn_sends_the_drafted_reply(world, monkeypatch):
+    """SV44 in the service's own order chat: a turn that only adds the name, with the order
+    still incomplete, sends the reading's draft without a separate reply call."""
+    generate = world.model.generate
+
+    def with_draft(messages, *, proposal, audit=False, **kwargs):
+        message, usage = generate(messages, proposal=proposal, audit=audit, **kwargs)
+        if proposal and not audit:
+            arguments = json.loads(message["tool_calls"][0]["function"]["arguments"])
+            arguments["draft_reply"] = "Thanks. What is the phone number?"
+            message["tool_calls"][0]["function"]["arguments"] = json.dumps(arguments)
+        return message, usage
+
+    monkeypatch.setattr(world.model, "generate", with_draft)
+    world.send(menu=TopicKind.ORDER)
+    world.say(DETAILS[0][2])
+    assert world.model.replies == 0
+    assert world.sent()[-1].endswith("Thanks. What is the phone number?")
