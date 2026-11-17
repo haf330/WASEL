@@ -41,6 +41,12 @@ class ServiceSettings(Record):
     port: Annotated[int, Field(strict=True, ge=0, le=65535)] = 8780
     # SV3: the pickup model's own settings file; without it pickup is not offered.
     pickup_model_settings: Path | None = None
+    # SV4: the coordination agent. Its model settings file, the company account it reads
+    # with, and the merchants whose orders it watches. Without the first, it is not started.
+    coordination_model_settings: Path | None = None
+    coordination_actor: Text | None = None
+    coordination_merchants: tuple[Text, ...] = ()
+    coordination_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 60
     bursts: BurstTimings = BurstTimings()
     takeover: TakeoverTimings = TakeoverTimings()  # SN2: staff on the same number
 
@@ -139,7 +145,7 @@ def load_settings(path: Path) -> RuntimeSettings:
             data[field] = (path.resolve().parent / data[field]).resolve()
     service = data.get("service")
     if isinstance(service, dict):
-        for field in ("usage_directory", "pickup_model_settings"):
+        for field in ("usage_directory", "pickup_model_settings", "coordination_model_settings"):
             if field in service:
                 service[field] = (path.resolve().parent / service[field]).resolve()
     settings = RuntimeSettings.model_validate(data)

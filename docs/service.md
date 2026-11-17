@@ -16,7 +16,8 @@ not yet been run with a real model.
   result;
 - the draft, burst and worker timers, with `start()`, `stop()` and `health()`.
 
-Coordination is absent until it joins the service (`NoCoordination`).
+Coordination joins when the host supplies a coordinator (see below); otherwise it is absent
+(`NoCoordination`).
 
 ## Behaviour
 
@@ -53,6 +54,37 @@ company and sends the request to the branch recipient through the service's chan
 
 Offline tests with scripted model answers. The pickup conversation was live-checked on its
 own earlier; it has not been run with a real model through the service.
+
+## Coordination (SV4)
+
+Owner decisions F1–F3 are in the workspace `service_build_plan.md`. The existing case
+coordinator is connected **without changing its behaviour**.
+
+- The service builds it from `coordinator(store, messaging, company, policy, clock)`, with
+  the merchant outbox as its messaging, and gives the front door its entry. A merchant busy
+  in an order or pickup (or held by staff) gets coordination's questions when free.
+- `Service.coordinate_once()` polls rejections, delays and clocks for each merchant in
+  `service.coordination_merchants`, then runs due deadlines. A stoppable thread calls it
+  every `service.coordination_seconds`. All of it is serialized with merchant turns.
+- One clock: in simulator mode the service uses the simulator's clock, so company records and
+  deadlines agree.
+- People who are not merchants (drivers, branch staff, managers) are admitted when
+  coordination has written to them and they have an open case; with nothing open they get
+  one fixed sentence (F2). Anyone else gets the unknown-sender sentence.
+- `serve` starts it when `service.coordination_model_settings` and
+  `service.coordination_actor` are set (for example `examples/coordination-decision.toml`).
+
+**Checked offline:** one scripted delay case produces the same messages to every person and
+the same wake reasons through the service as through the coordinator alone; a busy
+merchant's question is held and released, and the reply reaches the case; restart; staff
+takeover. **Not checked:** the recorded regression sets and plays, which need real models;
+bursts reach coordination as one text; no check before a manager's decision is carried out;
+multi-case reply attribution is unchanged (F3).
+
+**One number per merchant.** The shipped example accounts use one reference for a merchant's
+order chat (`fixture-merchant-sender`) and another for coordination
+(`synthetic:merchant`). In a real setup these are the same WhatsApp number; the tests add an
+account for the coordination contact to model that.
 
 ## Staff on the same number (SN2)
 
@@ -115,6 +147,10 @@ lookup_wait_seconds = 60
 worker_seconds = 1
 port = 8780
 pickup_model_settings = "pickup-luna.toml"
+coordination_model_settings = "coordination-decision.toml"
+coordination_actor = "fixture-coordination-sender"
+coordination_merchants = ["fixture-merchant"]
+coordination_seconds = 60
 
 [service.takeover]
 quiet_hours = 2

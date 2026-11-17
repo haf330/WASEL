@@ -102,7 +102,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
   every sent message for `GET /channel/sent`. Pickup (SV3) runs behind the same front door
   with its conversation saved per topic. Staff on the same number (SN2, schema 22): after a
   reported staff message or a manual pause the agent stays quiet for that person until a
-  hand-back, a menu choice or two quiet hours. No coordination or operations view yet.
+  hand-back, a menu choice or two quiet hours. Coordination (SV4): the existing case
+  coordinator runs in the service unchanged, behind the merchant outbox, with its own driver
+  for company events and deadlines. No operations view yet.
   See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 7 seconds of

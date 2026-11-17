@@ -74,6 +74,26 @@ def pickup_factory(settings):
     return lambda coordinator: live_conversation(coordinator, path)
 
 
+def coordinator_factory(settings):
+    """The case coordinator on its live models, when its settings file is named."""
+    options = settings.service
+    if options.coordination_model_settings is None:
+        return None
+    if not options.coordination_actor:
+        raise ValueError("service.coordination_actor is required with coordination settings")
+    from wasel_runtime.coordination_agent import live_coordinator
+
+    return lambda store, messaging, company, policy, clock: live_coordinator(
+        store,
+        messaging,
+        company,
+        policy,
+        options.coordination_model_settings,
+        actor_reference=options.coordination_actor,
+        clock=clock,
+    )
+
+
 def console(service: Service, lines, out, sender: str) -> None:
     person = MessageRecipient(channel="whatsapp", recipient_reference=sender)
     print(HELP, file=out, flush=True)
@@ -111,6 +131,7 @@ def serve(settings, args) -> int:
             endpoint=endpoint,
             messaging=ConsoleMessaging(sys.stdout),
             pickup_conversation=pickup_factory(settings),
+            coordinator=coordinator_factory(settings),
         )
         service.start()
         print("WASEL service running on the simulator. /quit to stop.", flush=True)
@@ -133,7 +154,11 @@ def serve(settings, args) -> int:
     endpoint = live_endpoint(settings, args.credentials_file)
     channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset="synthetic"))
     service = Service(
-        settings, endpoint=endpoint, messaging=channel, pickup_conversation=pickup_factory(settings)
+        settings,
+        endpoint=endpoint,
+        messaging=channel,
+        pickup_conversation=pickup_factory(settings),
+        coordinator=coordinator_factory(settings),
     )
     app = create_app(service, secret=secret, channel=channel)
     # The server starts and stops the service's worker and timers with itself.
