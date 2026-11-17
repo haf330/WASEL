@@ -9,6 +9,8 @@ from pydantic import Field
 from wasel_core.intake.state import FIELDS, Evidence, Record
 
 AUDIT_FIELDS = (*FIELDS, "intent", "address_quality", "review_decision")
+# SV15: judgments the chat does not make when geography is deferred to later work.
+DEFERRED_WITH_GEOGRAPHY = ("address_quality",)
 
 
 class ReviewUnavailable(Exception):
@@ -97,6 +99,7 @@ def audit_request(
     *,
     address_assessment=None,
     outstanding=(),
+    deferred=(),
 ):
     """The full conversation and current order, with derived history kept compact.
 
@@ -118,6 +121,9 @@ def audit_request(
         "outstanding_findings": sorted(outstanding),
         "required_audit_fields": AUDIT_FIELDS,
     }
+    if deferred:
+        # Told to the reviewer; a finding on these is kept but does not hold the order.
+        payload["checked_later_not_in_this_chat"] = sorted(deferred)
     encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
     return json.loads(encoded) | {"input_fingerprint": hashlib.sha256(encoded.encode()).hexdigest()}
 

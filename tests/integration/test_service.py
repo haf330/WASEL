@@ -369,3 +369,26 @@ def test_a_rejected_repair_answer_gets_one_correction(world):
     world.say("That is all.")
     assert len(seen) == 2 and "intent_evidence" in json.dumps(seen[1]["validation_error"])
     assert world.service.memory.turn_failures() == []
+
+
+def test_a_deferred_address_judgment_does_not_hold_the_summary(world):
+    """SV15: with geography deferred (A1), the review's view on address quality is kept in the
+    record but cannot block the summary; the reviewer is told the address is checked later."""
+    original, seen = world.model.generate, []
+
+    def reviewer_doubts_address(messages, *, proposal, audit=False, **kwargs):
+        if audit:
+            raw = json.loads(messages[-1]["content"])
+            request = raw.get("request", raw)
+            seen.append(request)
+            return {"content": report(request, "address_quality").model_dump_json()}, {}
+        return original(messages, proposal=proposal, audit=audit, **kwargs)
+
+    world.model.generate = reviewer_doubts_address
+    world.send(menu=TopicKind.ORDER)
+    world.say(*(text for _, _, text, _ in DETAILS))
+    world.say("That is all.")
+    assert "Customer: Rana Khoury" in world.sent()[-2]  # the summary went out
+    assert seen and seen[-1]["checked_later_not_in_this_chat"] == ["address_quality"]
+    state = world.service.memory.order_state(world.service.memory.active(MERCHANT).topic_id)
+    assert '"address_quality"' in state and '"contradicted"' in state  # still on record

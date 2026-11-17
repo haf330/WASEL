@@ -33,6 +33,9 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   ledger; each order's address work is a paid call. Checked offline with a stand-in
   resolver, and the real resolver was loaded locally without calls; not yet run in the
   service with real calls.
+- **Review scope (SV15, 2026-11-17).** With geography deferred, the review is told the
+  address is checked later; its view on address quality is kept in the record but never
+  holds the order, so a deferred judgment cannot block the summary (found in paid S2).
 - **Second-model review (A2).** On by default (`service.semantic_review`). The order
   conversation now runs the review with deferred geography when a reviewer is supplied; hosts
   that supply none behave as before. Not yet checked with a real model in this profile.

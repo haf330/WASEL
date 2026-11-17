@@ -13,7 +13,7 @@ from wasel_core.domain.order_review import ReviewKey, SummaryReply
 from wasel_core.domain.records import Timestamp, utc_now
 from wasel_core.intake.history import confirmed_history, remember_summary
 from wasel_core.intake.replies import submission_reply
-from wasel_core.intake.semantic import ReviewUnavailable, audit_request
+from wasel_core.intake.semantic import DEFERRED_WITH_GEOGRAPHY, ReviewUnavailable, audit_request
 from wasel_core.intake.state import Intake, Proposal
 
 
@@ -380,6 +380,7 @@ class SingleOrderConversation:
                         self.semantic_audits,
                         address_assessment=self.snapshot().get("address_assessment"),
                         outstanding=self.semantic_findings,
+                        deferred=DEFERRED_WITH_GEOGRAPHY if self.intake.defer_geography else (),
                     )
                     try:
                         report = await self.semantic_reviewer(request)
@@ -392,6 +393,9 @@ class SingleOrderConversation:
                                 self.semantic_audits,
                                 address_assessment=self.snapshot().get("address_assessment"),
                                 outstanding=self.semantic_findings,
+                                deferred=DEFERRED_WITH_GEOGRAPHY
+                                if self.intake.defer_geography
+                                else (),
                             )["input_fingerprint"]
                             != request["input_fingerprint"]
                         ):
@@ -419,7 +423,12 @@ class SingleOrderConversation:
                     if proposal.review_decision != "none":
                         resolved.add("review_decision")
                     self.semantic_findings.difference_update(resolved)
-                    self.semantic_findings.update(item.field for item in report.findings)
+                    # SV15: a judgment this profile leaves to later work (the address, when
+                    # geography is deferred) is recorded in the report but never holds the order.
+                    deferred = DEFERRED_WITH_GEOGRAPHY if self.intake.defer_geography else ()
+                    self.semantic_findings.update(
+                        item.field for item in report.findings if item.field not in deferred
+                    )
                     self.semantic_hold = bool(self.semantic_findings)
                     self.semantic_audits.append(
                         {
