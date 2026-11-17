@@ -165,6 +165,7 @@ TIMING_COLUMNS = {
     "seconds": "REAL",  # request sent to answer received (or failure)
     "check_seconds": "REAL",  # route checks (public metadata) run just before, if any
     "cached_tokens": "INTEGER",  # prompt tokens the provider reported as reused
+    "refused": "TEXT",  # SV45: why our checks refused this reading and asked again, if so
 }
 
 
@@ -218,6 +219,11 @@ class IntakeUsage:
             db.execute(
                 "UPDATE attempts SET seconds=? WHERE id=? AND seconds IS NULL", (seconds, attempt)
             )
+
+    def refused(self, attempt, reason):
+        """SV45: the code refused this call's answer and asked the model again."""
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE attempts SET refused=? WHERE id=?", (reason, attempt))
 
     def finish(self, attempt, reply, seconds=None):
         usage = reply.get("usage") or {}
@@ -628,6 +634,15 @@ def run_turn(host, session, text, earlier=()):
     def repeated_proposal(count):
         session.model_normalizations.append({"kind": "identical_proposal_copies", "count": count})
 
+    refusals = []
+
+    def note_refusal(usage, reason):
+        # SV45: keep why a reading was refused, with its call, so the cause can be found.
+        refusals.append(reason)
+        budget = getattr(host.endpoint, "budget", None)
+        if usage.get("attempt") is not None and hasattr(budget, "refused"):
+            budget.refused(usage["attempt"], json.dumps(reason, ensure_ascii=False)[:2000])
+
     def generate(
         messages,
         *,
@@ -763,6 +778,7 @@ def run_turn(host, session, text, earlier=()):
                 session.model_normalizations.append(
                     {"kind": "repair_validation_feedback", "count": 1}
                 )
+                note_refusal(usage, reason)
                 messages = [
                     *messages,
                     {
@@ -883,6 +899,7 @@ def run_turn(host, session, text, earlier=()):
                     force_lookup_next = True
                     if failure:
                         planning_corrections += 1
+                        note_refusal(usage, failure)
                     session.model_normalizations.append(
                         {"kind": "geographic_lookup_handoff", "count": 1}
                     )
@@ -914,6 +931,7 @@ def run_turn(host, session, text, earlier=()):
                     session.model_normalizations.append(
                         {"kind": "local_proposal_validation_feedback", "count": 1}
                     )
+                    note_refusal(usage, failure)
                     messages.append(
                         {
                             "role": "assistant",
@@ -1027,6 +1045,8 @@ def run_turn(host, session, text, earlier=()):
                 )
                 summary_added = True
         session.trace[-1]["proposal_usage"] = usage
+        if refusals:
+            session.trace[-1]["refused_readings"] = refusals
         if summary_added and flow.snapshot()["review"]["status"] == "awaiting_approval":
             # The exact summary is already displayed and its own closing line asks for
             # confirmation (SV35: no second "please confirm" message). Its next step belongs

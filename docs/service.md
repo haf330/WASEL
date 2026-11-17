@@ -89,7 +89,9 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
 - **Timings (SV38).** Each order-model call in `calls.sqlite3` also records its phase
   (`proposal` reads the message, `reply` writes the answer, `review` is the second-model
   review), its real start time, its seconds, the seconds of route checks run just before it,
-  and the prompt tokens the provider reports as reused. Every handled message or burst is
+  and the prompt tokens the provider reports as reused; when our checks refuse a reading and
+  ask the model again, the reason is kept with that call (`refused`, SV45) and in the turn's
+  trace (`refused_readings`). Every handled message or burst is
   timed in `turns.sqlite3` in the same folder: the burst wait after the last message, the
   time since the first, and the turn's own duration (replies included). Recording only; a
   failed timing write is counted in `health()` and never stops a turn. Pickup, coordination

@@ -90,6 +90,9 @@ def test_a_refused_change_gets_a_reply_written_from_the_result(flow):
     state = run_turn(host(flow, endpoint), flow.intake, "The customer is Rana Khoury, 0 parcels")
     assert "parcel_count" not in state["details"]
     assert endpoint.calls[-1] == "reply" and last_reply(state) == WRITTEN
+    # SV45: why the reading was refused is kept with the turn.
+    (reason,) = flow.intake.trace[-1]["refused_readings"]
+    assert any(item["field"] == "parcel_count" for item in reason)
 
 
 def test_the_review_never_sees_the_drafted_reply(flow):

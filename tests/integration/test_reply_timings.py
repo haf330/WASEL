@@ -57,6 +57,15 @@ def test_a_returned_call_keeps_its_phase_seconds_and_reused_tokens(tmp_path):
     assert datetime.fromisoformat(started).tzinfo is not None
 
 
+def test_a_refused_reading_keeps_its_reason_with_the_call(tmp_path):
+    usage = IntakeUsage(tmp_path / "calls.sqlite3")
+    attempt = usage.reserve("m", "p", phase="proposal")
+    usage.refused(attempt, '[{"field": "order_price", "reason": "evidence"}]')
+    assert rows(usage.path, "attempts", "refused") == [
+        ('[{"field": "order_price", "reason": "evidence"}]',)
+    ]
+
+
 class Recorded(Endpoint):
     """The real request code on a scripted transport; route checks pass without network."""
 
