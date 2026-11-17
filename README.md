@@ -116,7 +116,7 @@ Local synthetic workflow, not production. Details live in `docs/`:
   default: `service.geography_settings` names the routing settings and the worker then
   resolves each confirmed order's address with the real resolver (paid calls). Failed turns
   (K3, schema 24) are retried automatically and never ask the person to resend; the order
-  model falls back across zero-data-retention routes (K1), with Claude Haiku 5.5 as an
+  model tries OpenAI, then Azure regions (K1), with Claude Haiku 5.5 as an
   optional last route (K2, off by default).
   See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds

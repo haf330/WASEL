@@ -40,10 +40,12 @@ MODEL = "openai/gpt-6-luna"
 PROVIDER = "azure"
 BACKUP_MODEL = "openai/gpt-6-luna"
 BACKUP_PROVIDER = "azure"
-# K1 (owner, 2026-11-17): the order model's routes in order, all listed by OpenRouter as
-# zero-data-retention (the OpenAI route is not, so it is not used). K2: a different model
-# family as the last route, used only when a host turns it on.
+# K1 (owner, 2026-11-17): the order model's routes in order. Owner direction the same day:
+# privacy must not restrict capabilities, so OpenAI comes first even though OpenRouter does
+# not list it as zero-data-retention; Azure regions follow. K2: a different model family as
+# the last route, used only when a host turns it on.
 ROUTES = (
+    ("openai/gpt-6-luna", "openai"),
     ("openai/gpt-6-luna", "azure"),
     ("openai/gpt-6-luna", "azure/eu"),
     ("openai/gpt-6-luna", "azure/us"),
@@ -234,12 +236,15 @@ class Endpoint:
         backup_provider=BACKUP_PROVIDER,
         routes=None,
         last_resort=None,
+        zero_retention_only=True,
     ):
         """`routes` (K1): try each (model, provider) in order; a rate-limited route is retried
         once after a short pause. Without `routes`, the older main/backup pair is used."""
         self.key = key
         self.routes = tuple(routes or ()) + ((last_resort,) if routes and last_resort else ())
         self.pause = time.sleep
+        # Owner direction 2026-11-17: hosts may allow routes that keep data (the service does).
+        self.zero_retention_only = zero_retention_only
         self.budget = budget
         self.enabled = enabled
         self.model, self.provider = model, provider
@@ -276,14 +281,15 @@ class Endpoint:
             or Decimal(endpoint["pricing"]["completion"]) * 1_000_000 > OUTPUT_PRICE
         ):
             raise ValueError("Endpoint price exceeds configured ceiling; no model calls allowed.")
-        with httpx.Client(timeout=15, trust_env=False, follow_redirects=False) as client:
-            response = client.get("https://openrouter.ai/api/v1/endpoints/zdr")
-            response.raise_for_status()
-            eligible = response.json()["data"]
-        if not any(e.get("model_id") == model and e.get("tag") == provider for e in eligible):
-            raise ValueError(
-                "Selected route is not listed for zero-data-retention; no call allowed."
-            )
+        if self.zero_retention_only:
+            with httpx.Client(timeout=15, trust_env=False, follow_redirects=False) as client:
+                response = client.get("https://openrouter.ai/api/v1/endpoints/zdr")
+                response.raise_for_status()
+                eligible = response.json()["data"]
+            if not any(e.get("model_id") == model and e.get("tag") == provider for e in eligible):
+                raise ValueError(
+                    "Selected route is not listed for zero-data-retention; no call allowed."
+                )
         with httpx.Client(timeout=15, trust_env=False, follow_redirects=False) as client:
             response = client.get("https://openrouter.ai/api/v1/models")
             response.raise_for_status()
@@ -360,9 +366,8 @@ class Endpoint:
                 "only": [provider],
                 "allow_fallbacks": False,
                 "require_parameters": True,
-                "data_collection": "deny",
-                "zdr": True,
-            },
+            }
+            | ({"data_collection": "deny", "zdr": True} if self.zero_retention_only else {}),
             "max_tokens": MAX_TOKENS,
             "tools": [LOOKUP_TOOL] if force_lookup else [TOOL, LOOKUP_TOOL] if lookup else [TOOL],
             "tool_choice": {"type": "function", "function": {"name": "lookup_address"}}

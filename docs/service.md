@@ -51,10 +51,11 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   schema 24) with its technical reason and the messages, and logged (`wasel.order`). A
   failure after the order is confirmed is only logged: the order is already saved. Events
   that are not held (taps, menu choices) still fail back to the channel, which may resend.
-- **Order model routes (K1, K2).** Every route must be listed by OpenRouter as
-  zero-data-retention, or it is never called. The order chat tries Azure, then Azure EU,
-  then Azure US; a rate-limited route (HTTP 429) is retried once after 3 seconds first. The
-  OpenAI route is not used because it is not listed as zero-data-retention.
+- **Order model routes (K1, K2; owner direction 2026-11-17).** The order chat tries OpenAI,
+  then Azure, Azure EU and Azure US; a rate-limited route (HTTP 429) is retried once after 3
+  seconds first. By the owner's direction privacy does not restrict the choice of route, so
+  the service does not require zero-data-retention routes or refuse data collection
+  (`Endpoint(zero_retention_only=False)`); other hosts keep the older rule by default.
   `service.order_model_last_resort = true` adds Claude Haiku 5.5 on Google Vertex (Europe) as
   the last route; it is off until a paid check run shows it handles the order chat. Each
   call records which route answered and which failed. A rejected answer from the review's
