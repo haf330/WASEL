@@ -132,6 +132,18 @@ class Proposal(Record):
             "empty array when unused, never null."
         ),
     )
+    # SV44: the reply written with the reading. Code sends it only when every change above is
+    # accepted exactly as proposed on an ordinary turn; otherwise it writes the reply anew.
+    draft_reply: str = Field(
+        default="",
+        max_length=1200,
+        description=(
+            "The merchant-facing reply for this turn if every change above is saved exactly "
+            "as proposed: one short natural message in response_language that acknowledges "
+            "only these changes and asks for what is still missing or unclear. Never mention "
+            "internal checks, reviews, tools or JSON. Empty when unsure."
+        ),
+    )
 
 
 def portable_schema():

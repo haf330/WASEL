@@ -118,7 +118,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   (K3, schema 24) are retried automatically and never ask the person to resend; the order
   model tries OpenAI, then Azure regions (K1), with Claude Haiku 5.5 as an
   optional last route (K2, off by default). Every order-model call and every handled
-  message or burst is timed beside the usage records (SV38).
+  message or burst is timed beside the usage records (SV38). On plain turns the reading call's
+  drafted reply is sent without a second call (SV44).
   See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 4 seconds of

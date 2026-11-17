@@ -563,6 +563,38 @@ class Endpoint:
         }
 
 
+def plain_turn(proposal, result, flow, audits_before, corrections, lookups) -> bool:
+    """SV44: may the reading's drafted reply be sent? Only when nothing happened after the
+    reading that the draft could not know: every proposed change saved as proposed, nothing
+    refused or repaired, no lookup or correction round, no review, no summary, no approval,
+    finish or cancel reading and no notice for the merchant. Otherwise the reply is written
+    by its own call from the actual result, as before."""
+    state = flow.snapshot()
+    review = state.get("review") or {}
+    proposed = {change.field for change in proposal.changes}
+    return bool(
+        proposal.draft_reply.strip()
+        and not corrections
+        and not lookups
+        and not result.get("rejected")
+        and not result.get("address_fallback_refused")
+        and "repair" not in result
+        and set(result.get("accepted", ())) == proposed
+        and len(flow.semantic_audits) == audits_before
+        and not flow.semantic_hold
+        and not flow.correction_pending
+        and not review.get("notice")
+        and review.get("status") == "collecting"
+        and not review.get("summary")
+        and state.get("status") != "ready_for_checking"
+        and proposal.review_decision == "none"
+        and proposal.intent in ("no_change", "continue")
+        and not proposal.issues
+        and not proposal.unresolved_fields
+        and not proposal.resolutions
+    )
+
+
 def run_turn(host, session, text, earlier=()):
     """One merchant message through the order turn. Returns `host.view(session)`, called at
     the same points as before the move (a display failure inside the turn is handled there).
@@ -962,6 +994,8 @@ def run_turn(host, session, text, earlier=()):
         else:
             raise ValueError("Conversation planning limit reached before an order proposal")
         session.submission_language = proposal.response_language
+        lookups = len(getattr(session, "address_lookups", [])) - initial_lookups
+        audits_before = len(flow.semantic_audits)
         if (
             proposal.review_decision == "approve"
             and getattr(session, "newer_message", lambda: False)()
@@ -1011,6 +1045,16 @@ def run_turn(host, session, text, earlier=()):
         if getattr(session, "skip_reply", lambda: False)():
             # B5: the merchant wrote again; the next turn's reply covers this one too.
             session.trace[-1]["reply_skipped"] = True
+            return host.view(session)
+        if plain_turn(proposal, result, flow, audits_before, planning_corrections, lookups):
+            # SV44 (step 3, option A): the reading already wrote the reply, and the code
+            # saved exactly what that reading proposed, so the draft still fits the result.
+            session.transcript.append(
+                {"id": "a" + message_id[1:], "role": "agent", "text": proposal.draft_reply.strip()}
+            )
+            session.trace[-1]["reply_from_draft"] = True
+            if session.address_quality == "needs_detail":
+                session.address_challenged = True
             return host.view(session)
         # The reply needs the full visible conversation and actual settled result,
         # not duplicate planning exchanges and derived company-check request payloads.

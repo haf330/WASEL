@@ -81,6 +81,11 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   (default 60) and runs once.
 - **Usage records (B1).** `serve` keeps model-usage records in `service.usage_directory`
   (default `usage/` beside the database): `calls.sqlite3` and `reservations.sqlite3`.
+- **One call on plain turns (SV44).** The reading call also drafts the reply
+  (`draft_reply`). It is sent only when the code saved exactly what that reading proposed on
+  an ordinary turn (nothing refused, no lookup, correction, repair, review, summary,
+  approval, finish, cancel or notice); otherwise the reply gets its own call as before. The
+  turn's trace marks `reply_from_draft`. The review never sees the draft.
 - **Timings (SV38).** Each order-model call in `calls.sqlite3` also records its phase
   (`proposal` reads the message, `reply` writes the answer, `review` is the second-model
   review), its real start time, its seconds, the seconds of route checks run just before it,

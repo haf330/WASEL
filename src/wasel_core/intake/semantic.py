@@ -115,7 +115,8 @@ def audit_request(
         "conversation": intake.transcript,
         "candidate": {k: v for k, v in state.items() if k not in ("transcript", "trace")},
         "trusted_account": intake.account.model_dump(mode="json"),
-        "proposal": proposal.model_dump(mode="json"),
+        # SV44: the drafted reply is wording for the merchant, not an order judgment.
+        "proposal": proposal.model_dump(mode="json", exclude={"draft_reply"}),
         "change_history": _changes(intake.trace),
         "prior_review": review.model_dump(mode="json") if review else None,
         "latest_semantic_review": history[-1] if history else None,
