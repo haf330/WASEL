@@ -74,6 +74,12 @@ def _forms(token, target, actions) -> str:
     )
 
 
+GAPS = {
+    "cursor_expired": "The company no longer kept updates from where we stopped reading.",
+    "updates_too_old": "Missed updates older than the catch-up limit opened no case.",
+}
+
+
 def render(view: dict, *, token: str, flash: str | None = None) -> str:
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
@@ -85,6 +91,40 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
     ]
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
+
+    connection = view.get("company_connection")
+    if connection is not None:
+        parts.append("<h2>Company connection</h2>")
+        if connection["failing_since"]:
+            told = (
+                f" Operations contacts were told at {_when(connection['alerted_at'])}."
+                if connection["alerted_at"]
+                else " Operations contacts are told after a few minutes."
+            )
+            parts.append(
+                "<p class='flash' role='status'>Company records cannot be reached since "
+                f"{_when(connection['failing_since'])} ({_t(connection['last_reason'])}). "
+                f"New delays and cancellations may be late.{told}</p>"
+            )
+        else:
+            parts.append(
+                f"<p class='note'>Working. Last good check: {_when(connection['last_ok_at'])}.</p>"
+            )
+        if connection["alert_error"]:
+            parts.append(f"<p class='note'>Alert not sent: {_t(connection['alert_error'])}</p>")
+        if connection["gaps"]:
+            parts.append(
+                "<p class='note'>Some company updates may be missing (most recent last):</p>"
+            )
+            parts.append(
+                _table(
+                    ("When", "What"),
+                    [
+                        (_when(g["at"]), _t(GAPS.get(g["reason"], g["reason"])))
+                        for g in connection["gaps"]
+                    ],
+                )
+            )
 
     parts.append("<h2>Stopped jobs</h2>")
     parts.append(

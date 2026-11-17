@@ -137,7 +137,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - Company connection plumbing (SV50, schema 25): coordination can read company updates from
   a saved position, page by page, with catch-up, no repeats and expired-position recovery,
   through WASEL's proposed contract, tested against a pretend Talabetak with deliberate faults.
-  Not yet wired into the service. See [the company connection](docs/company-connection.md).
+  With `[service.company_connection]` (SV53, schema 26) the service uses it, checks every 60
+  seconds, and tells the operations contacts by WhatsApp after five minutes of failures and
+  when it is back. See [the company connection](docs/company-connection.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 4 seconds of
   quiet (7 until SV40) or 30 seconds at most; taps and menu choices are handled at once. A reply made stale

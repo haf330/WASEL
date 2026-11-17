@@ -287,6 +287,7 @@ def test_schema22_upgrade_keeps_jobs_and_adds_action_records(tmp_path):
     path = tmp_path / "old.sqlite3"
     SQLiteDatabase.initialize(path, dataset="synthetic")
     with sqlite3.connect(path) as con:
+        con.execute("DROP TABLE company_connection_state")
         con.execute("DROP TABLE company_feed_gaps")
         con.execute("DROP TABLE company_feed_events")
         con.execute("DROP TABLE company_feed_positions")

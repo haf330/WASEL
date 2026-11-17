@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -245,6 +245,13 @@ MIGRATIONS = {
         "merchant_id TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL)",
         "CREATE TRIGGER company_feed_gaps_no_update BEFORE UPDATE ON company_feed_gaps "
         "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    # SV53 (CC5): whether the company connection is failing, since when, and whether the
+    # operations contacts were told; one row, kept across restarts.
+    26: (
+        "CREATE TABLE company_connection_state (id INTEGER PRIMARY KEY CHECK (id = 1), "
+        "last_checked_at TEXT, last_ok_at TEXT, failing_since TEXT, last_reason TEXT, "
+        "alerted_at TEXT, alert_error TEXT)",
     ),
 }
 

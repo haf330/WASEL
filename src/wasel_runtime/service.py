@@ -16,8 +16,10 @@ SV38: every handled message or burst is timed into `turns.sqlite3` beside the us
 
 import asyncio
 import logging
+import os
 import sqlite3
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -126,6 +128,7 @@ class Service:
         pickup_conversation=None,
         coordinator=None,
         clock=None,
+        company_connection=None,
     ):
         settings.require_simulator()
         self.settings = settings
@@ -165,6 +168,8 @@ class Service:
         # SV4: `coordinator(store, messaging, company, policy, clock)` returns the case
         # coordinator on the host's models. Its messages go through the merchant outbox.
         self.coordinator = self.entry = self.outbox = None
+        self.company_connection = self.connection_health = None
+        self._events_due = 0.0
         if coordinator is not None:
             self.outbox = MerchantOutbox(
                 self.messaging,
@@ -172,14 +177,26 @@ class Service:
                 self.clock,
                 count_cases=lambda person: self.entry.count_open_cases(person),
             )
+            # SV53: with a company connection, coordination reads the company through it
+            # (accounts still come from `company`); otherwise from the simulator, as before.
+            self.company_connection = company_connection or self._connect(company)
             self.coordinator = coordinator(
                 SQLiteCoordinationStore(self.database),
                 self.outbox,
-                company,
+                self.company_connection or company,
                 FilePolicy(settings).get_policy(),
                 self.clock,
             )
             self.entry = CoordinationFrontEntry(self.coordinator)
+            if self.company_connection is not None:
+                from wasel_runtime.company_api.health import ConnectionHealth
+
+                self.connection_health = ConnectionHealth(
+                    self.database,
+                    self.messaging,
+                    settings.operations_recipients,
+                    alert_after_minutes=self._connection_settings().alert_after_minutes,
+                )
         self.door = FrontDoor(
             self.memory,
             self.messaging,
@@ -272,17 +289,55 @@ class Service:
         """One pass of the background order worker."""
         asyncio.run(self.jobs.run_pending())
 
+    def _connection_settings(self):
+        from wasel_runtime.settings import CompanyConnectionSettings
+
+        return self.settings.service.company_connection or CompanyConnectionSettings(
+            base_url="http://injected.invalid"
+        )
+
+    def _connect(self, accounts):
+        """SV53: the configured contract connection, or None for the simulator."""
+        options = self.settings.service.company_connection
+        if options is None:
+            return None
+        token = os.environ.get(options.token_variable)
+        if not token:
+            raise ValueError(f"missing_credentials: {options.token_variable} required")
+        from wasel_runtime.company_api.client import ContractCompany
+
+        return ContractCompany(options.base_url, token, accounts, clock=self.clock)
+
     def coordinate_once(self) -> None:
         """One pass of coordination's own work: new company events for each watched
-        merchant, then due deadlines. Serialized with merchant turns."""
+        merchant, then due deadlines. Serialized with merchant turns. With a company
+        connection (SV53) updates are read from the saved position every
+        `events_seconds` (CC4) and the outcome feeds the outage alert (CC5)."""
         if self.coordinator is None:
             return
+        merchants = self.settings.service.coordination_merchants
 
         async def work():
-            for merchant in self.settings.service.coordination_merchants:
-                await self.coordinator.poll_rejections(merchant)
-                await self.coordinator.poll_delays(merchant)
+            polls = []
+            due = self.company_connection is not None and time.monotonic() >= self._events_due
+            for merchant in merchants:
+                if self.company_connection is None:
+                    await self.coordinator.poll_rejections(merchant)
+                    await self.coordinator.poll_delays(merchant)
+                elif due:
+                    polls.append(
+                        await self.coordinator.poll_events(
+                            merchant, catch_up_hours=self._connection_settings().catch_up_hours
+                        )
+                    )
                 await self.coordinator.check_clocks(merchant)
+            if due:
+                self._events_due = time.monotonic() + self._connection_settings().events_seconds
+                if polls:
+                    from wasel_runtime.company_api.health import working
+
+                    failing = next((p for p in polls if not working(p)), polls[0])
+                    await self.connection_health.record(failing, self.clock())
             await self.coordinator.run_due()
 
         with self.runtime.lock:
@@ -352,6 +407,9 @@ class Service:
             else None,
             "burst_errors": len(self.door.burst_errors),
             "turn_timing_failures": self.turn_timings.failures,
+            "company_connection": self.connection_health.state()
+            if self.connection_health
+            else None,
             "held_by_staff": len(self.memory.staff_holds()),
             "jobs": {
                 phase: sum(job["phase"] == phase for job in self.jobs.jobs())

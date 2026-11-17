@@ -102,9 +102,18 @@ class Operations:
             ],
             "waiting_for_team": self.waiting_for_team(),
             "turn_failures": memory.turn_failures(20),
+            "company_connection": self.company_connection(),
             "spending": self.spending(),
             "actions": self.recent_actions(),
         }
+
+    def company_connection(self) -> dict | None:
+        """SV53: the company connection's state and its recent gaps; None on the simulator."""
+        service = self.service
+        if getattr(service, "connection_health", None) is None:
+            return None
+        store = service.coordinator.store
+        return service.connection_health.state() | {"gaps": list(store.feed_gaps())[-5:]}
 
     def waiting_for_team(self) -> list[dict]:
         """K3: people whose messages failed every automatic retry."""

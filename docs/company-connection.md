@@ -38,11 +38,32 @@ translation in `wasel_runtime.company_api.client` should change.
   delay, dropped connections, lists that change while paged and expired positions.
   `PretendTransport` calls it in process for tests.
 
+## In the service (SV53, schema 26)
+
+Optional settings; without them coordination reads the simulator as before:
+
+```toml
+[service.company_connection]
+base_url = "https://company.example.invalid"
+token_variable = "WASEL_COMPANY_TOKEN"   # the credential itself stays in the environment
+events_seconds = 60                       # how often to check for new updates (CC4)
+catch_up_hours = 24                       # CC7
+alert_after_minutes = 5                   # CC5
+```
+
+With them, `serve` refuses to start when the credential is missing. Coordination reads the
+company through the connection (accounts still come from the simulator); every
+`events_seconds` it reads updates with `poll_events`, and the active orders are swept as
+before. The outcome is saved in `company_connection_state`: after `alert_after_minutes` of
+failed checks one WhatsApp message goes to `operations_recipients`, one more when it is back,
+nothing in between; a restart repeats neither. A failed alert send is recorded, not raised.
+The operations page shows the connection (working, or failing since when and why, and
+whether contacts were told) and the last recorded gaps; `health()` includes the state.
+
 ## Not yet
 
-- Service wiring: the 60-second check, the operations-page warning and the WhatsApp alert to
-  operations contacts after five minutes of failures (decisions CC4, CC5; step 2).
-- Safe message sending through Frinzo (next step).
+- Safe message sending through Frinzo (next step), with the chat rules CC8–CC9.
 - Talabetak's real access route, translation, credentials and rules (their reply).
 
-Checks: `tests/integration/test_company_connection.py` (scripted models, no network).
+Checks: `tests/integration/test_company_connection.py` and
+`tests/integration/test_service_company_connection.py` (scripted models, no network).

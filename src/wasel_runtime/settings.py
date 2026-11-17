@@ -46,6 +46,18 @@ class RetentionSettings(Record):
     journals_days: Positive | None = None
 
 
+class CompanyConnectionSettings(Record):
+    """SV53 (decisions CC4–CC7): coordination reads the company through WASEL's proposed
+    contract. The credential is read from the environment variable named here, never from
+    the file. Alerts go to the existing `operations_recipients`."""
+
+    base_url: Text
+    token_variable: Text = "WASEL_COMPANY_TOKEN"
+    events_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 60
+    catch_up_hours: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 24
+    alert_after_minutes: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 5
+
+
 class ServiceSettings(Record):
     """SV1: the single service (owner decisions A2, B1, C1 in the workspace build plan)."""
 
@@ -78,6 +90,8 @@ class ServiceSettings(Record):
     bursts: BurstTimings = BurstTimings()
     takeover: TakeoverTimings = TakeoverTimings()  # SN2: staff on the same number
     retries: RetryTimings = RetryTimings()  # K3: automatic retries of failed turns
+    # SV53: without it, coordination reads the simulator as before.
+    company_connection: CompanyConnectionSettings | None = None
 
     @model_validator(mode="after")
     def check_operations_cidrs(self) -> Self:
