@@ -40,6 +40,10 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   on every turn. An unknown or denied sender gets one fixed bilingual sentence (A3) and
   nothing starts; any other account problem gets a fixed "try again later" sentence.
   Choosing between several merchants (data-entry staff) is not supported here yet.
+- **Failed turns (SV10).** The merchant never receives technical text. When an order turn
+  fails or is refused, the merchant gets one fixed bilingual apology asking them to send the
+  message again (or start a new order if it keeps happening); the technical line stays in the
+  saved order state and is logged as a warning (`wasel.order`). Pickup already worked this way.
 - **Company.** The simulator's validation, creation and lookup are used, in process.
 - **Unknown result (C1).** The follow-up lookup waits `service.lookup_wait_seconds`
   (default 60) and runs once.

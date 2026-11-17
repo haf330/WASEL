@@ -8,11 +8,16 @@ The runtime serializes all calls; the task keeps no session cache or private dra
 MB1: `receive_many` reads a burst as separate messages in one turn (the host's `turn` takes
 `earlier=`). It stops before confirming when the merchant wrote again, and asks the host not
 to write a reply that is already out of date. A burst already saved is not applied twice.
+
+SV10: the merchant never receives technical text. A failed turn (its error line in the
+transcript) or a refused turn gets one fixed bilingual apology; the technical text stays in
+the saved order state and goes to the service log.
 """
 
 import asyncio
 import inspect
 import json
+import logging
 from uuid import UUID
 
 from wasel_core.conversation.front_door import stale
@@ -20,6 +25,13 @@ from wasel_core.conversation.topics import NewerMessage, TaskReply, Topic
 from wasel_core.memory.topics import SQLiteTopicMemory
 
 ORDER_PROMPT = "Please send the order details: customer, phone, address and price."
+TURN_FAILED = (
+    "Sorry, I could not process your last message. Please send it again. If this keeps "
+    "happening, choose New order from the menu to start again.\n\n"
+    "عذرًا، تعذّرت معالجة رسالتك الأخيرة. يرجى إرسالها مرة أخرى. إذا تكرر ذلك، اختر "
+    "طلب جديد من القائمة للبدء من جديد."
+)
+log = logging.getLogger("wasel.order")
 
 
 class OrderTask:
@@ -129,13 +141,17 @@ class OrderTask:
             else:
                 refusal_text = None
             entries = (view or {}).get("transcript") or session.transcript
-            replies = tuple(
-                e["text"]
-                for e in entries
-                if e.get("role") in ("agent", "system") and e["id"] not in shown
-            )
+            new = [
+                e for e in entries if e.get("role") in ("agent", "system") and e["id"] not in shown
+            ]
+            replies = tuple(e["text"] for e in new if e["role"] == "agent")
+            failures = [e["text"] for e in new if e["role"] == "system"]
             if refusal_text:
-                replies += (refusal_text,)
+                failures.append(refusal_text)
+            for failure in failures:
+                log.warning("order turn failed for topic %s: %s", topic.topic_id, failure)
+            if failures:
+                replies += (TURN_FAILED,)
             finished = self._finished(session, flow)
             if not finished:
                 self.memory.save_order_state(topic.topic_id, self._payload(session, flow, burst))

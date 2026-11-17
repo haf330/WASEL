@@ -339,3 +339,44 @@ def test_geography_setting_is_off_by_default_and_needs_its_data(tmp_path, simula
     options = ServiceSettings(geography_settings=routing)
     with pytest.raises((OSError, ValueError)):
         live_geography(simulator_settings.model_copy(update={"service": options}))
+
+
+def test_a_failed_turn_sends_a_fixed_apology_not_technical_text(world, caplog):
+    """SV10: the merchant never receives an error line; the log and saved state keep it."""
+    from wasel_runtime.order_task import TURN_FAILED
+
+    world.send(menu=TopicKind.ORDER)
+    original = world.model.generate
+
+    def broken(messages, *, proposal, **kwargs):
+        if proposal:
+            return {"content": "not a tool call"}, {}  # no proposal: the turn fails
+        return original(messages, proposal=proposal, **kwargs)
+
+    world.model.generate = broken
+    with caplog.at_level("WARNING", logger="wasel.order"):
+        world.say("New order for Rana Khoury")
+    assert world.sent()[-1].endswith("\n" + TURN_FAILED)
+    assert not any("tool action" in text for text in world.sent())
+    assert "Expected one tool action" in caplog.text
+    topic = world.service.memory.active(MERCHANT)
+    assert "Expected one tool action" in world.service.memory.order_state(topic.topic_id)
+    world.model.generate = original
+    world.say(*(text for _, _, text, _ in DETAILS))
+    assert world.sent()[-1] == "New order\nNoted. Anything else?"  # the chat goes on
+
+
+def test_a_refused_turn_sends_the_same_apology(world, caplog, monkeypatch):
+    from wasel_runtime.order_host import OrderHost
+    from wasel_runtime.order_task import TURN_FAILED
+
+    world.send(menu=TopicKind.ORDER)
+
+    def refuse(self, session, text, earlier=()):
+        raise ValueError("Message/conversation limit reached. Export and start a new conversation.")
+
+    monkeypatch.setattr(OrderHost, "turn", refuse)
+    with caplog.at_level("WARNING", logger="wasel.order"):
+        world.say("New order for Rana Khoury")
+    assert world.sent()[-1].endswith("\n" + TURN_FAILED)
+    assert "Export" not in world.sent()[-1] and "limit reached" in caplog.text
