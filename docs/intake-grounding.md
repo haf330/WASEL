@@ -28,6 +28,10 @@ understanding. A bare yes/no requires the actual immediately preceding host mess
 to contain the single question “Is the parcel bulky or heavy?” or its supplied
 Arabic equivalent; a price/summary question or multiple questions cannot authorize it.
 No inference from 1X, fragility, price, merchant identity or weight thresholds exists.
+SV29 (2026-11-17): a full answer may wrap one of those phrases in a leading yes/no and
+filler words ("No, it is not bulky or heavy.", "لا، الطرد عادي"). After that question, the
+yes/no must agree with the phrase or the answer is held as contradictory; otherwise the
+phrase alone decides.
 
 Optional `weight_kg` requires an exact numeric source value, in a structured field
 or supported numeric/weight/kg phrase. A category cannot authorize kilograms.

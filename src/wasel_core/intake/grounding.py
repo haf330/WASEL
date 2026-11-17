@@ -37,6 +37,18 @@ _FRAGILE = {
     "not fragile": False,
 }
 PARCEL_QUESTIONS = ("Is the parcel bulky or heavy?", "هل الطرد كبير الحجم أو ثقيل؟")
+# SV29: a full answer may wrap a known phrase in a yes/no and filler words.
+_PARCEL_ANSWER = {
+    "yes": "bulky_heavy",
+    "نعم": "bulky_heavy",
+    "اي": "bulky_heavy",
+    "no": "normal",
+    "لا": "normal",
+}
+_PARCEL_FILLER = re.compile(
+    r"^(?:(?:it\s+is|it's|its|the\s+parcel\s+is|this\s+is|it\s+is\s+a|it's\s+a|a|الطرد|هو|هيدا)\s+)+",
+    re.I,
+)
 _PARCEL_SERVICE = {
     "normal": "normal",
     "normal parcel": "normal",
@@ -165,6 +177,23 @@ def check_occurrences(text, excerpt, field):
                 )
             ):
                 raise ValueError("Invalid evidence: excerpt cuts a word or numeric token.")
+
+
+def _parcel_sentence(wording, *, answering):
+    """SV29 (owner, 2026-11-17): a full answer that states one parcel type plainly, for example
+    "No, it is not bulky or heavy." A leading yes/no must agree with the phrase when it answers
+    the bulky-or-heavy question; otherwise the phrase alone decides. None when unclear."""
+    answer, rest = None, wording
+    match = re.match(r"^(yes|no|نعم|لا|اي)\s*[,،:-]?\s+", rest)
+    if match:
+        answer, rest = _PARCEL_ANSWER[match.group(1)], rest[match.end() :]
+    rest = _PARCEL_FILLER.sub("", rest).strip().rstrip(".!؟?")
+    phrase = _PARCEL_SERVICE.get(rest)
+    if phrase is None:
+        return None
+    if answer is not None and answering and phrase != "unknown" and answer != phrase:
+        raise ValueError("Ambiguity: the yes/no answer contradicts the stated parcel type.")
+    return phrase
 
 
 def _price(excerpt, *, cited=False):
@@ -316,8 +345,11 @@ def grounded_value(field, value, sources, *, currency=None, parcel_answer_contex
                     raise ValueError("Invalid evidence: unsupported parcel service.")
                 expected = quote
             else:
-                wording = " ".join(quote.casefold().split()).rstrip(".!؟")
-                expected = _PARCEL_SERVICE.get(wording)
+                wording = " ".join(quote.casefold().split()).rstrip(".!؟?")
+                expected = _PARCEL_SERVICE.get(wording) or _parcel_sentence(
+                    wording,
+                    answering=index < len(parcel_answer_contexts) and parcel_answer_contexts[index],
+                )
                 if (
                     index < len(parcel_answer_contexts)
                     and parcel_answer_contexts[index]
