@@ -10,6 +10,18 @@ provider_terms_checked = true
 pricing_checked_at = "2026-10-29T00:00:00Z"
 dataset = "synthetic"
 
+# Owner direction 2026-11-17: OpenAI first (not zero-data-retention), Azure as fallback.
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "openai"
+response_provider = "OpenAI"
+input_usd_per_million = "0.1"
+output_usd_per_million = "0.5"
+max_output_tokens = 1024
+token_parameter = "max_completion_tokens"
+reasoning_effort = "none"
+zero_data_retention = false
+
 [[candidates]]
 model = "openai/gpt-6-luna"
 provider = "azure"

@@ -25,6 +25,9 @@ class ModelEndpoint(Record):
     max_input_bytes: Annotated[int, Field(strict=True, gt=0, le=200000)] = 60000
     token_parameter: Literal["max_tokens", "max_completion_tokens"] = "max_tokens"
     reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
+    # Owner direction 2026-11-17: privacy does not restrict route choice. A route may be
+    # used without OpenRouter's zero-data-retention and data-collection limits when false.
+    zero_data_retention: StrictBool = True
 
 
 class GeoSettings(Record):

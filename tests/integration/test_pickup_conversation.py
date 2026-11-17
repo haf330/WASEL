@@ -304,11 +304,12 @@ def test_live_model_records_usage_and_diagnostics(
 
     def handler(request):
         bodies.append(json.loads(request.content))
+        route = bodies[-1]["provider"]["only"][0]
         return httpx.Response(
             200,
             json={
                 "model": "openai/gpt-6-luna",
-                "provider": "Azure",
+                "provider": {"openai": "OpenAI", "azure": "Azure"}[route],
                 "choices": [{"message": {"content": turn("confirm", evidence="yes")}}],
                 "usage": {"prompt_tokens": 900, "completion_tokens": 60, "cost": "0.0001"},
             },
@@ -327,6 +328,9 @@ def test_live_model_records_usage_and_diagnostics(
     reply = say(conversation, "yes")
     assert reply.request.state == "sent"
     assert bodies[0]["response_format"]["json_schema"]["name"] == "pickup_turn"
+    # SV35: OpenAI first, without the zero-data-retention limits (owner direction).
+    assert bodies[0]["provider"]["only"] == ["openai"]
+    assert "zdr" not in bodies[0]["provider"] and "data_collection" not in bodies[0]["provider"]
     assert UsageLedger(tmp_path / "pickup-usage.sqlite3", None).reserved_usd > 0
     [line] = (tmp_path / "pickup-diagnostics.jsonl").read_text().splitlines()
     report = json.loads(line)

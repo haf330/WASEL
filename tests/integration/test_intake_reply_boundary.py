@@ -67,11 +67,8 @@ def test_ready_summary_does_not_repeat_recorded_internal_routing_reply(flow, lan
     assert state["review"]["status"] == "awaiting_approval"
     assert "Geographic routing is unresolved" not in state["transcript"][-1]["text"]
     assert endpoint.reply_calls == 0
-    assert state["transcript"][-1]["text"] == (
-        "يرجى تأكيد الملخص أعلاه أو إخبارنا بما تريد تصحيحه."
-        if language == "ar"
-        else "Please confirm the summary above or tell us what to correct."
-    )
+    # SV35: the summary itself is the last message; its closing line asks for confirmation.
+    assert state["transcript"][-1]["id"].startswith("summary-")
     assert flow.review().checks.needs_operations_review
     assert state["review"]["confirmation"] is None
 

@@ -40,6 +40,12 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   type: it asks "Is the parcel bulky or heavy?" until the merchant answers; "unknown" when
   they cannot tell still counts. Areas with a normal and a bulky route (Beirut) can then be
   routed by the real geography option. Other hosts keep it optional.
+- **One confirmation request (SV35).** The summary's own closing line asks the merchant to
+  confirm; no second "please confirm" message follows it.
+- **Pickup and coordination routes (SV35, owner direction).** Pickup tries OpenAI first and
+  falls back to Azure while OpenAI stays temporarily unavailable. A model route may set
+  `zero_data_retention = false`; the OpenAI routes of pickup and coordination do, so
+  coordination's existing OpenAI fallback is no longer refused. Geography is unchanged.
 - **Summary language (SV17).** The order summary's labels, heading and closing line follow
   the merchant's language (Arabic or English); values stay exactly as recorded.
 - **Second-model review (A2).** On by default (`service.semantic_review`). The order

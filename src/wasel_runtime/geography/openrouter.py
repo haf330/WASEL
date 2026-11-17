@@ -78,8 +78,11 @@ class OpenRouterModel:
                 "only": [self.endpoint.provider],
                 "allow_fallbacks": False,
                 "require_parameters": True,
-                "data_collection": "deny",
-                "zdr": True,
+                **(
+                    {"data_collection": "deny", "zdr": True}
+                    if self.endpoint.zero_data_retention
+                    else {}
+                ),
                 "max_price": {
                     "prompt": float(self.endpoint.input_usd_per_million),
                     "completion": float(self.endpoint.output_usd_per_million),

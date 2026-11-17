@@ -128,9 +128,9 @@ def test_an_order_goes_from_first_message_to_company_result(world):
     world.say(*(text for _, _, text, _ in DETAILS))
     assert world.model.proposals == 1 and world.sent()[-1] == "New order\nNoted. Anything else?"
     world.say("That is all.")
-    summary, request = world.sent()[-2:]
+    summary = world.sent()[-1]  # SV35: the summary is the last message; it asks itself
     assert "Customer: Rana Khoury" in summary and "20 USD" in summary
-    assert request == "New order\nPlease confirm the summary above or tell us what to correct."
+    assert summary.endswith("Confirm these details to proceed, or tell us what to correct.")
     assert world.model.audits == 1  # A2: the second-model review is on
     world.say("Yes")
     assert world.sent()[-1] == (
@@ -163,7 +163,7 @@ def test_a_restart_in_the_middle_of_an_order_continues_it(world):
     world.build().messaging = messages  # a new service object on the same database
     world.service.door.messaging = messages
     world.say("That is all.")
-    assert "Customer: Rana Khoury" in world.sent()[-2]
+    assert "Customer: Rana Khoury" in world.sent()[-1]
     world.say("Yes")
     world.build()
     world.service.work_once()
@@ -186,7 +186,7 @@ def test_review_can_be_turned_off_in_settings(world):
     world.send(menu=TopicKind.ORDER)
     world.say(*(text for _, _, text, _ in DETAILS))
     world.say("That is all.")
-    assert "Customer: Rana Khoury" in world.sent()[-2] and world.model.audits == 0
+    assert "Customer: Rana Khoury" in world.sent()[-1] and world.model.audits == 0
 
 
 def test_unknown_result_waits_before_the_single_lookup(world):
@@ -389,7 +389,7 @@ def test_a_deferred_address_judgment_does_not_hold_the_summary(world):
     world.send(menu=TopicKind.ORDER)
     world.say(*(text for _, _, text, _ in DETAILS))
     world.say("That is all.")
-    assert "Customer: Rana Khoury" in world.sent()[-2]  # the summary went out
+    assert "Customer: Rana Khoury" in world.sent()[-1]  # the summary went out
     assert seen and seen[-1]["checked_later_not_in_this_chat"] == ["address_quality"]
     state = world.service.memory.order_state(world.service.memory.active(MERCHANT).topic_id)
     assert '"address_quality"' in state and '"contradicted"' in state  # still on record
@@ -412,12 +412,12 @@ def test_an_arabic_merchant_gets_the_summary_in_arabic_and_can_approve_it(world)
     world.send(menu=TopicKind.ORDER)
     world.say(*(text for _, _, text, _ in DETAILS))
     world.say("That is all.")
-    summary, request = world.sent()[-2:]
+    summary = world.sent()[-1]
     assert "فحوص شركة محاكاة · راجع هذا الطلب:" in summary and "ملخص الطلب الكامل" in summary
     assert "الزبون: Rana Khoury" in summary and "الهاتف: +12025550123" in summary
     assert "سعر الطلب (بدون رسوم التوصيل): 20 USD" in summary
     assert "Customer:" not in summary and "Review this order" not in summary
-    assert request.endswith("يرجى تأكيد الملخص أعلاه أو إخبارنا بما تريد تصحيحه.")
+    assert summary.endswith("أكّد هذه التفاصيل للمتابعة، أو أخبرنا بما يجب تصحيحه.")
     world.say("Yes")
     world.service.work_once()
     assert "SIM-" in world.sent()[-1]  # approved and created from the Arabic summary

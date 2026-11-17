@@ -924,21 +924,19 @@ def run_turn(host, session, text, earlier=()):
                 summary_added = True
         session.trace[-1]["proposal_usage"] = usage
         if summary_added and flow.snapshot()["review"]["status"] == "awaiting_approval":
-            # The exact summary is already displayed. Its next step belongs to the workflow,
-            # not another model call that can narrate private routing/check metadata (CR15).
-            reply = (
-                "يرجى تأكيد الملخص أعلاه أو إخبارنا بما تريد تصحيحه."
-                if proposal.response_language == "ar"
-                else "Please confirm the summary above or tell us what to correct."
-            )
+            # The exact summary is already displayed and its own closing line asks for
+            # confirmation (SV35: no second "please confirm" message). Its next step belongs
+            # to the workflow, not another model call that can narrate private routing/check
+            # metadata (CR15). Only an address warning is added.
             if not host.intake_only and session.address_quality == "no_more_detail":
                 address_notice = (
                     "العنوان ما زال غير مكتمل ويحتاج إلى مراجعة."
                     if proposal.response_language == "ar"
                     else "The address is still incomplete and needs review."
                 )
-                reply = address_notice + "\n" + reply
-            session.transcript.append({"id": "a" + message_id[1:], "role": "agent", "text": reply})
+                session.transcript.append(
+                    {"id": "a" + message_id[1:], "role": "agent", "text": address_notice}
+                )
             return host.view(session)
         if getattr(session, "skip_reply", lambda: False)():
             # B5: the merchant wrote again; the next turn's reply covers this one too.

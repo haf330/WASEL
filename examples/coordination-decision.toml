@@ -29,6 +29,7 @@ reasoning_effort = "medium"
 model = "openai/gpt-6-luna"
 provider = "openai"
 response_provider = "OpenAI"
+zero_data_retention = false  # owner direction 2026-11-17; without it this fallback is refused
 input_usd_per_million = "0.1"
 output_usd_per_million = "0.5"
 max_output_tokens = 16000

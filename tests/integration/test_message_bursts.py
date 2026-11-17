@@ -426,7 +426,7 @@ def test_summary_is_shown_even_when_a_newer_message_waits(flow):
     flow.intake.skip_reply = lambda: True
     state = run_turn(host_for(flow, Scripted({"changes": []})), flow.intake, "That is all.")
     assert state["review"]["status"] == "awaiting_approval"
-    assert state["transcript"][-2]["id"].startswith("summary-")
+    assert state["transcript"][-1]["id"].startswith("summary-")  # SV35: no second request
 
 
 # The application order task.
