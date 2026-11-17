@@ -1,0 +1,351 @@
+"""The operations view (SV5, part P7): what is stuck, and the few safe ways to release it.
+
+Owner decisions G1 and G2 (2026-11-17). Read-only lists: stopped jobs with their reason,
+failed bursts, timer errors, held coordination messages, conversations held by staff and
+model spending. Then only these actions, each recorded with the typed name and the time:
+
+- resend once: the claimed result message whose delivery is unknown goes out one more time;
+- mark as told: a person confirms the merchant has that result; nothing is sent;
+- record outcome: after a manual check with the company, "created" or "not created"; sends
+  the final message;
+- pause and hand back a conversation (the staff takeover of SN2).
+
+"Who" is a typed name: a record, not proof of identity. There is no sign-in; the web entry
+serves this page to this machine only (G2). Each action carries its own id: repeating it
+returns the first result and changes nothing. Actions are serialized in this process, like
+the service's turn lock, so run one service per database.
+
+This reads only data the service already saves. It is not the observability dashboard
+(deferred); `view()` is the reusable data layer, separate from the page.
+"""
+
+import json
+import sqlite3
+import threading
+from decimal import Decimal
+from pathlib import Path
+from uuid import uuid4
+
+from wasel_core.conversation.topics import person_key
+from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.intake.replies import checked_outcome_notice
+from wasel_runtime.confirmed_orders import UNVERIFIED
+
+CLAIMED = ("notification_claimed", "followup_claimed")
+
+EXPLAIN = {
+    "stopped_while_sending": "The service stopped while sending the result message. "
+    "We do not know whether it arrived.",
+    "delivery_unconfirmed": "The result message was sent, but the channel did not confirm it.",
+    "outcome_unverified": "The single lookup could not confirm whether the company created "
+    "the order. The merchant was told it needs a manual check.",
+    "submission_unconfirmed": "Our record of sending the order to the company could not be "
+    "confirmed. Check with the company whether the order exists.",
+    "lookup_unconfirmed": "Our record of the lookup could not be confirmed. Check with the "
+    "company whether the order exists.",
+    "validation_blocked": "Company validation blocked the order after confirmation. "
+    "The merchant has not been told. No action here yet.",
+    "confirmation_changed": "The confirmed order changed after confirmation. No action here yet.",
+    "unexpected": "An unexpected error stopped the job. No action here yet.",
+}
+
+ACTIONS = ("resend", "mark_told", "record_created", "record_not_created", "pause", "hand_back")
+
+
+class Refused(Exception):
+    """The action does not apply to the current state; nothing changed."""
+
+
+class Operations:
+    def __init__(self, service):
+        self.service = service
+        self._lock = threading.Lock()
+
+    # Read-only view.
+
+    def view(self) -> dict:
+        service = self.service
+        memory = service.memory
+        held_people = memory.staff_holds()
+        return {
+            "stopped_jobs": self.stopped_jobs(),
+            "failed_bursts": [
+                {
+                    "person": person_key(person),
+                    "error": type(error).__name__,
+                    "waiting_messages": len(memory.pending(person)),
+                }
+                for person, error in list(service.door.burst_errors.items())
+            ],
+            "timers": self.timers(),
+            "held_coordination": [
+                {"person": person, "since": since.isoformat(), "text": text}
+                for person, since, text in memory.all_held()
+            ],
+            "held_by_staff": [
+                {
+                    "person": person_key(person),
+                    "sender": person.recipient_reference,
+                    "until": until.isoformat(),
+                    "kept_messages": len(memory.kept_for_staff(person)),
+                }
+                for person, until in held_people
+            ],
+            "spending": self.spending(),
+            "actions": self.recent_actions(),
+        }
+
+    def timers(self) -> dict:
+        health = self.service.health()
+        return {
+            key: health[key]
+            for key in (
+                "worker_running",
+                "worker_error",
+                "timer_error",
+                "coordination_running",
+                "coordination_error",
+            )
+        }
+
+    def stopped_jobs(self) -> list[dict]:
+        jobs = self.service.jobs
+        stopped = []
+        for job in jobs.jobs():
+            reason = self._reason(job)
+            if reason is None:
+                continue
+            claim = json.loads(job["claim"]) if job.get("claim") else None
+            stopped.append(
+                {
+                    "id": job["id"],
+                    "merchant": job["merchant"],
+                    "phase": job["phase"],
+                    "reason": reason,
+                    "explanation": EXPLAIN.get(reason, EXPLAIN["unexpected"]),
+                    "error": job.get("error"),
+                    "since": job.get("changed_at"),
+                    "message": claim["text"] if claim and self._delivery(reason) else None,
+                    "actions": self._allowed(job, reason, claim),
+                }
+            )
+        return stopped
+
+    def _reason(self, job) -> str | None:
+        if job["phase"] == "blocked":
+            return job.get("reason") or "unexpected"
+        if job["phase"] in CLAIMED:
+            # Claimed but not being sent right now: the send was interrupted.
+            with self.service.jobs.lock(job["id"]) as owned:
+                return "stopped_while_sending" if owned else None
+        return None
+
+    @staticmethod
+    def _delivery(reason) -> bool:
+        return reason in ("stopped_while_sending", "delivery_unconfirmed")
+
+    def _allowed(self, job, reason, claim) -> list[str]:
+        if self._delivery(reason):
+            if claim is None or not claim.get("fronted"):
+                return []
+            allowed = ["mark_told"]
+            state = self.service.runtime.result_state(job["id"])
+            if job.get("resends", 0) == 0 and state == claim["from"]:
+                allowed.insert(0, "resend")
+            return allowed
+        if reason in UNVERIFIED and self.service.runtime.result_state(job["id"]) in (
+            "pending",
+            "unknown",
+        ):
+            return ["record_created", "record_not_created"]
+        return []
+
+    def spending(self) -> list[dict]:
+        """What the usage records say, per model. Reserved amounts are upper bounds set
+        before each call, not the reported cost."""
+        options = self.service.settings.service
+        usage = options.usage_directory or (
+            self.service.settings.application_database.parent / "usage"
+        )
+        rows = [self._calls("order chat", usage / "calls.sqlite3")]
+        rows[0]["reserved_usd"] = _reserved(usage / "reservations.sqlite3")
+        for name, path in (
+            ("pickup", options.pickup_model_settings),
+            ("coordination", options.coordination_model_settings),
+        ):
+            if path is None:
+                continue
+            ledger = _ledger_of(path)
+            rows.append(
+                {
+                    "model": name,
+                    "calls": None,
+                    "reported_usd": None,
+                    "unknown_cost_calls": None,
+                    "reserved_usd": _reserved(ledger) if ledger else None,
+                }
+            )
+        return rows
+
+    @staticmethod
+    def _calls(name, path: Path) -> dict:
+        row = {"model": name, "calls": 0, "reported_usd": "0", "unknown_cost_calls": 0}
+        if not path.is_file():
+            return row
+        with sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True) as db:
+            costs = [r[0] for r in db.execute("SELECT reported FROM attempts")]
+        known = [Decimal(cost) for cost in costs if cost is not None]
+        row |= {
+            "calls": len(costs),
+            "reported_usd": str(sum(known, Decimal("0"))),
+            "unknown_cost_calls": len(costs) - len(known),
+        }
+        return row
+
+    def recent_actions(self, limit: int = 50) -> list[dict]:
+        with self.service.database.transaction() as con:
+            rows = con.execute(
+                "SELECT * FROM operations_actions ORDER BY sequence DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [{key: row[key] for key in row.keys() if key != "sequence"} for row in rows]
+
+    # Actions.
+
+    def act(self, *, action_id: str, actor: str, action: str, target: str) -> dict:
+        """Apply one action once. Returns {"result": ...}: "done", "refused: ..." or
+        "failed: ...". A repeated `action_id` returns the first result."""
+        actor = " ".join(actor.split())
+        if not actor or len(actor) > 80:
+            raise ValueError("Type your name (up to 80 characters).")
+        if action not in ACTIONS:
+            raise ValueError("Unknown action.")
+        if not action_id or len(action_id) > 100 or not target or len(target) > 200:
+            raise ValueError("Missing action id or target.")
+        with self._lock:
+            earlier = self._recorded(action_id)
+            if earlier is not None:
+                return {"result": earlier, "repeated": True}
+            try:
+                result = self._apply(action, target)
+            except Refused as why:
+                result = f"refused: {why}"
+            self._record(action_id, actor, action, target, result)
+        return {"result": result, "repeated": False}
+
+    def _recorded(self, action_id):
+        with self.service.database.transaction() as con:
+            row = con.execute(
+                "SELECT result FROM operations_actions WHERE action_id=?", (action_id,)
+            ).fetchone()
+        return row["result"] if row else None
+
+    def _record(self, action_id, actor, action, target, result):
+        with self.service.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO operations_actions (action_id,actor,action,target,result,at) "
+                "VALUES (?,?,?,?,?,?)",
+                (action_id, actor, action, target, result, self.service.clock().isoformat()),
+            )
+
+    def _apply(self, action, target) -> str:
+        if action in ("pause", "hand_back"):
+            person = MessageRecipient(channel="whatsapp", recipient_reference=target)
+            runtime = self.service.runtime
+            try:
+                routed = runtime.pause(person) if action == "pause" else runtime.hand_back(person)
+            except ValueError as error:
+                raise Refused(str(error)) from None
+            if routed.route == "not_held":
+                raise Refused("this conversation is not held by staff")
+            return "done"
+        jobs = self.service.jobs
+        with jobs.lock(target) as owned:
+            if not owned:
+                raise Refused("the worker is using this job; try again")
+            job = jobs.job(target)
+            if job is None:
+                raise Refused("no such job")
+            reason = self._reason_locked(job)
+            claim = json.loads(job["claim"]) if job.get("claim") else None
+            if reason is None or action not in self._allowed(job, reason, claim):
+                raise Refused("not available for this job now")
+            if action == "mark_told":
+                return self._mark_told(job, claim)
+            if action == "resend":
+                if not jobs.use_resend(job["id"]):
+                    raise Refused("the one resend was already used")
+                return self._send(job, claim)
+            created = action == "record_created"
+            text, state = checked_outcome_notice(created, language=job["language"])
+            claim = {
+                "text": text,
+                "state": state,
+                "next": "done",
+                "from": self.service.runtime.result_state(job["id"]),
+                "fronted": True,
+            }
+            # Claim before sending, like the worker: an interrupted send can be resent once.
+            jobs.reset_resends(job["id"])
+            jobs.set_phase(job, "notification_claimed", claim=claim)
+            return self._send(job, claim)
+
+    def _reason_locked(self, job):
+        """Like `_reason`, for a job whose lock this thread already holds."""
+        if job["phase"] == "blocked":
+            return job.get("reason") or "unexpected"
+        return "stopped_while_sending" if job["phase"] in CLAIMED else None
+
+    def _send(self, job, claim) -> str:
+        runtime = self.service.runtime
+        reference = uuid4()
+        try:
+            result = runtime.report_result(
+                job["id"],
+                claim["text"],
+                state=claim["state"],
+                message_reference=reference,
+                expect=(claim["from"],),
+            )
+            delivered = result.message_reference == reference and result.status == "accepted"
+        except Exception as error:
+            self.service.jobs.set_phase(
+                job, "blocked", reason="delivery_unconfirmed", error=type(error).__name__
+            )
+            return f"failed: {type(error).__name__}"
+        if not delivered:
+            self.service.jobs.set_phase(job, "blocked", reason="delivery_unconfirmed")
+            return "failed: the channel did not confirm the message"
+        self._advance(job, claim)
+        return "done"
+
+    def _mark_told(self, job, claim) -> str:
+        runtime = self.service.runtime
+        if runtime.result_state(job["id"]) == claim["from"]:
+            with runtime.lock:
+                self.service.memory.set_result(job["id"], claim["state"])
+        self._advance(job, claim)
+        return "done"
+
+    def _advance(self, job, claim) -> None:
+        """Where a delivered message leads; "unverified" stops for a manual check."""
+        if claim["next"] == "unverified":
+            self.service.jobs.set_phase(job, "blocked", reason="outcome_unverified")
+        else:
+            self.service.jobs.set_phase(job, claim["next"])
+
+
+def _ledger_of(settings_path: Path) -> Path | None:
+    try:
+        from wasel_runtime.geography.settings import load_geo_settings
+
+        return load_geo_settings(settings_path).usage_ledger
+    except Exception:
+        return None
+
+
+def _reserved(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    with sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True) as db:
+        row = db.execute("SELECT reserved FROM budget WHERE id=1").fetchone()
+    return row[0] if row else None

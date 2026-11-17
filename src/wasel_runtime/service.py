@@ -9,8 +9,8 @@ Pickup joins when the host supplies a pickup conversation (its model), and the c
 agent when the host supplies a coordinator (its models). Coordination is connected without
 changing its behaviour (owner decision F1): its messages pass through the merchant outbox,
 the front door hands it replies, and a driver thread polls company events and deadlines.
-Not here yet: an operations view. The turn lock is per process, so run one service per
-database.
+The operations view (P7) reads this object and acts through it (`wasel_runtime.operations`).
+The turn lock is per process, so run one service per database.
 """
 
 import asyncio

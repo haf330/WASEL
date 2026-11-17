@@ -1,7 +1,7 @@
 # The single service (SV1)
 
-Owner decisions are in the workspace `service_build_plan.md` (parts P1–P4; A1, A2, A3, B1,
-B2, C1, and the P4 input of 2026-11-17). Simulator mode only. Offline-tested with scripted model answers; the service has
+Owner decisions are in the workspace `service_build_plan.md` (parts P1–P7; A1, A2, A3, B1,
+B2, C1, the P4 input of 2026-11-17, F1–F3 and G1–G2). Simulator mode only. Offline-tested with scripted model answers; the service has
 not yet been run with a real model.
 
 ## What it is
@@ -9,7 +9,7 @@ not yet been run with a real model.
 `wasel_runtime.service.Service(settings, endpoint=...)` builds and owns one running system:
 
 - the application database (topics, held messages, orders, reviews, history and jobs: one
-  SQLite file, schema 20);
+  SQLite file, schema 23);
 - the front door with message bursts, and a check that the sender has an account;
 - the order chat for each trusted sender (`wasel_runtime.order_host.OrderHost`);
 - the background order worker with the result path and the single lookup after an unknown
@@ -107,7 +107,8 @@ hold this conversation until …" time (`takeover=TakeoverTimings()`, default tw
   wrote to), `pause` and `hand_back`. `/health` reports `held_by_staff`.
 
 Offline tests only. Whether Talabetak's WhatsApp tool reports staff-sent messages is
-unknown; the manual pause works without it. Controls in an operations view are not built.
+unknown; the manual pause works without it. The operations view below has pause and
+hand-back buttons.
 
 ## Web entry (SV2)
 
@@ -134,6 +135,48 @@ Protection for now: the server listens on localhost only, and both channel route
 shared secret in `X-Wasel-Secret`. This is not a provider's signature check and does not
 identify people. A real channel adapter will translate its provider's format into this one;
 nothing about a real provider is assumed.
+
+## Operations view (SV5)
+
+Owner decisions G1 and G2 (2026-11-17). `wasel_runtime.operations.Operations(service)` reads
+what the service already saves (`view()`) and applies a few recorded actions (`act()`). The
+web entry shows it at `GET /operations` (a plain page), `GET /operations/state` (JSON) and
+`POST /operations/actions`.
+
+**What it lists.** Stopped jobs with a plain reason; failed bursts; worker, timer and
+coordination-driver errors; coordination messages waiting in the outbox; conversations held
+by staff; model spending (order chat: calls and reported cost from `calls.sqlite3`, and the
+reserved upper bound from each ledger; pickup and coordination: only their ledgers'
+reserved amounts); the last 50 actions.
+
+**Why a job stopped, and the one safe action.** Jobs now keep a reason code and, while a
+result message is being sent, the claimed message itself (schema 23).
+
+| Reason | Meaning | Actions |
+|---|---|---|
+| `delivery_unconfirmed` | the result was sent but the channel did not confirm it | resend once, mark as told |
+| `stopped_while_sending` | the service stopped mid-send (claimed, no lock held) | resend once, mark as told |
+| `outcome_unverified` | the single lookup could not confirm the company result | record outcome after a manual check |
+| `submission_unconfirmed`, `lookup_unconfirmed` | our own record could not be confirmed | record outcome after a manual check |
+| `validation_blocked`, `confirmation_changed`, `unexpected` | other stops | none here; shown with the reason |
+
+- **Resend once** sends the claimed message again, only if the saved result state has not
+  moved since the claim. If it fails, only "mark as told" remains.
+- **Mark as told** sends nothing; it saves the result state the message would have saved
+  and moves the job on (to "checking" after a "we are checking" notice).
+- **Record outcome** ("checked: created" / "checked: not created") sends a fixed bilingual
+  final message and finishes the job. It is claimed first like the worker's own sends.
+- **Pause / hand back** call the staff-takeover controls for one sender.
+
+Every action is recorded in `operations_actions` (append-only) with the typed name, the
+action, its target, the result (`done`, `refused: …`, `failed: …`) and the time. Each form
+carries its own id; submitting it twice records one action. Actions are serialized in the
+process.
+
+**Access (G2).** This machine only: the client must be a loopback address and the Host
+header must be localhost (against DNS rebinding). Forms carry a per-process token and a
+foreign `Origin` is refused. There is no sign-in; the typed name is not proof of who acted.
+The page is not the observability dashboard, which stays deferred.
 
 ## Settings
 
@@ -183,5 +226,9 @@ order was run through it with a real model.
 - One service process per database: the turn lock is in-process.
 - Several threads write to one SQLite file with a one-second wait and no hidden retry; the
   started-service test exercises this lightly, not under load.
-- Jobs stopped for investigation have no recovery path yet.
+- Stops other than delivery and unverified outcomes (company validation blocked after
+  confirmation, a changed confirmation, unexpected errors) are shown but have no action; for
+  a validation block the merchant is not told.
+- Jobs stopped before schema 23 have no reason or claimed message, so no action is offered.
+- The operations view was checked in a browser on invented data with a scripted model only.
 - The existing workspace test chat still has its own composition.

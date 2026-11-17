@@ -9,21 +9,42 @@ Protection for now (D1): the server listens on localhost only and every channel 
 must carry the shared secret in `X-Wasel-Secret`. This is not provider signature
 verification and not authentication of people. The same secret also covers the staff
 events (SN2), so whoever holds it can pause the agent for a person.
+
+SV5 (P7, owner decision G2): `GET /operations` is the operations page, `GET
+/operations/state` its data as JSON and `POST /operations/actions` one recorded action. They
+answer only requests from this machine (loopback client and a localhost Host header, against
+DNS rebinding). The page's forms carry a per-process token and a foreign Origin is refused,
+so another web page open in the same browser cannot submit actions. No sign-in exists.
 """
 
 import hmac
+import secrets
 from contextlib import asynccontextmanager
 from typing import Literal
+from urllib.parse import parse_qs, urlencode, urlsplit
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from wasel_core.conversation.front_door import Incoming
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.messaging import MessageRecipient
+from wasel_runtime.operations import Operations
+from wasel_runtime.operations_page import LABELS, render
 from wasel_runtime.service import Service
 
 MAX_TEXT_BYTES = 6000
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def _local(request: Request) -> None:
+    """G2: this machine only."""
+    client = request.client.host if request.client else None
+    host = urlsplit("//" + request.headers.get("host", "")).hostname
+    if client not in LOOPBACK or host not in LOOPBACK:
+        raise HTTPException(status_code=403, detail="The operations view is for this machine only.")
 
 
 class ChannelEvent(BaseModel):
@@ -120,5 +141,42 @@ def create_app(service: Service, *, secret: str, channel=None, manage=True) -> F
     @app.get("/health")
     def health() -> dict:
         return service.health()
+
+    operations = Operations(service)
+    token = secrets.token_urlsafe(24)
+
+    @app.get("/operations", dependencies=[Depends(_local)], response_class=HTMLResponse)
+    def operations_page(result: str | None = None) -> str:
+        return render(operations.view(), token=token, flash=result)
+
+    @app.get("/operations/state", dependencies=[Depends(_local)])
+    def operations_state() -> dict:
+        return operations.view()
+
+    @app.post("/operations/actions", dependencies=[Depends(_local)])
+    async def operations_action(request: Request):
+        origin = request.headers.get("origin")
+        if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+            raise HTTPException(status_code=403, detail="Actions come from this page only.")
+        body = await request.body()
+        if len(body) > 4000:
+            raise HTTPException(status_code=413, detail="Too large.")
+        form = {key: values[0] for key, values in parse_qs(body.decode()).items()}
+        if not hmac.compare_digest(form.get("token", ""), token):
+            raise HTTPException(status_code=403, detail="Reload the operations page.")
+        try:
+            outcome = await run_in_threadpool(
+                operations.act,
+                action_id=form.get("action_id", ""),
+                actor=form.get("actor", ""),
+                action=form.get("action", ""),
+                target=form.get("target", "").strip(),
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
+        label = LABELS.get(form.get("action", ""), "Action")
+        message = f"{label}: {outcome['result']}"
+        message += " (already recorded)" if outcome["repeated"] else ""
+        return RedirectResponse("/operations?" + urlencode({"result": message}), status_code=303)
 
     return app

@@ -1,0 +1,215 @@
+"""Server-rendered operations page (SV5). Plain HTML forms, no scripts; all text escaped.
+
+Each form carries a fresh action id, so submitting the same form twice records one action.
+"""
+
+from html import escape
+from uuid import uuid4
+
+LABELS = {
+    "resend": "Resend once",
+    "mark_told": "Mark as told",
+    "record_created": "Checked: created",
+    "record_not_created": "Checked: not created",
+    "pause": "Pause the agent",
+    "hand_back": "Hand back",
+}
+
+STYLE = """
+body{font:15px/1.45 system-ui,sans-serif;margin:24px auto;max-width:1100px;padding:0 16px;
+color:#1d232b;background:#fafaf8}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}
+p.note{color:#5b636e;margin:0 0 16px}
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{border:1px solid #dde1e6;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f1f3f5;font-weight:600}
+.empty{color:#5b636e;font-style:italic}
+.flash{padding:8px 12px;border:1px solid #b9c7d8;background:#eef4fb;margin:12px 0}
+form.act{display:inline-block;margin:2px 4px 2px 0}
+button{font:inherit;padding:3px 10px;cursor:pointer}
+label.who{display:block;margin:8px 0 0}
+input[type=text]{font:inherit;padding:3px 6px}
+pre{white-space:pre-wrap;margin:0;font:13px/1.4 ui-monospace,monospace}
+"""
+
+
+def _t(value) -> str:
+    return "" if value is None else escape(str(value), quote=True)
+
+
+def _when(value) -> str:
+    """ISO time as "2026-11-17 09:00 UTC"; the exact value stays in the JSON view."""
+    if not value:
+        return ""
+    from datetime import datetime
+
+    try:
+        return _t(datetime.fromisoformat(value).strftime("%Y-%m-%d %H:%M UTC"))
+    except ValueError:
+        return _t(value)
+
+
+def _table(headers, rows) -> str:
+    if not rows:
+        return '<p class="empty">Nothing here.</p>'
+    head = "".join(f"<th>{_t(h)}</th>" for h in headers)
+    body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
+    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+
+
+def _forms(token, target, actions) -> str:
+    if not actions:
+        return '<span class="empty">No action in this view</span>'
+    return "".join(
+        '<form class="act" method="post" action="/operations/actions">'
+        f'<input type="hidden" name="token" value="{_t(token)}">'
+        f'<input type="hidden" name="action_id" value="{uuid4()}">'
+        f'<input type="hidden" name="action" value="{_t(action)}">'
+        f'<input type="hidden" name="target" value="{_t(target)}">'
+        '<input type="text" name="actor" placeholder="Your name" required maxlength="80" '
+        'aria-label="Your name">'
+        f"<button>{_t(LABELS[action])}</button></form>"
+        for action in actions
+    )
+
+
+def render(view: dict, *, token: str, flash: str | None = None) -> str:
+    parts = [
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
+        "<title>WASEL operations</title><style>",
+        STYLE,
+        "</style></head><body><h1>WASEL operations</h1>",
+        "<p class='note'>This machine only. Every action is recorded with the name you type "
+        "and the time; the name is a record, not a sign-in.</p>",
+    ]
+    if flash:
+        parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
+
+    parts.append("<h2>Stopped jobs</h2>")
+    parts.append(
+        _table(
+            ("Order", "Merchant", "Why it stopped", "Message", "Since", "Actions"),
+            [
+                (
+                    f"<code>{_t(job['id'])}</code>",
+                    _t(job["merchant"]),
+                    _t(job["explanation"])
+                    + (
+                        f"<br><small>{_t(job['error'])}</small>"
+                        if job["reason"] == "unexpected" and job.get("error")
+                        else ""
+                    ),
+                    f"<pre dir='auto'>{_t(job['message'])}</pre>" if job["message"] else "",
+                    _when(job["since"]),
+                    _forms(token, job["id"], job["actions"]),
+                )
+                for job in view["stopped_jobs"]
+            ],
+        )
+    )
+
+    parts.append("<h2>Failed bursts</h2>")
+    parts.append(
+        _table(
+            ("Person", "Error", "Messages waiting"),
+            [
+                (_t(b["person"]), _t(b["error"]), _t(b["waiting_messages"]))
+                for b in view["failed_bursts"]
+            ],
+        )
+    )
+
+    timers = view["timers"]
+    parts.append("<h2>Workers and timers</h2>")
+    parts.append(
+        _table(
+            ("Part", "Running", "Last error"),
+            [
+                ("Order worker", _t(timers["worker_running"]), _t(timers["worker_error"])),
+                ("Draft and burst timers", "", _t(timers["timer_error"])),
+                (
+                    "Coordination driver",
+                    _t(timers["coordination_running"]),
+                    _t(timers["coordination_error"]),
+                ),
+            ],
+        )
+    )
+
+    parts.append("<h2>Coordination messages waiting</h2>")
+    parts.append(
+        _table(
+            ("Person", "Waiting since", "Message"),
+            [
+                (_t(h["person"]), _when(h["since"]), f"<pre dir='auto'>{_t(h['text'])}</pre>")
+                for h in view["held_coordination"]
+            ],
+        )
+    )
+
+    parts.append("<h2>Conversations held by staff</h2>")
+    held = view["held_by_staff"]
+    parts.append(
+        _table(
+            ("Person", "Agent returns at the latest", "Messages kept for staff", "Actions"),
+            [
+                (
+                    _t(h["person"]),
+                    _when(h["until"]),
+                    _t(h["kept_messages"]),
+                    _forms(token, h["sender"], ["hand_back"]),
+                )
+                for h in held
+            ],
+        )
+    )
+    parts.append(
+        '<form class="act" method="post" action="/operations/actions">'
+        f'<input type="hidden" name="token" value="{_t(token)}">'
+        f'<input type="hidden" name="action_id" value="{uuid4()}">'
+        '<input type="hidden" name="action" value="pause">'
+        '<label class="who">Pause the agent for a sender: '
+        '<input type="text" name="target" placeholder="Sender number" required maxlength="200">'
+        '</label> <input type="text" name="actor" placeholder="Your name" required '
+        'maxlength="80" aria-label="Your name"> <button>Pause the agent</button></form>'
+    )
+
+    parts.append("<h2>Model spending</h2>")
+    parts.append(
+        "<p class='note'>Reported cost comes from the provider. Reserved is the upper bound "
+        "set aside before each call, not the cost.</p>"
+    )
+    parts.append(
+        _table(
+            ("Model", "Calls", "Reported USD", "Calls without a cost", "Reserved USD"),
+            [
+                (
+                    _t(s["model"]),
+                    _t(s["calls"] if s["calls"] is not None else "not recorded here"),
+                    _t(s["reported_usd"] if s["reported_usd"] is not None else "—"),
+                    _t(s["unknown_cost_calls"] if s["unknown_cost_calls"] is not None else "—"),
+                    _t(s["reserved_usd"] if s["reserved_usd"] is not None else "no records"),
+                )
+                for s in view["spending"]
+            ],
+        )
+    )
+
+    parts.append("<h2>Recent actions</h2>")
+    parts.append(
+        _table(
+            ("When", "Who", "Action", "Target", "Result"),
+            [
+                (
+                    _when(a["at"]),
+                    _t(a["actor"]),
+                    _t(LABELS.get(a["action"], a["action"])),
+                    _t(a["target"]),
+                    _t(a["result"]),
+                )
+                for a in view["actions"]
+            ],
+        )
+    )
+    parts.append("</body></html>")
+    return "".join(parts)

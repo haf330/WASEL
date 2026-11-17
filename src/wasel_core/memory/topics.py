@@ -390,6 +390,22 @@ class SQLiteTopicMemory:
             (row["held_reference"], TextMessage.model_validate_json(row["request"])) for row in rows
         )
 
+    def all_held(self) -> tuple[tuple[str, datetime, str], ...]:
+        """SV5: every coordination message still waiting, as (person, held at, text)."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT person,held_at,request FROM topic_held "
+                "WHERE released_reference IS NULL ORDER BY held_at, rowid"
+            ).fetchall()
+        return tuple(
+            (
+                row["person"],
+                datetime.fromisoformat(row["held_at"]),
+                TextMessage.model_validate_json(row["request"]).text,
+            )
+            for row in rows
+        )
+
     def mark_released(self, held_references, released_reference: str, at: datetime) -> None:
         with self.database.transaction(write=True) as con:
             con.executemany(

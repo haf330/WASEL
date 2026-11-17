@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -209,6 +209,18 @@ MIGRATIONS = {
         "CREATE TABLE staff_inbound (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
         "person TEXT NOT NULL, dedupe_key TEXT NOT NULL UNIQUE, text TEXT NOT NULL, "
         "reply_to TEXT, choice TEXT, received_at TEXT NOT NULL)",
+    ),
+    # SV5 (P7): why a job stopped, the claimed message it was sending, and every action
+    # a person took in the operations view.
+    23: (
+        "ALTER TABLE jobs ADD COLUMN reason TEXT",
+        "ALTER TABLE jobs ADD COLUMN claim TEXT",
+        "ALTER TABLE jobs ADD COLUMN resends INTEGER NOT NULL DEFAULT 0",
+        "CREATE TABLE operations_actions (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "action_id TEXT NOT NULL UNIQUE, actor TEXT NOT NULL, action TEXT NOT NULL, "
+        "target TEXT NOT NULL, detail TEXT, result TEXT NOT NULL, at TEXT NOT NULL)",
+        "CREATE TRIGGER operations_actions_no_update BEFORE UPDATE ON operations_actions "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
     ),
 }
 

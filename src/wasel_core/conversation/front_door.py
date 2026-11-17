@@ -662,12 +662,15 @@ class FrontDoor:
         *,
         state: Literal["pending", "created", "not_created", "unknown"],
         message_reference: UUID,
+        expect: tuple[str, ...] = ("pending",),
     ):
         """OL2: one result message for a confirmed order, under its label and linked to its
         topic, sent at once even when the person is busy. The caller claims the send first and
-        never resends; the saved state changes only after the channel accepts the message."""
+        never resends; the saved state changes only after the channel accepts the message.
+        `expect`: the saved states this message may follow (SV5: a manual check may follow
+        an "unknown" result)."""
         found = self.memory.awaited(reference)
-        if found is None or found[1] != "pending":
+        if found is None or found[1] not in expect:
             raise ValueError("No confirmed order is waiting for this result")
         topic = found[0]
         result = await self._say(topic.person, topic, text, reference=message_reference)

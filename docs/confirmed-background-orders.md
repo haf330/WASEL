@@ -54,8 +54,11 @@ orchestration remain incomplete.
 The later outcome notification uses `submission_reply` and `MessagingPort`. A
 notification claim is saved before sending; unknown/failed delivery is not resent.
 Exceptions stop the job as blocked for investigation instead of unbounded retry.
-Blocked-job recovery and durable notification-receipt/retry support remain future
-work. Recording messaging establishes no real channel delivery.
+Since schema 23 a stopped job keeps a reason code (`JobStopped.code`; a failure during a
+claimed send is `delivery_unconfirmed`) and the claimed message (`claim`). A person releases
+it only through the operations view of the single service (see `docs/service.md`): resend
+once, mark as told, or record the outcome after a manual check. Automatic retry and
+durable delivery receipts remain future work. Recording messaging establishes no real channel delivery.
 
 ## Result through the front door (OL1)
 
@@ -78,7 +81,7 @@ Owner decisions OL1–OL4 (2026-11-16). `ConfirmedOrders(..., results=, reconcil
   manual check and the job stops as blocked. Without `reconcile`, no check is promised.
 
 Open: when the lookup should run after an unknown result and whether it may repeat (T007);
-recovery of blocked jobs; a host that uses `OrderTask` with background jobs but no `results`
+recovery of blocked jobs other than through the operations view; a host that uses `OrderTask` with background jobs but no `results`
 leaves the topic's result pending; real channel delivery; existing-order changes.
 
 The local playground opts in using `--intake-only --synthetic-submission

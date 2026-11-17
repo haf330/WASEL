@@ -104,7 +104,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
   reported staff message or a manual pause the agent stays quiet for that person until a
   hand-back, a menu choice or two quiet hours. Coordination (SV4): the existing case
   coordinator runs in the service unchanged, behind the merchant outbox, with its own driver
-  for company events and deadlines. No operations view yet.
+  for company events and deadlines. Operations view (SV5, schema 23): `GET /operations` on
+  this machine only lists stopped jobs with their reason, failed bursts, timer errors,
+  waiting coordination messages, conversations held by staff and model spending, and offers
+  only recorded actions: resend a result once, mark as told, record an outcome after a
+  manual check, pause and hand back. The typed name is a record, not a sign-in.
   See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 7 seconds of

@@ -8,10 +8,15 @@ OL1: with `results` (a front door) the outcome goes out under the order's label 
 merchant's next step. With `reconcile` as well, an unknown outcome promises a check, runs the
 saved one-claim lookup on a later pass and sends one follow-up. When the lookup should run and
 whether it may repeat are not decided; an unverified result stops the job for investigation.
+
+SV5 (P7): a stopped job keeps a reason code (`JobStopped.code`) and, while a result message
+is being sent, the claimed message itself (`claim`), so the operations view can offer the one
+safe action for that stop without guessing.
 """
 
 import asyncio
 import hashlib
+import json
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -22,6 +27,19 @@ from wasel_core.domain.geo import GeoResolution
 from wasel_core.domain.messaging import TextMessage
 from wasel_core.domain.order_review import ReviewKey
 from wasel_core.intake.replies import outcome_notice, submission_reply
+
+
+class JobStopped(ValueError):
+    """A job stops for a person to look at. `code` names why; the operations view keys its
+    safe action on it."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+# The stops where the company result is not known to us, so a person may check by hand.
+UNVERIFIED = ("submission_unconfirmed", "lookup_unconfirmed", "outcome_unverified")
 
 
 @contextmanager
@@ -86,6 +104,7 @@ class ConfirmedOrders:
         with sqlite3.connect(self.path) as con:
             columns = {row[1] for row in con.execute("PRAGMA table_info(jobs)")}
         self.timed = "changed_at" in columns  # older job files have no phase time
+        self.operable = "claim" in columns  # SV5: reasons and claimed messages are kept
 
     @staticmethod
     def initialize(path):
@@ -95,7 +114,8 @@ class ConfirmedOrders:
             con.execute(
                 "CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, merchant TEXT NOT NULL, "
                 "language TEXT NOT NULL, confirmation TEXT NOT NULL, "
-                "phase TEXT NOT NULL, error TEXT, changed_at TEXT)"
+                "phase TEXT NOT NULL, error TEXT, changed_at TEXT, reason TEXT, claim TEXT, "
+                "resends INTEGER NOT NULL DEFAULT 0)"
             )
 
     def enqueue(self, key, language="en"):
@@ -120,12 +140,45 @@ class ConfirmedOrders:
             con.row_factory = sqlite3.Row
             return [dict(row) for row in con.execute("SELECT * FROM jobs ORDER BY rowid")]
 
-    def _phase(self, job, phase, error=None):
+    def job(self, job_id: str) -> dict | None:
+        return next((job for job in self.jobs() if job["id"] == job_id), None)
+
+    def set_phase(self, job, phase, *, reason=None, claim=None, error=None) -> None:
+        """SV5: a person's action moves a stopped job (called under `lock`)."""
+        self._phase(job, phase, error, reason=reason, claim=claim)
+
+    def use_resend(self, job_id: str) -> bool:
+        """SV5: claim the one resend of the claimed message; False if it was used."""
+        with sqlite3.connect(self.path) as con:
+            changed = con.execute(
+                "UPDATE jobs SET resends=resends+1 WHERE id=? AND resends=0", (job_id,)
+            ).rowcount
+        return changed == 1
+
+    def reset_resends(self, job_id: str) -> None:
+        with sqlite3.connect(self.path) as con:
+            con.execute("UPDATE jobs SET resends=0 WHERE id=?", (job_id,))
+
+    def lock(self, job_id: str):
+        """The job's cross-process lock; held while the worker or a person acts on it."""
+        return exclusive(str(self.path) + "." + job_id + ".lock")
+
+    def _phase(self, job, phase, error=None, *, reason=None, claim=None):
         with sqlite3.connect(self.path) as con:
             con.execute(
                 "UPDATE jobs SET phase=?,error=? WHERE id=? AND merchant=?",
                 (phase, error, job["id"], job["merchant"]),
             )
+            if self.operable:
+                con.execute(
+                    "UPDATE jobs SET reason=? WHERE id=? AND merchant=?",
+                    (reason, job["id"], job["merchant"]),
+                )
+                if claim is not None:
+                    con.execute(
+                        "UPDATE jobs SET claim=? WHERE id=? AND merchant=?",
+                        (json.dumps(claim), job["id"], job["merchant"]),
+                    )
             if self.timed:
                 con.execute(
                     "UPDATE jobs SET changed_at=? WHERE id=? AND merchant=?",
@@ -136,7 +189,7 @@ class ConfirmedOrders:
         for job in self.jobs():
             if job["phase"] in ("done", "blocked", "notification_claimed", "followup_claimed"):
                 continue
-            with exclusive(str(self.path) + "." + job["id"] + ".lock") as owned:
+            with self.lock(job["id"]) as owned:
                 if not owned:
                     continue
                 # Re-read after acquiring the cross-process lock.
@@ -145,7 +198,13 @@ class ConfirmedOrders:
                     await self._run(current)
                 except Exception as error:
                     # Stop for investigation; adapter retries are already bounded.
-                    self._phase(current, "blocked", type(error).__name__)
+                    if isinstance(error, JobStopped):
+                        reason = error.code
+                    else:  # a failure during a claimed send leaves its delivery unknown
+                        stored = next(j for j in self.jobs() if j["id"] == job["id"])["phase"]
+                        claimed = stored in ("notification_claimed", "followup_claimed")
+                        reason = "delivery_unconfirmed" if claimed else "unexpected"
+                    self._phase(current, "blocked", type(error).__name__, reason=reason)
 
     async def _run(self, job):
         key = ReviewKey(draft_id=job["id"], merchant_id=job["merchant"])
@@ -155,7 +214,9 @@ class ConfirmedOrders:
             or hashlib.sha256(review.confirmation.model_dump_json().encode()).hexdigest()
             != job["confirmation"]
         ):
-            raise ValueError("Confirmed snapshot changed; separate amendment required")
+            raise JobStopped(
+                "confirmation_changed", "Confirmed snapshot changed; separate amendment required"
+            )
         if job["phase"] == "queued":
             request = review.request
             if self.geography_context:
@@ -185,7 +246,10 @@ class ConfirmedOrders:
                     checks.request
                 )
             if checks.blocks_submission:
-                raise ValueError("Background company validation blocked; correction required")
+                raise JobStopped(
+                    "validation_blocked",
+                    "Background company validation blocked; correction required",
+                )
             # No business values change; retain exact merchant approval and summary.
             self.reviewer.attach_background_checks(
                 review.key, checks, expected_revision=review.revision
@@ -195,15 +259,20 @@ class ConfirmedOrders:
         if job["phase"] == "ready":
             outcome = await self.submitter.submit(key)
             if outcome.persistence != "confirmed":
-                raise ValueError("Submission persistence unconfirmed; reconciliation required")
+                raise JobStopped(
+                    "submission_unconfirmed",
+                    "Submission persistence unconfirmed; reconciliation required",
+                )
             self._phase(job, "submitted")
             job["phase"] = "submitted"
         if job["phase"] == "submitted":
             outcome = await self.submitter.submit(key)  # Existing durable claim; zero resend.
             checking = outcome.status == "unknown" and self.reconcile is not None
-            checking = checking and await self._notify(job, review, outcome, checking=True)
+            checking = checking and await self._notify(
+                job, review, outcome, checking=True, after="checking"
+            )
             if not checking:
-                await self._notify(job, review, outcome)
+                await self._notify(job, review, outcome, after="done")
             self._phase(job, "checking" if checking else "done")
             job["phase"] = "checking" if checking else "done"
             if checking:
@@ -216,15 +285,22 @@ class ConfirmedOrders:
                     return  # the company may not show a new order at once
             found = await self.reconcile(key)
             if found.persistence != "confirmed":
-                raise ValueError("Lookup persistence unconfirmed; investigation required")
-            await self._notify(job, review, found, claim="followup_claimed")
-            if found.status not in ("found", "not_created"):
-                raise ValueError("Order outcome unverified after lookup")
+                raise JobStopped(
+                    "lookup_unconfirmed", "Lookup persistence unconfirmed; investigation required"
+                )
+            known = found.status in ("found", "not_created")
+            after = "done" if known else "unverified"
+            await self._notify(job, review, found, claim="followup_claimed", after=after)
+            if not known:
+                raise JobStopped("outcome_unverified", "Order outcome unverified after lookup")
             self._phase(job, "done")
 
-    async def _notify(self, job, review, outcome, *, checking=False, claim="notification_claimed"):
+    async def _notify(
+        self, job, review, outcome, *, checking=False, claim="notification_claimed", after="done"
+    ):
         """One claimed send. False (nothing sent) when a promised check needs a front door
-        that is not waiting for this order."""
+        that is not waiting for this order. `after` is the phase a delivered message leads to
+        ("unverified": the job then stops for a manual check)."""
         from uuid import uuid4
 
         fronted = self.results is not None and await asyncio.to_thread(
@@ -233,10 +309,24 @@ class ConfirmedOrders:
         if checking and not fronted:
             return False
         reference = uuid4()
-        # Claim before I/O. Crash/unknown delivery never automatically resends.
-        self._phase(job, claim)
         if fronted:
             text, state = outcome_notice(outcome, language=job["language"], checking=checking)
+        else:
+            text, state = submission_reply(outcome, language=job["language"]), None
+        # Claim before I/O. Crash/unknown delivery never automatically resends; the claimed
+        # message is kept so a person can resend it once or mark it as told (SV5).
+        self._phase(
+            job,
+            claim,
+            claim={
+                "text": text,
+                "state": state,
+                "next": after,
+                "from": "pending",
+                "fronted": fronted,
+            },
+        )
+        if fronted:
             result = await asyncio.to_thread(
                 self.results.report_result,
                 job["id"],
@@ -250,10 +340,10 @@ class ConfirmedOrders:
                 message_reference=reference,
                 recipient=review.recipient,
                 conversation_id=review.conversation_id,
-                text=submission_reply(outcome, language=job["language"]),
+                text=text,
             )
             result = await self.reviewer.messaging.send_text(message)
             matches = result.matches_request(message)
         if not matches or result.status != "accepted":
-            raise ValueError("Notification delivery unconfirmed")
+            raise JobStopped("delivery_unconfirmed", "Notification delivery unconfirmed")
         return True

@@ -257,6 +257,25 @@ def submission_reply(outcome, *, language="en"):
     return text
 
 
+def checked_outcome_notice(created: bool, *, language="en"):
+    """SV5: the final message after a person checked the company result by hand.
+    Returns (text, state). Fixed text; no company process or order number is described."""
+    ar = language == "ar"
+    if created:
+        text = (
+            "تحققنا من طلبك: تم إنشاؤه. اختر من القائمة لأي طلب آخر."
+            if ar
+            else "We checked your order: it was created. Choose from the menu for anything else."
+        )
+        return text, "created"
+    text = (
+        "تحققنا من طلبك: لم يُنشأ. يمكنك بدء طلب جديد من القائمة."
+        if ar
+        else "We checked your order: it was not created. You can start a new order from the menu."
+    )
+    return text, "not_created"
+
+
 def outcome_notice(outcome, *, language="en", checking=False):
     """OL4: the result plus the merchant's next step, as fixed text.
 
