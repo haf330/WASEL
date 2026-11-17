@@ -22,11 +22,13 @@ AuditFieldName = Literal[*AUDIT_FIELDS]
 
 
 class AuditField(Record):
+    # SV43: the explanation comes before the verdict in the answer the model writes, so the
+    # verdict follows its own reasoning instead of preceding it (field order is the schema's).
     field: AuditFieldName
-    verdict: Literal["supported", "contradicted", "uncertain"]
     source: Literal["merchant", "trusted_context", "tool", "absent"]
     evidence: list[Evidence] = Field(max_length=8)
     explanation: str = Field(min_length=1, max_length=500)
+    verdict: Literal["supported", "contradicted", "uncertain"]
 
 
 class AuditReport(Record):
