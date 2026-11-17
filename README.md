@@ -108,8 +108,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
   this machine only lists stopped jobs with their reason, failed bursts, timer errors,
   waiting coordination messages, conversations held by staff and model spending, and offers
   only recorded actions: resend a result once, mark as told, record an outcome after a
-  manual check, pause and hand back. The typed name is a record, not a sign-in.
-  See [the single service](docs/service.md).
+  manual check, pause and hand back. The typed name is a record, not a sign-in. Test chat
+  (SV6): `serve --test-chat` also serves `GET /test-chat` on this machine, a page that
+  drives the running service as any invented sender through the channel-event path, with
+  simulator controls (handle waiting now, move the clock, add a website order, mark an
+  order delayed, reject a cancel request). See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
   text messages and handles each person's burst as one turn with one reply after 7 seconds of
   quiet or 30 seconds at most; taps and menu choices are handled at once. A reply made stale

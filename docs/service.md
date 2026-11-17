@@ -1,7 +1,7 @@
 # The single service (SV1)
 
-Owner decisions are in the workspace `service_build_plan.md` (parts P1–P7; A1, A2, A3, B1,
-B2, C1, the P4 input of 2026-11-17, F1–F3 and G1–G2). Simulator mode only. Offline-tested with scripted model answers; the service has
+Owner decisions are in the workspace `service_build_plan.md` (parts P1–P8; A1, A2, A3, B1,
+B2, C1, the P4 input of 2026-11-17, F1–F3, G1–G2 and H1–H3). Simulator mode only. Offline-tested with scripted model answers; the service has
 not yet been run with a real model.
 
 ## What it is
@@ -178,6 +178,34 @@ header must be localhost (against DNS rebinding). Forms carry a per-process toke
 foreign `Origin` is refused. There is no sign-in; the typed name is not proof of who acted.
 The page is not the observability dashboard, which stays deferred.
 
+## Test chat (SV6)
+
+Owner decisions H1–H3 (2026-11-17). `serve --test-chat` (simulator mode only) also serves a
+test page; `create_app(..., test_chat=True)` needs the local channel.
+
+- `GET /test-chat` is the page. Choose who is writing (account senders and merchant
+  contacts from the simulator, or any other invented reference), use the company menu
+  buttons, type, tap buttons and reply to a message.
+- `POST /test-chat/event` takes the same event format as `POST /channel/events` and goes
+  through the same path, so a page message is a channel message. `GET /test-chat/state`
+  returns the conversation for one sender (what the page typed, kept in this process only
+  and lost on restart; what WASEL sent, read from the saved channel), a small state panel
+  (topic, drafts, waiting and held messages, staff hold, open coordination cases, jobs,
+  errors, simulator time), model spending and the simulator's orders.
+- `POST /test-chat/control` acts on the simulator only: `run_now` (waiting bursts, the
+  worker and one coordination pass), `advance` (move the simulator clock, the service's one
+  clock, by up to 240 hours and run the draft timings), `website_order`, `delay` (adds a
+  Delayed step) and `cancel_rejected` (adds a cancel request and the company's rejection,
+  addressed to the merchant's coordination contact). Coordination acts on these events only
+  when the service runs with its model settings (paid calls).
+- Access: this machine only (as the operations page); posts need the page's per-process
+  token in `X-Wasel-Token`, and a foreign `Origin` is refused.
+
+The order field, check and geography-trace panels of the older workspace playground pages
+are not here; those pages stay unchanged until the connected acceptance run (P9) passes.
+Checked in a browser once with the scripted test model: a full invented order, a website
+order and a delay. Not yet used with a real model.
+
 ## Settings
 
 Optional table in the runtime settings file:
@@ -231,4 +259,4 @@ order was run through it with a real model.
   a validation block the merchant is not told.
 - Jobs stopped before schema 23 have no reason or claimed message, so no action is offered.
 - The operations view was checked in a browser on invented data with a scripted model only.
-- The existing workspace test chat still has its own composition.
+- The older workspace playground pages still have their own composition until P9.

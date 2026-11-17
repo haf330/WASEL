@@ -31,6 +31,11 @@ def parser() -> argparse.ArgumentParser:
     service = commands.add_parser("serve", help="Start the single service (simulator only)")
     service.add_argument("--console", action="store_true", help="Talk to it from this terminal")
     service.add_argument("--sender", default="fixture-merchant-sender")
+    service.add_argument(
+        "--test-chat",
+        action="store_true",
+        help="Also serve the simulator test chat at /test-chat (this machine only)",
+    )
     service.add_argument("--credentials-file", type=Path)
     clock = commands.add_parser("sim-advance")
     clock.add_argument("--seconds", type=int, required=True)

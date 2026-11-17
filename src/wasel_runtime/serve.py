@@ -6,7 +6,8 @@ directory (no spending limit, owner decision CR12).
 
 By default the command serves the web entry (SV2) on localhost and the service port. It
 needs `WASEL_CHANNEL_SECRET` (16 characters or more); outgoing messages are saved by the
-local channel and read back at `/channel/sent`. `--console` instead talks to the service
+local channel and read back at `/channel/sent`. `--test-chat` also serves the simulator test
+chat at `/test-chat` (SV6), starting as `--sender`. `--console` instead talks to the service
 from this terminal as one sender, with no web entry.
 """
 
@@ -160,7 +161,13 @@ def serve(settings, args) -> int:
         pickup_conversation=pickup_factory(settings),
         coordinator=coordinator_factory(settings),
     )
-    app = create_app(service, secret=secret, channel=channel)
+    app = create_app(
+        service,
+        secret=secret,
+        channel=channel,
+        test_chat=getattr(args, "test_chat", False),
+        test_sender=args.sender,
+    )
     # The server starts and stops the service's worker and timers with itself.
     uvicorn.run(app, host=settings.host, port=settings.service.port, log_level="warning")
     return 0

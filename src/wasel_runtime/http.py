@@ -15,6 +15,11 @@ SV5 (P7, owner decision G2): `GET /operations` is the operations page, `GET
 answer only requests from this machine (loopback client and a localhost Host header, against
 DNS rebinding). The page's forms carry a per-process token and a foreign Origin is refused,
 so another web page open in the same browser cannot submit actions. No sign-in exists.
+
+SV6 (P8, owner decision H2): with `test_chat=True` (simulator only) the service also serves
+the test chat at `GET /test-chat`, its data at `GET /test-chat/state`, events at `POST
+/test-chat/event` (the same path as channel events) and simulator controls at `POST
+/test-chat/control`. Same local-only rule; posts need the page's token in `X-Wasel-Token`.
 """
 
 import hmac
@@ -95,8 +100,34 @@ class ChannelEvent(BaseModel):
         )
 
 
-def create_app(service: Service, *, secret: str, channel=None, manage=True) -> FastAPI:
-    """`manage`: start the service's worker and timers with the server and stop them with it."""
+def deliver(service: Service, event: ChannelEvent):
+    """One channel event into the service; shared by the channel and the test chat."""
+    if event.kind == "staff_message":
+        return service.runtime.staff_wrote(event.person, event.text, event.message_id)
+    if event.kind == "pause":
+        return service.runtime.pause(event.person)
+    if event.kind == "hand_back":
+        return service.runtime.hand_back(event.person)
+    return service.receive(event.incoming())
+
+
+def _same_origin(request: Request) -> None:
+    origin = request.headers.get("origin")
+    if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+        raise HTTPException(status_code=403, detail="Actions come from this page only.")
+
+
+def create_app(
+    service: Service,
+    *,
+    secret: str,
+    channel=None,
+    manage=True,
+    test_chat=False,
+    test_sender="fixture-merchant-sender",
+) -> FastAPI:
+    """`manage`: start the service's worker and timers with the server and stop them with it.
+    `test_chat`: also serve the simulator test chat (needs the local `channel`)."""
     if len(secret) < 16:
         raise ValueError("The channel secret must be at least 16 characters.")
 
@@ -120,15 +151,7 @@ def create_app(service: Service, *, secret: str, channel=None, manage=True) -> F
     # serializes turns itself (D2).
     @app.post("/channel/events", dependencies=[Depends(allowed)])
     def receive(event: ChannelEvent) -> dict:
-        if event.kind == "staff_message":
-            routed = service.runtime.staff_wrote(event.person, event.text, event.message_id)
-        elif event.kind == "pause":
-            routed = service.runtime.pause(event.person)
-        elif event.kind == "hand_back":
-            routed = service.runtime.hand_back(event.person)
-        else:
-            routed = service.receive(event.incoming())
-        return {"route": routed.route}
+        return {"route": deliver(service, event).route}
 
     @app.get("/channel/sent", dependencies=[Depends(allowed)])
     def sent(after: int = 0, sender: str | None = None, limit: int = 200) -> dict:
@@ -155,9 +178,7 @@ def create_app(service: Service, *, secret: str, channel=None, manage=True) -> F
 
     @app.post("/operations/actions", dependencies=[Depends(_local)])
     async def operations_action(request: Request):
-        origin = request.headers.get("origin")
-        if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
-            raise HTTPException(status_code=403, detail="Actions come from this page only.")
+        _same_origin(request)
         body = await request.body()
         if len(body) > 4000:
             raise HTTPException(status_code=413, detail="Too large.")
@@ -179,4 +200,45 @@ def create_app(service: Service, *, secret: str, channel=None, manage=True) -> F
         message += " (already recorded)" if outcome["repeated"] else ""
         return RedirectResponse("/operations?" + urlencode({"result": message}), status_code=303)
 
+    if test_chat:
+        _add_test_chat(app, service, channel, token, test_sender)
     return app
+
+
+def _add_test_chat(app, service, channel, token, sender) -> None:
+    from wasel_runtime.test_chat import TestChat
+    from wasel_runtime.test_chat_page import render as render_chat
+
+    if channel is None:
+        raise ValueError("The test chat needs the local channel.")
+    chat = TestChat(service, channel)
+
+    def posted(request: Request, x_wasel_token: str | None = Header(default=None)) -> None:
+        _same_origin(request)
+        if x_wasel_token is None or not hmac.compare_digest(x_wasel_token, token):
+            raise HTTPException(status_code=403, detail="Reload the test chat page.")
+
+    @app.get("/test-chat", dependencies=[Depends(_local)], response_class=HTMLResponse)
+    def test_chat_page() -> str:
+        return render_chat(token=token, sender=sender)
+
+    @app.get("/test-chat/state", dependencies=[Depends(_local)])
+    def test_chat_state(sender: str) -> dict:
+        if not 0 < len(sender) <= 200:
+            raise HTTPException(status_code=422, detail="Choose who is writing.")
+        return chat.state(sender)
+
+    @app.post("/test-chat/event", dependencies=[Depends(_local), Depends(posted)])
+    def test_chat_event(event: ChannelEvent) -> dict:
+        if event.kind in ("text", "tap"):
+            chat.typed(event.sender, event.text or f"[{event.choice}]")
+        elif event.kind == "menu":
+            chat.typed(event.sender, f"[menu: {event.menu}]")
+        return {"route": deliver(service, event).route}
+
+    @app.post("/test-chat/control", dependencies=[Depends(_local), Depends(posted)])
+    def test_chat_control(body: dict) -> dict:
+        try:
+            return {"result": chat.control(str(body.get("action", "")), body)}
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
