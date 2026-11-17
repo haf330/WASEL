@@ -78,12 +78,17 @@ def test_quiet_wait_survives_restart_checks_without_models_and_closes_on_matchin
     pending = [d for d in store.case_deadlines(MERCHANT, case.case_id) if d.state == "pending"]
     assert [d.kind for d in pending] == ["timeline_check"]
     calls = sum(len(m.seen) for m in models.m.values())
-    sent = len(messaging.messages)
     company.state.advance(25 * 3600)
     restarted = models.factory(store, messaging, company, policy, company.state.now)
     asyncio.run(restarted.run_due())
-    assert sum(len(m.seen) for m in models.m.values()) == calls
-    assert len(messaging.messages) == sent
+    # M137: the agreed step is overdue with no company update, so the agent is woken once.
+    decided = models.m["decide"].seen
+    assert decided[-1]["wake"]["reason"] == "agreed_step_due_no_company_update"
+    woken = sum(len(m.seen) for m in models.m.values())
+    assert woken > calls
+    company.state.advance(25 * 3600)
+    asyncio.run(restarted.run_due())
+    assert sum(len(m.seen) for m in models.m.values()) == woken  # only once per agreement
     company.coordination.add_step(number, "Delivered", holder=DRIVER, branch_id="current")
     models.queue(
         "decide",

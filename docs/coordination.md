@@ -334,7 +334,13 @@ are atomic; the pending wake stays recoverable until the coordinator schedules t
 `run_due` repairs a missing timeline check from saved watch state after an interrupted transition.
 Case payload fields default to absent for old records; no database migration is required.
 
-Timeline checks make no model calls and send no messages when the timeline has not moved. Movement
+M137 (2026-11-17): the first timeline check after an agreement that finds no newer company step
+wakes the decider once, with the wake reason `agreed_step_due` (shown to the model as
+`agreed_step_due_no_company_update`). The delay card tells it to ask the person who committed to
+the step whether it happened; if yes, wait for the company record (never close without a newer
+step); if not, cannot, or silent past the 24-hour rule, report (`cannot_or_silent`). Later timeline
+checks for the same agreement make no model calls and send no messages when the timeline has not
+moved. Movement
 wakes the decider with the saved agreement. It may close only on a newer company step showing the
 agreed step happened; unrelated movement keeps the agreement open with another timeline check.
 Code rejects an old step, Delay or Request Cancel as quiet-watch completion. Whether another

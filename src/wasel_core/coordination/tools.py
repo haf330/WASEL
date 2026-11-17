@@ -53,7 +53,11 @@ FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم ب�
 
 
 # M134: what models see as the wake reason; `order_changed` read as "order data changed" (R158).
-MODEL_WAKE_NAMES = {"order_changed": "new_company_step"}
+MODEL_WAKE_NAMES = {
+    "order_changed": "new_company_step",
+    # SV37: the agreed step's check time passed and the company record shows no update.
+    "agreed_step_due": "agreed_step_due_no_company_update",
+}
 # Statuses that never show an agreed or decided step happened.
 NOT_COMPLETION = ("Delayed", "Delay", "Request Cancel")
 

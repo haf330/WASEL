@@ -91,6 +91,10 @@ ISSUE_LABEL = {
 MAX_WAKE_ATTEMPTS = 3
 
 
+# SV37: the wake reason when an agreed next step is due and the company record is unchanged.
+AGREED_STEP_DUE = "agreed_step_due"
+
+
 @dataclass(frozen=True)
 class Wake:
     case: CoordinationCase
@@ -709,7 +713,13 @@ class CaseCoordinator:
             if not self._proposal_pending(case):
                 await self._wake(case, "no_answer", self._wake_marker(case, "no_answer"))
         elif deadline.kind == DeadlineKind.TIMELINE_CHECK:
-            self._schedule_timeline_check(case)
+            if is_watching(self.store, case) and not self._followed_up(case):
+                # SV37 (owner, 2026-11-17): the agreed step's check time passed with no company
+                # update. Wake the agent once per agreement to follow up with the people.
+                self._trace(case, "agreed_step_followup")
+                await self._wake(case, AGREED_STEP_DUE, self._wake_marker(case, AGREED_STEP_DUE))
+            else:
+                self._schedule_timeline_check(case)
         elif deadline.kind == DeadlineKind.FOLLOW_THROUGH_SILENT:
             await self._follow_through_silent(case, deadline, history)
         return True
@@ -811,6 +821,12 @@ class CaseCoordinator:
         }
         return self.store.restart_thread_deadlines(thread.thread_id, hours, at=self.clock())
 
+    def _followed_up(self, case) -> bool:
+        """Whether the current agreement was already followed up once (SV37)."""
+        trace = self.store.case_trace(case.merchant_id, case.case_id)
+        agreed = max((i for i, e in enumerate(trace) if e.kind == "delay_agreed"), default=-1)
+        return any(e.kind == "agreed_step_followup" for e in trace[agreed + 1 :])
+
     def _schedule_timeline_check(self, case) -> None:
         """After approval, look at the company timeline now and then; no model unless it moved."""
         proposals = self.store.case_proposals(case.merchant_id, case.case_id)
@@ -862,7 +878,11 @@ class CaseCoordinator:
             self._retry(case, marker, "company_read_failed")
             return
         case = self._handling_case(self.store.load_case(merchant, case.case_id))
-        if is_watching(self.store, case) and history.current_step.sequence <= case.last_seen_step:
+        if (
+            reason != AGREED_STEP_DUE
+            and is_watching(self.store, case)
+            and history.current_step.sequence <= case.last_seen_step
+        ):
             self.store.cancel_deadline(merchant, marker.deadline_id, at=self.clock())
             self._schedule_timeline_check(case)
             return
