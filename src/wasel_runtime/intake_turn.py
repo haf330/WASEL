@@ -571,8 +571,8 @@ class Endpoint:
 
 def plain_turn(proposal, result, flow, audits_before, corrections, lookups) -> bool:
     """SV44: may the reading's drafted reply be sent? Only when nothing happened after the
-    reading that the draft could not know: every proposed change saved as proposed, nothing
-    refused or repaired, no lookup or correction round, no review, no summary, no approval,
+    reading that the draft could not know: every proposed change saved as proposed (a listed
+    unresolved field may only be one still missing), nothing refused or repaired, no lookup or correction round, no review, no summary, no approval,
     finish or cancel reading and no notice for the merchant. Otherwise the reply is written
     by its own call from the actual result, as before."""
     state = flow.snapshot()
@@ -596,7 +596,9 @@ def plain_turn(proposal, result, flow, audits_before, corrections, lookups) -> b
         and proposal.review_decision == "none"
         and proposal.intent in ("no_change", "continue")
         and not proposal.issues
-        and not proposal.unresolved_fields
+        # SV49: the reading may list fields that are simply still missing; a listed field
+        # that already has a saved value is a real open question, answered separately.
+        and not any(state.get("details", {}).get(name) for name in proposal.unresolved_fields)
         and not proposal.resolutions
     )
 

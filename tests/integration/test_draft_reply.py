@@ -99,3 +99,32 @@ def test_the_review_never_sees_the_drafted_reply(flow):
     proposal = Proposal(changes=[], draft_reply=DRAFT)
     request = audit_request(flow.intake, proposal, None, [])
     assert "draft_reply" not in request["proposal"] and DRAFT not in json.dumps(request)
+
+
+class Listing(Scripted):
+    """Also lists fields in unresolved_fields, as the live model does for missing ones."""
+
+    def __init__(self, changes, unresolved):
+        super().__init__(changes)
+        self.unresolved = unresolved
+
+    def generate(self, messages, *, proposal, audit=False, **kwargs):
+        message, usage = super().generate(messages, proposal=proposal, audit=audit, **kwargs)
+        if proposal and not audit:
+            arguments = json.loads(message["tool_calls"][0]["function"]["arguments"])
+            arguments["unresolved_fields"] = self.unresolved
+            message["tool_calls"][0]["function"]["arguments"] = json.dumps(arguments)
+        return message, usage
+
+
+def test_listing_only_missing_fields_still_sends_the_draft(flow):
+    """SV49: the live model lists what is still missing; that is not a conflict."""
+    endpoint = Listing([("customer_name", "Rana Khoury", "Rana Khoury")], ["customer_phone"])
+    state = run_turn(host(flow, endpoint), flow.intake, "The customer is Rana Khoury")
+    assert endpoint.calls == ["proposal"] and last_reply(state) == DRAFT
+
+
+def test_listing_a_saved_field_gets_a_reply_written_from_the_result(flow):
+    endpoint = Listing([("customer_name", "Rana Khoury", "Rana Khoury")], ["customer_name"])
+    state = run_turn(host(flow, endpoint), flow.intake, "The customer is Rana Khoury")
+    assert endpoint.calls[-1] == "reply" and last_reply(state) == WRITTEN
