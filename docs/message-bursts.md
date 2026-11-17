@@ -15,7 +15,7 @@ every message is handled at once, as before.
 
 - **Hold and group (B1, B2, B4).** A text message is claimed and stored in one step
   (`topic_pending`, schema 19) and the call returns `held`. `FrontDoor.run_bursts()` handles a
-  person's held messages once 7 seconds have passed since their last message, or 30 seconds
+  person's held messages once 4 seconds (7 until SV40) have passed since their last message, or 30 seconds
   since their first. The burst is one turn with one reply. Each message keeps its own id and
   time; a task with `receive_many(topic, messages)` gets them separately, any other task
   gets one text with line breaks.
