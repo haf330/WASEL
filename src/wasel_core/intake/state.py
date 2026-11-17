@@ -215,13 +215,16 @@ class Intake:
         require_weight: bool = False,
         defer_geography: bool = False,
         geography_context: Callable[[CanonicalOrderDraft], CompanyGeoSnapshot] | None = None,
+        require_parcel_service: bool = False,
     ):
         # Trusted operation context comes from the integration, never model output.
         self.defer_geography = defer_geography
         self.account = AccountContext.model_validate_json(account.model_dump_json())
         # Retain the old caller keyword; mandatory weight is superseded. Supplied
         # invalid weight still holds the draft through the existing invalid gate.
-        self.required_fields = REQUIRED
+        # SV24 (owner, 2026-11-17): a host may require the parcel type so that areas with a
+        # normal and a bulky route can be routed; "unknown" still counts as answered.
+        self.required_fields = REQUIRED + (("parcel_service",) if require_parcel_service else ())
         self.geography_context = geography_context
         self.id = str(uuid4())
         self.created = datetime.now(UTC)

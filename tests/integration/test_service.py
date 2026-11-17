@@ -32,6 +32,7 @@ DETAILS = (
         "Synthetic Area Alpha, building A",
     ),
     ("order_price", "20", "price 20 USD", "price 20 USD"),
+    ("parcel_service", "normal", "it is a normal parcel", "normal parcel"),  # SV24
 )
 
 
@@ -420,3 +421,17 @@ def test_an_arabic_merchant_gets_the_summary_in_arabic_and_can_approve_it(world)
     world.say("Yes")
     world.service.work_once()
     assert "SIM-" in world.sent()[-1]  # approved and created from the Arabic summary
+
+
+def test_the_summary_waits_for_the_parcel_type(world):
+    """SV24: in the service's order chat the parcel type is a required detail."""
+    world.send(menu=TopicKind.ORDER)
+    world.say(*(text for field, _, text, _ in DETAILS if field != "parcel_service"))
+    world.say("That is all.")
+    assert not any("Customer: Rana Khoury" in text for text in world.sent())
+    state = world.service.memory.order_state(world.service.memory.active(MERCHANT).topic_id)
+    assert '"parcel_service"' in state and '"missing"' in state
+    world.say("it is a normal parcel")
+    world.say("That is all.")
+    summary = next(text for text in reversed(world.sent()) if "Customer: Rana Khoury" in text)
+    assert "Parcel service: Normal" in summary

@@ -52,7 +52,8 @@ class OrderHost:
         self.sessions = {}
 
     def new_session(self):
-        session = Intake(self.account, defer_geography=True)
+        # SV24: the chat asks whether the parcel is bulky or heavy (needed for routing).
+        session = Intake(self.account, defer_geography=True, require_parcel_service=True)
         self.sessions[session.id] = session
         return session
 

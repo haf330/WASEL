@@ -36,6 +36,10 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
 - **Review scope (SV15, 2026-11-17).** With geography deferred, the review is told the
   address is checked later; its view on address quality is kept in the record but never
   holds the order, so a deferred judgment cannot block the summary (found in paid S2).
+- **Parcel type (SV24, owner 2026-11-17).** The service's order chat requires the parcel
+  type: it asks "Is the parcel bulky or heavy?" until the merchant answers; "unknown" when
+  they cannot tell still counts. Areas with a normal and a bulky route (Beirut) can then be
+  routed by the real geography option. Other hosts keep it optional.
 - **Summary language (SV17).** The order summary's labels, heading and closing line follow
   the merchant's language (Arabic or English); values stay exactly as recorded.
 - **Second-model review (A2).** On by default (`service.semantic_review`). The order

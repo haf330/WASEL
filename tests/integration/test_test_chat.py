@@ -53,7 +53,7 @@ def test_an_order_runs_from_the_test_chat_through_the_service(chat):
     assert event("menu", menu="order").json() == {"route": "started"}
     for _, _, text, _ in DETAILS:
         assert event(text=text).json() == {"route": "held"}
-    assert view()["panel"]["waiting_messages"] == 4
+    assert view()["panel"]["waiting_messages"] == len(DETAILS)
     assert "Handled 1 waiting bursts" in control("run_now").json()["result"]
     event(text="That is all.")
     control("run_now")
