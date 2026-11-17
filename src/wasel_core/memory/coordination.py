@@ -303,6 +303,57 @@ class SQLiteCoordinationStore:
                 records.append(record)
             return tuple(records)
 
+    # SV50: the company update feed's saved position (CC2, CC3).
+
+    def feed_cursor(self, merchant_id: str) -> str | None:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT cursor FROM company_feed_positions WHERE merchant_id=?", (merchant_id,)
+            ).fetchone()
+        return row["cursor"] if row else None
+
+    def save_feed_cursor(self, merchant_id: str, cursor: str | None, *, at: datetime) -> None:
+        """Move the saved position; called only after a page's updates are handled."""
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO company_feed_positions (merchant_id,cursor,updated_at) VALUES "
+                "(?,?,?) ON CONFLICT(merchant_id) DO UPDATE SET cursor=excluded.cursor, "
+                "updated_at=excluded.updated_at",
+                (merchant_id, cursor, at.isoformat()),
+            )
+
+    def feed_event_seen(self, merchant_id: str, event_id: str) -> bool:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT 1 FROM company_feed_events WHERE merchant_id=? AND event_id=?",
+                (merchant_id, event_id),
+            ).fetchone()
+        return row is not None
+
+    def record_feed_event(self, merchant_id, event_id, kind, number, outcome, *, at) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT OR IGNORE INTO company_feed_events "
+                "(event_id,merchant_id,kind,company_order_number,outcome,at) VALUES (?,?,?,?,?,?)",
+                (event_id, merchant_id, kind, number, outcome, at.isoformat()),
+            )
+
+    def record_feed_gap(self, merchant_id: str, reason: str, *, at: datetime) -> None:
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO company_feed_gaps (merchant_id,reason,at) VALUES (?,?,?)",
+                (merchant_id, reason, at.isoformat()),
+            )
+            self._audit(con, merchant_id, "coordination.feed_gap", merchant_id, reason)
+
+    def feed_gaps(self, merchant_id: str | None = None) -> tuple[dict, ...]:
+        query, values = "SELECT * FROM company_feed_gaps", ()
+        if merchant_id is not None:
+            query, values = query + " WHERE merchant_id=?", (merchant_id,)
+        with self.database.transaction() as con:
+            rows = con.execute(query + " ORDER BY sequence", values).fetchall()
+        return tuple(dict(row) for row in rows)
+
     def note_clock_skip(self, merchant_id: str, number: str, reason: str) -> None:
         """Log missing clock inputs without inventing a case or timestamp."""
         with self.database.transaction(write=True) as con:

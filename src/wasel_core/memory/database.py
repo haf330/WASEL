@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -231,6 +231,19 @@ MIGRATIONS = {
         "person TEXT NOT NULL, attempt INTEGER NOT NULL, reason TEXT NOT NULL, "
         "messages TEXT NOT NULL, at TEXT NOT NULL)",
         "CREATE TRIGGER turn_failures_no_update BEFORE UPDATE ON turn_failures "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    # SV50 (CC2, CC3): where each merchant's company updates were last read up to, the
+    # update identities already handled, and every recorded gap in what was read.
+    25: (
+        "CREATE TABLE company_feed_positions (merchant_id TEXT PRIMARY KEY, cursor TEXT, "
+        "updated_at TEXT NOT NULL)",
+        "CREATE TABLE company_feed_events (event_id TEXT NOT NULL, merchant_id TEXT NOT NULL, "
+        "kind TEXT NOT NULL, company_order_number TEXT NOT NULL, outcome TEXT NOT NULL, "
+        "at TEXT NOT NULL, PRIMARY KEY (merchant_id, event_id))",
+        "CREATE TABLE company_feed_gaps (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "merchant_id TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL)",
+        "CREATE TRIGGER company_feed_gaps_no_update BEFORE UPDATE ON company_feed_gaps "
         "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
     ),
 }

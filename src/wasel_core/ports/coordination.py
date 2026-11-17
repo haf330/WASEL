@@ -2,6 +2,7 @@
 
 from typing import Protocol
 
+from wasel_core.domain.company_events import CompanyEventsPage, CompanyEventsRequest
 from wasel_core.domain.coordination import (
     CancellationRejectionsRequest,
     CancellationRejectionsResult,
@@ -62,3 +63,11 @@ class CompanyCoordinationPort(Protocol):
         are documented separately. Missing inputs must not be inferred from creation.
         """
         ...
+
+
+class CompanyEventFeedPort(Protocol):
+    """SV50: company updates from a saved position, page by page (CC2, CC3). A connection
+    that offers this is read with `CaseCoordinator.poll_events` instead of the separate
+    rejection and delay lists. No Talabetak feed is verified; the shape is our proposal (C5)."""
+
+    async def read_company_events(self, request: CompanyEventsRequest) -> CompanyEventsPage: ...

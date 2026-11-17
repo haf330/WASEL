@@ -30,6 +30,12 @@ from wasel_core.coordination.tools import (
 )
 from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.accounts import AccountContext, AccountContextRequest
+from wasel_core.domain.company_events import (
+    CompanyEvent,
+    CompanyEventKind,
+    CompanyEventsRequest,
+    FeedPoll,
+)
 from wasel_core.domain.coordination import (
     CancellationRejection,
     CancellationRejectionsRequest,
@@ -49,6 +55,7 @@ from wasel_core.domain.coordination import (
 )
 from wasel_core.domain.coordination_reads import (
     ActiveCoordinationOrdersRequest,
+    DelayEvent,
     DelayEventsRequest,
 )
 from wasel_core.domain.logistics import (
@@ -312,21 +319,128 @@ class CaseCoordinator:
                 return ()
             changed = []
             for event in result.events:
-                case = await self._accept_trigger(
-                    CoordinationTrigger(
-                        merchant_id=event.merchant_id,
-                        company_order_number=event.company_order_number,
-                        trigger=CaseTrigger.DELAY,
-                        trigger_reference=event.event_reference,
-                        step_sequence=event.step.sequence,
-                        occurred_at=event.step.occurred_at,
-                        recorded_at=self.clock(),
-                        data=event.model_dump(mode="json"),
-                    )
-                )
+                case = await self._accept_delay(event)
                 if case is not None:
                     changed.append(case)
             return tuple(changed)
+
+    async def _accept_delay(self, event: DelayEvent) -> CoordinationCase | None:
+        return await self._accept_trigger(
+            CoordinationTrigger(
+                merchant_id=event.merchant_id,
+                company_order_number=event.company_order_number,
+                trigger=CaseTrigger.DELAY,
+                trigger_reference=event.event_reference,
+                step_sequence=event.step.sequence,
+                occurred_at=event.step.occurred_at,
+                recorded_at=self.clock(),
+                data=event.model_dump(mode="json"),
+            )
+        )
+
+    # SV50 (CC1–CC3): company updates read page by page from a saved position.
+
+    async def poll_events(
+        self, merchant_id: str, *, limit: int = 100, max_pages: int = 20
+    ) -> FeedPoll:
+        """Read new company updates from the saved position and handle each once.
+
+        The position moves only after a whole page is handled, so a stop mid-page reads that
+        page again and repeats are ignored (CC2). A failed read or a failed lookup leaves the
+        position where it was. An expired position starts again from the oldest kept update,
+        records a gap and re-reads the active orders (CC3)."""
+        async with self.lock:
+            poll, expired = await self._read_events(merchant_id, limit, max_pages)
+        if expired:
+            await self.check_clocks(merchant_id)
+        return poll
+
+    async def _read_events(self, merchant_id, limit, max_pages):
+        totals = {"pages": 0, "events": 0, "handled": 0, "repeated": 0}
+
+        def summary(status, reason=None, **extra):
+            return FeedPoll(
+                merchant_id=merchant_id, status=status, reason=reason, **totals, **extra
+            )
+
+        context = await self._context(merchant_id)
+        if context is None:
+            return summary(LogisticsReadStatus.ACCESS_DENIED, "account_unavailable"), False
+        cursor = self.store.feed_cursor(merchant_id)
+        for _ in range(max_pages):
+            request = CompanyEventsRequest(account_context=context, cursor=cursor, limit=limit)
+            page = await self.company.read_company_events(request)
+            if not page.matches_request(request):
+                return summary(LogisticsReadStatus.INVALID_COMPANY_DATA, "page_mismatch"), False
+            if page.cursor_expired:
+                now = self.clock()
+                self.store.record_feed_gap(merchant_id, "cursor_expired", at=now)
+                self.store.save_feed_cursor(merchant_id, None, at=now)
+                return summary(page.status, page.reason, expired=True), True
+            if page.status != LogisticsReadStatus.FOUND:
+                return summary(page.status, page.reason), False
+            totals["pages"] += 1
+            totals["events"] += len(page.events)
+            for event in page.events:
+                outcome = await self._handle_event(context, event)
+                if outcome is None:  # a lookup it needs failed: read this page again later
+                    return summary(
+                        LogisticsReadStatus.TEMPORARILY_UNAVAILABLE, "lookup_failed"
+                    ), False
+                totals["repeated" if outcome == "repeated" else "handled"] += 1
+            self.store.save_feed_cursor(merchant_id, page.next_cursor, at=self.clock())
+            cursor = page.next_cursor
+            if not page.has_more:
+                return summary(LogisticsReadStatus.FOUND), False
+        return summary(LogisticsReadStatus.FOUND, None, more_waiting=True), False
+
+    async def _handle_event(self, context, event: CompanyEvent) -> str | None:
+        """Handle one update once. Returns what happened, or None when a needed read failed."""
+        merchant = event.merchant_id
+        if self.store.feed_event_seen(merchant, event.event_id):
+            return "repeated"
+        outcome = "ignored"
+        if event.kind == CompanyEventKind.CANCELLATION_REJECTED:
+            outcome = "opened" if await self._open_rejection(event.rejection) else "known"
+        elif event.kind == CompanyEventKind.ORDER_DELAYED:
+            request = CompanyOrderReadRequest(
+                company_order_number=event.company_order_number, account_context=context
+            )
+            result = await self.company.read_order_history(request)
+            if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
+                return None
+            step = next(
+                (s for s in result.history.steps if s.sequence == event.step_sequence), None
+            )
+            if step is None or step.status != "Delayed":
+                outcome = "not_a_delay_step"  # recorded; the company record disagrees
+            else:
+                delay = DelayEvent(
+                    event_reference=event.event_id,
+                    sequence=event.sequence,
+                    company_order_number=event.company_order_number,
+                    merchant_id=merchant,
+                    step=step,
+                    source_reference=event.source_reference,
+                )
+                outcome = "opened" if await self._accept_delay(delay) else "known"
+        elif event.kind == CompanyEventKind.ORDER_CHANGED:
+            outcome = "no_open_case"
+            for case in self.store.cases_for_order(merchant, event.company_order_number):
+                if case.is_open and self._can_wake(case):
+                    await self._wake(
+                        case, "order_changed", self._wake_marker(case, "order_changed")
+                    )
+                    outcome = "woke_case"
+        self.store.record_feed_event(
+            merchant,
+            event.event_id,
+            event.original_type,
+            event.company_order_number,
+            outcome,
+            at=self.clock(),
+        )
+        return outcome
 
     async def check_clocks(self, merchant_id: str) -> tuple[CoordinationCase, ...]:
         """Scheduled caller's sweep; evaluate per-branch late and inactivity crossings."""
