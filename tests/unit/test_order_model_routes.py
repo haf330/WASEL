@@ -80,3 +80,16 @@ def test_the_last_resort_is_tried_only_when_turned_on():
 def test_without_routes_the_old_main_and_backup_pair_is_unchanged():
     endpoint = Endpoint("key", None, True)
     assert endpoint.routes == ()
+
+
+def test_the_startup_check_passes_on_the_first_usable_route():
+    """SV42: one route marked unavailable never stops the service from starting."""
+    endpoint = Chain([], refused=(ROUTES[0][1],))
+    assert endpoint.verify_any() == ROUTES[1]
+
+
+def test_the_startup_check_fails_with_every_reason_when_no_route_works():
+    endpoint = Chain([], refused=tuple(provider for _, provider in ROUTES))
+    with pytest.raises(TechnicalFailure, match="No order-model route is usable") as error:
+        endpoint.verify_any()
+    assert all(provider in str(error.value) for _, provider in ROUTES)

@@ -328,6 +328,21 @@ class Endpoint:
         self.token_parameters[(model, provider)] = token_parameter
         self.verified_at[(model, provider, audit)] = time.time()
 
+    def verify_any(self):
+        """SV42: the startup check. With a route chain, the first route that passes our checks
+        is enough (later turns check routes again as they use them); without one, the main
+        route. When none passes, every route's reason is given."""
+        if not self.routes:
+            return self.verify()
+        failures = []
+        for model, provider in self.routes:
+            try:
+                self.verify(model, provider)
+                return (model, provider)
+            except (ValueError, TechnicalFailure, httpx.HTTPError) as error:
+                failures.append(f"{provider}: {str(error)[:120]}")
+        raise TechnicalFailure("No order-model route is usable. " + " | ".join(failures)[:900])
+
     def generate(
         self,
         messages,

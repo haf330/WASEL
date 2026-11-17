@@ -66,7 +66,7 @@ def live_endpoint(settings, credentials_file=None):
         zero_retention_only=False,  # owner direction 2026-11-17
         last_resort=LAST_RESORT if settings.service.order_model_last_resort else None,
     )
-    endpoint.verify()
+    endpoint.verify_any()  # SV42: any usable route in the chain, not only the old default
     return endpoint
 
 

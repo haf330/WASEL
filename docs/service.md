@@ -73,7 +73,8 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   (`Endpoint(zero_retention_only=False)`); other hosts keep the older rule by default.
   `service.order_model_last_resort = true` adds Claude Haiku 5.5 on Google Vertex (Europe) as
   the last route; it is off until a paid check run shows it handles the order chat. Each
-  call records which route answered and which failed. A rejected answer from the review's
+  call records which route answered and which failed. At startup the service needs one route in
+  the chain to pass its checks, not one fixed route (SV42). A rejected answer from the review's
   repair step gets one correction with the reason (K4), like the main proposal already did.
 - **Company.** The simulator's validation, creation and lookup are used, in process.
 - **Unknown result (C1).** The follow-up lookup waits `service.lookup_wait_seconds`
