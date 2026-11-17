@@ -1,5 +1,6 @@
 """Strict TOML startup configuration; immutable snapshots, no live reload or secret fields."""
 
+import ipaddress
 import tomllib
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -20,6 +21,22 @@ from wasel_core.domain.policy import (
 from wasel_core.domain.records import Record, Text
 
 Positive = Annotated[int, Field(strict=True, gt=0)]
+LocalNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+
+def parse_local_cidrs(cidrs: tuple[str, ...] | list[str]) -> tuple[LocalNetwork, ...]:
+    """Validate optional private/loopback/link-local CIDRs for `/operations` bridge access."""
+    networks: list[LocalNetwork] = []
+    for raw in cidrs:
+        network = ipaddress.ip_network(raw, strict=False)
+        if (
+            network.prefixlen == 0
+            or network.is_global
+            or not (network.is_private or network.is_loopback or network.is_link_local)
+        ):
+            raise ValueError(f"operations_client_cidrs requires private or loopback CIDR: {raw}")
+        networks.append(network)
+    return tuple(networks)
 
 
 class RetentionSettings(Record):
@@ -37,8 +54,13 @@ class ServiceSettings(Record):
     semantic_review: StrictBool = True
     lookup_wait_seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 60
     worker_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1
-    # SV2: the web entry listens on `host` (localhost only) and this port.
+    # SV2 / S2: the web entry listens on `host` (default localhost) and this port.
+    host: Literal["127.0.0.1", "::1", "0.0.0.0"] = "127.0.0.1"
     port: Annotated[int, Field(strict=True, ge=0, le=65535)] = 8780
+    log_level: Literal["critical", "error", "warning", "info", "debug"] = "info"
+    # Optional private/bridge CIDRs allowed to reach `/operations` alongside loopback clients
+    # (Host header still requires localhost/127.0.0.1).
+    operations_client_cidrs: tuple[Text, ...] = ()
     # SV3: the pickup model's own settings file; without it pickup is not offered.
     pickup_model_settings: Path | None = None
     # SV4: the coordination agent. Its model settings file, the company account it reads
@@ -56,6 +78,11 @@ class ServiceSettings(Record):
     bursts: BurstTimings = BurstTimings()
     takeover: TakeoverTimings = TakeoverTimings()  # SN2: staff on the same number
     retries: RetryTimings = RetryTimings()  # K3: automatic retries of failed turns
+
+    @model_validator(mode="after")
+    def check_operations_cidrs(self) -> Self:
+        parse_local_cidrs(self.operations_client_cidrs)
+        return self
 
 
 class RuntimeSettings(Record):

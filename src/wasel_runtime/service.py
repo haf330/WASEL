@@ -15,6 +15,7 @@ SV38: every handled message or burst is timed into `turns.sqlite3` beside the us
 """
 
 import asyncio
+import logging
 import sqlite3
 import threading
 from datetime import UTC, datetime, timedelta
@@ -44,6 +45,8 @@ from wasel_runtime.order_task import OrderTask
 from wasel_runtime.pickup_task import PickupTask
 from wasel_runtime.settings import FilePolicy, RuntimeSettings
 from wasel_runtime.simulator.submission import PreparedSimulatorCreation
+
+log = logging.getLogger("wasel.service")
 
 UNKNOWN_SENDER = (
     "Sorry, this number is not registered for this service.\n\n"
@@ -292,6 +295,7 @@ class Service:
                 self.coordinate_once()
             except Exception as error:
                 self.coordination_error = error
+                log.exception("coordination driver stopped (%s)", type(error).__name__)
                 return
 
     def start(self) -> None:
@@ -314,6 +318,7 @@ class Service:
                 target=self._work, daemon=True, name="wasel-order-worker"
             )
             self._worker.start()
+        log.info("service threads started (coordination=%s)", self.coordinator is not None)
 
     def _work(self) -> None:
         # A job's own failure stops that job (phase "blocked"); only a storage failure
@@ -323,6 +328,7 @@ class Service:
                 self.work_once()
             except Exception as error:
                 self.worker_error = error
+                log.exception("order worker stopped (%s)", type(error).__name__)
                 return
 
     def stop(self) -> None:
@@ -331,6 +337,7 @@ class Service:
             if thread is not None:
                 thread.join()
         self.runtime.close()
+        log.info("service threads stopped")
 
     def health(self) -> dict:
         return {

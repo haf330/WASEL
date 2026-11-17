@@ -189,12 +189,14 @@ hand-back buttons.
   (`wasel_runtime.channel.LocalChannel`, table `channel_sent`, schema 21): text, buttons, the
   reference to use as `reply_to`, and time. The owner states Talabetak permits storing this
   data; how long it is kept is not decided.
-- `GET /health` returns the service's own state and no business data.
+- `GET /health` returns the service's own state and no business data (HTTP 200 when healthy;
+  HTTP 503 if a worker, timer, or coordination error occurs or a managed worker/coordinator
+  is not running).
 
-Protection for now: the server listens on localhost only, and both channel routes need the
-shared secret in `X-Wasel-Secret`. This is not a provider's signature check and does not
-identify people. A real channel adapter will translate its provider's format into this one;
-nothing about a real provider is assumed.
+Protection for now: the server listens on `service.host` (default localhost), and both channel
+routes need the shared secret in `X-Wasel-Secret`. This is not a provider's signature check
+and does not identify people. A real channel adapter will translate its provider's format into
+this one; nothing about a real provider is assumed.
 
 ## Operations view (SV5)
 
@@ -235,10 +237,12 @@ action, its target, the result (`done`, `refused: …`, `failed: …`) and the t
 carries its own id; submitting it twice records one action. Actions are serialized in the
 process.
 
-**Access (G2).** This machine only: the client must be a loopback address and the Host
-header must be localhost (against DNS rebinding). Forms carry a per-process token and a
-foreign `Origin` is refused. There is no sign-in; the typed name is not proof of who acted.
-The page is not the observability dashboard, which stays deferred.
+**Access (G2).** This machine only: the client must be a loopback address (plus any
+explicitly configured private/bridge CIDRs in `service.operations_client_cidrs`, e.g. for
+Docker port forwarding) and the Host header must be localhost (against DNS rebinding).
+Forms carry a per-process token and a foreign `Origin` is refused. There is no sign-in; the
+typed name is not proof of who acted. The page is not the observability dashboard, which
+stays deferred.
 
 ## Test chat (SV6)
 
@@ -280,7 +284,10 @@ usage_directory = "../data/usage"
 semantic_review = true
 lookup_wait_seconds = 60
 worker_seconds = 1
+host = "127.0.0.1"              # "127.0.0.1", "::1", or "0.0.0.0" inside a container
 port = 8780
+log_level = "info"
+operations_client_cidrs = []    # optional private/bridge CIDRs for container port forwarding
 pickup_model_settings = "pickup-luna.toml"
 coordination_model_settings = "coordination-decision.toml"
 coordination_actor = "fixture-coordination-sender"
@@ -292,7 +299,7 @@ geography_settings = "routing-intake.toml"   # optional, off when absent; paid c
 quiet_hours = 2
 
 [service.bursts]
-wait_seconds = 7
+wait_seconds = 4
 longest_seconds = 30
 ```
 
@@ -305,18 +312,38 @@ WASEL_CHANNEL_SECRET=... python -m wasel_runtime --settings examples/simulator.t
 ```
 
 `serve` needs `OPENROUTER_API_KEY` (environment or `--credentials-file`) and makes paid model
-calls for each order turn. It serves the web entry on localhost and `service.port`, and
-needs `WASEL_CHANNEL_SECRET` (16 characters or more). `serve --console` instead talks to the
-service from the terminal as one sender (`--sender`, default the fixture merchant), with no
-web entry: `/order`, `/pickup`, `/tap ID`, `/now`, `/health`, `/quit`.
+calls for each order turn. It serves the web entry on `service.host` and `service.port`,
+needs `WASEL_CHANNEL_SECRET` (16 characters or more), and logs startup, shutdown, and errors
+without HTTP access URLs (`access_log=False`). Any configured usage ledgers (order, pickup,
+coordination, geography) are created automatically if missing while existing limit checks
+remain strict; pass `--auto-init` to initialize missing application/simulator databases on a
+fresh volume. Use `--host`, `--port`, or `--log-level` to override `service.*` at launch.
+`serve --console` instead talks to the service from the terminal as one sender (`--sender`,
+default the fixture merchant), with no web entry: `/order`, `/pickup`, `/tap ID`, `/now`,
+`/health`, `/quit`.
+
+### Container deployment (S2)
+
+- `Dockerfile`: Python 3.12 slim + `tzdata`, locked `uv` install, non-root user `wasel`,
+  `/data` volume, `HEALTHCHECK` on `/health`, plus a `test` target for CI offline tests.
+- `docker-compose.yml`: runs `app` (`deploy/service.toml`, `--auto-init --host 0.0.0.0`,
+  `--test-chat` off) bound to host loopback `127.0.0.1:8780:8780` with `restart: unless-stopped`
+  and one local named volume `wasel_data:/data`. Optional `sim-chat` (`--profile sim`) runs
+  `--test-chat` on `127.0.0.1:8781:8781` with its own `wasel_sim_data:/data` volume.
+- `deploy/Caddyfile.example`: TLS reverse-proxy template exposing only `/channel/events` and
+  `/health` publicly; reach `/operations` on the host loopback or via SSH tunnel
+  (`ssh -L 8780:127.0.0.1:8780 user@server`).
 
 Checked on 2026-11-17 by starting the real server: health, a refused request without the
 secret, an unknown sender's fixed reply read back from `/channel/sent`, and a clean stop. No
-order was run through it with a real model.
+order was run through it with a real model. Container build, healthcheck, and Compose checks
+run in GitHub Actions (`checks.yml` `container` job); Docker was unavailable on the local
+Windows host.
 
 ## Limits
 
-- One service process per database: the turn lock is in-process.
+- One service process per database: the turn lock is in-process, and SQLite requires a local
+  named volume (never a network volume).
 - Several threads write to one SQLite file with a one-second wait and no hidden retry; the
   started-service test exercises this lightly, not under load.
 - Stops other than delivery and unverified outcomes (company validation blocked after

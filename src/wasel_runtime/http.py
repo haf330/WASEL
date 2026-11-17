@@ -23,12 +23,13 @@ the test chat at `GET /test-chat`, its data at `GET /test-chat/state`, events at
 """
 
 import hmac
+import ipaddress
 import secrets
 from contextlib import asynccontextmanager
 from typing import Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -39,17 +40,37 @@ from wasel_core.domain.messaging import MessageRecipient
 from wasel_runtime.operations import Operations
 from wasel_runtime.operations_page import LABELS, render
 from wasel_runtime.service import Service
+from wasel_runtime.settings import parse_local_cidrs
 
 MAX_TEXT_BYTES = 6000
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
-def _local(request: Request) -> None:
-    """G2: this machine only."""
-    client = request.client.host if request.client else None
-    host = urlsplit("//" + request.headers.get("host", "")).hostname
-    if client not in LOOPBACK or host not in LOOPBACK:
-        raise HTTPException(status_code=403, detail="The operations view is for this machine only.")
+def _allowed_client(client: str | None, networks) -> bool:
+    if client in LOOPBACK:
+        return True
+    if not client or not networks:
+        return False
+    try:
+        address = ipaddress.ip_address(client)
+    except ValueError:
+        return False
+    return any(address in network for network in networks)
+
+
+def _local_guard(operations_client_cidrs: tuple[str, ...]):
+    networks = parse_local_cidrs(operations_client_cidrs)
+
+    def _local(request: Request) -> None:
+        """G2: this machine only (loopback, plus explicitly configured private/bridge CIDRs)."""
+        client = request.client.host if request.client else None
+        host = urlsplit("//" + request.headers.get("host", "")).hostname
+        if not _allowed_client(client, networks) or host not in LOOPBACK:
+            raise HTTPException(
+                status_code=403, detail="The operations view is for this machine only."
+            )
+
+    return _local
 
 
 class ChannelEvent(BaseModel):
@@ -125,11 +146,13 @@ def create_app(
     manage=True,
     test_chat=False,
     test_sender="fixture-merchant-sender",
+    operations_client_cidrs: tuple[str, ...] = (),
 ) -> FastAPI:
     """`manage`: start the service's worker and timers with the server and stop them with it.
     `test_chat`: also serve the simulator test chat (needs the local `channel`)."""
     if len(secret) < 16:
         raise ValueError("The channel secret must be at least 16 characters.")
+    local_only = _local_guard(operations_client_cidrs)
 
     def allowed(x_wasel_secret: str | None = Header(default=None)) -> None:
         if x_wasel_secret is None or not hmac.compare_digest(x_wasel_secret, secret):
@@ -162,21 +185,32 @@ def create_app(
         return {"messages": channel.sent(after=max(after, 0), recipient=recipient, limit=limit)}
 
     @app.get("/health")
-    def health() -> dict:
-        return service.health()
+    def health(response: Response) -> dict:
+        status = service.health()
+        unhealthy = any(
+            status[key] is not None for key in ("worker_error", "timer_error", "coordination_error")
+        )
+        if manage and (
+            not status["worker_running"]
+            or (service.coordinator is not None and not status["coordination_running"])
+        ):
+            unhealthy = True
+        if unhealthy:
+            response.status_code = 503
+        return status
 
     operations = Operations(service)
     token = secrets.token_urlsafe(24)
 
-    @app.get("/operations", dependencies=[Depends(_local)], response_class=HTMLResponse)
+    @app.get("/operations", dependencies=[Depends(local_only)], response_class=HTMLResponse)
     def operations_page(result: str | None = None) -> str:
         return render(operations.view(), token=token, flash=result)
 
-    @app.get("/operations/state", dependencies=[Depends(_local)])
+    @app.get("/operations/state", dependencies=[Depends(local_only)])
     def operations_state() -> dict:
         return operations.view()
 
-    @app.post("/operations/actions", dependencies=[Depends(_local)])
+    @app.post("/operations/actions", dependencies=[Depends(local_only)])
     async def operations_action(request: Request):
         _same_origin(request)
         body = await request.body()
@@ -201,11 +235,11 @@ def create_app(
         return RedirectResponse("/operations?" + urlencode({"result": message}), status_code=303)
 
     if test_chat:
-        _add_test_chat(app, service, channel, token, test_sender)
+        _add_test_chat(app, service, channel, token, test_sender, local_only)
     return app
 
 
-def _add_test_chat(app, service, channel, token, sender) -> None:
+def _add_test_chat(app, service, channel, token, sender, local_only) -> None:
     from wasel_runtime.test_chat import TestChat
     from wasel_runtime.test_chat_page import render as render_chat
 
@@ -218,17 +252,17 @@ def _add_test_chat(app, service, channel, token, sender) -> None:
         if x_wasel_token is None or not hmac.compare_digest(x_wasel_token, token):
             raise HTTPException(status_code=403, detail="Reload the test chat page.")
 
-    @app.get("/test-chat", dependencies=[Depends(_local)], response_class=HTMLResponse)
+    @app.get("/test-chat", dependencies=[Depends(local_only)], response_class=HTMLResponse)
     def test_chat_page() -> str:
         return render_chat(token=token, sender=sender)
 
-    @app.get("/test-chat/state", dependencies=[Depends(_local)])
+    @app.get("/test-chat/state", dependencies=[Depends(local_only)])
     def test_chat_state(sender: str) -> dict:
         if not 0 < len(sender) <= 200:
             raise HTTPException(status_code=422, detail="Choose who is writing.")
         return chat.state(sender)
 
-    @app.post("/test-chat/event", dependencies=[Depends(_local), Depends(posted)])
+    @app.post("/test-chat/event", dependencies=[Depends(local_only), Depends(posted)])
     def test_chat_event(event: ChannelEvent) -> dict:
         if event.kind in ("text", "tap"):
             chat.typed(event.sender, event.text or f"[{event.choice}]")
@@ -236,7 +270,7 @@ def _add_test_chat(app, service, channel, token, sender) -> None:
             chat.typed(event.sender, f"[menu: {event.menu}]")
         return {"route": deliver(service, event).route}
 
-    @app.post("/test-chat/control", dependencies=[Depends(_local), Depends(posted)])
+    @app.post("/test-chat/control", dependencies=[Depends(local_only), Depends(posted)])
     def test_chat_control(body: dict) -> dict:
         try:
             return {"result": chat.control(str(body.get("action", "")), body)}

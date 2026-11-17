@@ -4,14 +4,17 @@ Simulator mode only. The order chat calls the real model through OpenRouter, so 
 must be in the environment or the credentials file; every call is recorded in the usage
 directory (no spending limit, owner decision CR12).
 
-By default the command serves the web entry (SV2) on localhost and the service port. It
-needs `WASEL_CHANNEL_SECRET` (16 characters or more); outgoing messages are saved by the
-local channel and read back at `/channel/sent`. `--test-chat` also serves the simulator test
-chat at `/test-chat` (SV6), starting as `--sender`. `--console` instead talks to the service
-from this terminal as one sender, with no web entry.
+By default the command serves the web entry (SV2) on `service.host` (default localhost) and
+`service.port`. It needs `WASEL_CHANNEL_SECRET` (16 characters or more); outgoing messages
+are saved by the local channel and read back at `/channel/sent`. `--test-chat` also serves
+the simulator test chat at `/test-chat` (SV6), starting as `--sender`. `--console` instead
+talks to the service from this terminal as one sender, with no web entry. `--auto-init`
+creates missing application/simulator databases before starting; configured usage ledgers are
+initialized when missing.
 """
 
 import json
+import logging
 import os
 import sys
 from uuid import uuid4
@@ -20,10 +23,14 @@ from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.conversation.front_door import Incoming
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.messaging import MessageRecipient
-from wasel_runtime.geography.settings import load_credentials_file
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_runtime.geography.settings import load_credentials_file, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
 from wasel_runtime.intake_turn import LAST_RESORT, ROUTES, Endpoint, IntakeUsage
 from wasel_runtime.service import Service
+from wasel_runtime.simulator.state import SimulatorState
+
+log = logging.getLogger("wasel.serve")
 
 HELP = (
     "Type a message and press Enter. /order and /pickup = choose from the menu, "
@@ -47,6 +54,49 @@ class ConsoleMessaging(RecordingMessagingAdapter):
         return result
 
 
+def _configure_logging(level_name: str) -> None:
+    level = getattr(logging, level_name.upper(), logging.INFO)
+    logger = logging.getLogger("wasel")
+    logger.setLevel(level)
+    if not logger.handlers:
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        logger.addHandler(handler)
+
+
+def ensure_service_storage(
+    settings, *, initialize_databases: bool = False, initialize_ledgers: bool = True
+) -> None:
+    """Create missing databases (when requested) and missing usage ledgers without overwriting."""
+    if initialize_databases:
+        if not settings.application_database.exists():
+            SQLiteDatabase.initialize(settings.application_database, dataset="synthetic")
+            log.info("Initialized application database at %s", settings.application_database)
+        if not settings.simulator_database.exists():
+            SimulatorState.initialize(settings.simulator_database)
+            log.info("Initialized simulator database at %s", settings.simulator_database)
+    if not initialize_ledgers:
+        return
+    directory = settings.service.usage_directory or (settings.application_database.parent / "usage")
+    UsageLedger.open_or_initialize(directory / "reservations.sqlite3", None)
+    for role, path in (
+        ("pickup", settings.service.pickup_model_settings),
+        ("coordination", settings.service.coordination_model_settings),
+    ):
+        if path is None:
+            continue
+        geo = load_geo_settings(path)
+        if geo.pricing_checked_at is None or not geo.provider_terms_checked:
+            raise ValueError(f"{role} model pricing and provider terms must be verified")
+        UsageLedger.open_or_initialize(geo.usage_ledger, geo.total_usage_usd)
+    if settings.service.geography_settings is not None:
+        from wasel_runtime.intake_geography import IntakeGeographySettings
+
+        intake_geo = IntakeGeographySettings.load(settings.service.geography_settings)
+        geo = load_geo_settings(intake_geo.geography_settings)
+        UsageLedger.open_or_initialize(geo.usage_ledger, geo.total_usage_usd)
+
+
 def live_endpoint(settings, credentials_file=None):
     """The order model with its usage records in their own files (decision B1)."""
     if credentials_file is not None and credentials_file.is_file():
@@ -55,12 +105,10 @@ def live_endpoint(settings, credentials_file=None):
     if not key:
         raise ValueError("missing_credentials: OPENROUTER_API_KEY required")
     directory = settings.service.usage_directory or (settings.application_database.parent / "usage")
-    ledger = directory / "reservations.sqlite3"
-    if not ledger.is_file():
-        UsageLedger.initialize(ledger, None)  # exclusive creation; never erases records
+    ledger = UsageLedger.open_or_initialize(directory / "reservations.sqlite3", None)
     endpoint = Endpoint(
         key,
-        IntakeUsage(directory / "calls.sqlite3", UsageLedger(ledger, None)),
+        IntakeUsage(directory / "calls.sqlite3", ledger),
         True,
         routes=ROUTES,  # K1: OpenAI, then Azure and its EU and US regions
         zero_retention_only=False,  # owner direction 2026-11-17
@@ -144,13 +192,20 @@ def console(service: Service, lines, out, sender: str) -> None:
 
 
 def serve(settings, args) -> int:
-    if args.console:
-        endpoint = live_endpoint(settings, args.credentials_file)
+    credentials_file = getattr(args, "credentials_file", None)
+    if credentials_file is not None and credentials_file.is_file():
+        load_credentials_file(credentials_file)
+    log_level = getattr(args, "log_level", None) or settings.service.log_level
+    _configure_logging(log_level)
+    auto_init = getattr(args, "auto_init", False)
+    if getattr(args, "console", False):
+        ensure_service_storage(settings, initialize_databases=auto_init, initialize_ledgers=True)
+        endpoint = live_endpoint(settings, credentials_file)
         service = Service(
             settings,
             endpoint=endpoint,
             messaging=ConsoleMessaging(sys.stdout),
-            geography=live_geography(settings, args.credentials_file),
+            geography=live_geography(settings, credentials_file),
             pickup_conversation=pickup_factory(settings),
             coordinator=coordinator_factory(settings),
         )
@@ -166,29 +221,38 @@ def serve(settings, args) -> int:
     secret = os.environ.get("WASEL_CHANNEL_SECRET", "")
     if len(secret) < 16:
         raise ValueError("missing_credentials: WASEL_CHANNEL_SECRET of 16+ characters required")
+    host = getattr(args, "host", None) or settings.service.host
+    port = getattr(args, "port", None)
+    if port is None:
+        port = settings.service.port
+    elif not 0 <= port <= 65535:
+        raise ValueError("service port must be between 0 and 65535")
     import uvicorn
 
-    from wasel_core.memory.database import SQLiteDatabase
     from wasel_runtime.channel import LocalChannel
     from wasel_runtime.http import create_app
 
-    endpoint = live_endpoint(settings, args.credentials_file)
+    ensure_service_storage(settings, initialize_databases=auto_init, initialize_ledgers=True)
+    endpoint = live_endpoint(settings, credentials_file)
     channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset="synthetic"))
     service = Service(
         settings,
         endpoint=endpoint,
         messaging=channel,
-        geography=live_geography(settings, args.credentials_file),
+        geography=live_geography(settings, credentials_file),
         pickup_conversation=pickup_factory(settings),
         coordinator=coordinator_factory(settings),
     )
+    test_chat = getattr(args, "test_chat", False)
     app = create_app(
         service,
         secret=secret,
         channel=channel,
-        test_chat=getattr(args, "test_chat", False),
+        test_chat=test_chat,
         test_sender=args.sender,
+        operations_client_cidrs=settings.service.operations_client_cidrs,
     )
+    log.info("Starting WASEL service on %s:%s (test_chat=%s)", host, port, test_chat)
     # The server starts and stops the service's worker and timers with itself.
-    uvicorn.run(app, host=settings.host, port=settings.service.port, log_level="warning")
+    uvicorn.run(app, host=host, port=port, log_level=log_level, access_log=False)
     return 0

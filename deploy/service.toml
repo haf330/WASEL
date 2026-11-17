@@ -1,0 +1,66 @@
+# Container deployment settings (synthetic simulator mode until Talabetak T001-T009 are ready).
+# Supply OPENROUTER_API_KEY and WASEL_CHANNEL_SECRET through the environment, never here.
+mode = "simulator"
+company_reference = "fixture-company"
+application_database = "/data/wasel.sqlite3"
+simulator_database = "/data/simulator.sqlite3"
+accounts_file = "../examples/accounts.json"
+scenarios_file = "../examples/scenarios.json"
+geography_file = "../examples/geography.json"
+host = "127.0.0.1"
+port = 8765
+timeout_seconds = 5.0
+read_retry_limit = 0
+real_data_enabled = false
+
+pickup_fallback_recipient = { channel = "whatsapp", recipient_reference = "synthetic:customer-service" }
+
+[[pickup_recipients]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
+
+[[coordination_limits]]
+branch_id = "fixture-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[branch_managers]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
+
+[[branch_staff]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:branch-staff" }
+
+[coordination_timings]
+reminder_hours = 2
+silence_hours = 24
+manager_flag_hours = 24
+timeline_check_hours = 24
+retry_minutes = 15
+
+[defaults]
+currency = "USD"
+currency_source = "company"
+phone_region = "LB"
+phone_region_source = "company"
+delivery_country = "LB"
+delivery_country_source = "company"
+
+[retention]
+
+[service]
+host = "0.0.0.0"
+port = 8780
+log_level = "info"
+usage_directory = "/data/usage"
+semantic_review = true
+lookup_wait_seconds = 60
+worker_seconds = 1
+# Allow host loopback -> Docker bridge gateway access to /operations (Host header still
+# requires localhost/127.0.0.1; keep /operations and /test-chat off any public reverse proxy).
+operations_client_cidrs = ["172.16.0.0/12", "192.168.0.0/16", "10.0.0.0/8"]
+
+[service.bursts]
+wait_seconds = 4
+longest_seconds = 30

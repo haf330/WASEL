@@ -265,6 +265,24 @@ def test_page_is_for_this_machine_only_and_actions_need_its_token(world, ops):  
     assert nameless.status_code == 422
 
 
+def test_operations_allows_configured_bridge_cidr_with_loopback_host_only(world):  # noqa: F811
+    app = create_app(
+        world.service,
+        secret="invented-test-secret-0001",
+        manage=False,
+        operations_client_cidrs=("172.16.0.0/12",),
+    )
+    bridge = TestClient(app, base_url="http://127.0.0.1:8780", client=("172.17.0.1", 50000))
+    assert bridge.get("/operations").status_code == 200
+    assert bridge.get("/operations/state").status_code == 200
+
+    rebound = TestClient(app, base_url="http://wasel.example", client=("172.17.0.1", 50000))
+    assert rebound.get("/operations").status_code == 403
+
+    external = TestClient(app, base_url="http://127.0.0.1:8780", client=("192.0.2.7", 50000))
+    assert external.get("/operations").status_code == 403
+
+
 def test_schema22_upgrade_keeps_jobs_and_adds_action_records(tmp_path):
     path = tmp_path / "old.sqlite3"
     SQLiteDatabase.initialize(path, dataset="synthetic")

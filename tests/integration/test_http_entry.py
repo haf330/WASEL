@@ -134,6 +134,17 @@ def test_server_starts_and_stops_the_service_with_itself(simulator_settings, com
     assert not service.health()["worker_running"]
 
 
+def test_health_returns_503_when_worker_or_timer_errors(simulator_settings, company):
+    SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
+    service = Service(simulator_settings, endpoint=Model(), company=company)
+    with TestClient(create_app(service, secret=SECRET)) as client:
+        assert client.get("/health").status_code == 200
+        service.worker_error = RuntimeError("storage stopped")
+        failing = client.get("/health")
+        assert failing.status_code == 503
+        assert failing.json()["worker_error"] == "RuntimeError"
+
+
 def test_a_short_secret_is_refused(simulator_settings, company):
     SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
     service = Service(simulator_settings, endpoint=Model(), company=company)

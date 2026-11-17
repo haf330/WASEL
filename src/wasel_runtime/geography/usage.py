@@ -8,6 +8,7 @@ import sqlite3
 from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
+from typing import Self
 
 from wasel_core.geography.execution import LimitReached
 
@@ -32,6 +33,16 @@ class UsageLedger:
             row = db.execute("SELECT limit_usd FROM budget WHERE id=1").fetchone()
             if row is None or row[0] != _stored(expected_limit):
                 raise ValueError("usage_ledger_limit_mismatch: run budget-set-limit")
+
+    @classmethod
+    def open_or_initialize(cls, path: Path, expected_limit: Decimal | None) -> Self:
+        """Create a missing ledger once; still verify any existing ledger's limit."""
+        if not path.is_file():
+            try:
+                cls.initialize(path, expected_limit)
+            except FileExistsError:
+                pass
+        return cls(path, expected_limit)
 
     @staticmethod
     def initialize(path: Path, limit_usd: Decimal | None) -> None:

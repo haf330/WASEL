@@ -32,6 +32,22 @@ def parser() -> argparse.ArgumentParser:
     service.add_argument("--console", action="store_true", help="Talk to it from this terminal")
     service.add_argument("--sender", default="fixture-merchant-sender")
     service.add_argument(
+        "--host",
+        choices=("127.0.0.1", "::1", "0.0.0.0"),
+        help="Override service HTTP bind host (default from service.host)",
+    )
+    service.add_argument("--port", type=int, help="Override service HTTP port (0-65535)")
+    service.add_argument(
+        "--auto-init",
+        action="store_true",
+        help="Initialize missing application and simulator databases before serving",
+    )
+    service.add_argument(
+        "--log-level",
+        choices=("critical", "error", "warning", "info", "debug"),
+        help="Override service log level (default from service.log_level)",
+    )
+    service.add_argument(
         "--test-chat",
         action="store_true",
         help="Also serve the simulator test chat at /test-chat (this machine only)",

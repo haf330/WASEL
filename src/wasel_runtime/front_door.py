@@ -10,10 +10,13 @@ lease or a real messaging adapter.
 """
 
 import asyncio
+import logging
 import math
 import threading
 
 from wasel_core.conversation.front_door import FrontDoor, Incoming, Routed
+
+log = logging.getLogger("wasel.front_door")
 
 
 class FrontDoorRuntime:
@@ -110,6 +113,7 @@ class FrontDoorRuntime:
                 self.run_bursts()
             except Exception as error:
                 self.timer_error = error
+                log.exception("front-door burst timer stopped (%s)", type(error).__name__)
                 return
 
     def _tick(self) -> None:
@@ -119,6 +123,7 @@ class FrontDoorRuntime:
                 self.run_due()
             except Exception as error:
                 self.timer_error = error
+                log.exception("front-door draft timer stopped (%s)", type(error).__name__)
                 return
             if self._stop.wait(self.timer_seconds):
                 return

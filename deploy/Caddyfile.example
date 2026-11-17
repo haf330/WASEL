@@ -1,0 +1,17 @@
+# Example TLS reverse-proxy config for a cloud VPS running WASEL on 127.0.0.1:8780.
+# Replace wasel.example.com with your domain.
+# Only /channel/events (protected by X-Wasel-Secret) and /health are exposed publicly.
+# /operations and /test-chat stay blocked here and are reached via SSH port-forwarding:
+#   ssh -L 8780:127.0.0.1:8780 user@your-server
+
+wasel.example.com {
+    @public {
+        path /channel/events /health
+    }
+    handle @public {
+        reverse_proxy 127.0.0.1:8780
+    }
+    handle {
+        respond "Not found" 404
+    }
+}
