@@ -121,8 +121,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   message or burst is timed beside the usage records (SV38).
   See [the single service](docs/service.md).
 - Message bursts (MB1, schema 19, optional `bursts=BurstTimings()`): the front door holds
-  text messages and handles each person's burst as one turn with one reply after 7 seconds of
-  quiet or 30 seconds at most; taps and menu choices are handled at once. A reply made stale
+  text messages and handles each person's burst as one turn with one reply after 4 seconds of
+  quiet (7 until SV40) or 30 seconds at most; taps and menu choices are handled at once. A reply made stale
   by a newer message is not sent, and an order confirmation or pickup request is not carried
   out while a newer message waits. Order turns read a burst as separate source messages.
   Offline tests plus one real-model run (burst read as one turn; “Yes” then a correction did

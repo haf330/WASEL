@@ -46,7 +46,7 @@ class DraftTimings(Record):
 class BurstTimings(Record):
     """MB1 (owner, 2026-11-16): messages sent in a row are handled together. Settings."""
 
-    wait_seconds: float = Field(default=7, gt=0)  # after the person's last message (B1)
+    wait_seconds: float = Field(default=4, gt=0)  # after the last message (B1; 4 s since SV40)
     longest_seconds: float = Field(default=30, gt=0)  # from the first held message (B2)
 
 
