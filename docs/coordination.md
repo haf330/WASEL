@@ -181,7 +181,7 @@ is what the company lists, not proof of where the parcel is.
 ```bash
 python -m wasel_runtime --settings examples/simulator.toml sim-order-step --number NUMBER --status "Request Cancel" --holder-kind person --holder-reference driver-1 --reason "Wrong Number" --branch BRANCH
 python -m wasel_runtime --settings examples/simulator.toml sim-delivery-branch --number NUMBER --branch BRANCH
-python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --number NUMBER --reply "Keep it, the customer is home" --contact synthetic:merchant
+python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --number NUMBER --reply "Keep it, the customer is home" --contact fixture-merchant-sender
 ```
 
 - Steps use a fixed invented status list, and counts are worked out from the steps.

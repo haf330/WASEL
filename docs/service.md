@@ -90,10 +90,10 @@ takeover. **Not checked:** the recorded regression sets and plays, which need re
 bursts reach coordination as one text; no check before a manager's decision is carried out;
 multi-case reply attribution is unchanged (F3).
 
-**One number per merchant.** The shipped example accounts use one reference for a merchant's
-order chat (`fixture-merchant-sender`) and another for coordination
-(`synthetic:merchant`). In a real setup these are the same WhatsApp number; the tests add an
-account for the coordination contact to model that.
+**One number per merchant (J2, 2026-11-17).** In the example accounts each invented merchant
+writes from the number coordination contacts: `fixture-merchant-sender` for
+`fixture-merchant` and `fixture-merchant-beta-sender` (a new merchant account) for
+`fixture-merchant-beta`. A real setup needs the same.
 
 ## Staff on the same number (SN2)
 

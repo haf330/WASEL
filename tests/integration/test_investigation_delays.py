@@ -191,13 +191,15 @@ def test_clock_case_asks_current_branch_staff(staff_case):
 def test_mixed_case_switches_to_cancellation_and_reports(staff_case):
     company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
     company.coordination.add_step(number, "Request Cancel", holder=DRIVER, branch_id="current")
-    company.coordination.reject_cancellation(number, "Keep this order", "synthetic:merchant")
+    company.coordination.reject_cancellation(number, "Keep this order", "fixture-merchant-sender")
     models.queue("decide", step("wait"))
     asyncio.run(coord.poll_rejections(MERCHANT))
     models.queue("decide", step("report"))
     models.queue("write_report", REPORT)
     asyncio.run(
-        coord.receive(person("synthetic:merchant"), "Details are correct.", dedupe_key="merchant")
+        coord.receive(
+            person("fixture-merchant-sender"), "Details are correct.", dedupe_key="merchant"
+        )
     )
     assert store.case_proposals(MERCHANT, case.case_id)
     seen = models.m["decide"].seen[-1]
@@ -262,7 +264,7 @@ def test_cards_and_neutral_prompts_remain_separate():
 
 def test_optional_merchant_contact_is_used_only_when_asked(staff_case):
     company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
-    merchant = person("synthetic:merchant")
+    merchant = person("fixture-merchant-sender")
     assert store.find_thread(merchant) is None
     models.queue("decide", step("ask", ask=[ask("merchant", "What number did the customer give?")]))
     asyncio.run(coord.receive(HOLDER, "The number reached a stranger.", dedupe_key="holder"))
@@ -333,7 +335,7 @@ def test_history_optional_merchant_contact_round_trips_and_is_scoped(
             CompanyOrderReadRequest(company_order_number=number, account_context=context(company))
         )
     )
-    assert result.history.merchant_contact == person("synthetic:merchant")
+    assert result.history.merchant_contact == person("fixture-merchant-sender")
     other = company.state.add_portal_order(BETA)
     company.coordination.add_step(other, "Delayed", holder=DRIVER, branch_id="current")
     denied = asyncio.run(
@@ -479,7 +481,7 @@ def test_a_busy_merchant_gets_coordinations_question_only_when_free(staff_case):
     memory = SQLiteTopicMemory(store.database)
     outbox = MerchantOutbox(messaging, memory, company.state.now)
     coord = models.factory(store, outbox, company, policy, company.state.now)
-    merchant = person("synthetic:merchant")
+    merchant = person("fixture-merchant-sender")
     now = company.state.now()
     memory.start(Topic(person=merchant, kind=TopicKind.ORDER, started_at=now, updated_at=now))
 

@@ -114,7 +114,7 @@ def test_the_clock_and_company_events_change_the_simulator(chat, company):
 def test_other_people_can_be_played_and_unknown_ones_get_the_fixed_reply(chat):
     _, _, event, _, view, _ = chat
     senders = {s["sender"] for s in view()["senders"]}
-    assert {"fixture-merchant-sender", "synthetic:merchant"} <= senders
+    assert {"fixture-merchant-sender", "fixture-merchant-beta-sender"} <= senders
     assert event("menu", sender="synthetic:stranger", menu="order").json() == {
         "route": "not_admitted"
     }

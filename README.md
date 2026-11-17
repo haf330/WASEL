@@ -956,7 +956,7 @@ python -m wasel_runtime --settings examples/simulator.toml sim-pickup-status --n
 python -m wasel_runtime --settings examples/simulator.toml sim-order-step --number SIM-NAMESPACE-000001 --status "Request Cancel" --holder-kind person --holder-reference driver-1
 python -m wasel_runtime --settings examples/simulator.toml sim-delivery-branch --number SIM-NAMESPACE-000001 --branch fixture-branch
 python -m wasel_runtime --settings examples/simulator.toml sim-order-details --number SIM-NAMESPACE-000001 --name "Invented Customer" --phone "03 111222" --address "Invented street"
-python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --number SIM-NAMESPACE-000001 --reply "Keep it" --contact synthetic:merchant
+python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --number SIM-NAMESPACE-000001 --reply "Keep it" --contact fixture-merchant-sender
 python -m wasel_runtime --settings examples/simulator.toml sim-reset
 ```
 

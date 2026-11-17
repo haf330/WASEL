@@ -25,7 +25,7 @@ from wasel_core.memory.database import SQLiteDatabase
 from wasel_runtime.service import NOTHING_OPEN, UNKNOWN_SENDER, Service
 from wasel_runtime.settings import FilePolicy, ServiceSettings
 from wasel_runtime.simulator.company import SimulatedCompany
-from wasel_runtime.simulator.fixtures import AccountCatalog, load_catalogs
+from wasel_runtime.simulator.fixtures import load_catalogs
 from wasel_runtime.simulator.state import SimulatorState
 
 
@@ -33,7 +33,7 @@ def person(reference):
     return MessageRecipient(channel="whatsapp", recipient_reference=reference)
 
 
-SHOP = person("synthetic:merchant")  # the merchant's coordination contact
+SHOP = person("fixture-merchant-sender")  # one number for order chat and coordination (J2)
 HOLDER = person("synthetic:driver-7")
 FIRST = "What happened?"
 SECOND = "What number did the customer give?"
@@ -52,23 +52,13 @@ def staffed(policy):
 
 
 def company_in(folder):
-    """A simulator whose merchant writes from the same number coordination contacts. The
-    shipped example uses two different references for one merchant."""
+    """A simulator on its own files; the example merchant writes from the same number
+    coordination contacts (owner decision J2)."""
     folder.mkdir(parents=True, exist_ok=True)
     settings = settings_in(folder)
     SimulatorState.initialize(settings.simulator_database)
     SQLiteDatabase.initialize(settings.application_database, dataset="synthetic")
-    accounts, scenarios = load_catalogs(settings)
-    raw = accounts.model_dump(mode="json")
-    raw["accounts"].append(
-        {
-            "actor_reference": SHOP.recipient_reference,
-            "actor_id": "fixture-merchant-chat-actor",
-            "entry_mode": "merchant",
-            "merchant_ids": [MERCHANT],
-        }
-    )
-    catalogs = (AccountCatalog.model_validate(raw), scenarios)
+    catalogs = load_catalogs(settings)
     return settings, SimulatedCompany(settings, catalogs=catalogs)
 
 
