@@ -1,7 +1,7 @@
 # The single service (SV1)
 
-Owner decisions are in the workspace `service_build_plan.md` (parts P1–P3; A1, A2, A3, B1,
-B2, C1). Simulator mode only. Offline-tested with scripted model answers; the service has
+Owner decisions are in the workspace `service_build_plan.md` (parts P1–P4; A1, A2, A3, B1,
+B2, C1, and the P4 input of 2026-11-17). Simulator mode only. Offline-tested with scripted model answers; the service has
 not yet been run with a real model.
 
 ## What it is
@@ -16,8 +16,8 @@ not yet been run with a real model.
   result;
 - the draft, burst and worker timers, with `start()`, `stop()` and `health()`.
 
-Until they join the service, coordination is absent (`NoCoordination`), pickup is not
-offered, and there is no HTTP entry.
+Until they join the service, coordination is absent (`NoCoordination`) and pickup is not
+offered.
 
 ## Behaviour
 
@@ -37,6 +37,32 @@ offered, and there is no HTTP entry.
 - **Usage records (B1).** `serve` keeps model-usage records in `service.usage_directory`
   (default `usage/` beside the database): `calls.sqlite3` and `reservations.sqlite3`.
 
+## Web entry (SV2)
+
+`wasel_runtime.http.create_app(service, secret=..., channel=...)` is a FastAPI application
+(new dependencies: `fastapi`, `uvicorn`).
+
+- `POST /channel/events` takes one event in our own neutral format and returns the route:
+
+  ```json
+  {"sender": "fixture-merchant-sender", "message_id": "abc-1", "kind": "text",
+   "text": "New order for Rana", "reply_to": null}
+  ```
+
+  `kind` is `text` (needs `text`), `tap` (needs `choice`) or `menu` (needs `menu`: `order`
+  or `pickup`). `message_id` is the channel's id for the event; a repeated id is ignored.
+  Unknown fields, empty text and text over 6,000 bytes are rejected before anything is stored.
+- `GET /channel/sent?after=N&sender=S` returns the messages the local channel saved
+  (`wasel_runtime.channel.LocalChannel`, table `channel_sent`, schema 21): text, buttons, the
+  reference to use as `reply_to`, and time. The owner states Talabetak permits storing this
+  data; how long it is kept is not decided.
+- `GET /health` returns the service's own state and no business data.
+
+Protection for now: the server listens on localhost only, and both channel routes need the
+shared secret in `X-Wasel-Secret`. This is not a provider's signature check and does not
+identify people. A real channel adapter will translate its provider's format into this one;
+nothing about a real provider is assumed.
+
 ## Settings
 
 Optional table in the runtime settings file:
@@ -47,6 +73,7 @@ usage_directory = "../data/usage"
 semantic_review = true
 lookup_wait_seconds = 60
 worker_seconds = 1
+port = 8780
 
 [service.bursts]
 wait_seconds = 7
@@ -58,14 +85,18 @@ longest_seconds = 30
 ```sh
 python -m wasel_runtime --settings examples/simulator.toml db-init
 python -m wasel_runtime --settings examples/simulator.toml sim-init
-python -m wasel_runtime --settings examples/simulator.toml serve --console
+WASEL_CHANNEL_SECRET=... python -m wasel_runtime --settings examples/simulator.toml serve
 ```
 
 `serve` needs `OPENROUTER_API_KEY` (environment or `--credentials-file`) and makes paid model
-calls for each order turn. `--console` talks to the service as one sender
-(`--sender`, default the fixture merchant): `/order`, `/tap ID`, `/now`, `/health`, `/quit`.
-Without `--console` the command runs the worker and timers until interrupted; nothing can
-reach it from outside yet.
+calls for each order turn. It serves the web entry on localhost and `service.port`, and
+needs `WASEL_CHANNEL_SECRET` (16 characters or more). `serve --console` instead talks to the
+service from the terminal as one sender (`--sender`, default the fixture merchant), with no
+web entry: `/order`, `/tap ID`, `/now`, `/health`, `/quit`.
+
+Checked on 2026-11-17 by starting the real server: health, a refused request without the
+secret, an unknown sender's fixed reply read back from `/channel/sent`, and a clean stop. No
+order was run through it with a real model.
 
 ## Limits
 

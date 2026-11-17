@@ -1,0 +1,108 @@
+"""The service's web entry (SV2, part P4): one place channel events come in.
+
+`POST /channel/events` takes one event in our own neutral format and hands it to the front
+door. A real channel adapter will translate its provider's format into this one; no provider
+behaviour is assumed here. `GET /channel/sent` returns what the local channel saved.
+`GET /health` reports the service's own state and no business data.
+
+Protection for now (D1): the server listens on localhost only and every channel request
+must carry the shared secret in `X-Wasel-Secret`. This is not provider signature
+verification and not authentication of people.
+"""
+
+import hmac
+from contextlib import asynccontextmanager
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from wasel_core.conversation.front_door import Incoming
+from wasel_core.conversation.topics import TopicKind
+from wasel_core.domain.messaging import MessageRecipient
+from wasel_runtime.service import Service
+
+MAX_TEXT_BYTES = 6000
+
+
+class ChannelEvent(BaseModel):
+    """One thing a person did. `message_id` is the channel's own id for it; a repeated id
+    is ignored, so a channel may safely deliver the same event twice."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sender: str = Field(min_length=1, max_length=200)
+    message_id: str = Field(min_length=1, max_length=200)
+    kind: Literal["text", "tap", "menu"]
+    text: str = Field(default="", max_length=MAX_TEXT_BYTES)
+    reply_to: str | None = Field(default=None, max_length=200)
+    choice: str | None = Field(default=None, max_length=200)
+    menu: TopicKind | None = None
+
+    @model_validator(mode="after")
+    def check_kind(self):
+        if len(self.text.encode()) > MAX_TEXT_BYTES:
+            raise ValueError("text is too long")
+        wanted = {
+            "text": bool(self.text.strip()),
+            "tap": bool(self.choice),
+            "menu": bool(self.menu),
+        }
+        if not wanted[self.kind]:
+            raise ValueError(f"a {self.kind} event needs its {self.kind} value")
+        if (self.kind != "tap" and self.choice) or (self.kind != "menu" and self.menu):
+            raise ValueError("an event carries one kind of action")
+        return self
+
+    def incoming(self) -> Incoming:
+        return Incoming(
+            person=MessageRecipient(channel="whatsapp", recipient_reference=self.sender),
+            text=self.text if self.kind != "menu" else "",
+            dedupe_key=self.message_id,
+            reply_to=self.reply_to,
+            choice=self.choice,
+            menu=self.menu,
+        )
+
+
+def create_app(service: Service, *, secret: str, channel=None, manage=True) -> FastAPI:
+    """`manage`: start the service's worker and timers with the server and stop them with it."""
+    if len(secret) < 16:
+        raise ValueError("The channel secret must be at least 16 characters.")
+
+    def allowed(x_wasel_secret: str | None = Header(default=None)) -> None:
+        if x_wasel_secret is None or not hmac.compare_digest(x_wasel_secret, secret):
+            raise HTTPException(status_code=401, detail="Missing or wrong channel secret.")
+
+    @asynccontextmanager
+    async def lifespan(app):
+        if manage:
+            service.start()
+        try:
+            yield
+        finally:
+            if manage:
+                service.stop()
+
+    app = FastAPI(title="WASEL service", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+    # Plain (non-async) handlers run in the server's thread pool; the front door runtime
+    # serializes turns itself (D2).
+    @app.post("/channel/events", dependencies=[Depends(allowed)])
+    def receive(event: ChannelEvent) -> dict:
+        routed = service.receive(event.incoming())
+        return {"route": routed.route}
+
+    @app.get("/channel/sent", dependencies=[Depends(allowed)])
+    def sent(after: int = 0, sender: str | None = None, limit: int = 200) -> dict:
+        if channel is None:
+            raise HTTPException(status_code=404, detail="This service has no local channel.")
+        recipient = f"whatsapp:{sender}" if sender else None
+        limit = max(1, min(limit, 500))
+        return {"messages": channel.sent(after=max(after, 0), recipient=recipient, limit=limit)}
+
+    @app.get("/health")
+    def health() -> dict:
+        return service.health()
+
+    return app

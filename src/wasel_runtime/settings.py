@@ -37,6 +37,8 @@ class ServiceSettings(Record):
     semantic_review: StrictBool = True
     lookup_wait_seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 60
     worker_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1
+    # SV2: the web entry listens on `host` (localhost only) and this port.
+    port: Annotated[int, Field(strict=True, ge=0, le=65535)] = 8780
     bursts: BurstTimings = BurstTimings()
 
 

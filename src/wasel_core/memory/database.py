@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -193,6 +193,12 @@ MIGRATIONS = {
         "CREATE TABLE jobs (id TEXT PRIMARY KEY, merchant TEXT NOT NULL, "
         "language TEXT NOT NULL, confirmation TEXT NOT NULL, "
         "phase TEXT NOT NULL, error TEXT, changed_at TEXT)",
+    ),
+    # SV2: every message the local channel accepted, so a client can read what was said.
+    21: (
+        "CREATE TABLE channel_sent (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "provider_reference TEXT NOT NULL UNIQUE, recipient TEXT NOT NULL, "
+        "request TEXT NOT NULL, sent_at TEXT NOT NULL)",
     ),
 }
 

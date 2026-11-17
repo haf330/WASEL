@@ -2,15 +2,17 @@
 
 Simulator mode only. The order chat calls the real model through OpenRouter, so the key
 must be in the environment or the credentials file; every call is recorded in the usage
-directory (no spending limit, owner decision CR12). There is no HTTP entry yet: `--console`
-is a local way to talk to the running service as one sender. Without it the command runs
-the background worker and timers until interrupted.
+directory (no spending limit, owner decision CR12).
+
+By default the command serves the web entry (SV2) on localhost and the service port. It
+needs `WASEL_CHANNEL_SECRET` (16 characters or more); outgoing messages are saved by the
+local channel and read back at `/channel/sent`. `--console` instead talks to the service
+from this terminal as one sender, with no web entry.
 """
 
 import json
 import os
 import sys
-import threading
 from uuid import uuid4
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
@@ -88,17 +90,31 @@ def console(service: Service, lines, out, sender: str) -> None:
 
 
 def serve(settings, args) -> int:
-    endpoint = live_endpoint(settings, args.credentials_file)
-    service = Service(settings, endpoint=endpoint, messaging=ConsoleMessaging(sys.stdout))
-    service.start()
-    print("WASEL service running on the simulator. Ctrl-C to stop.", flush=True)
-    try:
-        if args.console:
+    if args.console:
+        endpoint = live_endpoint(settings, args.credentials_file)
+        service = Service(settings, endpoint=endpoint, messaging=ConsoleMessaging(sys.stdout))
+        service.start()
+        print("WASEL service running on the simulator. /quit to stop.", flush=True)
+        try:
             console(service, sys.stdin, sys.stdout, args.sender)
-        else:
-            threading.Event().wait()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        service.stop()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            service.stop()
+        return 0
+    secret = os.environ.get("WASEL_CHANNEL_SECRET", "")
+    if len(secret) < 16:
+        raise ValueError("missing_credentials: WASEL_CHANNEL_SECRET of 16+ characters required")
+    import uvicorn
+
+    from wasel_core.memory.database import SQLiteDatabase
+    from wasel_runtime.channel import LocalChannel
+    from wasel_runtime.http import create_app
+
+    endpoint = live_endpoint(settings, args.credentials_file)
+    channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset="synthetic"))
+    service = Service(settings, endpoint=endpoint, messaging=channel)
+    app = create_app(service, secret=secret, channel=channel)
+    # The server starts and stops the service's worker and timers with itself.
+    uvicorn.run(app, host=settings.host, port=settings.service.port, log_level="warning")
     return 0
