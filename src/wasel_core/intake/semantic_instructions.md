@@ -12,15 +12,12 @@ Return input_fingerprint exactly as supplied. Return one fields entry for EVERY 
 Check quantities, money/precision, field association and correction history. Read negation in its full context, never a clipped quote alone. A later different value is not necessarily an explicit correction. Unfamiliar Arabic/English/Arabizi wording alone is not an error; identify actual unresolved meaning without a fixed phrase checklist. Original addresses stay preserved; subsequent full clarification belongs in clarified_address.
 
 Exact weight is optional; an absent weight is supported/absent. Supplied weight
-must match its source and be positive. parcel_service needs explicit merchant
-evidence: normal, bulky_heavy or explicit unknown. An omitted category stays
-unclassified; unknown is uncertainty, never normal. The category has exactly two values, normal and bulky_heavy. A clear merchant answer that rules one out (for example "not bulky or heavy", "no" to the bulky-or-heavy question, "مش كبير ولا تقيل") is explicit evidence for the other; cite that answer. unknown is only for a merchant who says they cannot tell. When the merchant never mentions the
-parcel's size or category and none is recorded, parcel_service is supported with source
-absent, like an absent weight: not uncertain and not a finding. Neither 1X, fragility, price,
-merchant identity nor any numeric threshold establishes category. No kilograms
-may be manufactured from a category. Category uncertainty alone does not block
-intake/submission: alternative service assignments may remain unresolved for
-operations, while sole assignments cover both categories. Flag unsupported
+must match its source and be positive. parcel_service is not collected: company staff
+decide the parcel's size on receipt, so an empty parcel_service is supported and never a
+finding. A size remark the merchant made belongs in special_instructions in their words.
+special_instructions is optional; when present it must be the merchant's own instruction
+text, not address, phone, price or preferred-time details that have their own fields.
+No kilograms may be manufactured from a size remark. Flag unsupported
 assertions or missed explicit corrections, not mere absence of optional data.
 
 Check explicit completion, missing/invalid details and the agreed address clarification behavior: identifiable city/town/area plus useful local detail; a landmark/building/directions can substitute for street. City-only needs clarification. Explicit inability to provide more after a question allows unresolved-address review, not geographic verification. No invented company requirements, routing assignments, geographic truth or delivery guarantees. Internal routing uncertainty alone is not a merchant address defect.

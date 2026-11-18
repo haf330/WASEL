@@ -59,7 +59,17 @@ def test_pickup_chat_sends_the_request_to_the_branch_and_closes(world):
     person, summary = world.sent()[-1]
     assert person == MERCHANT.recipient_reference and summary.startswith("Pickup request")
     assert "SIMULATED" in summary and world.service.memory.active(MERCHANT) is not None
-    world.model.outputs.append(turn("confirm", evidence="yes"))
+    buttons = world.service.messaging.messages[-1].choices
+    assert [c.choice_id for c in buttons] == ["topic:say:Car", "topic:say:Motorcycle"]
+    # TM4: the ready time as text, the vehicle as a tap on its button, then the yes.
+    world.model.outputs.append(turn("add_notes", ready_time="at 4", reply="Car or motorcycle?"))
+    world.send("ready at 4")
+    world.model.outputs.append(
+        turn("add_notes", cited=4, vehicle="car", vehicle_evidence="Car", reply="Send it now?")
+    )
+    assert world.send(choice="topic:say:Car").route == "task"  # a tap is not held (B3)
+    assert world.sent()[-1][1].endswith("Send it now?")
+    world.model.outputs.append(turn("confirm", cited=6, evidence="yes"))
     world.send("yes")
     (notice,) = [text for who, text in world.sent() if who == BRANCH]
     assert "Invented pickup street 1" in notice
@@ -72,8 +82,16 @@ def test_pickup_chat_sends_the_request_to_the_branch_and_closes(world):
 def test_an_open_pickup_chat_continues_after_a_restart(world):
     world.send(menu=TopicKind.PICKUP)
     topic = world.service.memory.active(MERCHANT)
-    world.model.outputs.append(turn("unclear", reply="Shall I send it?"))
-    world.send("hmm")
+    world.model.outputs.append(
+        turn(
+            "add_notes",
+            ready_time="at 4",
+            vehicle="car",
+            vehicle_evidence="car",
+            reply="Shall I send it?",
+        )
+    )
+    world.send("at 4 by car")
     before = world.sent()
     world.build()  # a new service object on the same database
     world.model.outputs.append(turn("confirm", cited=4, evidence="yes"))
@@ -83,7 +101,8 @@ def test_an_open_pickup_chat_continues_after_a_restart(world):
     assert world.service.memory.order_state(topic.topic_id) is None  # cleared on close
     assert before[-1][1].endswith("Shall I send it?")
     # The model saw the whole saved conversation, not a fresh one.
-    assert "hmm" in str(world.model.calls[-1]) and "Shall I send it?" in str(world.model.calls[-1])
+    seen = str(world.model.calls[-1])
+    assert "at 4 by car" in seen and "Shall I send it?" in seen
 
 
 def test_cancel_sends_nothing(world):

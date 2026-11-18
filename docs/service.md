@@ -24,7 +24,13 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
 - **Order path (A1).** Details are collected and confirmed in the chat. Geography and
   company creation happen after confirmation in the worker. The chat's geography is always
   "unresolved"; the worker uses the geography passed to the service, or unresolved.
-- **Real geography (SV8, owner decision J1, 2026-11-17).** Off by default. With
+- **Geography switch (TM3, owner 2026-11-18).** Real geography costs money per order, so
+  the operations page has "Turn geography on/off", off by default. The latest recorded
+  switch action decides and is read when each confirmed order is checked, so a change
+  applies to orders checked after it and survives a restart. Off (or not configured): the
+  order goes to the company without area or route, and staff route it.
+- **Real geography (SV8, owner decision J1, 2026-11-17).** Configured but used only while
+  the switch above is on. With
   `service.geography_settings` naming a routing settings file (for example
   `examples/routing-intake.toml`), `serve` builds the real resolver (model plus Google
   Places, Lebanon only, on the private routing reference that is not in Git) and the worker
@@ -36,10 +42,12 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
 - **Review scope (SV15, 2026-11-17).** With geography deferred, the review is told the
   address is checked later; its view on address quality is kept in the record but never
   holds the order, so a deferred judgment cannot block the summary (found in paid S2).
-- **Parcel type (SV24, owner 2026-11-17).** The service's order chat requires the parcel
-  type: it asks "Is the parcel bulky or heavy?" until the merchant answers; "unknown" when
-  they cannot tell still counts. Areas with a normal and a bulky route (Beirut) can then be
-  routed by the real geography option. Other hosts keep it optional.
+- **Four details (TM1–TM2, owner 2026-11-18; supersedes SV24).** An order needs only the
+  customer's name, phone, address and amount. WASEL never asks about the parcel: Talabetak
+  staff decide its size on receipt. The merchant may add special instructions (call before
+  coming, leave with the guard, "big box"); they are kept in the merchant's words as
+  `special_instructions`, shown in the summary and sent with the order. Live-checked once
+  with the real model (an order with a size remark and an instruction).
 - **One confirmation request (SV35).** The summary's own closing line asks the merchant to
   confirm; no second "please confirm" message follows it.
 - **Pickup and coordination routes (SV35, owner direction).** Pickup tries OpenAI first and
@@ -107,13 +115,21 @@ company and sends the request to the branch recipient through the service's chan
   the per-topic task-state table that orders use, so a restart continues it. The saved state
   is tied to the merchant and actor; a different account cannot continue it.
 - The request is not sent while a newer message from the merchant waits (MB1, B6).
+- **Ready time and vehicle (TM4–TM5, owner 2026-11-18).** WASEL asks when the orders will
+  be ready and whether to send a car or a motorcycle (two buttons; typing works too). The
+  request is sent only after the merchant has given both and says yes; code holds a yes
+  back while either is missing, and a message that only gives the time or the vehicle is
+  not a yes. The branch notice starts with both, and the merchant is told what was sent.
+  Telling the merchant when a driver is assigned waits for Talabetak's API. A task's own
+  buttons (`topic:say:...`) reach the task as the words on them and, like any tap, are
+  handled at once. Live-checked once with the real model (time typed, vehicle tapped).
 - An idle pickup is still closed by the front door after 24 hours, never kept as a draft.
 - Pickup needs its own model. `serve` uses `service.pickup_model_settings` (for example
   `examples/pickup-luna.toml`, whose usage ledger must already exist). Without it the menu
   choice gets a fixed "not available" reply.
 
-Offline tests with scripted model answers. The pickup conversation was live-checked on its
-own earlier; it has not been run with a real model through the service.
+Offline tests with scripted model answers, and one live run through the service
+(2026-11-18).
 
 ## Coordination (SV4)
 
@@ -209,7 +225,7 @@ web entry shows it at `GET /operations` (a plain page), `GET /operations/state` 
 coordination-driver errors; coordination messages waiting in the outbox; conversations held
 by staff; model spending (order chat: calls and reported cost from `calls.sqlite3`, and the
 reserved upper bound from each ledger; pickup and coordination: only their ledgers'
-reserved amounts); the last 50 actions.
+reserved amounts); the last 50 actions; the geography switch (TM3).
 
 **Why a job stopped, and the one safe action.** Jobs now keep a reason code and, while a
 result message is being sent, the claimed message itself (schema 23).

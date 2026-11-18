@@ -316,3 +316,15 @@ def test_schema22_upgrade_keeps_jobs_and_adds_action_records(tmp_path):
         )
         with pytest.raises(sqlite3.IntegrityError, match="append_only"):
             con.execute("UPDATE operations_actions SET result='changed'")
+
+
+def test_geography_switch_shows_and_refuses_without_a_resolver(world, ops):  # noqa: F811
+    """TM3: the page shows the geography state; without a configured resolver the switch
+    cannot be turned on and orders stay unrouted."""
+    from wasel_runtime.operations_page import render
+
+    view = ops.view()
+    assert view["geography"] == {"configured": False, "on": False}
+    assert "Not configured" in render(view, token="t")
+    assert ops.do("geography_on", "geography")["result"].startswith("refused")
+    assert world.service.geography_on() is False

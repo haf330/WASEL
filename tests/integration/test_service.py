@@ -4,6 +4,7 @@ real front door, order turn, review, submission and SQLite. No model or provider
 
 import json
 import sqlite3
+import sys
 import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_core.memory.submissions import SQLiteSubmissions
 from wasel_core.submission import OrderSubmitter
+from wasel_runtime.operations import Operations
 from wasel_runtime.service import UNKNOWN_SENDER, Service
 from wasel_runtime.settings import ServiceSettings, load_settings
 from wasel_runtime.simulator.submission import PreparedSimulatorCreation
@@ -316,11 +318,28 @@ def test_real_geography_is_an_option_the_worker_uses(world):
     world.service = Service(
         world.settings, endpoint=world.model, company=world.company, geography=Resolver()
     )
-    world.send(menu=TopicKind.ORDER)
-    world.say(*(text for _, _, text, _ in DETAILS))
-    world.say("That is all.")
-    world.say("Yes")
-    world.service.work_once()
+    operations = Operations(world.service)
+
+    def order():
+        world.send(menu=TopicKind.ORDER)
+        world.say(*(text for _, _, text, _ in DETAILS))
+        world.say("That is all.")
+        world.say("Yes")
+        world.service.work_once()
+
+    # TM3: off by default, so the first order is not routed and costs nothing.
+    assert world.service.geography_on() is False
+    order()
+    assert seen == []
+    switch = {"actor": "Owner", "target": "geography"}
+    assert operations.act(action_id="g1", action="geography_on", **switch)["result"] == "done"
+    order()
+    assert seen == [snapshot]
+    assert operations.act(action_id="g2", action="geography_on", **switch)["result"].startswith(
+        "refused"
+    )
+    operations.act(action_id="g3", action="geography_off", **switch)
+    order()
     assert seen == [snapshot]
     assert "Official order number: " in world.sent()[-1]
 
@@ -423,18 +442,19 @@ def test_an_arabic_merchant_gets_the_summary_in_arabic_and_can_approve_it(world)
     assert "SIM-" in world.sent()[-1]  # approved and created from the Arabic summary
 
 
-def test_the_summary_waits_for_the_parcel_type(world):
-    """SV24: in the service's order chat the parcel type is a required detail."""
+def test_four_details_make_the_summary_and_instructions_are_kept(world, monkeypatch):
+    """TM1–TM2 (owner, 2026-11-18; supersedes SV24): name, phone, address and amount are
+    enough; the parcel's size is never asked; the merchant's instructions are kept."""
+    instruction = ("special_instructions", "call her before coming", "call her before coming")
+    details = (*(d for d in DETAILS if d[0] != "parcel_service"), (*instruction, instruction[2]))
+    monkeypatch.setattr(sys.modules[__name__], "DETAILS", details)
     world.send(menu=TopicKind.ORDER)
-    world.say(*(text for field, _, text, _ in DETAILS if field != "parcel_service"))
-    world.say("That is all.")
-    assert not any("Customer: Rana Khoury" in text for text in world.sent())
-    state = world.service.memory.order_state(world.service.memory.active(MERCHANT).topic_id)
-    assert '"parcel_service"' in state and '"missing"' in state
-    world.say("it is a normal parcel")
+    world.say(*(text for _, _, text, _ in details))
     world.say("That is all.")
     summary = next(text for text in reversed(world.sent()) if "Customer: Rana Khoury" in text)
-    assert "Parcel service: Normal" in summary
+    assert "Special instructions: call her before coming" in summary
+    assert "Parcel service" not in summary
+    assert not any("bulky" in text.lower() for text in world.sent())
 
 
 def test_a_plain_question_turn_sends_the_drafted_reply(world, monkeypatch):

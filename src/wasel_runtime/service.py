@@ -137,6 +137,7 @@ class Service:
 
             company = SimulatedCompany(settings)
         self.company, self.endpoint = company, endpoint
+        self._geography = geography
         # One clock for everything. The simulator's clock is real time plus its test offset,
         # so company records and our deadlines agree.
         simulated = getattr(getattr(company, "state", None), "now", None)
@@ -215,13 +216,17 @@ class Service:
         self.jobs = ConfirmedOrders(
             settings.application_database,
             OrderReviewer(SQLiteOrderReviews(self.database), RecordingMessagingAdapter()),
-            OrderChecker(geography or UnresolvedGeography(), company),
+            SwitchedChecker(
+                OrderChecker(UnresolvedGeography(), company),
+                OrderChecker(geography, company) if geography is not None else None,
+                self.geography_on,
+            ),
             OrderSubmitter(SQLiteSubmissions(self.database), PreparedSimulatorCreation(company)),
             results=self.runtime,
             reconcile=self._reconcile,
             lookup_wait_seconds=options.lookup_wait_seconds,
             # SV8: a real resolver checks against its own company reference snapshot.
-            geography_context=getattr(getattr(geography, "reference", None), "snapshot_for", None),
+            geography_context=self._geography_context(geography),
             clock=self.clock,
         )
         self.worker_error: Exception | None = None
@@ -229,6 +234,31 @@ class Service:
         self._stop = threading.Event()
         self._worker: threading.Thread | None = None
         self._coordination: threading.Thread | None = None
+
+    # TM3 (owner, 2026-11-18): real geography costs money per order, so it has an on/off
+    # switch on the operations page, off by default. The latest recorded switch action
+    # decides; it is read when each confirmed order is checked, so a change applies to
+    # orders checked after it. Off: orders go on without area or route (staff route them).
+
+    @property
+    def geography_configured(self) -> bool:
+        return self._geography is not None
+
+    def geography_on(self) -> bool:
+        if self._geography is None:
+            return False
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT action FROM operations_actions WHERE action IN "
+                "('geography_on','geography_off') AND result='done' ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+        return row is not None and row["action"] == "geography_on"
+
+    def _geography_context(self, geography):
+        snapshot_for = getattr(getattr(geography, "reference", None), "snapshot_for", None)
+        if snapshot_for is None:
+            return None
+        return lambda order: snapshot_for(order) if self.geography_on() else None
 
     # Accounts: the sender's channel reference is looked up with the company every time.
 
@@ -416,3 +446,14 @@ class Service:
                 for phase in sorted({job["phase"] for job in self.jobs.jobs()})
             },
         }
+
+
+class SwitchedChecker:
+    """TM3: the real geography checker while the switch is on, otherwise the unrouted one."""
+
+    def __init__(self, unrouted, routed, is_on):
+        self.unrouted, self.routed, self.is_on = unrouted, routed, is_on
+
+    async def check_order(self, request):
+        checker = self.routed if self.routed is not None and self.is_on() else self.unrouted
+        return await checker.check_order(request)

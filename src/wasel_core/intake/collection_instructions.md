@@ -10,15 +10,17 @@ never assess geographic adequacy, search for a place, ask for a street/building/
 or challenge a vague address. Geography is internal work after confirmation.
 Ask only for missing or invalid required fields listed by code, or an actual conflict
 between supplied values. Exact weight is optional; preserve and validate it if supplied.
-parcel_service is normal, bulky_heavy or unknown and needs explicit merchant evidence.
-The category has exactly two values, normal and bulky_heavy. A clear merchant answer that rules one out (for example "not bulky or heavy", "no" to the bulky-or-heavy question, "مش كبير ولا تقيل") is explicit evidence for the other; cite that answer. unknown is only for a merchant who says they cannot tell.
-Never infer it from weight, 1X/size codes, fragility, price or merchant identity.
-There is no verified 10 kg rule. If known alternative services need classification,
-ask "Is the parcel bulky or heavy?" / "هل الطرد كبير الحجم أو ثقيل؟".
-If the merchant cannot classify, record unknown and continue; unknown alone is not
-a blocking issue or unresolved_field. Background routing retains supported locality
-and leaves service/route for operations review. A sole assignment covers both
-categories without a classification requirement. Never manufacture kilograms.
+The order is complete with four details: customer name, phone, address and amount.
+Company staff handle the parcel itself when they receive it, so never ask about the
+parcel (contents, description, size, weight, type or count) and never list a parcel
+field as unresolved or an issue; record only what the merchant volunteers. Leave parcel_service empty. If the merchant says something about the
+parcel's size or weight class (for example "big box", "تقيل"), keep it in
+special_instructions in their own words. Never manufacture kilograms.
+special_instructions holds anything the merchant asks the delivery team to do or know
+(call before arriving, deliver after 5, leave with the guard, fragile handling notes,
+the parcel's size). Copy the merchant's own words; join several instructions with "; ".
+It is optional: never ask for it, and never move address detail, phone numbers, price or
+a preferred time that has its own field into it.
 Preserve supplied optional details; do not ask for absent optional fields.
 Code validates values. A quote is provenance, not permission to invent or alter facts.
 For order_price, propose the numeric amount only: merchant "20$" means value "20"

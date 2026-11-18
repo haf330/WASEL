@@ -9,7 +9,8 @@ model spending. Then only these actions, each recorded with the typed name and t
 - record outcome: after a manual check with the company, "created" or "not created"; sends
   the final message;
 - pause and hand back a conversation (the staff takeover of SN2);
-- retry now (K3): messages whose automatic retries are used up are tried again.
+- retry now (K3): messages whose automatic retries are used up are tried again;
+- geography on / off (TM3): the real address routing for orders checked after the change.
 
 "Who" is a typed name: a record, not proof of identity. There is no sign-in; the web entry
 serves this page to this machine only (G2). Each action carries its own id: repeating it
@@ -58,6 +59,8 @@ ACTIONS = (
     "pause",
     "hand_back",
     "retry_now",
+    "geography_on",
+    "geography_off",
 )
 
 
@@ -77,6 +80,10 @@ class Operations:
         memory = service.memory
         held_people = memory.staff_holds()
         return {
+            "geography": {
+                "configured": service.geography_configured,
+                "on": service.geography_on(),
+            },
             "stopped_jobs": self.stopped_jobs(),
             "failed_bursts": [
                 {
@@ -288,6 +295,12 @@ class Operations:
             )
 
     def _apply(self, action, target) -> str:
+        if action in ("geography_on", "geography_off"):
+            if not self.service.geography_configured:
+                raise Refused("real geography is not configured for this service")
+            if (action == "geography_on") == self.service.geography_on():
+                raise Refused("geography is already " + action.removeprefix("geography_"))
+            return "done"
         if action == "retry_now":
             person = MessageRecipient(channel="whatsapp", recipient_reference=target)
             if not self.service.memory.reset_tries(person):

@@ -19,6 +19,9 @@ or offset reconstruction is supported.
 
 ## Parcel service and optional weight — 2026-10-31
 
+Since TM1 (2026-11-18) the service's order chat no longer asks for or requires
+`parcel_service`; the grounding below still applies when a value is proposed.
+
 `parcel_service` uses the existing proposal/evidence path. Structured quotes must
 contain the exact category field; bounded plain wording includes normal/normal
 parcel/not bulky or heavy, bulky/heavy/bulky or heavy, and explicit unknown/not sure/

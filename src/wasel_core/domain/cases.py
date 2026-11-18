@@ -52,6 +52,7 @@ _business_fields = frozenset(
         "fragile",
         "preferred_delivery_date",
         "preferred_time_window",
+        "special_instructions",
     }
 )
 

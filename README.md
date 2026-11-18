@@ -122,9 +122,14 @@ Local synthetic workflow, not production. Details live in `docs/`:
   `serve --whatsapp` adds Meta's signed webhook at `/whatsapp/webhook` and sends WASEL's
   messages to real test phones through the WhatsApp Cloud API; a private list in `.env` says
   which phone plays which simulator person (`examples/whatsapp-test.toml`, setup in
-  `docs/service.md`). It is a test path, not the Frinzo connection. Real geography (SV8) is an option, off by
-  default: `service.geography_settings` names the routing settings and the worker then
-  resolves each confirmed order's address with the real resolver (paid calls). Failed turns
+  `docs/service.md`). It is a test path, not the Frinzo connection. Talabetak meeting
+  changes (TM1–TM5, 2026-11-18): an order needs only name, phone, address and amount; the
+  parcel is never asked about; the merchant's special instructions are kept and sent with
+  the order; a pickup is sent only once the merchant gave the ready time and the vehicle
+  (car or motorcycle buttons) and said yes. Real geography (SV8) is an option:
+  `service.geography_settings` names the routing settings, and while the operations page's
+  geography switch is on (TM3, off by default) the worker resolves each confirmed order's
+  address with the real resolver (paid calls). Failed turns
   (K3, schema 24) are retried automatically and never ask the person to resend; the order
   model tries OpenAI, then Azure regions (K1), with Claude Haiku 5.5 as an
   optional last route (K2, off by default). Every order-model call and every handled

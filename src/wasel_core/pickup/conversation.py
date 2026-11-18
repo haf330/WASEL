@@ -5,6 +5,10 @@ company records hold and notifies the branch only after the merchant confirms (P
 Merchant notes are passed on as said and labelled (P9; a different location is a
 working assumption, P10). Cancelling or silence sends nothing, with no timeout (P11).
 Replies follow the merchant's language; the branch notice stays English (P12).
+TM4–TM5 (owner, 2026-11-18): a request is sent only once the merchant has said when the
+orders will be ready and which vehicle to send (car or motorcycle, two buttons); the merchant
+is then told it was sent, with both. Code, not the model, holds a confirmation back while
+either is missing.
 
 Code, not the model, accepts a confirmation: it must come from the merchant's latest
 message, cite it, and quote the deciding words. Notes must be exact excerpts of that
@@ -27,8 +31,9 @@ from uuid import UUID
 
 from pydantic import Field, ValidationError
 
-from wasel_core.conversation.topics import NewerMessage
+from wasel_core.conversation.topics import SAY, NewerMessage
 from wasel_core.domain.accounts import AccountContext
+from wasel_core.domain.messaging import MessageChoice
 from wasel_core.domain.pickup import (
     MerchantNote,
     PickupHoldReason,
@@ -65,6 +70,11 @@ class PickupTurn(Record):
     cited_message: int
     evidence: str | None = Field(default=None, max_length=300)
     notes: tuple[ProposedNote, ...] = ()
+    # TM4: what the latest message says about when the orders are ready (exact words) and
+    # which vehicle to send, with the exact words that say so.
+    ready_time: str | None = Field(default=None, max_length=300)
+    vehicle: Literal["car", "motorcycle"] | None = None
+    vehicle_evidence: str | None = Field(default=None, max_length=300)
     language: Language
     reply: str = Field(max_length=800)
 
@@ -76,6 +86,7 @@ class PickupReply(Record):
     text: str
     status: ConversationStatus
     request: PickupRequest | None = None
+    choices: tuple[MessageChoice, ...] = ()
     # The accepted action, or None for a fixed reply that involved no proposal.
     action: str | None = None
 
@@ -106,11 +117,17 @@ def turn_problem(turn: PickupTurn, latest: int, text: str) -> str | None:
         return "evidence must be exact words from the merchant's latest message"
     if turn.action in ("cancel", "unclear", "off_topic") and turn.notes:
         return f"{turn.action} carries no notes"
-    if turn.action == "add_notes" and not turn.notes:
-        return "add_notes needs at least one note"
+    if turn.action == "add_notes" and not (turn.notes or turn.ready_time or turn.vehicle):
+        return "add_notes needs a note, a ready time or a vehicle"
     for note in turn.notes:
+        if note.kind in (PickupNoteKind.READY_TIME, PickupNoteKind.VEHICLE):
+            return "put the ready time and the vehicle in ready_time and vehicle, not in notes"
         if not _contains(text, note.excerpt):
             return f"note excerpt not found in the latest message: {note.excerpt!r}"
+    if turn.ready_time is not None and not _contains(text, turn.ready_time):
+        return "ready_time must be exact words from the merchant's latest message"
+    if turn.vehicle is not None and not _contains(text, turn.vehicle_evidence):
+        return "vehicle_evidence must be exact words from the merchant's latest message"
     if turn.action in ("add_notes", "unclear", "off_topic") and not turn.reply.strip():
         return "reply must not be empty"
     return None
@@ -119,9 +136,30 @@ def turn_problem(turn: PickupTurn, latest: int, text: str) -> str | None:
 # Fixed replies. Bilingual (English, then Arabic) before the merchant's language is known.
 TEMPLATES = {
     "sent": {
-        "english": "Done. Your pickup request was sent to the pickup team (reference {ref}).",
-        "arabic": "تم. أُرسل طلب الاستلام إلى فريق الاستلام (المرجع {ref}).",
-        "arabizi": "Tamam, talab el pickup nba3at la fari2 el pickup (reference {ref}).",
+        "english": (
+            "Done. Your pickup request was sent to the pickup team (reference {ref}).\n"
+            "Ready: {ready}. Vehicle: {vehicle}."
+        ),
+        "arabic": (
+            "تم. أُرسل طلب الاستلام إلى فريق الاستلام (المرجع {ref}).\n"
+            "الجهوزية: {ready}. المركبة: {vehicle}."
+        ),
+        "arabizi": (
+            "Tamam, talab el pickup nba3at la fari2 el pickup (reference {ref}).\n"
+            "Jehez: {ready}. Vehicle: {vehicle}."
+        ),
+    },
+    "send_now": {
+        "english": (
+            "Noted. Ready: {ready}. Vehicle: {vehicle}. Shall I send the pickup request now?"
+        ),
+        "arabic": "تم. الجهوزية: {ready}. المركبة: {vehicle}. هل أرسل طلب الاستلام الآن؟",
+        "arabizi": "Tamam. Jehez: {ready}. Vehicle: {vehicle}. Neb3at talab el pickup halla2?",
+    },
+    "need_details": {
+        "english": "Before I send it: {missing}",
+        "arabic": "قبل الإرسال: {missing}",
+        "arabizi": "Abel ma neb3at: {missing}",
     },
     "failed": {
         "english": (
@@ -183,6 +221,42 @@ TEMPLATES = {
 }
 
 
+VEHICLE_NAMES = {
+    "car": {"english": "car", "arabic": "سيارة", "arabizi": "car"},
+    "motorcycle": {"english": "motorcycle", "arabic": "دراجة نارية", "arabizi": "motor"},
+}
+ASK = {
+    "ready_time": {
+        "english": "When will the orders be ready?",
+        "arabic": "متى ستكون الطلبات جاهزة؟",
+        "arabizi": "Aymta el talabet jehzin?",
+    },
+    "vehicle": {
+        "english": "Should we send a car or a motorcycle?",
+        "arabic": "هل نرسل سيارة أم دراجة نارية؟",
+        "arabizi": "Neb3at car aw motor?",
+    },
+}
+# TM4: two buttons; a tap reaches the conversation as the word before the slash.
+VEHICLE_CHOICES = (
+    MessageChoice(choice_id=SAY + "Car", title="Car / سيارة"),
+    MessageChoice(choice_id=SAY + "Motorcycle", title="Motorcycle / موتو"),
+)
+
+
+def _only_details(turn: PickupTurn) -> bool:
+    """True when a confirmation's evidence is just the ready time or vehicle words."""
+    evidence = (turn.evidence or "").strip().casefold()
+    return any(
+        evidence and evidence in (words or "").casefold()
+        for words in (turn.vehicle_evidence, turn.ready_time)
+    )
+
+
+def _lang(language: str | None) -> str:
+    return language if language in ("english", "arabic", "arabizi") else "english"
+
+
 def fixed_reply(key: str, language: str | None, **values) -> str:
     texts = TEMPLATES[key]
     if language in texts:
@@ -230,13 +304,13 @@ def summary(draft: PickupDraft, *, simulated: bool) -> str:
     lines += [
         f"Pickup request for {name}. Company records show {count} order(s) awaiting "
         f"pickup: {numbers}. Pickup address: {address}.",
-        "Reply yes to send this to the pickup team, tell me anything to add (extra "
-        "packages, ready time, a different location), or say cancel.",
+        "When will the orders be ready, and should we send a car or a motorcycle? "
+        "You can also add anything else (extra packages, a different location), or say cancel.",
         "",
         f"طلب استلام لـ {name}. تُظهر سجلات الشركة {count} طلب/طلبات بانتظار الاستلام: "
         f"{numbers}. عنوان الاستلام: {address}.",
-        "أجب بنعم لإرسال الطلب إلى فريق الاستلام، أو أخبرني بأي إضافة (طرود إضافية، "
-        "وقت الجهوزية، موقع مختلف)، أو اكتب إلغاء.",
+        "متى ستكون الطلبات جاهزة، وهل نرسل سيارة أم دراجة نارية؟ "
+        "يمكنك أيضاً إضافة أي شيء آخر (طرود إضافية، موقع مختلف)، أو اكتب إلغاء.",
     ]
     return "\n".join(lines)
 
@@ -263,6 +337,8 @@ class PickupConversation:
         self.transcript: list[dict] = []
         self.notes: tuple[MerchantNote, ...] = ()
         self.language: str | None = None
+        self.ready_time: str | None = None  # TM4, the merchant's words
+        self.vehicle: str | None = None  # TM4, "car" or "motorcycle"
         # MB1 (B6): set by the host; true when the merchant wrote again after this text.
         self.newer_message: Callable[[], bool] | None = None
 
@@ -275,7 +351,7 @@ class PickupConversation:
         self.draft, self.status = prepared, "awaiting_confirmation"
         text = summary(prepared, simulated=self.coordinator.policy.simulated)
         self.transcript.append({"n": 1, "from": "wasel", "text": text})
-        return PickupReply(text=text, status=self.status)
+        return PickupReply(text=text, status=self.status, choices=VEHICLE_CHOICES)
 
     def save(self) -> dict:
         """The open conversation as JSON-ready data, so a restart can continue it (SV3)."""
@@ -286,6 +362,8 @@ class PickupConversation:
             "transcript": list(self.transcript),
             "notes": [note.model_dump(mode="json") for note in self.notes],
             "language": self.language,
+            "ready_time": self.ready_time,
+            "vehicle": self.vehicle,
         }
 
     def load(self, saved: dict) -> None:
@@ -297,6 +375,8 @@ class PickupConversation:
         self.transcript = [dict(entry) for entry in saved["transcript"]]
         self.notes = tuple(MerchantNote.model_validate(note) for note in saved["notes"])
         self.language = saved["language"]
+        self.ready_time = saved.get("ready_time")
+        self.vehicle = saved.get("vehicle")
 
     def _close(self, text, request) -> PickupReply:
         self.status = "closed"
@@ -304,7 +384,18 @@ class PickupConversation:
 
     def _say(self, text: str, action: str | None, request=None) -> PickupReply:
         self.transcript.append({"n": len(self.transcript) + 1, "from": "wasel", "text": text})
-        return PickupReply(text=text, status=self.status, request=request, action=action)
+        waiting = self.status == "awaiting_confirmation" and self.vehicle is None
+        choices = VEHICLE_CHOICES if waiting else ()
+        return PickupReply(
+            text=text, status=self.status, request=request, action=action, choices=choices
+        )
+
+    def _missing(self) -> list[str]:
+        return [
+            key
+            for key, value in (("ready_time", self.ready_time), ("vehicle", self.vehicle))
+            if value is None
+        ]
 
     async def receive(self, text: str) -> PickupReply:
         """Apply one merchant message. Nothing is sent unless it confirms."""
@@ -338,6 +429,8 @@ class PickupConversation:
         }
         observation = {
             "company_records": records,
+            "ready_time_so_far": self.ready_time,
+            "vehicle_so_far": self.vehicle,
             "notes_so_far": [note.model_dump(mode="json") for note in self.notes],
             "conversation": self.transcript,
             "latest_merchant_message": latest,
@@ -375,17 +468,45 @@ class PickupConversation:
         if turn.action == "cancel":
             self.status = "cancelled"
             return self._say(fixed_reply("cancelled", self.language), turn.action)
+        if turn.ready_time is not None:
+            self.ready_time = turn.ready_time.strip()
+        if turn.vehicle is not None:
+            self.vehicle = turn.vehicle
+        if turn.action == "confirm" and _only_details(turn):
+            # P8 with TM4: giving the time or the vehicle is not agreeing to send.
+            if not self._missing():
+                lang = _lang(self.language)
+                vehicle = VEHICLE_NAMES[self.vehicle][lang]
+                text = fixed_reply("send_now", lang, ready=self.ready_time, vehicle=vehicle)
+                return self._say(text, "add_notes")
+            return self._say(turn.reply.strip() or "?", "add_notes")
         if turn.action != "confirm":
             return self._say(turn.reply.strip(), turn.action)
+        if self._missing():
+            # TM4: never sent without the ready time and the vehicle.
+            lang = _lang(self.language)
+            missing = " ".join(ASK[key][lang] for key in self._missing())
+            return self._say(fixed_reply("need_details", lang, missing=missing), "need_details")
+        lang = _lang(self.language)
+        details = (
+            MerchantNote(kind=PickupNoteKind.READY_TIME, text=self.ready_time),
+            MerchantNote(kind=PickupNoteKind.VEHICLE, text=self.vehicle),
+        )
         request = await self.coordinator.send(
-            self.draft, confirmation=self.transcript[-1]["text"], notes=self.notes
+            self.draft, confirmation=self.transcript[-1]["text"], notes=details + self.notes
         )
         self.status = "confirmed"
         key = {
             PickupRequestState.SENT: "sent",
             PickupRequestState.FAILED: "failed",
         }.get(request.state, "unknown")
-        reply = fixed_reply(key, self.language, ref=request.pickup_reference)
+        reply = fixed_reply(
+            key,
+            self.language,
+            ref=request.pickup_reference,
+            ready=self.ready_time,
+            vehicle=VEHICLE_NAMES[self.vehicle][lang],
+        )
         return self._say(reply, turn.action, request)
 
     def _report(self, context, latest, turn, outcome, reply) -> None:

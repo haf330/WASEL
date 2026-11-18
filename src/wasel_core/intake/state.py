@@ -198,8 +198,7 @@ def portable_schema():
         "type": "string",
         "description": (
             "Normalized text: exact decimals; integer parcel_count; true/false for fragile; "
-            "normal/bulky_heavy/unknown for parcel_service. Weight is optional and "
-            "cannot establish parcel_service."
+            "special_instructions in the merchant's own words. Weight is optional."
         ),
     }
     return result
@@ -476,6 +475,7 @@ class Intake:
             "clarified_address",
             "parcel_description",
             "preferred_time_window",
+            "special_instructions",
         ):
             if not isinstance(value, str):
                 raise ValueError("Text is required.")

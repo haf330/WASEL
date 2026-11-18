@@ -16,6 +16,7 @@ LABELS = {
     "fragile": ("fragile handling", "التعامل مع محتوى قابل للكسر"),
     "preferred_delivery_date": ("preferred delivery date", "تاريخ التسليم المفضل"),
     "preferred_time_window": ("preferred delivery time", "وقت التسليم المفضل"),
+    "special_instructions": ("special instructions", "تعليمات خاصة"),
 }
 
 

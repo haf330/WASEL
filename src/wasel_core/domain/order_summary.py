@@ -32,6 +32,7 @@ _TEXT = {
         "no": "No",
         "date": "Preferred delivery date",
         "time": "Preferred delivery time",
+        "instructions": "Special instructions",
         "closing": "Confirm these details to proceed, or tell us what to correct.",
     },
     "ar": {
@@ -55,6 +56,7 @@ _TEXT = {
         "no": "لا",
         "date": "تاريخ التوصيل المفضل",
         "time": "وقت التوصيل المفضل",
+        "instructions": "تعليمات خاصة",
         "closing": "أكّد هذه التفاصيل للمتابعة، أو أخبرنا بما يجب تصحيحه.",
     },
 }
@@ -108,5 +110,7 @@ def order_summary_for_order(order: CanonicalOrderDraft, language: str = "en") ->
         lines.append(f"{t['date']}: {order.preferred_delivery_date.isoformat()}")
     if order.preferred_time_window is not None:
         lines.append(f"{t['time']}: {order.preferred_time_window}")
+    if order.special_instructions is not None:
+        lines.append(f"{t['instructions']}: {order.special_instructions}")
     lines.extend(["", t["closing"]])
     return "\n".join(lines)

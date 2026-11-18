@@ -17,6 +17,7 @@ from wasel_core.domain.pickup import (
     MerchantNote,
     MerchantPickupProfile,
     PickupHoldReason,
+    PickupNoteKind,
     PickupReadRequest,
     PickupRequest,
     PickupRequestState,
@@ -43,9 +44,15 @@ def pickup_notice(reference, context, profile, orders, *, simulated: bool, notes
         f"Orders awaiting pickup in company records ({len(orders)}):",
         *(f"- {order.company_order_number}" for order in orders),
     ]
-    if notes:
+    # TM4: the ready time and the vehicle the merchant asked for come first.
+    for kind, title in ((PickupNoteKind.READY_TIME, "Ready"), (PickupNoteKind.VEHICLE, "Vehicle")):
+        said = [note.text for note in notes if note.kind == kind]
+        if said:
+            lines.append(f"{title} (merchant): {'; '.join(said)}")
+    others = [n for n in notes if n.kind not in (PickupNoteKind.READY_TIME, PickupNoteKind.VEHICLE)]
+    if others:
         lines.append("Merchant notes (merchant statements, not in company records):")
-        lines += [f"- {note.kind.value.replace('_', ' ')}: {note.text}" for note in notes]
+        lines += [f"- {note.kind.value.replace('_', ' ')}: {note.text}" for note in others]
     return "\n".join(lines)
 
 

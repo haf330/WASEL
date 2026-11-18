@@ -30,7 +30,7 @@ and how long it took (`TurnTiming`), so slow replies can be explained. Recording
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -38,6 +38,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from wasel_core.conversation.outbox import AFTER_THIS, ANSWER_NOW, MerchantOutbox
 from wasel_core.conversation.topics import (
     LABELS,
+    SAY,
     BurstTimings,
     DraftTimings,
     HeldMessage,
@@ -301,6 +302,10 @@ class FrontDoor:
             return Routed("held" if held else "duplicate")
         if not self.memory.claim_inbound(event.person, event.dedupe_key, now):
             return Routed("duplicate")
+        if event.choice is not None and event.choice.startswith(SAY):
+            # TM4: a task's own button stands for the words on it. Like any tap it is
+            # handled at once (B3), after text sent just before it.
+            event = replace(event, text=event.choice.removeprefix(SAY)[:200], choice=None)
         try:
             if self.bursts is not None:
                 await self._flush(event.person)  # text sent just before the tap comes first
@@ -585,8 +590,9 @@ class FrontDoor:
     async def _reply(self, topic: Topic, reply: TaskReply) -> None:
         if reply.language is not None:
             self.memory.set_language(topic.person, reply.language)
-        for text in reply.texts:
-            await self._say(topic.person, topic, text)
+        for n, text in enumerate(reply.texts, 1):
+            choices = reply.choices if n == len(reply.texts) else ()
+            await self._say(topic.person, topic, text, choices=choices)
         if reply.texts and self.bursts is not None:
             self.memory.set_skipped_reply(topic.person, False)
         if reply.finished:

@@ -61,6 +61,11 @@ class CanonicalOrderDraft(BaseModel):
     fragile: StrictBool | None = None
     preferred_delivery_date: date | None = None
     preferred_time_window: NonEmptyText | None = None
+    # TM2 (owner, 2026-11-18): the merchant's own delivery instructions for staff, optional.
+    # Left out of dumps when absent so earlier JSON and fingerprints stay unchanged.
+    special_instructions: NonEmptyText | None = Field(
+        default=None, max_length=1000, exclude_if=lambda value: value is None
+    )
     source_references: tuple[NonEmptyText, ...] = ()
     created_at: AwareDatetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: AwareDatetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -78,7 +83,11 @@ class CanonicalOrderDraft(BaseModel):
         return value
 
     @field_validator(
-        "original_address", "clarified_address", "parcel_description", "preferred_time_window"
+        "original_address",
+        "clarified_address",
+        "parcel_description",
+        "preferred_time_window",
+        "special_instructions",
     )
     @classmethod
     def reject_blank_text(cls, value: str | None) -> str | None:

@@ -46,7 +46,7 @@ class PickupTask:
         waiting = reply.status == "awaiting_confirmation"
         if waiting:
             self._save(topic, conversation)
-        return TaskReply(texts=(reply.text,), finished=not waiting)
+        return TaskReply(texts=(reply.text,), finished=not waiting, choices=reply.choices)
 
     async def receive(self, topic: Topic, text: str) -> TaskReply:
         payload = self.memory.order_state(topic.topic_id)
@@ -76,7 +76,7 @@ class PickupTask:
         if waiting:
             self._save(topic, conversation)
         # FrontDoor closes the topic and clears the saved state when this reply finishes.
-        return TaskReply(texts=(reply.text,), finished=not waiting)
+        return TaskReply(texts=(reply.text,), finished=not waiting, choices=reply.choices)
 
     async def save_draft(self, topic: Topic) -> str:
         return "{}"  # the front door closes pickups instead of keeping them (CR7)

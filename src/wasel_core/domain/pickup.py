@@ -114,6 +114,7 @@ class PickupNoteKind(StrEnum):
     READY_TIME = "ready_time"
     DIFFERENT_LOCATION = "different_location"
     OTHER = "other"
+    VEHICLE = "vehicle"  # TM4: car or motorcycle, as the merchant chose
 
 
 class MerchantNote(Record):

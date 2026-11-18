@@ -23,7 +23,17 @@ from wasel_runtime.pickup_conversation import live_conversation
 from wasel_runtime.settings import FilePolicy
 
 
-def turn(action, cited=2, evidence=None, notes=(), language="english", reply="ok?"):
+def turn(
+    action,
+    cited=2,
+    evidence=None,
+    notes=(),
+    language="english",
+    reply="ok?",
+    ready_time=None,
+    vehicle=None,
+    vehicle_evidence=None,
+):
     return json.dumps(
         {
             "action": action,
@@ -32,6 +42,9 @@ def turn(action, cited=2, evidence=None, notes=(), language="english", reply="ok
             "notes": [{"kind": kind, "excerpt": excerpt} for kind, excerpt in notes],
             "language": language,
             "reply": reply,
+            "ready_time": ready_time,
+            "vehicle": vehicle,
+            "vehicle_evidence": vehicle_evidence,
         }
     )
 
@@ -58,7 +71,7 @@ def context(company, sender="fixture-merchant-sender"):
     return result.context
 
 
-def setup(company, database, settings, *outputs, orders=True):
+def setup(company, database, settings, *outputs, orders=True, details=True):
     if orders:
         company.state.add_portal_order("fixture-merchant")
         company.state.add_portal_order("fixture-merchant")
@@ -69,6 +82,8 @@ def setup(company, database, settings, *outputs, orders=True):
     model = ScriptedModel(*outputs)
     conversation = PickupConversation(coordinator, model)
     reply = asyncio.run(conversation.start(context(company), uuid4()))
+    if details:  # TM4: most tests start once the ready time and vehicle are known
+        conversation.ready_time, conversation.vehicle = "at 4", "car"
     return conversation, model, messaging, reply
 
 
@@ -132,7 +147,8 @@ def test_notes_are_labelled_exact_merchant_statements(company, database, simulat
             "confirm",
             cited=4,
             evidence="yes",
-            notes=[("ready_time", "after 3pm"), ("extra_packages", "2 more boxes")],
+            notes=[("extra_packages", "2 more boxes")],
+            ready_time="after 3pm",
         ),
     )
     reply = say(conversation, "I also have 2 more boxes")
@@ -141,12 +157,15 @@ def test_notes_are_labelled_exact_merchant_statements(company, database, simulat
     reply = say(conversation, "yes, ready after 3pm. 2 more boxes as said")
     assert reply.request.state == "sent"
     assert [(n.kind, n.text) for n in reply.request.notes] == [
-        ("extra_packages", "2 more boxes"),
         ("ready_time", "after 3pm"),
+        ("vehicle", "car"),
+        ("extra_packages", "2 more boxes"),
     ]
     text = messaging.messages[0].text
+    assert "Ready (merchant): after 3pm" in text and "Vehicle (merchant): car" in text
     assert "Merchant notes (merchant statements, not in company records):" in text
-    assert "- extra packages: 2 more boxes" in text and "- ready time: after 3pm" in text
+    assert "- extra packages: 2 more boxes" in text and "ready time" not in text
+    assert "Ready: after 3pm. Vehicle: car." in reply.text
 
 
 def test_cancel_sends_nothing_and_later_yes_is_ignored(company, database, simulator_settings):
@@ -270,11 +289,11 @@ def test_conditional_yes_keeps_condition_and_does_not_send(company, database, si
         company,
         database,
         simulator_settings,
-        turn("add_notes", notes=[("ready_time", "before 5")], reply="Noted: before 5. Send?"),
+        turn("add_notes", ready_time="before 5", reply="Noted: before 5. Send?"),
     )
     reply = say(conversation, "yes if they can come before 5")
     assert reply.status == "awaiting_confirmation" and messaging.messages == []
-    assert [(n.kind, n.text) for n in conversation.notes] == [("ready_time", "before 5")]
+    assert conversation.ready_time == "before 5" and conversation.notes == ()
 
 
 def test_template_language_only_overrides_arabic_letters():
@@ -325,6 +344,7 @@ def test_live_model_records_usage_and_diagnostics(
     )
     conversation = live_conversation(coordinator, settings, transport=httpx.MockTransport(handler))
     asyncio.run(conversation.start(context(company), uuid4()))
+    conversation.ready_time, conversation.vehicle = "at 4", "car"
     reply = say(conversation, "yes")
     assert reply.request.state == "sent"
     assert bodies[0]["response_format"]["json_schema"]["name"] == "pickup_turn"
@@ -339,3 +359,63 @@ def test_live_model_records_usage_and_diagnostics(
     monkeypatch.delenv("OPENROUTER_API_KEY")
     with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
         live_conversation(coordinator, settings)
+
+
+def test_a_request_waits_for_the_ready_time_and_the_vehicle(company, database, simulator_settings):
+    """TM4–TM5 (owner, 2026-11-18): nothing is sent until the merchant gave both; the
+    vehicle is offered as two buttons; the merchant is told what was sent."""
+    conversation, model, messaging, start = setup(
+        company,
+        database,
+        simulator_settings,
+        turn("confirm", evidence="yes"),
+        turn("add_notes", cited=4, ready_time="at 4", reply="Noted: at 4. Car or motorcycle?"),
+        turn(
+            "add_notes",
+            cited=6,
+            vehicle="motorcycle",
+            vehicle_evidence="Motorcycle",
+            reply="Noted. Send it now?",
+        ),
+        turn("confirm", cited=8, evidence="yes"),
+        details=False,
+    )
+    assert "car or a motorcycle" in start.text
+    assert [c.title for c in start.choices] == ["Car / سيارة", "Motorcycle / موتو"]
+    held = say(conversation, "yes")
+    assert held.status == "awaiting_confirmation" and messaging.messages == []
+    assert "When will the orders be ready?" in held.text and held.choices
+    timed = say(conversation, "ready at 4")
+    assert conversation.ready_time == "at 4" and timed.choices  # vehicle still missing
+    chosen = say(conversation, "Motorcycle")
+    assert conversation.vehicle == "motorcycle" and chosen.choices == ()
+    sent = say(conversation, "yes")
+    assert sent.request.state == "sent"
+    assert "Ready: at 4. Vehicle: motorcycle." in sent.text
+    assert "Vehicle (merchant): motorcycle" in messaging.messages[0].text
+
+
+def test_ready_time_and_vehicle_must_be_the_merchants_words():
+    bad = PickupTurn.model_validate_json(
+        turn("add_notes", ready_time="at 5", vehicle="car", vehicle_evidence="car")
+    )
+    assert "ready_time" in turn_problem(bad, 2, "ready at 4, send a car")
+    wrong_place = PickupTurn.model_validate_json(turn("add_notes", notes=[("vehicle", "car")]))
+    assert "not in notes" in turn_problem(wrong_place, 2, "send a car")
+
+
+def test_a_tap_on_the_last_detail_is_not_a_yes(company, database, simulator_settings):
+    """Live 2026-11-18: the model read a lone "Motorcycle" tap as confirm. Code asks first."""
+    conversation, _, messaging, _ = setup(
+        company,
+        database,
+        simulator_settings,
+        turn("confirm", evidence="Motorcycle", vehicle="motorcycle", vehicle_evidence="Motorcycle"),
+        turn("confirm", cited=4, evidence="yes"),
+        details=False,
+    )
+    conversation.ready_time = "at 4 pm"
+    asked = say(conversation, "Motorcycle")
+    assert asked.status == "awaiting_confirmation" and messaging.messages == []
+    assert asked.text.endswith("Shall I send the pickup request now?")
+    assert say(conversation, "yes").request.state == "sent"

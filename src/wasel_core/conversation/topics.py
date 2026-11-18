@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 from pydantic import Field
 
-from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.domain.messaging import MessageChoice, MessageRecipient
 from wasel_core.domain.records import Record
 
 
@@ -99,6 +99,12 @@ class TaskReply(Record):
     superseded: bool = False
     # Set once the task knows which language the person writes in (labels follow it, CR8).
     language: Literal["en", "ar"] | None = None
+    # TM4: buttons shown with the last text. A tap on one whose id starts with `SAY` reaches
+    # the task as if the person had typed the rest of the id.
+    choices: tuple[MessageChoice, ...] = ()
+
+
+SAY = "topic:say:"
 
 
 # CR8: the label every message about this topic starts with. Arabic is shown too until the

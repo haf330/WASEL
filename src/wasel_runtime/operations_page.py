@@ -14,6 +14,8 @@ LABELS = {
     "pause": "Pause the agent",
     "hand_back": "Hand back",
     "retry_now": "Retry now",
+    "geography_on": "Turn geography on",
+    "geography_off": "Turn geography off",
 }
 
 STYLE = """
@@ -91,6 +93,27 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
     ]
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
+
+    geography = view.get("geography")
+    if geography is not None:
+        parts.append("<h2>Geography</h2>")
+        if not geography["configured"]:
+            parts.append(
+                "<p class='note'>Not configured: orders go to the company without area or "
+                "route, and staff route them.</p>"
+            )
+        elif geography["on"]:
+            parts.append(
+                "<p class='note'><strong>On.</strong> Each confirmed order's address is routed "
+                "(paid model and map calls).</p>"
+            )
+            parts.append(_forms(token, "geography", ["geography_off"]))
+        else:
+            parts.append(
+                "<p class='note'><strong>Off.</strong> Orders go to the company without area "
+                "or route, and staff route them. No routing cost.</p>"
+            )
+            parts.append(_forms(token, "geography", ["geography_on"]))
 
     connection = view.get("company_connection")
     if connection is not None:
