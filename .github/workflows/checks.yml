@@ -56,13 +56,33 @@ jobs:
           docker build -t wasel:runtime .
           test "$(docker run --rm --entrypoint id wasel:runtime -u)" != "0"
           docker run --rm wasel:runtime python -m wasel_runtime --settings /app/deploy/service.toml config-check
+          trap 'docker rm -f wasel-smoke >/dev/null 2>&1 || true; docker volume rm -f wasel-ci-data >/dev/null 2>&1 || true' EXIT
+          docker volume create wasel-ci-data >/dev/null
           docker run --rm -d --name wasel-smoke \
             --health-interval=2s --health-start-period=1s --health-retries=5 \
+            -v wasel-ci-data:/data \
             -p 127.0.0.1:18780:8780 \
             -e WASEL_CHANNEL_SECRET=ci-test-channel-secret-01 \
             wasel:runtime \
-            python -c "import os, uvicorn; from pathlib import Path; from wasel_runtime.channel import LocalChannel; from wasel_runtime.http import create_app; from wasel_runtime.serve import ensure_service_storage; from wasel_runtime.service import Service; from wasel_runtime.settings import load_settings; from wasel_core.memory.database import SQLiteDatabase; settings = load_settings(Path('/app/deploy/service.toml')); ensure_service_storage(settings, initialize_databases=True, initialize_ledgers=False); channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset='synthetic')); endpoint = type('FakeModel', (), {'generate': lambda *a, **k: ({'content': 'ok'}, {})})(); service = Service(settings, endpoint=endpoint, messaging=channel); app = create_app(service, secret=os.environ['WASEL_CHANNEL_SECRET'], channel=channel, operations_client_cidrs=settings.service.operations_client_cidrs); uvicorn.run(app, host='0.0.0.0', port=8780, log_level='info', access_log=False)"
-          trap 'docker rm -f wasel-smoke >/dev/null 2>&1 || true' EXIT
+            python -c '
+          import os, uvicorn
+          from pathlib import Path
+          from wasel_core.memory.database import SQLiteDatabase
+          from wasel_runtime.backup import acquire_serve_lock
+          from wasel_runtime.channel import LocalChannel
+          from wasel_runtime.http import create_app
+          from wasel_runtime.serve import ensure_service_storage
+          from wasel_runtime.service import Service
+          from wasel_runtime.settings import load_settings
+          settings = load_settings(Path("/app/deploy/service.toml"))
+          with acquire_serve_lock(settings.application_database):
+              ensure_service_storage(settings, initialize_databases=True, initialize_ledgers=False)
+              channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset="synthetic"))
+              endpoint = type("FakeModel", (), {"generate": lambda *a, **k: ({"content": "ok"}, {})})()
+              service = Service(settings, endpoint=endpoint, messaging=channel)
+              app = create_app(service, secret=os.environ["WASEL_CHANNEL_SECRET"], channel=channel, operations_client_cidrs=settings.service.operations_client_cidrs)
+              uvicorn.run(app, host="0.0.0.0", port=8780, log_level="info", access_log=False)
+          '
           for i in $(seq 1 30); do
             status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' wasel-smoke)
             if [ "$status" = "healthy" ]; then break; fi
@@ -80,5 +100,11 @@ jobs:
           test "$ops_code" = "200"
           rebound_code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://127.0.0.1:18780/operations)
           test "$rebound_code" = "403"
-          docker exec wasel-smoke python -m wasel_runtime --settings /app/deploy/service.toml db-backup --output-dir /data/ci-backup | grep -q '"/data/ci-backup/wasel.sqlite3"'
+          docker exec wasel-smoke python -m wasel_runtime --settings /app/deploy/service.toml db-backup --output-dir /data/ci-backup | grep -q '"/data/ci-backup/manifest.json"'
+          docker exec wasel-smoke python -m wasel_runtime --settings /app/deploy/service.toml db-backup-verify --backup-dir /data/ci-backup | grep -q '"compatible_with_current_schema": true'
+          if docker exec wasel-smoke python -m wasel_runtime --settings /app/deploy/service.toml db-restore --backup-dir /data/ci-backup --confirm-stopped 2>/dev/null; then
+            echo "db-restore unexpectedly succeeded while service held serve lock" >&2
+            exit 1
+          fi
           docker stop wasel-smoke
+          docker run --rm -v wasel-ci-data:/data wasel:runtime python -m wasel_runtime --settings /app/deploy/service.toml db-restore --backup-dir /data/ci-backup --confirm-stopped | grep -q '"restored": true'

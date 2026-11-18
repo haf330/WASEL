@@ -68,6 +68,15 @@ worker_seconds = 1
 # requires localhost/127.0.0.1; keep /operations and /test-chat off any public reverse proxy).
 operations_client_cidrs = ["172.16.0.0/12", "192.168.0.0/16", "10.0.0.0/8"]
 
+# Optional SV53 company connection for coordination (leave commented to stay in simulator
+# mode; when enabled, set base_url and provide WASEL_COMPANY_TOKEN in .env):
+# [service.company_connection]
+# base_url = "https://company.example.invalid"
+# token_variable = "WASEL_COMPANY_TOKEN"
+# events_seconds = 60
+# catch_up_hours = 24
+# alert_after_minutes = 5
+
 [service.bursts]
 wait_seconds = 4
 longest_seconds = 30

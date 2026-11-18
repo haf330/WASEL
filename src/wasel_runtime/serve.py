@@ -24,6 +24,7 @@ from wasel_core.conversation.front_door import Incoming
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.memory.database import InvalidMemory, SQLiteDatabase
+from wasel_runtime.backup import acquire_serve_lock
 from wasel_runtime.geography.settings import load_credentials_file, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
 from wasel_runtime.intake_turn import LAST_RESORT, ROUTES, Endpoint, IntakeUsage
@@ -210,24 +211,27 @@ def serve(settings, args) -> int:
     _configure_logging(log_level)
     auto_init = getattr(args, "auto_init", False)
     if getattr(args, "console", False):
-        ensure_service_storage(settings, initialize_databases=auto_init, initialize_ledgers=True)
-        endpoint = live_endpoint(settings, credentials_file)
-        service = Service(
-            settings,
-            endpoint=endpoint,
-            messaging=ConsoleMessaging(sys.stdout),
-            geography=live_geography(settings, credentials_file),
-            pickup_conversation=pickup_factory(settings),
-            coordinator=coordinator_factory(settings),
-        )
-        service.start()
-        print("WASEL service running on the simulator. /quit to stop.", flush=True)
-        try:
-            console(service, sys.stdin, sys.stdout, args.sender)
-        except KeyboardInterrupt:
-            pass
-        finally:
-            service.stop()
+        with acquire_serve_lock(settings.application_database):
+            ensure_service_storage(
+                settings, initialize_databases=auto_init, initialize_ledgers=True
+            )
+            endpoint = live_endpoint(settings, credentials_file)
+            service = Service(
+                settings,
+                endpoint=endpoint,
+                messaging=ConsoleMessaging(sys.stdout),
+                geography=live_geography(settings, credentials_file),
+                pickup_conversation=pickup_factory(settings),
+                coordinator=coordinator_factory(settings),
+            )
+            service.start()
+            print("WASEL service running on the simulator. /quit to stop.", flush=True)
+            try:
+                console(service, sys.stdin, sys.stdout, args.sender)
+            except KeyboardInterrupt:
+                pass
+            finally:
+                service.stop()
         return 0
     secret = os.environ.get("WASEL_CHANNEL_SECRET", "")
     if len(secret) < 16:
@@ -243,27 +247,28 @@ def serve(settings, args) -> int:
     from wasel_runtime.channel import LocalChannel
     from wasel_runtime.http import create_app
 
-    ensure_service_storage(settings, initialize_databases=auto_init, initialize_ledgers=True)
-    endpoint = live_endpoint(settings, credentials_file)
-    channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset="synthetic"))
-    service = Service(
-        settings,
-        endpoint=endpoint,
-        messaging=channel,
-        geography=live_geography(settings, credentials_file),
-        pickup_conversation=pickup_factory(settings),
-        coordinator=coordinator_factory(settings),
-    )
-    test_chat = getattr(args, "test_chat", False)
-    app = create_app(
-        service,
-        secret=secret,
-        channel=channel,
-        test_chat=test_chat,
-        test_sender=args.sender,
-        operations_client_cidrs=settings.service.operations_client_cidrs,
-    )
-    log.info("Starting WASEL service on %s:%s (test_chat=%s)", host, port, test_chat)
-    # The server starts and stops the service's worker and timers with itself.
-    uvicorn.run(app, host=host, port=port, log_level=log_level, access_log=False)
+    with acquire_serve_lock(settings.application_database):
+        ensure_service_storage(settings, initialize_databases=auto_init, initialize_ledgers=True)
+        endpoint = live_endpoint(settings, credentials_file)
+        channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset="synthetic"))
+        service = Service(
+            settings,
+            endpoint=endpoint,
+            messaging=channel,
+            geography=live_geography(settings, credentials_file),
+            pickup_conversation=pickup_factory(settings),
+            coordinator=coordinator_factory(settings),
+        )
+        test_chat = getattr(args, "test_chat", False)
+        app = create_app(
+            service,
+            secret=secret,
+            channel=channel,
+            test_chat=test_chat,
+            test_sender=args.sender,
+            operations_client_cidrs=settings.service.operations_client_cidrs,
+        )
+        log.info("Starting WASEL service on %s:%s (test_chat=%s)", host, port, test_chat)
+        # The server starts and stops the service's worker and timers with itself.
+        uvicorn.run(app, host=host, port=port, log_level=log_level, access_log=False)
     return 0

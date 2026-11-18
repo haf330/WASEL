@@ -1,8 +1,11 @@
 """S2 deployment increment: bind host, auto-init, startup ledgers, logging, and container config."""
 
+import hashlib
 import json
 import logging
+import shutil
 import sqlite3
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
@@ -382,3 +385,601 @@ def test_serve_fails_fast_before_endpoint_when_schema_needs_upgrade(
     assert main(["--settings", str(settings_path), "db-upgrade"]) == 0
     assert json.loads(capsys.readouterr().out)["upgraded"] is True
     SQLiteDatabase(settings.application_database, dataset="synthetic")
+
+
+def test_db_backup_writes_manifest_and_verify_detects_tampering(tmp_path, company, capsys):
+    settings_path = _copy_settings(tmp_path, with_models=True)
+    settings = load_settings(settings_path)
+    ensure_service_storage(settings, initialize_databases=True, initialize_ledgers=True)
+    Service(settings, endpoint=Model(), company=company)
+    IntakeUsage(tmp_path / "usage" / "calls.sqlite3", None)
+
+    backup_dir = tmp_path / "verified-backup"
+    assert (
+        main(["--settings", str(settings_path), "db-backup", "--output-dir", str(backup_dir)]) == 0
+    )
+    out = json.loads(capsys.readouterr().out)
+    manifest_path = Path(out["manifest"])
+    assert manifest_path == backup_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["manifest_version"] == 1
+    assert manifest["application_schema_version"] == SCHEMA_VERSION
+    assert manifest["simulator_schema_version"] == 4
+    assert manifest["app_package_version"]
+    assert "online_snapshot_note" in manifest
+
+    # Offline verify passes cleanly.
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-backup-verify",
+                "--backup-dir",
+                str(backup_dir),
+            ]
+        )
+        == 0
+    )
+    verified = json.loads(capsys.readouterr().out)
+    assert verified["compatible_with_current_schema"] is True
+    assert len(verified["verified"]) == len(manifest["databases"])
+
+    # Corrupt a backed-up SQLite file (same length or altered bytes) -> verify fails.
+    target_copy = backup_dir / "usage" / "calls.sqlite3"
+    original_bytes = target_copy.read_bytes()
+    target_copy.write_bytes(b"corrupted" + original_bytes[9:])
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-backup-verify",
+                "--backup-dir",
+                str(backup_dir),
+            ]
+        )
+        == 1
+    )
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "invalid_stored_data"
+
+    # Restore original file, then add an unexpected stray file -> verify fails.
+    target_copy.write_bytes(original_bytes)
+    stray = backup_dir / "extra.sqlite3"
+    stray.write_bytes(b"stray")
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-backup-verify",
+                "--backup-dir",
+                str(backup_dir),
+            ]
+        )
+        == 1
+    )
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "invalid_stored_data"
+    stray.unlink()
+
+    # Missing file or unsafe relative path in manifest -> verify fails.
+    bad_manifest = dict(manifest)
+    bad_manifest["databases"] = [
+        {**manifest["databases"][0], "relative_path": "../escape.sqlite3"},
+        *manifest["databases"][1:],
+    ]
+    manifest_path.write_text(json.dumps(bad_manifest), encoding="utf-8")
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-backup-verify",
+                "--backup-dir",
+                str(backup_dir),
+            ]
+        )
+        == 1
+    )
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "invalid_input"
+
+
+def test_db_backup_partial_failure_does_not_write_manifest(tmp_path, monkeypatch, capsys):
+    settings_path = _copy_settings(tmp_path, with_models=False)
+    settings = load_settings(settings_path)
+    ensure_service_storage(settings, initialize_databases=True, initialize_ledgers=True)
+    # Create simulator and one usage file so multiple files are backed up.
+    (tmp_path / "usage").mkdir(exist_ok=True)
+    UsageLedger(tmp_path / "usage" / "reservations.sqlite3", None)
+
+    import wasel_runtime.backup as backup_module
+
+    real_sqlite_backup = backup_module.sqlite_backup
+    calls = 0
+
+    def fail_second(source: Path, target: Path, *, pages: int = 128) -> int:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("simulated disk full during second backup")
+        return real_sqlite_backup(source, target, pages=pages)
+
+    monkeypatch.setattr(backup_module, "sqlite_backup", fail_second)
+    backup_dir = tmp_path / "partial-backup"
+    assert (
+        main(["--settings", str(settings_path), "db-backup", "--output-dir", str(backup_dir)]) == 1
+    )
+    capsys.readouterr()
+    assert not (backup_dir / "manifest.json").exists()
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-backup-verify",
+                "--backup-dir",
+                str(backup_dir),
+            ]
+        )
+        == 1
+    )
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "invalid_stored_data"
+
+
+def test_upgrade_and_restore_drill_with_safety_guards_and_wal_cleanup(tmp_path, capsys):
+    settings_path = _copy_settings(tmp_path, with_models=True)
+    settings = load_settings(settings_path)
+
+    # Start at previous schema version with synthetic data + simulator + usage ledger.
+    SQLiteDatabase.initialize(
+        settings.application_database, dataset="synthetic", version=SCHEMA_VERSION - 1
+    )
+    with closing(sqlite3.connect(settings.application_database)) as con:
+        con.execute(
+            "INSERT INTO seen_messages (identity, recorded_at) VALUES (?, ?)",
+            ("pre-upgrade-msg", "2026-11-18T01:00:00Z"),
+        )
+        con.commit()
+    from wasel_runtime.simulator.state import SimulatorState
+
+    SimulatorState.initialize(settings.simulator_database)
+    UsageLedger.initialize(tmp_path / "pickup-usage.sqlite3", None)
+    UsageLedger(tmp_path / "pickup-usage.sqlite3", None).reserve(Decimal("0.33"))
+
+    old_backup = tmp_path / "backup-old-schema"
+    assert (
+        main(["--settings", str(settings_path), "db-backup", "--output-dir", str(old_backup)]) == 0
+    )
+    capsys.readouterr()
+
+    # Verification passes on the older-schema backup and flags compatible_with_current_schema=False.
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-backup-verify",
+                "--backup-dir",
+                str(old_backup),
+            ]
+        )
+        == 0
+    )
+    verify_old = json.loads(capsys.readouterr().out)
+    assert verify_old["application_schema_version"] == SCHEMA_VERSION - 1
+    assert verify_old["compatible_with_current_schema"] is False
+
+    # Upgrade to current schema, add post-upgrade row in WAL mode + an extra post-backup DB file.
+    assert main(["--settings", str(settings_path), "db-upgrade"]) == 0
+    capsys.readouterr()
+    Service(settings, endpoint=Model())
+    UsageLedger(tmp_path / "pickup-usage.sqlite3", None).reserve(Decimal("0.67"))
+    assert (tmp_path / "usage" / "turns.sqlite3").is_file()
+
+    wal_writer = sqlite3.connect(settings.application_database)
+    wal_writer.execute("PRAGMA journal_mode=WAL")
+    wal_writer.execute(
+        "INSERT INTO seen_messages (identity, recorded_at) VALUES (?, ?)",
+        ("post-upgrade-msg", "2026-11-18T02:00:00Z"),
+    )
+    wal_writer.commit()
+    wal_writer.close()
+
+    # Leave an uncheckpointed WAL file scenario by writing a stray -wal later.
+    with closing(sqlite3.connect(settings.application_database)) as con:
+        con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    # Take a current-schema backup too for later same-version restore drill.
+    new_backup = tmp_path / "backup-new-schema"
+    assert (
+        main(["--settings", str(settings_path), "db-backup", "--output-dir", str(new_backup)]) == 0
+    )
+    capsys.readouterr()
+
+    # 1) Refused without --confirm-stopped (data intact).
+    assert (
+        main(["--settings", str(settings_path), "db-restore", "--backup-dir", str(new_backup)]) == 1
+    )
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "invalid_input"
+
+    # 2) Refused while serve lock is active (even if SQLite itself is idle).
+    from wasel_runtime.backup import acquire_serve_lock
+
+    with acquire_serve_lock(settings.application_database):
+        assert (
+            main(
+                [
+                    "--settings",
+                    str(settings_path),
+                    "db-restore",
+                    "--backup-dir",
+                    str(new_backup),
+                    "--confirm-stopped",
+                ]
+            )
+            == 1
+        )
+        assert json.loads(capsys.readouterr().err)["error"]["code"] == "temporarily_unavailable"
+
+    # 3) Refused while an external SQLite writer holds an exclusive lock.
+    locker = sqlite3.connect(settings.application_database)
+    locker.execute("BEGIN EXCLUSIVE")
+    try:
+        assert (
+            main(
+                [
+                    "--settings",
+                    str(settings_path),
+                    "db-restore",
+                    "--backup-dir",
+                    str(new_backup),
+                    "--confirm-stopped",
+                ]
+            )
+            == 1
+        )
+        assert json.loads(capsys.readouterr().err)["error"]["code"] == "temporarily_unavailable"
+    finally:
+        locker.rollback()
+        locker.close()
+
+    # 4) Refused when restoring older-schema backup without --allow-older-schema.
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-restore",
+                "--backup-dir",
+                str(old_backup),
+                "--confirm-stopped",
+            ]
+        )
+        == 1
+    )
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "invalid_stored_data"
+
+    # 5) Refused when backup schema is newer than running image (incompatible).
+    future_backup = tmp_path / "backup-future-schema"
+    shutil.copytree(new_backup, future_backup)
+    future_con = sqlite3.connect(future_backup / "wasel.sqlite3")
+    future_con.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+    future_con.commit()
+    future_con.close()
+    f_bytes = (future_backup / "wasel.sqlite3").stat().st_size
+    f_sha = hashlib.sha256((future_backup / "wasel.sqlite3").read_bytes()).hexdigest()
+    f_manifest = json.loads((future_backup / "manifest.json").read_text(encoding="utf-8"))
+    f_manifest["application_schema_version"] = SCHEMA_VERSION + 1
+    for item in f_manifest["databases"]:
+        if item["role"] == "application":
+            item["user_version"] = SCHEMA_VERSION + 1
+            item["bytes"] = f_bytes
+            item["sha256"] = f_sha
+    (future_backup / "manifest.json").write_text(json.dumps(f_manifest), encoding="utf-8")
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-restore",
+                "--backup-dir",
+                str(future_backup),
+                "--confirm-stopped",
+            ]
+        )
+        == 1
+    )
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "invalid_stored_data"
+
+    # 6) Refused when backup contains a role missing from target settings (incompatible set).
+    slim_settings_path = tmp_path / "slim.toml"
+    slim_settings_path.write_text(
+        Path("examples/simulator.toml")
+        .read_text(encoding="utf-8")
+        .replace("../data/wasel.sqlite3", "wasel.sqlite3")
+        .replace("../data/simulator.sqlite3", "simulator.sqlite3"),
+        encoding="utf-8",
+    )
+    assert (
+        main(
+            [
+                "--settings",
+                str(slim_settings_path),
+                "db-restore",
+                "--backup-dir",
+                str(new_backup),
+                "--confirm-stopped",
+            ]
+        )
+        == 1
+    )
+    assert json.loads(capsys.readouterr().err)["error"]["code"] == "invalid_input"
+
+    # Confirm refused restores left post-upgrade data completely intact!
+    with closing(sqlite3.connect(settings.application_database)) as check_con:
+        assert check_con.execute(
+            "SELECT identity FROM seen_messages ORDER BY identity"
+        ).fetchall() == [
+            ("post-upgrade-msg",),
+            ("pre-upgrade-msg",),
+        ]
+
+    # Create stray -wal / -shm sidecars beside a live DB and verify db-restore removes them
+    # (never replaying stale WAL) and preserves sidecars from a corrupt DB into recovery_dir.
+    wal_active = sqlite3.connect(settings.application_database)
+    wal_active.execute("PRAGMA journal_mode=DELETE")
+    wal_active.close()
+    stale_wal = settings.application_database.with_name(f"{settings.application_database.name}-wal")
+    stale_shm = settings.application_database.with_name(f"{settings.application_database.name}-shm")
+    stale_wal.write_bytes(b"corrupt-or-stale-wal-frames")
+    stale_shm.write_bytes(b"stale-shm")
+
+    # 7) Successful rollback restore to old schema (--allow-older-schema + --confirm-stopped).
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-restore",
+                "--backup-dir",
+                str(old_backup),
+                "--confirm-stopped",
+                "--allow-older-schema",
+            ]
+        )
+        == 0
+    )
+    restore_old_out = json.loads(capsys.readouterr().out)
+    assert restore_old_out["restored"] is True
+    assert restore_old_out["upgrade_required"] is True
+    recovery_dir = Path(restore_old_out["recovery_dir"])
+    assert (recovery_dir / "restore-plan.json").is_file()
+    assert (recovery_dir / "application-wasel.sqlite3").is_file()
+    # Unbacked-up usage/turns.sqlite3 was moved to recovery dir, not left mixed on active disk.
+    assert not (tmp_path / "usage" / "turns.sqlite3").exists()
+    assert (recovery_dir / "unbacked-usage_turns-turns.sqlite3").is_file()
+    assert not stale_wal.exists()
+    assert not stale_shm.exists()
+
+    # Verify restored old-schema records and then re-run db-upgrade cleanly!
+    with closing(sqlite3.connect(settings.application_database)) as con:
+        assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION - 1
+        assert con.execute("SELECT identity FROM seen_messages").fetchall() == [
+            ("pre-upgrade-msg",)
+        ]
+    assert UsageLedger(tmp_path / "pickup-usage.sqlite3", None).reserved_usd == Decimal("0.33")
+    assert main(["--settings", str(settings_path), "db-upgrade"]) == 0
+    capsys.readouterr()
+    SQLiteDatabase(settings.application_database, dataset="synthetic")
+
+    # 8) Corrupt live DB + sidecars still restore cleanly and preserve both in recovery_dir.
+    settings.application_database.write_bytes(b"corrupted-main-db-bytes")
+    stale_wal.write_bytes(b"preserved-wal-sidecar")
+    stale_shm.write_bytes(b"preserved-shm-sidecar")
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-restore",
+                "--backup-dir",
+                str(new_backup),
+                "--confirm-stopped",
+            ]
+        )
+        == 0
+    )
+    restore_new_out = json.loads(capsys.readouterr().out)
+    assert restore_new_out["upgrade_required"] is False
+    rec_new = Path(restore_new_out["recovery_dir"])
+    assert (rec_new / "application-wasel.sqlite3").read_bytes() == b"corrupted-main-db-bytes"
+    assert (rec_new / "application-wasel.sqlite3-wal").read_bytes() == b"preserved-wal-sidecar"
+    assert (rec_new / "application-wasel.sqlite3-shm").read_bytes() == b"preserved-shm-sidecar"
+    assert not stale_wal.exists()
+    assert not stale_shm.exists()
+    with closing(sqlite3.connect(settings.application_database)) as con:
+        assert con.execute("SELECT identity FROM seen_messages ORDER BY identity").fetchall() == [
+            ("post-upgrade-msg",),
+            ("pre-upgrade-msg",),
+        ]
+    assert UsageLedger(tmp_path / "pickup-usage.sqlite3", None).reserved_usd == Decimal("1.00")
+
+
+def test_db_restore_rolls_back_on_interrupted_replacement_and_reports_double_failure(
+    tmp_path, monkeypatch, capsys
+):
+    settings_path = _copy_settings(tmp_path, with_models=False)
+    settings = load_settings(settings_path)
+    SQLiteDatabase.initialize(settings.application_database, dataset="synthetic")
+    from wasel_runtime.simulator.state import SimulatorState
+
+    SimulatorState.initialize(settings.simulator_database)
+    with closing(sqlite3.connect(settings.application_database)) as con:
+        con.execute(
+            "INSERT INTO seen_messages (identity, recorded_at) VALUES (?, ?)",
+            ("backup-row", "2026-11-18T00:00:00Z"),
+        )
+        con.commit()
+
+    backup_dir = tmp_path / "backup-set"
+    assert (
+        main(["--settings", str(settings_path), "db-backup", "--output-dir", str(backup_dir)]) == 0
+    )
+    capsys.readouterr()
+
+    # Mutate live database so we can prove rollback keeps post-backup live state intact.
+    with closing(sqlite3.connect(settings.application_database)) as con:
+        con.execute(
+            "INSERT INTO seen_messages (identity, recorded_at) VALUES (?, ?)",
+            ("live-only-row", "2026-11-18T01:00:00Z"),
+        )
+        con.commit()
+
+    import wasel_runtime.backup as backup_module
+
+    real_inspect = backup_module._inspect_sqlite_file
+    inspect_calls = 0
+
+    def fail_during_swap_verify(
+        path: Path, role: str, *, check_mode: str = "quick_check", immutable: bool = False
+    ):
+        nonlocal inspect_calls
+        if ".restore." not in path.name and path.parent == tmp_path:
+            inspect_calls += 1
+            if inspect_calls == 2:
+                raise OSError("simulated I/O interruption on second restored target")
+        return real_inspect(path, role, check_mode=check_mode, immutable=immutable)
+
+    monkeypatch.setattr(backup_module, "_inspect_sqlite_file", fail_during_swap_verify)
+    rec_one = tmp_path / "recovery-one"
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-restore",
+                "--backup-dir",
+                str(backup_dir),
+                "--confirm-stopped",
+                "--recovery-dir",
+                str(rec_one),
+            ]
+        )
+        == 1
+    )
+    err_one = json.loads(capsys.readouterr().err)["error"]
+    assert err_one["code"] == "memory_failure"
+    assert "rolled back cleanly" in err_one["message"]
+    with closing(sqlite3.connect(settings.application_database)) as con:
+        assert con.execute("SELECT identity FROM seen_messages ORDER BY identity").fetchall() == [
+            ("backup-row",),
+            ("live-only-row",),
+        ]
+
+    # Now simulate rollback itself failing on move back -> error reports exact recovery directory.
+    real_move = backup_module._move_file
+
+    def fail_on_rollback_move(source: Path, destination: Path) -> None:
+        if source.parent == tmp_path / "recovery-two":
+            raise OSError("simulated rollback failure")
+        real_move(source, destination)
+
+    monkeypatch.setattr(backup_module, "_move_file", fail_on_rollback_move)
+    inspect_calls = 0
+    rec_two = tmp_path / "recovery-two"
+    assert (
+        main(
+            [
+                "--settings",
+                str(settings_path),
+                "db-restore",
+                "--backup-dir",
+                str(backup_dir),
+                "--confirm-stopped",
+                "--recovery-dir",
+                str(rec_two),
+            ]
+        )
+        == 1
+    )
+    err_two = json.loads(capsys.readouterr().err)["error"]
+    assert err_two["code"] == "memory_failure"
+    assert "recover manually" in err_two["message"]
+    assert str(rec_two.resolve()) in err_two["message"]
+
+
+def test_compose_forwards_optional_company_token_and_deploy_service_keeps_simulator_default(
+    tmp_path,
+):
+    compose = Path("docker-compose.yml").read_text(encoding="utf-8")
+    app_section, sim_section = compose.split("sim-chat:", 1)
+    assert "WASEL_COMPANY_TOKEN: ${WASEL_COMPANY_TOKEN:-}" in app_section
+    assert "WASEL_COMPANY_TOKEN: ${WASEL_COMPANY_TOKEN:-}" in sim_section
+    assert "WASEL_COMPANY_TOKEN: ${WASEL_COMPANY_TOKEN:?" not in compose
+
+    default_settings = load_settings(Path("deploy/service.toml"))
+    assert default_settings.service.company_connection is None
+
+    # Uncommenting the SV53 example block in deploy/service.toml validates cleanly.
+    deploy_text = Path("deploy/service.toml").read_text(encoding="utf-8")
+    uncommented = "\n".join(
+        line[2:]
+        if line.startswith(
+            (
+                "# [service.company_connection]",
+                "# base_url =",
+                "# token_variable =",
+                "# events_seconds =",
+                "# catch_up_hours =",
+                "# alert_after_minutes =",
+            )
+        )
+        else line
+        for line in deploy_text.splitlines()
+    )
+    # Point relative paths to real repo paths so load_settings validates from tmp_path.
+    for rel in ("../examples", "pickup-luna.toml", "coordination-decision.toml"):
+        uncommented = uncommented.replace(
+            f'"{rel}',
+            f'"{(Path("deploy") / rel).resolve().as_posix()}',
+        )
+    candidate = tmp_path / "service-company.toml"
+    candidate.write_text(uncommented + "\n", encoding="utf-8")
+    loaded = load_settings(candidate)
+    assert loaded.service.company_connection is not None
+    assert loaded.service.company_connection.base_url == "https://company.example.invalid"
+    assert loaded.service.company_connection.token_variable == "WASEL_COMPANY_TOKEN"
+    assert loaded.service.company_connection.events_seconds == 60
+    assert loaded.service.company_connection.catch_up_hours == 24
+    assert loaded.service.company_connection.alert_after_minutes == 5
+
+
+def test_serve_holds_lock_and_rejects_second_serve(tmp_path, monkeypatch, capsys):
+    settings_path = _copy_settings(tmp_path, with_models=False)
+    settings = load_settings(settings_path)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter-key")
+    monkeypatch.setenv("WASEL_CHANNEL_SECRET", "test-channel-secret-0001")
+
+    from wasel_runtime.backup import acquire_serve_lock, serve_lock_path
+    from wasel_runtime.intake_turn import Endpoint
+
+    monkeypatch.setattr(Endpoint, "verify_any", lambda self: ("openai/gpt-6-luna", "openai"))
+
+    import uvicorn
+
+    inside_lock_check: dict[str, bool] = {}
+
+    def fake_run(_app, **_kwargs):
+        inside_lock_check["exists"] = serve_lock_path(settings.application_database).is_file()
+        # A concurrent serve attempt while running must fail cleanly with temporarily_unavailable.
+        assert main(["--settings", str(settings_path), "serve", "--auto-init"]) == 1
+        err = json.loads(capsys.readouterr().err)["error"]
+        inside_lock_check["blocked"] = err["code"] == "temporarily_unavailable"
+
+    monkeypatch.setattr(uvicorn, "run", fake_run)
+    assert main(["--settings", str(settings_path), "serve", "--auto-init"]) == 0
+    assert inside_lock_check == {"exists": True, "blocked": True}
+
+    # Once serve returns, the OS lock is released and db-restore / serve can acquire it again.
+    with acquire_serve_lock(settings.application_database):
+        pass

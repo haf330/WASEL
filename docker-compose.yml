@@ -9,6 +9,7 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?Set OPENROUTER_API_KEY in .env or environment}
       WASEL_CHANNEL_SECRET: ${WASEL_CHANNEL_SECRET:?Set WASEL_CHANNEL_SECRET (16+ chars) in .env or environment}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      WASEL_COMPANY_TOKEN: ${WASEL_COMPANY_TOKEN:-}
       WASEL_PORT: ${WASEL_PORT:-8780}
     command:
       - python
@@ -48,6 +49,7 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?Set OPENROUTER_API_KEY in .env or environment}
       WASEL_CHANNEL_SECRET: ${WASEL_CHANNEL_SECRET:?Set WASEL_CHANNEL_SECRET (16+ chars) in .env or environment}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      WASEL_COMPANY_TOKEN: ${WASEL_COMPANY_TOKEN:-}
       WASEL_PORT: ${WASEL_SIM_PORT:-8781}
     command:
       - python

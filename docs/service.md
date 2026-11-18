@@ -322,7 +322,7 @@ fresh volume. Use `--host`, `--port`, or `--log-level` to override `service.*` a
 default the fixture merchant), with no web entry: `/order`, `/pickup`, `/tap ID`, `/now`,
 `/health`, `/quit`.
 
-### Container deployment (S2 / S2b)
+### Container deployment (S2 / S2b / S2c)
 
 - `Dockerfile`: Python 3.12 slim + `tzdata`, locked `uv` install, non-root user `wasel`,
   `/data` volume, `HEALTHCHECK` on `/health`, plus a `test` target for CI offline tests.
@@ -330,25 +330,78 @@ default the fixture merchant), with no web entry: `/order`, `/pickup`, `/tap ID`
   `--test-chat` off) bound to host loopback `127.0.0.1:8780:8780` with `restart: unless-stopped`
   and one local named volume `wasel_data:/data`. Optional `sim-chat` (`--profile sim`) runs
   `--test-chat` on `127.0.0.1:8781:8781` with its own `wasel_sim_data:/data` volume.
+  Forwards `WASEL_COMPANY_TOKEN` (default empty so simulator mode stays active unless
+  `[service.company_connection]` is enabled).
 - `deploy/`: `service.toml` wires container-ready model configs (`deploy/pickup-luna.toml`,
   `deploy/coordination-decision.toml`; `deploy/geography-luna.toml` is ready for a mounted
-  routing reference) whose usage ledgers and JSONL logs stay inside `/data/usage` and `/data/logs`.
+  routing reference) whose usage ledgers and JSONL logs stay inside `/data/usage` and `/data/logs`,
+  and includes a commented `[service.company_connection]` example (SV53 defaults).
   `deploy/Caddyfile.example` is a TLS reverse-proxy template exposing only `/channel/events` and
   `/health` publicly; reach `/operations` on the host loopback or via SSH tunnel
   (`ssh -L 8780:127.0.0.1:8780 user@server`).
-- **Online backup & manual schema upgrade (S2b):**
-  - Take a live backup without stopping the container (`sqlite3.Connection.backup()` +
-    `PRAGMA quick_check` for all existing configured SQLite files: application, simulator,
-    usage `reservations`/`calls`/`turns`, and model ledgers; defaults to
-    `<data>/backups/<UTC timestamp>`):
-    ```sh
-    docker compose exec app python -m wasel_runtime --settings /app/deploy/service.toml db-backup
-    ```
-  - Application schema upgrades stay explicit (never silent on restart): `serve` checks the
-    existing database schema before opening model routes and fails fast if an upgrade is needed.
-    Before starting an image with a new `SCHEMA_VERSION`, run an online `db-backup`, stop `app`,
-    run `docker compose run --rm app python -m wasel_runtime --settings /app/deploy/service.toml db-upgrade`,
-    and start `app` again.
+
+### VPS operations & recovery runbook (S2c)
+
+1. **Secrets & `.env`:** Copy `.env.example` to `.env` (mode `0600`, outside Git) and set
+   `OPENROUTER_API_KEY` and `WASEL_CHANNEL_SECRET` (16+ characters). Set `GOOGLE_MAPS_API_KEY`
+   only when `service.geography_settings` is enabled, and `WASEL_COMPANY_TOKEN` only when
+   `[service.company_connection]` is uncommented. Keep `deploy/service.toml` in simulator mode
+   until Talabetak `T001`–`T009` adapters are ready.
+2. **Pinned images & persistent storage:** Tag/pin immutable release images (for example a commit
+   SHA or version tag, never floating `latest` during upgrades or rollbacks) and store `/data`
+   on a single local named Docker volume (`wasel_data`, never a network filesystem). `serve`
+   holds `.wasel.sqlite3.serve.lock` beside the application database while running so restore
+   commands refuse to act while a writer is live.
+3. **TLS, SSH-only `/operations`, and health checks:** Put Caddy (`deploy/Caddyfile.example`)
+   in front of `127.0.0.1:8780` to terminate TLS and return `404` outside `/channel/events` and
+   `/health`. Open `/operations` only over `127.0.0.1` or an SSH tunnel
+   (`ssh -L 8780:127.0.0.1:8780 user@server`). Check `GET /health` (expects HTTP 200 and
+   `"worker_running": true`; HTTP 503 means worker, timer, or coordinator failure).
+4. **Online backup, verification, and off-VPS export:**
+   - Take a live backup without stopping `app` (`sqlite3.Connection.backup()` +
+     `PRAGMA quick_check` for all existing configured SQLite files, defaulting to
+     `/data/backups/<UTC timestamp>`, writing `manifest.json` with roles, paths, byte sizes,
+     SHA-256 checksums, and schema/package metadata only after all files succeed):
+     ```sh
+     docker compose exec app python -m wasel_runtime --settings /app/deploy/service.toml db-backup
+     ```
+   - Verify the backup set offline before trusting or deleting anything (`manifest.json`, path
+     safety, byte sizes, SHA-256 checksums, and `PRAGMA integrity_check` on every SQLite file):
+     ```sh
+     docker compose exec app python -m wasel_runtime --settings /app/deploy/service.toml db-backup-verify --backup-dir /data/backups/<UTC-STAMP>
+     ```
+   - Export verified backups off the VPS (automatic pruning stays deferred): copy the verified
+     folder from the container/volume (for example `docker compose cp app:/data/backups/<UTC-STAMP> ./backups/`
+     followed by `rsync`/`scp` to off-VPS encrypted storage, confirming the copied `manifest.json`
+     and SHA-256 checksums match).
+   - **Important snapshot caveat:** online `db-backup` copies each SQLite file atomically at its
+     own moment, so each database is internally consistent, whereas different SQLite files in
+     the set (`wasel.sqlite3`, `simulator.sqlite3`, `usage/*.sqlite3`) may reflect slightly
+     different timestamps. Stop `app` first if you need one frozen cross-database instant.
+5. **Upgrade workflow:**
+   1. Run `db-backup` and `db-backup-verify`, and export the verified backup off-VPS.
+   2. Stop all writers: `docker compose stop app` (and `sim-chat` if running on the same data).
+   3. Switch to the new pinned image, run the explicit migration (never silent on startup;
+      `serve` fails fast before opening model endpoints if `user_version != SCHEMA_VERSION`):
+      ```sh
+      docker compose run --rm app python -m wasel_runtime --settings /app/deploy/service.toml db-upgrade
+      ```
+   4. Start the new container (`docker compose up -d app`) and verify `GET /health` returns HTTP 200.
+6. **Rollback workflow (image + backup pair):**
+   1. Inspect `application_schema_version` and `app_package_version` in the target backup's
+      `manifest.json` (or `db-backup-verify` JSON output) to select the matching older image.
+   2. Stop all writers (`docker compose stop app`) and switch Compose back to that matching
+      pinned old image.
+   3. Restore the verified backup (`db-restore` verifies the backup set first, rejects active
+      `serve` locks/SQLite writers and incompatible schemas, moves existing files, `-wal`/`-shm`/
+      `-journal` sidecars, and unbacked-up configured SQLite files into `/data/recovery/<UTC-STAMP>/`,
+      and rolls back or reports exact manual steps on partial failure):
+      ```sh
+      docker compose run --rm app python -m wasel_runtime --settings /app/deploy/service.toml db-restore --backup-dir /data/backups/<UTC-STAMP> --confirm-stopped
+      ```
+      *(To recover an older-schema backup onto a newer image before running `db-upgrade`, pass
+      `--allow-older-schema` and run `db-upgrade` immediately afterward.)*
+   4. Start the container (`docker compose up -d app`) and verify `GET /health` returns HTTP 200.
 
 Checked on 2026-11-17 by starting the real server: health, a refused request without the
 secret, an unknown sender's fixed reply read back from `/channel/sent`, and a clean stop. No

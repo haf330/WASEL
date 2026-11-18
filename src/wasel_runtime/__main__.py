@@ -34,6 +34,31 @@ def parser() -> argparse.ArgumentParser:
         type=Path,
         help="Destination directory (default: <data>/backups/<UTC timestamp>)",
     )
+    verify = commands.add_parser(
+        "db-backup-verify", help="Verify a backup directory offline against its manifest"
+    )
+    verify.add_argument("--backup-dir", type=Path, required=True, help="Backup directory to check")
+    restore = commands.add_parser(
+        "db-restore", help="Verify and restore a backup set with all writers stopped"
+    )
+    restore.add_argument(
+        "--backup-dir", type=Path, required=True, help="Verified backup directory to restore"
+    )
+    restore.add_argument(
+        "--confirm-stopped",
+        action="store_true",
+        help="Confirm all WASEL writers/services have been stopped",
+    )
+    restore.add_argument(
+        "--allow-older-schema",
+        action="store_true",
+        help="Allow restoring an older application schema before running db-upgrade",
+    )
+    restore.add_argument(
+        "--recovery-dir",
+        type=Path,
+        help="Recovery directory for replaced files (default: <data>/recovery/<UTC timestamp>)",
+    )
     service = commands.add_parser("serve", help="Start the single service (simulator only)")
     service.add_argument("--console", action="store_true", help="Talk to it from this terminal")
     service.add_argument("--sender", default="fixture-merchant-sender")
@@ -120,6 +145,20 @@ def run(args) -> dict:
         from wasel_runtime.backup import backup_service_databases
 
         return backup_service_databases(settings, output_dir=args.output_dir)
+    if args.command == "db-backup-verify":
+        from wasel_runtime.backup import verify_backup_directory
+
+        return verify_backup_directory(args.backup_dir)
+    if args.command == "db-restore":
+        from wasel_runtime.backup import restore_service_databases
+
+        return restore_service_databases(
+            settings,
+            backup_dir=args.backup_dir,
+            confirm_stopped=args.confirm_stopped,
+            allow_older_schema=args.allow_older_schema,
+            recovery_dir=args.recovery_dir,
+        )
     if args.command.startswith("sim-"):
         from wasel_runtime.simulator.company import SimulatedCompany
         from wasel_runtime.simulator.fixtures import load_catalogs
