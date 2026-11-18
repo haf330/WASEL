@@ -12,6 +12,7 @@ import pytest
 
 from wasel_core.coordination.investigation import agent as inv
 from wasel_core.coordination.investigation import base
+from wasel_core.coordination.investigation.agent import case_file_content
 from wasel_core.geography.execution import GeographicLimits
 
 SCENARIO = "no-answer-bad-hour"
@@ -22,7 +23,7 @@ class Script:
         self.replies, self.seen, self.default = [], [], default
 
     async def complete(self, messages, context):
-        self.seen.append(json.loads(messages[-1]["content"]))
+        self.seen.append(case_file_content(messages))
         if self.replies:
             reply = self.replies.pop(0)
         elif self.default is not None:
@@ -792,3 +793,42 @@ def test_a_manager_decision_after_a_task_closes_the_case(tmp_path, models):
     closings = [seen for seen in models.m["write_message"].seen if seen.get("kind") == "closing"]
     assert [c["to"] for c in closings] == ["merchant", "parcel_holder"]
     assert "open_decision_after_task" in [e.kind for e in play._trace()]
+
+
+def test_case_file_is_sent_in_parts_with_one_cache_marker(tmp_path, models):
+    """SV63: background, each case message, then the current state; the marker sits on the last
+    part before the state, so the next call reuses everything up to it. Same keys and values."""
+    captured = []
+    original = models.m["decide"].complete
+
+    async def keep(messages, context):
+        captured.append(messages)
+        return await original(messages, context)
+
+    models.m["decide"].complete = keep
+    started(
+        tmp_path,
+        models,
+        step("ask", ask=[ask("parcel_holder", "What happened when you tried to deliver it?")]),
+        step("wait"),
+    )
+    later = captured[-1]
+    assert later[0]["role"] == "system" and all(m["role"] == "user" for m in later[1:])
+    marked = [
+        n for n, m in enumerate(later) if m["role"] == "user" and "cache_control" in m["content"][0]
+    ]
+    assert marked == [len(later) - 2]  # the last part before the current state
+    assert "current_state" in json.loads(later[-1]["content"][0]["text"])
+    assert "case_file" in json.loads(later[1]["content"][0]["text"])
+    content = case_file_content(later)
+    assert content == models.m["decide"].seen[-1] and content["messages"]
+    # The earlier call's parts up to its marker are the start of the later call.
+    first = captured[0]
+    shared = [
+        n for n, m in enumerate(first) if m["role"] == "user" and "cache_control" in m["content"][0]
+    ][0]
+
+    def texts(messages, upto):
+        return [m["content"][0]["text"] for m in messages[1 : upto + 1]]
+
+    assert texts(first, shared) == texts(later, shared)

@@ -180,6 +180,10 @@ class OpenRouterModel:
                 prompt_tokens=usage.get("prompt_tokens"),
                 completion_tokens=usage.get("completion_tokens"),
                 cached_tokens=cached.get("cached_tokens") if isinstance(cached, dict) else None,
+                # SV63: prompt tokens newly saved for reuse (billed at the cache-write price).
+                cache_write_tokens=cached.get("cache_write_tokens")
+                if isinstance(cached, dict)
+                else None,
                 reported_cost_usd=str(cost) if cost is not None else None,
             )
             return content

@@ -63,6 +63,13 @@ a reply, the playbook for the recorded reason, saved tool results, its own notes
 asked. It returns notes (each citing message numbers), a reading of each answered question, its thinking,
 and one action: check a company read, ask, request, tell, report, hand off, wait or close.
 
+**Prompt caching (SV63).** The `decide` and report calls send the case file as several messages:
+background (rules card, playbook, role limits, record, case, opening messages, people), each
+message as its own part, then the current state, with one cache marker on the last part before the
+state. The provider then reuses everything up to that marker on the next call (it saves reusable
+copies only at message ends and markers). Reused tokens cost a tenth of the input price, newly
+saved ones 1.25 times. Each call's trace records `cached_tokens` and `cache_write_tokens`.
+
 **What code keeps fixed:**
 
 - A question goes out as the decider wrote it, at most 160 characters; code adds the order number, and a

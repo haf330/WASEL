@@ -27,6 +27,7 @@ from test_service_coordination import HOLDER, SHOP, staffed
 
 from wasel_core.conversation.front_door import Incoming, TurnTiming
 from wasel_core.conversation.topics import BurstTimings, RetryTimings, TopicKind
+from wasel_core.coordination.investigation.agent import case_file_content
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_runtime.channel import LocalChannel
@@ -88,9 +89,7 @@ class _ThreadSafeModels(Models):
 
             async def _locked_complete(messages, context, _orig=orig_complete, _name=name):
                 if _name == "decide" and self.on_decide is not None:
-                    raw_msg = messages[-1]["content"]
-                    payload = json.loads(raw_msg) if raw_msg.lstrip().startswith("{") else None
-                    self.on_decide(payload)
+                    self.on_decide(case_file_content(messages))
                 with self._lock:
                     return await _orig(messages, context)
 

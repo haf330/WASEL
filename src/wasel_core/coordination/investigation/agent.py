@@ -72,6 +72,71 @@ PROMPT_VERSION = (
         + (HERE / "roles.json").read_bytes()
     ).hexdigest()[:12]
 )
+# Prompt caching (SV63, sources in `latest/prompt_caching_research_2026-11-18.md`). OpenAI models
+# reuse an unchanged start of a request only at saved boundaries; by default the one boundary is
+# the end of the latest message, which here is the per-call state, so only the instructions were
+# reused. The case file is therefore sent in parts: background, then each case message as its own
+# part (they are only ever added to), then the current state, with a cache marker on the last part
+# before the state. The model sees the same keys and values as before; only the split is new.
+BACKGROUND = (
+    "rules_card",
+    "playbook",
+    "role_limits",
+    "record_shows",
+    "case",
+    "opening_messages",
+    "people",
+)
+SPLIT_CALLS = ("decide", "write_report")
+CASE_FILE_PARTS = (
+    "The case file comes in parts: this background, then each message of `messages` as its own "
+    "part, then the current state. Together they are one case file."
+)
+
+
+def _part(content: dict, *, mark: bool) -> dict:
+    block = {"type": "text", "text": json.dumps(content, ensure_ascii=False, default=str)}
+    if mark:
+        block["cache_control"] = {"type": "ephemeral"}
+    return {"role": "user", "content": [block]}
+
+
+def case_file_messages(content: dict) -> list[dict]:
+    """The case file as user messages: background, each message, then the current state."""
+    background = {"case_file": CASE_FILE_PARTS} | {
+        key: content[key] for key in BACKGROUND if key in content
+    }
+    messages = list(content.get("messages") or ())
+    rest = {
+        key: value for key, value in content.items() if key not in BACKGROUND and key != "messages"
+    }
+    parts = [_part(background, mark=not messages)]
+    parts += [
+        _part({"messages_part": message}, mark=n == len(messages) - 1)
+        for n, message in enumerate(messages)
+    ]
+    parts.append(_part({"current_state": rest}, mark=False))
+    return parts
+
+
+def case_file_content(messages: list[dict]) -> dict:
+    """The one case file a model call carries, rebuilt from its parts (for fakes and diagnostics);
+    a call sent as one JSON message is returned as it is."""
+    texts = []
+    for message in messages[1:]:
+        if message.get("role") != "user":
+            break  # a correction round follows the case file
+        content = message["content"]
+        texts.append(content[0]["text"] if isinstance(content, list) else content)
+    parts = [json.loads(text) for text in texts]
+    if not parts or "current_state" not in parts[-1]:
+        return json.loads(texts[-1]) if texts else {}
+    background = dict(parts[0])
+    background.pop("case_file", None)
+    found = [part["messages_part"] for part in parts[1:-1]]
+    return background | {"messages": found} | parts[-1]["current_state"]
+
+
 MAX_REFUSED_IN_A_ROW = 3
 # Owner, 2026-11-12: a short question asks one thing. Bundles in R116, R117 and R119 ran to about
 # 190 to 220
@@ -335,10 +400,13 @@ class ModelCalls:
                 schema.model_json_schema(),
                 f"investigation_{name}_{card if card == 'delay' else 'staff'}",
             )
-        messages = [
-            {"role": "system", "content": prompts_for(card)[name]},
-            {"role": "user", "content": json.dumps(content, ensure_ascii=False, default=str)},
-        ]
+        messages = [{"role": "system", "content": prompts_for(card)[name]}]
+        if name in SPLIT_CALLS and isinstance(content, dict):
+            messages += case_file_messages(content)
+        else:
+            messages.append(
+                {"role": "user", "content": json.dumps(content, ensure_ascii=False, default=str)}
+            )
         for _ in range(3):
             context.start_model()
             raw = await model.complete(messages, context)

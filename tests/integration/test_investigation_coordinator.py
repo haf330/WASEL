@@ -15,6 +15,7 @@ import pytest
 from test_investigation_agent import REPORT, Models, ask, sent_to, started, step
 
 from wasel_core.coordination.investigation import agent as inv
+from wasel_core.coordination.investigation.agent import case_file_content
 from wasel_core.domain.coordination import CoordinationRole
 from wasel_core.geography.execution import DependencyFailure
 from wasel_core.memory.coordination import SQLiteCoordinationStore
@@ -29,7 +30,7 @@ class Failing:
         self.failures, self.then, self.seen = failures, then, []
 
     async def complete(self, messages, context):
-        self.seen.append(json.loads(messages[-1]["content"]))
+        self.seen.append(case_file_content(messages))
         if self.failures:
             self.failures -= 1
             raise DependencyFailure("temporarily_unavailable", temporary=True)
