@@ -94,6 +94,33 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
 
+    frinzo = view.get("frinzo")
+    if frinzo is not None:
+        parts.append("<h2>Frinzo messages</h2>")
+        parts.append(
+            "<p class='note'>Sends whose result is unknown or failed. Unknown sends are never "
+            "resent automatically: check in Frinzo whether the person got it.</p>"
+        )
+        parts.append(
+            _table(
+                ("When", "To", "Result", "Reason"),
+                [
+                    (_when(s["updated_at"]), _t(s["recipient"]), _t(s["status"]), _t(s["reason"]))
+                    for s in frinzo["sends"]
+                ],
+            )
+        )
+        parts.append("<p class='note'>Messages left for staff (too old, or not text).</p>")
+        parts.append(
+            _table(
+                ("Sent", "From", "Why"),
+                [
+                    (_when(e["occurred_at"]), _t(e["person"]), _t(e["outcome"]))
+                    for e in frinzo["left_for_staff"]
+                ],
+            )
+        )
+
     geography = view.get("geography")
     if geography is not None:
         parts.append("<h2>Geography</h2>")

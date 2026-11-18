@@ -21,6 +21,9 @@ the test chat at `GET /test-chat`, its data at `GET /test-chat/state`, events at
 /test-chat/event` (the same path as channel events) and simulator controls at `POST
 /test-chat/control`. Same local-only rule; posts need the page's token in `X-Wasel-Token`.
 
+FZ1–FZ8: with a `frinzo` channel the service also takes Frinzo's events at `POST
+/integrations/frinzo/events`, checked by their signature; see `wasel_runtime.frinzo`.
+
 SV60 (owner decisions W1–W4): with a `whatsapp` channel (simulator only) the service also
 answers Meta's webhook at `GET/POST /whatsapp/webhook`, checked by Meta's signature instead
 of the channel secret. See `wasel_runtime.whatsapp`.
@@ -153,6 +156,7 @@ def create_app(
     test_sender="fixture-merchant-sender",
     operations_client_cidrs: tuple[str, ...] = (),
     whatsapp=None,
+    frinzo=None,
 ) -> FastAPI:
     """`manage`: start the service's worker and timers with the server and stop them with it.
     `test_chat`: also serve the simulator test chat (needs the local `channel`)."""
@@ -168,6 +172,8 @@ def create_app(
     async def lifespan(app):
         if manage:
             service.start()
+        if frinzo is not None:
+            await run_in_threadpool(frinzo.handle_saved, service)  # finish what was received
         try:
             yield
         finally:
@@ -244,7 +250,31 @@ def create_app(
         _add_test_chat(app, service, channel, token, test_sender, local_only)
     if whatsapp is not None:
         _add_whatsapp(app, service, whatsapp)
+    if frinzo is not None:
+        _add_frinzo(app, service, frinzo)
     return app
+
+
+def _add_frinzo(app, service, channel) -> None:
+    """FZ3: Frinzo's events, checked by their signature instead of the channel secret."""
+    from fastapi import BackgroundTasks
+
+    header = channel.settings.signature_header
+
+    @app.post("/integrations/frinzo/events")
+    async def frinzo_event(request: Request, background: BackgroundTasks) -> dict:
+        body = await request.body()
+        if len(body) > 200_000:
+            raise HTTPException(status_code=413, detail="Too large.")
+        try:
+            receipt = channel.receive(body, request.headers.get(header))
+        except PermissionError:
+            raise HTTPException(status_code=401, detail="Bad signature.") from None
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Unreadable event.") from None
+        # Saved before answering; handled after the answer, from the saved copy.
+        background.add_task(channel.handle_saved, service)
+        return receipt
 
 
 MENU_TEXT = "What would you like to do?"

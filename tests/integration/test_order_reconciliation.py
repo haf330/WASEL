@@ -509,6 +509,9 @@ def test_v4_upgrade_preserves_full_creation_evidence(uncertain, database, tmp_pa
         source.backup(old)
         for table in (
             "company_connection_state",
+            "frinzo_events",
+            "frinzo_sends",
+            "frinzo_apologies",
             "company_feed_gaps",
             "company_feed_events",
             "company_feed_positions",

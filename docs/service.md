@@ -290,6 +290,39 @@ are not here; those pages stay unchanged until the connected acceptance run (P9)
 Checked in a browser once with the scripted test model: a full invented order, a website
 order and a delay. Not yet used with a real model.
 
+## Frinzo message connection (FZ1–FZ8)
+
+Owner decisions FZ1–FZ8 (2026-11-18). Frinzo is Talabetak's WhatsApp tool. No Frinzo
+documentation is available yet, so the connection follows WASEL's own proposed format (M1/M2
+and W1 in the Talabetak package) and is tested only against a pretend Frinzo
+(`wasel_runtime.frinzo.fake`) that fails on purpose. `[service.frinzo]` turns it on (base
+URL, business number id; the token and webhook secret come from `WASEL_FRINZO_TOKEN` and
+`WASEL_FRINZO_WEBHOOK_SECRET`). One channel runs at a time: it cannot be combined with
+`--whatsapp` (FZ8).
+
+- **Sending (FZ2).** Each message has WASEL's own send reference, also sent as the
+  idempotency key. A clear answer is final (accepted, or failed with Frinzo's reason). After
+  a lost answer or "try later", WASEL asks Frinzo by that reference: found gives that result;
+  not found allows one more send with the same reference; otherwise the message is
+  "unknown", never resent, and listed on the operations page. Every send's last known result
+  is saved (`frinzo_sends`, schema 27).
+- **Receiving (FZ3).** `POST /integrations/frinzo/events` accepts only bodies signed with the
+  shared secret (`X-Frinzo-Signature: sha256=<hex>`, an assumption until Frinzo's method is
+  known). Each event is saved before the answer and handled from the saved copy, so a
+  restart finishes it; a repeated event id is ignored.
+- **Messages (CC8, FZ5).** Text and button choices go to the service as usual. The company
+  menu is assumed to arrive as the choices `wasel-menu:order` and `wasel-menu:pickup` until
+  Frinzo's menu is known. Messages older than 24 hours are not answered and are listed for
+  staff, as are photos, voice and other kinds. A message handled more than an hour late is
+  answered after a short apology.
+- **Staff (FZ4).** A staff message pauses WASEL for that person (SN2); an echo of WASEL's own
+  send is ignored. Assignment changes are recorded only, until the working rule is agreed.
+- **Delivery results (FZ6).** Saved on the send; failures are listed on the operations page,
+  with no automatic resend. Templates for the closed 24-hour window wait for Frinzo.
+- **Not included (FZ7).** Reading earlier chats about an order (CC9).
+
+Checked offline only: 15 tests against the pretend Frinzo. Not checked against Frinzo.
+
 ## WhatsApp test bridge (SV60)
 
 Owner decisions W1–W4 (2026-11-18). A test path so the owner can talk to WASEL from real

@@ -138,6 +138,7 @@ class Service:
             company = SimulatedCompany(settings)
         self.company, self.endpoint = company, endpoint
         self._geography = geography
+        self.frinzo = None  # FZ1: set by `serve` when messages go through Frinzo
         # One clock for everything. The simulator's clock is real time plus its test offset,
         # so company records and our deadlines agree.
         simulated = getattr(getattr(company, "state", None), "now", None)

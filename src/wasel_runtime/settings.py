@@ -58,6 +58,21 @@ class CompanyConnectionSettings(Record):
     alert_after_minutes: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 5
 
 
+class FrinzoSettings(Record):
+    """FZ1–FZ8 (owner, 2026-11-18): messages go through Frinzo in WASEL's proposed format
+    (M1/M2/W1) until Frinzo's real format is known. Secrets are read from the environment
+    variables named here, never from the file."""
+
+    base_url: Text
+    business_number_id: Text
+    token_variable: Text = "WASEL_FRINZO_TOKEN"
+    webhook_secret_variable: Text = "WASEL_FRINZO_WEBHOOK_SECRET"
+    signature_header: Text = "X-Frinzo-Signature"
+    timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 15
+    answer_hours: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 24  # CC8 / FZ5
+    apology_minutes: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 60  # FZ5
+
+
 class ServiceSettings(Record):
     """SV1: the single service (owner decisions A2, B1, C1 in the workspace build plan)."""
 
@@ -92,6 +107,8 @@ class ServiceSettings(Record):
     retries: RetryTimings = RetryTimings()  # K3: automatic retries of failed turns
     # SV53: without it, coordination reads the simulator as before.
     company_connection: CompanyConnectionSettings | None = None
+    # FZ1: without it, messages are saved by the local channel as before.
+    frinzo: FrinzoSettings | None = None
 
     @model_validator(mode="after")
     def check_operations_cidrs(self) -> Self:

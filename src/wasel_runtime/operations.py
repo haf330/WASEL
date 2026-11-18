@@ -80,6 +80,7 @@ class Operations:
         memory = service.memory
         held_people = memory.staff_holds()
         return {
+            "frinzo": service.frinzo.problems() if getattr(service, "frinzo", None) else None,
             "geography": {
                 "configured": service.geography_configured,
                 "on": service.geography_on(),

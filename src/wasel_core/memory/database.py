@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -252,6 +252,17 @@ MIGRATIONS = {
         "CREATE TABLE company_connection_state (id INTEGER PRIMARY KEY CHECK (id = 1), "
         "last_checked_at TEXT, last_ok_at TEXT, failing_since TEXT, last_reason TEXT, "
         "alerted_at TEXT, alert_error TEXT)",
+    ),
+    # FZ1–FZ6: the Frinzo connection. Every incoming event is saved before it is answered
+    # and handled from here (so a restart finishes it); every send and its last known result;
+    # people owed an apology for a late reply.
+    27: (
+        "CREATE TABLE frinzo_events (event_id TEXT PRIMARY KEY, type TEXT NOT NULL, "
+        "person TEXT, occurred_at TEXT, received_at TEXT NOT NULL, payload TEXT NOT NULL, "
+        "outcome TEXT, handled_at TEXT)",
+        "CREATE TABLE frinzo_sends (client_reference TEXT PRIMARY KEY, recipient TEXT NOT NULL, "
+        "provider_message_id TEXT, status TEXT NOT NULL, reason TEXT, updated_at TEXT NOT NULL)",
+        "CREATE TABLE frinzo_apologies (person TEXT PRIMARY KEY, since TEXT NOT NULL)",
     ),
 }
 

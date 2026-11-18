@@ -920,38 +920,35 @@ def test_compose_forwards_optional_company_token_and_deploy_service_keeps_simula
     default_settings = load_settings(Path("deploy/service.toml"))
     assert default_settings.service.company_connection is None
 
-    # Uncommenting the SV53 example block in deploy/service.toml validates cleanly.
+    # Uncommenting each example block in deploy/service.toml validates cleanly.
     deploy_text = Path("deploy/service.toml").read_text(encoding="utf-8")
-    uncommented = "\n".join(
-        line[2:]
-        if line.startswith(
-            (
-                "# [service.company_connection]",
-                "# base_url =",
-                "# token_variable =",
-                "# events_seconds =",
-                "# catch_up_hours =",
-                "# alert_after_minutes =",
-            )
-        )
-        else line
-        for line in deploy_text.splitlines()
-    )
-    # Point relative paths to real repo paths so load_settings validates from tmp_path.
-    for rel in ("../examples", "pickup-luna.toml", "coordination-decision.toml"):
-        uncommented = uncommented.replace(
-            f'"{rel}',
-            f'"{(Path("deploy") / rel).resolve().as_posix()}',
-        )
-    candidate = tmp_path / "service-company.toml"
-    candidate.write_text(uncommented + "\n", encoding="utf-8")
-    loaded = load_settings(candidate)
+
+    def uncomment(header):
+        lines, inside = [], False
+        for line in deploy_text.splitlines():
+            if line == f"# [{header}]":
+                inside = True
+            elif inside and not line.startswith("# "):
+                inside = False
+            lines.append(line[2:] if inside else line)
+        text = "\n".join(lines)
+        # Point relative paths to real repo paths so load_settings validates from tmp_path.
+        for rel in ("../examples", "pickup-luna.toml", "coordination-decision.toml"):
+            text = text.replace(f'"{rel}', f'"{(Path("deploy") / rel).resolve().as_posix()}')
+        candidate = tmp_path / f"{header}.toml"
+        candidate.write_text(text + "\n", encoding="utf-8")
+        return load_settings(candidate)
+
+    loaded = uncomment("service.company_connection")
     assert loaded.service.company_connection is not None
     assert loaded.service.company_connection.base_url == "https://company.example.invalid"
     assert loaded.service.company_connection.token_variable == "WASEL_COMPANY_TOKEN"
     assert loaded.service.company_connection.events_seconds == 60
     assert loaded.service.company_connection.catch_up_hours == 24
     assert loaded.service.company_connection.alert_after_minutes == 5
+    frinzo = uncomment("service.frinzo").service.frinzo  # FZ1
+    assert frinzo.base_url == "https://frinzo.example.invalid" and frinzo.answer_hours == 24
+    assert "WASEL_FRINZO_TOKEN: ${WASEL_FRINZO_TOKEN:-}" in app_section
 
 
 def test_serve_holds_lock_and_rejects_second_serve(tmp_path, monkeypatch, capsys):

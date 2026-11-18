@@ -131,6 +131,26 @@ def live_endpoint(settings, credentials_file=None):
     return endpoint
 
 
+def frinzo_channel(settings, database, credentials_file=None):
+    """FZ1: the Frinzo channel; its token and webhook secret come from the environment,
+    filled from the ignored credentials file when given."""
+    from wasel_runtime.frinzo.channel import FrinzoChannel
+
+    options = settings.service.frinzo
+    names = (options.token_variable, options.webhook_secret_variable)
+    if credentials_file is not None and credentials_file.is_file():
+        for line in credentials_file.read_text(encoding="utf-8").splitlines():
+            name, separator, value = line.strip().partition("=")
+            if separator and name.strip() in names:
+                os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
+    return FrinzoChannel(
+        database,
+        options,
+        token=os.environ.get(options.token_variable, ""),
+        secret=os.environ.get(options.webhook_secret_variable, ""),
+    )
+
+
 def pickup_factory(settings):
     """Pickup conversations on the live pickup model, when its settings file is named."""
     path = settings.service.pickup_model_settings
@@ -261,7 +281,14 @@ def serve(settings, args) -> int:
         ensure_service_storage(settings, initialize_databases=auto_init, initialize_ledgers=True)
         endpoint = live_endpoint(settings, credentials_file)
         database = SQLiteDatabase(settings.application_database, dataset="synthetic")
-        if whatsapp_settings is not None:
+        frinzo = None
+        if settings.service.frinzo is not None:
+            if whatsapp_settings is not None:
+                raise ValueError("one channel at a time: remove --whatsapp or service.frinzo")
+            frinzo = frinzo_channel(settings, database, credentials_file)
+            channel = frinzo
+            log.info("Frinzo connection on (%s)", settings.service.frinzo.base_url)
+        elif whatsapp_settings is not None:
             from wasel_runtime.whatsapp import WhatsAppTestChannel
 
             channel = WhatsAppTestChannel(database, whatsapp_settings)
@@ -286,7 +313,9 @@ def serve(settings, args) -> int:
             test_sender=args.sender,
             operations_client_cidrs=settings.service.operations_client_cidrs,
             whatsapp=channel if whatsapp_settings is not None else None,
+            frinzo=frinzo,
         )
+        service.frinzo = frinzo  # the operations page lists its problems
         log.info("Starting WASEL service on %s:%s (test_chat=%s)", host, port, test_chat)
         # The server starts and stops the service's worker and timers with itself.
         uvicorn.run(app, host=host, port=port, log_level=log_level, access_log=False)

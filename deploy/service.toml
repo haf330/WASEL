@@ -77,6 +77,16 @@ operations_client_cidrs = ["172.16.0.0/12", "192.168.0.0/16", "10.0.0.0/8"]
 # catch_up_hours = 24
 # alert_after_minutes = 5
 
+# Optional Frinzo message connection (FZ1–FZ8; WASEL's proposed format until Frinzo's real one
+# is known). When enabled, provide WASEL_FRINZO_TOKEN and WASEL_FRINZO_WEBHOOK_SECRET in .env
+# and expose /integrations/frinzo/events in the reverse proxy:
+# [service.frinzo]
+# base_url = "https://frinzo.example.invalid"
+# business_number_id = "TEST_BUSINESS_NUMBER"
+# signature_header = "X-Frinzo-Signature"
+# answer_hours = 24
+# apology_minutes = 60
+
 [service.bursts]
 wait_seconds = 4
 longest_seconds = 30
