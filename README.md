@@ -118,7 +118,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
   (SV6): `serve --test-chat` also serves `GET /test-chat` on this machine, a page that
   drives the running service as any invented sender through the channel-event path, with
   simulator controls (handle waiting now, move the clock, add a website order, mark an
-  order delayed, reject a cancel request). Real geography (SV8) is an option, off by
+  order delayed, reject a cancel request). WhatsApp test bridge (SV60, simulator only):
+  `serve --whatsapp` adds Meta's signed webhook at `/whatsapp/webhook` and sends WASEL's
+  messages to real test phones through the WhatsApp Cloud API; a private list in `.env` says
+  which phone plays which simulator person (`examples/whatsapp-test.toml`, setup in
+  `docs/service.md`). It is a test path, not the Frinzo connection. Real geography (SV8) is an option, off by
   default: `service.geography_settings` names the routing settings and the worker then
   resolves each confirmed order's address with the real resolver (paid calls). Failed turns
   (K3, schema 24) are retried automatically and never ask the person to resend; the order

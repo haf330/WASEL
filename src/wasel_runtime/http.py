@@ -20,10 +20,15 @@ SV6 (P8, owner decision H2): with `test_chat=True` (simulator only) the service 
 the test chat at `GET /test-chat`, its data at `GET /test-chat/state`, events at `POST
 /test-chat/event` (the same path as channel events) and simulator controls at `POST
 /test-chat/control`. Same local-only rule; posts need the page's token in `X-Wasel-Token`.
+
+SV60 (owner decisions W1–W4): with a `whatsapp` channel (simulator only) the service also
+answers Meta's webhook at `GET/POST /whatsapp/webhook`, checked by Meta's signature instead
+of the channel secret. See `wasel_runtime.whatsapp`.
 """
 
 import hmac
 import ipaddress
+import logging
 import secrets
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -147,6 +152,7 @@ def create_app(
     test_chat=False,
     test_sender="fixture-merchant-sender",
     operations_client_cidrs: tuple[str, ...] = (),
+    whatsapp=None,
 ) -> FastAPI:
     """`manage`: start the service's worker and timers with the server and stop them with it.
     `test_chat`: also serve the simulator test chat (needs the local `channel`)."""
@@ -236,7 +242,80 @@ def create_app(
 
     if test_chat:
         _add_test_chat(app, service, channel, token, test_sender, local_only)
+    if whatsapp is not None:
+        _add_whatsapp(app, service, whatsapp)
     return app
+
+
+MENU_TEXT = "What would you like to do?"
+
+
+def _add_whatsapp(app, service, channel) -> None:
+    """SV60: Meta's webhook for the WhatsApp test bridge."""
+    import asyncio
+    import json
+
+    from fastapi import BackgroundTasks
+    from fastapi.responses import PlainTextResponse
+
+    from wasel_core.domain.messaging import MessageChoice
+    from wasel_runtime.whatsapp import read_webhook, valid_signature
+
+    settings = channel.settings
+    menu = (
+        MessageChoice(choice_id="wasel-menu:order", title="New order"),
+        MessageChoice(choice_id="wasel-menu:pickup", title="Pickup"),
+    )
+
+    @app.get("/whatsapp/webhook", response_class=PlainTextResponse)
+    def whatsapp_verify(request: Request) -> str:
+        query = request.query_params
+        if query.get("hub.mode") == "subscribe" and hmac.compare_digest(
+            query.get("hub.verify_token", ""), settings.verify_token
+        ):
+            return query.get("hub.challenge", "")
+        raise HTTPException(status_code=403, detail="Wrong verify token.")
+
+    def handle(messages) -> None:
+        for message in messages:
+            try:
+                if message.kind == "ask_menu":
+                    asyncio.run(channel.send_note(message.phone, MENU_TEXT, menu))
+                    continue
+                if message.kind == "unsupported":
+                    asyncio.run(
+                        channel.send_note(message.phone, "This test only reads text and buttons.")
+                    )
+                    continue
+                event = ChannelEvent(
+                    sender=message.sender,
+                    message_id=message.message_id,
+                    kind=message.kind,
+                    text=message.text if message.kind == "text" else "",
+                    choice=message.choice,
+                    menu=message.menu,
+                    reply_to=message.reply_to,
+                )
+                deliver(service, event)
+            except Exception:  # one bad message must not stop the others
+                logging.getLogger("wasel.whatsapp").exception("WhatsApp message not handled")
+
+    @app.post("/whatsapp/webhook")
+    async def whatsapp_receive(request: Request, background: BackgroundTasks) -> dict:
+        body = await request.body()
+        if len(body) > 200_000:
+            raise HTTPException(status_code=413, detail="Too large.")
+        if not valid_signature(
+            settings.app_secret, body, request.headers.get("x-hub-signature-256")
+        ):
+            raise HTTPException(status_code=401, detail="Bad signature.")
+        try:
+            messages = read_webhook(json.loads(body), channel.people)
+        except (ValueError, AttributeError, TypeError):
+            raise HTTPException(status_code=400, detail="Unreadable body.") from None
+        # Answer Meta at once; the turn runs after the response (repeats are ignored by id).
+        background.add_task(handle, messages)
+        return {"received": len(messages)}
 
 
 def _add_test_chat(app, service, channel, token, sender, local_only) -> None:

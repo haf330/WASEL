@@ -83,6 +83,11 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Also serve the simulator test chat at /test-chat (this machine only)",
     )
+    service.add_argument(
+        "--whatsapp",
+        action="store_true",
+        help="Also run the WhatsApp test bridge (simulator only; webhook /whatsapp/webhook)",
+    )
     service.add_argument("--credentials-file", type=Path)
     clock = commands.add_parser("sim-advance")
     clock.add_argument("--seconds", type=int, required=True)

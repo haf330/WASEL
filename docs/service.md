@@ -274,6 +274,51 @@ are not here; those pages stay unchanged until the connected acceptance run (P9)
 Checked in a browser once with the scripted test model: a full invented order, a website
 order and a delay. Not yet used with a real model.
 
+## WhatsApp test bridge (SV60)
+
+Owner decisions W1–W4 (2026-11-18). A test path so the owner can talk to WASEL from real
+phones before showing Talabetak. Simulator mode only; it does not replace the planned Frinzo
+connection and assumes nothing about Talabetak's own WhatsApp tool.
+
+- **In.** `serve --whatsapp` adds `GET /whatsapp/webhook` (Meta's verify check, answered only
+  with `WHATSAPP_VERIFY_TOKEN`) and `POST /whatsapp/webhook`, which accepts only bodies signed
+  with the app secret (`X-Hub-Signature-256`). Text, button taps, list choices and replies to a
+  message become channel events on the usual path; Meta's message id is the event id, so a
+  resend is ignored. `menu` sends the company menu as two buttons (New order, Pickup), standing
+  in for the company's own WhatsApp menu; `/order` and `/pickup` choose directly. Photos,
+  voice and other kinds get "This test only reads text and buttons."
+- **People.** `WHATSAPP_TEST_PHONES` (`person=phone,...`) gives simulator people real phones,
+  for example the merchant `fixture-merchant-sender`, the invented driver `synthetic:driver-7`
+  and the Branch Manager `synthetic:fixture-branch-manager`. Any other number writes as
+  `wa-unmapped:<digits>` and gets the usual reply for unknown senders.
+- **Out.** Messages for a person with a phone go through the Cloud API: plain text, up to three
+  short options as reply buttons, more or longer ones as a list (text over 1,024 characters
+  goes first as its own message). Every sent message is also saved like the local channel, with
+  Meta's message id as its reference, so replies to it are recognised and the test chat shows
+  it. People without a phone are only saved. A failed send (for example outside WhatsApp's
+  24-hour window) is reported as failed and not retried by the bridge.
+
+**Setup.** In Meta's developer site: a Business app with WhatsApp, its test number, the test
+phones added as recipients, and the app secret. Fill the `WHATSAPP_*` lines of `.env` (see
+`.env.example`). Start the service, then a public tunnel to it, for example
+`cloudflared tunnel --url http://127.0.0.1:8780`:
+
+```bash
+uv run python -m wasel_runtime --settings examples/whatsapp-test.toml serve --whatsapp --test-chat --auto-init --credentials-file .env
+```
+
+In Meta, set the callback URL to `<tunnel>/whatsapp/webhook` with the verify token and
+subscribe to the `messages` field. The WhatsApp account must also list the app as subscribed
+(`POST /<business-account-id>/subscribed_apps` with the access token); in the 2026-11-18 setup
+it listed only Meta's own test viewer until this was done. Each phone must have written to the
+test number within 24 hours before WASEL can write to it. The tunnel exposes only what the
+service already guards: the operations view and test chat refuse non-local hosts, and the
+channel routes need the channel secret. Coordination cases are started from the test chat on
+this machine (delay, rejected cancel); WASEL then writes to the phones.
+
+Checked: offline tests with a mock Meta transport, and live on 2026-11-18 from the owner's
+phone (the menu arrived). Meta's temporary access token lasts about 24 hours.
+
 ## Settings
 
 Optional table in the runtime settings file:

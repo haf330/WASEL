@@ -7,10 +7,11 @@ directory (no spending limit, owner decision CR12).
 By default the command serves the web entry (SV2) on `service.host` (default localhost) and
 `service.port`. It needs `WASEL_CHANNEL_SECRET` (16 characters or more); outgoing messages
 are saved by the local channel and read back at `/channel/sent`. `--test-chat` also serves
-the simulator test chat at `/test-chat` (SV6), starting as `--sender`. `--console` instead
-talks to the service from this terminal as one sender, with no web entry. `--auto-init`
-creates missing application/simulator databases before starting; configured usage ledgers are
-initialized when missing.
+the simulator test chat at `/test-chat` (SV6), starting as `--sender`. `--whatsapp` also
+runs the WhatsApp test bridge (SV60, simulator only; see `wasel_runtime.whatsapp`).
+`--console` instead talks to the service from this terminal as one sender, with no web
+entry. `--auto-init` creates missing application/simulator databases before starting;
+configured usage ledgers are initialized when missing.
 """
 
 import json
@@ -233,6 +234,15 @@ def serve(settings, args) -> int:
             finally:
                 service.stop()
         return 0
+    # SV60: loaded first so the credentials file can also hold the channel secret.
+    use_whatsapp = getattr(args, "whatsapp", False)
+    whatsapp_settings = None
+    if use_whatsapp:
+        from wasel_runtime.whatsapp import WhatsAppSettings
+
+        settings.require_simulator()  # W1: test only
+        whatsapp_settings = WhatsAppSettings.load(credentials_file)
+
     secret = os.environ.get("WASEL_CHANNEL_SECRET", "")
     if len(secret) < 16:
         raise ValueError("missing_credentials: WASEL_CHANNEL_SECRET of 16+ characters required")
@@ -250,7 +260,15 @@ def serve(settings, args) -> int:
     with acquire_serve_lock(settings.application_database):
         ensure_service_storage(settings, initialize_databases=auto_init, initialize_ledgers=True)
         endpoint = live_endpoint(settings, credentials_file)
-        channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset="synthetic"))
+        database = SQLiteDatabase(settings.application_database, dataset="synthetic")
+        if whatsapp_settings is not None:
+            from wasel_runtime.whatsapp import WhatsAppTestChannel
+
+            channel = WhatsAppTestChannel(database, whatsapp_settings)
+            people = ", ".join(channel.people.by_person)
+            log.info("WhatsApp test bridge on; phones play: %s", people)
+        else:
+            channel = LocalChannel(database)
         service = Service(
             settings,
             endpoint=endpoint,
@@ -267,6 +285,7 @@ def serve(settings, args) -> int:
             test_chat=test_chat,
             test_sender=args.sender,
             operations_client_cidrs=settings.service.operations_client_cidrs,
+            whatsapp=channel if whatsapp_settings is not None else None,
         )
         log.info("Starting WASEL service on %s:%s (test_chat=%s)", host, port, test_chat)
         # The server starts and stops the service's worker and timers with itself.

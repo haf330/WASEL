@@ -1,0 +1,70 @@
+# WhatsApp test bridge (SV60): the simulator with pickup and coordination on, in its own
+# databases so phone tests do not mix with other local runs. Synthetic data only; no verified
+# Talabetak rules. Phones and Meta keys go in the ignored WASEL/.env (see docs/service.md).
+#   uv run python -m wasel_runtime --settings examples/whatsapp-test.toml serve \
+#     --whatsapp --test-chat --auto-init --credentials-file .env
+mode = "simulator"
+company_reference = "fixture-company"
+application_database = "../data/whatsapp-test/wasel.sqlite3"
+simulator_database = "../data/whatsapp-test/simulator.sqlite3"
+accounts_file = "accounts.json"
+scenarios_file = "scenarios.json"
+geography_file = "geography.json"
+host = "127.0.0.1"
+port = 8765
+# Synthetic transport settings, not live-service guidance.
+timeout_seconds = 5.0
+read_retry_limit = 0
+real_data_enabled = false
+
+# Invented pickup recipients by pickup branch. Branches without a mapping use the
+# fallback; with neither, WASEL holds the pickup request and sends nothing.
+pickup_fallback_recipient = { channel = "whatsapp", recipient_reference = "synthetic:customer-service" }
+
+[[pickup_recipients]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
+
+# Hours before a late or no-action case opens, by branch. Our starting values, not company
+# rules. A branch not listed here, or a limit left out, uses 72 hours.
+[[coordination_limits]]
+branch_id = "fixture-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+# Invented Branch Managers for the coordination agent. A branch without one is flagged and
+# nothing is sent to it.
+[[branch_managers]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
+
+# Simulated contact for branch/virtual holders in both case kinds (M86; T009 open).
+[[branch_staff]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:branch-staff" }
+
+# Starting silence and wake timings; guesses to tune, not company rules.
+[coordination_timings]
+reminder_hours = 2
+silence_hours = 24
+manager_flag_hours = 24
+timeline_check_hours = 24
+retry_minutes = 15
+
+[defaults]
+currency = "USD"
+currency_source = "company"
+phone_region = "LB"
+phone_region_source = "company"
+delivery_country = "LB"
+delivery_country_source = "company"
+
+# Real retention periods are unresolved. Omission never enables real-data saving.
+[retention]
+
+[service]
+usage_directory = "../data/whatsapp-test/usage"
+pickup_model_settings = "pickup-luna.toml"
+coordination_model_settings = "coordination-decision.toml"
+coordination_actor = "fixture-coordination-sender"
+coordination_merchants = ["fixture-merchant"]
