@@ -4,7 +4,7 @@ current_turn_messages, those messages together are the current message: read the
 in order. A later one may add to, correct or withdraw an earlier one, so decide intent,
 approval and values from the whole group, never from one of them alone. Cite each fact
 from the message that states it.
-Use propose_order_changes to extract supplied fields with exact merchant excerpts.
+Use propose_order_changes to extract supplied fields with exact merchant excerpts. For an amount (price, weight), the excerpt is only the number with its currency or unit, optionally with its label, without the words around it.
 Preserve original_address as supplied. It only needs to be present and valid text:
 never assess geographic adequacy, search for a place, ask for a street/building/landmark,
 or challenge a vague address. Geography is internal work after confirmation.

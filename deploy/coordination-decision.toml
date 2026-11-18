@@ -5,14 +5,16 @@ diagnostics_file = "/data/logs/coordination-diagnostics.jsonl"
 # Required by the shared settings format; the agent makes no Google calls.
 google_request_upper_usd = "0"
 provider_terms_checked = true
-pricing_checked_at = "2026-10-29T00:00:00Z"
+pricing_checked_at = "2026-11-18T00:00:00Z"
+# SV62: uncached input is billed at the cache-write price (0.125 per million; listed input 0.1,
+# cache reads 0.01), so the upper bound uses 0.125.
 dataset = "synthetic"
 
 [[candidates]]
 model = "openai/gpt-6-luna"
 provider = "azure"
 response_provider = "Azure"
-input_usd_per_million = "0.1"
+input_usd_per_million = "0.125"
 output_usd_per_million = "0.5"
 max_output_tokens = 16000
 # The reviewer reads the agent's whole path, which can be long.
@@ -26,7 +28,7 @@ model = "openai/gpt-6-luna"
 provider = "openai"
 response_provider = "OpenAI"
 zero_data_retention = false  # owner direction 2026-11-17; without it this fallback is refused
-input_usd_per_million = "0.1"
+input_usd_per_million = "0.125"
 output_usd_per_million = "0.5"
 max_output_tokens = 16000
 max_input_bytes = 150000

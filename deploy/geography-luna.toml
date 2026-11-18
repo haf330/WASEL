@@ -7,14 +7,16 @@ diagnostics_file = "/data/logs/geographic-diagnostics.jsonl"
 # reservation. Set total_usage_usd and run budget-set-limit to restore one.
 google_request_upper_usd = "0.017"
 provider_terms_checked = true
-pricing_checked_at = "2026-10-29T00:00:00Z"
+pricing_checked_at = "2026-11-18T00:00:00Z"
+# SV62: uncached input is billed at the cache-write price (0.125 per million; listed input 0.1,
+# cache reads 0.01), so the upper bound uses 0.125.
 dataset = "synthetic"
 
 [[candidates]]
 model = "openai/gpt-6-luna"
 provider = "azure"
 response_provider = "Azure"
-input_usd_per_million = "0.1"
+input_usd_per_million = "0.125"
 output_usd_per_million = "0.5"
 max_output_tokens = 2048
 token_parameter = "max_completion_tokens"
