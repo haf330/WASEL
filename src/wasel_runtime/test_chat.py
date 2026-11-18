@@ -14,6 +14,7 @@ What the people on the page typed is kept in this process only, for display; it 
 restart. WASEL's side is read from the saved channel and survives a restart.
 """
 
+import re
 import threading
 from datetime import timedelta
 
@@ -149,9 +150,15 @@ class TestChat:
             reason = str(values.get("reason") or "Invented delay")[:300]
             self._prepare(number)
             self.company.coordination.add_step(
-                number, "Delayed", holder=TEST_DRIVER, branch_id=self._branch(number), reason=reason
+                number,
+                "Delayed",
+                holder=self._driver(values),
+                branch_id=self._branch(number),
+                reason=reason,
             )
-            return f"Order {number} marked Delayed (held by an invented driver). " + self._run_now()
+            return f"Order {number} marked Delayed (held by an invented driver). " + self._after(
+                values
+            )
         if action == "cancel_rejected":
             number = self._order(values)
             reply = str(values.get("reply") or "Invented reason for rejecting the cancel")[:300]
@@ -162,11 +169,24 @@ class TestChat:
             coordination = self.company.coordination
             self._prepare(number)
             coordination.add_step(
-                number, "Request Cancel", holder=TEST_DRIVER, branch_id=self._branch(number)
+                number,
+                "Request Cancel",
+                holder=self._driver(values),
+                branch_id=self._branch(number),
             )
             coordination.reject_cancellation(number, reply, contact)
-            return f"Cancel request on {number} rejected by the company. " + self._run_now()
+            return f"Cancel request on {number} rejected by the company. " + self._after(values)
         raise ValueError("Unknown test control.")
+
+    @staticmethod
+    def _driver(values) -> ParcelHolder:
+        """The invented driver holding the parcel; a load test gives each case its own (SV64)."""
+        reference = str(values.get("driver") or "").strip()[:60]
+        if not reference:
+            return TEST_DRIVER
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", reference):
+            raise ValueError("A driver name uses letters, digits, '-' or '_' only.")
+        return ParcelHolder(kind="person", reference=reference, display_name="Invented Driver")
 
     def _branch(self, number) -> str | None:
         accounts, _ = self.company.catalogs
@@ -194,6 +214,13 @@ class TestChat:
         if not row["detailed"] and row["source"] == "portal":
             # Website orders only; an order WASEL created keeps what the merchant submitted.
             coordination.set_order_details(number, TEST_DETAILS)
+
+    def _after(self, values) -> str:
+        """SV64: `run_now: false` only records the company event, so the service's own loop picks
+        it up on its schedule (a load test must not handle cases inside the control request)."""
+        if values.get("run_now") is False:
+            return "Left for the service's own schedule."
+        return self._run_now()
 
     def _run_now(self) -> str:
         service = self.service

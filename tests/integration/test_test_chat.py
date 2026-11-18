@@ -111,6 +111,22 @@ def test_the_clock_and_company_events_change_the_simulator(chat, company):
     assert control("explode").status_code == 422
 
 
+def test_a_delay_can_name_its_own_invented_driver(chat, company):
+    """SV64: a load test gives each case its own driver; a bad name is refused."""
+    _, _, _, control, view, _ = chat
+    control("website_order", merchant="fixture-merchant")
+    number = view()["company_orders"][-1]["number"]
+    assert control("delay", number=number, driver="load-driver-3").status_code == 200
+    with sqlite3.connect(company.state.path) as con:
+        payload = con.execute(
+            "SELECT payload FROM order_steps WHERE number=?", (number,)
+        ).fetchone()
+    assert '"load-driver-3"' in payload[0]
+    assert control("delay", number=number, driver="bad name!").status_code == 422
+    later = control("delay", number=number, driver="load-driver-4", run_now=False)
+    assert "own schedule" in later.json()["result"]
+
+
 def test_other_people_can_be_played_and_unknown_ones_get_the_fixed_reply(chat):
     _, _, event, _, view, _ = chat
     senders = {s["sender"] for s in view()["senders"]}
