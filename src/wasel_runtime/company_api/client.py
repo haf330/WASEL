@@ -10,6 +10,7 @@ whole read instead of being skipped.
 """
 
 import asyncio
+import threading
 from collections.abc import Callable
 from datetime import datetime
 
@@ -83,6 +84,7 @@ class ContractCompany:
         self.transport, self.timeout_seconds = transport, timeout_seconds
         self.retries, self.longest_wait_seconds = retries, longest_wait_seconds
         self.directory_seconds, self.clock, self.pause = directory_seconds, clock, pause
+        self._directory_lock = threading.Lock()
         self._directory: dict[str, dict[str, MessageRecipient]] = {}
         self._directory_at: dict[str, datetime] = {}
 
@@ -180,9 +182,10 @@ class ContractCompany:
     # C4: contacts, cached for a few minutes.
 
     async def _contacts(self, merchant_id: str) -> dict[str, MessageRecipient]:
-        at = self._directory_at.get(merchant_id)
-        if at is not None and (self.clock() - at).total_seconds() < self.directory_seconds:
-            return self._directory[merchant_id]
+        with self._directory_lock:
+            at = self._directory_at.get(merchant_id)
+            if at is not None and (self.clock() - at).total_seconds() < self.directory_seconds:
+                return dict(self._directory[merchant_id])
         _, contacts = await self._pages(
             "/v1/coordination/directory", {"merchant_id": merchant_id, "limit": 100}, "contacts"
         )
@@ -194,8 +197,9 @@ class ContractCompany:
                 channel=contact.get("channel", "whatsapp"),
                 recipient_reference=contact["recipient_reference"],
             )
-        self._directory[merchant_id], self._directory_at[merchant_id] = found, self.clock()
-        return found
+        with self._directory_lock:
+            self._directory[merchant_id], self._directory_at[merchant_id] = found, self.clock()
+        return dict(found)
 
     # C2 / C3: one order.
 

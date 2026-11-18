@@ -28,13 +28,16 @@ SV38: with `record_turn`, every handled message or burst is reported with how lo
 and how long it took (`TurnTiming`), so slow replies can be explained. Recording only.
 """
 
+import threading
 import time
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from wasel_core.concurrency import LEVEL_PERSON, KeyedLocks
 from wasel_core.conversation.outbox import AFTER_THIS, ANSWER_NOW, MerchantOutbox
 from wasel_core.conversation.topics import (
     LABELS,
@@ -215,6 +218,9 @@ class TurnTiming:
     handled_seconds: float
 
 
+_DEFERRED_WAKES: ContextVar[list | None] = ContextVar("wasel_deferred_wakes", default=None)
+
+
 class FrontDoor:
     def __init__(
         self,
@@ -230,6 +236,7 @@ class FrontDoor:
         takeover: TakeoverTimings | None = None,
         retries: RetryTimings | None = None,
         record_turn: Callable[["TurnTiming"], None] | None = None,
+        person_locks: KeyedLocks | None = None,
     ) -> None:
         self.memory, self.messaging = memory, messaging
         self.handlers, self.coordination, self.clock = handlers, coordination, clock
@@ -244,8 +251,34 @@ class FrontDoor:
         # the person's next message (B2, unchanged).
         self.retries = retries
         self.record_turn = record_turn
-        self._burst: tuple[HeldMessage, ...] = ()
+        self.person_locks = person_locks or (
+            outbox.person_locks
+            if outbox is not None and getattr(outbox, "person_locks", None) is not None
+            else KeyedLocks(level=LEVEL_PERSON, name="person")
+        )
+        self._state_lock = threading.Lock()
+        self._bursts: dict[str, tuple[HeldMessage, ...]] = {}
         self.burst_errors: dict[MessageRecipient, Exception] = {}
+
+    def _set_burst(self, person, group: tuple[HeldMessage, ...]) -> None:
+        key = person_key(person)
+        with self._state_lock:
+            if group:
+                self._bursts[key] = group
+            else:
+                self._bursts.pop(key, None)
+
+    def _get_burst(self, person) -> tuple[HeldMessage, ...]:
+        with self._state_lock:
+            return self._bursts.get(person_key(person), ())
+
+    def burst_error_count(self) -> int:
+        with self._state_lock:
+            return len(self.burst_errors)
+
+    def burst_error_items(self) -> list[tuple[MessageRecipient, Exception]]:
+        with self._state_lock:
+            return list(self.burst_errors.items())
 
     def holds(self, event: Incoming) -> bool:
         """B3: plain text waits for the rest of its burst; taps and menu choices do not."""
@@ -258,18 +291,20 @@ class FrontDoor:
         the quiet period (N7). Text still waiting for its burst is kept for staff."""
         if self.takeover is None:
             raise ValueError("Staff takeover is not configured.")
-        now = self.clock()
-        if not self.memory.record_staff_message(person, message_id, text, now):
-            return Routed("duplicate")
-        self._hold_for_staff(person, now)
-        return Routed("staff_took_over")
+        with self.person_locks.hold(person_key(person)):
+            now = self.clock()
+            if not self.memory.record_staff_message(person, message_id, text, now):
+                return Routed("duplicate")
+            self._hold_for_staff(person, now)
+            return Routed("staff_took_over")
 
     async def pause(self, person) -> Routed:
         """N1: the manual switch; works when the channel reports nothing."""
         if self.takeover is None:
             raise ValueError("Staff takeover is not configured.")
-        self._hold_for_staff(person, self.clock())
-        return Routed("staff_took_over")
+        with self.person_locks.hold(person_key(person)):
+            self._hold_for_staff(person, self.clock())
+            return Routed("staff_took_over")
 
     def _hold_for_staff(self, person, now) -> None:
         self.memory.set_staff_until(person, now + timedelta(hours=self.takeover.quiet_hours))
@@ -278,13 +313,33 @@ class FrontDoor:
     async def hand_back(self, person) -> Routed:
         """N7: the agent returns. It says nothing by itself and replays nothing; coordination
         messages that waited go out now, unless the person is busy in an order or pickup."""
-        if self.memory.staff_until(person) is None:
-            return Routed("not_held")
-        self.memory.set_staff_until(person, None)
-        await self._release(person)
-        return Routed("handed_back")
+        with self.person_locks.hold(person_key(person)):
+            if self.memory.staff_until(person) is None:
+                return Routed("not_held")
+            self.memory.set_staff_until(person, None)
+            await self._release(person)
+            return Routed("handed_back")
 
     async def receive(self, event: Incoming) -> Routed:
+        now = self.clock()
+        if self.holds(event) and not (
+            self.takeover is not None and self.memory.staff_until(event.person) is not None
+        ):
+            held = self.memory.hold_inbound(
+                event.person, event.dedupe_key, event.text, event.reply_to, now
+            )
+            return Routed("held" if held else "duplicate")
+        with self.person_locks.hold(person_key(event.person)):
+            routed, wakes = await self.receive_locked(event)
+        if wakes:
+            await self.coordination.run_wakes(wakes)
+        return routed
+
+    async def receive_locked(self, event: Incoming) -> tuple[Routed, tuple]:
+        """Run one person's receive step while holding `person_locks.hold(person_key)`.
+
+        Returns `(routed, deferred_wakes)` so coordination case wakes execute after releasing
+        the person lock, preventing `person_lock -> case_lock` lock-order inversions."""
         now = self.clock()
         if self.takeover is not None and self.memory.staff_until(event.person) is not None:
             if event.menu is not None or not self.memory.staff_holding(event.person, now):
@@ -294,26 +349,31 @@ class FrontDoor:
                 kept = self.memory.keep_for_staff(
                     event.person, event.dedupe_key, event.text, event.reply_to, event.choice, now
                 )
-                return Routed("staff_holding" if kept else "duplicate")
+                return Routed("staff_holding" if kept else "duplicate"), ()
         if self.holds(event):
             held = self.memory.hold_inbound(
                 event.person, event.dedupe_key, event.text, event.reply_to, now
             )
-            return Routed("held" if held else "duplicate")
+            return Routed("held" if held else "duplicate"), ()
         if not self.memory.claim_inbound(event.person, event.dedupe_key, now):
-            return Routed("duplicate")
+            return Routed("duplicate"), ()
         if event.choice is not None and event.choice.startswith(SAY):
             # TM4: a task's own button stands for the words on it. Like any tap it is
             # handled at once (B3), after text sent just before it.
             event = replace(event, text=event.choice.removeprefix(SAY)[:200], choice=None)
+        wakes: list = []
+        token = _DEFERRED_WAKES.set(wakes)
         try:
             if self.bursts is not None:
                 await self._flush(event.person)  # text sent just before the tap comes first
-            return await self._timed(event.person, (), now, event)
+            routed = await self._timed(event.person, (), now, event)
+            return routed, tuple(wakes)
         except BaseException:
             # Nothing was decided, or the failure left it unclear: a redelivery may try again.
             self.memory.release_inbound(event.dedupe_key)
             raise
+        finally:
+            _DEFERRED_WAKES.reset(token)
 
     async def _route(self, event: Incoming) -> Routed:
         person = event.person
@@ -379,13 +439,11 @@ class FrontDoor:
 
     # MB1: bursts.
 
-    async def run_bursts(self, *, force: bool = False) -> int:
-        """Handle every burst whose wait is over (B1) or that has waited the longest allowed
-        (B2). A failure is kept in `burst_errors` and recorded. With `retries` (K3) the burst
-        is tried again after each wait; otherwise it waits for the person's next message."""
+    def ready_burst_people(self, *, force: bool = False) -> tuple[MessageRecipient, ...]:
+        """People whose held burst wait ended or whose retry is due."""
         if self.bursts is None:
-            return 0
-        now, handled = self.clock(), 0
+            return ()
+        now = self.clock()
         wait = timedelta(seconds=self.bursts.wait_seconds)
         longest = timedelta(seconds=self.bursts.longest_seconds)
         ready = [
@@ -396,16 +454,52 @@ class FrontDoor:
         if self.retries is not None:
             due = self.memory.retry_due(now, self.retries.delays_seconds)
             ready += [person for person in due if person not in ready]
-        for person in ready:
-            texts = [m.text for m in self.memory.pending(person)]
-            try:
-                await self._flush(person)
+        return tuple(ready)
+
+    async def _flush_locked(self, person: MessageRecipient) -> tuple[bool, tuple]:
+        texts = [m.text for m in self.memory.pending(person)]
+        if not texts:
+            return False, ()
+        wakes: list = []
+        token = _DEFERRED_WAKES.set(wakes)
+        try:
+            await self._flush(person)
+            with self._state_lock:
                 self.burst_errors.pop(person, None)
-                if self.retries is not None and texts and self.memory.pending(person) == ():
-                    self._cleared(person)
-            except Exception as error:
-                await self._failed(person, error, texts)
-            handled += 1
+            if self.retries is not None and texts and self.memory.pending(person) == ():
+                self._cleared(person)
+            return True, tuple(wakes)
+        except Exception as error:
+            await self._failed(person, error, texts)
+            return True, ()
+        finally:
+            _DEFERRED_WAKES.reset(token)
+
+    async def flush_person(self, person: MessageRecipient, *, non_blocking: bool = False) -> bool:
+        """Handle one person's pending burst under their person lock; run coordination wakes
+        after releasing the person lock."""
+        key = person_key(person)
+        if non_blocking:
+            with self.person_locks.try_hold(key) as owned:
+                if not owned:
+                    return False
+                handled, wakes = await self._flush_locked(person)
+        else:
+            with self.person_locks.hold(key):
+                handled, wakes = await self._flush_locked(person)
+        if wakes:
+            await self.coordination.run_wakes(wakes)
+        return handled
+
+    async def run_bursts(self, *, force: bool = False) -> int:
+        """Handle every burst whose wait is over (B1) or that has waited the longest allowed
+        (B2). A failure is kept in `burst_errors` and recorded. With `retries` (K3) the burst
+        is tried again after each wait; otherwise it waits for the person's next message."""
+        ready = self.ready_burst_people(force=force)
+        handled = 0
+        for person in ready:
+            if await self.flush_person(person, non_blocking=True):
+                handled += 1
         return handled
 
     def _cleared(self, person) -> None:
@@ -417,7 +511,8 @@ class FrontDoor:
         slow or that the team will follow up. Technical text never reaches them."""
         now = self.clock()
         tries = self.memory.mark_pending_tried(person, now)
-        self.burst_errors[person] = error
+        with self._state_lock:
+            self.burst_errors[person] = error
         reason = getattr(error, "reason", None) or f"{type(error).__name__}: {error}"
         self.memory.record_turn_failure(person, tries, reason[:4000], texts, now)
         if self.retries is None:
@@ -446,11 +541,11 @@ class FrontDoor:
                 dedupe_key=group[-1].dedupe_key,
                 reply_to=group[0].reply_to,
             )
-            self._burst = group
+            self._set_burst(person, group)
             try:
                 routed = await self._timed(person, group, None, event)
             finally:
-                self._burst = ()
+                self._set_burst(person, ())
             if routed.route == "superseded":
                 return  # B6: read again together with the newer message
             self.memory.clear_pending(person, group[-1].sequence)
@@ -503,7 +598,8 @@ class FrontDoor:
     def newer(self, person) -> bool:
         """B6, for a task about to do something that cannot be undone: has this person
         written again since the burst being handled?"""
-        return bool(self._burst) and self.memory.pending_after(person, self._burst[-1].sequence)
+        burst = self._get_burst(person)
+        return bool(burst) and self.memory.pending_after(person, burst[-1].sequence)
 
     async def _start(self, person, kind: TopicKind) -> Routed:
         now = self.clock()
@@ -514,7 +610,7 @@ class FrontDoor:
 
     async def _continue(self, topic: Topic, text: str) -> Routed:
         self.memory.touch(topic.topic_id, self.clock())
-        handler, group = self.handlers[topic.kind], self._burst
+        handler, group = self.handlers[topic.kind], self._get_burst(topic.person)
         if group and hasattr(handler, "receive_many"):
             reply = await handler.receive_many(topic, group)
         else:
@@ -551,13 +647,27 @@ class FrontDoor:
     async def _to_coordination(
         self, event: Incoming, reply_to="unchanged", released_references=()
     ) -> Routed:
+        kwargs = {"released_references": released_references} if released_references else {}
+        effective_reply_to = event.reply_to if reply_to == "unchanged" else reply_to
+        deferred = _DEFERRED_WAKES.get()
+        if deferred is not None and hasattr(self.coordination, "receive_attributed"):
+            result, wakes = await self.coordination.receive_attributed(
+                event.person,
+                event.text,
+                dedupe_key=event.dedupe_key,
+                reply_to=effective_reply_to,
+                choice=event.choice,
+                **kwargs,
+            )
+            deferred.extend(wakes)
+            return Routed(f"coordination:{result}")
         result = await self.coordination.receive(
             event.person,
             event.text,
             dedupe_key=event.dedupe_key,
-            reply_to=event.reply_to if reply_to == "unchanged" else reply_to,
+            reply_to=effective_reply_to,
             choice=event.choice,
-            **({"released_references": released_references} if released_references else {}),
+            **kwargs,
         )
         return Routed(f"coordination:{result}")
 
@@ -697,53 +807,96 @@ class FrontDoor:
         if self.takeover is not None:
             for person, until in self.memory.staff_holds():
                 if now >= until:  # N7: quiet period over; held coordination goes out
-                    await self.hand_back(person)
-                    handled += 1
-        for topic in self.memory.idle_active(now - timedelta(hours=t.idle_hours)):
-            language = self.memory.language(topic.person)
-            await self._save(topic)
-            if topic.kind == TopicKind.PICKUP:
-                await self._say(topic.person, None, _bilingual(PICKUP_CLOSED, language))
-            else:
-                draft = self.memory.draft(topic.topic_id)
-                changed_at = datetime.fromisoformat(draft["last_change_at"])
-                until = _day(changed_at + timedelta(days=t.keep_days))
-                await self._say(
-                    topic.person,
-                    None,
-                    _bilingual(AUTO_SAVED, language, until=until),
-                    choices=(
-                        MessageChoice(
-                            choice_id=f"{OPEN_DRAFT}{topic.topic_id}", title="Open draft"
+                    with self.person_locks.try_hold(person_key(person)) as owned:
+                        if not owned:
+                            continue
+                        current_until = self.memory.staff_until(person)
+                        if current_until is not None and now >= current_until:
+                            await self.hand_back(person)
+                            handled += 1
+        idle_cutoff = now - timedelta(hours=t.idle_hours)
+        for topic in self.memory.idle_active(idle_cutoff):
+            with self.person_locks.try_hold(person_key(topic.person)) as owned:
+                if not owned:
+                    continue
+                current = self.memory.active(topic.person)
+                if (
+                    current is None
+                    or current.topic_id != topic.topic_id
+                    or current.updated_at >= idle_cutoff
+                ):
+                    continue
+                language = self.memory.language(current.person)
+                await self._save(current)
+                if current.kind == TopicKind.PICKUP:
+                    await self._say(current.person, None, _bilingual(PICKUP_CLOSED, language))
+                else:
+                    draft = self.memory.draft(current.topic_id)
+                    changed_at = datetime.fromisoformat(draft["last_change_at"])
+                    until = _day(changed_at + timedelta(days=t.keep_days))
+                    await self._say(
+                        current.person,
+                        None,
+                        _bilingual(AUTO_SAVED, language, until=until),
+                        choices=(
+                            MessageChoice(
+                                choice_id=f"{OPEN_DRAFT}{current.topic_id}", title="Open draft"
+                            ),
                         ),
-                    ),
-                )
-            await self._release(topic.person)
-            handled += 1
-        for topic, _ in self.memory.drafts_changed_before(now - timedelta(days=t.keep_days)):
-            self.memory.delete_draft(topic.topic_id, now)
-            handled += 1
-        for topic, reminded in self.memory.drafts_changed_before(
-            now - timedelta(days=t.remind_day)
-        ):
+                    )
+                await self._release(current.person)
+                handled += 1
+        delete_cutoff = now - timedelta(days=t.keep_days)
+        for topic, _ in self.memory.drafts_changed_before(delete_cutoff):
+            with self.person_locks.try_hold(person_key(topic.person)) as owned:
+                if not owned:
+                    continue
+                current_topic = self.memory.topic(topic.topic_id)
+                draft = self.memory.draft(topic.topic_id)
+                if (
+                    current_topic is None
+                    or current_topic.state != TopicState.SAVED
+                    or draft is None
+                    or draft["deleted_at"] is not None
+                    or datetime.fromisoformat(draft["last_change_at"]) >= delete_cutoff
+                ):
+                    continue
+                self.memory.delete_draft(topic.topic_id, now)
+                handled += 1
+        remind_cutoff = now - timedelta(days=t.remind_day)
+        for topic, reminded in self.memory.drafts_changed_before(remind_cutoff):
             if reminded:
                 continue
-            draft = self.memory.draft(topic.topic_id)
-            changed = datetime.fromisoformat(draft["last_change_at"])
-            language = self.memory.language(topic.person)
-            text = _bilingual(
-                REMINDER,
-                language,
-                date=_day(topic.started_at),
-                until=_day(changed + timedelta(days=t.keep_days)),
-            )
-            choices = (
-                MessageChoice(choice_id=f"{OPEN_DRAFT}{topic.topic_id}", title="Open draft"),
-                MessageChoice(choice_id=f"{DELETE_DRAFT}{topic.topic_id}", title="Delete now"),
-            )
-            await self._say(topic.person, None, text, choices=choices)
-            self.memory.mark_reminded(topic.topic_id, now)
-            handled += 1
+            with self.person_locks.try_hold(person_key(topic.person)) as owned:
+                if not owned:
+                    continue
+                current_topic = self.memory.topic(topic.topic_id)
+                draft = self.memory.draft(topic.topic_id)
+                if (
+                    current_topic is None
+                    or current_topic.state != TopicState.SAVED
+                    or draft is None
+                    or draft["deleted_at"] is not None
+                    or draft["reminded_at"] is not None
+                ):
+                    continue
+                changed = datetime.fromisoformat(draft["last_change_at"])
+                if changed >= remind_cutoff:
+                    continue
+                language = self.memory.language(topic.person)
+                text = _bilingual(
+                    REMINDER,
+                    language,
+                    date=_day(topic.started_at),
+                    until=_day(changed + timedelta(days=t.keep_days)),
+                )
+                choices = (
+                    MessageChoice(choice_id=f"{OPEN_DRAFT}{topic.topic_id}", title="Open draft"),
+                    MessageChoice(choice_id=f"{DELETE_DRAFT}{topic.topic_id}", title="Delete now"),
+                )
+                await self._say(topic.person, None, text, choices=choices)
+                self.memory.mark_reminded(topic.topic_id, now)
+                handled += 1
         return handled
 
     async def _release(self, person) -> tuple[str, ...]:
@@ -775,13 +928,35 @@ class FrontDoor:
         `expect`: the saved states this message may follow (SV5: a manual check may follow
         an "unknown" result)."""
         found = self.memory.awaited(reference)
-        if found is None or found[1] not in expect:
+        if found is None:
             raise ValueError("No confirmed order is waiting for this result")
-        topic = found[0]
-        result = await self._say(topic.person, topic, text, reference=message_reference)
-        if result.status == "accepted":
+        with self.person_locks.hold(person_key(found[0].person)):
+            found = self.memory.awaited(reference)
+            if found is None or found[1] not in expect:
+                raise ValueError("No confirmed order is waiting for this result")
+            topic = found[0]
+            result = await self._say(topic.person, topic, text, reference=message_reference)
+            if result.status == "accepted":
+                self.memory.set_result(reference, state)
+            return result
+
+    def mark_result(
+        self,
+        reference: str,
+        *,
+        state: Literal["pending", "created", "not_created", "unknown"],
+        expect: tuple[str, ...] = ("pending",),
+    ) -> bool:
+        """SV5: update a confirmed order's result state under the person's lock without sending."""
+        found = self.memory.awaited(reference)
+        if found is None:
+            return False
+        with self.person_locks.hold(person_key(found[0].person)):
+            found = self.memory.awaited(reference)
+            if found is None or found[1] not in expect:
+                return False
             self.memory.set_result(reference, state)
-        return result
+            return True
 
     async def _say(self, person, topic: Topic | None, text: str, choices=(), reference=None):
         """Send one message, starting with its topic label (CR8), and remember its topic."""

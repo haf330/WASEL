@@ -78,8 +78,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   menu reply; each person's current topic is kept in SQLite (schema 13). The workspace
   playground connects intake and pickup to it and was live-checked (CR-4a).
   `wasel_runtime.order_task.OrderTask` checkpoints active order state and restores drafts;
-  `wasel_runtime.front_door.FrontDoorRuntime` serializes entry and runs a stoppable draft
-  timer (CR-4b step 3, schema 16). Hosts still supply account context and integrations.
+  `wasel_runtime.front_door.FrontDoorRuntime` orders each person's turns under per-person locks
+  while running unrelated people concurrently across a bounded worker pool
+  (`max_turn_workers`, default `8`) and running a stoppable draft/burst timer (CR-4b step 3,
+  schema 16). Hosts still supply account context and integrations.
   Final live wiring check (CR14): active-order restart/confirmation, saved-draft reopen,
   automatic reminder/deletion; 9 calls, USD 0.004708780. A discovered deadline mismatch is
   corrected offline. CR15 protects the fresh-summary follow-up with a code-owned
@@ -137,8 +139,13 @@ Local synthetic workflow, not production. Details live in `docs/`:
   (K3, schema 24) are retried automatically and never ask the person to resend; the order
   model tries OpenAI, then Azure regions (K1), with Claude Haiku 5.5 as an
   optional last route (K2, off by default). Every order-model call and every handled
-  message or burst is timed beside the usage records (SV38). On plain turns the reading call's
-  drafted reply is sent without a second call (SV44).
+  Every handled message or burst is timed beside the usage records (SV38). On plain turns the
+  reading call's drafted reply is sent without a second call (SV44). Bounded concurrency
+  (M139): front-door bursts (`max_turn_workers`, default `8`) and coordination wakes
+  (`max_coordination_workers`, default `4`) run across distinct people and cases with
+  strict lock ordering (`LEVEL_POLL -> LEVEL_CASE -> LEVEL_PERSON`), while `Service` enables
+  SQLite `WAL` mode + `5 s` busy wait (`BEGIN IMMEDIATE` on direct writers) and exposes
+  worker/queue/lock-wait counts on `/health` and `/operations`.
   Container packaging (S2 / S2b / S2c): `Dockerfile` (non-root Python 3.12 slim + `tzdata`,
   `/health` probe returning 503 on worker/timer failures), `docker-compose.yml` (single `app`
   service with `--auto-init`, `restart: unless-stopped`, local named volume `wasel_data`, host

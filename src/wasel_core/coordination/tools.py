@@ -8,12 +8,14 @@ staff change wins over an old plan (M13). A rule failure returns a refusal for t
 
 import json
 import re
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated, Literal
 
 from pydantic import Field
 
+from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.contacts import holder_route
 from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.coordination import (
@@ -950,20 +952,27 @@ class CaseTools:
         self._check_outgoing(role, text)
         if action.asks_to_act:
             text = f"{text}\n\n{FOLLOW_THROUGH_QUESTION}"
-        message = await self._send(role, thread, text, key)
-        if action.asks_to_act and message.state == OutboundState.SENT:
-            self.store.save_commitment(
-                self.merchant_id,
-                DecisionCommitment(
-                    proposal_id=proposal.proposal_id,
-                    case_id=self.case.case_id,
-                    thread_id=thread.thread_id,
-                    role=role,
-                    decision_message_id=message.message_id,
-                    asked_at=self.clock(),
-                ),
-            )
-            self._schedule_silence(role, thread)
+        person_locks = getattr(self.messenger, "person_locks", None)
+        lock_ctx = (
+            person_locks.hold(person_key(thread.recipient))
+            if person_locks is not None
+            else nullcontext()
+        )
+        with lock_ctx:
+            message = await self._send(role, thread, text, key)
+            if action.asks_to_act and message.state == OutboundState.SENT:
+                self.store.save_commitment(
+                    self.merchant_id,
+                    DecisionCommitment(
+                        proposal_id=proposal.proposal_id,
+                        case_id=self.case.case_id,
+                        thread_id=thread.thread_id,
+                        role=role,
+                        decision_message_id=message.message_id,
+                        asked_at=self.clock(),
+                    ),
+                )
+                self._schedule_silence(role, thread)
         return {"sent": message.state == OutboundState.SENT, "state": message.state}
 
     async def _tool_record_follow_through(self, action) -> dict:

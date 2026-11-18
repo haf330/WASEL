@@ -280,7 +280,9 @@ def serve(settings, args) -> int:
     with acquire_serve_lock(settings.application_database):
         ensure_service_storage(settings, initialize_databases=auto_init, initialize_ledgers=True)
         endpoint = live_endpoint(settings, credentials_file)
-        database = SQLiteDatabase(settings.application_database, dataset="synthetic")
+        database = SQLiteDatabase(
+            settings.application_database, dataset="synthetic", timeout_seconds=5.0, wal=True
+        )
         frinzo = None
         if settings.service.frinzo is not None:
             if whatsapp_settings is not None:

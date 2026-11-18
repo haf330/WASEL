@@ -1,97 +1,200 @@
-"""Serialized front-door entry and stoppable draft timer for a synchronous channel host.
+"""Per-person front-door entry, bounded burst pool, and stoppable draft timer.
 
 MB1: when the front door groups bursts, text messages are stored without waiting for the
-lock, and a second stoppable thread handles each burst once its wait is over.
-
-All receive/run_due calls share one lock, including timer ticks. Model turns run to completion
-before an idle save can inspect their state. Timer failures are retained and surfaced by the
-host; no failed tick is hidden as success. This is one-process synchronization, not a worker
-lease or a real messaging adapter.
+person's lock, and a stoppable burst driver fans ready people out across a bounded worker
+pool (`max_turn_workers`). Unrelated people run concurrently while every action for the same
+person stays strictly ordered under `door.person_locks`. Timer failures are retained and
+surfaced by the host; no failed tick is hidden as success.
 """
+
+from __future__ import annotations
 
 import asyncio
 import logging
 import math
 import threading
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, as_completed, wait
 
+from wasel_core.concurrency import LEVEL_PERSON, KeyedLocks
 from wasel_core.conversation.front_door import FrontDoor, Incoming, Routed
+from wasel_core.conversation.topics import person_key
 
 log = logging.getLogger("wasel.front_door")
 
 
 class FrontDoorRuntime:
     def __init__(
-        self, door: FrontDoor, *, timer_seconds: float = 60, burst_tick_seconds: float = 0.5
+        self,
+        door: FrontDoor,
+        *,
+        timer_seconds: float = 60,
+        burst_tick_seconds: float = 0.5,
+        max_turn_workers: int = 8,
     ):
         if not all(math.isfinite(s) and s > 0 for s in (timer_seconds, burst_tick_seconds)):
             raise ValueError("timer interval must be positive and finite")
+        if max_turn_workers < 1:
+            raise ValueError("max_turn_workers must be at least 1")
         self.door, self.timer_seconds = door, timer_seconds
         self.burst_tick_seconds = burst_tick_seconds
+        self.max_turn_workers = max_turn_workers
         self._burst_thread: threading.Thread | None = None
         self._groups = getattr(door, "bursts", None) is not None
-        self.lock = threading.RLock()
+        door_locks = getattr(door, "person_locks", None)
+        self.person_locks = (
+            door_locks if door_locks is not None else KeyedLocks(level=LEVEL_PERSON, name="person")
+        )
+        # Lightweight test doubles without per-person locks fall back to stub serialization.
+        self._legacy_lock = threading.RLock() if door_locks is None else None
+        self._turn_slots = threading.BoundedSemaphore(max_turn_workers)
+        self._turn_pool = ThreadPoolExecutor(
+            max_workers=max_turn_workers, thread_name_prefix="wasel-turn"
+        )
+        self._active_lock = threading.Lock()
+        self._active_turns = 0
         self.timer_error: Exception | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
+    @property
+    def active_turn_workers(self) -> int:
+        with self._active_lock:
+            return self._active_turns
+
+    def _inc_active(self) -> None:
+        with self._active_lock:
+            self._active_turns += 1
+
+    def _dec_active(self) -> None:
+        with self._active_lock:
+            self._active_turns = max(0, self._active_turns - 1)
+
     def receive(self, event: Incoming) -> Routed:
+        if (
+            self._legacy_lock is not None
+            or event is None
+            or not hasattr(self.door, "receive_locked")
+        ):
+            self._turn_slots.acquire()
+            self._inc_active()
+            try:
+                guard = self._legacy_lock or self.person_locks.hold(
+                    person_key(event.person) if event is not None else "__legacy__"
+                )
+                with guard:
+                    return asyncio.run(self.door.receive(event))
+            finally:
+                self._dec_active()
+                self._turn_slots.release()
         staffed = getattr(self.door, "takeover", None) is not None
+        key = person_key(event.person)
         if staffed and self.door.memory.staff_until(event.person) is not None:
-            # A conversation staff hold may be handed back by this event: take the lock.
-            with self.lock:
-                return asyncio.run(self.door.receive(event))
-        if self._groups and self.door.holds(event):
+            with self.person_locks.hold(key):
+                now = self.door.clock()
+                if event.menu is None and self.door.memory.staff_holding(event.person, now):
+                    kept = self.door.memory.keep_for_staff(
+                        event.person,
+                        event.dedupe_key,
+                        event.text,
+                        event.reply_to,
+                        event.choice,
+                        now,
+                    )
+                    return Routed("staff_holding" if kept else "duplicate")
+        if (
+            self._groups
+            and self.door.holds(event)
+            and not (staffed and self.door.memory.staff_until(event.person) is not None)
+        ):
             # MB1: holding a text message only writes to the database, so it never waits
             # behind a running turn; that turn can then see the newer message (B5/B6).
             return asyncio.run(self.door.receive(event))
-        with self.lock:
-            return asyncio.run(self.door.receive(event))
+        wakes: tuple = ()
+        self._turn_slots.acquire()
+        self._inc_active()
+        try:
+            with self.person_locks.hold(key):
+                routed, wakes = asyncio.run(self.door.receive_locked(event))
+        finally:
+            self._dec_active()
+            self._turn_slots.release()
+        if wakes:
+            asyncio.run(self.door.coordination.run_wakes(wakes))
+        return routed
 
     def staff_wrote(self, person, text: str, message_id: str) -> Routed:
-        """SN2: staff events are serialized with turns like any other entry."""
-        with self.lock:
-            return asyncio.run(self.door.staff_wrote(person, text, message_id))
+        """SN2: staff events are serialized per person like any other entry."""
+        return asyncio.run(self.door.staff_wrote(person, text, message_id))
 
     def pause(self, person) -> Routed:
-        with self.lock:
-            return asyncio.run(self.door.pause(person))
+        return asyncio.run(self.door.pause(person))
 
     def hand_back(self, person) -> Routed:
-        with self.lock:
-            return asyncio.run(self.door.hand_back(person))
+        return asyncio.run(self.door.hand_back(person))
+
+    def _run_burst_person(self, person, *, non_blocking: bool) -> bool:
+        self._turn_slots.acquire()
+        self._inc_active()
+        try:
+            return asyncio.run(self.door.flush_person(person, non_blocking=non_blocking))
+        finally:
+            self._dec_active()
+            self._turn_slots.release()
+
+    def _run_burst_from_slot(self, person) -> bool:
+        self._inc_active()
+        try:
+            return asyncio.run(self.door.flush_person(person, non_blocking=True))
+        finally:
+            self._dec_active()
+            self._turn_slots.release()
 
     def run_bursts(self, *, force: bool = False) -> int:
-        with self.lock:
-            return asyncio.run(self.door.run_bursts(force=force))
+        ready = self.door.ready_burst_people(force=force)
+        if not ready:
+            return 0
+        if len(ready) == 1 or self.max_turn_workers == 1:
+            return sum(1 for person in ready if self._run_burst_person(person, non_blocking=True))
+        futures = [
+            self._turn_pool.submit(self._run_burst_person, person, non_blocking=True)
+            for person in ready
+        ]
+        return sum(1 for future in as_completed(futures) if future.result())
 
     def run_due(self) -> int:
-        with self.lock:
-            return asyncio.run(self.door.run_due())
+        if self._legacy_lock is not None:
+            with self._legacy_lock:
+                return asyncio.run(self.door.run_due())
+        return asyncio.run(self.door.run_due())
 
     def awaits_result(self, reference: str) -> bool:
-        with self.lock:
-            return self.door.awaits_result(reference)
+        found = self.door.memory.awaited(reference)
+        return found is not None and found[1] == "pending"
 
     def report_result(
         self, reference: str, text: str, *, state: str, message_reference, expect=("pending",)
     ):
-        """OL2: the background worker's result message, serialized with merchant turns."""
-        with self.lock:
-            return asyncio.run(
-                self.door.report_result(
-                    reference,
-                    text,
-                    state=state,
-                    message_reference=message_reference,
-                    expect=expect,
-                )
+        """OL2: the background worker's result message, serialized per person."""
+        return asyncio.run(
+            self.door.report_result(
+                reference,
+                text,
+                state=state,
+                message_reference=message_reference,
+                expect=expect,
             )
+        )
 
     def result_state(self, reference: str) -> str | None:
         """SV5: the saved result state of a confirmed order, or None if no topic waits."""
-        with self.lock:
-            found = self.door.memory.awaited(reference)
+        found = self.door.memory.awaited(reference)
         return found[1] if found else None
+
+    def mark_result(
+        self, reference: str, *, state: str, expect: tuple[str, ...] = ("pending",)
+    ) -> bool:
+        """SV5: record a confirmed order's result state under the person's lock."""
+        return self.door.mark_result(reference, state=state, expect=expect)
 
     def start_timer(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -108,13 +211,44 @@ class FrontDoorRuntime:
 
     def _tick_bursts(self) -> None:
         # A failed burst is kept in door.burst_errors; only a storage failure stops the timer.
-        while not self._stop.wait(self.burst_tick_seconds):
-            try:
-                self.run_bursts()
-            except Exception as error:
-                self.timer_error = error
-                log.exception("front-door burst timer stopped (%s)", type(error).__name__)
-                return
+        inflight: dict[Future, str] = {}
+        try:
+            while not self._stop.is_set():
+                try:
+                    for done in [f for f in inflight if f.done()]:
+                        inflight.pop(done)
+                        done.result()
+                    ready = self.door.ready_burst_people(force=False)
+                    active_keys = set(inflight.values())
+                    for person in ready:
+                        key = person_key(person)
+                        if key in active_keys:
+                            continue
+                        if not self._turn_slots.acquire(blocking=False):
+                            break
+                        try:
+                            future = self._turn_pool.submit(self._run_burst_from_slot, person)
+                        except BaseException:
+                            self._turn_slots.release()
+                            raise
+                        inflight[future] = key
+                        active_keys.add(key)
+                except Exception as error:
+                    self.timer_error = error
+                    log.exception("front-door burst timer stopped (%s)", type(error).__name__)
+                    return
+                if inflight:
+                    wait(inflight, timeout=self.burst_tick_seconds, return_when=FIRST_COMPLETED)
+                elif self._stop.wait(self.burst_tick_seconds):
+                    return
+        finally:
+            if inflight:
+                wait(inflight)
+                for future in inflight:
+                    try:
+                        future.result()
+                    except Exception:
+                        pass
 
     def _tick(self) -> None:
         # Run once at startup, then periodically, so overdue drafts do not need an inbound.
@@ -133,3 +267,4 @@ class FrontDoorRuntime:
         for thread in (self._thread, self._burst_thread):
             if thread is not None:
                 thread.join()
+        self._turn_pool.shutdown(wait=True)

@@ -10,14 +10,18 @@ other.
 import asyncio
 import json
 import re
+import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from wasel_core.concurrency import LEVEL_CASE, LEVEL_PERSON, LEVEL_POLL, KeyedLocks
+from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.clocks import clock_triggers
 from wasel_core.coordination.contacts import holder_route
 from wasel_core.coordination.messages import CaseMessenger
@@ -245,7 +249,8 @@ class ReceiveResult:
 
 
 class CaseCoordinator:
-    """Turns events into wakes, one at a time, so one person's messages stay in order (M16)."""
+    """Turns events into wakes per case, serializing per-person attribution/sends while
+    allowing unrelated cases to run in a bounded worker pool (M16, M139)."""
 
     def __init__(
         self,
@@ -258,21 +263,81 @@ class CaseCoordinator:
         actor_reference: str,
         router: ReplyRouter | None = None,
         clock=utc_now,
+        person_locks: KeyedLocks | None = None,
+        max_workers: int = 4,
     ) -> None:
+        if max_workers < 1:
+            raise ValueError("max_workers must be at least 1")
         self.store, self.company, self.policy = store, company, policy
         self.actor_reference, self.clock = actor_reference, clock
-        self.messenger = CaseMessenger(store, messaging, clock=clock)
+        self.person_locks = person_locks or KeyedLocks(level=LEVEL_PERSON, name="person")
+        self.case_locks = KeyedLocks(level=LEVEL_CASE, name="case")
+        self.poll_locks = KeyedLocks(level=LEVEL_POLL, name="poll")
+        self.messenger = CaseMessenger(
+            store, messaging, clock=clock, person_locks=self.person_locks
+        )
         # CR-2: a merchant outbox in front of the channel says who is busy in an order.
         self.holding = getattr(messaging, "is_holding", None)
         self.agent = agent_factory(self.messenger)
         self.router = router
-        self.lock = asyncio.Lock()
+        self.max_workers = max_workers
+        self._wake_pool = ThreadPoolExecutor(
+            max_workers=max_workers, thread_name_prefix="wasel-coord"
+        )
+        self._active_lock = threading.Lock()
+        self._active_case_counts: dict[str, int] = {}
+
+    def configure_concurrency(
+        self, *, person_locks: KeyedLocks | None = None, max_workers: int | None = None
+    ) -> None:
+        """Bind shared person locks and worker-pool ceiling from the host service."""
+        if person_locks is not None:
+            self.person_locks = person_locks
+            self.messenger.person_locks = person_locks
+        if max_workers is not None and max_workers != self.max_workers:
+            if max_workers < 1:
+                raise ValueError("max_workers must be at least 1")
+            self._wake_pool.shutdown(wait=True)
+            self.max_workers = max_workers
+            self._wake_pool = ThreadPoolExecutor(
+                max_workers=max_workers, thread_name_prefix="wasel-coord"
+            )
+
+    @property
+    def active_workers(self) -> int:
+        with self._active_lock:
+            return len(self._active_case_counts)
+
+    def _enter_case(self, case_id: UUID) -> None:
+        key = str(case_id)
+        with self._active_lock:
+            self._active_case_counts[key] = self._active_case_counts.get(key, 0) + 1
+
+    def _exit_case(self, case_id: UUID) -> None:
+        key = str(case_id)
+        with self._active_lock:
+            remaining = self._active_case_counts.get(key, 0) - 1
+            if remaining <= 0:
+                self._active_case_counts.pop(key, None)
+            else:
+                self._active_case_counts[key] = remaining
+
+    def close(self) -> None:
+        self._wake_pool.shutdown(wait=True)
 
     # Events
 
-    async def poll_rejections(self, merchant_id: str) -> tuple[CoordinationCase, ...]:
+    async def poll_rejections(
+        self,
+        merchant_id: str,
+        *,
+        run_wakes: bool = True,
+        wake_sink: list | None = None,
+    ) -> tuple[CoordinationCase, ...]:
         """Open a case for each new rejection. A repeated event opens nothing."""
-        async with self.lock:
+        wakes: list = []
+        opened_keys: list[tuple[str, UUID]] = []
+        with self.poll_locks.hold(merchant_id):
             context = await self._context(merchant_id)
             if context is None:
                 return ()
@@ -280,14 +345,19 @@ class CaseCoordinator:
             result = await self.company.list_cancellation_rejections(request)
             if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
                 return ()
-            opened = []
             for event in result.events:
-                case = await self._open_rejection(event)
+                case = await self._open_rejection(event, defer_wake=wakes)
                 if case is not None:
-                    opened.append(case)
-            return tuple(opened)
+                    opened_keys.append((case.merchant_id, case.case_id))
+        if wake_sink is not None and wakes:
+            wake_sink.extend(wakes)
+        if run_wakes and wakes:
+            await self.run_wakes(tuple(wakes))
+        return tuple(self.store.load_case(m, cid) for m, cid in opened_keys)
 
-    async def _open_rejection(self, event: CancellationRejection) -> CoordinationCase | None:
+    async def _open_rejection(
+        self, event: CancellationRejection, *, defer_wake: list | None = None
+    ) -> CoordinationCase | None:
         trigger = CoordinationTrigger(
             merchant_id=event.merchant_id,
             company_order_number=event.company_order_number,
@@ -298,19 +368,30 @@ class CaseCoordinator:
             recorded_at=self.clock(),
             data=event.model_dump(mode="json"),
         )
-        return await self._accept_trigger(trigger, rejection=event)
+        return await self._accept_trigger(trigger, rejection=event, defer_wake=defer_wake)
 
-    async def _accept_trigger(self, trigger, *, rejection=None):
+    async def _accept_trigger(self, trigger, *, rejection=None, defer_wake: list | None = None):
         case, fresh, marker = self.store.accept_trigger(trigger, rejection=rejection)
         if not fresh:
             return None
         if self._can_wake(case):
+            if defer_wake is not None:
+                defer_wake.append((case, marker.note, marker))
+                return case
             await self._wake(case, marker.note, marker)
         return self.store.load_case(case.merchant_id, case.case_id)
 
-    async def poll_delays(self, merchant_id: str) -> tuple[CoordinationCase, ...]:
+    async def poll_delays(
+        self,
+        merchant_id: str,
+        *,
+        run_wakes: bool = True,
+        wake_sink: list | None = None,
+    ) -> tuple[CoordinationCase, ...]:
         """Attach each new Delayed event immediately; repeated events create no new work."""
-        async with self.lock:
+        wakes: list = []
+        changed_keys: list[tuple[str, UUID]] = []
+        with self.poll_locks.hold(merchant_id):
             context = await self._context(merchant_id)
             if context is None:
                 return ()
@@ -319,14 +400,19 @@ class CaseCoordinator:
             result = await self.company.list_delay_events(request)
             if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
                 return ()
-            changed = []
             for event in result.events:
-                case = await self._accept_delay(event)
+                case = await self._accept_delay(event, defer_wake=wakes)
                 if case is not None:
-                    changed.append(case)
-            return tuple(changed)
+                    changed_keys.append((case.merchant_id, case.case_id))
+        if wake_sink is not None and wakes:
+            wake_sink.extend(wakes)
+        if run_wakes and wakes:
+            await self.run_wakes(tuple(wakes))
+        return tuple(self.store.load_case(m, cid) for m, cid in changed_keys)
 
-    async def _accept_delay(self, event: DelayEvent) -> CoordinationCase | None:
+    async def _accept_delay(
+        self, event: DelayEvent, *, defer_wake: list | None = None
+    ) -> CoordinationCase | None:
         return await self._accept_trigger(
             CoordinationTrigger(
                 merchant_id=event.merchant_id,
@@ -337,7 +423,8 @@ class CaseCoordinator:
                 occurred_at=event.step.occurred_at,
                 recorded_at=self.clock(),
                 data=event.model_dump(mode="json"),
-            )
+            ),
+            defer_wake=defer_wake,
         )
 
     # SV50 (CC1–CC3): company updates read page by page from a saved position.
@@ -349,6 +436,8 @@ class CaseCoordinator:
         limit: int = 100,
         max_pages: int = 20,
         catch_up_hours: float = 24,
+        run_wakes: bool = True,
+        wake_sink: list | None = None,
     ) -> FeedPoll:
         """Read new company updates from the saved position and handle each once.
 
@@ -359,10 +448,17 @@ class CaseCoordinator:
         An expired position records a gap and reads what the company still keeps (CC3). A
         missed delay or rejection older than `catch_up_hours` opens no case (CC7). Both the
         first connection and a gap re-read the active orders."""
-        async with self.lock:
-            poll, sweep = await self._read_events(merchant_id, limit, max_pages, catch_up_hours)
+        with self.poll_locks.hold(merchant_id):
+            poll, sweep = await self._read_events(
+                merchant_id,
+                limit,
+                max_pages,
+                catch_up_hours,
+                run_wakes=run_wakes,
+                wake_sink=wake_sink,
+            )
         if sweep:
-            await self.check_clocks(merchant_id)
+            await self.check_clocks(merchant_id, run_wakes=run_wakes, wake_sink=wake_sink)
         return poll
 
     async def _start_from_now(self, context, merchant_id):
@@ -374,7 +470,16 @@ class CaseCoordinator:
         self.store.save_feed_cursor(merchant_id, page.next_cursor, at=self.clock())
         return None
 
-    async def _read_events(self, merchant_id, limit, max_pages, catch_up_hours):
+    async def _read_events(
+        self,
+        merchant_id,
+        limit,
+        max_pages,
+        catch_up_hours,
+        *,
+        run_wakes: bool = True,
+        wake_sink: list | None = None,
+    ):
         totals = {"pages": 0, "events": 0, "handled": 0, "repeated": 0, "too_old": 0}
 
         def summary(status, reason=None, **extra):
@@ -411,14 +516,23 @@ class CaseCoordinator:
             totals["pages"] += 1
             totals["events"] += len(page.events)
             too_old = 0
+            page_wakes: list = []
             for event in page.events:
-                outcome = await self._handle_event(context, event, oldest)
+                outcome = await self._handle_event(context, event, oldest, defer_wake=page_wakes)
                 if outcome is None:  # a lookup it needs failed: read this page again later
+                    if wake_sink is not None and page_wakes:
+                        wake_sink.extend(page_wakes)
+                    if run_wakes and page_wakes:
+                        await self.run_wakes(tuple(page_wakes))
                     return summary(
                         LogisticsReadStatus.TEMPORARILY_UNAVAILABLE, "lookup_failed"
                     ), False
                 too_old += outcome == "too_old"
                 totals["repeated" if outcome == "repeated" else "handled"] += 1
+            if wake_sink is not None and page_wakes:
+                wake_sink.extend(page_wakes)
+            if run_wakes and page_wakes:
+                await self.run_wakes(tuple(page_wakes))
             if too_old and not totals["too_old"]:  # one warning per reading pass
                 self.store.record_feed_gap(merchant_id, "updates_too_old", at=self.clock())
             totals["too_old"] += too_old
@@ -428,7 +542,9 @@ class CaseCoordinator:
                 return summary(LogisticsReadStatus.FOUND, expired=expired), expired
         return summary(LogisticsReadStatus.FOUND, None, more_waiting=True, expired=expired), expired
 
-    async def _handle_event(self, context, event: CompanyEvent, oldest) -> str | None:
+    async def _handle_event(
+        self, context, event: CompanyEvent, oldest, *, defer_wake: list | None = None
+    ) -> str | None:
         """Handle one update once. Returns what happened, or None when a needed read failed."""
         merchant = event.merchant_id
         if self.store.feed_event_seen(merchant, event.event_id):
@@ -443,7 +559,11 @@ class CaseCoordinator:
             # finds the order if it is late or stuck.
             outcome = "too_old"
         elif event.kind == CompanyEventKind.CANCELLATION_REJECTED:
-            outcome = "opened" if await self._open_rejection(event.rejection) else "known"
+            outcome = (
+                "opened"
+                if await self._open_rejection(event.rejection, defer_wake=defer_wake)
+                else "known"
+            )
         elif event.kind == CompanyEventKind.ORDER_DELAYED:
             request = CompanyOrderReadRequest(
                 company_order_number=event.company_order_number, account_context=context
@@ -465,14 +585,18 @@ class CaseCoordinator:
                     step=step,
                     source_reference=event.source_reference,
                 )
-                outcome = "opened" if await self._accept_delay(delay) else "known"
+                outcome = (
+                    "opened" if await self._accept_delay(delay, defer_wake=defer_wake) else "known"
+                )
         elif event.kind == CompanyEventKind.ORDER_CHANGED:
             outcome = "no_open_case"
             for case in self.store.cases_for_order(merchant, event.company_order_number):
                 if case.is_open and self._can_wake(case):
-                    await self._wake(
-                        case, "order_changed", self._wake_marker(case, "order_changed")
-                    )
+                    marker = self._wake_marker(case, "order_changed")
+                    if defer_wake is not None:
+                        defer_wake.append((case, "order_changed", marker))
+                    else:
+                        await self._wake(case, "order_changed", marker)
                     outcome = "woke_case"
         self.store.record_feed_event(
             merchant,
@@ -484,9 +608,17 @@ class CaseCoordinator:
         )
         return outcome
 
-    async def check_clocks(self, merchant_id: str) -> tuple[CoordinationCase, ...]:
+    async def check_clocks(
+        self,
+        merchant_id: str,
+        *,
+        run_wakes: bool = True,
+        wake_sink: list | None = None,
+    ) -> tuple[CoordinationCase, ...]:
         """Scheduled caller's sweep; evaluate per-branch late and inactivity crossings."""
-        async with self.lock:
+        wakes: list = []
+        changed_keys: list[tuple[str, UUID]] = []
+        with self.poll_locks.hold(merchant_id):
             context = await self._context(merchant_id)
             if context is None:
                 return ()
@@ -494,16 +626,19 @@ class CaseCoordinator:
             result = await self.company.list_active_coordination_orders(request)
             if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
                 return ()
-            changed = []
             for order in result.orders:
                 triggers, skipped = clock_triggers(order, self.policy, self.clock())
                 for reason in skipped:
                     self.store.note_clock_skip(merchant_id, order.company_order_number, reason)
                 for trigger in triggers:
-                    case = await self._accept_trigger(trigger)
+                    case = await self._accept_trigger(trigger, defer_wake=wakes)
                     if case is not None:
-                        changed.append(case)
-            return tuple(changed)
+                        changed_keys.append((case.merchant_id, case.case_id))
+        if wake_sink is not None and wakes:
+            wake_sink.extend(wakes)
+        if run_wakes and wakes:
+            await self.run_wakes(tuple(wakes))
+        return tuple(self.store.load_case(m, cid) for m, cid in changed_keys)
 
     def _handling_case(self, case: CoordinationCase) -> CoordinationCase:
         """M80: a rejection permanently selects cancellation handling, regardless of arrival order.
@@ -540,11 +675,35 @@ class CaseCoordinator:
         `reply_to` is the channel's id of our message this one answers, and `choice` the id
         of a tapped option, when the channel supplies them (M117).
         """
-        async with self.lock:
+        result, wakes = await self.receive_attributed(
+            recipient,
+            text,
+            dedupe_key=dedupe_key,
+            reply_to=reply_to,
+            choice=choice,
+            released_references=released_references,
+        )
+        if wakes:
+            await self.run_wakes(wakes)
+        return result
+
+    async def receive_attributed(
+        self,
+        recipient: MessageRecipient,
+        text: str,
+        *,
+        dedupe_key: str,
+        reply_to: str | None = None,
+        choice: str | None = None,
+        released_references: tuple[str, ...] = (),
+    ) -> tuple[ReceiveResult, tuple]:
+        """Attribute a person's reply under `person_locks` and return `(result, pending_wakes)`
+        so callers holding `person_lock` can release it before waking cases."""
+        with self.person_locks.hold(person_key(recipient)):
             thread = self.store.find_thread(recipient)
             if thread is None:
                 # Not someone this agent has contacted; nothing is saved or answered.
-                return ReceiveResult("unknown_person")
+                return ReceiveResult("unknown_person"), ()
             now = self.clock()
             message, created = self.store.record_inbound(
                 thread.thread_id,
@@ -555,11 +714,11 @@ class CaseCoordinator:
                 choice=choice,
             )
             if not created:
-                return ReceiveResult("duplicate")
+                return ReceiveResult("duplicate"), ()
             open_cases = self.store.open_cases_for_thread(thread.thread_id)
             if not open_cases:
                 # A late reply stays on the thread and wakes nothing.
-                return ReceiveResult("no_open_case")
+                return ReceiveResult("no_open_case"), ()
             open_cases = tuple(self._handling_case(case) for case in open_cases)
             pending = self.store.pending_hold(thread.thread_id)
             anchors = await self._router_anchors(thread, open_cases, released_references)
@@ -613,8 +772,8 @@ class CaseCoordinator:
                             (case.case_id,) if anchors.names(message.text, case, open_cases) else ()
                         ),
                     )
-                    await self._wake_replies((case,), thread.thread_id, now)
-                    return ReceiveResult("attached", (case.case_id,))
+                    wakes = self._prepare_wake_replies((case,), thread.thread_id, now)
+                    return ReceiveResult("attached", (case.case_id,)), wakes
                 if self.router is not None and len(open_cases) > 1:
                     routed = await self.router.route(
                         message.text,
@@ -649,8 +808,8 @@ class CaseCoordinator:
                             ),
                         )
                         chosen = tuple(item.case for item in routed)
-                        await self._wake_replies(chosen, thread.thread_id, now)
-                        return ReceiveResult("attached", tuple(c.case_id for c in chosen))
+                        wakes = self._prepare_wake_replies(chosen, thread.thread_id, now)
+                        return ReceiveResult("attached", tuple(c.case_id for c in chosen)), wakes
             if (
                 len(open_cases) == 1
                 and (
@@ -662,8 +821,8 @@ class CaseCoordinator:
             ):
                 case = open_cases[0]
                 self.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)
-                await self._wake_replies((case,), thread.thread_id, now)
-                return ReceiveResult("attached", (case.case_id,))
+                wakes = self._prepare_wake_replies((case,), thread.thread_id, now)
+                return ReceiveResult("attached", (case.case_id,)), wakes
             if not routing_attempted and len(open_cases) > 1 and self.router is not None:
                 routed = await self.router.route(
                     message.text,
@@ -676,7 +835,7 @@ class CaseCoordinator:
             if routed is None:
                 self.store.hold_inbound(message.message_id, tuple(c.case_id for c in open_cases))
                 await self._ask_which_order(thread, message, open_cases)
-                return ReceiveResult("which_order")
+                return ReceiveResult("which_order"), ()
             self.store.attach_inbound_many(
                 message.message_id,
                 tuple(
@@ -684,8 +843,8 @@ class CaseCoordinator:
                 ),
             )
             chosen = tuple(item.case for item in routed)
-            await self._wake_replies(chosen, thread.thread_id, now)
-            return ReceiveResult("attached", tuple(case.case_id for case in chosen))
+            wakes = self._prepare_wake_replies(chosen, thread.thread_id, now)
+            return ReceiveResult("attached", tuple(case.case_id for case in chosen)), wakes
 
     async def _route_by_signal(self, thread, message, open_cases, pending, now):
         """Code-only attribution before any model (M117): a tap, a reply to one of our
@@ -694,7 +853,7 @@ class CaseCoordinator:
             held, candidate_ids = pending
             if message.choice == OTHER_CHOICE:
                 await self._ask_which_order(thread, message, open_cases, offer_choices=False)
-                return ReceiveResult("which_order")
+                return ReceiveResult("which_order"), ()
             for case in open_cases:
                 if str(case.case_id) == message.choice and case.case_id in candidate_ids:
                     self.store.resolve_hold(
@@ -703,8 +862,8 @@ class CaseCoordinator:
                         ((case.merchant_id, case.case_id, held.text, message.text),),
                         at=now,
                     )
-                    await self._wake_replies((case,), thread.thread_id, now)
-                    return ReceiveResult("attached", (case.case_id,))
+                    wakes = self._prepare_wake_replies((case,), thread.thread_id, now)
+                    return ReceiveResult("attached", (case.case_id,)), wakes
         if message.reply_to is not None:
             ours = [
                 m
@@ -719,23 +878,23 @@ class CaseCoordinator:
                 if not targets:
                     # It answers a message whose cases are all closed: keep it on the
                     # thread rather than giving it to another case.
-                    return ReceiveResult("no_open_case")
+                    return ReceiveResult("no_open_case"), ()
                 if len(targets) == 1 and not self._names_other_order(
                     message.text, targets[0].company_order_number
                 ):
-                    return await self._attach_one(targets[0], thread, message, now)
+                    return self._attach_one(targets[0], thread, message, now)
         if len(open_cases) > 1:
             waiting = self._waiting_cases(thread, open_cases, now)
             if len(waiting) == 1 and not self._names_other_order(
                 message.text, waiting[0].company_order_number
             ):
-                return await self._attach_one(waiting[0], thread, message, now)
+                return self._attach_one(waiting[0], thread, message, now)
         return None
 
-    async def _attach_one(self, case, thread, message, now):
+    def _attach_one(self, case, thread, message, now):
         self.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)
-        await self._wake_replies((case,), thread.thread_id, now)
-        return ReceiveResult("attached", (case.case_id,))
+        wakes = self._prepare_wake_replies((case,), thread.thread_id, now)
+        return ReceiveResult("attached", (case.case_id,)), wakes
 
     async def _router_anchors(self, thread, cases, released_references):
         names, numbered = {}, {}
@@ -807,7 +966,8 @@ class CaseCoordinator:
                 found.append(case)
         return found
 
-    async def _wake_replies(self, cases, thread_id, now) -> None:
+    def _prepare_wake_replies(self, cases, thread_id, now) -> tuple:
+        wakes = []
         for case in cases:
             self.store.cancel_deadlines(case.merchant_id, case.case_id, at=now, thread_id=thread_id)
             role = {
@@ -816,7 +976,56 @@ class CaseCoordinator:
             if role == CoordinationRole.BRANCH_MANAGER:
                 # Only the manager's attention clears a flag, not someone else writing in.
                 self.store.clear_flag(case.merchant_id, case.case_id)
-            await self._wake(case, f"reply_from_{role.value}", self._wake_marker(case, "reply"))
+            marker = self._wake_marker(case, "reply")
+            wakes.append((case, f"reply_from_{role.value}", marker))
+        return tuple(wakes)
+
+    async def _run_case_wakes(self, items: list[tuple]) -> None:
+        final_marker = items[-1][2]
+        merchant = items[0][0].merchant_id
+        for idx, (case, reason, marker) in enumerate(items):
+            if idx == 0:
+                current_marker = marker
+                if (
+                    not self.store.deadline_is_pending(merchant, current_marker.deadline_id)
+                    and len(items) > 1
+                    and self.store.deadline_is_pending(merchant, final_marker.deadline_id)
+                ):
+                    current_marker = final_marker
+                await self._wake(case, reason, current_marker)
+            else:
+                current = self.store.load_case(merchant, case.case_id)
+                if not current.is_open:
+                    continue
+                if self.store.deadline_is_pending(merchant, final_marker.deadline_id):
+                    # Prior wake failed and rescheduled the retry deadline; wait for it.
+                    if not self.store.deadline_is_due(
+                        merchant, final_marker.deadline_id, at=self.clock()
+                    ):
+                        continue
+                    current_marker = final_marker
+                else:
+                    current_marker = self._wake_marker(current, reason)
+                await self._wake(current, reason, current_marker)
+
+    async def run_wakes(self, wakes: tuple) -> None:
+        if not wakes:
+            return
+        grouped: dict[UUID, list[tuple]] = {}
+        for item in wakes:
+            grouped.setdefault(item[0].case_id, []).append(item)
+        batches = list(grouped.values())
+        if len(batches) == 1 or self.max_workers == 1:
+            for batch in batches:
+                await self._run_case_wakes(batch)
+            return
+        loop = asyncio.get_running_loop()
+        await asyncio.gather(
+            *(
+                loop.run_in_executor(self._wake_pool, asyncio.run, self._run_case_wakes(batch))
+                for batch in batches
+            )
+        )
 
     @staticmethod
     def _simple_clarification(text: str, number: str) -> bool:
@@ -878,33 +1087,69 @@ class CaseCoordinator:
         )
 
     async def run_due(self) -> int:
-        """Handle every due deadline once. Returns how many were handled."""
-        async with self.lock:
-            now = self.clock()
+        """Handle every due deadline once across distinct cases in a bounded worker pool.
+
+        Cases already active in another worker are skipped without blocking (`try_hold`) and
+        remain due in SQLite for the next sweep."""
+        now = self.clock()
+        for case in self.store.open_delay_watches():
+            if is_watching(self.store, case):
+                self._schedule_timeline_check(case)
+        grouped: dict[UUID, list[tuple[CaseDeadline, CoordinationCase]]] = {}
+        for deadline, case in self.store.due_work(now):
+            grouped.setdefault(case.case_id, []).append((deadline, case))
+        if not grouped:
+            return 0
+        batches = list(grouped.items())
+        if len(batches) == 1 or self.max_workers == 1:
+            total = 0
+            for cid, items in batches:
+                total += await self._run_case_deadlines(cid, items)
+            return total
+        loop = asyncio.get_running_loop()
+        counts = await asyncio.gather(
+            *(
+                loop.run_in_executor(
+                    self._wake_pool, asyncio.run, self._run_case_deadlines(cid, items)
+                )
+                for cid, items in batches
+            )
+        )
+        return sum(counts)
+
+    async def _run_case_deadlines(
+        self, case_id: UUID, items: list[tuple[CaseDeadline, CoordinationCase]]
+    ) -> int:
+        with self.case_locks.try_hold(str(case_id)) as owned:
+            if not owned:
+                return 0
+            self._enter_case(case_id)
             handled = 0
-            for case in self.store.open_delay_watches():
-                if is_watching(self.store, case):
-                    self._schedule_timeline_check(case)
-            for deadline, case in self.store.due_work(now):
-                current = self.store.load_case(case.merchant_id, case.case_id)
-                if not current.is_open:
-                    continue
-                if await self._handle_deadline(deadline, current):
-                    handled += 1
-            return handled
+            try:
+                for deadline, case in items:
+                    current = self.store.load_case(case.merchant_id, case_id)
+                    if not current.is_open:
+                        continue
+                    if await self._handle_deadline(deadline, current):
+                        handled += 1
+                return handled
+            finally:
+                self._exit_case(case_id)
 
     # Deadlines
 
     async def _handle_deadline(self, deadline: CaseDeadline, case: CoordinationCase) -> bool:
         merchant, now = case.merchant_id, self.clock()
-        if (
-            self.holding is not None
-            and deadline.thread_id is not None
-            and deadline.kind in SILENCE_KINDS
-            and self.holding(self.store.load_thread(deadline.thread_id).recipient)
-        ):
-            # CR3: the person has not seen our question yet; their clock starts at release.
-            return False
+        silence_recipient = (
+            self.store.load_thread(deadline.thread_id).recipient
+            if deadline.thread_id is not None and deadline.kind in SILENCE_KINDS
+            else None
+        )
+        if silence_recipient is not None and self.holding is not None:
+            with self.person_locks.hold(person_key(silence_recipient)):
+                if self.holding(silence_recipient):
+                    # CR3: the person has not seen our question yet; clock starts at release.
+                    return False
         if not self._can_wake(case):
             return False
         if deadline.kind == DeadlineKind.WAKE:
@@ -916,7 +1161,15 @@ class CaseCoordinator:
         if history is None:
             self._trace(case, "deadline_blocked", deadline=deadline.kind)
             return False
-        if not self.store.fire_deadline(merchant, deadline.deadline_id, at=now):
+        if silence_recipient is not None:
+            with self.person_locks.hold(person_key(silence_recipient)):
+                if self.holding is not None and self.holding(silence_recipient):
+                    return False
+                if not self.store.deadline_is_due(merchant, deadline.deadline_id, at=now):
+                    return False
+                if not self.store.fire_deadline(merchant, deadline.deadline_id, at=now):
+                    return False
+        elif not self.store.fire_deadline(merchant, deadline.deadline_id, at=now):
             return False
         self._trace(case, "deadline_fired", deadline=deadline.kind)
         changed = history.current_step.sequence > case.last_seen_step
@@ -1101,50 +1354,106 @@ class CaseCoordinator:
         if not self._can_wake(case):
             return
         merchant = case.merchant_id
-        context = await self._context(merchant)
-        history = await self._history(case, context) if context else None
-        if history is None:
-            self._retry(case, marker, "company_read_failed")
-            return
-        case = self._handling_case(self.store.load_case(merchant, case.case_id))
-        if (
-            reason != AGREED_STEP_DUE
-            and is_watching(self.store, case)
-            and history.current_step.sequence <= case.last_seen_step
-        ):
-            self.store.cancel_deadline(merchant, marker.deadline_id, at=self.clock())
-            self._schedule_timeline_check(case)
-            return
-        wake = Wake(
-            case=case,
-            reason=reason,
-            reference=str(marker.deadline_id),
-            account_context=context,
-            history=history,
-        )
-        route = holder_route(history, self.policy)
-        if route.contact is None:
-            self.store.flag_case(
-                merchant, case.case_id, reason="no_reachable_holder", at=self.clock()
-            )
-            self._trace(case, "holder_unreachable", step_sequence=route.step_sequence)
-        elif history.current_step.holder.kind in ("branch", "virtual"):
-            thread = self.store.thread_for(route.contact, at=self.clock())
-            self.store.add_participant(
-                merchant, case.case_id, thread.thread_id, route.role, at=self.clock()
-            )
-        await self._resume_unsent_proposal(wake)
-        outcome = await self.agent.run(wake)
-        if outcome.status == "failed":
-            self._retry(case, marker, outcome.detail or "failed")
-            return
-        current = self.store.load_case(merchant, case.case_id)
-        # A closed case already cancelled it; a retry not yet due was overtaken by this wake.
-        self.store.cancel_deadline(merchant, marker.deadline_id, at=self.clock())
-        if outcome.status == "stalled":
-            self.store.flag_case(merchant, case.case_id, reason="agent_stalled", at=self.clock())
-        if current.is_open:
-            self._schedule_timeline_check(current)
+        with self.case_locks.hold(str(case.case_id)):
+            self._enter_case(case.case_id)
+            try:
+                current_marker = marker
+                current_reason = reason
+                while True:
+                    if not self.store.deadline_is_pending(merchant, current_marker.deadline_id):
+                        return
+                    case = self._handling_case(self.store.load_case(merchant, case.case_id))
+                    if not case.is_open:
+                        self.store.cancel_deadline(
+                            merchant, current_marker.deadline_id, at=self.clock()
+                        )
+                        return
+                    before_watermark = self.store.case_watermark(merchant, case.case_id)
+                    context = await self._context(merchant)
+                    history = await self._history(case, context) if context else None
+                    if history is None:
+                        self._retry(case, current_marker, "company_read_failed")
+                        return
+                    case = self._handling_case(self.store.load_case(merchant, case.case_id))
+                    if (
+                        current_reason != AGREED_STEP_DUE
+                        and is_watching(self.store, case)
+                        and history.current_step.sequence <= case.last_seen_step
+                        and self.store.case_watermark(merchant, case.case_id) == before_watermark
+                    ):
+                        self.store.cancel_deadline(
+                            merchant, current_marker.deadline_id, at=self.clock()
+                        )
+                        self._schedule_timeline_check(case)
+                        return
+                    wake = Wake(
+                        case=case,
+                        reason=current_reason,
+                        reference=str(current_marker.deadline_id),
+                        account_context=context,
+                        history=history,
+                    )
+                    route = holder_route(history, self.policy)
+                    if route.contact is None:
+                        self.store.flag_case(
+                            merchant,
+                            case.case_id,
+                            reason="no_reachable_holder",
+                            at=self.clock(),
+                        )
+                        self._trace(case, "holder_unreachable", step_sequence=route.step_sequence)
+                    elif history.current_step.holder.kind in ("branch", "virtual"):
+                        thread = self.store.thread_for(route.contact, at=self.clock())
+                        self.store.add_participant(
+                            merchant,
+                            case.case_id,
+                            thread.thread_id,
+                            route.role,
+                            at=self.clock(),
+                        )
+                    await self._resume_unsent_proposal(wake)
+                    outcome = await self.agent.run(wake)
+                    current = self.store.load_case(merchant, case.case_id)
+                    after_watermark = self.store.case_watermark(merchant, case.case_id)
+                    if outcome.status == "failed":
+                        if current.is_open and after_watermark != before_watermark:
+                            self.store.cancel_deadline(
+                                merchant, current_marker.deadline_id, at=self.clock()
+                            )
+                            current_reason = self._next_wake_reason(
+                                before_watermark, after_watermark
+                            )
+                            current_marker = self._wake_marker(current, current_reason)
+                            case = current
+                            continue
+                        self._retry(case, current_marker, outcome.detail or "failed")
+                        return
+                    # A closed case already cancelled it; a retry not yet due was overtaken.
+                    self.store.cancel_deadline(
+                        merchant, current_marker.deadline_id, at=self.clock()
+                    )
+                    if current.is_open and after_watermark != before_watermark:
+                        current_reason = self._next_wake_reason(before_watermark, after_watermark)
+                        current_marker = self._wake_marker(current, current_reason)
+                        case = current
+                        continue
+                    if outcome.status == "stalled":
+                        self.store.flag_case(
+                            merchant, case.case_id, reason="agent_stalled", at=self.clock()
+                        )
+                    if current.is_open:
+                        self._schedule_timeline_check(current)
+                    return
+            finally:
+                self._exit_case(case.case_id)
+
+    @staticmethod
+    def _next_wake_reason(before: tuple[int, int, int], after: tuple[int, int, int]) -> str:
+        if after[0] > before[0]:
+            return "reply"
+        if after[2] > before[2]:
+            return "order_changed"
+        return "trigger_received"
 
     def _retry(self, case, marker, code) -> None:
         """Keep the work: try later, and after repeated failures ask a person to look."""

@@ -5,12 +5,14 @@ optional: without one, spending is recorded but nothing is refused.
 """
 
 import sqlite3
+import threading
 from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 from typing import Self
 
 from wasel_core.geography.execution import LimitReached
+from wasel_core.memory.database import enable_wal_mode
 
 NO_LIMIT = "none"
 
@@ -24,9 +26,14 @@ def _stored(limit: Decimal | None) -> str:
 
 
 class UsageLedger:
-    def __init__(self, path: Path, expected_limit: Decimal | None) -> None:
+    def __init__(
+        self, path: Path, expected_limit: Decimal | None, *, timeout_seconds: float = 5.0
+    ) -> None:
         self.path = path
         self.limit_usd = expected_limit
+        self.timeout_seconds = timeout_seconds
+        self.lock_wait_failures = 0
+        self._stats_lock = threading.Lock()
         if not path.is_file():
             raise ValueError("usage_ledger_missing: run budget-init explicitly")
         with self._connect() as db:
@@ -35,14 +42,23 @@ class UsageLedger:
                 raise ValueError("usage_ledger_limit_mismatch: run budget-set-limit")
 
     @classmethod
-    def open_or_initialize(cls, path: Path, expected_limit: Decimal | None) -> Self:
+    def open_or_initialize(
+        cls,
+        path: Path,
+        expected_limit: Decimal | None,
+        *,
+        timeout_seconds: float = 5.0,
+        wal: bool = True,
+    ) -> Self:
         """Create a missing ledger once; still verify any existing ledger's limit."""
         if not path.is_file():
             try:
                 cls.initialize(path, expected_limit)
             except FileExistsError:
                 pass
-        return cls(path, expected_limit)
+        if wal:
+            enable_wal_mode(path, timeout_seconds=timeout_seconds)
+        return cls(path, expected_limit, timeout_seconds=timeout_seconds)
 
     @staticmethod
     def initialize(path: Path, limit_usd: Decimal | None) -> None:
@@ -65,7 +81,7 @@ class UsageLedger:
     def set_limit(path: Path, limit_usd: Decimal | None) -> None:
         """Change the stored limit explicitly; recorded reservations are kept."""
         stored = _stored(limit_usd)
-        db = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True, timeout=1)
+        db = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True, timeout=5.0)
         try:
             with db:
                 if db.execute("UPDATE budget SET limit_usd=? WHERE id=1", (stored,)).rowcount != 1:
@@ -76,10 +92,18 @@ class UsageLedger:
     @contextmanager
     def _connect(self):
         # mode=rw prevents a vanished ledger becoming a new empty budget.
-        db = sqlite3.connect(self.path.resolve().as_uri() + "?mode=rw", uri=True, timeout=1)
+        db = sqlite3.connect(
+            self.path.resolve().as_uri() + "?mode=rw", uri=True, timeout=self.timeout_seconds
+        )
         try:
             with db:
                 yield db
+        except sqlite3.Error as error:
+            code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+            if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                with self._stats_lock:
+                    self.lock_wait_failures += 1
+            raise
         finally:
             db.close()
 

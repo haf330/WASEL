@@ -92,7 +92,7 @@ class Operations:
                     "error": type(error).__name__,
                     "waiting_messages": len(memory.pending(person)),
                 }
-                for person, error in list(service.door.burst_errors.items())
+                for person, error in service.door.burst_error_items()
             ],
             "timers": self.timers(),
             "held_coordination": [
@@ -153,6 +153,13 @@ class Operations:
                 "timer_error",
                 "coordination_running",
                 "coordination_error",
+                "active_turn_workers",
+                "max_turn_workers",
+                "pending_burst_people",
+                "active_coordination_workers",
+                "max_coordination_workers",
+                "pending_coordination_wakes",
+                "lock_wait_failures",
             )
         }
 
@@ -379,10 +386,7 @@ class Operations:
         return "done"
 
     def _mark_told(self, job, claim) -> str:
-        runtime = self.service.runtime
-        if runtime.result_state(job["id"]) == claim["from"]:
-            with runtime.lock:
-                self.service.memory.set_result(job["id"], claim["state"])
+        self.service.runtime.mark_result(job["id"], state=claim["state"], expect=(claim["from"],))
         self._advance(job, claim)
         return "done"
 

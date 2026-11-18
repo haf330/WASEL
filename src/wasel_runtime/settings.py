@@ -81,6 +81,8 @@ class ServiceSettings(Record):
     semantic_review: StrictBool = True
     lookup_wait_seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 60
     worker_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1
+    max_turn_workers: Annotated[int, Field(strict=True, ge=1, le=64)] = 8
+    max_coordination_workers: Annotated[int, Field(strict=True, ge=1, le=32)] = 4
     # SV2 / S2: the web entry listens on `host` (default localhost) and this port.
     host: Literal["127.0.0.1", "::1", "0.0.0.0"] = "127.0.0.1"
     port: Annotated[int, Field(strict=True, ge=0, le=65535)] = 8780

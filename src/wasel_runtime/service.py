@@ -25,13 +25,14 @@ from pathlib import Path
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.checking import OrderChecker, OrderReviewer
+from wasel_core.concurrency import LEVEL_PERSON, KeyedLocks
 from wasel_core.conversation.front_door import FrontDoor, Incoming, Routed, TurnTiming
 from wasel_core.conversation.outbox import MerchantOutbox
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.coordination.entry import CoordinationFrontEntry
 from wasel_core.domain.accounts import AccountContextRequest
 from wasel_core.memory.coordination import SQLiteCoordinationStore
-from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.database import SQLiteDatabase, enable_wal_mode
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
 from wasel_core.memory.pickups import SQLitePickupRequests
 from wasel_core.memory.reconciliations import SQLiteReconciliations
@@ -84,20 +85,31 @@ class TurnTimings:
     simulator's clock may be moved in tests). A failed write is counted, never raised: timing
     must not stop a turn."""
 
-    def __init__(self, path: Path):
-        self.path, self.failures = path, 0
+    def __init__(self, path: Path, *, timeout_seconds: float = 5.0):
+        self.path = path
+        self.timeout_seconds = timeout_seconds
+        self.failures = 0
+        self.lock_wait_failures = 0
+        self._lock = threading.Lock()
         path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(path) as db:
-            db.execute(
-                "CREATE TABLE IF NOT EXISTS turns(id INTEGER PRIMARY KEY, person TEXT, "
-                "messages INTEGER, outcome TEXT, started_at TEXT, real_started_at TEXT, "
-                "waited_seconds REAL, since_first_seconds REAL, handled_seconds REAL)"
-            )
+        db = sqlite3.connect(path, timeout=self.timeout_seconds)
+        try:
+            with db:
+                db.execute(
+                    "CREATE TABLE IF NOT EXISTS turns(id INTEGER PRIMARY KEY, person TEXT, "
+                    "messages INTEGER, outcome TEXT, started_at TEXT, real_started_at TEXT, "
+                    "waited_seconds REAL, since_first_seconds REAL, handled_seconds REAL)"
+                )
+        finally:
+            db.close()
+        enable_wal_mode(path, timeout_seconds=self.timeout_seconds)
 
     def __call__(self, turn: TurnTiming) -> None:
         real = datetime.now(UTC) - timedelta(seconds=turn.handled_seconds)
+        db = None
         try:
-            with sqlite3.connect(self.path) as db:
+            db = sqlite3.connect(self.path, timeout=self.timeout_seconds)
+            with db:
                 db.execute(
                     "INSERT INTO turns(person,messages,outcome,started_at,real_started_at,"
                     "waited_seconds,since_first_seconds,handled_seconds) VALUES (?,?,?,?,?,?,?,?)",
@@ -112,8 +124,15 @@ class TurnTimings:
                         turn.handled_seconds,
                     ),
                 )
-        except sqlite3.Error:
-            self.failures += 1
+        except sqlite3.Error as error:
+            code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+            with self._lock:
+                self.failures += 1
+                if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    self.lock_wait_failures += 1
+        finally:
+            if db is not None:
+                db.close()
 
 
 class Service:
@@ -145,8 +164,13 @@ class Service:
         self.clock = clock or simulated or (lambda: datetime.now(UTC))
         self.messaging = messaging or RecordingMessagingAdapter()
         # B2: one application database for topics, orders and jobs; created by `db-init`.
-        self.database = SQLiteDatabase(settings.application_database, dataset="synthetic")
+        self.database = SQLiteDatabase(
+            settings.application_database, dataset="synthetic", timeout_seconds=5.0, wal=True
+        )
+        if getattr(getattr(company, "state", None), "path", None) is not None:
+            enable_wal_mode(company.state.path, timeout_seconds=5.0)
         self.memory = SQLiteTopicMemory(self.database)
+        self.person_locks = KeyedLocks(level=LEVEL_PERSON, name="person")
         options = settings.service
         usage = options.usage_directory or (settings.application_database.parent / "usage")
         self.turn_timings = TurnTimings(usage / "turns.sqlite3")
@@ -172,12 +196,14 @@ class Service:
         self.coordinator = self.entry = self.outbox = None
         self.company_connection = self.connection_health = None
         self._events_due = 0.0
+        self._events_lock = threading.Lock()
         if coordinator is not None:
             self.outbox = MerchantOutbox(
                 self.messaging,
                 self.memory,
                 self.clock,
                 count_cases=lambda person: self.entry.count_open_cases(person),
+                person_locks=self.person_locks,
             )
             # SV53: with a company connection, coordination reads the company through it
             # (accounts still come from `company`); otherwise from the simulator, as before.
@@ -189,6 +215,11 @@ class Service:
                 FilePolicy(settings).get_policy(),
                 self.clock,
             )
+            if hasattr(self.coordinator, "configure_concurrency"):
+                self.coordinator.configure_concurrency(
+                    person_locks=self.person_locks,
+                    max_workers=options.max_coordination_workers,
+                )
             self.entry = CoordinationFrontEntry(self.coordinator)
             if self.company_connection is not None:
                 from wasel_runtime.company_api.health import ConnectionHealth
@@ -211,9 +242,10 @@ class Service:
             takeover=options.takeover,
             retries=options.retries,  # K3: failed turns are tried again by themselves
             record_turn=self.turn_timings,
+            person_locks=self.person_locks,
         )
         pickup.newer = self.door.newer
-        self.runtime = FrontDoorRuntime(self.door)
+        self.runtime = FrontDoorRuntime(self.door, max_turn_workers=options.max_turn_workers)
         self.jobs = ConfirmedOrders(
             settings.application_database,
             OrderReviewer(SQLiteOrderReviews(self.database), RecordingMessagingAdapter()),
@@ -229,6 +261,7 @@ class Service:
             # SV8: a real resolver checks against its own company reference snapshot.
             geography_context=self._geography_context(geography),
             clock=self.clock,
+            wal=True,
         )
         self.worker_error: Exception | None = None
         self.coordination_error: Exception | None = None
@@ -341,38 +374,47 @@ class Service:
 
     def coordinate_once(self) -> None:
         """One pass of coordination's own work: new company events for each watched
-        merchant, then due deadlines. Serialized with merchant turns. With a company
-        connection (SV53) updates are read from the saved position every
-        `events_seconds` (CC4) and the outcome feeds the outage alert (CC5)."""
+        merchant, then due deadlines across distinct cases without holding a global turn
+        lock. With a company connection (SV53) updates are read from the saved position
+        every `events_seconds` (CC4) and the outcome feeds the outage alert (CC5)."""
         if self.coordinator is None:
             return
         merchants = self.settings.service.coordination_merchants
 
         async def work():
+            wakes: list = []
             polls = []
-            due = self.company_connection is not None and time.monotonic() >= self._events_due
+            with self._events_lock:
+                due = self.company_connection is not None and time.monotonic() >= self._events_due
             for merchant in merchants:
                 if self.company_connection is None:
-                    await self.coordinator.poll_rejections(merchant)
-                    await self.coordinator.poll_delays(merchant)
+                    await self.coordinator.poll_rejections(
+                        merchant, run_wakes=False, wake_sink=wakes
+                    )
+                    await self.coordinator.poll_delays(merchant, run_wakes=False, wake_sink=wakes)
                 elif due:
                     polls.append(
                         await self.coordinator.poll_events(
-                            merchant, catch_up_hours=self._connection_settings().catch_up_hours
+                            merchant,
+                            catch_up_hours=self._connection_settings().catch_up_hours,
+                            run_wakes=False,
+                            wake_sink=wakes,
                         )
                     )
-                await self.coordinator.check_clocks(merchant)
+                await self.coordinator.check_clocks(merchant, run_wakes=False, wake_sink=wakes)
             if due:
-                self._events_due = time.monotonic() + self._connection_settings().events_seconds
+                with self._events_lock:
+                    self._events_due = time.monotonic() + self._connection_settings().events_seconds
                 if polls:
                     from wasel_runtime.company_api.health import working
 
                     failing = next((p for p in polls if not working(p)), polls[0])
                     await self.connection_health.record(failing, self.clock())
+            if wakes:
+                await self.coordinator.run_wakes(tuple(wakes))
             await self.coordinator.run_due()
 
-        with self.runtime.lock:
-            asyncio.run(work())
+        asyncio.run(work())
 
     def _coordinate(self) -> None:
         # Like the other timers: a failure is kept and this thread stops.
@@ -423,9 +465,31 @@ class Service:
             if thread is not None:
                 thread.join()
         self.runtime.close()
+        if self.coordinator is not None and hasattr(self.coordinator, "close"):
+            self.coordinator.close()
         log.info("service threads stopped")
 
+    def lock_wait_failures(self) -> int:
+        budget = getattr(self.endpoint, "budget", None)
+        budget_ledger = getattr(budget, "ledger", None)
+        coord_allowance = getattr(getattr(self.coordinator, "agent", None), "allowance", None)
+        sim_state = getattr(self.company, "state", None)
+        return sum(
+            getattr(source, "lock_wait_failures", 0)
+            for source in (
+                self.database,
+                self.jobs,
+                sim_state,
+                budget,
+                budget_ledger,
+                coord_allowance,
+                self.turn_timings,
+            )
+            if source is not None
+        )
+
     def health(self) -> dict:
+        options = self.settings.service
         return {
             "worker_running": bool(self._worker and self._worker.is_alive()),
             "worker_error": type(self.worker_error).__name__ if self.worker_error else None,
@@ -436,8 +500,21 @@ class Service:
             "coordination_error": type(self.coordination_error).__name__
             if self.coordination_error
             else None,
-            "burst_errors": len(self.door.burst_errors),
+            "burst_errors": self.door.burst_error_count(),
             "turn_timing_failures": self.turn_timings.failures,
+            "active_turn_workers": self.runtime.active_turn_workers,
+            "max_turn_workers": options.max_turn_workers,
+            "pending_burst_people": len(self.memory.pending_people()),
+            "active_coordination_workers": (
+                self.coordinator.active_workers if self.coordinator is not None else 0
+            ),
+            "max_coordination_workers": (
+                options.max_coordination_workers if self.coordinator is not None else 0
+            ),
+            "pending_coordination_wakes": (
+                self.coordinator.store.pending_wake_count() if self.coordinator is not None else 0
+            ),
+            "lock_wait_failures": self.lock_wait_failures(),
             "company_connection": self.connection_health.state()
             if self.connection_health
             else None,

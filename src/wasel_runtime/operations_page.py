@@ -255,6 +255,20 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
                     _t(timers["coordination_running"]),
                     _t(timers["coordination_error"]),
                 ),
+                (
+                    "Turn worker pool",
+                    f"{_t(timers['active_turn_workers'])} / {_t(timers['max_turn_workers'])} "
+                    f"(pending people: {_t(timers['pending_burst_people'])})",
+                    "",
+                ),
+                (
+                    "Coordination worker pool",
+                    f"{_t(timers['active_coordination_workers'])} / "
+                    f"{_t(timers['max_coordination_workers'])} "
+                    f"(pending wakes: {_t(timers['pending_coordination_wakes'])})",
+                    "",
+                ),
+                ("SQLite lock-wait failures", _t(timers["lock_wait_failures"]), ""),
             ],
         )
     )

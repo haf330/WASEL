@@ -43,3 +43,19 @@ class CoordinationFrontEntry:
             released_references=released_references,
         )
         return result.status
+
+    async def receive_attributed(
+        self, person, text, *, dedupe_key, reply_to, choice, released_references=()
+    ) -> tuple[str, tuple]:
+        result, wakes = await self.coordinator.receive_attributed(
+            person,
+            text,
+            dedupe_key=dedupe_key,
+            reply_to=reply_to,
+            choice=choice,
+            released_references=released_references,
+        )
+        return result.status, wakes
+
+    async def run_wakes(self, wakes: tuple) -> None:
+        await self.coordinator.run_wakes(wakes)

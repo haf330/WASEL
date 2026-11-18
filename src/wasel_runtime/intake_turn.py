@@ -18,7 +18,9 @@ import asyncio
 import hashlib
 import json
 import sqlite3
+import threading
 import time
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -32,6 +34,7 @@ from wasel_core.geography.execution import LimitReached
 from wasel_core.intake.semantic import AuditReport, ReviewUnavailable, audit_schema
 from wasel_core.intake.state import TOOL, Proposal
 from wasel_core.intake.tools import LOOKUP_TOOL, AddressLookup, decode_proposal
+from wasel_core.memory.database import enable_wal_mode
 
 INTAKE = Path(intake_package.__file__).parent
 PROMPT = (INTAKE / "instructions.md").read_text(encoding="utf-8")
@@ -176,10 +179,13 @@ class IntakeUsage:
     each call also reserves `CALL_RESERVATION` there before dispatch, like other model calls.
     """
 
-    def __init__(self, path: Path, ledger=None):
+    def __init__(self, path: Path, ledger=None, *, timeout_seconds: float = 5.0, wal: bool = True):
         self.path, self.ledger = path, ledger
+        self.timeout_seconds = timeout_seconds
+        self.lock_wait_failures = 0
+        self._stats_lock = threading.Lock()
         path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(path) as db:
+        with self._connect(write=True, create=True) as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS attempts(id INTEGER PRIMARY KEY, status TEXT, "
                 "model TEXT, provider TEXT, reported TEXT, prompt_tokens INTEGER, "
@@ -189,9 +195,38 @@ class IntakeUsage:
             for name, kind in TIMING_COLUMNS.items():
                 if name not in present:
                     db.execute(f"ALTER TABLE attempts ADD COLUMN {name} {kind}")
+        if wal:
+            enable_wal_mode(self.path, timeout_seconds=self.timeout_seconds)
+
+    @contextmanager
+    def _connect(self, *, write: bool = False, create: bool = False):
+        if create:
+            db = sqlite3.connect(self.path, timeout=self.timeout_seconds)
+        else:
+            db = sqlite3.connect(
+                f"{self.path.resolve().as_uri()}?mode=rw", uri=True, timeout=self.timeout_seconds
+            )
+        try:
+            if write:
+                db.execute("BEGIN IMMEDIATE")
+            yield db
+            if write:
+                db.commit()
+        except sqlite3.Error as error:
+            db.rollback()
+            code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+            if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                with self._stats_lock:
+                    self.lock_wait_failures += 1
+            raise
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def view(self):
-        with sqlite3.connect(self.path) as db:
+        with self._connect() as db:
             rows = db.execute("SELECT reported FROM attempts").fetchall()
         known = [Decimal(row[0]) for row in rows if row[0] is not None]
         return {
@@ -205,7 +240,7 @@ class IntakeUsage:
     def reserve(self, model=MODEL, provider=PROVIDER, *, phase=None, check_seconds=None):
         if self.ledger is not None:
             self.ledger.reserve(CALL_RESERVATION)
-        with sqlite3.connect(self.path) as db:
+        with self._connect(write=True) as db:
             cursor = db.execute(
                 "INSERT INTO attempts(status,model,provider,phase,started_at,check_seconds) "
                 "VALUES('reserved',?,?,?,?,?)",
@@ -215,14 +250,14 @@ class IntakeUsage:
 
     def elapsed(self, attempt, seconds):
         """The time of a call that failed before `finish`; never overwrites a recorded time."""
-        with sqlite3.connect(self.path) as db:
+        with self._connect(write=True) as db:
             db.execute(
                 "UPDATE attempts SET seconds=? WHERE id=? AND seconds IS NULL", (seconds, attempt)
             )
 
     def refused(self, attempt, reason):
         """SV45: the code refused this call's answer and asked the model again."""
-        with sqlite3.connect(self.path) as db:
+        with self._connect(write=True) as db:
             db.execute("UPDATE attempts SET refused=? WHERE id=?", (reason, attempt))
 
     def finish(self, attempt, reply, seconds=None):
@@ -233,8 +268,7 @@ class IntakeUsage:
         amount = Decimal(str(cost)) if cost is not None else None
         if amount is not None and (not amount.is_finite() or amount < 0):
             raise ValueError("Invalid usage cost returned by model provider.")
-        with sqlite3.connect(self.path) as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self._connect(write=True) as db:
             row = db.execute("SELECT status FROM attempts WHERE id=?", (attempt,)).fetchone()
             if row is None or row[0] != "reserved":
                 raise ValueError("Usage attempt is missing or already settled.")
@@ -282,6 +316,7 @@ class Endpoint:
         self.enabled = enabled
         self.model, self.provider = model, provider
         self.backup_model, self.backup_provider = backup_model, backup_provider
+        self._verify_lock = threading.RLock()
         self.verified_at = {}
         self.route_names = {}
         self.token_parameters = {}
@@ -329,10 +364,13 @@ class Endpoint:
             metadata = next((m for m in response.json()["data"] if m["id"] == model), None)
         if metadata is None:
             raise ValueError("Selected model metadata missing; no inference allowed.")
-        self.reasoning_mandatory[model] = bool((metadata.get("reasoning") or {}).get("mandatory"))
-        self.route_names[(model, provider)] = endpoint["provider_name"]
-        self.token_parameters[(model, provider)] = token_parameter
-        self.verified_at[(model, provider, audit)] = time.time()
+        with self._verify_lock:
+            self.reasoning_mandatory[model] = bool(
+                (metadata.get("reasoning") or {}).get("mandatory")
+            )
+            self.route_names[(model, provider)] = endpoint["provider_name"]
+            self.token_parameters[(model, provider)] = token_parameter
+            self.verified_at[(model, provider, audit)] = time.time()
 
     def verify_any(self):
         """SV42: the startup check. With a route chain, the first route that passes our checks
@@ -402,8 +440,9 @@ class Endpoint:
         raise TechnicalFailure("All model routes failed. " + " | ".join(failures)[:900])
 
     def _ready(self, model, provider, audit):
-        if time.time() - self.verified_at.get((model, provider, audit), 0) > 3600:
-            self.verify(model, provider, audit=audit)
+        with self._verify_lock:
+            if time.time() - self.verified_at.get((model, provider, audit), 0) > 3600:
+                self.verify(model, provider, audit=audit)
 
     def _generate(
         self,
@@ -418,13 +457,20 @@ class Endpoint:
         force_lookup,
         check_seconds=None,
     ):
-        verified = self.verified_at.get((model, provider, audit), 0)
-        if time.time() - verified > 3600:
-            checking = time.perf_counter()
-            try:
-                self.verify(model, provider, audit=audit)
-            except httpx.HTTPError as error:
-                raise TechnicalFailure("Endpoint metadata service unavailable") from error
+        checking = time.perf_counter()
+        did_verify = False
+        with self._verify_lock:
+            verified = self.verified_at.get((model, provider, audit), 0)
+            if time.time() - verified > 3600:
+                did_verify = True
+                try:
+                    self.verify(model, provider, audit=audit)
+                except httpx.HTTPError as error:
+                    raise TechnicalFailure("Endpoint metadata service unavailable") from error
+            token_parameter = self.token_parameters.get((model, provider), "max_tokens")
+            reasoning_mandatory = self.reasoning_mandatory.get(model, True)
+            expected_provider = self.route_names.get((model, provider), "").casefold()
+        if did_verify:
             check_seconds = (check_seconds or 0) + time.perf_counter() - checking
         # Repeating identical pricing metadata does not reset/reserve any usage.
         body = {
@@ -462,7 +508,6 @@ class Endpoint:
                 if name in fields
             ]
             body["tools"] = [tool]
-        token_parameter = self.token_parameters.get((model, provider), "max_tokens")
         if token_parameter != "max_tokens":
             body[token_parameter] = body.pop("max_tokens")
         if proposal and model == "openai/gpt-6-luna":
@@ -480,7 +525,7 @@ class Endpoint:
         if audit:
             body.pop("tools")
             body.pop("tool_choice")
-            if not self.reasoning_mandatory.get(model, True):
+            if not reasoning_mandatory:
                 body["reasoning"] = {"enabled": False}
             body["response_format"] = {
                 "type": "json_schema",
@@ -534,7 +579,6 @@ class Endpoint:
         finally:
             # A failed call keeps its time too (a no-op once `finish` recorded it).
             self.budget.elapsed(attempt, time.perf_counter() - sent)
-        expected_provider = self.route_names.get((model, provider), "").casefold()
         if (
             reply.get("model") != model
             or str(reply.get("provider", "")).casefold() != expected_provider

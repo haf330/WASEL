@@ -2,12 +2,13 @@
 
 import json
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from wasel_core.memory.database import InvalidMemory, MemoryUnavailable
+from wasel_core.memory.database import InvalidMemory, MemoryUnavailable, enable_wal_mode
 
 SIMULATOR_ID = 0x5753494D
 SCHEMA_VERSION = 4
@@ -37,17 +38,24 @@ PICKUP_STATUSES = ("awaiting_pickup", "collected")
 
 
 class SimulatorState:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, timeout_seconds: float = 5.0, wal: bool = False) -> None:
         self.path = path.resolve()
+        self.timeout_seconds = timeout_seconds
+        self.lock_wait_failures = 0
+        self._stats_lock = threading.Lock()
         self._upgrade()
         with self.transaction():
             pass
+        if wal:
+            enable_wal_mode(self.path, timeout_seconds=self.timeout_seconds)
 
     def _upgrade(self) -> None:
         """Upgrade older synthetic files in place; existing orders await pickup."""
         con = None
         try:
-            con = sqlite3.connect(f"{self.path.as_uri()}?mode=rw", uri=True, timeout=1.0)
+            con = sqlite3.connect(
+                f"{self.path.as_uri()}?mode=rw", uri=True, timeout=self.timeout_seconds
+            )
             con.execute("BEGIN IMMEDIATE")
             if con.execute("PRAGMA application_id").fetchone()[0] != SIMULATOR_ID:
                 return
@@ -102,7 +110,9 @@ class SimulatorState:
     def transaction(self, *, write=False):
         con = None
         try:
-            con = sqlite3.connect(f"{self.path.as_uri()}?mode=rw", uri=True, timeout=1.0)
+            con = sqlite3.connect(
+                f"{self.path.as_uri()}?mode=rw", uri=True, timeout=self.timeout_seconds
+            )
             con.row_factory = sqlite3.Row
             con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             if con.execute("PRAGMA application_id").fetchone()[0] != SIMULATOR_ID:
@@ -113,6 +123,10 @@ class SimulatorState:
             if write:
                 con.commit()
         except sqlite3.Error as error:
+            code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+            if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                with self._stats_lock:
+                    self.lock_wait_failures += 1
             raise MemoryUnavailable("synthetic state operation failed") from error
         finally:
             if con is not None:

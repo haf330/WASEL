@@ -1,6 +1,7 @@
 """Explicit SQLite lifecycle and transactions. No hidden write retry or live-data mode."""
 
 import sqlite3
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -291,16 +292,33 @@ class UnknownCommit(MemoryFailure):
     code = "unknown"
 
 
+def enable_wal_mode(path: Path, *, timeout_seconds: float = 5.0) -> None:
+    """Enable SQLite WAL mode once if not already set; keeps reads concurrent with short writes."""
+    con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=rw", uri=True, timeout=timeout_seconds)
+    try:
+        row = con.execute("PRAGMA journal_mode").fetchone()
+        if row is None or str(row[0]).lower() != "wal":
+            con.execute("PRAGMA journal_mode=WAL")
+    finally:
+        con.close()
+
+
 class SQLiteDatabase:
-    def __init__(self, path: Path, *, dataset: str, timeout_seconds: float = 1.0) -> None:
+    def __init__(
+        self, path: Path, *, dataset: str, timeout_seconds: float = 5.0, wal: bool = False
+    ) -> None:
         if dataset != "synthetic":
             raise ValueError("real-data storage is disabled; T001 and retention remain open")
         if timeout_seconds <= 0:
             raise ValueError("database timeout must be positive")
         self.path = path.resolve()
         self.timeout_seconds = timeout_seconds
+        self.lock_wait_failures = 0
+        self._stats_lock = threading.Lock()
         with self.transaction():
             pass
+        if wal:
+            enable_wal_mode(self.path, timeout_seconds=self.timeout_seconds)
 
     @classmethod
     def initialize(cls, path: Path, *, dataset: str, version: int = SCHEMA_VERSION) -> None:
@@ -396,6 +414,9 @@ class SQLiteDatabase:
                 sqlite3.SQLITE_READONLY,
                 sqlite3.SQLITE_FULL,
             ):
+                if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    with self._stats_lock:
+                        self.lock_wait_failures += 1
                 raise MemoryUnavailable("database unavailable; no changes committed") from error
             raise InvalidMemory("database is unusable; no changes committed") from error
         finally:

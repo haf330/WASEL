@@ -5,8 +5,12 @@ dedupe key returns the saved message without calling the messaging port.
 """
 
 import re
+import threading
+from contextlib import nullcontext
 from uuid import UUID
 
+from wasel_core.concurrency import KeyedLocks
+from wasel_core.conversation.topics import person_key
 from wasel_core.domain.coordination import InboundMessage, OutboundMessage, OutboundState
 from wasel_core.domain.messaging import MessageStatus
 from wasel_core.domain.records import utc_now
@@ -34,8 +38,17 @@ def _without_label(text: str) -> str:
 
 
 class CaseMessenger:
-    def __init__(self, store: SQLiteCoordinationStore, messaging: MessagingPort, *, clock=utc_now):
+    def __init__(
+        self,
+        store: SQLiteCoordinationStore,
+        messaging: MessagingPort,
+        *,
+        clock=utc_now,
+        person_locks: KeyedLocks | None = None,
+    ):
         self.store, self.messaging, self.clock = store, messaging, clock
+        self.person_locks = person_locks
+        self._labels_lock = threading.Lock()
         # Label per case, set when a wake has read the order details; kept in memory only.
         self.labels: dict[UUID, tuple[str, str]] = {}
 
@@ -44,14 +57,19 @@ class CaseMessenger:
         english, arabic = ISSUES[issue]
         name = f" · {customer}" if customer and customer != "-" else ""
         # Numbers and names stay as written; only the issue word is translated.
-        self.labels[case_id] = (f"Order {order}{name} — {english}", arabic)
+        with self._labels_lock:
+            self.labels[case_id] = (f"Order {order}{name} — {english}", arabic)
 
     def _labelled(self, thread_id: UUID, cases, text: str) -> str:
         """One case: its label goes first (after the simulation banner). Arabic is added until
         the person has written to us, as for questions."""
-        if len(cases) != 1 or cases[0][1] not in self.labels:
+        if len(cases) != 1:
             return text
-        english, arabic = self.labels[cases[0][1]]
+        with self._labels_lock:
+            entry = self.labels.get(cases[0][1])
+        if entry is None:
+            return text
+        english, arabic = entry
         known = any(isinstance(m, InboundMessage) for m in self.store.thread_messages(thread_id))
         label = english if known else f"{english} / {arabic}"
         if text.startswith(BANNER + "\n"):
@@ -67,44 +85,51 @@ class CaseMessenger:
         dedupe_key: str,
         choices: tuple = (),
     ) -> OutboundMessage:
-        existing = self.store.outbound_by_key(thread_id, dedupe_key)
-        if existing is not None and _without_label(existing.request.text) == text:
-            # The same message again, labelled when first sent (labels live in memory only).
-            return existing
-        text = self._labelled(thread_id, cases, text)
-        claimed, created = self.store.claim_outbound(
-            thread_id, cases, text, dedupe_key=dedupe_key, at=self.clock(), choices=choices
+        recipient = self.store.load_thread(thread_id).recipient
+        lock_ctx = (
+            self.person_locks.hold(person_key(recipient))
+            if self.person_locks is not None
+            else nullcontext()
         )
-        if not created:
-            return claimed
-        try:
-            result = await self.messaging.send_text(claimed.request)
-        except Exception as error:
+        with lock_ctx:
+            existing = self.store.outbound_by_key(thread_id, dedupe_key)
+            if existing is not None and _without_label(existing.request.text) == text:
+                # The same message again, labelled when first sent (labels live in memory only).
+                return existing
+            text = self._labelled(thread_id, cases, text)
+            claimed, created = self.store.claim_outbound(
+                thread_id, cases, text, dedupe_key=dedupe_key, at=self.clock(), choices=choices
+            )
+            if not created:
+                return claimed
+            try:
+                result = await self.messaging.send_text(claimed.request)
+            except Exception as error:
+                return self.store.record_send_outcome(
+                    claimed.model_copy(
+                        update={
+                            "state": OutboundState.UNKNOWN,
+                            "detail": f"Send raised {type(error).__name__}; delivery unconfirmed",
+                        }
+                    )
+                )
+            if not result.matches_request(claimed.request):
+                return self.store.record_send_outcome(
+                    claimed.model_copy(
+                        update={
+                            "state": OutboundState.UNKNOWN,
+                            "detail": "Send result does not match the message",
+                        }
+                    )
+                )
+            state = {
+                MessageStatus.ACCEPTED: OutboundState.SENT,
+                MessageStatus.DELIVERED: OutboundState.SENT,
+                MessageStatus.FAILED: OutboundState.FAILED,
+                MessageStatus.UNKNOWN: OutboundState.UNKNOWN,
+            }[result.status]
             return self.store.record_send_outcome(
-                claimed.model_copy(
-                    update={
-                        "state": OutboundState.UNKNOWN,
-                        "detail": f"Send raised {type(error).__name__}; delivery unconfirmed",
-                    }
+                OutboundMessage.model_validate(
+                    claimed.model_dump() | {"state": state, "send_result": result.model_dump()}
                 )
             )
-        if not result.matches_request(claimed.request):
-            return self.store.record_send_outcome(
-                claimed.model_copy(
-                    update={
-                        "state": OutboundState.UNKNOWN,
-                        "detail": "Send result does not match the message",
-                    }
-                )
-            )
-        state = {
-            MessageStatus.ACCEPTED: OutboundState.SENT,
-            MessageStatus.DELIVERED: OutboundState.SENT,
-            MessageStatus.FAILED: OutboundState.FAILED,
-            MessageStatus.UNKNOWN: OutboundState.UNKNOWN,
-        }[result.status]
-        return self.store.record_send_outcome(
-            OutboundMessage.model_validate(
-                claimed.model_dump() | {"state": state, "send_result": result.model_dump()}
-            )
-        )

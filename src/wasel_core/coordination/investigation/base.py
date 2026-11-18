@@ -7,6 +7,7 @@ drafts, not company rules (T009).
 
 import json
 import re
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -14,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import Field, model_validator
 
+from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
 from wasel_core.coordination.tools import (
     NOT_COMPLETION,
@@ -535,16 +537,23 @@ class InvestigatorBase(CaseAgentBase):
 
     async def _send_text(self, tools, role, thread, text, key, kind, *, confirmation=False):
         tools.telling = kind not in EXPECTS_REPLY
+        person_locks = getattr(tools.messenger, "person_locks", None)
+        lock_ctx = (
+            person_locks.hold(person_key(thread.recipient))
+            if person_locks is not None
+            else nullcontext()
+        )
         try:
-            sent = await tools._send(role, thread, text, key)
-            tools.messaged.add(thread.thread_id)
-            if kind in EXPECTS_REPLY and sent.state == OutboundState.SENT:
-                tools._schedule_silence(role, thread)
-            if confirmation and sent.state == OutboundState.SENT:
-                self._trace(
-                    tools.case, "confirmation_sent", role=role, thread_id=str(thread.thread_id)
-                )
-            return sent
+            with lock_ctx:
+                sent = await tools._send(role, thread, text, key)
+                tools.messaged.add(thread.thread_id)
+                if kind in EXPECTS_REPLY and sent.state == OutboundState.SENT:
+                    tools._schedule_silence(role, thread)
+                if confirmation and sent.state == OutboundState.SENT:
+                    self._trace(
+                        tools.case, "confirmation_sent", role=role, thread_id=str(thread.thread_id)
+                    )
+                return sent
         finally:
             tools.telling = False
 

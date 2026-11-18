@@ -140,8 +140,10 @@ coordinator is connected **without changing its behaviour**.
   the merchant outbox as its messaging, and gives the front door its entry. A merchant busy
   in an order or pickup (or held by staff) gets coordination's questions when free.
 - `Service.coordinate_once()` polls rejections, delays and clocks for each merchant in
-  `service.coordination_merchants`, then runs due deadlines. A stoppable thread calls it
-  every `service.coordination_seconds`. All of it is serialized with merchant turns.
+  `service.coordination_merchants`, then runs due wakes concurrently across distinct cases
+  (`service.max_coordination_workers`, default 4) without blocking unrelated merchant turns;
+  only actions touching the same case or person are serialized (`LEVEL_POLL -> LEVEL_CASE ->
+  LEVEL_PERSON`). A stoppable thread calls it every `service.coordination_seconds`.
 - One clock: in simulator mode the service uses the simulator's clock, so company records and
   deadlines agree.
 - People who are not merchants (drivers, branch staff, managers) are admitted when
@@ -205,9 +207,11 @@ hand-back buttons.
   (`wasel_runtime.channel.LocalChannel`, table `channel_sent`, schema 21): text, buttons, the
   reference to use as `reply_to`, and time. The owner states Talabetak permits storing this
   data; how long it is kept is not decided.
-- `GET /health` returns the service's own state and no business data (HTTP 200 when healthy;
-  HTTP 503 if a worker, timer, or coordination error occurs or a managed worker/coordinator
-  is not running).
+- `GET /health` returns the service's own state and no business data (worker/pool counts such
+  as `active_turn_workers`, `max_turn_workers`, `pending_burst_people`,
+  `active_coordination_workers`, `max_coordination_workers`, `pending_coordination_wakes`,
+  and `lock_wait_failures`; HTTP 200 when healthy; HTTP 503 if a worker, timer, or coordination
+  error occurs or a managed worker/coordinator is not running).
 
 Protection for now: the server listens on `service.host` (default localhost), and both channel
 routes need the shared secret in `X-Wasel-Secret`. This is not a provider's signature check
@@ -221,11 +225,12 @@ what the service already saves (`view()`) and applies a few recorded actions (`a
 web entry shows it at `GET /operations` (a plain page), `GET /operations/state` (JSON) and
 `POST /operations/actions`.
 
-**What it lists.** Stopped jobs with a plain reason; failed bursts; worker, timer and
-coordination-driver errors; coordination messages waiting in the outbox; conversations held
-by staff; model spending (order chat: calls and reported cost from `calls.sqlite3`, and the
-reserved upper bound from each ledger; pickup and coordination: only their ledgers'
-reserved amounts); the last 50 actions; the geography switch (TM3).
+**What it lists.** Stopped jobs with a plain reason; failed bursts; worker, timer,
+worker-pool/queue counts, SQLite lock-wait failures, and coordination-driver errors;
+waiting coordination messages; conversations held by staff; model spending (order chat:
+calls and reported cost from `calls.sqlite3`, and the reserved upper bound from each
+ledger; pickup and coordination: only their ledgers' reserved amounts); the last 50 actions;
+the geography switch (TM3).
 
 **Why a job stopped, and the one safe action.** Jobs now keep a reason code and, while a
 result message is being sent, the claimed message itself (schema 23).
@@ -378,6 +383,8 @@ usage_directory = "../data/usage"
 semantic_review = true
 lookup_wait_seconds = 60
 worker_seconds = 1
+max_turn_workers = 8
+max_coordination_workers = 4
 host = "127.0.0.1"              # "127.0.0.1", "::1", or "0.0.0.0" inside a container
 port = 8780
 log_level = "info"
@@ -505,10 +512,13 @@ Windows host.
 
 ## Limits
 
-- One service process per database: the turn lock is in-process, and SQLite requires a local
-  named volume (never a network volume).
-- Several threads write to one SQLite file with a one-second wait and no hidden retry; the
-  started-service test exercises this lightly, not under load.
+- One service process per database: the per-person, per-case, and per-poll locks and
+  bounded worker pools (`max_turn_workers`, `max_coordination_workers`) are in-process, and
+  SQLite requires a local named volume (never a network volume).
+- Several threads write to the service's SQLite files with WAL mode enabled at service
+  startup, a 5-second busy timeout (`BEGIN IMMEDIATE` on direct connections), and no hidden
+  retry on uncertain commits (`UnknownCommit`); multi-thread write contention and
+  reservation conservation are exercised in offline concurrency tests.
 - Stops other than delivery and unverified outcomes (company validation blocked after
   confirmation, a changed confirmation, unexpected errors) are shown but have no action; for
   a validation block the merchant is not told.

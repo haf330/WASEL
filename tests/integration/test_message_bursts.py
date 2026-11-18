@@ -23,6 +23,7 @@ from wasel_core.conversation.topics import (
     NewerMessage,
     TaskReply,
     TopicKind,
+    person_key,
 )
 from wasel_core.memory.database import SCHEMA_VERSION, SQLiteDatabase
 from wasel_core.memory.topics import SQLiteTopicMemory
@@ -245,17 +246,20 @@ def test_coordination_gets_the_burst_as_one_text(world):
 
 def test_runtime_holds_text_without_waiting_for_a_running_turn(world):
     runtime = FrontDoorRuntime(world.door)
-    started(world)
-    event = Incoming(person=MERCHANT, text="hello", dedupe_key="rt-1")
-    with runtime.lock:  # a turn is running
-        done = []
-        import threading
+    try:
+        started(world)
+        event = Incoming(person=MERCHANT, text="hello", dedupe_key="rt-1")
+        with runtime.person_locks.hold(person_key(MERCHANT)):  # a turn for this person is running
+            done = []
+            import threading
 
-        thread = threading.Thread(target=lambda: done.append(runtime.receive(event)))
-        thread.start()
-        thread.join(2)
-        assert done and done[0].route == "held"
-    assert runtime.run_bursts(force=True) == 1 and len(world.order.bursts) == 1
+            thread = threading.Thread(target=lambda: done.append(runtime.receive(event)))
+            thread.start()
+            thread.join(2)
+            assert done and done[0].route == "held"
+        assert runtime.run_bursts(force=True) == 1 and len(world.order.bursts) == 1
+    finally:
+        runtime.close()
 
 
 def test_without_burst_settings_text_is_handled_at_once(world):

@@ -28,11 +28,13 @@ import hmac
 import json
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 import httpx
 
+from wasel_core.concurrency import KeyedLocks
 from wasel_core.domain.messaging import MessageSendResult, MessageStatus, TextMessage
 from wasel_core.domain.records import utc_now
 from wasel_runtime.channel import LocalChannel
@@ -72,7 +74,9 @@ class FrinzoChannel(LocalChannel):
             raise ValueError("missing_credentials: the Frinzo token and webhook secret are needed")
         self.settings, self.token, self.secret = settings, token, secret
         self.transport = transport  # tests pass the pretend Frinzo
-        self._handling = threading.Lock()
+        self._claim_lock = threading.Lock()
+        self._inflight_events: set[str] = set()
+        self._send_locks = KeyedLocks(level=None, name="frinzo-send")
 
     # Sending.
 
@@ -86,15 +90,16 @@ class FrinzoChannel(LocalChannel):
 
     async def send_text(self, request: TextMessage) -> MessageSendResult:
         person = request.recipient.recipient_reference
-        if self._owes_apology(person):
-            apology = TextMessage(
-                message_reference=uuid5(NAMESPACE_URL, f"apology:{request.message_reference}"),
-                recipient=request.recipient,
-                text=APOLOGY,
-            )
-            await self._deliver(apology)
-            self._clear_apology(person)
-        return await self._deliver(request)
+        with self._send_locks.hold(person):
+            if self._owes_apology(person):
+                apology = TextMessage(
+                    message_reference=uuid5(NAMESPACE_URL, f"apology:{request.message_reference}"),
+                    recipient=request.recipient,
+                    text=APOLOGY,
+                )
+                await self._deliver(apology)
+                self._clear_apology(person)
+            return await self._deliver(request)
 
     async def _deliver(self, request: TextMessage) -> MessageSendResult:
         reference = str(request.message_reference)
@@ -260,17 +265,31 @@ class FrinzoChannel(LocalChannel):
         return {"event_id": event_id, "status": "received" if inserted else "duplicate"}
 
     def handle_saved(self, service) -> int:
-        """Handle every saved event not yet handled, oldest first. One caller at a time."""
+        """Handle every saved event not yet handled, oldest first per person."""
         from wasel_runtime.http import ChannelEvent, deliver
 
-        handled = 0
-        with self._handling:
+        with self._claim_lock:
             with self.database.transaction() as con:
                 rows = con.execute(
-                    "SELECT event_id, payload FROM frinzo_events WHERE handled_at IS NULL "
+                    "SELECT event_id, person, payload FROM frinzo_events WHERE handled_at IS NULL "
                     "ORDER BY received_at, rowid"
                 ).fetchall()
+            groups: dict[str, list] = {}
+            claimed_ids: list[str] = []
             for row in rows:
+                event_id = row["event_id"]
+                if event_id in self._inflight_events:
+                    continue
+                self._inflight_events.add(event_id)
+                claimed_ids.append(event_id)
+                group_key = row["person"] or f"event:{event_id}"
+                groups.setdefault(group_key, []).append(row)
+        if not claimed_ids:
+            return 0
+
+        def run_group(group_rows: list) -> int:
+            count = 0
+            for row in group_rows:
                 event = json.loads(row["payload"])
                 try:
                     outcome = self._handle(service, event, ChannelEvent, deliver)
@@ -282,8 +301,21 @@ class FrinzoChannel(LocalChannel):
                         "UPDATE frinzo_events SET outcome=?, handled_at=? WHERE event_id=?",
                         (outcome[:300], self.clock().isoformat(), row["event_id"]),
                     )
-                handled += 1
-        return handled
+                count += 1
+            return count
+
+        try:
+            batches = list(groups.values())
+            if len(batches) == 1:
+                return run_group(batches[0])
+            turn_workers = getattr(service.settings.service, "max_turn_workers", 8)
+            limit = max(1, min(len(batches), turn_workers))
+            with ThreadPoolExecutor(max_workers=limit, thread_name_prefix="wasel-frinzo") as pool:
+                futures = [pool.submit(run_group, batch) for batch in batches]
+                return sum(future.result() for future in as_completed(futures))
+        finally:
+            with self._claim_lock:
+                self._inflight_events.difference_update(claimed_ids)
 
     def _handle(self, service, event, ChannelEvent, deliver) -> str:
         kind, data = event["type"], event["data"]

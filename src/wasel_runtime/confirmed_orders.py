@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,6 +28,7 @@ from wasel_core.domain.geo import GeoResolution
 from wasel_core.domain.messaging import TextMessage
 from wasel_core.domain.order_review import ReviewKey
 from wasel_core.intake.replies import outcome_notice, submission_reply
+from wasel_core.memory.database import enable_wal_mode
 
 
 class JobStopped(ValueError):
@@ -89,6 +91,8 @@ class ConfirmedOrders:
         reconcile=None,
         lookup_wait_seconds: float = 0,
         clock=None,
+        timeout_seconds: float = 5.0,
+        wal: bool = False,
     ):
         self.path = Path(path)
         if not self.path.is_file():
@@ -101,29 +105,61 @@ class ConfirmedOrders:
         # SV1 (C1): wait this long after an unknown result before the single lookup.
         self.lookup_wait_seconds = lookup_wait_seconds
         self.clock = clock or (lambda: datetime.now(UTC))
-        with sqlite3.connect(self.path) as con:
+        self.timeout_seconds = timeout_seconds
+        self.lock_wait_failures = 0
+        self._stats_lock = threading.Lock()
+        if wal:
+            enable_wal_mode(self.path, timeout_seconds=self.timeout_seconds)
+        with self._connect() as con:
             columns = {row[1] for row in con.execute("PRAGMA table_info(jobs)")}
         self.timed = "changed_at" in columns  # older job files have no phase time
         self.operable = "claim" in columns  # SV5: reasons and claimed messages are kept
+
+    @contextmanager
+    def _connect(self, *, write: bool = False):
+        con = sqlite3.connect(self.path, timeout=self.timeout_seconds)
+        con.row_factory = sqlite3.Row
+        try:
+            if write:
+                con.execute("BEGIN IMMEDIATE")
+            yield con
+            if write:
+                con.commit()
+        except sqlite3.Error as error:
+            con.rollback()
+            code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+            if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                with self._stats_lock:
+                    self.lock_wait_failures += 1
+            raise
+        except BaseException:
+            con.rollback()
+            raise
+        finally:
+            con.close()
 
     @staticmethod
     def initialize(path):
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(path) as con:
-            con.execute(
-                "CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, merchant TEXT NOT NULL, "
-                "language TEXT NOT NULL, confirmation TEXT NOT NULL, "
-                "phase TEXT NOT NULL, error TEXT, changed_at TEXT, reason TEXT, claim TEXT, "
-                "resends INTEGER NOT NULL DEFAULT 0)"
-            )
+        con = sqlite3.connect(path)
+        try:
+            with con:
+                con.execute(
+                    "CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, merchant TEXT NOT NULL, "
+                    "language TEXT NOT NULL, confirmation TEXT NOT NULL, "
+                    "phase TEXT NOT NULL, error TEXT, changed_at TEXT, reason TEXT, claim TEXT, "
+                    "resends INTEGER NOT NULL DEFAULT 0)"
+                )
+        finally:
+            con.close()
 
     def enqueue(self, key, language="en"):
         review = self.reviewer.store.load(key)
         if not review.confirmation_usable:
             raise ValueError("Current confirmation required")
         identity = hashlib.sha256(review.confirmation.model_dump_json().encode()).hexdigest()
-        with sqlite3.connect(self.path) as con:
+        with self._connect(write=True) as con:
             con.execute(
                 "INSERT OR IGNORE INTO jobs (id,merchant,language,confirmation,phase) "
                 "VALUES (?,?,?,?,?)",
@@ -132,12 +168,11 @@ class ConfirmedOrders:
             row = con.execute(
                 "SELECT merchant,confirmation FROM jobs WHERE id=?", (str(key.draft_id),)
             ).fetchone()
-            if row != (key.merchant_id, identity):
+            if tuple(row) != (key.merchant_id, identity):
                 raise ValueError("Confirmed job identity changed")
 
     def jobs(self):
-        with sqlite3.connect(self.path) as con:
-            con.row_factory = sqlite3.Row
+        with self._connect() as con:
             return [dict(row) for row in con.execute("SELECT * FROM jobs ORDER BY rowid")]
 
     def job(self, job_id: str) -> dict | None:
@@ -149,14 +184,14 @@ class ConfirmedOrders:
 
     def use_resend(self, job_id: str) -> bool:
         """SV5: claim the one resend of the claimed message; False if it was used."""
-        with sqlite3.connect(self.path) as con:
+        with self._connect(write=True) as con:
             changed = con.execute(
                 "UPDATE jobs SET resends=resends+1 WHERE id=? AND resends=0", (job_id,)
             ).rowcount
         return changed == 1
 
     def reset_resends(self, job_id: str) -> None:
-        with sqlite3.connect(self.path) as con:
+        with self._connect(write=True) as con:
             con.execute("UPDATE jobs SET resends=0 WHERE id=?", (job_id,))
 
     def lock(self, job_id: str):
@@ -164,7 +199,7 @@ class ConfirmedOrders:
         return exclusive(str(self.path) + "." + job_id + ".lock")
 
     def _phase(self, job, phase, error=None, *, reason=None, claim=None):
-        with sqlite3.connect(self.path) as con:
+        with self._connect(write=True) as con:
             con.execute(
                 "UPDATE jobs SET phase=?,error=? WHERE id=? AND merchant=?",
                 (phase, error, job["id"], job["merchant"]),

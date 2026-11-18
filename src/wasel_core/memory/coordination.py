@@ -1491,3 +1491,54 @@ class SQLiteCoordinationStore:
                 if cause.case_id != case_id or cause.number != row["number"]:
                     raise InvalidMemory("stored cause identity mismatch")
             return causes
+
+    def pending_wake_count(self) -> int:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT COUNT(*) FROM coordination_deadlines WHERE kind='wake' AND state='pending'"
+            ).fetchone()
+            return int(row[0])
+
+    def deadline_is_pending(self, merchant_id: str, deadline_id: UUID) -> bool:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT state, case_id FROM coordination_deadlines WHERE deadline_id=?",
+                (str(deadline_id),),
+            ).fetchone()
+            if row is None:
+                return False
+            self._case(con, merchant_id, UUID(row["case_id"]))
+            return row["state"] == DeadlineState.PENDING
+
+    def deadline_is_due(self, merchant_id: str, deadline_id: UUID, *, at: datetime) -> bool:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT * FROM coordination_deadlines WHERE deadline_id=?",
+                (str(deadline_id),),
+            ).fetchone()
+            if row is None:
+                return False
+            deadline = self._decode_deadline(row)
+            self._case(con, merchant_id, deadline.case_id)
+            return deadline.state == DeadlineState.PENDING and timestamp(at) >= deadline.due_at
+
+    def case_watermark(self, merchant_id: str, case_id: UUID) -> tuple[int, int, int]:
+        """Latest inbound sequence, trigger count, and feed-event count for one case."""
+        with self.database.transaction() as con:
+            case = self._case(con, merchant_id, case_id)
+            inbound_seq = con.execute(
+                "SELECT COALESCE(MAX(m.sequence), 0) FROM coordination_messages m "
+                "JOIN coordination_message_cases l ON l.message_id = m.message_id "
+                "WHERE l.case_id = ? AND m.direction = ?",
+                (str(case_id), INBOUND),
+            ).fetchone()[0]
+            trigger_count = con.execute(
+                "SELECT COUNT(*) FROM coordination_triggers WHERE case_id=?",
+                (str(case_id),),
+            ).fetchone()[0]
+            feed_count = con.execute(
+                "SELECT COUNT(*) FROM company_feed_events "
+                "WHERE merchant_id=? AND company_order_number=?",
+                (merchant_id, case.company_order_number),
+            ).fetchone()[0]
+            return int(inbound_seq), int(trigger_count), int(feed_count)

@@ -64,6 +64,8 @@ coordination_merchants = ["fixture-merchant"]
 semantic_review = true
 lookup_wait_seconds = 60
 worker_seconds = 1
+max_turn_workers = 8
+max_coordination_workers = 4
 # Allow host loopback -> Docker bridge gateway access to /operations (Host header still
 # requires localhost/127.0.0.1; keep /operations and /test-chat off any public reverse proxy).
 operations_client_cidrs = ["172.16.0.0/12", "192.168.0.0/16", "10.0.0.0/8"]

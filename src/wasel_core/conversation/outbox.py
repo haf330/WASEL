@@ -11,6 +11,8 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
+from wasel_core.concurrency import LEVEL_PERSON, KeyedLocks
+from wasel_core.conversation.topics import person_key
 from wasel_core.domain.messaging import (
     MessageChoice,
     MessageRecipient,
@@ -39,9 +41,12 @@ class MerchantOutbox:
         memory: SQLiteTopicMemory,
         clock: Callable[[], datetime],
         count_cases: Callable[[MessageRecipient], int] = lambda person: 1,
+        *,
+        person_locks: KeyedLocks | None = None,
     ) -> None:
         self.inner, self.memory, self.clock = inner, memory, clock
         self.count_cases = count_cases
+        self.person_locks = person_locks or KeyedLocks(level=LEVEL_PERSON, name="person")
 
     def is_holding(self, person: MessageRecipient) -> bool:
         """Busy in an order or pickup, or held by staff (SN2, N6): coordination's messages
@@ -52,21 +57,22 @@ class MerchantOutbox:
 
     async def send_text(self, request: TextMessage) -> MessageSendResult:
         person = request.recipient
-        if not self.is_holding(person):
-            return await self.inner.send_text(request)
-        now = self.clock()
-        reference = f"held:{uuid4()}"
-        self.memory.hold(reference, request, now)
-        # While staff hold the conversation the agent says nothing, not even the notice.
-        if self.memory.notice(person) is None and not self.memory.staff_holding(person, now):
-            await self._notice(person)
-        return MessageSendResult(
-            message_reference=request.message_reference,
-            input_fingerprint=request.fingerprint(),
-            status=MessageStatus.ACCEPTED,
-            recorded_at=now,
-            provider_reference=reference,
-        )
+        with self.person_locks.hold(person_key(person)):
+            if not self.is_holding(person):
+                return await self.inner.send_text(request)
+            now = self.clock()
+            reference = f"held:{uuid4()}"
+            self.memory.hold(reference, request, now)
+            # While staff hold the conversation the agent says nothing, not even the notice.
+            if self.memory.notice(person) is None and not self.memory.staff_holding(person, now):
+                await self._notice(person)
+            return MessageSendResult(
+                message_reference=request.message_reference,
+                input_fingerprint=request.fingerprint(),
+                status=MessageStatus.ACCEPTED,
+                recorded_at=now,
+                provider_reference=reference,
+            )
 
     async def _notice(self, person: MessageRecipient) -> None:
         english, arabic = _count(self.count_cases(person))
@@ -85,35 +91,36 @@ class MerchantOutbox:
     async def release(self, person: MessageRecipient) -> tuple[str, ...]:
         """Send what waited as one numbered message (separately if any had taps). Returns the
         released references; empty when nothing waited."""
-        held = self.memory.held(person)
-        self.memory.set_notice(person, None)
-        if not held:
-            return ()
-        now = self.clock()
-        if len(held) == 1 or any(request.choices for _, request in held):
-            for reference, request in held:
-                result = await self.inner.send_text(request)
-                self.memory.mark_released((reference,), _released(result, reference), now)
-            return tuple(reference for reference, _ in held)
-        texts = [request.text for _, request in held]
-        firsts = {text.split("\n", 1)[0] for text in texts}
-        header = None
-        if len(firsts) == 1 and all("\n" in text for text in texts):
-            # A shared first line (such as the simulation banner) is said once.
-            header = firsts.pop()
-            texts = [text.split("\n", 1)[1] for text in texts]
-        body = "\n\n".join(f"({n}) {text}" for n, text in enumerate(texts, start=1))
-        combined = TextMessage(
-            message_reference=uuid5(
-                NAMESPACE_URL, "release:" + ":".join(reference for reference, _ in held)
-            ),
-            recipient=person,
-            text=f"{header}\n{body}" if header else body,
-        )
-        result = await self.inner.send_text(combined)
-        references = tuple(reference for reference, _ in held)
-        self.memory.mark_released(references, _released(result, references[0]), now)
-        return references
+        with self.person_locks.hold(person_key(person)):
+            held = self.memory.held(person)
+            self.memory.set_notice(person, None)
+            if not held:
+                return ()
+            now = self.clock()
+            if len(held) == 1 or any(request.choices for _, request in held):
+                for reference, request in held:
+                    result = await self.inner.send_text(request)
+                    self.memory.mark_released((reference,), _released(result, reference), now)
+                return tuple(reference for reference, _ in held)
+            texts = [request.text for _, request in held]
+            firsts = {text.split("\n", 1)[0] for text in texts}
+            header = None
+            if len(firsts) == 1 and all("\n" in text for text in texts):
+                # A shared first line (such as the simulation banner) is said once.
+                header = firsts.pop()
+                texts = [text.split("\n", 1)[1] for text in texts]
+            body = "\n\n".join(f"({n}) {text}" for n, text in enumerate(texts, start=1))
+            combined = TextMessage(
+                message_reference=uuid5(
+                    NAMESPACE_URL, "release:" + ":".join(reference for reference, _ in held)
+                ),
+                recipient=person,
+                text=f"{header}\n{body}" if header else body,
+            )
+            result = await self.inner.send_text(combined)
+            references = tuple(reference for reference, _ in held)
+            self.memory.mark_released(references, _released(result, references[0]), now)
+            return references
 
 
 def _released(result: MessageSendResult, fallback: str) -> str:
