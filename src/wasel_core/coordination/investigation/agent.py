@@ -559,9 +559,7 @@ class InvestigationReportTools(base.InvestigationTools):
                 else f"{report.record_and_delay}\nAgreed next step: {report.agreement}",
             ),
             (
-                "The driver's account"
-                if isinstance(report, Report)
-                else self._holder_heading(),
+                "The driver's account" if isinstance(report, Report) else self._holder_heading(),
                 report.driver_account,
             ),
             ("The customer's account", report.customer_account),
