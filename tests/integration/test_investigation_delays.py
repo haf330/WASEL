@@ -18,7 +18,8 @@ from test_investigation_agent import REPORT, Models, ask, step
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.investigation import agent as inv
-from wasel_core.coordination.timing import BEIRUT
+from wasel_core.coordination.timing import BEIRUT, working_time
+from wasel_core.domain.policy import CoordinationTimings
 
 staff_case = staff_support.staff_case
 
@@ -571,7 +572,9 @@ def test_a_busy_merchant_gets_coordinations_question_only_when_free(staff_case):
         and d.state == "pending"
     )
     released_at = company.state.now()
-    assert abs(reminder.due_at - (released_at + timedelta(hours=2))) < timedelta(minutes=1)
+    # M142: a reminder that would fall at night waits for the next morning.
+    expected = working_time(released_at + timedelta(hours=2), CoordinationTimings())
+    assert abs(reminder.due_at - expected) < timedelta(minutes=1)
 
 
 def test_coordination_messages_start_with_the_order_and_customer_label(staff_case):

@@ -344,3 +344,19 @@ def test_reports_show_earlier_delays_and_cancellations_on_the_order():
     tools.history.steps = tools.history.steps[:1]
     tools.store.cases_for_order = lambda merchant, number: [this]
     assert inv.InvestigationReportTools._order_history(tools) is None
+
+
+def test_no_details_check_goes_out_after_the_first_report():
+    """R178: a late details check to someone first told the decision blocked the next report."""
+    agent = object.__new__(inv.CaseInvestigator)
+
+    def people(tools):
+        raise AssertionError("no one should be considered for a details check")
+
+    agent._case_people = people
+    tools = SimpleNamespace(
+        confirm_values={"customer_name": "Invented Customer"},
+        store=SimpleNamespace(case_proposals=lambda merchant, case_id: ["a report"]),
+    )
+    case = SimpleNamespace(merchant_id="m", case_id="c")
+    asyncio.run(agent._send_confirmations(case, tools))

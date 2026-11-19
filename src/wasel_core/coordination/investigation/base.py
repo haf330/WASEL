@@ -604,6 +604,10 @@ class InvestigatorBase(CaseAgentBase):
         """At the start, everyone not yet sent one gets the confirmation on its own."""
         if not tools.confirm_values:
             return
+        if tools.store.case_proposals(case.merchant_id, case.case_id):
+            # R178: the details check belongs to the investigation. After the first report a
+            # late one (to someone first told the decision) blocked the next report.
+            return
         people = self._case_people(tools)
         for role, step in people:
             if role == CoordinationRole.BRANCH_STAFF:
