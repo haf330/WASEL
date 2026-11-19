@@ -968,7 +968,11 @@ class FrontDoor:
             if self.memory.draft(topic.topic_id) is not None:
                 text = f"{draft_label(topic.started_at, language)}\n\n{text}"
             elif topic.state != TopicState.ACTIVE or not self.memory.has_messages(topic.topic_id):
-                text = f"{label(topic.kind, language)}\n\n{text}"
+                banner, rest = ("", text)
+                if text.startswith("SIMULATED - ") and "\n" in text:
+                    banner, rest = text.split("\n", 1)  # the test-only banner stays on top
+                    banner += "\n"
+                text = f"{banner}{label(topic.kind, language)}\n\n{rest}"
         now = self.clock()
         request = TextMessage(
             message_reference=reference

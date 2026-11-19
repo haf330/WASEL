@@ -57,7 +57,9 @@ def world(simulator_settings, company):
 def test_pickup_chat_sends_the_request_to_the_branch_and_closes(world):
     assert world.send(menu=TopicKind.PICKUP).route == "started"
     person, summary = world.sent()[-1]
-    assert person == MERCHANT.recipient_reference and summary.startswith("Pickup request")
+    assert person == MERCHANT.recipient_reference and summary.removeprefix(
+        "SIMULATED - no real pickup\n"
+    ).startswith("Pickup request")
     assert "SIMULATED" in summary and world.service.memory.active(MERCHANT) is not None
     buttons = world.service.messaging.messages[-1].choices
     assert [c.choice_id for c in buttons] == ["topic:say:Car", "topic:say:Motorcycle"]
