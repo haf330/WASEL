@@ -1,6 +1,7 @@
 """Exercise send and follow-through failure paths without provider calls."""
 
 import asyncio
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -8,6 +9,7 @@ from test_investigation_agent import REPORT, Models, ask, started, step
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.investigation import agent as inv
+from wasel_core.coordination.timing import BEIRUT
 from wasel_core.coordination.tools import AgentAction
 from wasel_core.domain.coordination import CommitmentState, DeadlineKind
 from wasel_core.domain.logistics import ParcelHolder
@@ -129,7 +131,7 @@ def test_original_decision_cannot_close_with_unresolved_required_action(state):
 BRANCH_HOLDER = ParcelHolder(kind="branch", reference="fixture-branch", display_name="Branch")
 
 
-def decided_and_promised(tmp_path):
+def decided_and_promised(tmp_path, yes="Yes, I will.", latest=None, time_words=None):
     """A report, a decision that asks the merchant to act, and their yes (M131)."""
     models = Models()
     play = started(
@@ -159,8 +161,12 @@ def decided_and_promised(tmp_path):
         },
     )
     asyncio.run(play.reply("manager", "Approved. Merchant sends the parcel back to the branch."))
-    models.queue("read_follow_through", {"answer": "will_apply", "quote": "Yes, I will."})
-    asyncio.run(play.reply("merchant", "Yes, I will."))
+    window = latest(play) if callable(latest) else latest
+    models.queue(
+        "read_follow_through",
+        {"answer": "will_apply", "quote": yes, "latest": window, "time_words": time_words},
+    )
+    asyncio.run(play.reply("merchant", yes))
     return models, play
 
 
@@ -172,19 +178,21 @@ def deadlines(play, kind):
     ]
 
 
+def local(moment):
+    return moment.astimezone(BEIRUT)
+
+
+def hours_until(play, moment):
+    return (moment - play.company.state.now()).total_seconds() / 3600
+
+
 def test_a_promise_keeps_the_case_open_until_a_company_step_shows_it(tmp_path):
     models, play = decided_and_promised(tmp_path)
     case = play.store.load_case(play.merchant, play.case_id)
     assert case.closed_at is None and case.flagged_at is None
-    assert deadlines(play, DeadlineKind.DECISION_NOT_SEEN)
-    reads = len(models.m["read_decision_step"].seen)
-
-    play.company.coordination.add_step(play.number, "Transfer", holder=BRANCH_HOLDER)
-    models.queue("read_decision_step", {"done": False, "why": "Moved, not yet back."})
-    play.wait_due(24)
-    assert play.store.load_case(play.merchant, play.case_id).closed_at is None
-    assert len(models.m["read_decision_step"].seen) == reads + 1
-
+    (check,) = deadlines(play, DeadlineKind.DECISION_NOT_SEEN)
+    # M142: no time was given, so the step is checked at 20:30, the end of the working day.
+    assert local(check.due_at).strftime("%H:%M") == "20:30"
     sequence = play.company.coordination.add_step(
         play.number, "In Warehouse", holder=BRANCH_HOLDER
     ).sequence
@@ -192,24 +200,65 @@ def test_a_promise_keeps_the_case_open_until_a_company_step_shows_it(tmp_path):
         "read_decision_step",
         {"done": True, "step_sequence": sequence, "why": "It is back at the branch."},
     )
-    play.wait_due(24)
+    play.wait_due(hours_until(play, check.due_at))
     case = play.store.load_case(play.merchant, play.case_id)
     assert case.closed_at is not None and f"company step {sequence}" in case.closure_reason
-    # Only the steps after the last one read were shown.
-    shown = models.m["read_decision_step"].seen[-1]["newer_company_steps"]
-    assert [s["sequence"] for s in shown] == [sequence]
 
 
-def test_no_matching_step_in_time_tells_the_manager_and_flags(tmp_path):
+def test_the_check_comes_after_the_latest_time_the_words_allow(tmp_path):
+    def tomorrow_noon(play):
+        day = local(play.company.state.now()).date() + timedelta(days=1)
+        return f"{day.isoformat()} 12:00"
+
+    models, play = decided_and_promised(
+        tmp_path, "Yes, tomorrow morning.", tomorrow_noon, "tomorrow morning"
+    )
+    (check,) = deadlines(play, DeadlineKind.DECISION_NOT_SEEN)
+    assert local(check.due_at).strftime("%H:%M") == "12:30"
+    seen = models.m["read_follow_through"].seen[-1]
+    assert seen["now_local"] and seen["decision"].startswith("Approved.")
+    set_event = next(e for e in play._trace() if e.kind == "decision_check_set")
+    assert set_event.data["time_words"] == "tomorrow morning"
+
+
+def test_an_unseen_step_starts_a_follow_up_turn_and_any_change_goes_to_the_manager(tmp_path):
     models, play = decided_and_promised(tmp_path)
-    before = len(models.m["read_decision_step"].seen)
-    play.wait_due(25)
+    (check,) = deadlines(play, DeadlineKind.DECISION_NOT_SEEN)
+    models.queue(
+        "decide", step("ask", ask=[ask("merchant", "Did the parcel go back?")]), step("wait")
+    )
+    play.wait_due(hours_until(play, check.due_at))
+    seen = models.m["decide"].seen[-1]
+    assert seen["wake"]["reason"] == "decided_step_due_no_company_update"
+    assert seen["stage"] == "following_up"
     case = play.store.load_case(play.merchant, play.case_id)
-    assert case.closed_at is None and case.flag_reason == "decision_not_seen"
-    notice = [e["text"] for e in play.transcript() if e["who"] == "To Branch Manager"][-1]
-    assert "No newer company step shows that the decision was carried out" in notice
-    assert "“Yes, I will.”" in notice
-    assert len(models.m["read_decision_step"].seen) == before
+    assert case.closed_at is None and case.flag_reason != "decision_not_seen"
+    assert not any(
+        "No newer company step" in e["text"]
+        for e in play.transcript()
+        if e["who"] == "To Branch Manager"
+    )
+    proposals = len(play.store.case_proposals(play.merchant, play.case_id))
+
+    models.queue("decide", step("report"))
+    models.queue("write_report", REPORT)
+    asyncio.run(play.reply("merchant", "Not yet. The customer asked us to keep it until Saturday."))
+    assert models.m["decide"].seen[-1]["stage"] == "following_up"
+    assert len(play.store.case_proposals(play.merchant, play.case_id)) == proposals + 1
+
+
+def test_a_follow_up_cannot_agree_a_change_without_the_manager(tmp_path):
+    models, play = decided_and_promised(tmp_path)
+    (check,) = deadlines(play, DeadlineKind.DECISION_NOT_SEEN)
+    models.queue(
+        "decide",
+        step("close", closing={"step_sequence": 1, "reason": "Agreed Saturday."}),
+        step("ask", ask=[ask("merchant", "Did the parcel go back?")]),
+        step("wait"),
+    )
+    play.wait_due(hours_until(play, check.due_at))
+    assert "Any change goes to the Branch Manager" in models.m["decide"].seen[-2]["not_done"][0]
+    assert play.store.load_case(play.merchant, play.case_id).closed_at is None
 
 
 def test_a_setback_step_goes_to_the_manager_and_never_closes(tmp_path):
@@ -218,6 +267,7 @@ def test_a_setback_step_goes_to_the_manager_and_never_closes(tmp_path):
         play.number, "Delayed", holder=BRANCH_HOLDER, reason="No Answer"
     )
     before = len(models.m["read_decision_step"].seen)
+    models.m["decide"].default = step("ask", ask=[ask("merchant", "What happened?")])
     play.wait_due(24)
     case = play.store.load_case(play.merchant, play.case_id)
     assert case.closed_at is None
@@ -251,3 +301,46 @@ def test_models_see_a_new_company_step_not_an_order_change():
 
     assert MODEL_WAKE_NAMES["order_changed"] == "new_company_step"
     assert "corrected" not in inv.PROMPT["write_report"].split("`record_errors`")[1].split("\n")[0]
+
+
+def test_reports_show_earlier_delays_and_cancellations_on_the_order():
+    """M142: a code-written line, from company steps before this case and earlier cases."""
+    from datetime import UTC, datetime
+
+    def at(day):
+        return datetime(2026, 11, day, 10, tzinfo=UTC)
+
+    def company_step(sequence, status, day, reason=None):
+        return SimpleNamespace(sequence=sequence, status=status, occurred_at=at(day), reason=reason)
+
+    this = SimpleNamespace(case_id="now", company_order_number="1", opened_at_step=5)
+    earlier = SimpleNamespace(
+        case_id="before",
+        trigger="delay",
+        opened_at=at(12),
+        closed_at=at(13),
+        closure_reason="Delivered records the agreed delivery.",
+    )
+    tools = SimpleNamespace(
+        case=this,
+        merchant_id="m",
+        history=SimpleNamespace(
+            steps=[
+                company_step(1, "Out For Delivery", 11),
+                company_step(2, "Delayed", 12, "No Answer"),
+                company_step(3, "Request Cancel", 14),
+                company_step(4, "Delayed", 15),
+                company_step(5, "Delayed", 16, "Customer Postponed"),
+            ]
+        ),
+        store=SimpleNamespace(cases_for_order=lambda merchant, number: [this, earlier]),
+    )
+    line = inv.InvestigationReportTools._order_history(tools)
+    assert line == (
+        "Earlier on this order: delayed 2 times (12 Nov, No Answer; 15 Nov); cancellation "
+        "requested once (14 Nov); earlier WASEL delay case on 12 Nov, closed: Delivered records "
+        "the agreed delivery"
+    )
+    tools.history.steps = tools.history.steps[:1]
+    tools.store.cases_for_order = lambda merchant, number: [this]
+    assert inv.InvestigationReportTools._order_history(tools) is None

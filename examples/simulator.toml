@@ -46,6 +46,12 @@ silence_hours = 24
 manager_flag_hours = 24
 timeline_check_hours = 24
 retry_minutes = 15
+# M142: timed messages wait for working hours (Beirut); promised steps are checked
+# soon after the latest time people gave, or near the end of the working day.
+working_day_start_hour = 8
+working_day_end_hour = 21
+check_after_minutes = 30
+end_of_day_check_minutes = 30
 
 [defaults]
 currency = "USD"

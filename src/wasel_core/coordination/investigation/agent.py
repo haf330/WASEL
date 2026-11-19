@@ -28,7 +28,8 @@ from wasel_core.coordination.investigation import base
 from wasel_core.coordination.investigation.base import ROLE_LIMITS
 from wasel_core.coordination.investigation.evidence import EvidenceMixin
 from wasel_core.coordination.investigation.progress import ProgressMixin
-from wasel_core.coordination.tools import AgentAction, ToolRefused
+from wasel_core.coordination.timing import BEIRUT, check_time, read_local
+from wasel_core.coordination.tools import NOT_COMPLETION, AgentAction, ToolRefused
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation, is_watching
 from wasel_core.domain.coordination import (
     CauseState,
@@ -315,6 +316,9 @@ class AgreementQuote(Record):
 class Agreement(Record):
     next_step: str = Field(min_length=1, max_length=500)
     sources: tuple[AgreementQuote, ...] = Field(min_length=1)
+    # M142: the latest local time ("YYYY-MM-DD HH:MM") the agreed words allow, and those words.
+    latest: str | None = Field(default=None, max_length=16)
+    time_words: str | None = Field(default=None, max_length=300)
 
 
 class DelayDecideStep(StaffDecideStep):
@@ -530,6 +534,8 @@ class InvestigationReportTools(base.InvestigationTools):
             f"Case: {self.case.case_id}",
             "",
         ]
+        if history := self._order_history():
+            lines += [history, ""]
         for title, value in (
             (
                 "The record and the merchant's rejection"
@@ -579,10 +585,57 @@ class InvestigationReportTools(base.InvestigationTools):
         self.trace("report_details", text="\n".join(lines))
         return self._short(solution)
 
+    def _order_history(self) -> str | None:
+        """M142: earlier delays and cancellations on this order, written by code, not the model.
+
+        Company steps before this case opened, and WASEL's earlier cases with how they ended.
+        """
+
+        def day(moment):
+            local = moment.astimezone(BEIRUT)
+            return f"{local.day} {local.strftime('%b')}"
+
+        def entry(step):
+            when = day(step.occurred_at)
+            return f"{when}, {step.reason}" if step.reason else when
+
+        earlier = [
+            s
+            for s in self.history.steps
+            if s.status in NOT_COMPLETION and s.sequence < self.case.opened_at_step
+        ]
+        delays = [s for s in earlier if s.status != "Request Cancel"]
+        cancels = [s for s in earlier if s.status == "Request Cancel"]
+        parts = []
+        if delays:
+            times = "once" if len(delays) == 1 else f"{len(delays)} times"
+            parts.append(f"delayed {times} ({'; '.join(entry(s) for s in delays)})")
+        if cancels:
+            times = "once" if len(cancels) == 1 else f"{len(cancels)} times"
+            parts.append(f"cancellation requested {times} ({'; '.join(entry(s) for s in cancels)})")
+        cases = [
+            case
+            for case in self.store.cases_for_order(self.merchant_id, self.case.company_order_number)
+            if case.case_id != self.case.case_id
+        ]
+        for case in sorted(cases, key=lambda c: c.opened_at):
+            issue = "cancellation" if case.trigger == "rejected_cancellation" else "delay"
+            ended = (
+                f"closed: {(case.closure_reason or 'no reason saved')[:160].rstrip('. ')}"
+                if case.closed_at
+                else "still open"
+            )
+            parts.append(f"earlier WASEL {issue} case on {day(case.opened_at)}, {ended}")
+        if not parts:
+            return None
+        return "Earlier on this order: " + "; ".join(parts)
+
     def _short(self, solution) -> str:
         report = self.report
         lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
         lines.append(f"What happened: {report.cause}")
+        if history := self._order_history():
+            lines.append(history)
         if not isinstance(report, Report) and getattr(report, "agreement", None):
             lines.append(f"Agreed next step: {report.agreement}")
         for item in report.differences or ():
@@ -994,7 +1047,14 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         return WakeOutcome("stalled", "step_limit")
 
     async def _act(self, case, tools, step, stage) -> list[str]:
-        if stage != "investigating" and step.next not in ("tell", "wait", "handoff"):
+        if stage == "following_up":
+            # M142: the decided step is overdue; talk with the people, then report anew.
+            if step.next not in ("check", "ask", "tell", "wait", "handoff", "report"):
+                return [
+                    "The decided step is overdue (stage following_up): check, ask, tell, wait, "
+                    "report or handoff. Any change goes to the Branch Manager in a new report."
+                ]
+        elif stage != "investigating" and step.next not in ("tell", "wait", "handoff"):
             return [
                 f"The report is with the Branch Manager (stage {stage}): only tell, wait or "
                 f"handoff."
@@ -1155,6 +1215,13 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                         quote=ref.quote,
                     )
                 )
+            now = tools.clock()
+            latest = read_local(agreement.latest, now)
+            if agreement.latest and latest is None:
+                return [
+                    "agreement.latest must be a future local time within 30 days, written "
+                    "YYYY-MM-DD HH:MM, or null when the words give no time."
+                ]
             watch = DelayWatch(
                 next_step=agreement.next_step,
                 sources=tuple(sources),
@@ -1163,7 +1230,10 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     t.trigger_reference
                     for t in tools.store.case_triggers(tools.merchant_id, case.case_id)
                 ),
-                agreed_at=tools.clock(),
+                agreed_at=now,
+                latest_at=latest,
+                time_words=(agreement.time_words or "").strip()[:300] or None,
+                check_at=check_time(latest, now, tools.policy.coordination_timings),
             )
             tools.store.watch_delay(tools.merchant_id, case.case_id, watch, at=tools.clock())
             self._trace(case, "delay_agreed", agreement=watch.model_dump(mode="json"))

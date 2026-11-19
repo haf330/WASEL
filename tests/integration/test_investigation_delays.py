@@ -1,6 +1,7 @@
 """D4 scripted mechanics. Invented scenarios; no claim of live reasoning acceptance."""
 
 import asyncio
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +18,7 @@ from test_investigation_agent import REPORT, Models, ask, step
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.investigation import agent as inv
+from wasel_core.coordination.timing import BEIRUT
 
 staff_case = staff_support.staff_case
 
@@ -37,7 +39,7 @@ def prepare(fixture, holder=DRIVER, trigger="delay"):
     return company, store, policy, number, models, messaging, coord, opened[0]
 
 
-def quiet(fixture):
+def quiet(fixture, **window):
     values = prepare(fixture)
     company, store, policy, number, models, messaging, coord, case = values
     # Derive the reply number from actual evidence identity instead of assuming send count.
@@ -51,6 +53,7 @@ def quiet(fixture):
             agreement={
                 "next_step": "Delivery on this trip",
                 "sources": [{"message": number, "quote": QUOTE}],
+                **{k: (v(company) if callable(v) else v) for k, v in window.items()},
             },
         )
 
@@ -105,6 +108,44 @@ def test_quiet_wait_survives_restart_checks_without_models_and_closes_on_matchin
     assert not store.load_case(MERCHANT, case.case_id).is_open
     assert not store.case_proposals(MERCHANT, case.case_id)
     assert not models.m["write_report"].seen
+
+
+def test_an_agreed_latest_time_sets_the_first_check(staff_case):
+    """M142: the first check follows the latest time the agreed words allow, not 24 hours."""
+
+    def five_pm_tomorrow(company):
+        day = company.state.now().astimezone(BEIRUT).date() + timedelta(days=1)
+        return f"{day.isoformat()} 17:00"
+
+    company, store, policy, number, models, messaging, coord, case = quiet(
+        staff_case, latest=five_pm_tomorrow, time_words="tomorrow by 5 pm"
+    )
+    watch = store.load_case(MERCHANT, case.case_id).delay_watch
+    assert watch.time_words == "tomorrow by 5 pm"
+    assert watch.check_at.astimezone(BEIRUT).strftime("%H:%M") == "17:30"
+    (check,) = [d for d in store.case_deadlines(MERCHANT, case.case_id) if d.state == "pending"]
+    assert check.kind == "timeline_check" and check.due_at == watch.check_at
+
+
+def test_an_unreadable_agreed_time_is_refused(staff_case):
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+
+    def agree(_):
+        seen = models.m["decide"].seen[-1]
+        number = next(m["number"] for m in seen["messages"] if m.get("text") == QUOTE)
+        return step(
+            "quiet_wait",
+            agreement={
+                "next_step": "Delivery on this trip",
+                "sources": [{"message": number, "quote": QUOTE}],
+                "latest": "this evening",
+            },
+        )
+
+    models.m["decide"].default = agree
+    asyncio.run(coord.receive(HOLDER, QUOTE, dedupe_key="agreement"))
+    refusals = [s.get("not_done") for s in models.m["decide"].seen if s.get("not_done")]
+    assert any("agreement.latest must be a future local time" in r[0] for r in refusals)
 
 
 def test_unrelated_movement_keeps_agreement_open(staff_case):

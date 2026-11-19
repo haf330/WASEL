@@ -40,8 +40,23 @@ class CoordinationTimings(Record):
     silence_hours: int = Field(default=24, strict=True, gt=0)
     manager_flag_hours: int = Field(default=24, strict=True, gt=0)
     timeline_check_hours: int = Field(default=24, strict=True, gt=0)
-    decision_check_hours: int = Field(default=24, strict=True, gt=0)  # M131
     retry_minutes: int = Field(default=15, strict=True, gt=0)
+    # M142 (owner, 2026-11-19): timed messages wait for working hours (Beirut), and a promised
+    # step is checked soon after the latest time people gave. Starting values, not company rules.
+    working_day_start_hour: int = Field(default=8, strict=True, ge=0, le=23)
+    working_day_end_hour: int = Field(default=21, strict=True, ge=1, le=24)
+    check_after_minutes: int = Field(default=30, strict=True, gt=0, le=240)
+    end_of_day_check_minutes: int = Field(default=30, strict=True, gt=0, le=240)
+
+    @model_validator(mode="after")
+    def _working_day(self) -> Self:
+        if self.working_day_end_hour <= self.working_day_start_hour:
+            raise ValueError("the working day must end after it starts")
+        if (self.working_day_end_hour - self.working_day_start_hour) * 60 <= (
+            self.end_of_day_check_minutes
+        ):
+            raise ValueError("the end-of-day check must fall inside the working day")
+        return self
 
 
 class CompanyPolicy(Record):

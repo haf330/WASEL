@@ -1156,9 +1156,12 @@ class SQLiteCoordinationStore:
             return tuple(self._decode_deadline(row) for row in rows)
 
     def restart_thread_deadlines(
-        self, thread_id: UUID, hours_by_kind: dict, *, at: datetime
+        self, thread_id: UUID, hours_by_kind: dict, *, at: datetime, adjust=None
     ) -> int:
-        """CR3: a person's pending reminder and silence deadlines start again from `at`."""
+        """CR3: a person's pending reminder and silence deadlines start again from `at`.
+
+        `adjust` may move each new due time, such as out of the night (M142).
+        """
         changed = 0
         with self.database.transaction(write=True) as con:
             rows = con.execute(
@@ -1169,9 +1172,8 @@ class SQLiteCoordinationStore:
                 deadline = self._decode_deadline(row)
                 if deadline.kind not in hours_by_kind:
                     continue
-                moved = deadline.model_copy(
-                    update={"due_at": at + timedelta(hours=hours_by_kind[deadline.kind])}
-                )
+                due = at + timedelta(hours=hours_by_kind[deadline.kind])
+                moved = deadline.model_copy(update={"due_at": adjust(due) if adjust else due})
                 con.execute(
                     "UPDATE coordination_deadlines SET due_at=?, payload=? WHERE deadline_id=?",
                     (_instant(moved.due_at), moved.model_dump_json(), row["deadline_id"]),

@@ -18,6 +18,7 @@ from pydantic import Field
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.contacts import holder_route
 from wasel_core.coordination.messages import SEPARATOR
+from wasel_core.coordination.timing import working_time
 from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.coordination import (
     CaseCause,
@@ -65,6 +66,7 @@ MODEL_WAKE_NAMES = {
     "order_changed": "new_company_step",
     # SV37: the agreed step's check time passed and the company record shows no update.
     "agreed_step_due": "agreed_step_due_no_company_update",
+    "decided_step_due": "decided_step_due_no_company_update",
 }
 # Statuses that never show an agreed or decided step happened.
 NOT_COMPLETION = ("Delayed", "Delay", "Request Cancel")
@@ -615,7 +617,8 @@ class CaseTools:
                     case_id=self.case.case_id,
                     kind=kind,
                     thread_id=thread.thread_id,
-                    due_at=now + timedelta(hours=hours),
+                    # M142: nothing timed goes out at night.
+                    due_at=working_time(now + timedelta(hours=hours), timings),
                     created_at=now,
                 ),
             )

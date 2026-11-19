@@ -202,7 +202,14 @@ Local synthetic workflow, not production. Details live in `docs/`:
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
   reports to the Branch Manager, carries out the manager's decision (watching the company record until
   it shows a promised step, M131) or a bounded task, and handles
-  silence, restarts and staff changes. It replaced the earlier tool-loop and reviewed agents on
+  silence, restarts and staff changes. Timing (M142): the agent reads the latest time people's
+  words allow for an agreed or decided step and checks the record 30 minutes after it; a window
+  that runs to the end of the day, or no stated time, is checked at 20:30. An overdue decided step
+  starts a full agent turn (`following_up`: it asks the people, then sends the manager a new
+  report; it agrees no change itself). Reminders, silence and timeline checks never fall due
+  between 21:00 and 08:00 Beirut (`coordination_timings` working-day settings). Every manager
+  report starts with a code-written line of earlier delays and cancellations on the order.
+  Offline tests only; not yet checked with a real model. It replaced the earlier tool-loop and reviewed agents on
   2026-11-14. Reply routing between open orders uses taps, reply-to and the one waiting case before
   Luna, which sees each case's own conversation, attaches a reply to the case whose question it
   answers, and must agree on three tries (M124, M127): on 26 invented replies that belong to

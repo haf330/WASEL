@@ -140,6 +140,10 @@ class DelayWatch(Record):
     agreed_at_step: int = Field(strict=True, ge=0)
     trigger_references: tuple[str, ...]
     agreed_at: Timestamp
+    # M142: the latest time the people's words allow, those words, and when to check.
+    latest_at: Timestamp | None = None
+    time_words: Text | None = None
+    check_at: Timestamp | None = None
 
 
 class CoordinationCase(Record):

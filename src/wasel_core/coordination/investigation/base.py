@@ -8,7 +8,7 @@ drafts, not company rules (T009).
 import json
 import re
 from contextlib import nullcontext
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -18,6 +18,7 @@ from pydantic import Field, model_validator
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
 from wasel_core.coordination.messages import SEPARATOR
+from wasel_core.coordination.timing import check_time, local_now, read_local
 from wasel_core.coordination.tools import (
     NOT_COMPLETION,
     AgentAction,
@@ -230,6 +231,10 @@ class DecisionRead(Record):
 class FollowThroughRead(Record):
     answer: Literal["will_apply", "will_not", "unclear"]
     quote: str | None = None
+    # M142: the latest local time the decision and the reply allow for the step, and the words
+    # it comes from. Null when no time is given.
+    latest: str | None = Field(default=None, max_length=16)
+    time_words: str | None = Field(default=None, max_length=300)
 
 
 class DecisionStepRead(Record):
@@ -320,8 +325,27 @@ class InvestigatorBase(CaseAgentBase):
                 "trigger_received",
             ):
                 return await self._check_decision_steps(case, tools)
-            return await self._steps(case, tools, "decided")
+            return await self._steps(case, tools, self._decided_stage(tools))
         return await self._steps(case, tools, "investigating")
+
+    def _decided_stage(self, tools) -> str:
+        """M142: after the decided step's check time passed unseen, the agent follows up."""
+        proposal = tools._proposal()
+        trace = tools.store.case_trace(tools.merchant_id, tools.case.case_id)
+        started = max(
+            (
+                i
+                for i, e in enumerate(trace)
+                if e.kind == "decision_watch_started"
+                and e.data.get("proposal_id") == str(proposal.proposal_id)
+            ),
+            default=None,
+        )
+        if started is not None and any(
+            e.kind == "decision_follow_up" for e in trace[started + 1 :]
+        ):
+            return "following_up"
+        return "decided"
 
     def _manager_task(self, tools) -> str | None:
         proposal = tools._proposal()
@@ -773,9 +797,21 @@ class InvestigatorBase(CaseAgentBase):
             read = await self._call(
                 tools,
                 "read_follow_through",
-                {"decision": proposal.decision_words, "reply": reply.text},
+                {
+                    "decision": proposal.decision_words,
+                    "reply": reply.text,
+                    "now_local": local_now(tools.clock()),
+                },
             )
             handled = True
+            if read.answer == "will_apply":
+                self._trace(
+                    case,
+                    "follow_through_window",
+                    proposal_id=str(proposal.proposal_id),
+                    latest=read.latest,
+                    time_words=read.time_words,
+                )
             if read.answer == "unclear":
                 continue
             quote = read.quote if read.quote and read.quote in reply.text else reply.text
@@ -821,18 +857,40 @@ class InvestigatorBase(CaseAgentBase):
                 step_sequence=tools.history.current_step.sequence,
             )
             now = tools.clock()
-            hours = tools.policy.coordination_timings.decision_check_hours
+            latest, words = self._decision_window(tools, proposal, now)
+            due = check_time(latest, now, tools.policy.coordination_timings)
+            self._trace(
+                case,
+                "decision_check_set",
+                proposal_id=str(proposal.proposal_id),
+                latest=latest.isoformat() if latest else None,
+                time_words=words,
+                check_at=due.isoformat(),
+            )
             tools.store.schedule_deadline(
                 case.merchant_id,
                 CaseDeadline(
                     case_id=case.case_id,
                     kind=DeadlineKind.DECISION_NOT_SEEN,
-                    due_at=now + timedelta(hours=hours),
+                    due_at=due,
                     created_at=now,
                 ),
             )
             tools.finished = "waiting"
         return handled
+
+    def _decision_window(self, tools, proposal, now):
+        """M142: the latest time everyone's yes allows, read from their words; None if none."""
+        latest, words = None, []
+        for event in self._events(tools, "follow_through_window"):
+            if event.data.get("proposal_id") != str(proposal.proposal_id):
+                continue
+            moment = read_local(event.data.get("latest"), now)
+            if moment is not None and (latest is None or moment > latest):
+                latest = moment
+            if event.data.get("time_words"):
+                words.append(event.data["time_words"])
+        return latest, "; ".join(words) or None
 
     async def _check_decision_steps(self, case, tools) -> WakeOutcome:
         """M131: read only steps after the last one read; close on one showing the decision."""

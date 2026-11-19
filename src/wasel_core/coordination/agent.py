@@ -26,10 +26,10 @@ from wasel_core.coordination.clocks import clock_triggers
 from wasel_core.coordination.contacts import holder_route
 from wasel_core.coordination.messages import CaseMessenger
 from wasel_core.coordination.routing import OrderAnchors, ReplyRouter
+from wasel_core.coordination.timing import working_time
 from wasel_core.coordination.tools import (
     CaseTools,
     send_proposal,
-    tell_manager_decision_update,
     tell_manager_follow_through,
 )
 from wasel_core.coordination.watching import is_cancellation, is_watching
@@ -106,6 +106,7 @@ MAX_WAKE_ATTEMPTS = 3
 
 # SV37: the wake reason when an agreed next step is due and the company record is unchanged.
 AGREED_STEP_DUE = "agreed_step_due"
+DECIDED_STEP_DUE = "decided_step_due"  # M142
 
 
 @dataclass(frozen=True)
@@ -1177,7 +1178,11 @@ class CaseCoordinator:
                 await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
             current = self.store.load_case(merchant, case.case_id)
             if current.is_open:
-                await self._decision_not_seen(current, history)
+                # M142: not a fixed notice; the agent follows up with the people, then reports.
+                self._trace(current, "decision_follow_up")
+                await self._wake(
+                    current, DECIDED_STEP_DUE, self._wake_marker(current, DECIDED_STEP_DUE)
+                )
             return True
         if changed:
             await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
@@ -1197,33 +1202,6 @@ class CaseCoordinator:
         elif deadline.kind == DeadlineKind.FOLLOW_THROUGH_SILENT:
             await self._follow_through_silent(case, deadline, history)
         return True
-
-    async def _decision_not_seen(self, case, history) -> None:
-        """M131: the promised step is not in the company record yet. Fixed text, no model."""
-        proposals = self.store.case_proposals(case.merchant_id, case.case_id)
-        if not proposals:
-            return
-        proposal = proposals[-1]
-        said = []
-        for record in self.store.case_commitments(case.merchant_id, case.case_id):
-            if record.proposal_id == proposal.proposal_id and record.words:
-                speaker = self.store.load_thread(record.thread_id).recipient.recipient_reference
-                said.append(f"The {record.role.label} ({speaker}) said: “{record.words}”")
-        text = (
-            "No newer company step shows that the decision was carried out: "
-            f"“{proposal.decision_words}”. " + " ".join(said)
-        ).strip()
-        await tell_manager_decision_update(
-            store=self.store,
-            messenger=self.messenger,
-            policy=self.policy,
-            case=case,
-            history=history,
-            text=text,
-            key=f"not-seen:{proposal.proposal_id}",
-            flag_reason="decision_not_seen",
-            clock=self.clock,
-        )
 
     async def _follow_through_silent(self, case, deadline, history) -> None:
         """No answer on whether they will apply it: tell the manager. No model call (M33)."""
@@ -1293,7 +1271,12 @@ class CaseCoordinator:
             DeadlineKind.PROPOSE_WITHOUT_ANSWER: timings.silence_hours,
             DeadlineKind.FOLLOW_THROUGH_SILENT: timings.silence_hours,
         }
-        return self.store.restart_thread_deadlines(thread.thread_id, hours, at=self.clock())
+        return self.store.restart_thread_deadlines(
+            thread.thread_id,
+            hours,
+            at=self.clock(),
+            adjust=lambda due: working_time(due, timings),
+        )
 
     def _followed_up(self, case) -> bool:
         """Whether the current agreement was already followed up once (SV37)."""
@@ -1314,13 +1297,19 @@ class CaseCoordinator:
         ):
             return
         now = self.clock()
-        hours = self.policy.coordination_timings.timeline_check_hours
+        timings = self.policy.coordination_timings
+        watch = self.store.load_case(case.merchant_id, case.case_id).delay_watch
+        if watch is not None and watch.check_at is not None and not self._followed_up(case):
+            # M142: the first check comes soon after the latest time the agreement allows.
+            due = max(watch.check_at, now)
+        else:
+            due = working_time(now + timedelta(hours=timings.timeline_check_hours), timings)
         self.store.schedule_deadline(
             case.merchant_id,
             CaseDeadline(
                 case_id=case.case_id,
                 kind=DeadlineKind.TIMELINE_CHECK,
-                due_at=now + timedelta(hours=hours),
+                due_at=due,
                 created_at=now,
             ),
         )

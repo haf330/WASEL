@@ -109,9 +109,26 @@ tells the manager, suggesting rather than taking any next step. A manager's late
 read as a decision first. Someone asked to act must say whether they will (`read_follow_through`).
 When everyone asked to act says they will, the case stays open and watches the company record (M131).
 New steps are read once each by `read_decision_step`; the case closes on a newer step that shows the
-decision happened. Delayed or Request Cancel never counts and sends the manager a fixed update. If no
-such step appears within `decision_check_hours` (24), a fixed notice tells the manager and the case is
-flagged `decision_not_seen`, still open. These notices use no model call.
+decision happened. Delayed or Request Cancel never counts and sends the manager a fixed update.
+M142 (2026-11-19) replaced the 24-hour `decision_check_hours` notice. `read_follow_through` also
+returns the latest local time the decision and the yes allow (`latest`, with `time_words`); a start
+time is not a deadline. The decision is checked `check_after_minutes` (30) after the latest time
+of everyone's yes; a window running to the end of the working day, or no stated time, is checked
+`end_of_day_check_minutes` (30) before the day ends (20:30). If no matching step is there, the
+decider is woken (`decided_step_due`, shown as `decided_step_due_no_company_update`) in stage
+`following_up`: it may check, ask, tell, wait, report or hand off, but not close or agree a change.
+It finds out what happened from the people and sends the manager a new report; the manager accepts
+or refuses any change, and a new yes starts a new watch. The driver app updates the company record
+at once (owner, M142), so a missing step is treated as a real sign.
+
+**Working hours (M142).** Reminders, silence deadlines and repeat timeline checks that would fall
+due between `working_day_end_hour` (21) and `working_day_start_hour` (8), Beirut, move to the next
+opening. Replies and company events are still handled at once.
+
+**Order history in reports (M142).** Code writes one line at the top of the short and full manager
+reports: delays and cancellation requests in the company record before this case opened, with
+dates and reasons, and earlier WASEL cases on the order with how they ended. No line when there are
+none.
 
 **Topic labels (CR9, revised by NC7 on 2026-11-19).** The first message to a person about a case
 starts with "Order N · customer name", then the issue word (Cancellation request, Delivery delay
@@ -359,8 +376,11 @@ Case payload fields default to absent for old records; no database migration is 
 M137 (2026-11-17): the first timeline check after an agreement that finds no newer company step
 wakes the decider once, with the wake reason `agreed_step_due` (shown to the model as
 `agreed_step_due_no_company_update`). The delay card tells it to ask the person who committed to
-the step whether it happened; if yes, wait for the company record (never close without a newer
-step); if not, cannot, or silent past the 24-hour rule, report (`cannot_or_silent`). Later timeline
+the step whether it happened; if not, cannot, or silent past the reminder rule, report
+(`cannot_or_silent`). M142 revised this: the agreement carries `latest` and `time_words`, and its
+first check comes 30 minutes after that time (20:30 for end-of-day or untimed windows) instead of
+after 24 hours; if the person says it happened but the record still shows nothing, report
+(`unsettled_conflict`); a new customer-requested time may be agreed once more with `quiet_wait`. Later timeline
 checks for the same agreement make no model calls and send no messages when the timeline has not
 moved. Movement
 wakes the decider with the saved agreement. It may close only on a newer company step showing the
