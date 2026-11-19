@@ -33,7 +33,10 @@ from wasel_core.coordination.tools import NOT_COMPLETION, AgentAction, ToolRefus
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation, is_watching
 from wasel_core.domain.coordination import (
     CauseState,
+    CommitmentState,
     CoordinationRole,
+    DeadlineKind,
+    DeadlineState,
     DelayAgreementSource,
     DelayWatch,
     InboundMessage,
@@ -944,6 +947,52 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
 
     # The loop
 
+    def _early_driver_reply(self, tools, stage) -> dict | None:
+        """Identify a new reply from the driver on the current decision watch."""
+        role = CoordinationRole.PARCEL_HOLDER
+        if (
+            stage != "decided"
+            or tools.wake.reason not in ("reply", f"reply_from_{role.value}")
+            or is_cancellation(tools.store, tools.case)
+        ):
+            return None
+        route = tools.holder_route()
+        if route.role != role or route.contact is None:
+            return None
+        inbound = [message for message in tools._messages() if isinstance(message, InboundMessage)]
+        if not inbound:
+            return None
+        reply = inbound[-1]
+        if tools.store.load_thread(reply.thread_id).recipient != route.contact:
+            return None
+        earlier_replies = {message.message_id for message in inbound[:-1]}
+        proposal = tools._proposal()
+        if proposal is None or not any(
+            commitment.proposal_id == proposal.proposal_id
+            and commitment.thread_id == reply.thread_id
+            and commitment.state == CommitmentState.WILL_APPLY
+            and commitment.source_message_id in earlier_replies
+            for commitment in tools.store.case_commitments(tools.merchant_id, tools.case.case_id)
+        ):
+            return None
+        check = next(
+            (
+                deadline
+                for deadline in tools.store.case_deadlines(tools.merchant_id, tools.case.case_id)
+                if deadline.kind == DeadlineKind.DECISION_NOT_SEEN
+                and deadline.state == DeadlineState.PENDING
+                and reply.received_at < deadline.due_at
+            ),
+            None,
+        )
+        if check is None:
+            return None
+        return {
+            "message": self._message_numbers(tools)[str(reply.message_id)],
+            "approved_plan": proposal.decision_words,
+            "check_at": self._local(check.due_at),
+        }
+
     async def _decision_after_task(self, case, tools, stage) -> WakeOutcome | None:
         """A manager message while a manager task is active is read as a decision first (owner,
         2026-11-14, after R146): a new task replaces the old one; a decision tells everyone and
@@ -1023,7 +1072,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         not_done: list[str] = []
         refused_in_a_row = 0
         for _ in range(base.MAX_STEPS_PER_WAKE):
-            step = await self._call(tools, "decide", self._open_file(tools, stage, not_done))
+            view = self._open_file(tools, stage, not_done)
+            early_reply = self._early_driver_reply(tools, stage)
+            if early_reply is not None:
+                view["early_driver_reply"] = early_reply
+            step = await self._call(tools, "decide", view)
             bad = self._bad_refs(tools, step)
             asked = {event.data["id"] for event in self._events(tools, "open_asked")}
             unknown = sorted(
@@ -1055,7 +1108,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 not_done = evidence_problems
             else:
                 self._trace(case, "open_step", step=step.model_dump(mode="json"), stage=stage)
-                not_done = await self._act(case, tools, step, stage)
+                not_done = await self._act(case, tools, step, stage, early_reply)
                 self._trace(case, "open_result", result="; ".join(not_done) if not_done else "done")
             refused_in_a_row = refused_in_a_row + 1 if not_done else 0
             if refused_in_a_row >= MAX_REFUSED_IN_A_ROW:
@@ -1072,7 +1125,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 return WakeOutcome("stalled", "nothing_to_wait_for")
         return WakeOutcome("stalled", "step_limit")
 
-    async def _act(self, case, tools, step, stage) -> list[str]:
+    async def _act(self, case, tools, step, stage, early_reply=None) -> list[str]:
         if stage == "following_up":
             # M142: the decided step is overdue; talk with the people, then report anew.
             # R182: a step the record now shows done, even late, may close the case; the close
@@ -1083,6 +1136,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     "report, handoff, or close on a newer company step showing it happened. Any "
                     "change goes to the Branch Manager in a new report."
                 ]
+        elif step.next == "report" and early_reply is not None:
+            if not any(
+                note.kind == "said" and early_reply["message"] in note.refs for note in step.notes
+            ):
+                return ["Cite the new driver's reply in a said note before reporting the change."]
         elif stage != "investigating" and step.next not in ("tell", "wait", "handoff"):
             return [
                 f"The report is with the Branch Manager (stage {stage}): only tell, wait or "

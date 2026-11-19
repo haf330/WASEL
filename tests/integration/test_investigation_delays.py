@@ -1,7 +1,8 @@
 """D4 scripted mechanics. Invented scenarios; no claim of live reasoning acceptance."""
 
 import asyncio
-from datetime import timedelta
+import math
+from datetime import datetime, time, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -19,6 +20,12 @@ from test_investigation_agent import REPORT, Models, ask, step
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.investigation import agent as inv
 from wasel_core.coordination.timing import BEIRUT, working_time
+from wasel_core.domain.coordination import (
+    DeadlineKind,
+    DeadlineState,
+    OutboundMessage,
+    ProposalState,
+)
 from wasel_core.domain.policy import CoordinationTimings
 
 staff_case = staff_support.staff_case
@@ -420,6 +427,170 @@ def test_manager_decision_keeps_the_drivers_own_task(staff_case, decision, task)
     assert confirmation["request_sent"] == sent
     (commitment,) = store.case_commitments(MERCHANT, case.case_id)
     assert commitment.state == "will_apply"
+
+
+def advance_to(company, moment):
+    company.state.advance(math.ceil((moment - company.state.now()).total_seconds()))
+
+
+def approve_return(models, coord, hour):
+    decision = f"Yes, have the driver return it to Invented Branch by {hour} a.m."
+    request = f"Please bring the parcel to Invented Branch by {hour} a.m."
+    models.queue(
+        "read_decision",
+        {
+            "kind": "approve",
+            "quote": decision,
+            "what_happens": decision,
+            "who_must_act": ["parcel_holder"],
+            "recipient_actions": [{"role": "parcel_holder", "request": request}],
+        },
+    )
+    asyncio.run(coord.receive(DELIVERY_MANAGER, decision, dedupe_key=f"approval-{hour}"))
+    return decision, request
+
+
+def confirm_return(models, coord, day, hour):
+    words = f"by {hour} a.m."
+    reply = f"Yes, I can bring it {words}."
+    models.queue(
+        "read_follow_through",
+        {
+            "answer": "will_apply",
+            "quote": reply,
+            "latest": f"{day.isoformat()} {hour:02}:00",
+            "time_words": words,
+        },
+    )
+    asyncio.run(coord.receive(HOLDER, reply, dedupe_key=f"confirm-{hour}"))
+
+
+@pytest.fixture
+def promised_branch_return(staff_case):
+    company = staff_case[0]
+    day = company.state.now().astimezone(BEIRUT).date() + timedelta(days=1)
+    advance_to(company, datetime.combine(day, time(8), BEIRUT))
+    _, store, _, _, models, _, coord, case = prepare(staff_case)
+    report(models)
+    asyncio.run(coord.receive(HOLDER, "Details are right. I have the parcel.", dedupe_key="facts"))
+
+    def write(_):
+        brief = models.m["write_message"].seen[-1]
+        text = brief["need"]
+        if brief["to"] == "merchant":
+            text = text.replace("Yes, have the driver return it", "The driver will bring it back")
+        return {"text": text, "arabic_text": None}
+
+    models.m["write_message"].default = write
+    approve_return(models, coord, 9)
+    confirm_return(models, coord, day, 9)
+    advance_to(company, datetime.combine(day, time(8, 45), BEIRUT))
+    return company, store, models, coord, case.case_id, day
+
+
+def decision_checks(store, case_id):
+    return [
+        deadline
+        for deadline in store.case_deadlines(MERCHANT, case_id)
+        if deadline.kind == DeadlineKind.DECISION_NOT_SEEN
+    ]
+
+
+@pytest.mark.parametrize(
+    "old_check_runs", [False, True], ids=["early-approval", "approval-after-check"]
+)
+def test_early_driver_offer_gets_a_new_manager_decision(promised_branch_return, old_check_runs):
+    company, store, models, coord, case_id, day = promised_branch_return
+    (original,) = store.case_proposals(MERCHANT, case_id)
+    (first_check,) = decision_checks(store, case_id)
+    assert first_check.due_at == datetime.combine(day, time(9, 30), BEIRUT)
+    warning = "I can’t make it by nine. I still have the parcel and can bring it by eleven."
+    driver_account = f"The driver says: {warning}"
+    suggestion = "Approve a return to Invented Branch by 11 a.m."
+
+    def report_change(_):
+        view = models.m["decide"].seen[-1]
+        early = view["early_driver_reply"]
+        assert view["stage"] == "decided" and view["wake"]["reason"] == "reply_from_parcel_holder"
+        assert early["approved_plan"] == original.decision_words
+        message = next(m for m in view["messages"] if m["number"] == early["message"])
+        assert message["from"] == "parcel_holder" and message["text"] == warning
+        return step(
+            "report", notes=[{"text": driver_account, "kind": "said", "refs": [early["message"]]}]
+        )
+
+    models.m["decide"].default = report_change
+    payload = dict(REPORT)
+    payload.pop("record_and_rejection")
+    models.queue(
+        "write_report",
+        payload
+        | {
+            "record_and_delay": "The company record still shows a delay.",
+            "agreement": "None",
+            "cause": f"You asked for the parcel by 9 a.m. {driver_account}",
+            "driver_account": driver_account,
+            "suggestion": suggestion,
+        },
+    )
+    asyncio.run(coord.receive(HOLDER, warning, dedupe_key="early-offer"))
+    first, pending = store.case_proposals(MERCHANT, case_id)
+    assert first == original and pending.state == ProposalState.PENDING
+    assert pending.proposed_solution == suggestion and driver_account in pending.text
+    assert (
+        models.m["write_report"].seen[-1]["earlier_decision"]["decision"] == original.decision_words
+    )
+    assert models.m["read_decision"].seen[-1]["manager_reply"] == original.decision_words
+    assert len(models.m["read_follow_through"].seen) == 1
+    models.m["decide"].default = step("wait")
+    calls = len(models.m["decide"].seen)
+    if old_check_runs:
+        advance_to(company, first_check.due_at)
+        asyncio.run(coord.run_due())
+        assert len(models.m["decide"].seen) == calls
+        assert any(
+            event.kind == "decision_check_superseded"
+            for event in store.case_trace(MERCHANT, case_id)
+        )
+
+    decision, request = approve_return(models, coord, 11)
+    first, accepted = store.case_proposals(MERCHANT, case_id)
+    assert first == original and accepted.state == ProposalState.APPROVED
+    assert accepted.decision_words == decision and accepted.proposal_id == pending.proposal_id
+    assert suggestion in models.m["read_decision"].seen[-1]["report"]
+    thread = store.find_thread(HOLDER)
+    (sent,) = [
+        message.request.text
+        for message in store.thread_messages(thread.thread_id)
+        if isinstance(message, OutboundMessage) and request in message.request.text
+    ]
+    assert f"{request}\n\nWill you do this? Please reply." in sent
+    (retired,) = decision_checks(store, case_id)
+    assert retired.deadline_id == first_check.deadline_id
+    assert retired.state == (DeadlineState.FIRED if old_check_runs else DeadlineState.CANCELLED)
+
+    confirm_return(models, coord, day, 11)
+    assert models.m["read_follow_through"].seen[-1]["request_sent"] == sent
+    (current,) = [d for d in decision_checks(store, case_id) if d.state == DeadlineState.PENDING]
+    assert current.due_at == datetime.combine(day, time(11, 30), BEIRUT)
+
+
+def test_routine_driver_update_keeps_the_approved_plan(promised_branch_return):
+    _, store, models, coord, case_id, _ = promised_branch_return
+    proposals = store.case_proposals(MERCHANT, case_id)
+    checks = decision_checks(store, case_id)
+    messages = len(models.m["write_message"].seen)
+    update = "I still have the parcel and am on time for nine."
+    # A report that cites no new driver evidence is refused, even in the eligible reply turn.
+    models.queue("decide", step("report"), step("wait"))
+    asyncio.run(coord.receive(HOLDER, update, dedupe_key="routine-update"))
+    view = models.m["decide"].seen[-1]
+    assert "Cite the new driver's reply" in view["not_done"][0]
+    assert any(m["text"] == update for m in view["messages"])
+    assert store.case_proposals(MERCHANT, case_id) == proposals
+    assert decision_checks(store, case_id) == checks
+    assert len(models.m["write_message"].seen) == messages
+    assert store.load_case(MERCHANT, case_id).flagged_at is None
 
 
 def test_optional_merchant_contact_is_used_only_when_asked(staff_case):

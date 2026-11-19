@@ -126,6 +126,12 @@ It finds out what happened from the people and sends the manager a new report; t
 or refuses any change, and a new yes starts a new watch. The driver app updates the company record
 at once (owner, M142), so a missing step is treated as a real sign.
 
+A driver who confirmed an approved step can warn before its company check that they cannot
+meet the time and offer a replacement. The investigator cites that reply in a new report for
+the manager to decide. While the manager has the report, the previous check does not wake a
+follow-up. Recording an approval retires the previous check, and the driver's confirmation
+of the replacement sets the new one. This reply path has been checked with scripted models.
+
 **Working hours (M142).** Reminders, silence deadlines and repeat timeline checks that would fall
 due between `working_day_end_hour` (21) and `working_day_start_hour` (8), Beirut, move to the next
 opening. Replies and company events are still handled at once.

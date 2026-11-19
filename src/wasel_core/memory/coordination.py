@@ -1208,13 +1208,17 @@ class SQLiteCoordinationStore:
             (state, resolved.model_dump_json(), str(deadline.deadline_id)),
         )
 
-    def _cancel_deadlines(self, con, case, at, thread_id) -> int:
+    def _cancel_deadlines(self, con, case, at, thread_id, *, kind=None) -> int:
         rows = con.execute(
             "SELECT * FROM coordination_deadlines WHERE case_id=? AND state='pending'",
             (str(case.case_id),),
         ).fetchall()
         deadlines = [self._decode_deadline(row) for row in rows]
-        chosen = [d for d in deadlines if thread_id is None or d.thread_id == thread_id]
+        chosen = [
+            d
+            for d in deadlines
+            if (thread_id is None or d.thread_id == thread_id) and (kind is None or d.kind == kind)
+        ]
         for deadline in chosen:
             self._resolve_deadline(con, deadline, DeadlineState.CANCELLED, at)
         return len(chosen)
@@ -1330,7 +1334,7 @@ class SQLiteCoordinationStore:
             if row is None:
                 raise MemoryNotFound("proposal absent")
             proposal = self._decode_proposal(row)
-            self._case(con, merchant_id, proposal.case_id)
+            case = self._case(con, merchant_id, proposal.case_id)
             if proposal.state != ProposalState.PENDING:
                 raise MemoryConflict("proposal already decided")
             decided = CaseProposal.model_validate(
@@ -1348,6 +1352,12 @@ class SQLiteCoordinationStore:
                 "UPDATE coordination_proposals SET state=?,payload=? WHERE proposal_id=?",
                 (decided.state, decided.model_dump_json(), str(proposal_id)),
             )
+            # An approved replacement must not inherit the previous decision's check,
+            # even if the new driver confirmation has not arrived.
+            if state in (ProposalState.APPROVED, ProposalState.CHANGED) and self._cancel_deadlines(
+                con, case, at, None, kind=DeadlineKind.DECISION_NOT_SEEN
+            ):
+                self._audit(con, merchant_id, "coordination.deadlines_cancelled", case.case_id)
             self._audit(con, merchant_id, "coordination.proposal_decided", proposal_id, state)
         return decided
 
