@@ -1084,7 +1084,7 @@ class CaseTools:
         if state == CommitmentState.WILL_NOT:
             await tell_manager_follow_through(
                 **common,
-                said=f'said they will not or cannot apply it: "{quote}"',
+                said=f'replied that they won\'t be doing what you decided: "{quote}"',
                 flag_reason="follow_through_refused",
                 key="refused",
             )
@@ -1092,7 +1092,7 @@ class CaseTools:
         if record.state == CommitmentState.NO_ANSWER:
             await tell_manager_follow_through(
                 **common,
-                said=f'now says they will apply it: "{quote}"',
+                said=f'now says they will do what you decided: "{quote}"',
                 flag_reason=None,
                 key="late_yes",
             )
@@ -1314,6 +1314,9 @@ class CaseTools:
             raise ToolRefused("The merchant has not been told the decision. Use tell_decision.")
 
 
+FOLLOW_THROUGH_NAMES = {"parcel_holder": "driver", "branch_staff": "branch staff"}
+
+
 async def tell_manager_follow_through(
     *, store, messenger, policy, case, history, record, speaker, said, flag_reason, key, clock
 ) -> None:
@@ -1329,7 +1332,8 @@ async def tell_manager_follow_through(
     lines = ["SIMULATED - no real delivery"] if policy.simulated else []
     lines += [
         f"WASEL update for order {case.company_order_number}",
-        f"The {record.role.label} ({speaker}) {said}.",
+        # R194: everyday words for the person, never their contact reference.
+        f"The {FOLLOW_THROUGH_NAMES.get(record.role.value, record.role.label)} {said}",
     ]
     if flag_reason is not None:
         lines.append(

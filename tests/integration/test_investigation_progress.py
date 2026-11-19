@@ -105,6 +105,17 @@ def test_refused_follow_through_does_not_close_the_case(tmp_path):
     asyncio.run(play.reply("merchant", "I cannot do that."))
     case = play.store.load_case(play.merchant, play.case_id)
     assert case.closed_at is None and case.flag_reason == "follow_through_refused"
+    # R194: plain words, no contact reference, no doubled full stop.
+    [notice] = [
+        e["text"]
+        for e in play.transcript()
+        if e["who"] == "To Branch Manager" and "WASEL update" in e["text"]
+    ]
+    assert (
+        'The merchant replied that they won\'t be doing what you decided: "I cannot do that."'
+        in notice
+    )
+    assert "fixture-merchant" not in notice and "synthetic:" not in notice and '.".' not in notice
 
 
 @pytest.mark.parametrize(
