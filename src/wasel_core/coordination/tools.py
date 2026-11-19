@@ -52,6 +52,11 @@ EXTRA_QUESTIONS_PER_SEND_BACK = 2
 MAX_CAUSES = 6
 CHECK_BEFORE_PROPOSING = True
 ASK_EVERYONE_FIRST = True
+GREETING = re.compile(
+    r"^\s*(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there)?"
+    r"|مرحب[اًا]?|مرحبًا|أهلاً|أهلا|اهلا|السلام عليكم)\s*[,،!.]?\s+",
+    re.IGNORECASE,
+)
 FOLLOW_THROUGH_QUESTION = ("Will you do this? Please reply.", "هل ستقوم بذلك؟ الرجاء الرد.")
 
 
@@ -522,6 +527,16 @@ class CaseTools:
     def _check_outgoing(self, role: CoordinationRole, text: str) -> None:
         check_outgoing(self.store, self.case, role, text)
 
+    @staticmethod
+    def _without_greeting(text: str) -> str:
+        """R172: when code opens the message with WASEL's greeting, a greeting at the start of
+        the written text would greet twice; it is dropped."""
+        found = GREETING.match(text or "")
+        if not found or not text[found.end() :].strip():
+            return text
+        rest = text[found.end() :].lstrip()
+        return rest[:1].upper() + rest[1:]
+
     def _compose(self, role, thread, text, arabic_text=None, *, before=None, after=None) -> str:
         """The message as sent. `before` and `after` are fixed (English, Arabic) parts, such as
         the details check or the follow-through question. A known language gets one block in
@@ -529,6 +544,9 @@ class CaseTools:
         text = (text or "").strip()
         if not text:
             raise ToolRefused("text is required")
+        if before:
+            text = self._without_greeting(text)
+            arabic_text = self._without_greeting(arabic_text) if arabic_text else arabic_text
         known = role == CoordinationRole.MERCHANT or self._language_known(thread.thread_id)
         if known:
             side = 1 if ARABIC_LETTER.search(text) else 0
