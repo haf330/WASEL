@@ -294,6 +294,14 @@ def test_a_setback_step_goes_to_the_manager_and_never_closes(tmp_path):
     case = play.store.load_case(play.merchant, play.case_id)
     assert case.closed_at is None
     assert len(models.m["read_decision_step"].seen) == before
+    # M143: the agent asks at once, in a follow-up turn told of the new delay.
+    seen = models.m["decide"].seen
+    first = next(s for s in seen if s["wake"]["reason"] == "new_delay_after_decision")
+    assert first["stage"] == "following_up"
+    assert any(e.kind == "decision_follow_up" and e.data.get("setback_step") for e in play._trace())
+    assert any(
+        e["who"] == "To Merchant" and "What happened?" in e["text"] for e in play.transcript()
+    )
     notices = [e["text"] for e in play.transcript() if e["who"] == "To Branch Manager"]
     assert any(
         "A newer company step shows Delayed (No Answer) after the decision" in n for n in notices

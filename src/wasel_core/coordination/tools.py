@@ -67,6 +67,7 @@ MODEL_WAKE_NAMES = {
     # SV37: the agreed step's check time passed and the company record shows no update.
     "agreed_step_due": "agreed_step_due_no_company_update",
     "decided_step_due": "decided_step_due_no_company_update",
+    "setback_after_decision": "new_delay_after_decision",
 }
 # Statuses that never show an agreed or decided step happened.
 NOT_COMPLETION = ("Delayed", "Delay", "Request Cancel")

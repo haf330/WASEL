@@ -213,7 +213,7 @@ Local synthetic workflow, not production. Details live in `docs/`:
   that runs to the end of the day, or no stated time, is checked at 20:30. An overdue decided step
   starts a full agent turn (`following_up`: it asks the people, then sends the manager a new
   report; it closes only when a newer company step shows the step happened, even late, and agrees
-  no change itself). Reminders, silence and timeline checks never fall due
+  no change itself; a new delay after the decision starts the same follow-up at once, M143). Reminders, silence and timeline checks never fall due
   between 21:00 and 08:00 Beirut (`coordination_timings` working-day settings). Every manager
   report starts with a code-written line of earlier delays and cancellations on the order.
   Live-checked in plays R179–R183. It replaced the earlier tool-loop and reviewed agents on

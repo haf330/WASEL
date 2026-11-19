@@ -9,6 +9,7 @@ import json
 import re
 import unicodedata
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -109,6 +110,9 @@ PEOPLE_ROLES = (
 
 # The manager's reply that asks for the full report (English or Arabic).
 DETAILS = re.compile(r"(full )?(details?|report)[.!?]?|تفاصيل|التفاصيل")
+
+# M143: the wake reason when a delay step arrives after the manager's decision.
+SETBACK_AFTER_DECISION = "setback_after_decision"
 
 EXPECTS_REPLY = ("question", "request", "confirmation")
 
@@ -1011,6 +1015,10 @@ class InvestigatorBase(CaseAgentBase):
                 flag_reason=None,
                 clock=tools.clock,
             )
+            # M143 (owner, 2026-11-19): ask at once what happened, then report anew.
+            self._trace(case, "decision_follow_up", setback_step=setback.sequence)
+            tools.wake = replace(tools.wake, reason=SETBACK_AFTER_DECISION)
+            return await self._steps(case, tools, "following_up")
         return WakeOutcome("waiting")
 
 
