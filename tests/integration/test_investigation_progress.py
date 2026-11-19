@@ -370,3 +370,4 @@ def test_report_wording_rules_reach_the_report_writer():
     assert not inv._says_something("None.") and not inv._says_something(" unknown ")
     assert inv._says_something("The driver will try again after 5 pm.")
     assert "will follow up if needed" not in inv.PROMPT["write_message"]
+    assert 'never as "the manager"' in inv.PROMPT["write_report"]

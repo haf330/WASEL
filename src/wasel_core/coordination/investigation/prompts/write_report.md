@@ -27,4 +27,4 @@ Fill every part. When something is not known, write "Unknown:" and what is missi
 
 {{voice}}
 
-The voice above shapes your wording only; the parts and rules above decide what goes in. Refer to people by role. English. Return one JSON object.
+The voice above shapes your wording only; the parts and rules above decide what goes in. The Branch Manager reads this report: speak to them as "you" ("your decision"), never as "the manager". Refer to everyone else by role. English. Return one JSON object.
