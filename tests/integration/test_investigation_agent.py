@@ -832,3 +832,33 @@ def test_case_file_is_sent_in_parts_with_one_cache_marker(tmp_path, models):
         return [m["content"][0]["text"] for m in messages[1 : upto + 1]]
 
     assert texts(first, shared) == texts(later, shared)
+
+
+def test_a_huge_unusable_answer_is_resent_shortened_so_the_retry_fits(tmp_path):
+    """SV64: a live answer ran so long that resending it for correction passed the input limit
+    and the wake failed. The correction now resends its start and end only."""
+    from types import SimpleNamespace
+
+    from wasel_core.geography.execution import DependencyFailure
+
+    limit = 150_000  # the coordination settings' max_input_bytes
+    sent = []
+
+    class Model:
+        async def complete(self, messages, context):
+            encoded = json.dumps(messages, ensure_ascii=False).encode()
+            if len(encoded) > limit:
+                raise DependencyFailure("model_input_limit")
+            sent.append(messages)
+            if len(sent) == 1:
+                return '{"arabic_text": "' + "ب" * 120_000  # cut off: not valid JSON
+            return json.dumps({"arabic_text": "ترجمة"})
+
+    context = SimpleNamespace(events=[], start_model=lambda: None)
+    calls = inv.ModelCalls({"translate": Model()})
+    result = asyncio.run(calls.ask("translate", {"text": "Hello"}, context, lambda *a, **k: None))
+    assert result.arabic_text == "ترجمة" and len(sent) == 2
+    resent = sent[1][-2]["content"]
+    assert resent.startswith('{"arabic_text": "') and "characters of this answer left out" in resent
+    assert len(resent) < 5_000
+    assert inv.shortened("short answer") == "short answer"

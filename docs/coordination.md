@@ -70,6 +70,10 @@ state. The provider then reuses everything up to that marker on the next call (i
 copies only at message ends and markers). Reused tokens cost a tenth of the input price, newly
 saved ones 1.25 times. Each call's trace records `cached_tokens` and `cache_write_tokens`.
 
+**Correction rounds (SV64).** An answer that does not fit its format is sent back with the
+problem, at most twice. A long answer goes back shortened (its first 3,000 and last 1,000
+characters, with a note of what was left out), so the retry stays under the input limit.
+
 **What code keeps fixed:**
 
 - A question goes out as the decider wrote it, at most 160 characters; code adds the order number, and a

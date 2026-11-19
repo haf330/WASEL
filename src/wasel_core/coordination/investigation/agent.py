@@ -137,6 +137,26 @@ def case_file_content(messages: list[dict]) -> dict:
     return background | {"messages": found} | parts[-1]["current_state"]
 
 
+# SV64: a correction round resends the unusable answer. One live answer ran about 100 s and was so
+# long that resending it pushed the input past `max_input_bytes`, so the wake failed. The model
+# only needs to see what it wrote around the problem, so a long answer goes back shortened.
+RESENT_HEAD_CHARS = 3000
+RESENT_TAIL_CHARS = 1000
+
+
+def shortened(raw: str) -> str:
+    """An unusable answer as it is resent for correction: whole when short, else its start and
+    end with a note of how much was left out."""
+    if len(raw) <= RESENT_HEAD_CHARS + RESENT_TAIL_CHARS:
+        return raw
+    left_out = len(raw) - RESENT_HEAD_CHARS - RESENT_TAIL_CHARS
+    return (
+        raw[:RESENT_HEAD_CHARS]
+        + f"\n[... {left_out} characters of this answer left out ...]\n"
+        + raw[-RESENT_TAIL_CHARS:]
+    )
+
+
 MAX_REFUSED_IN_A_ROW = 3
 # Owner, 2026-11-12: a short question asks one thing. Bundles in R116, R117 and R119 ran to about
 # 190 to 220
@@ -413,7 +433,7 @@ class ModelCalls:
             try:
                 result = schema.model_validate(json.JSONDecoder().raw_decode(raw.strip())[0])
             except (ValueError, ValidationError) as error:
-                messages.append({"role": "assistant", "content": raw})
+                messages.append({"role": "assistant", "content": shortened(raw)})
                 messages.append(
                     {
                         "role": "user",
