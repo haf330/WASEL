@@ -441,6 +441,9 @@ shown to anyone but that person. Audit entries hold codes and references, never 
 
 ## Sending at most once
 
+Before anything is sent, a written message with letters from a script other than Latin or Arabic
+(R184 ended one with "ір") is refused, so the writer rewrites it, up to the usual three tries.
+
 `CaseMessenger.send` claims the message, calls the messaging port once, then records `sent`,
 `failed` or `unknown`.
 

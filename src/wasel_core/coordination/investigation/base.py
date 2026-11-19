@@ -7,6 +7,7 @@ drafts, not company rules (T009).
 
 import json
 import re
+import unicodedata
 from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
@@ -196,9 +197,33 @@ def _who(ref: dict, history=None) -> str:
     return ROLE_LABEL.get(role, role)
 
 
+PLAIN_SCRIPTS = ("LATIN", "ARABIC")
+
+
+def odd_letters(text: str | None) -> str:
+    """R184: letters from a script other than Latin or Arabic, which no message here should have."""
+    return "".join(
+        sorted(
+            {
+                ch
+                for ch in text or ""
+                if ch.isalpha() and unicodedata.name(ch, "").split(" ")[0] not in PLAIN_SCRIPTS
+            }
+        )
+    )
+
+
 class Written(Record):
     text: str = Field(max_length=1500)
     arabic_text: str | None = Field(default=None, max_length=1500)
+
+    @model_validator(mode="after")
+    def _plain_letters(self):
+        if odd := odd_letters(self.text) + odd_letters(self.arabic_text):
+            raise ValueError(
+                f"remove the stray letters {odd!r}: write only English, or Arabic in `arabic_text`"
+            )
+        return self
 
 
 class Correction(Record):
