@@ -372,6 +372,8 @@ sequence and trigger references. Agreement and cancellation of pending silence/t
 are atomic; the pending wake stays recoverable until the coordinator schedules the timeline check.
 `run_due` repairs a missing timeline check from saved watch state after an interrupted transition.
 Case payload fields default to absent for old records; no database migration is required.
+An attributed reply wakes the investigator during the watch even if the company timeline is unchanged.
+If the case keeps the same agreement, its scheduled check stays due at the original time.
 
 M137 (2026-11-17): the first timeline check after an agreement that finds no newer company step
 wakes the decider once, with the wake reason `agreed_step_due` (shown to the model as

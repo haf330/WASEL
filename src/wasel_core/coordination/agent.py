@@ -1361,8 +1361,10 @@ class CaseCoordinator:
                         self._retry(case, current_marker, "company_read_failed")
                         return
                     case = self._handling_case(self.store.load_case(merchant, case.case_id))
+                    # The reply is already attached when the wake takes its watermark.
                     if (
-                        current_reason != AGREED_STEP_DUE
+                        current_reason not in (AGREED_STEP_DUE, "reply")
+                        and not current_reason.startswith(REPLY_WAKE_PREFIX)
                         and is_watching(self.store, case)
                         and history.current_step.sequence <= case.last_seen_step
                         and self.store.case_watermark(merchant, case.case_id) == before_watermark

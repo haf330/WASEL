@@ -224,9 +224,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   records triggers in one open case per order, with Beirut night deferral for clocks. Delay
   cases now use a delay rules card, and a rejection permanently selects the cancellation card.
   Current branch/virtual holders route through branch staff, then the current-branch manager;
-  staff answer facts only. An agreed next step needing no order change can be watched without
-  messages/model calls until the timeline moves. Another delay/clock after agreement requires
-  a manager report. Cancellation inputs remain identical on the saved 12-point set. Optional
+  staff answer facts only. Routine polls during a delay watch stay quiet on an unchanged company
+  timeline. An attributed reply wakes the investigator immediately, and the scheduled check still
+  runs if the agreement remains active. Another delay/clock after agreement requires a manager
+  report. Cancellation inputs remain identical on the saved 12-point set. Optional
   merchant contacts come from company history (configured fake contacts in the simulator).
   D4 mechanics are checked offline. M91 approves the draft/sheets; the first live No Answer
   play (R150, Codex playing approved roles) followed quiet watch to matching delivery closure.

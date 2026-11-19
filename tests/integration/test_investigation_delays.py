@@ -111,6 +111,42 @@ def test_quiet_wait_survives_restart_checks_without_models_and_closes_on_matchin
     assert not models.m["write_report"].seen
 
 
+def test_watched_delay_delivers_a_reply_before_the_scheduled_check(staff_case):
+    company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
+    watch = store.load_case(MERCHANT, case.case_id).delay_watch
+    (check,) = [d for d in store.case_deadlines(MERCHANT, case.case_id) if d.state == "pending"]
+    assert check.kind == "timeline_check"
+    assert company.state.now() < check.due_at
+
+    async def poll():
+        await coord.poll_delays(MERCHANT)
+        assert await coord.run_due() == 0
+
+    decider = models.m["decide"]
+    calls_before = sum(len(model.seen) for model in models.m.values())
+    asyncio.run(poll())
+    assert sum(len(model.seen) for model in models.m.values()) == calls_before
+
+    reply = "I can't make the delivery. I still have the parcel."
+    before = len(decider.seen)
+    result = asyncio.run(coord.receive(HOLDER, reply, dedupe_key="early-reply"))
+    assert result.status == "attached" and result.case_ids == (case.case_id,)
+    (decision,) = decider.seen[before:]
+    assert [m["text"] for m in decision["messages"] if m.get("text") == reply] == [reply]
+
+    duplicate = asyncio.run(coord.receive(HOLDER, reply, dedupe_key="early-reply"))
+    assert duplicate.status == "duplicate"
+    asyncio.run(poll())
+    assert len(decider.seen) == before + 1
+
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.delay_watch == watch
+    assert current.last_seen_step == case.last_seen_step
+    assert [d for d in store.case_deadlines(MERCHANT, case.case_id) if d.state == "pending"] == [
+        check
+    ]
+
+
 def test_an_agreed_latest_time_sets_the_first_check(staff_case):
     """M142: the first check follows the latest time the agreed words allow, not 24 hours."""
 
