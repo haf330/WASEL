@@ -88,6 +88,9 @@ PEOPLE_ROLES = (
     CoordinationRole.BRANCH_STAFF,
 )
 
+# The manager's reply that asks for the full report (English or Arabic).
+DETAILS = re.compile(r"(full )?(details?|report)[.!?]?|تفاصيل|التفاصيل")
+
 EXPECTS_REPLY = ("question", "request", "confirmation")
 
 # NC10: the details check opens a person's first message, as a short structured list.
@@ -654,11 +657,26 @@ class InvestigatorBase(CaseAgentBase):
         proposal = tools._proposal()
         if message is None or message.received_at < proposal.created_at:
             return await self._steps(case, tools, "report_with_manager")
+        details = [e.data["text"] for e in self._events(tools, "report_details")]
+        if DETAILS.fullmatch(message.text.strip().casefold()) and details:
+            # The manager asked for the full report: sent by code, no model call (owner, NC).
+            thread = tools.store.thread_for(
+                tools._contact(CoordinationRole.BRANCH_MANAGER), at=tools.clock()
+            )
+            await self._send_text(
+                tools,
+                CoordinationRole.BRANCH_MANAGER,
+                thread,
+                details[-1],
+                f"details:{proposal.proposal_id}:{message.message_id}",
+                "answer",
+            )
+            return WakeOutcome("waiting")
         read = await self._call(
             tools,
             "read_decision",
             {
-                "report": proposal.text,
+                "report": details[-1] if details else proposal.text,
                 "manager_reply": message.text,
                 "role_limits": role_limits_for(tools.store, tools.case),
             },

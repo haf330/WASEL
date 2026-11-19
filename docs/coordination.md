@@ -113,10 +113,21 @@ decision happened. Delayed or Request Cancel never counts and sends the manager 
 such step appears within `decision_check_hours` (24), a fixed notice tells the manager and the case is
 flagged `decision_not_seen`, still open. These notices use no model call.
 
-**Topic labels (CR9).** A message about one case starts with "Order N · customer name — issue"
-(cancellation request, delivery delay or parcel check), after the simulation banner. The label
-comes from the order details read at each wake; a repeat of a message after a restart still
-matches without it.
+**Topic labels (CR9, revised by NC7 on 2026-11-19).** The first message to a person about a case
+starts with "Order N · customer name", then the issue word (Cancellation request, Delivery delay
+or Parcel check, with Arabic until they write), then a blank line, after the simulation banner.
+Later messages leave it out, unless the person has several open cases. The label comes from the
+order details read at each wake; a repeat after a restart still matches without it. The first
+message also opens with "Hello, this is WASEL" and the order details as a list; while the
+person's language is unknown, English and Arabic are two blocks separated by "— — —".
+
+**Voice and the short report (2026-11-19).** `prompts/voice.md` is shared by the decide and
+writing calls: warm, brief, one open question, acknowledge answers, explain an odd question,
+never sound accusing, English or Arabic only, answer progress questions within what the person
+may hear, and small suggestions only when they change no order detail, record or manager
+decision. The Branch Manager gets a short report (what happened, differences, record errors,
+suggestion, the question); the full report is kept as `report_details` in the case trace,
+used to read the manager's decision, and sent when the manager replies "details".
 
 **Busy merchants (CR-2).** When coordination is given the merchant outbox as its channel, a
 message to a merchant who is in an order or pickup is held and reported as accepted with a

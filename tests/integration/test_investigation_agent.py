@@ -438,7 +438,9 @@ def test_the_report_covers_each_part_and_unknowns_reach_the_manager(tmp_path, mo
     )
     models.queue("write_report", REPORT)
     asyncio.run(play.reply("holder", "I called twice around 10am, no answer."))
-    [report] = sent_to(play, "Branch Manager")
+    [short] = sent_to(play, "Branch Manager")
+    assert 'Reply "details"' in short  # NC: the manager gets a short report
+    [report] = [e.data["text"] for e in play._trace() if e.kind == "report_details"]
     assert models.m["write_report"].seen[-1]["role_limits"] == inv.ROLE_LIMITS
     for title in (
         "The record and the merchant's rejection:",
@@ -862,3 +864,22 @@ def test_a_huge_unusable_answer_is_resent_shortened_so_the_retry_fits(tmp_path):
     assert resent.startswith('{"arabic_text": "') and "characters of this answer left out" in resent
     assert len(resent) < 5_000
     assert inv.shortened("short answer") == "short answer"
+
+
+def test_a_manager_who_replies_details_gets_the_full_report_without_a_model_call(tmp_path, models):
+    """NC (owner, 2026-11-19): a short report first; "details" sends the full one, by code."""
+    play = started(
+        tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
+    )
+    models.queue("decide", step("wait"))
+    asyncio.run(play.reply("merchant", "Details are right."))
+    models.queue("decide", step("report"))
+    models.queue("write_report", REPORT)
+    asyncio.run(play.reply("holder", "I called twice around 10am, no answer."))
+    [short] = sent_to(play, "Branch Manager")
+    assert "What should happen with this order?" in short and "Case:" not in short
+    reads = len(models.m["read_decision"].seen)
+    asyncio.run(play.reply("manager", "Details"))
+    short_again, full = sent_to(play, "Branch Manager")
+    assert short_again == short and "What each person said:" in full
+    assert len(models.m["read_decision"].seen) == reads  # no model call for the details

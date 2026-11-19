@@ -104,7 +104,7 @@ def test_unknown_report_is_classified_from_structure_not_heading(tmp_path):
         {**REPORT, "problem_clear": False, "cause": "Unknown: no account explains the failure."},
     )
     asyncio.run(play.reply("merchant", "Details correct. The customer did not tell me."))
-    [report] = [entry["text"] for entry in play.transcript() if entry["who"] == "To Branch Manager"]
+    [report] = [e.data["text"] for e in play._trace() if e.kind == "report_details"]
     assert "Why it failed (not determined):" in report
     [call] = [e for e in play._trace() if e.kind == "call" and e.data["name"] == "write_report"]
     assert call.data["result"]["problem_clear"] is False

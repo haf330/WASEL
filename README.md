@@ -187,9 +187,15 @@ Local synthetic workflow, not production. Details live in `docs/`:
   applies `DraftTimings` (our defaults, CR7): an order idle 24 hours becomes a draft, a pickup
   idle 24 hours is closed, one reminder on day 6 offers Open draft / Delete now, and on day 7
   the draft's data is deleted (a record without it stays). Offline tests only.
-- Coordination messages about one case start with a topic label: order number and customer name,
-  then a neutral issue word (“Order 4001 · Ahmad — delivery delay”), with the issue word also in
-  Arabic until the person has written (CR9). Labels are kept in memory per wake.
+- Natural messages (NC6–NC13, owner 2026-11-19): a topic or case label (“New order”, “Pickup
+  request”, “Order 4001 · Ahmad” then “Delivery delay”) goes on the first message only, with a
+  blank line after it; it repeats on a result after a topic closed and on every message while a
+  person has several open cases. First messages are structured; while a person's language is
+  unknown they come as an English and an Arabic block separated by “— — —”. Replies are in English
+  or Arabic only (Arabizi is understood and answered in Arabic). The merchant gets one order
+  message, when the company has the order. Coordination shares one voice guide
+  (`investigation/prompts/voice.md`), may make small suggestions within the rules, and sends the
+  Branch Manager a short report; the reply “details” returns the full report without a model call.
 - [Delivery coordination](docs/coordination.md): one case investigator for rejected cancellations and delays/clocks.
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
   reports to the Branch Manager, carries out the manager's decision (watching the company record until

@@ -58,6 +58,9 @@ def prompts_for(card):
     for name in ("decide", "write_report"):
         for slot, value in CARDS[card].items():
             result[name] = result[name].replace("{{" + slot + "}}", value)
+    for name in ("decide", "write_message"):
+        # NC (owner, 2026-11-19): one shared voice for every message WASEL writes.
+        result[name] = result[name].replace("{{voice}}", CORE["voice"])
     return result
 
 
@@ -571,6 +574,34 @@ class InvestigationReportTools(base.InvestigationTools):
         if self.said_lines:
             lines += ["What each person said:", *[f"- {line}" for line in self.said_lines], ""]
         lines.append("Reply with what should happen.")
+        # NC (owner, 2026-11-19): the manager gets a short report; the full one stays in the
+        # case record and is sent when they reply "details".
+        self.trace("report_details", text="\n".join(lines))
+        return self._short(solution)
+
+    def _short(self, solution) -> str:
+        report = self.report
+        lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
+        lines.append(f"What happened: {report.cause}")
+        if not isinstance(report, Report) and getattr(report, "agreement", None):
+            lines.append(f"Agreed next step: {report.agreement}")
+        for item in report.differences or ():
+            lines.append(
+                f"- {base._who(item.first.model_dump(), self.history)}: "
+                f"{base._sentence(item.first.text)} "
+                f"{base._who(item.second.model_dump(), self.history)}: "
+                f"{base._sentence(item.second.text)}"
+            )
+        if report.record_errors:
+            lines.append("On the record: " + " ".join(report.record_errors))
+        lines.append(f"Suggestion: {solution}")
+        if report.if_no_response:
+            lines.append(f"If they stay silent: {report.if_no_response}")
+        lines += [
+            "",
+            "What should happen with this order?",
+            'Reply "details" for the full report and everyone\'s exact words.',
+        ]
         return "\n".join(lines)
 
 

@@ -1,6 +1,7 @@
 """D3 contact routing and isolation; invented data and scripted agents only."""
 
 import asyncio
+from uuid import UUID
 
 import pytest
 from test_coordination_records import DRIVER, MERCHANT, TRANSFER, context, person
@@ -702,12 +703,19 @@ def test_staff_limits_and_custody_gap_apply_to_cancellations_only():
 
 
 def _report_text(store):
+    """The full report, kept in the case record; the manager gets a short one (NC)."""
     thread = store.find_thread(DELIVERY_MANAGER)
-    return [
-        m.request.text
-        for m in store.thread_messages(thread.thread_id)
-        if m.dedupe_key.startswith("proposal:")
-    ][-1]
+    sent = [
+        m for m in store.thread_messages(thread.thread_id) if m.dedupe_key.startswith("proposal:")
+    ]
+    assert sent and 'Reply "details"' in sent[-1].request.text
+    with store.database.transaction() as con:
+        (case_id,) = con.execute(
+            "SELECT case_id FROM coordination_message_cases WHERE message_id=?",
+            (str(sent[-1].message_id),),
+        ).fetchone()
+    trace = store.case_trace(MERCHANT, UUID(case_id))
+    return [e.data["text"] for e in trace if e.kind == "report_details"][-1]
 
 
 def test_earlier_holder_and_staff_are_labelled_by_custody(staff_case):
