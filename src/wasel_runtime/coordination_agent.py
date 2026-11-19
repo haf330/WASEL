@@ -8,6 +8,7 @@ diagnostics file and the case trace.
 import json
 import os
 import sqlite3
+import threading
 from copy import copy
 from pathlib import Path
 
@@ -102,6 +103,7 @@ def live_coordinator(
     if not os.environ.get("OPENROUTER_API_KEY"):
         raise ValueError("missing_credentials: OPENROUTER_API_KEY required")
     ledger = UsageLedger(settings.usage_ledger, settings.total_usage_usd)
+    report_lock = threading.Lock()
 
     def report(value):
         try:
@@ -113,9 +115,10 @@ def live_coordinator(
             "reserved_campaign_usd": reserved,
         }
         path = settings.diagnostics_file
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(value, ensure_ascii=False) + "\n")
+        with report_lock:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as file:
+                file.write(json.dumps(value, ensure_ascii=False) + "\n")
         if diagnostics is not None:
             diagnostics(value)
 

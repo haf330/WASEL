@@ -4,6 +4,7 @@ Stand-in tasks; real front door, outbox and SQLite. No model or provider calls."
 
 import asyncio
 import sqlite3
+import threading
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
@@ -14,11 +15,12 @@ from test_front_door import MERCHANT, Coordination, Task
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.conversation.front_door import FrontDoor, Incoming
 from wasel_core.conversation.outbox import MerchantOutbox
-from wasel_core.conversation.topics import BurstTimings, TakeoverTimings, TopicKind
+from wasel_core.conversation.topics import BurstTimings, TakeoverTimings, TopicKind, person_key
 from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
 from wasel_core.memory.database import SCHEMA_VERSION, SQLiteDatabase
 from wasel_core.memory.topics import SQLiteTopicMemory
+from wasel_runtime.front_door import FrontDoorRuntime
 
 OTHER = MessageRecipient(channel=SourceChannel.WHATSAPP, recipient_reference="synthetic:m2")
 
@@ -237,3 +239,80 @@ def test_schema21_upgrade_adds_staff_tables(tmp_path):
             None,
         )
         assert con.execute("SELECT COUNT(*) FROM staff_inbound").fetchone()[0] == 0
+
+
+def test_flush_moves_pending_text_to_staff_when_staff_holding(world):
+    world.send(menu=TopicKind.ORDER)
+    said = len(world.texts())
+    world.memory.hold_inbound(MERCHANT, "race-1", "late burst message", None, world.now)
+    world.memory.set_staff_until(MERCHANT, world.now + timedelta(hours=2))
+    assert world.later(seconds=30) == 0
+    assert asyncio.run(world.door.flush_person(MERCHANT)) is False
+    assert world.order.seen == []
+    assert len(world.texts()) == said
+    assert world.memory.pending(MERCHANT) == ()
+    assert world.memory.kept_for_staff(MERCHANT) == ("late burst message",)
+
+
+def test_concurrent_burst_arrivals_and_takeover_never_reply_through_agent(world):
+    runtime = FrontDoorRuntime(world.door, max_turn_workers=6)
+    try:
+        for i in range(10):
+            person = MessageRecipient(
+                channel=SourceChannel.WHATSAPP, recipient_reference=f"synthetic:race-{i}"
+            )
+            assert (
+                runtime.receive(
+                    Incoming(person=person, text="", dedupe_key=f"m-{i}", menu=TopicKind.ORDER)
+                ).route
+                == "started"
+            )
+            said_before = len(world.texts())
+            barrier = threading.Barrier(4, timeout=5)
+            errors: list[BaseException] = []
+
+            def send_text(idx: int, target=person, round_id=i, gate=barrier, err=errors):
+                try:
+                    gate.wait()
+                    runtime.receive(
+                        Incoming(
+                            person=target,
+                            text=f"burst-{round_id}-{idx}",
+                            dedupe_key=f"txt-{round_id}-{idx}",
+                        )
+                    )
+                except BaseException as exc:  # pragma: no cover
+                    err.append(exc)
+
+            def take_over(target=person, round_id=i, gate=barrier, err=errors):
+                try:
+                    gate.wait()
+                    if round_id % 2 == 0:
+                        runtime.staff_wrote(target, "Office taking over", f"st-{round_id}")
+                    else:
+                        runtime.pause(target)
+                except BaseException as exc:  # pragma: no cover
+                    err.append(exc)
+
+            threads = [
+                threading.Thread(target=take_over),
+                *(threading.Thread(target=send_text, args=(j,)) for j in range(3)),
+            ]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=5)
+            assert not errors
+            assert all(not t.is_alive() for t in threads)
+            assert runtime.run_bursts(force=True) == 0
+            assert world.order.seen == []
+            assert len(world.texts()) == said_before
+            assert world.memory.pending(person) == ()
+            assert sorted(world.memory.kept_for_staff(person)) == [
+                f"burst-{i}-0",
+                f"burst-{i}-1",
+                f"burst-{i}-2",
+            ]
+            assert person_key(person) in {person_key(p) for p, _ in world.memory.staff_holds()}
+    finally:
+        runtime.close()

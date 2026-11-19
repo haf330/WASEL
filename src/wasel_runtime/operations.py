@@ -29,6 +29,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from wasel_core.conversation.topics import person_key
+from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.intake.replies import checked_outcome_notice
 from wasel_runtime.confirmed_orders import UNVERIFIED
@@ -150,6 +151,8 @@ class Operations:
             for key in (
                 "worker_running",
                 "worker_error",
+                "draft_timer_running",
+                "burst_timer_running",
                 "timer_error",
                 "coordination_running",
                 "coordination_error",
@@ -302,6 +305,38 @@ class Operations:
                 (action_id, actor, action, target, result, self.service.clock().isoformat()),
             )
 
+    def _person(self, action: str, target: str) -> MessageRecipient:
+        channels = {channel.value for channel in SourceChannel}
+        if ":" in target:
+            prefix, reference = target.split(":", 1)
+            if prefix in channels and reference:
+                return MessageRecipient(
+                    channel=SourceChannel(prefix), recipient_reference=reference
+                )
+        memory = self.service.memory
+        candidates: list[str] = []
+        if action == "retry_now":
+            candidates.extend(key for key, _ in memory.team_people())
+            candidates.extend(person_key(person) for person, _, _ in memory.pending_people())
+        elif action == "hand_back":
+            candidates.extend(person_key(person) for person, _ in memory.staff_holds())
+        candidates.extend(person_key(person) for person, _ in memory.staff_holds())
+        candidates.extend(key for key, _ in memory.team_people())
+        candidates.extend(person_key(person) for person, _, _ in memory.pending_people())
+        with self.service.database.transaction() as con:
+            for table in ("topic_people", "topic_pending", "topics"):
+                rows = con.execute(f"SELECT DISTINCT person FROM {table}").fetchall()
+                candidates.extend(row["person"] for row in rows)
+        for key in candidates:
+            if ":" not in key:
+                continue
+            channel, reference = key.split(":", 1)
+            if reference == target and channel in channels:
+                return MessageRecipient(
+                    channel=SourceChannel(channel), recipient_reference=reference
+                )
+        return MessageRecipient(channel=SourceChannel.WHATSAPP, recipient_reference=target)
+
     def _apply(self, action, target) -> str:
         if action in ("geography_on", "geography_off"):
             if not self.service.geography_configured:
@@ -310,13 +345,14 @@ class Operations:
                 raise Refused("geography is already " + action.removeprefix("geography_"))
             return "done"
         if action == "retry_now":
-            person = MessageRecipient(channel="whatsapp", recipient_reference=target)
-            if not self.service.memory.reset_tries(person):
-                raise Refused("no failed messages are waiting for this person")
-            self.service.memory.set_team(person, None)
+            person = self._person(action, target)
+            with self.service.person_locks.hold(person_key(person)):
+                if not self.service.memory.reset_tries(person):
+                    raise Refused("no failed messages are waiting for this person")
+                self.service.memory.set_team(person, None)
             return "done"
         if action in ("pause", "hand_back"):
-            person = MessageRecipient(channel="whatsapp", recipient_reference=target)
+            person = self._person(action, target)
             runtime = self.service.runtime
             try:
                 routed = runtime.pause(person) if action == "pause" else runtime.hand_back(person)
@@ -326,6 +362,8 @@ class Operations:
                 raise Refused("this conversation is not held by staff")
             return "done"
         jobs = self.service.jobs
+        if jobs.job(target) is None:
+            raise Refused("no such job")
         with jobs.lock(target) as owned:
             if not owned:
                 raise Refused("the worker is using this job; try again")

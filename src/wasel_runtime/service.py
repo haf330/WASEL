@@ -265,6 +265,8 @@ class Service:
         )
         self.worker_error: Exception | None = None
         self.coordination_error: Exception | None = None
+        self._reply_wake_error: Exception | None = None
+        self._error_lock = threading.Lock()
         self._stop = threading.Event()
         self._worker: threading.Thread | None = None
         self._coordination: threading.Thread | None = None
@@ -415,6 +417,13 @@ class Service:
             await self.coordinator.run_due()
 
         asyncio.run(work())
+        with self._error_lock:
+            if (
+                self._reply_wake_error is not None
+                and self.coordination_error is self._reply_wake_error
+            ):
+                self._reply_wake_error = None
+                self.coordination_error = None
 
     def _coordinate(self) -> None:
         # Like the other timers: a failure is kept and this thread stops.
@@ -422,13 +431,15 @@ class Service:
             try:
                 self.coordinate_once()
             except Exception as error:
-                self.coordination_error = error
+                with self._error_lock:
+                    self.coordination_error = error
                 log.exception("coordination driver stopped (%s)", type(error).__name__)
                 return
 
     def _submit_replies(self, wakes: tuple) -> bool:
         """A running service dispatches saved reply wakes without waiting in the turn pool."""
-        if self._coordination is None:
+        coordination = self._coordination
+        if coordination is None or not coordination.is_alive():
             return False  # A manually stepped service waits for the wake outside the turn pool.
         for future in self.coordinator.submit_wakes(wakes):
             future.add_done_callback(self._reply_wake_done)
@@ -438,8 +449,18 @@ class Service:
         try:
             future.result()
         except Exception as error:
-            self.coordination_error = error
+            with self._error_lock:
+                self._reply_wake_error = error
+                self.coordination_error = error
             log.exception("coordination reply wake failed (%s)", type(error).__name__)
+        else:
+            with self._error_lock:
+                if (
+                    self._reply_wake_error is not None
+                    and self.coordination_error is self._reply_wake_error
+                ):
+                    self._reply_wake_error = None
+                    self.coordination_error = None
 
     def start(self) -> None:
         """Start the draft and burst timers, the background order worker and, when a
@@ -448,7 +469,9 @@ class Service:
             self._coordination and self._coordination.is_alive()
         ):
             self._stop.clear()
-            self.coordination_error = None
+            with self._error_lock:
+                self._reply_wake_error = None
+                self.coordination_error = None
             self._coordination = threading.Thread(
                 target=self._coordinate, daemon=True, name="wasel-coordination"
             )
@@ -479,6 +502,8 @@ class Service:
         for thread in (self._worker, self._coordination):
             if thread is not None:
                 thread.join()
+        self._worker = None
+        self._coordination = None
         self.runtime.close()
         if self.coordinator is not None and hasattr(self.coordinator, "close"):
             self.coordinator.close()
@@ -505,16 +530,18 @@ class Service:
 
     def health(self) -> dict:
         options = self.settings.service
+        with self._error_lock:
+            coordination_error = self.coordination_error
         return {
             "worker_running": bool(self._worker and self._worker.is_alive()),
             "worker_error": type(self.worker_error).__name__ if self.worker_error else None,
+            "draft_timer_running": self.runtime.draft_timer_running,
+            "burst_timer_running": self.runtime.burst_timer_running,
             "timer_error": type(self.runtime.timer_error).__name__
             if self.runtime.timer_error
             else None,
             "coordination_running": bool(self._coordination and self._coordination.is_alive()),
-            "coordination_error": type(self.coordination_error).__name__
-            if self.coordination_error
-            else None,
+            "coordination_error": type(coordination_error).__name__ if coordination_error else None,
             "burst_errors": self.door.burst_error_count(),
             "turn_timing_failures": self.turn_timings.failures,
             "active_turn_workers": self.runtime.active_turn_workers,

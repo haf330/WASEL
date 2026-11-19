@@ -209,7 +209,7 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
                     _when(w["since"]),
                     _t(w["messages"]),
                     f"<small>{_t(w['last_reason'])}</small>",
-                    _forms(token, w["sender"], ["retry_now"]),
+                    _forms(token, w["person"], ["retry_now"]),
                 )
                 for w in view["waiting_for_team"]
             ],
@@ -249,7 +249,14 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
             ("Part", "Running", "Last error"),
             [
                 ("Order worker", _t(timers["worker_running"]), _t(timers["worker_error"])),
-                ("Draft and burst timers", "", _t(timers["timer_error"])),
+                (
+                    "Draft and burst timers",
+                    f"draft={_t(timers['draft_timer_running'])}, "
+                    f"burst={_t(timers['burst_timer_running'])}"
+                    if "draft_timer_running" in timers and "burst_timer_running" in timers
+                    else "",
+                    _t(timers["timer_error"]),
+                ),
                 (
                     "Coordination driver",
                     _t(timers["coordination_running"]),
@@ -294,7 +301,7 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
                     _t(h["person"]),
                     _when(h["until"]),
                     _t(h["kept_messages"]),
-                    _forms(token, h["sender"], ["hand_back"]),
+                    _forms(token, h["person"], ["hand_back"]),
                 )
                 for h in held
             ],

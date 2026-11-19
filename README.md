@@ -147,7 +147,13 @@ Local synthetic workflow, not production. Details live in `docs/`:
   after saving and dispatching reply wakes. Both pools use strict lock ordering
   (`LEVEL_POLL -> LEVEL_CASE -> LEVEL_PERSON`). `Service` enables
   SQLite `WAL` mode + `5 s` busy wait (`BEGIN IMMEDIATE` on direct writers) and exposes
-  worker/queue/lock-wait counts on `/health` and `/operations`.
+  worker/timer liveness (`draft_timer_running`, `burst_timer_running`), queue/lock-wait
+  counts, and self-clearing transient reply-wake errors on `/health` and `/operations`,
+  clears thread handles on `Service.stop()`, closes the SN2 takeover vs. burst race atomically
+  in SQLite and under person locks, holds the person's lock in `retry_now` while preserving
+  stored channels across operations actions, cleans up per-job `.lock` files on owned release,
+  serializes concurrent `diagnostics_file` JSONL appends in `live_coordinator`, and includes
+  `tzdata` on Windows.
   Container packaging (S2 / S2b / S2c): `Dockerfile` (non-root Python 3.12 slim + `tzdata`,
   `/health` probe returning 503 on worker/timer failures), `docker-compose.yml` (single `app`
   service with `--auto-init`, `restart: unless-stopped`, local named volume `wasel_data`, host

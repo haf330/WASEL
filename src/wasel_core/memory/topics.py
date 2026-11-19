@@ -152,22 +152,57 @@ class SQLiteTopicMemory:
 
     # MB1: messages held for a short wait and handled together.
 
-    def hold_inbound(self, person, dedupe_key: str, text: str, reply_to, at: datetime) -> bool:
-        """Claim the delivery and hold its text in one step. False for a duplicate."""
+    def hold_inbound(
+        self,
+        person,
+        dedupe_key: str,
+        text: str,
+        reply_to,
+        at: datetime,
+        *,
+        check_staff: bool = False,
+    ) -> bool | str:
+        """Claim the delivery and hold its text in one step.
+
+        When `check_staff` is False (default), returns True when held or False for a duplicate.
+        When `check_staff` is True, checks `staff_until` inside the same write transaction and
+        returns `"staff_holding"` (stored directly in `staff_inbound`), `"expired"` (quiet
+        period ended; caller must hand back under person_locks), `"held"`, or `"duplicate"`.
+        """
+        key = person_key(person)
         try:
             with self.database.transaction(write=True) as con:
+                if check_staff:
+                    row = con.execute(
+                        "SELECT staff_until FROM topic_people WHERE person=?", (key,)
+                    ).fetchone()
+                    if row and row["staff_until"]:
+                        until = datetime.fromisoformat(row["staff_until"])
+                        if at >= until:
+                            return "expired"
+                        con.execute(
+                            "INSERT INTO topic_inbound (dedupe_key,person,recorded_at) "
+                            "VALUES (?,?,?)",
+                            (dedupe_key, key, at.isoformat()),
+                        )
+                        con.execute(
+                            "INSERT INTO staff_inbound (person,dedupe_key,text,reply_to,choice,"
+                            "received_at) VALUES (?,?,?,?,?,?)",
+                            (key, dedupe_key, text, reply_to, None, at.isoformat()),
+                        )
+                        return "staff_holding"
                 con.execute(
                     "INSERT INTO topic_inbound (dedupe_key,person,recorded_at) VALUES (?,?,?)",
-                    (dedupe_key, person_key(person), at.isoformat()),
+                    (dedupe_key, key, at.isoformat()),
                 )
                 con.execute(
                     "INSERT INTO topic_pending (person,dedupe_key,text,reply_to,received_at) "
                     "VALUES (?,?,?,?,?)",
-                    (person_key(person), dedupe_key, text, reply_to, at.isoformat()),
+                    (key, dedupe_key, text, reply_to, at.isoformat()),
                 )
         except MemoryConflict:
-            return False
-        return True
+            return "duplicate" if check_staff else False
+        return "held" if check_staff else True
 
     def pending(self, person: MessageRecipient) -> tuple[HeldMessage, ...]:
         with self.database.transaction() as con:
@@ -381,6 +416,24 @@ class SQLiteTopicMemory:
         except MemoryConflict:
             return False
         return True
+
+    def hold_for_staff(self, person: MessageRecipient, until: datetime) -> int:
+        """Atomically start/refresh staff hold and move any waiting burst text to staff."""
+        key = person_key(person)
+        with self.database.transaction(write=True) as con:
+            con.execute(
+                "INSERT INTO topic_people (person,staff_until) VALUES (?,?) "
+                "ON CONFLICT(person) DO UPDATE SET staff_until=excluded.staff_until",
+                (key, until.isoformat()),
+            )
+            moved = con.execute(
+                "INSERT INTO staff_inbound (person,dedupe_key,text,reply_to,received_at) "
+                "SELECT person,dedupe_key,text,reply_to,received_at FROM topic_pending "
+                "WHERE person=? ORDER BY sequence",
+                (key,),
+            ).rowcount
+            con.execute("DELETE FROM topic_pending WHERE person=?", (key,))
+        return moved
 
     def move_pending_to_staff(self, person: MessageRecipient) -> int:
         """Text still waiting for its burst when staff took over is kept, not interpreted."""

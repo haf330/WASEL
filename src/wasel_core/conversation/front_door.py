@@ -307,8 +307,11 @@ class FrontDoor:
             return Routed("staff_took_over")
 
     def _hold_for_staff(self, person, now) -> None:
-        self.memory.set_staff_until(person, now + timedelta(hours=self.takeover.quiet_hours))
-        self.memory.move_pending_to_staff(person)
+        moved = self.memory.hold_for_staff(person, now + timedelta(hours=self.takeover.quiet_hours))
+        with self._state_lock:
+            self.burst_errors.pop(person, None)
+        if self.retries is not None and moved:
+            self._cleared(person)
 
     async def hand_back(self, person) -> Routed:
         """N7: the agent returns. It says nothing by itself and replays nothing; coordination
@@ -322,13 +325,22 @@ class FrontDoor:
 
     async def receive(self, event: Incoming) -> Routed:
         now = self.clock()
-        if self.holds(event) and not (
-            self.takeover is not None and self.memory.staff_until(event.person) is not None
-        ):
-            held = self.memory.hold_inbound(
-                event.person, event.dedupe_key, event.text, event.reply_to, now
+        if self.holds(event):
+            if self.takeover is None:
+                held = self.memory.hold_inbound(
+                    event.person, event.dedupe_key, event.text, event.reply_to, now
+                )
+                return Routed("held" if held else "duplicate")
+            outcome = self.memory.hold_inbound(
+                event.person,
+                event.dedupe_key,
+                event.text,
+                event.reply_to,
+                now,
+                check_staff=True,
             )
-            return Routed("held" if held else "duplicate")
+            if outcome in ("held", "staff_holding", "duplicate"):
+                return Routed(outcome)
         with self.person_locks.hold(person_key(event.person)):
             routed, wakes = await self.receive_locked(event)
         if wakes:
@@ -351,6 +363,18 @@ class FrontDoor:
                 )
                 return Routed("staff_holding" if kept else "duplicate"), ()
         if self.holds(event):
+            if self.takeover is not None:
+                outcome = self.memory.hold_inbound(
+                    event.person,
+                    event.dedupe_key,
+                    event.text,
+                    event.reply_to,
+                    now,
+                    check_staff=True,
+                )
+                if outcome == "staff_holding":
+                    return Routed("staff_holding"), ()
+                return Routed("held" if outcome == "held" else "duplicate"), ()
             held = self.memory.hold_inbound(
                 event.person, event.dedupe_key, event.text, event.reply_to, now
             )
@@ -457,6 +481,16 @@ class FrontDoor:
         return tuple(ready)
 
     async def _flush_locked(self, person: MessageRecipient) -> tuple[bool, tuple]:
+        if self.takeover is not None and self.memory.staff_until(person) is not None:
+            now = self.clock()
+            if self.memory.staff_holding(person, now):
+                moved = self.memory.move_pending_to_staff(person)
+                with self._state_lock:
+                    self.burst_errors.pop(person, None)
+                if self.retries is not None and moved:
+                    self._cleared(person)
+                return False, ()
+            await self.hand_back(person)
         texts = [m.text for m in self.memory.pending(person)]
         if not texts:
             return False, ()
@@ -535,6 +569,9 @@ class FrontDoor:
     async def _flush(self, person) -> None:
         messages = self.memory.pending(person)
         while messages:
+            if self.takeover is not None and self.memory.staff_holding(person, self.clock()):
+                self.memory.move_pending_to_staff(person)
+                return
             target = self._target(person, messages[0])
             count = 1
             while count < len(messages) and self._target(person, messages[count]) == target:

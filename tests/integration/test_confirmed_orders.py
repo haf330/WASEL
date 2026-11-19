@@ -178,3 +178,22 @@ def test_background_checks_use_and_save_the_expanded_company_snapshot(
     assert saved.checks.geo_resolution.route_id == "R2"
     assert saved.request.geographic_request().accepts_result(saved.checks.geo_resolution)
     assert jobs.submitter.store.load(review.key).journal.request.geo_resolution.route_id == "R2"
+
+
+def test_job_lock_files_clean_up_on_release_and_completion_while_active_locks_block(
+    tmp_path, ready, database, company
+):
+    jobs, review = processor(tmp_path, ready, database, company)
+    lock_path = tmp_path / "direct.lock"
+    with exclusive(lock_path) as owned:
+        assert owned
+        assert lock_path.exists()
+        with exclusive(lock_path) as second:
+            assert not second
+        assert lock_path.exists()
+    assert not lock_path.exists()
+
+    jobs.enqueue(review.key)
+    asyncio.run(jobs.run_pending())
+    assert jobs.jobs()[0]["phase"] == "done"
+    assert list(tmp_path.glob("*.lock")) == []

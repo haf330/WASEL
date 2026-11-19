@@ -61,6 +61,14 @@ class FrontDoorRuntime:
         with self._active_lock:
             return self._active_turns
 
+    @property
+    def draft_timer_running(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
+    @property
+    def burst_timer_running(self) -> bool:
+        return bool(self._burst_thread and self._burst_thread.is_alive())
+
     def _inc_active(self) -> None:
         with self._active_lock:
             self._active_turns += 1
@@ -88,27 +96,22 @@ class FrontDoorRuntime:
                 self._turn_slots.release()
         staffed = getattr(self.door, "takeover", None) is not None
         key = person_key(event.person)
-        if staffed and self.door.memory.staff_until(event.person) is not None:
-            with self.person_locks.hold(key):
-                now = self.door.clock()
-                if event.menu is None and self.door.memory.staff_holding(event.person, now):
-                    kept = self.door.memory.keep_for_staff(
-                        event.person,
-                        event.dedupe_key,
-                        event.text,
-                        event.reply_to,
-                        event.choice,
-                        now,
-                    )
-                    return Routed("staff_holding" if kept else "duplicate")
-        if (
-            self._groups
-            and self.door.holds(event)
-            and not (staffed and self.door.memory.staff_until(event.person) is not None)
-        ):
-            # MB1: holding a text message only writes to the database, so it never waits
-            # behind a running turn; that turn can then see the newer message (B5/B6).
-            return asyncio.run(self.door.receive(event))
+        if self._groups and self.door.holds(event):
+            if staffed:
+                outcome = self.door.memory.hold_inbound(
+                    event.person,
+                    event.dedupe_key,
+                    event.text,
+                    event.reply_to,
+                    self.door.clock(),
+                    check_staff=True,
+                )
+                if outcome in ("held", "staff_holding", "duplicate"):
+                    return Routed(outcome)
+            else:
+                # MB1: holding a text message only writes to the database, so it never waits
+                # behind a running turn; that turn can then see the newer message (B5/B6).
+                return asyncio.run(self.door.receive(event))
         wakes: tuple = ()
         self._turn_slots.acquire()
         self._inc_active()
@@ -199,13 +202,18 @@ class FrontDoorRuntime:
         return self.door.mark_result(reference, state=state, expect=expect)
 
     def start_timer(self) -> None:
-        if self._thread is not None and self._thread.is_alive():
+        draft_alive = self.draft_timer_running
+        burst_alive = self.burst_timer_running if self._groups else True
+        if draft_alive and burst_alive:
             return
         self._stop.clear()
         self.timer_error = None
-        self._thread = threading.Thread(target=self._tick, daemon=True, name="wasel-draft-timer")
-        self._thread.start()
-        if self._groups:
+        if not draft_alive:
+            self._thread = threading.Thread(
+                target=self._tick, daemon=True, name="wasel-draft-timer"
+            )
+            self._thread.start()
+        if self._groups and not burst_alive:
             self._burst_thread = threading.Thread(
                 target=self._tick_bursts, daemon=True, name="wasel-burst-timer"
             )

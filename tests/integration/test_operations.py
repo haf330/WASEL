@@ -3,6 +3,7 @@ action applies once and is recorded. Scripted model answers, the local simulator
 messaging and real SQLite; no model or provider calls."""
 
 import sqlite3
+import threading
 from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock
@@ -12,8 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 from test_service import DETAILS, MERCHANT, world  # noqa: F401  (fixture)
 
-from wasel_core.conversation.topics import TopicKind
-from wasel_core.domain.messaging import TextMessage
+from wasel_core.conversation.topics import TopicKind, person_key
+from wasel_core.domain.enums import SourceChannel
+from wasel_core.domain.messaging import MessageRecipient, TextMessage
 from wasel_core.memory.database import SCHEMA_VERSION, SQLiteDatabase
 from wasel_core.memory.submissions import SQLiteSubmissions
 from wasel_core.submission import OrderSubmitter
@@ -331,3 +333,49 @@ def test_geography_switch_shows_and_refuses_without_a_resolver(world, ops):  # n
     assert "Not configured" in render(view, token="t")
     assert ops.do("geography_on", "geography")["result"].startswith("refused")
     assert world.service.geography_on() is False
+
+
+def test_retry_now_holds_person_lock_and_preserves_stored_channel(world, ops):  # noqa: F811
+    service = world.service
+    portal_person = MessageRecipient(
+        channel=SourceChannel.PORTAL, recipient_reference="portal-sender-1"
+    )
+    assert service.memory.hold_inbound(portal_person, "p-1", "hello", None, world.now)
+    service.memory.mark_pending_tried(portal_person, world.now)
+    service.memory.set_team(portal_person, world.now)
+
+    assert ops.do("retry_now", "portal-sender-1")["result"] == "done"
+    assert service.memory.team_people() == ()
+    world.now += timedelta(seconds=5)
+    assert service.door.ready_burst_people() == (portal_person,)
+
+    assert ops.do("pause", "portal:portal-sender-1")["result"] == "done"
+    holds = service.memory.staff_holds()
+    assert len(holds) == 1 and holds[0][0] == portal_person
+    assert ops.do("hand_back", "portal-sender-1")["result"] == "done"
+    assert service.memory.staff_holds() == ()
+
+    # retry_now must wait while another thread holds the person's lock.
+    assert service.memory.hold_inbound(MERCHANT, "m-1", "waiting", None, world.now)
+    service.memory.mark_pending_tried(MERCHANT, world.now)
+    service.memory.set_team(MERCHANT, world.now)
+    done = threading.Event()
+    results: list[dict] = []
+    with service.person_locks.hold(person_key(MERCHANT)):
+        thread = threading.Thread(
+            target=lambda: (
+                results.append(ops.do("retry_now", MERCHANT.recipient_reference)),
+                done.set(),
+            )
+        )
+        thread.start()
+        assert not done.wait(0.05)
+    assert done.wait(2.0)
+    thread.join(timeout=2.0)
+    assert results == [{"result": "done", "repeated": False}]
+    assert service.memory.team_people() == ()
+
+
+def test_operations_unknown_job_leaves_no_lock_file(world, ops):  # noqa: F811
+    assert ops.do("resend", "does-not-exist")["result"] == "refused: no such job"
+    assert list(world.settings.application_database.parent.glob("*.lock")) == []

@@ -82,10 +82,14 @@ def world(tmp_path):
         )
         return number
 
+    def check():
+        w.service._events_due = 0.0
+        w.service.coordinate_once()
+
     w.build, w.delayed = build, delayed
     w.later = lambda minutes: simulator.state.advance(int(minutes * 60))
     w.to_ops = lambda: [m.text for m in w.service.messaging.messages if m.recipient == OPS]
-    w.check = lambda: w.service.coordinate_once()
+    w.check = check
     build()
     return w
 

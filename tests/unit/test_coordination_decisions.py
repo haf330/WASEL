@@ -200,7 +200,8 @@ def test_the_live_router_has_its_own_capped_settings(monkeypatch, tmp_path):
     # A private copy: CI has no local usage ledger, and no real key is needed to build it.
     text = (Path(__file__).parents[2] / "examples/coordination-decision.toml").read_text()
     for key, name in (("usage_ledger", "usage.sqlite3"), ("diagnostics_file", "diag.jsonl")):
-        text = re.sub(rf"(?m)^{key}\s*=.*$", f"{key} = {json.dumps(str(tmp_path / name))}", text)
+        replacement = f"{key} = {json.dumps(str(tmp_path / name))}"
+        text = re.sub(rf"(?m)^{key}\s*=.*$", lambda _, r=replacement: r, text)
     settings = tmp_path / "settings.toml"
     settings.write_text(text)
     loaded = load_geo_settings(settings)
@@ -272,3 +273,52 @@ def test_one_unclear_try_holds_without_more_calls():
     model = Sequence([span(first, text), {"unclear": True, "spans": []}, span(first, text)])
     router = ReplyRouter(model, allowance=Allowance(), agreeing_tries=3)
     assert route(router, text, (first, second)) is None and model.calls == 2
+
+
+def test_live_coordinator_diagnostics_writes_are_thread_safe(monkeypatch, tmp_path):
+    import re
+    import threading
+    from pathlib import Path
+
+    from wasel_runtime.coordination_agent import live_coordinator
+    from wasel_runtime.geography.settings import load_geo_settings
+    from wasel_runtime.geography.usage import UsageLedger
+
+    text = (Path(__file__).parents[2] / "examples/coordination-decision.toml").read_text()
+    for key, name in (("usage_ledger", "usage.sqlite3"), ("diagnostics_file", "diag.jsonl")):
+        replacement = f"{key} = {json.dumps(str(tmp_path / name))}"
+        text = re.sub(rf"(?m)^{key}\s*=.*$", lambda _, r=replacement: r, text)
+    settings = tmp_path / "settings.toml"
+    settings.write_text(text)
+    loaded = load_geo_settings(settings)
+    UsageLedger.initialize(loaded.usage_ledger, loaded.total_usage_usd)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-used")
+    coordinator = live_coordinator(None, None, None, None, settings, actor_reference="test")
+    try:
+        threads = 8
+        per_thread = 25
+        barrier = threading.Barrier(threads, timeout=5)
+        errors: list[BaseException] = []
+
+        def writer(tid: int):
+            try:
+                barrier.wait()
+                for idx in range(per_thread):
+                    coordinator.router.diagnostics({"thread": tid, "idx": idx, "pad": "x" * 200})
+            except BaseException as exc:  # pragma: no cover
+                errors.append(exc)
+
+        workers = [threading.Thread(target=writer, args=(tid,)) for tid in range(threads)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=5)
+        assert not errors
+        lines = loaded.diagnostics_file.read_text(encoding="utf-8").splitlines()
+        assert len(lines) == threads * per_thread
+        parsed = [json.loads(line) for line in lines]
+        assert {(row["thread"], row["idx"]) for row in parsed} == {
+            (tid, idx) for tid in range(threads) for idx in range(per_thread)
+        }
+    finally:
+        coordinator.close()

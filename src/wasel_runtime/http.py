@@ -204,6 +204,8 @@ def create_app(
         )
         if manage and (
             not status["worker_running"]
+            or not status["draft_timer_running"]
+            or (service.door.bursts is not None and not status["burst_timer_running"])
             or (service.coordinator is not None and not status["coordination_running"])
         ):
             unhealthy = True

@@ -47,35 +47,90 @@ UNVERIFIED = ("submission_unconfirmed", "lookup_unconfirmed", "outcome_unverifie
 @contextmanager
 def exclusive(path):
     """OS releases the lock on process death, including during geographic I/O."""
-    with open(path, "a+b") as file:
-        if file.tell() == 0:
-            file.write(b"0")
-            file.flush()
-        file.seek(0)
-        try:
-            if os.name == "nt":
-                import msvcrt
+    if os.name == "nt":
+        import msvcrt
 
+        file = open(path, "a+b")
+        locked = False
+        try:
+            if file.tell() == 0:
+                file.write(b"0")
+                file.flush()
+            file.seek(0)
+            try:
                 msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            yield False
-            return
-        try:
+                locked = True
+            except OSError:
+                file.close()
+                yield False
+                return
             yield True
         finally:
+            if locked:
+                try:
+                    file.seek(0)
+                    msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
+                file.close()
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+            elif not file.closed:
+                file.close()
+        return
+
+    import fcntl
+
+    file = None
+    for _ in range(5):
+        candidate = open(path, "a+b")
+        try:
+            if candidate.tell() == 0:
+                candidate.write(b"0")
+                candidate.flush()
+            candidate.seek(0)
+            try:
+                fcntl.flock(candidate.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                candidate.close()
+                yield False
+                return
+            try:
+                same = os.fstat(candidate.fileno()).st_ino == os.stat(path).st_ino
+            except FileNotFoundError:
+                same = False
+            if same:
+                file = candidate
+                break
+            try:
+                fcntl.flock(candidate.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            candidate.close()
+        except BaseException:
+            candidate.close()
+            raise
+    if file is None:
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        try:
+            try:
+                if os.fstat(file.fileno()).st_ino == os.stat(path).st_ino:
+                    os.unlink(path)
+            except OSError:
+                pass
             file.seek(0)
-            if os.name == "nt":
-                import msvcrt
-
-                msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-
+            try:
                 fcntl.flock(file.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        finally:
+            file.close()
 
 
 class ConfirmedOrders:
@@ -229,6 +284,13 @@ class ConfirmedOrders:
                     continue
                 # Re-read after acquiring the cross-process lock.
                 current = next(j for j in self.jobs() if j["id"] == job["id"])
+                if current["phase"] in (
+                    "done",
+                    "blocked",
+                    "notification_claimed",
+                    "followup_claimed",
+                ):
+                    continue
                 try:
                     await self._run(current)
                 except Exception as error:

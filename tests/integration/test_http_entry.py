@@ -2,9 +2,14 @@
 WASEL sent. Scripted model answers, the local simulator and real SQLite; no model or
 provider calls and no network beyond the in-process test client."""
 
+import threading
+from concurrent.futures import Future
+
 import pytest
 from fastapi.testclient import TestClient
+from test_investigation_agent import Models
 from test_service import DETAILS, Model
+from test_service_coordination import company_in, script, staffed
 
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_runtime.channel import LocalChannel
@@ -169,3 +174,98 @@ def test_staff_events_pause_and_return_the_agent_over_http(web):
     assert client.get("/health").json()["held_by_staff"] == 0
     body = {"sender": SENDER, "message_id": "bad", "kind": "staff_message", "text": " "}
     assert client.post("/channel/events", json=body, headers=AUTH).status_code == 422
+
+
+def test_health_returns_503_when_timers_stop_and_start_timer_restarts_burst(
+    simulator_settings, company
+):
+    SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
+    service = Service(simulator_settings, endpoint=Model(), company=company)
+    with TestClient(create_app(service, secret=SECRET)) as client:
+        healthy = client.get("/health")
+        assert healthy.status_code == 200
+        assert healthy.json()["draft_timer_running"] is True
+        assert healthy.json()["burst_timer_running"] is True
+
+        dead = threading.Thread(target=lambda: None)
+        dead.start()
+        dead.join()
+        original_draft = service.runtime._thread
+        original_burst = service.runtime._burst_thread
+
+        # Burst timer dead with timer_error still None -> HTTP 503.
+        service.runtime._burst_thread = dead
+        burst_down = client.get("/health")
+        assert burst_down.status_code == 503
+        assert burst_down.json()["draft_timer_running"] is True
+        assert burst_down.json()["burst_timer_running"] is False
+
+        # start_timer() restarts only the dead burst timer while keeping the live draft timer.
+        service.runtime.start_timer()
+        assert service.runtime._thread is original_draft
+        assert service.runtime._burst_thread is not dead
+        assert service.runtime._burst_thread is not original_burst
+        assert client.get("/health").status_code == 200
+
+        # Draft timer dead with timer_error still None -> HTTP 503.
+        service.runtime._thread = dead
+        draft_down = client.get("/health")
+        assert draft_down.status_code == 503
+        assert draft_down.json()["draft_timer_running"] is False
+        assert draft_down.json()["burst_timer_running"] is True
+
+        # Restore original live draft thread so service.stop() joins both cleanly.
+        service.runtime._thread = original_draft
+        assert client.get("/health").status_code == 200
+
+
+def test_health_surfaces_reply_wake_error_recovers_and_clears_coordination_on_stop(tmp_path):
+    settings, company = company_in(tmp_path / "svc")
+    models = Models()
+    script(models)
+    service = Service(
+        settings,
+        endpoint=Model(),
+        company=company,
+        coordinator=lambda store, messaging, firm, policy, clock: models.factory(
+            store, messaging, firm, staffed(policy), clock
+        ),
+    )
+    with TestClient(create_app(service, secret=SECRET)) as client:
+        assert client.get("/health").status_code == 200
+
+        failed = Future()
+        failed.set_exception(RuntimeError("transient wake failure"))
+        service._reply_wake_done(failed)
+
+        degraded = client.get("/health")
+        assert degraded.status_code == 503
+        assert degraded.json()["coordination_running"] is True
+        assert degraded.json()["coordination_error"] == "RuntimeError"
+
+        # Continuing coordination clears the transient reply wake error and restores HTTP 200.
+        service.coordinate_once()
+        recovered = client.get("/health")
+        assert recovered.status_code == 200
+        assert recovered.json()["coordination_error"] is None
+
+        # A second failure followed by a successful reply wake also recovers cleanly.
+        service._reply_wake_done(failed)
+        assert client.get("/health").status_code == 503
+        succeeded = Future()
+        succeeded.set_result(None)
+        service._reply_wake_done(succeeded)
+        assert client.get("/health").status_code == 200
+
+        # A fatal driver error is NOT cleared by a reply-wake success callback.
+        service.coordination_error = RuntimeError("driver stopped")
+        service._reply_wake_done(succeeded)
+        assert client.get("/health").status_code == 503
+
+    # After Service.stop(), worker/coordination references are cleared and _submit_replies refuses.
+    assert service._worker is None
+    assert service._coordination is None
+    assert service._submit_replies(()) is False
+    assert service.health()["draft_timer_running"] is False
+    assert service.health()["burst_timer_running"] is False
+    assert service.health()["coordination_running"] is False

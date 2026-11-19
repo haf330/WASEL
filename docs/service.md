@@ -172,10 +172,13 @@ hold this conversation until …" time (`takeover=TakeoverTimings()`, default tw
 
 - **Start.** A staff message the channel reports (`FrontDoor.staff_wrote`), or the manual
   pause (`FrontDoor.pause`). Each staff message restarts the quiet period and is recorded.
+  Setting the hold and moving any waiting burst text into `staff_inbound` happen atomically
+  in SQLite.
 - **During it.** That person's text and button taps are saved (`staff_inbound`) and not
-  answered or interpreted; no model is called. Text still waiting for its burst is kept the
-  same way. Other people are unaffected. An unfinished order or pickup is kept; existing
-  timers are unchanged.
+  answered or interpreted; no model is called. Concurrent text bursts route directly to
+  `staff_inbound` while the hold is active, and burst flushes re-check `staff_holding` under
+  the person's lock so held text cannot be routed after takeover. Other people are unaffected.
+  An unfinished order or pickup is kept; existing timers are unchanged.
 - **Still sent.** Results of confirmed orders. Coordination messages wait in the merchant
   outbox, without its notice.
 - **End.** `FrontDoor.hand_back`, a menu choice by the person, or the quiet period ending
@@ -208,10 +211,15 @@ hand-back buttons.
   reference to use as `reply_to`, and time. The owner states Talabetak permits storing this
   data; how long it is kept is not decided.
 - `GET /health` returns the service's own state and no business data (worker/pool counts such
-  as `active_turn_workers`, `max_turn_workers`, `pending_burst_people`,
-  `active_coordination_workers`, `max_coordination_workers`, `pending_coordination_wakes`,
-  and `lock_wait_failures`; HTTP 200 when healthy; HTTP 503 if a worker, timer, or coordination
-  error occurs or a managed worker/coordinator is not running).
+  as `draft_timer_running`, `burst_timer_running`, `active_turn_workers`, `max_turn_workers`,
+  `pending_burst_people`, `active_coordination_workers`, `max_coordination_workers`,
+  `pending_coordination_wakes`, and `lock_wait_failures`; HTTP 200 when healthy; HTTP 503 if a
+  worker, timer, or coordination error occurs or any managed worker, draft/burst timer, or
+  coordinator thread is not running). Transient async reply-wake failures clear from
+  `coordination_error` once subsequent coordination work or a later reply wake succeeds, and
+  `Service.stop()` clears worker/coordination thread references so late calls cannot submit to
+  a shut-down pool. `FrontDoorRuntime.start_timer()` restarts stopped draft or burst timers
+  independently without duplicating an already-running timer thread.
 
 Protection for now: the server listens on `service.host` (default localhost), and both channel
 routes need the shared secret in `X-Wasel-Secret`. This is not a provider's signature check
@@ -249,14 +257,17 @@ result message is being sent, the claimed message itself (schema 23).
   and moves the job on (to "checking" after a "we are checking" notice).
 - **Record outcome** ("checked: created" / "checked: not created") sends a fixed bilingual
   final message and finishes the job. It is claimed first like the worker's own sends.
-- **Pause / hand back** call the staff-takeover controls for one sender.
+- **Pause / hand back** call the staff-takeover controls for one person, resolving stored
+  channel keys (`<channel>:<reference>` or stored references) instead of assuming WhatsApp.
 - **Retry now** (K3) tries again the messages of a person whose automatic retries are used
-  up; the page also lists the recent failed turns with their technical reasons.
+  up, holding the person's lock and preserving their stored channel; the page also lists the
+  recent failed turns with their technical reasons.
 
 Every action is recorded in `operations_actions` (append-only) with the typed name, the
 action, its target, the result (`done`, `refused: …`, `failed: …`) and the time. Each form
 carries its own id; submitting it twice records one action. Actions are serialized in the
-process.
+process. Unknown job IDs are refused before creating a lock file, and per-job `.lock` files
+are unlinked on owned release.
 
 **Access (G2).** This machine only: the client must be a loopback address (plus any
 explicitly configured private/bridge CIDRs in `service.operations_client_cidrs`, e.g. for
@@ -514,7 +525,9 @@ Windows host.
 
 - One service process per database: the per-person, per-case, and per-poll locks and
   bounded worker pools (`max_turn_workers`, `max_coordination_workers`) are in-process, and
-  SQLite requires a local named volume (never a network volume).
+  SQLite requires a local named volume (never a network volume). Windows installations include
+  `tzdata` (`pyproject.toml` `win32` marker) for `ZoneInfo("Asia/Beirut")`, and
+  `live_coordinator` serializes concurrent appends to `diagnostics_file` under a lock.
 - Reply-triggered and scheduled case wakes share `max_coordination_workers`. Attributed
   replies save their wake and participant role to SQLite before dispatch. An intake worker
   can take another turn while that wake waits, and the deadline sweep can resume it after
