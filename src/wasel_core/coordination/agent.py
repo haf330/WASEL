@@ -1177,6 +1177,10 @@ class CaseCoordinator:
             if changed:
                 await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
             current = self.store.load_case(merchant, case.case_id)
+            if current.is_open and self._proposal_pending(current):
+                # R190: a newer report already waits for the manager; the old check is moot.
+                self._trace(current, "decision_check_superseded")
+                return True
             if current.is_open:
                 # M142: not a fixed notice; the agent follows up with the people, then reports.
                 self._trace(current, "decision_follow_up")

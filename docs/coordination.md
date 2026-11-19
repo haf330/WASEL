@@ -111,7 +111,8 @@ When everyone asked to act says they will, the case stays open and watches the c
 New steps are read once each by `read_decision_step`; the case closes on a newer step that shows the
 decision happened. Delayed or Request Cancel never counts and sends the manager a fixed update;
 since M143 (2026-11-19) it also starts the `following_up` turn at once (wake
-`new_delay_after_decision`), which asks what happened and reports anew.
+`new_delay_after_decision`), which asks what happened and reports anew. While that newer report
+waits for the manager, the earlier decision's check does not wake the agent (R190).
 M142 (2026-11-19) replaced the 24-hour `decision_check_hours` notice. `read_follow_through` also
 returns the latest local time the decision and the yes allow (`latest`, with `time_words`); a start
 time is not a deadline. The decision is checked `check_after_minutes` (30) after the latest time

@@ -410,3 +410,24 @@ def test_the_writer_knows_the_greeting_and_when_each_message_was_sent(tmp_path):
     assert briefs and all(b["code_adds_greeting"] is False for b in briefs)
     assert all(b["now_local"] for b in briefs)
     assert all("at" in line for b in briefs for line in b["conversation_with_them"])
+
+
+def test_an_earlier_decision_check_waits_while_a_new_report_is_with_the_manager(tmp_path):
+    """R190: after a setback report, the first decision's check woke the agent for nothing."""
+    models, play = decided_and_promised(tmp_path)
+    (check,) = deadlines(play, DeadlineKind.DECISION_NOT_SEEN)
+    play.company.coordination.add_step(
+        play.number, "Delayed", holder=BRANCH_HOLDER, reason="No Answer"
+    )
+    models.m["decide"].default = step("wait")
+    models.queue("decide", step("ask", ask=[ask("merchant", "What happened?")]))
+    play.wait_due(0.1)
+    asyncio.run(play._coordinator().poll_delays(play.merchant))
+    models.queue("decide", step("report"))
+    models.queue("write_report", REPORT)
+    asyncio.run(play.reply("merchant", "The courier never came. We can send it tomorrow."))
+    assert any(p.state == "pending" for p in play.store.case_proposals(play.merchant, play.case_id))
+    calls = len(models.m["decide"].seen)
+    play.wait_due(hours_until(play, check.due_at) + 0.1)
+    assert len(models.m["decide"].seen) == calls
+    assert any(e.kind == "decision_check_superseded" for e in play._trace())
