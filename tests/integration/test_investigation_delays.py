@@ -327,7 +327,11 @@ def test_agreement_cannot_cite_outgoing_or_fabricated_quote(staff_case):
 def test_silence_requires_report_even_without_an_incoming_claim(staff_case):
     company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
     report(models)
-    company.state.advance(25 * 3600)
+    # M142: silence waits for working hours, so move past the latest pending deadline.
+    due = max(
+        d.due_at for d in store.case_deadlines(MERCHANT, case.case_id) if d.state == "pending"
+    )
+    company.state.advance(max(25 * 3600, int((due - company.state.now()).total_seconds()) + 60))
     asyncio.run(coord.run_due())
     assert store.case_proposals(MERCHANT, case.case_id)
     assert not store.case_claims(MERCHANT, case.case_id)

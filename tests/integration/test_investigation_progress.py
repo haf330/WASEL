@@ -393,3 +393,12 @@ def test_report_wording_rules_reach_the_report_writer():
     assert inv._says_something("The driver will try again after 5 pm.")
     assert "will follow up if needed" not in inv.PROMPT["write_message"]
     assert 'never as "the manager"' in inv.PROMPT["write_report"]
+
+
+def test_the_writer_knows_the_greeting_and_when_each_message_was_sent(tmp_path):
+    """R185: a first message repeated WASEL's greeting, and a check thanked a day-old message."""
+    models, play = decided_and_promised(tmp_path)
+    briefs = models.m["write_message"].seen
+    assert briefs and all(b["code_adds_greeting"] is False for b in briefs)
+    assert all(b["now_local"] for b in briefs)
+    assert all("at" in line for b in briefs for line in b["conversation_with_them"])

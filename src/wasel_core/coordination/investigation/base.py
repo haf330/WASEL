@@ -74,6 +74,16 @@ def role_limits_for(store, case):
 LOCAL = ZoneInfo("Asia/Beirut")
 
 
+def _timed_conversation(messages) -> list[dict]:
+    """Each message in a thread with its local time (R185)."""
+    return [
+        {"they_said": m.text, "at": _local_time(m.received_at)}
+        if isinstance(m, InboundMessage)
+        else {"we_said": m.request.text, "at": _local_time(m.claimed_at)}
+        for m in messages
+    ]
+
+
 def _local_time(moment) -> str:
     """A saved instant as the local time models read."""
     value = datetime.fromisoformat(str(moment)) if not isinstance(moment, datetime) else moment
@@ -469,11 +479,7 @@ class InvestigatorBase(CaseAgentBase):
                 if role == CoordinationRole.BRANCH_STAFF
                 else tools.store.thread_messages(thread.thread_id)
             )
-            for message in visible:
-                if isinstance(message, InboundMessage):
-                    conversation.append({"they_said": message.text})
-                else:
-                    conversation.append({"we_said": message.request.text})
+            conversation = _timed_conversation(visible)
         known = role == CoordinationRole.MERCHANT or (
             thread is not None and tools._language_known(thread.thread_id)
         )
@@ -520,6 +526,11 @@ class InvestigatorBase(CaseAgentBase):
             "also_ask_to_confirm": self._unconfirmed(tools, thread),
             "language_known": known,
             "conversation_with_them": conversation,
+            # R185: when each message was sent, so an old message is not thanked as new.
+            "now_local": _local_time(tools.clock()),
+            # R185: code opens a first message with WASEL's greeting and the details check.
+            "code_adds_greeting": kind in EXPECTS_REPLY
+            and self._greeting_pending(tools, thread, message.role),
         }
         written = await self._call(tools, "write_message", brief)
         return await self._send(
@@ -615,6 +626,13 @@ class InvestigatorBase(CaseAgentBase):
 
     def _confirmation_text(self, tools) -> tuple[str, str]:
         return tuple(part.format(**tools.confirm_values) for part in CONFIRMATION)
+
+    def _greeting_pending(self, tools, thread, role) -> bool:
+        if thread is None:
+            return role != CoordinationRole.BRANCH_STAFF and bool(
+                getattr(tools, "confirm_values", None)
+            )
+        return self._pending_confirmation(tools, thread, role) is not None
 
     def _pending_confirmation(self, tools, thread, role=None) -> tuple[str, str] | None:
         # M95: staff can only read back the label or record the check repeats.
@@ -1025,10 +1043,7 @@ class InvestigationCoordinator(CaseCoordinator):
             if role == CoordinationRole.BRANCH_STAFF
             else self.store.thread_messages(thread.thread_id)
         )
-        conversation = [
-            {"they_said": m.text} if isinstance(m, InboundMessage) else {"we_said": m.request.text}
-            for m in visible
-        ]
+        conversation = _timed_conversation(visible)
         context = EvaluationContext(self.limits, self.allowance)
 
         def trace(kind, **data):
@@ -1051,6 +1066,7 @@ class InvestigationCoordinator(CaseCoordinator):
             )
             or role == CoordinationRole.MERCHANT,
             "conversation_with_them": conversation,
+            "now_local": _local_time(self.clock()),
             "role_limits": role_limits_for(self.store, case),
         }
         try:
