@@ -158,10 +158,21 @@ def test_a_stated_reason_refreshes_the_saved_result(tmp_path, models, monkeypatc
         tmp_path,
         models,
         step("check", check=check),
+        # R177: a second read in the same turn shows nothing new and is refused.
+        step("check", check=check, refresh_reason="Check again."),
+        step("ask", ask=[ask("merchant", "What happened?")]),
+        step("wait"),
+    )
+    assert len(calls) == 1
+    assert "already read" in models.m["decide"].seen[2]["not_done"][0]
+    assert models.m["decide"].seen[2]["tool_results_read_at"][check]
+    models.queue(
+        "decide",
         step("check", check=check, refresh_reason="Staff say the order record changed."),
         step("check", check=check, refresh_reason="  "),
         step("wait"),
     )
+    asyncio.run(play.reply("merchant", "Staff changed the order record."))
     assert len(calls) == 2
     assert models.m["decide"].seen[-1]["tool_results"][check] == {"read": 2}
     events = [e for e in play._trace() if e.kind == "open_check"]

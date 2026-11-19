@@ -889,6 +889,10 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             view["report_required"] = current.delay_report_required
         cached = self._cached_checks(tools)
         view["tool_results"] = {tool: data["result"] for tool, data in cached.items()}
+        # R177: when each result was read, so a fresh one is not read again.
+        view["tool_results_read_at"] = {
+            tool: base._local_time(data["read_at"]) for tool, data in cached.items()
+        }
         view["stale_tool_results"] = sorted(
             {e.data["tool"] for e in self._events(tools, "open_check") if not e.data.get("refused")}
             - cached.keys()
@@ -1102,9 +1106,18 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     "That tool result is already available. Choose a useful next action, or "
                     "explain a fresh read."
                 ]
+            read_this_turn = tools.__dict__.setdefault("read_this_turn", set())
+            if step.check in read_this_turn and step.check in self._cached_checks(tools):
+                # R177: the agent re-read an unchanged record eight times and never moved on.
+                return [
+                    f"You already read {step.check} in this turn and nothing has changed since; "
+                    "another read shows the same. Act on what it shows: choose a different action."
+                ]
             result, refused = await self._run(
                 tools, AgentAction(thought="open", tool=base.CHECK_TOOLS[step.check])
             )
+            if not refused:
+                read_this_turn.add(step.check)
             self._trace(
                 case,
                 "open_check",

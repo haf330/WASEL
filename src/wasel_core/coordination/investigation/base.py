@@ -72,6 +72,13 @@ def role_limits_for(store, case):
 
 LOCAL = ZoneInfo("Asia/Beirut")
 
+
+def _local_time(moment) -> str:
+    """A saved instant as the local time models read."""
+    value = datetime.fromisoformat(str(moment)) if not isinstance(moment, datetime) else moment
+    return value.astimezone(LOCAL).strftime("%A %d %B, %H:%M")
+
+
 MAX_STEPS_PER_WAKE = 8
 
 # No limit for now (owner, 2026-11-04): this only stops a runaway test.

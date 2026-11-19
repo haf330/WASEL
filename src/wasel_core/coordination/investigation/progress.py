@@ -16,9 +16,9 @@ class ProgressMixin:
 
     def _cached_checks(self, tools):
         latest = {
-            e.data["tool"]: e.data
+            e.data["tool"]: {**e.data, "read_at": e.recorded_at}
             for e in self._events(tools, "open_check")
-            if not e.data.get("refused")
+            if not e.data.get("refused") and not e.data.get("reused")
         }
         current = self._check_version(tools)
         return {tool: data for tool, data in latest.items() if data.get("input_version") == current}
