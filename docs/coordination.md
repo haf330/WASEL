@@ -116,7 +116,9 @@ time is not a deadline. The decision is checked `check_after_minutes` (30) after
 of everyone's yes; a window running to the end of the working day, or no stated time, is checked
 `end_of_day_check_minutes` (30) before the day ends (20:30). If no matching step is there, the
 decider is woken (`decided_step_due`, shown as `decided_step_due_no_company_update`) in stage
-`following_up`: it may check, ask, tell, wait, report or hand off, but not close or agree a change.
+`following_up`: it may check, ask, tell, wait, report or hand off, and close only on a newer company
+step showing the decided step happened, even late (R182); it never agrees a change.
+`read_decision_step` judges whether the step happened, not whether it was on time.
 It finds out what happened from the people and sends the manager a new report; the manager accepts
 or refuses any change, and a new yes starts a new watch. The driver app updates the company record
 at once (owner, M142), so a missing step is treated as a real sign.

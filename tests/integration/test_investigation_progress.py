@@ -257,8 +257,30 @@ def test_a_follow_up_cannot_agree_a_change_without_the_manager(tmp_path):
         step("wait"),
     )
     play.wait_due(hours_until(play, check.due_at))
-    assert "Any change goes to the Branch Manager" in models.m["decide"].seen[-2]["not_done"][0]
+    assert "closes only on a newer company step" in models.m["decide"].seen[-2]["not_done"][0]
     assert play.store.load_case(play.merchant, play.case_id).closed_at is None
+
+
+def test_a_follow_up_closes_when_the_record_shows_the_step_happened_late(tmp_path):
+    """R182: the record showed the return two minutes after the time given; the reader said not
+    done, and the follow-up could not close."""
+    models, play = decided_and_promised(tmp_path)
+    (check,) = deadlines(play, DeadlineKind.DECISION_NOT_SEEN)
+    sequence = play.company.coordination.add_step(
+        play.number, "In Warehouse", holder=BRANCH_HOLDER
+    ).sequence
+    models.queue(
+        "read_decision_step",
+        {"done": False, "step_sequence": None, "why": "It came back after the time given."},
+    )
+    models.queue(
+        "decide",
+        step("close", closing={"step_sequence": sequence, "reason": "Back at the branch."}),
+    )
+    play.wait_due(hours_until(play, check.due_at))
+    assert models.m["decide"].seen[-1]["stage"] == "following_up"
+    case = play.store.load_case(play.merchant, play.case_id)
+    assert case.closed_at is not None and f"company step {sequence}" in case.closure_reason
 
 
 def test_a_setback_step_goes_to_the_manager_and_never_closes(tmp_path):

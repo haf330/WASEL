@@ -104,7 +104,13 @@ def test_quiet_wait_survives_restart_checks_without_models_and_closes_on_matchin
             },
         ),
     )
-    company.state.advance(25 * 3600)
+    # M142: checks wait for working hours, so move to the next check rather than a fixed day.
+    (check,) = [
+        d
+        for d in store.case_deadlines(MERCHANT, case.case_id)
+        if d.kind == "timeline_check" and d.state == "pending"
+    ]
+    company.state.advance(int((check.due_at - company.state.now()).total_seconds()) + 60)
     asyncio.run(restarted.run_due())
     assert not store.load_case(MERCHANT, case.case_id).is_open
     assert not store.case_proposals(MERCHANT, case.case_id)

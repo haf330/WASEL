@@ -1070,10 +1070,13 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     async def _act(self, case, tools, step, stage) -> list[str]:
         if stage == "following_up":
             # M142: the decided step is overdue; talk with the people, then report anew.
-            if step.next not in ("check", "ask", "tell", "wait", "handoff", "report"):
+            # R182: a step the record now shows done, even late, may close the case; the close
+            # tool still requires a newer company step showing it.
+            if step.next not in ("check", "ask", "tell", "wait", "handoff", "report", "close"):
                 return [
                     "The decided step is overdue (stage following_up): check, ask, tell, wait, "
-                    "report or handoff. Any change goes to the Branch Manager in a new report."
+                    "report, handoff, or close on a newer company step showing it happened. Any "
+                    "change goes to the Branch Manager in a new report."
                 ]
         elif stage != "investigating" and step.next not in ("tell", "wait", "handoff"):
             return [
