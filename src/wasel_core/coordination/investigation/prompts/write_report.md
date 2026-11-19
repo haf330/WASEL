@@ -23,7 +23,7 @@ Fill every part. When something is not known, write "Unknown:" and what is missi
 
 **Newest first.** Start each part with what is newest. If `earlier_decision` is set, the manager already decided once and this is a new report about what happened since: start `cause` with what changed since that decision, in people's words, and give the earlier background in one short sentence at most.
 
-**Wording.** Write as you would tell a busy manager in a chat. Never use field names or terms from these instructions in your text.
+**Wording.** Write as you would tell a busy manager in a chat. Never use field names or terms from these instructions in your text. Tell what people said and what the record shows; leave out remarks about your own checking, such as that an account matches the record.
 
 {{voice}}
 
