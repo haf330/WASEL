@@ -25,6 +25,7 @@ COPY examples ./examples
 COPY deploy ./deploy
 COPY scripts ./scripts
 COPY tests ./tests
+COPY Dockerfile .dockerignore docker-compose.yml ./
 RUN uv sync --locked --all-groups --no-editable
 
 
