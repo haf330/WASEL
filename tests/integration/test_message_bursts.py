@@ -111,7 +111,7 @@ def test_messages_sent_in_a_row_become_one_turn_and_one_reply(world):
     assert [m.text for m in burst] == ["Name is Rana", "phone 03 111222", "Hamra"]
     assert [m.dedupe_key for m in burst] == ["in-2", "in-3", "in-4"]  # each kept apart (B4)
     assert all(isinstance(m, HeldMessage) for m in burst)
-    assert world.texts() == ["New order / طلب جديد\nOrder got 3"]
+    assert world.texts() == ["Order got 3"]
     assert world.later(60) == 0 and not world.memory.pending(MERCHANT)
 
 
@@ -168,7 +168,7 @@ def test_a_reply_made_stale_by_a_newer_message_is_not_sent_but_never_twice(world
     world.later(7)
     assert not world.texts()  # B5: the merchant already wrote again
     world.later(7)  # the newer message's own turn; another one arrives during it too
-    assert world.texts() == ["New order / طلب جديد\nOrder got 1"]
+    assert world.texts() == ["Order got 1"]
     world.later(7)
     assert len(world.texts()) == 1  # sending cleared the limit, so this stale one is skipped
 
@@ -486,7 +486,7 @@ def test_order_task_passes_the_burst_and_never_applies_it_twice(world):
     world.send("phone 03 111222")
     world.later(7)
     assert host.turns == [("Name is Rana", "phone 03 111222")]
-    assert world.texts() == ["New order / طلب جديد\nNoted."]
+    assert world.texts() == ["Noted."]
     topic = world.memory.active(MERCHANT)
     held = (
         HeldMessage(sequence=1, dedupe_key="in-2", text="Name is Rana", received_at=world.now),

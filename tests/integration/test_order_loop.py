@@ -121,13 +121,15 @@ def test_created_order_is_reported_under_its_label_with_a_next_step(world, compa
 
     # OL3: before the result, a reply to the order gets the fixed notice; nothing else changes.
     assert world.send("change the price", reply_to=order_message).route == "being_sent"
-    assert world.last() == "New order\nYour order is being sent. We will tell you the result first."
+    assert (
+        world.last() == "New order\n\nYour order is being sent. We will tell you the result first."
+    )
     assert world.send("hello").route == "menu_reply"
 
     world.work()
     text = world.last()
-    assert text.startswith("New order\nThe company confirmed your order. Official order number: ")
-    assert text.endswith(" Choose from the menu for anything else.")
+    assert text.startswith("New order\n\nYour order is confirmed. Order number: ")
+    assert text.endswith("\nChoose from the menu for anything else.")
     assert world.phase() == "done" and world.state() == "created" and len(orders(company)) == 1
 
     # The result belongs to the order topic. OL4: a later reply cannot change the order.
@@ -143,17 +145,17 @@ def test_result_arrives_at_once_while_the_merchant_is_in_another_task(world):
     world.confirm()
     pickup = world.send(menu=TopicKind.PICKUP).topic_id
     world.work()
-    assert world.last().startswith("New order\nThe company confirmed your order.")
+    assert world.last().startswith("New order\n\nYour order is confirmed.")
     assert world.memory.active(world.person).topic_id == pickup
     assert world.send("two parcels").route == "task"
-    assert world.last() == "Pickup request\nPickup got: two parcels"
+    assert world.last() == "Pickup got: two parcels"
 
 
 @pytest.mark.parametrize(
     "scenario,start",
     [
-        ("rejected", "New order\nThe company rejected the order: "),
-        ("definite_failure", "New order\nSubmission failed without creating an order."),
+        ("rejected", "New order\n\nThe company rejected the order: "),
+        ("definite_failure", "New order\n\nSubmission failed without creating an order."),
     ],
 )
 def test_no_order_created_points_to_a_new_order(world, company, scenario, start):
@@ -174,15 +176,15 @@ def test_unknown_result_promises_a_check_and_sends_one_follow_up(world, company)
     world.confirm()
     world.work()
     assert world.last() == (
-        "New order\nWe could not confirm the result of your order yet. We are checking and "
+        "New order\n\nWe could not confirm the result of your order yet. We are checking and "
         "will message you. Please do not send it again."
     )
     assert world.phase() == "checking" and world.state() == "pending" and world.probe.lookups == 0
     assert world.send("?", reply_to=world.channel.references[-1]).route == "being_sent"
 
     world.work()
-    assert "The company confirmed your order. Official order number: " in world.last()
-    assert world.last().endswith(" Choose from the menu for anything else.")
+    assert "Your order is confirmed. Order number: " in world.last()
+    assert world.last().endswith("\nChoose from the menu for anything else.")
     assert world.phase() == "done" and world.state() == "created" and world.probe.lookups == 1
     sent = len(world.channel.messages)
     world.work()
@@ -196,7 +198,7 @@ def test_unverified_after_the_check_says_so_once_and_stops_for_investigation(wor
     world.work()
     world.work()
     assert world.last() == (
-        "New order\nWe still could not confirm the result of your order. It needs a manual "
+        "New order\n\nWe still could not confirm the result of your order. It needs a manual "
         "check. Please do not send it again."
     )
     assert world.phase() == "blocked" and world.state() == "unknown" and world.probe.lookups == 1
@@ -209,7 +211,7 @@ def test_unknown_without_a_lookup_makes_no_promise(world):
     world.use("lost_reply", reconcile=None)
     world.confirm()
     world.work()
-    assert world.last().startswith("New order\nThe order outcome could not be verified yet.")
+    assert world.last().startswith("New order\n\nThe order outcome could not be verified yet.")
     assert "will message you" not in world.last()
     assert world.phase() == "done" and world.state() == "unknown"
 
@@ -244,7 +246,7 @@ def test_arabic_notices_follow_the_recorded_language(world, company):
     world.confirm()
     outcome = asyncio.run(world.jobs.submitter.submit(world.review.key))
     text, state = outcome_notice(outcome, language="ar")
-    assert state == "created" and text.endswith(" اختر من القائمة لأي طلب آخر.")
+    assert state == "created" and text.endswith("\nاختر من القائمة لأي طلب آخر.")
     unknown = SimpleNamespace(status="unknown")
     assert outcome_notice(unknown, language="ar", checking=True) == (
         "لم نتمكن من تأكيد نتيجة طلبك بعد. نحن نتحقق وسنراسلك. يرجى عدم إرساله مرة أخرى.",

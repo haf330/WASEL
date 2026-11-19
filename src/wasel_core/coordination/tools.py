@@ -17,6 +17,7 @@ from pydantic import Field
 
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.contacts import holder_route
+from wasel_core.coordination.messages import SEPARATOR
 from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.coordination import (
     CaseCause,
@@ -51,7 +52,7 @@ EXTRA_QUESTIONS_PER_SEND_BACK = 2
 MAX_CAUSES = 6
 CHECK_BEFORE_PROPOSING = True
 ASK_EVERYONE_FIRST = True
-FOLLOW_THROUGH_QUESTION = "Will you do this? Please reply. / هل ستقوم بذلك؟ الرجاء الرد."
+FOLLOW_THROUGH_QUESTION = ("Will you do this? Please reply.", "هل ستقوم بذلك؟ الرجاء الرد.")
 
 
 # M134: what models see as the wake reason; `order_changed` read as "order data changed" (R158).
@@ -135,9 +136,9 @@ def contains_exact(text: str, quote: str | None) -> bool:
 
 
 def check_outgoing(store, case, role, text):
-    """Case-scoped text checks, also used for staff reminders."""
-    if not names_order(text, case.company_order_number):
-        raise ToolRefused("Every message must name this order's number.")
+    """Case-scoped text checks, also used for staff reminders. NC7 (owner, 2026-11-19): a
+    message no longer has to name its order; the label does that on the person's first message
+    about the case, and on every message while they have several open cases."""
     for number in store.order_numbers_except(case.company_order_number):
         if names_order(text, number):
             raise ToolRefused("The text names another order. Refer only to this order.")
@@ -521,19 +522,42 @@ class CaseTools:
     def _check_outgoing(self, role: CoordinationRole, text: str) -> None:
         check_outgoing(self.store, self.case, role, text)
 
-    def _compose(self, role, thread, text, arabic_text=None) -> str:
+    def _compose(self, role, thread, text, arabic_text=None, *, before=None, after=None) -> str:
+        """The message as sent. `before` and `after` are fixed (English, Arabic) parts, such as
+        the details check or the follow-through question. A known language gets one block in
+        the language of `text`; otherwise English and Arabic are two blocks (NC12)."""
         text = (text or "").strip()
         if not text:
             raise ToolRefused("text is required")
         known = role == CoordinationRole.MERCHANT or self._language_known(thread.thread_id)
-        if not known:
+        if known:
+            side = 1 if ARABIC_LETTER.search(text) else 0
+            parts = [before and before[side], text, after and after[side]]
+            text = "\n\n".join(p for p in parts if p)
+        else:
             arabic = (arabic_text or "").strip()
             if not ARABIC_LETTER.search(arabic):
                 raise ToolRefused(
                     "This person's language is unknown: text must be English and arabic_text the "
                     "same message in Arabic."
                 )
-            text = f"{text}\n\n{arabic}"
+            english = "\n\n".join(p for p in (before and before[0], text, after and after[0]) if p)
+            arabic = "\n\n".join(p for p in (before and before[1], arabic, after and after[1]) if p)
+            text = english + SEPARATOR + arabic
+        if self.policy.simulated:
+            text = f"SIMULATED - no real delivery\n{text}"
+        return text
+
+    def _compose_fixed(self, thread, pair) -> str:
+        """A fixed (English, Arabic) message on its own: the person's language once they have
+        written to us, otherwise both blocks."""
+        inbound = [
+            m for m in self.store.thread_messages(thread.thread_id) if isinstance(m, InboundMessage)
+        ]
+        if inbound:
+            text = pair[1] if ARABIC_LETTER.search(inbound[-1].text) else pair[0]
+        else:
+            text = pair[0] + SEPARATOR + pair[1]
         if self.policy.simulated:
             text = f"SIMULATED - no real delivery\n{text}"
         return text
@@ -948,10 +972,9 @@ class CaseTools:
         if self.store.outbound_by_key(thread.thread_id, key) is not None:
             raise ToolRefused("This person was already told this decision.")
         await self._require_unchanged()
-        text = self._compose(role, thread, action.text, action.arabic_text)
+        after = FOLLOW_THROUGH_QUESTION if action.asks_to_act else None
+        text = self._compose(role, thread, action.text, action.arabic_text, after=after)
         self._check_outgoing(role, text)
-        if action.asks_to_act:
-            text = f"{text}\n\n{FOLLOW_THROUGH_QUESTION}"
         person_locks = getattr(self.messenger, "person_locks", None)
         lock_ctx = (
             person_locks.hold(person_key(thread.recipient))

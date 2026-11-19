@@ -959,15 +959,16 @@ class FrontDoor:
             return True
 
     async def _say(self, person, topic: Topic | None, text: str, choices=(), reference=None):
-        """Send one message, starting with its topic label (CR8), and remember its topic."""
+        """Send one message and remember its topic. The topic label (CR8) goes on the first
+        message of a topic, and on anything sent after it closed (a company result can arrive
+        while the person does something else), with a blank line after it (NC7). A saved draft
+        keeps its label."""
         if topic is not None:
             language = self.memory.language(person)
-            heading = (
-                draft_label(topic.started_at, language)
-                if self.memory.draft(topic.topic_id) is not None
-                else label(topic.kind, language)
-            )
-            text = f"{heading}\n{text}"
+            if self.memory.draft(topic.topic_id) is not None:
+                text = f"{draft_label(topic.started_at, language)}\n\n{text}"
+            elif topic.state != TopicState.ACTIVE or not self.memory.has_messages(topic.topic_id):
+                text = f"{label(topic.kind, language)}\n\n{text}"
         now = self.clock()
         request = TextMessage(
             message_reference=reference

@@ -123,7 +123,7 @@ def test_nonacceptance_replies_do_not_invent_numbers_or_resend(
         assert all(issue.message in text for issue in outcome.result.issues)
     if status == "failed":
         assert ("without creating" if language == "en" else "لم يتم إنشاء") in text
-    assert "Official order number:" not in text and "رقم الطلب الرسمي:" not in text
+    assert "Order number:" not in text and "رقم الطلب:" not in text
     count = len(flow.messaging.messages)
     run(flow.report(outcome))
     assert len(flow.messaging.messages) == count
@@ -261,7 +261,7 @@ def test_reconciliation_other_results_are_honest_and_never_resubmit(
     count = len(orders(company))
     for language in ("en", "ar"):
         text = submission_reply(outcome, language=language)
-        assert "Official order number:" not in text and "رقم الطلب الرسمي:" not in text
+        assert "Order number:" not in text and "رقم الطلب:" not in text
         if scenario == "not_created":
             assert outcome.result.reason in text
             assert ("not created" if language == "en" else "لم يُنشأ") in text

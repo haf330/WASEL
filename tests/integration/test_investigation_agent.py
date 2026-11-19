@@ -212,7 +212,7 @@ def test_questions_go_out_as_the_decider_wrote_them(tmp_path, models):
     [holder], [merchant] = sent_to(play, "Parcel holder"), sent_to(play, "Merchant")
     # Code adds the order number and the details to confirm; the question itself is unchanged.
     assert (
-        "please check these details" in holder
+        "Please check the order details" in holder
         and "What happened when you tried to deliver it?" in holder
     )
     assert "What did the customer tell you about it?" in merchant
@@ -520,8 +520,8 @@ def test_three_refused_actions_in_a_row_stop_and_go_to_staff(tmp_path, models):
     # Only the order details to confirm went out; no report and no question.
     assert sent_to(play, "Branch Manager") == []
     assert all(
-        "please check these details" in text
-        and "?" not in text.split("Price to collect")[1].split("\n")[0]
+        "Please check the order details" in text
+        and "?" not in text.split("Amount to collect")[1].split("\n")[0]
         for text in sent_to(play, "Parcel holder")
     )
 

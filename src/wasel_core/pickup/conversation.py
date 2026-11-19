@@ -137,12 +137,12 @@ def turn_problem(turn: PickupTurn, latest: int, text: str) -> str | None:
 TEMPLATES = {
     "sent": {
         "english": (
-            "Done. Your pickup request was sent to the pickup team (reference {ref}).\n"
-            "Ready: {ready}. Vehicle: {vehicle}."
+            "Done, I sent your pickup request to the pickup team.\n"
+            "Ready: {ready} · Vehicle: {vehicle}\nReference: {ref}"
         ),
         "arabic": (
-            "تم. أُرسل طلب الاستلام إلى فريق الاستلام (المرجع {ref}).\n"
-            "الجهوزية: {ready}. المركبة: {vehicle}."
+            "تم، أُرسل طلب الاستلام إلى فريق الاستلام.\n"
+            "الجهوزية: {ready} · المركبة: {vehicle}\nالمرجع: {ref}"
         ),
         "arabizi": (
             "Tamam, talab el pickup nba3at la fari2 el pickup (reference {ref}).\n"
@@ -254,15 +254,20 @@ def _only_details(turn: PickupTurn) -> bool:
 
 
 def _lang(language: str | None) -> str:
-    return language if language in ("english", "arabic", "arabizi") else "english"
+    """NC4: Arabizi is understood, but the reply is in Arabic."""
+    if language == "arabizi":
+        return "arabic"
+    return language if language in ("english", "arabic") else "english"
 
 
 def fixed_reply(key: str, language: str | None, **values) -> str:
     texts = TEMPLATES[key]
+    if language == "arabizi":
+        language = "arabic"  # NC4: replies are in English or Arabic only
     if language in texts:
         return texts[language].format(**values)
     if language is None:
-        return "\n\n".join(texts[lang].format(**values) for lang in ("english", "arabic"))
+        return SEPARATOR.join(texts[lang].format(**values) for lang in ("english", "arabic"))
     return texts["english"].format(**values)
 
 
@@ -290,29 +295,35 @@ def held_reply(request: PickupRequest) -> str:
     english, arabic = HOLD_TEXT[request.hold_reason]
     return (
         f"A pickup request cannot be sent now: {english}. Nothing was sent; "
-        "please contact customer service.\n\n"
-        f"لا يمكن إرسال طلب الاستلام الآن: {arabic}. لم يُرسل شيء؛ يرجى التواصل مع خدمة العملاء."
+        "please contact customer service."
+        + SEPARATOR
+        + f"لا يمكن إرسال طلب الاستلام الآن: {arabic}. لم يُرسل شيء؛ يرجى التواصل مع خدمة العملاء."
     )
 
 
+SEPARATOR = "\n\n— — —\n\n"  # NC12: English and Arabic as two clean blocks
+
+
 def summary(draft: PickupDraft, *, simulated: bool) -> str:
-    """Bilingual summary of company records; the merchant's language is not known yet."""
-    numbers = ", ".join(order.company_order_number for order in draft.orders)
+    """Bilingual summary of company records; the merchant's language is not known yet.
+    NC10: structured, one order per line, then the questions (the topic label is added by
+    the front door on the first message)."""
     count, address = len(draft.orders), draft.profile.pickup_address
     name = draft.context.merchant_name
-    lines = ["SIMULATED - no real pickup"] if simulated else []
-    lines += [
-        f"Pickup request for {name}. Company records show {count} order(s) awaiting "
-        f"pickup: {numbers}. Pickup address: {address}.",
-        "When will the orders be ready, and should we send a car or a motorcycle? "
-        "You can also add anything else (extra packages, a different location), or say cancel.",
-        "",
-        f"طلب استلام لـ {name}. تُظهر سجلات الشركة {count} طلب/طلبات بانتظار الاستلام: "
-        f"{numbers}. عنوان الاستلام: {address}.",
-        "متى ستكون الطلبات جاهزة، وهل نرسل سيارة أم دراجة نارية؟ "
-        "يمكنك أيضاً إضافة أي شيء آخر (طرود إضافية، موقع مختلف)، أو اكتب إلغاء.",
-    ]
-    return "\n".join(lines)
+    orders = "\n".join(f"• {order.company_order_number}" for order in draft.orders)
+    waiting = "1 order is" if count == 1 else f"{count} orders are"
+    english = (
+        f"{name}, {waiting} waiting for pickup:\n{orders}\nPickup address: {address}\n\n"
+        "When will they be ready, and should we send a car or a motorcycle?\n"
+        "You can also add anything else (extra parcels, a different place), or say cancel."
+    )
+    arabic = (
+        f"{name}، الطلبات بانتظار الاستلام ({count}):\n{orders}\nعنوان الاستلام: {address}\n\n"
+        "متى ستكون الطلبات جاهزة، وهل نرسل سيارة أم دراجة نارية؟\n"
+        "يمكنكم إضافة أي شيء آخر (طرود إضافية، مكان آخر)، أو كتابة «إلغاء»."
+    )
+    banner = "SIMULATED - no real pickup\n" if simulated else ""
+    return banner + english + SEPARATOR + arabic
 
 
 class PickupConversation:

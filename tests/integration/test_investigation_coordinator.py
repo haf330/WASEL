@@ -71,7 +71,8 @@ def test_a_rejection_opens_one_case_and_both_people_get_the_details_check(tmp_pa
     assert claims[0].role == CoordinationRole.MERCHANT
     [merchant] = sent_to(play, "Merchant")
     [holder] = sent_to(play, "Parcel holder")
-    assert "please check these details" in merchant and "please check these details" in holder
+    check = "Please check the order details"
+    assert check in merchant and check in holder
     # The driver's language is not known yet, so the question also goes in Arabic.
     assert "What happened?" in holder and "ترجمة" in holder
     # The merchant's language is known from the rejection: only the driver's question is translated.

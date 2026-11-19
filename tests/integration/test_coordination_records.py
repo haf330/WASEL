@@ -1381,7 +1381,8 @@ def test_a_labelled_message_repeats_after_restart_without_the_label_cache(store,
     labelled = CaseMessenger(store, messaging)
     labelled.set_label(case.case_id, ORDER, "Ahmad", "delay")
     first = asyncio.run(labelled.send(thread.thread_id, cases, text, dedupe_key="ask"))
-    assert first.request.text.startswith(f"Order {ORDER} · Ahmad — delivery delay")
+    label = f"Order {ORDER} · Ahmad\nDelivery delay · تأخير التوصيل\n\n"
+    assert first.request.text.startswith(label)
     again = asyncio.run(
         CaseMessenger(reopened(database), messaging).send(
             thread.thread_id, cases, text, dedupe_key="ask"

@@ -64,12 +64,12 @@ def test_an_order_runs_from_the_test_chat_through_the_service(chat):
     assert texts[0] == "[menu: order]" and texts[1].startswith("New order")
     assert texts[2] == DETAILS[0][2]  # what the person typed, in time order
     assert any("Customer: Rana Khoury" in t for t in texts)
-    assert "Official order number" in texts[-1] and state["messages"][-1]["who"] == "wasel"
+    assert "Order number" in texts[-1] and state["messages"][-1]["who"] == "wasel"
     assert state["panel"]["jobs"] == {"done": 1} and state["panel"]["current_topic"] is None
     assert state["company_orders"][-1]["merchant"] == "fixture-merchant"
     # What the page sent went through the channel path: the channel record has it too.
     sent = client.get("/channel/sent", headers={"X-Wasel-Secret": SECRET}).json()["messages"]
-    assert "Official order number" in sent[-1]["text"]
+    assert "Order number" in sent[-1]["text"]
 
 
 def test_a_repeated_event_id_is_ignored_like_on_the_channel(chat):

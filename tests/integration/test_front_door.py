@@ -139,7 +139,7 @@ def test_with_nothing_open_a_fixed_reply_points_to_the_menu(world):
 def test_a_menu_choice_starts_a_labelled_task_and_text_continues_it(world):
     started = world["send"](menu=TopicKind.ORDER)
     assert started.route == "started"
-    assert last(world).text.startswith("New order / طلب جديد\nOrder started.")
+    assert last(world).text.startswith("New order · طلب جديد\n\nOrder started.")
     assert world["send"]("Ahmad, Hamra").route == "task"
     assert world["order"].seen == ["Ahmad, Hamra"]
     world["send"]("done")
@@ -232,7 +232,7 @@ def test_a_restart_continues_the_current_task(world):
 def test_labels_follow_the_persons_language_once_known(world):
     world["order"].language = "en"
     world["send"](menu=TopicKind.ORDER)
-    assert last(world).text.startswith("New order\nOrder started.")
+    assert last(world).text.startswith("New order\n\nOrder started.")
     world["send"]("done")
     world["send"]("hi")
     assert last(world).text == "Please choose what you need from the menu."
@@ -433,7 +433,7 @@ def test_working_on_a_draft_restarts_its_seven_days(world):
 def test_each_language_gets_its_own_task_name_until_the_language_is_known(world):
     world["send"](menu=TopicKind.ORDER)
     world["send"](menu=TopicKind.PICKUP)
-    english, arabic = last(world).text.split("\n", 1)[1].split("\n\n")
+    english, arabic = last(world).text.split("\n\n")  # NC7: no label mid-task
     assert "unfinished new order" in english and "طلب" not in english
     assert "طلب جديد" in arabic and "new order" not in arabic
 

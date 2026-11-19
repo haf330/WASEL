@@ -148,7 +148,7 @@ def label(kind: TopicKind, language: str | None) -> str:
         return english
     if language == "ar":
         return arabic
-    return f"{english} / {arabic}"
+    return f"{english} · {arabic}"
 
 
 def person_key(person: MessageRecipient) -> str:

@@ -17,6 +17,7 @@ from pydantic import Field, model_validator
 
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
+from wasel_core.coordination.messages import SEPARATOR
 from wasel_core.coordination.tools import (
     NOT_COMPLETION,
     AgentAction,
@@ -89,13 +90,14 @@ PEOPLE_ROLES = (
 
 EXPECTS_REPLY = ("question", "request", "confirmation")
 
+# NC10: the details check opens a person's first message, as a short structured list.
 CONFIRMATION = (
-    "Order {number}: please check these details and tell us if anything is wrong. "
-    "Customer: {customer_name}. Phone: {customer_phone}. Address: {address}. "
-    "Price to collect: {order_price}.\n\n"
-    "الطلب {number}: يرجى التحقق من هذه التفاصيل وإخبارنا إن كان فيها أي خطأ. "
-    "الزبون: {customer_name}. الهاتف: {customer_phone}. العنوان: {address}. "
-    "المبلغ المطلوب: {order_price}."
+    "Hello, this is WASEL. Please check the order details and tell us if anything is wrong:\n"
+    "• Customer: {customer_name}\n• Phone: {customer_phone}\n• Address: {address}\n"
+    "• Amount to collect: {order_price}",
+    "مرحباً، معك WASEL. يرجى التحقق من تفاصيل الطلب وإخبارنا إن كان فيها أي خطأ:\n"
+    "• الزبون: {customer_name}\n• الهاتف: {customer_phone}\n• العنوان: {address}\n"
+    "• المبلغ المطلوب: {order_price}",
 )
 
 
@@ -468,14 +470,13 @@ class InvestigatorBase(CaseAgentBase):
     async def _send(
         self, case, tools, role, holder_step, written, kind, asks_to_act=None
     ) -> list[str]:
-        number = case.company_order_number
         if kind == "closing" and asks_to_act:
             # Someone still asked to act is not told the case is closed (owner, R074).
             written = Written(
                 text=_without_closed(written.text),
                 arabic_text=written.arabic_text and _without_closed(written.arabic_text),
             )
-        text = written.text if number in written.text else f"Order {number}: {written.text}"
+        text = written.text  # NC7: the order is named by the label, not in every message
         if (
             kind == "closing"
             and tools._proposal()
@@ -505,7 +506,11 @@ class InvestigatorBase(CaseAgentBase):
             if thread.thread_id in tools.messaged:
                 return ["One message per person per wake."]
             await tools._require_unchanged()
-            composed = tools._compose(role, thread, text, written.arabic_text)
+            prefix = "wake" if kind in EXPECTS_REPLY else kind
+            confirmation = (
+                self._pending_confirmation(tools, thread, role) if kind in EXPECTS_REPLY else None
+            )
+            composed = tools._compose(role, thread, text, written.arabic_text, before=confirmation)
             tools._check_outgoing(role, composed)
             # Owner, 2026-11-07: no check that hides the company's phone to keep answers
             # independent.
@@ -514,14 +519,6 @@ class InvestigatorBase(CaseAgentBase):
                 for m in tools.store.thread_messages(thread.thread_id)
             ):
                 return ["These exact words were already sent to this person."]
-            prefix = "wake" if kind in EXPECTS_REPLY else kind
-            confirmation = (
-                self._pending_confirmation(tools, thread, role) if kind in EXPECTS_REPLY else None
-            )
-            if confirmation:
-                label = "SIMULATED - no real delivery\n"
-                rest = composed.removeprefix(label)
-                composed = f"{label if rest != composed else ''}{confirmation}\n\n{rest}"
             await self._send_text(
                 tools,
                 role,
@@ -557,10 +554,10 @@ class InvestigatorBase(CaseAgentBase):
         finally:
             tools.telling = False
 
-    def _confirmation_text(self, tools) -> str:
-        return CONFIRMATION.format(number=tools.case.company_order_number, **tools.confirm_values)
+    def _confirmation_text(self, tools) -> tuple[str, str]:
+        return tuple(part.format(**tools.confirm_values) for part in CONFIRMATION)
 
-    def _pending_confirmation(self, tools, thread, role=None) -> str | None:
+    def _pending_confirmation(self, tools, thread, role=None) -> tuple[str, str] | None:
         # M95: staff can only read back the label or record the check repeats.
         if role == CoordinationRole.BRANCH_STAFF:
             return None
@@ -591,12 +588,11 @@ class InvestigatorBase(CaseAgentBase):
             tools.store.add_participant(
                 case.merchant_id, case.case_id, thread.thread_id, role, at=tools.clock()
             )
-            label = "SIMULATED - no real delivery\n" if tools.policy.simulated else ""
             await self._send_text(
                 tools,
                 role,
                 thread,
-                label + self._confirmation_text(tools),
+                tools._compose_fixed(thread, self._confirmation_text(tools)),
                 f"wake:confirm:{case.case_id}:{thread.thread_id}",
                 "confirmation",
                 confirmation=True,
@@ -949,10 +945,9 @@ class InvestigationCoordinator(CaseCoordinator):
             written = await self.calls.ask("write_message", brief, context, trace)
         except DependencyFailure:
             return await super()._remind(case, deadline)
-        number = case.company_order_number
-        text = written.text if number in written.text else f"Order {number}: {written.text}"
+        text = written.text  # NC7: the label names the order
         if written.arabic_text and not brief["language_known"]:
-            text = f"{text}\n\n{written.arabic_text}"
+            text = f"{text}{SEPARATOR}{written.arabic_text}"
         if self.policy.simulated:
             text = f"SIMULATED - no real delivery\n{text}"
         if role == CoordinationRole.BRANCH_STAFF:

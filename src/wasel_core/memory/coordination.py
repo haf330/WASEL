@@ -666,8 +666,20 @@ class SQLiteCoordinationStore:
                     raise MemoryConflict("cannot message about a closed case")
                 if self._participant(con, case_id, thread_id) is None:
                     raise MemoryConflict("person is not part of this case")
-                if not names_order(text, case.company_order_number):
-                    raise ValueError("every agent message must name its order number")
+                if not names_order(text, case.company_order_number) and not any(
+                    names_order(earlier, case.company_order_number)
+                    for (earlier,) in con.execute(
+                        "SELECT json_extract(payload,'$.request.text') FROM coordination_messages "
+                        "WHERE thread_id=? AND direction=?",
+                        (str(thread_id), OUTBOUND),
+                    )
+                    if earlier
+                ):
+                    # NC7: the first message to a person about a case names its order (the label);
+                    # later ones may leave it out.
+                    raise ValueError(
+                        "a person's first message about a case must name its order number"
+                    )
             message = OutboundMessage(
                 thread_id=thread_id,
                 request=TextMessage(

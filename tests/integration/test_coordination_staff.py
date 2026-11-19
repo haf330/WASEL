@@ -572,7 +572,8 @@ def test_rejected_cancellation_sends_staff_no_opening_message(staff_case):
     assert _staff_texts(store) == []
     merchant = store.find_thread(person("synthetic:merchant"))
     assert any(
-        "check these details" in m.request.text for m in store.thread_messages(merchant.thread_id)
+        "check the order details" in m.request.text
+        for m in store.thread_messages(merchant.thread_id)
     )
     assert any(
         p.role == CoordinationRole.BRANCH_STAFF for p in store.participants(MERCHANT, case.case_id)

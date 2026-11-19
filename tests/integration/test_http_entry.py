@@ -51,7 +51,7 @@ def test_an_order_runs_over_http_and_its_messages_can_be_read_back(web):
     said = texts(sender=SENDER)
     assert "Please send the order details" in said[0]
     assert any("Customer: Rana Khoury" in text for text in said)
-    assert said[-1].startswith("New order\nThe company confirmed your order.")
+    assert said[-1].startswith("New order\n\nYour order is confirmed.")
     assert texts(after=len(said) - 1) == said[-1:]
     assert texts(sender="someone-else") == []
     assert client.get("/health").json()["jobs"] == {"done": 1}

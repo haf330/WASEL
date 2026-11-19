@@ -153,12 +153,12 @@ def test_order_results_still_reach_the_person_during_a_takeover(world):
     asyncio.run(
         world.door.report_result(
             "order-1",
-            "The company confirmed your order.",
+            "Your order is confirmed.",
             state="created",
             message_reference=uuid4(),
         )
     )
-    assert world.texts()[-1][1] == "New order / طلب جديد\nThe company confirmed your order."
+    assert world.texts()[-1][1] == "New order · طلب جديد\n\nYour order is confirmed."
     assert world.memory.staff_until(MERCHANT) is not None and topic is not None
 
 

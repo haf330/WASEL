@@ -98,6 +98,14 @@ class SQLiteTopicMemory:
                 (provider_reference, str(topic_id), at.isoformat()),
             )
 
+    def has_messages(self, topic_id: UUID) -> bool:
+        """NC7: whether anything was already sent for this topic (its label goes first only)."""
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT 1 FROM topic_messages WHERE topic_id=? LIMIT 1", (str(topic_id),)
+            ).fetchone()
+        return row is not None
+
     def topic_for_message(self, provider_reference: str) -> Topic | None:
         with self.database.transaction() as con:
             row = con.execute(

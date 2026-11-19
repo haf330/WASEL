@@ -302,7 +302,7 @@ question quality still require live review; scripted tests establish the mechani
 | `CaseTriggerRecord` | Every new trigger attaches to the open case, or opens one after closure. Identity is consumed even after closure. Evidence, trace and pending wake are committed together by `accept_trigger`. |
 | `PersonThread` | One thread per channel and recipient, however many cases that person is in. |
 | `CaseParticipant` | Merchant, parcel holder, branch staff or branch manager; one role per person per case. Customers have no role. |
-| `OutboundMessage` | Saved as claimed before sending. Case must be open, include the person, and the text must name its order number. |
+| `OutboundMessage` | Saved as claimed before sending. Case must be open, include the person, and the person's first message about the case must name its order number (NC7). |
 | `InboundMessage` | Saved in arrival order; a repeated delivery is saved once. An assignment needs an open case and that person taking part. Multiple exact excerpts are attached atomically. A refused late reply stays on the thread. |
 | `ReplyHold` | Saves an ambiguous message and eligible case IDs without assigning it. A later message must name the selected order; resolution links both messages atomically. |
 | `CaseClaim` | Append-only; conflicting claims all stay. A cited quote must come from that case's assigned words and match the sender's identity and role. |

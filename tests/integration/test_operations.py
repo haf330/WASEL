@@ -82,11 +82,11 @@ def test_unconfirmed_result_is_resent_once_and_the_job_finishes(world, ops):  # 
     [stopped] = ops.view()["stopped_jobs"]
     assert stopped["reason"] == "delivery_unconfirmed" and ops.state(job_id) == "pending"
     assert stopped["actions"] == ["resend", "mark_told"]
-    assert "Official order number" in stopped["message"]
+    assert "Order number" in stopped["message"]
     sent = len(world.sent())
     action_id = str(uuid4())
     assert ops.do("resend", job_id, action_id=action_id)["result"] == "done"
-    assert len(world.sent()) == sent + 1 and "Official order number" in world.sent()[-1]
+    assert len(world.sent()) == sent + 1 and "Order number" in world.sent()[-1]
     assert ops.job()["phase"] == "done" and ops.state(job_id) == "created"
     # The same form submitted again changes nothing; another resend is refused.
     assert ops.do("resend", job_id, action_id=action_id) == {"result": "done", "repeated": True}
@@ -124,7 +124,7 @@ def test_a_send_cut_off_by_a_crash_is_listed_and_can_be_resent(world, ops):  # n
     assert stopped["reason"] == "stopped_while_sending"
     assert stopped["actions"] == ["resend", "mark_told"]
     assert ops.do("resend", job_id)["result"] == "done"
-    assert ops.job()["phase"] == "done" and "Official order number" in world.sent()[-1]
+    assert ops.job()["phase"] == "done" and "Order number" in world.sent()[-1]
 
 
 def test_unverified_outcome_is_recorded_after_a_manual_check(world, ops):  # noqa: F811
@@ -140,7 +140,7 @@ def test_unverified_outcome_is_recorded_after_a_manual_check(world, ops):  # noq
     assert ops.do("resend", job_id)["result"].startswith("refused")
     assert ops.do("record_not_created", job_id)["result"] == "done"
     assert world.sent()[-1] == (
-        "New order\nWe checked your order: it was not created. "
+        "New order\n\nWe checked your order: it was not created. "
         "You can start a new order from the menu."
     )
     assert ops.job()["phase"] == "done" and ops.state(job_id) == "not_created"

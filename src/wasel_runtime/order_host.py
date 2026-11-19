@@ -20,11 +20,6 @@ from wasel_core.memory.order_history import SQLiteOrderHistory
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
 from wasel_runtime.intake_turn import run_turn
 
-SAVED = (
-    "Your order is saved. We will notify you when processing is complete.",
-    "تم حفظ الطلب. سنبلغك بنتيجة المعالجة.",
-)
-
 
 class UnresolvedGeography:
     """No address work during the chat (A1). The worker resolves geography afterwards."""
@@ -77,13 +72,6 @@ class OrderHost:
         return run_turn(self, session, text, earlier)
 
     def view(self, session):
-        flow = self.conversation(session)
-        state = flow.snapshot()
-        if flow.confirmed_saved:
-            # Code-owned acknowledgment: WASEL saved the order; it is not company acceptance.
-            saved = SAVED[getattr(session, "submission_language", "en") == "ar"]
-            state["transcript"] = [
-                *state["transcript"],
-                {"id": "wasel-saved", "role": "agent", "text": saved},
-            ]
-        return state
+        # NC8 (owner, 2026-11-19): no "order saved" acknowledgment; the merchant hears once,
+        # when the company has the order (the background result message).
+        return self.conversation(session).snapshot()

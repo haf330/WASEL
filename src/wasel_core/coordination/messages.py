@@ -26,14 +26,18 @@ ISSUES = {
 }
 
 
-LABEL_LINE = re.compile(r"^Order \S+( · .+)? — .+")
+# NC12: English and Arabic as two clean blocks while a person's language is unknown.
+SEPARATOR = "\n\n— — —\n\n"
+LABEL_LINE = re.compile(r"^Order \S+( · .+)?$")
 
 
 def _without_label(text: str) -> str:
+    """The text as written, without the label lines and the blank line that follow (NC7)."""
     lines = text.split("\n")
     at = 1 if lines and lines[0] == BANNER else 0
     if at < len(lines) and LABEL_LINE.match(lines[at]):
-        del lines[at]
+        end = lines.index("", at) if "" in lines[at:] else at + 1
+        del lines[at : end + 1]
     return "\n".join(lines)
 
 
@@ -58,20 +62,33 @@ class CaseMessenger:
         name = f" · {customer}" if customer and customer != "-" else ""
         # Numbers and names stay as written; only the issue word is translated.
         with self._labels_lock:
-            self.labels[case_id] = (f"Order {order}{name} — {english}", arabic)
+            self.labels[case_id] = (order, f"Order {order}{name}", english.capitalize(), arabic)
 
     def _labelled(self, thread_id: UUID, cases, text: str) -> str:
-        """One case: its label goes first (after the simulation banner). Arabic is added until
-        the person has written to us, as for questions."""
+        """NC7: the case label (order and customer, then the issue) goes on the first message
+        to this person about the case, with a blank line after it, or on every message while
+        the person has more than one open case, so they always know which order is meant.
+        Arabic is added to the issue word until the person has written to us."""
         if len(cases) != 1:
             return text
         with self._labels_lock:
             entry = self.labels.get(cases[0][1])
+        messages = self.store.thread_messages(thread_id)
         if entry is None:
+            # No details read yet: the order number alone names the case on a first message.
+            order = self.store.load_case(*cases[0]).company_order_number
+            if any(isinstance(m, OutboundMessage) and order in m.request.text for m in messages):
+                return text
+            if text.startswith(BANNER + "\n"):
+                return f"{BANNER}\nOrder {order}\n\n{text[len(BANNER) + 1 :]}"
+            return f"Order {order}\n\n{text}"
+        order, heading, english, arabic = entry
+        several = len(self.store.open_cases_for_thread(thread_id)) > 1
+        before = any(isinstance(m, OutboundMessage) and order in m.request.text for m in messages)
+        if before and not several:
             return text
-        english, arabic = entry
-        known = any(isinstance(m, InboundMessage) for m in self.store.thread_messages(thread_id))
-        label = english if known else f"{english} / {arabic}"
+        known = any(isinstance(m, InboundMessage) for m in messages)
+        label = f"{heading}\n{english if known else f'{english} · {arabic}'}\n"
         if text.startswith(BANNER + "\n"):
             return f"{BANNER}\n{label}\n{text[len(BANNER) + 1 :]}"
         return f"{label}\n{text}"

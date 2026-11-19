@@ -108,11 +108,11 @@ def test_confirmation_sends_once_and_closes(company, database, simulator_setting
     reply = say(conversation, "eh ba3at")
     assert reply.status == "confirmed" and reply.request.state == "sent"
     assert reply.request.confirmation == "eh ba3at"
-    assert "nba3at" in reply.text and str(reply.request.pickup_reference) in reply.text
+    assert "أُرسل" in reply.text and str(reply.request.pickup_reference) in reply.text
     [message] = messaging.messages
     assert "Merchant notes" not in message.text
     after = say(conversation, "yes again")
-    assert after.status == "confirmed" and "Request pickup" in after.text
+    assert after.status == "confirmed" and "اختر طلب استلام من القائمة" in after.text
     assert len(model.calls) == 1 and len(messaging.messages) == 1
 
 
@@ -165,7 +165,7 @@ def test_notes_are_labelled_exact_merchant_statements(company, database, simulat
     assert "Ready (merchant): after 3pm" in text and "Vehicle (merchant): car" in text
     assert "Merchant notes (merchant statements, not in company records):" in text
     assert "- extra packages: 2 more boxes" in text and "ready time" not in text
-    assert "Ready: after 3pm. Vehicle: car." in reply.text
+    assert "Ready: after 3pm · Vehicle: car" in reply.text
 
 
 def test_cancel_sends_nothing_and_later_yes_is_ignored(company, database, simulator_settings):
@@ -391,7 +391,7 @@ def test_a_request_waits_for_the_ready_time_and_the_vehicle(company, database, s
     assert conversation.vehicle == "motorcycle" and chosen.choices == ()
     sent = say(conversation, "yes")
     assert sent.request.state == "sent"
-    assert "Ready: at 4. Vehicle: motorcycle." in sent.text
+    assert "Ready: at 4 · Vehicle: motorcycle" in sent.text
     assert "Vehicle (merchant): motorcycle" in messaging.messages[0].text
 
 

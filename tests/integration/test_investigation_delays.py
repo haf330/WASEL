@@ -540,9 +540,9 @@ def test_coordination_messages_start_with_the_order_and_customer_label(staff_cas
     lines = first.text.split("\n")
     at = 1 if lines[0] == "SIMULATED - no real delivery" else 0
     assert lines[at].startswith(f"Order {number}")
-    assert lines[at].endswith(" — delivery delay / تأخير التوصيل")
+    assert lines[at + 1] == "Delivery delay · تأخير التوصيل" and lines[at + 2] == ""
     models.queue("decide", step("ask", ask=[ask("parcel_holder", "Which number did you call?")]))
     asyncio.run(coord.receive(HOLDER, "I called, no answer.", dedupe_key="lbl"))
     later = [m for m in messaging.messages if m.recipient == HOLDER][-1]
-    label = later.text.split("\n")[at]
-    assert label.startswith(f"Order {number}") and label.endswith("— delivery delay")
+    # NC7: later messages to the same person go straight to the point, without the label.
+    assert number not in later.text and "Which number did you call?" in later.text

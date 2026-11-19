@@ -45,7 +45,7 @@ def test_a_failed_turn_is_tried_again_without_asking_the_person(broken):
     tick(broken, 5)
     assert len(broken.sent()) == before  # not yet due
     tick(broken, 6)
-    assert broken.sent()[-1] == "New order\nNoted. Anything else?"
+    assert broken.sent()[-1] == "Noted. Anything else?"
     assert broken.service.memory.pending(MERCHANT) == ()
 
 
@@ -73,7 +73,7 @@ def test_slow_note_after_the_second_failure_then_the_team_after_the_last(broken)
     )
     assert result["result"] == "done"
     tick(broken, 1)
-    assert broken.sent()[-1] == "New order\nNoted. Anything else?"
+    assert broken.sent()[-1] == "Noted. Anything else?"
     assert ops.view()["waiting_for_team"] == []
 
 
@@ -81,5 +81,5 @@ def test_a_new_message_from_the_person_is_handled_with_the_failed_ones(broken):
     broken.say("New order for Rana Khoury")
     broken.fixed()
     broken.say(*(text for _, _, text, _ in DETAILS[1:]))
-    assert broken.sent()[-1] == "New order\nNoted. Anything else?"
+    assert broken.sent()[-1] == "Noted. Anything else?"
     assert broken.service.memory.pending(MERCHANT) == ()

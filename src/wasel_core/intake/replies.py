@@ -210,9 +210,7 @@ def submission_reply(outcome, *, language="en"):
     status = outcome.status
     if status in ("accepted", "found"):
         text = (
-            "تم تأكيد الطلب لدى الشركة. رقم الطلب الرسمي: "
-            if ar
-            else "The company confirmed your order. Official order number: "
+            "تم تأكيد طلبك. رقم الطلب: " if ar else "Your order is confirmed. Order number: "
         ) + result.company_order_number
     elif status == "rejected":
         reasons = [issue.message for issue in result.issues]
@@ -289,7 +287,9 @@ def outcome_notice(outcome, *, language="en", checking=False):
     ar = language == "ar"
     status = outcome.status
     if status in ("accepted", "found"):
-        more = " اختر من القائمة لأي طلب آخر." if ar else " Choose from the menu for anything else."
+        more = (
+            "\nاختر من القائمة لأي طلب آخر." if ar else "\nChoose from the menu for anything else."
+        )
         return submission_reply(outcome, language=language) + more, "created"
     if status in ("rejected", "not_created", "failed"):
         none = (" لم يُنشأ أي طلب." if ar else " No order was created.") * (status == "rejected")

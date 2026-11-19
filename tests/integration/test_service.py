@@ -128,22 +128,19 @@ def world(simulator_settings, company):
 def test_an_order_goes_from_first_message_to_company_result(world):
     assert world.send(menu=TopicKind.ORDER).route == "started"
     world.say(*(text for _, _, text, _ in DETAILS))
-    assert world.model.proposals == 1 and world.sent()[-1] == "New order\nNoted. Anything else?"
+    assert world.model.proposals == 1 and world.sent()[-1] == "Noted. Anything else?"
     world.say("That is all.")
     summary = world.sent()[-1]  # SV35: the summary is the last message; it asks itself
     assert "Customer: Rana Khoury" in summary and "20 USD" in summary
     assert summary.endswith("Confirm these details to proceed, or tell us what to correct.")
     assert world.model.audits == 1  # A2: the second-model review is on
+    shown = len(world.sent())
     world.say("Yes")
-    assert world.sent()[-1] == (
-        "New order\nYour order is saved. We will notify you when processing is complete."
-    )
+    assert len(world.sent()) == shown  # NC8: one message, when the company has the order
     assert world.service.memory.active(MERCHANT) is None
     assert world.service.health()["jobs"] == {"queued": 1}
     world.service.work_once()
-    assert world.sent()[-1].startswith(
-        "New order\nThe company confirmed your order. Official order number: "
-    )
+    assert world.sent()[-1].startswith("New order\n\nYour order is confirmed. Order number: ")
     assert world.service.health()["jobs"] == {"done": 1}
     sent = len(world.sent())
     world.service.work_once()
@@ -208,7 +205,7 @@ def test_unknown_result_waits_before_the_single_lookup(world):
     assert len(world.sent()) == sent and service.health()["jobs"] == {"checking": 1}  # C1
     world.now += timedelta(seconds=2)
     service.work_once()
-    assert "Official order number: " in world.sent()[-1]
+    assert "Order number: " in world.sent()[-1]
     assert service.health()["jobs"] == {"done": 1}
 
 
@@ -233,9 +230,9 @@ def test_started_service_handles_a_chat_by_itself_and_stops_cleanly(world):
             while len(world.sent()) == before and time.monotonic() < deadline:
                 time.sleep(0.02)
         deadline = time.monotonic() + 10
-        while "Official order number" not in world.sent()[-1] and time.monotonic() < deadline:
+        while "Order number" not in world.sent()[-1] and time.monotonic() < deadline:
             time.sleep(0.02)
-        assert "Official order number: " in world.sent()[-1]
+        assert "Order number: " in world.sent()[-1]
         health = service.health()
         assert health["worker_running"] and not health["worker_error"]
         assert not health["timer_error"] and not health["burst_errors"]
@@ -279,7 +276,7 @@ def test_console_drives_an_order_to_its_result(world):
     )
     shown = out.getvalue()
     assert "Please send the order details" in shown and "WASEL: New order" in shown
-    assert "Official order number: " in shown and '"jobs": {"done": 1}' in shown
+    assert "Order number: " in shown and '"jobs": {"done": 1}' in shown
     assert world.model.proposals == 3  # nothing after /quit was sent
 
 
@@ -341,7 +338,7 @@ def test_real_geography_is_an_option_the_worker_uses(world):
     operations.act(action_id="g3", action="geography_off", **switch)
     order()
     assert seen == [snapshot]
-    assert "Official order number: " in world.sent()[-1]
+    assert "Order number: " in world.sent()[-1]
 
 
 def test_geography_setting_is_off_by_default_and_needs_its_data(tmp_path, simulator_settings):
