@@ -208,7 +208,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
   reports to the Branch Manager, carries out the manager's decision (watching the company record until
   it shows a promised step, M131) or a bounded task, and handles
-  silence, restarts and staff changes. Timing (M142): the agent reads the latest time people's
+  silence, restarts and staff changes. Each person asked to act receives their own assignment
+  from the manager's decision (M144). Timing (M142): the agent reads the latest time people's
   words allow for an agreed or decided step and checks the record 30 minutes after it; a window
   that runs to the end of the day, or no stated time, is checked at 20:30. An overdue decided step
   starts a full agent turn (`following_up`: it asks the people, then sends the manager a new

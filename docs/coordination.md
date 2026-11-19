@@ -394,7 +394,10 @@ wakes the decider with the saved agreement. It may close only on a newer company
 agreed step happened; unrelated movement keeps the agreement open with another timeline check.
 Code rejects an old step, Delay or Request Cancel as quiet-watch completion. Whether another
 step actually matches the agreed action remains the decider's judgment, unverified live. Following
-a manager decision uses the shared post-decision behavior instead.
+a manager decision uses the shared post-decision behavior. The decision reader provides a
+separate request for each person who must act. The message writer receives that request with its
+assigned action, place and time. The follow-through reader checks the reply against the manager's
+decision and the actual message sent to that person.
 
 The four report situations are a **starting list**, not company policy: an order change is needed;
 accounts conflict and nobody reachable can settle it; someone refuses/cannot do the next step or

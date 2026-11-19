@@ -990,7 +990,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 role=role,
                 holder_step=step,
                 kind="result",
-                need=read.what_happens or "The manager has decided.",
+                need=read.need_for(role),
             )
             problems = await self._deliver(
                 case, tools, closing, "The manager decided.", kind="closing", asks_to_act=asks

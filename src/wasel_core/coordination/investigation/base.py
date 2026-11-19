@@ -41,7 +41,7 @@ from wasel_core.domain.coordination import (
     OutboundState,
     ProposalState,
 )
-from wasel_core.domain.records import Record
+from wasel_core.domain.records import Record, Text
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
 from wasel_core.memory.database import MemoryConflict
 
@@ -265,13 +265,34 @@ class ConfirmationRead(Record):
         return self
 
 
+class RecipientAction(Record):
+    role: Literal["merchant", "parcel_holder"]
+    request: Text
+
+
 class DecisionRead(Record):
     kind: Literal["approve", "change", "decline", "task", "unclear"]
     quote: str | None = None
     what_happens: str | None = None
     who_must_act: tuple[Literal["merchant", "parcel_holder"], ...] = ()
+    recipient_actions: tuple[RecipientAction, ...] = Field(default=(), max_length=2)
     task: str | None = None
     question_to_manager: str | None = None
+
+    @model_validator(mode="after")
+    def _assign_each_actor(self):
+        if "recipient_actions" in self.model_fields_set:
+            roles = [action.role for action in self.recipient_actions]
+            if len(roles) != len(set(roles)) or set(roles) != set(self.who_must_act):
+                raise ValueError("recipient_actions needs one request per role in who_must_act")
+        return self
+
+    def need_for(self, role: CoordinationRole) -> str:
+        if role.value in self.who_must_act:
+            for action in self.recipient_actions:
+                if action.role == role.value:
+                    return action.request
+        return self.what_happens or "The manager has decided."
 
 
 class FollowThroughRead(Record):
@@ -813,7 +834,7 @@ class InvestigatorBase(CaseAgentBase):
                 role=role,
                 holder_step=step,
                 kind="result",
-                need=read.what_happens or "The manager has decided.",
+                need=read.need_for(role),
             )
             problems = await self._deliver(
                 case, tools, closing, "The manager decided.", kind="closing", asks_to_act=asks
@@ -843,20 +864,30 @@ class InvestigatorBase(CaseAgentBase):
         ]
         handled = False
         for record in awaiting:
+            messages = tools.store.thread_messages(record.thread_id)
             replies = [
                 m
-                for m in tools.store.thread_messages(record.thread_id)
+                for m in messages
                 if isinstance(m, InboundMessage) and m.received_at >= record.asked_at
             ]
             if not replies:
                 continue
             reply = replies[-1]
+            request_sent = next(
+                (
+                    m.request.text
+                    for m in messages
+                    if isinstance(m, OutboundMessage) and m.message_id == record.decision_message_id
+                ),
+                None,
+            )
             proposal = tools._proposal()
             read = await self._call(
                 tools,
                 "read_follow_through",
                 {
                     "decision": proposal.decision_words,
+                    "request_sent": request_sent,
                     "reply": reply.text,
                     "now_local": local_now(tools.clock()),
                 },

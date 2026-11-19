@@ -355,6 +355,73 @@ def test_cards_and_neutral_prompts_remain_separate():
     assert "record_and_rejection" not in inv.DelayReport.model_json_schema()["properties"]
 
 
+@pytest.mark.parametrize(
+    "decision, task",
+    [
+        (
+            "Have the current driver bring it back to Invented Branch by 9 a.m. tomorrow. "
+            "The branch will assign another driver after it arrives.",
+            "Please bring the parcel to Invented Branch by 9 a.m. tomorrow.",
+        ),
+        (
+            "Have the current driver keep the parcel ready at Invented Depot by noon tomorrow. "
+            "The branch will send another driver to collect it.",
+            "Please have the parcel ready for pickup at Invented Depot by noon tomorrow.",
+        ),
+    ],
+    ids=["return-to-branch", "prepare-for-pickup"],
+)
+def test_manager_decision_keeps_the_drivers_own_task(staff_case, decision, task):
+    _, store, _, _, models, _, coord, case = prepare(staff_case)
+    report(models)
+    asyncio.run(coord.receive(HOLDER, "I still have the parcel.", dedupe_key="driver"))
+    models.queue(
+        "read_decision",
+        {
+            "kind": "change",
+            "quote": decision,
+            "what_happens": decision,
+            "who_must_act": ["parcel_holder"],
+            "recipient_actions": [{"role": "parcel_holder", "request": task}],
+        },
+    )
+
+    def write(_):
+        brief = models.m["write_message"].seen[-1]
+        return {"text": brief["need"], "arabic_text": None}
+
+    models.m["write_message"].default = write
+    asyncio.run(coord.receive(DELIVERY_MANAGER, decision, dedupe_key="decision"))
+    (driver,) = [
+        brief
+        for brief in models.m["write_message"].seen
+        if brief["kind"] == "closing" and brief["to"] == "parcel_holder"
+    ]
+    assert driver["need"] == task
+    assert driver["must_act_on_decision"] is True
+    (merchant,) = [
+        brief
+        for brief in models.m["write_message"].seen
+        if brief["kind"] == "closing" and brief["to"] == "merchant"
+    ]
+    assert merchant["need"] == decision
+    assert merchant["must_act_on_decision"] is False
+    (sent,) = [
+        message.request.text
+        for message in store.case_messages(MERCHANT, case.case_id)
+        if hasattr(message, "request") and task in message.request.text
+    ]
+    assert f"{task}\n\nWill you do this? Please reply." in sent
+
+    models.queue("read_follow_through", {"answer": "will_apply", "quote": "Yes, I can."})
+    asyncio.run(coord.receive(HOLDER, "Yes, I can.", dedupe_key="confirmation"))
+    (confirmation,) = models.m["read_follow_through"].seen
+    assert confirmation["decision"] == decision
+    assert confirmation["request_sent"] == sent
+    (commitment,) = store.case_commitments(MERCHANT, case.case_id)
+    assert commitment.state == "will_apply"
+
+
 def test_optional_merchant_contact_is_used_only_when_asked(staff_case):
     company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
     merchant = person("fixture-merchant-sender")
