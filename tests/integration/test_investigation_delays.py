@@ -703,3 +703,15 @@ def test_coordination_messages_start_with_the_order_and_customer_label(staff_cas
     later = [m for m in messaging.messages if m.recipient == HOLDER][-1]
     # NC7: later messages to the same person go straight to the point, without the label.
     assert number not in later.text and "Which number did you call?" in later.text
+
+
+def test_full_delay_report_headings_use_plain_words(staff_case):
+    """R193: the full report said "The current holder's account" and "The delay or clock …"."""
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    report(models)
+    asyncio.run(coord.receive(HOLDER, "The customer did not answer.", dedupe_key="h1"))
+    manager = next(m.recipient for m in messaging.messages if 'Reply "details"' in m.text)
+    asyncio.run(coord.receive(manager, "details", dedupe_key="m1"))
+    full = messaging.messages[-1].text
+    assert "The delay and any agreed step:" in full and "The driver's account:" in full
+    assert "current holder" not in full and "delay or clock" not in full

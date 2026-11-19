@@ -532,6 +532,13 @@ def _says_something(text) -> bool:
 class InvestigationReportTools(base.InvestigationTools):
     """The report layout: each covered part, then what each person said, word for word."""
 
+    def _holder_heading(self) -> str:
+        """R193: plain words, not the system's "current holder"."""
+        current = self.history.current_step if self.history is not None else None
+        if current is not None and current.holder.kind in ("branch", "virtual"):
+            return "The branch's account"
+        return "The driver's account"
+
     def _render(self, what, solution, claims, conflicts, unknowns, checked, undetermined=None):
         report = self.report
         lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
@@ -546,7 +553,7 @@ class InvestigationReportTools(base.InvestigationTools):
             (
                 "The record and the merchant's rejection"
                 if isinstance(report, Report)
-                else "The delay or clock and the agreement",
+                else "The delay and any agreed step",
                 report.record_and_rejection
                 if isinstance(report, Report)
                 else f"{report.record_and_delay}\nAgreed next step: {report.agreement}",
@@ -554,7 +561,7 @@ class InvestigationReportTools(base.InvestigationTools):
             (
                 "The driver's account"
                 if isinstance(report, Report)
-                else "The current holder's account",
+                else self._holder_heading(),
                 report.driver_account,
             ),
             ("The customer's account", report.customer_account),

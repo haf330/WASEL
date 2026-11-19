@@ -412,7 +412,8 @@ person claims, with company evidence and missing accounts shown; cancellation to
 claims. The record does not fabricate a person's words to satisfy a report.
 
 The report shares its parts and renderer. Delay reports replace `record_and_rejection` with
-`record_and_delay`, add `agreement`, and label the current holder's account. Cancellation report
+`record_and_delay`, add `agreement`, and label the holder's account (headed "The driver's
+account", or "The branch's account" when the branch holds it; R193). Cancellation report
 schemas and layout remain unchanged.
 
 ### Merchant contact and delay draft causes
