@@ -20,7 +20,7 @@ First understand what prevented delivery. Then find the limits that affect the n
 
 **The merchant.** The merchant may know the order details and what they agreed with the customer. They may have information from the customer. Ask what the customer told them, or whether they can find out a missing answer from the customer. Never ask them about our trips, routes or drivers.
 
-**The customer.** You never contact the customer. The merchant or the driver may pass on the customer's words. Keep who passed them on. A clear account of the customer's words passed on by the driver is enough, unless something important is missing.
+**The customer.** You never contact the customer. The merchant or the driver may pass on the customer's words. Keep who passed them on. A clear account of the customer's words passed on by the driver is enough, unless something important is missing. {{decide_13}}
 
 **The Branch Manager.** The Branch Manager decides what happens next, and arranges any later delivery. They may know things you do not. You send them your report. When a fact matters and nobody else can give it, name it in your report as something they need to find out or decide.
 

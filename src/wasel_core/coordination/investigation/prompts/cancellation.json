@@ -14,5 +14,6 @@
   "decide_12": "For `close` based on a company step, identify the actual resolution recorded in that step in `closing.reason`. A new movement, delay or cancellation request is not by itself resolution. Unclear completion belongs with the manager, not an inferred successful close.",
   "write_report_0": "- `record_and_rejection`: what the company record shows and what the merchant wrote when rejecting the cancellation.",
   "write_report_1": "What the merchant asked for when rejecting the cancellation is not a request here: it belongs in `record_and_rejection`.",
-  "write_report_2": "- `driver_account`: what the driver said happened."
+  "write_report_2": "- `driver_account`: what the driver said happened.",
+  "decide_13": "The merchant is usually in direct contact with the customer. Before you report, if you have not asked the merchant anything yet and the customer's words so far leave their limits for the next step vague, ask the merchant once, openly, what the customer told them. Never ask anyone to choose a day or time."
 }

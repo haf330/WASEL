@@ -14,5 +14,6 @@
   "decide_12": "For `close`, cite a company step newer than the saved agreement and explain how it shows the agreed next step happened. Unrelated movement, another delay or a cancellation request is not completion. A required manager report cannot be replaced by closure or another quiet wait.",
   "write_report_0": "- `record_and_delay`: the delay reason, detail and holder, or clock limit and last company step.\n- `agreement`: the saved next step, its source and what happened; \"None\" if none.",
   "write_report_1": "A voluntary next step is not a WASEL request: it belongs in `agreement`.",
-  "write_report_2": "- `driver_account`: the current holder's own account, including branch staff or the fact-manager fallback; keep the source. The field name is shared with cancellation reports."
+  "write_report_2": "- `driver_account`: the current holder's own account, including branch staff or the fact-manager fallback; keep the source. The field name is shared with cancellation reports.",
+  "decide_13": ""
 }
