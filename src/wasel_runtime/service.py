@@ -220,7 +220,7 @@ class Service:
                     person_locks=self.person_locks,
                     max_workers=options.max_coordination_workers,
                 )
-            self.entry = CoordinationFrontEntry(self.coordinator)
+            self.entry = CoordinationFrontEntry(self.coordinator, submit_wakes=self._submit_replies)
             if self.company_connection is not None:
                 from wasel_runtime.company_api.health import ConnectionHealth
 
@@ -426,10 +426,24 @@ class Service:
                 log.exception("coordination driver stopped (%s)", type(error).__name__)
                 return
 
+    def _submit_replies(self, wakes: tuple) -> bool:
+        """A running service dispatches saved reply wakes without waiting in the turn pool."""
+        if self._coordination is None:
+            return False  # A manually stepped service waits for the wake outside the turn pool.
+        for future in self.coordinator.submit_wakes(wakes):
+            future.add_done_callback(self._reply_wake_done)
+        return True
+
+    def _reply_wake_done(self, future) -> None:
+        try:
+            future.result()
+        except Exception as error:
+            self.coordination_error = error
+            log.exception("coordination reply wake failed (%s)", type(error).__name__)
+
     def start(self) -> None:
         """Start the draft and burst timers, the background order worker and, when a
         coordinator is present, its driver."""
-        self.runtime.start_timer()
         if self.coordinator is not None and not (
             self._coordination and self._coordination.is_alive()
         ):
@@ -439,6 +453,7 @@ class Service:
                 target=self._coordinate, daemon=True, name="wasel-coordination"
             )
             self._coordination.start()
+        self.runtime.start_timer()
         if self._worker is None or not self._worker.is_alive():
             self._stop.clear()
             self.worker_error = None

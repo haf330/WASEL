@@ -48,6 +48,7 @@ from wasel_core.memory.database import (
 from wasel_core.memory.operations import decode, timestamp
 
 INBOUND, OUTBOUND = "inbound", "outbound"
+REPLY_WAKE_PREFIX = "reply_from_"
 
 
 def _instant(at: datetime) -> str:
@@ -244,6 +245,9 @@ class SQLiteCoordinationStore:
                 (str(case.case_id),),
             ).fetchone()
             pending = self._decode_deadline(row) if row else None
+            if pending and (pending.note or "").startswith(REPLY_WAKE_PREFIX):
+                if pending.due_at <= trigger.recorded_at:
+                    return case, True, pending
             if pending:
                 self._resolve_deadline(con, pending, DeadlineState.CANCELLED, trigger.recorded_at)
             marker = CaseDeadline(
@@ -1091,7 +1095,7 @@ class SQLiteCoordinationStore:
         return deadline
 
     def schedule_deadline(
-        self, merchant_id: str, deadline: CaseDeadline
+        self, merchant_id: str, deadline: CaseDeadline, *, replace_pending: bool = False
     ) -> tuple[CaseDeadline, bool]:
         """Save a wake-up; the same pending kind for the same person returns the existing one."""
         deadline = CaseDeadline.model_validate_json(deadline.model_dump_json())
@@ -1113,7 +1117,19 @@ class SQLiteCoordinationStore:
                 (str(deadline.case_id), deadline.kind, thread or ""),
             ).fetchone()
             if row is not None:
-                return self._decode_deadline(row), False
+                pending = self._decode_deadline(row)
+                if not replace_pending:
+                    return pending, False
+                note = deadline.note
+                # A queued manager decision still needs the manager-specific handling
+                # even if another participant adds information before the wake starts.
+                if (
+                    pending.note == f"{REPLY_WAKE_PREFIX}{CoordinationRole.BRANCH_MANAGER.value}"
+                    and pending.due_at <= deadline.created_at
+                ):
+                    note = pending.note
+                deadline = deadline.model_copy(update={"attempt": pending.attempt, "note": note})
+                self._resolve_deadline(con, pending, DeadlineState.CANCELLED, deadline.created_at)
             con.execute(
                 "INSERT INTO coordination_deadlines VALUES (?,?,?,?,?,?,?)",
                 (

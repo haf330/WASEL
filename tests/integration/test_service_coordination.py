@@ -181,6 +181,26 @@ def test_people_who_are_not_merchants_are_admitted_only_for_their_cases(world):
     assert world.sent(HOLDER)[said:] == [NOTHING_OPEN]  # F2
 
 
+def test_new_reply_replaces_the_pending_marker_and_retains_its_role(world):
+    number = seed(world.company, DRIVER, "delay")
+    world.service.coordinate_once()
+    coordinator = world.service.coordinator
+
+    def attribute(key, text):
+        result, wakes = asyncio.run(coordinator.receive_attributed(HOLDER, text, dedupe_key=key))
+        assert result.status == "attached"
+        ((case, reason, marker),) = wakes
+        assert case.company_order_number == number
+        assert marker.note == reason == "reply_from_parcel_holder"
+        return marker
+
+    first = attribute("first-reply", "I called the customer.")
+    second = attribute("second-reply", "The customer did not answer.")
+    assert first.deadline_id != second.deadline_id
+    assert not coordinator.store.deadline_is_pending(MERCHANT, first.deadline_id)
+    assert coordinator.store.due_deadlines(world.service.clock()) == (second,)
+
+
 def test_staff_takeover_makes_coordination_wait_without_its_notice(world):
     seed(world.company, DRIVER, "delay")
     world.service.coordinate_once()

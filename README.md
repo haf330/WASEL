@@ -142,8 +142,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   Every handled message or burst is timed beside the usage records (SV38). On plain turns the
   reading call's drafted reply is sent without a second call (SV44). Bounded concurrency
   (M139): front-door bursts (`max_turn_workers`, default `8`) and coordination wakes
-  (`max_coordination_workers`, default `4`) run across distinct people and cases with
-  strict lock ordering (`LEVEL_POLL -> LEVEL_CASE -> LEVEL_PERSON`), while `Service` enables
+  (`max_coordination_workers`, default `4`) run across distinct people and cases. Reply-triggered
+  and scheduled wakes share the coordination pool. The running service releases intake workers
+  after saving and dispatching reply wakes. Both pools use strict lock ordering
+  (`LEVEL_POLL -> LEVEL_CASE -> LEVEL_PERSON`). `Service` enables
   SQLite `WAL` mode + `5 s` busy wait (`BEGIN IMMEDIATE` on direct writers) and exposes
   worker/queue/lock-wait counts on `/health` and `/operations`.
   Container packaging (S2 / S2b / S2c): `Dockerfile` (non-root Python 3.12 slim + `tzdata`,

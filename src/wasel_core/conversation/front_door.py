@@ -478,18 +478,23 @@ class FrontDoor:
     async def flush_person(self, person: MessageRecipient, *, non_blocking: bool = False) -> bool:
         """Handle one person's pending burst under their person lock; run coordination wakes
         after releasing the person lock."""
+        handled, wakes = await self.flush_person_attributed(person, non_blocking=non_blocking)
+        if wakes:
+            await self.coordination.run_wakes(wakes)
+        return handled
+
+    async def flush_person_attributed(
+        self, person: MessageRecipient, *, non_blocking: bool
+    ) -> tuple[bool, tuple]:
+        """Flush a burst and return its saved coordination work without executing it."""
         key = person_key(person)
         if non_blocking:
             with self.person_locks.try_hold(key) as owned:
                 if not owned:
-                    return False
-                handled, wakes = await self._flush_locked(person)
-        else:
-            with self.person_locks.hold(key):
-                handled, wakes = await self._flush_locked(person)
-        if wakes:
-            await self.coordination.run_wakes(wakes)
-        return handled
+                    return False, ()
+                return await self._flush_locked(person)
+        with self.person_locks.hold(key):
+            return await self._flush_locked(person)
 
     async def run_bursts(self, *, force: bool = False) -> int:
         """Handle every burst whose wait is over (B1) or that has waited the longest allowed

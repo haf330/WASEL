@@ -515,6 +515,10 @@ Windows host.
 - One service process per database: the per-person, per-case, and per-poll locks and
   bounded worker pools (`max_turn_workers`, `max_coordination_workers`) are in-process, and
   SQLite requires a local named volume (never a network volume).
+- Reply-triggered and scheduled case wakes share `max_coordination_workers`. Attributed
+  replies save their wake and participant role to SQLite before dispatch. An intake worker
+  can take another turn while that wake waits, and the deadline sweep can resume it after
+  restart.
 - Several threads write to the service's SQLite files with WAL mode enabled at service
   startup, a 5-second busy timeout (`BEGIN IMMEDIATE` on direct connections), and no hidden
   retry on uncertain commits (`UnknownCommit`); multi-thread write contention and

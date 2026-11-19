@@ -6,8 +6,9 @@ from wasel_core.domain.messaging import MessageRecipient
 
 
 class CoordinationFrontEntry:
-    def __init__(self, coordinator) -> None:
+    def __init__(self, coordinator, *, submit_wakes=None) -> None:
         self.coordinator = coordinator
+        self.submit_wakes = submit_wakes
 
     def has_open_cases(self, person: MessageRecipient) -> bool:
         thread = self.coordinator.store.find_thread(person)
@@ -58,4 +59,6 @@ class CoordinationFrontEntry:
         return result.status, wakes
 
     async def run_wakes(self, wakes: tuple) -> None:
+        if self.submit_wakes is not None and self.submit_wakes(wakes):
+            return
         await self.coordinator.run_wakes(wakes)

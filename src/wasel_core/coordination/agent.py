@@ -12,8 +12,8 @@ import json
 import re
 import threading
 import time
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
@@ -79,7 +79,7 @@ from wasel_core.geography.execution import (
     LimitReached,
     UsageAllowance,
 )
-from wasel_core.memory.coordination import SQLiteCoordinationStore, names_order
+from wasel_core.memory.coordination import REPLY_WAKE_PREFIX, SQLiteCoordinationStore, names_order
 from wasel_core.ports.messaging import MessagingPort
 
 MAX_PERSON_TEXT = 2000
@@ -976,14 +976,20 @@ class CaseCoordinator:
             if role == CoordinationRole.BRANCH_MANAGER:
                 # Only the manager's attention clears a flag, not someone else writing in.
                 self.store.clear_flag(case.merchant_id, case.case_id)
-            marker = self._wake_marker(case, "reply")
-            wakes.append((case, f"reply_from_{role.value}", marker))
+            reason = f"{REPLY_WAKE_PREFIX}{role.value}"
+            # Replace the marker so a wake already in flight cannot resolve this reply's work.
+            marker = self._wake_marker(case, reason, replace_pending=True)
+            wakes.append((case, reason, marker))
         return tuple(wakes)
 
     async def _run_case_wakes(self, items: list[tuple]) -> None:
         final_marker = items[-1][2]
         merchant = items[0][0].merchant_id
         for idx, (case, reason, marker) in enumerate(items):
+            if reason.startswith(REPLY_WAKE_PREFIX):
+                # A newer reply may already have replaced this marker.
+                await self._wake(case, reason, marker)
+                continue
             if idx == 0:
                 current_marker = marker
                 if (
@@ -1008,24 +1014,16 @@ class CaseCoordinator:
                     current_marker = self._wake_marker(current, reason)
                 await self._wake(current, reason, current_marker)
 
-    async def run_wakes(self, wakes: tuple) -> None:
-        if not wakes:
-            return
+    def submit_wakes(self, wakes: tuple) -> Iterator[Future[None]]:
+        """Submit each case batch to the same pool used for due deadlines."""
         grouped: dict[UUID, list[tuple]] = {}
         for item in wakes:
             grouped.setdefault(item[0].case_id, []).append(item)
-        batches = list(grouped.values())
-        if len(batches) == 1 or self.max_workers == 1:
-            for batch in batches:
-                await self._run_case_wakes(batch)
-            return
-        loop = asyncio.get_running_loop()
-        await asyncio.gather(
-            *(
-                loop.run_in_executor(self._wake_pool, asyncio.run, self._run_case_wakes(batch))
-                for batch in batches
-            )
-        )
+        for batch in grouped.values():
+            yield self._wake_pool.submit(asyncio.run, self._run_case_wakes(batch))
+
+    async def run_wakes(self, wakes: tuple) -> None:
+        await asyncio.gather(*(asyncio.wrap_future(future) for future in self.submit_wakes(wakes)))
 
     @staticmethod
     def _simple_clarification(text: str, number: str) -> bool:
@@ -1100,19 +1098,13 @@ class CaseCoordinator:
             grouped.setdefault(case.case_id, []).append((deadline, case))
         if not grouped:
             return 0
-        batches = list(grouped.items())
-        if len(batches) == 1 or self.max_workers == 1:
-            total = 0
-            for cid, items in batches:
-                total += await self._run_case_deadlines(cid, items)
-            return total
         loop = asyncio.get_running_loop()
         counts = await asyncio.gather(
             *(
                 loop.run_in_executor(
                     self._wake_pool, asyncio.run, self._run_case_deadlines(cid, items)
                 )
-                for cid, items in batches
+                for cid, items in grouped.items()
             )
         )
         return sum(counts)
@@ -1335,7 +1327,9 @@ class CaseCoordinator:
 
     # Wakes
 
-    def _wake_marker(self, case, reason, *, delay_minutes=0, attempt=0) -> CaseDeadline:
+    def _wake_marker(
+        self, case, reason, *, delay_minutes=0, attempt=0, replace_pending=False
+    ) -> CaseDeadline:
         now = self.clock()
         marker, _ = self.store.schedule_deadline(
             case.merchant_id,
@@ -1347,6 +1341,7 @@ class CaseCoordinator:
                 note=reason,
                 attempt=attempt,
             ),
+            replace_pending=replace_pending,
         )
         return marker
 
@@ -1362,6 +1357,8 @@ class CaseCoordinator:
                 while True:
                     if not self.store.deadline_is_pending(merchant, current_marker.deadline_id):
                         return
+                    if (current_marker.note or "").startswith(REPLY_WAKE_PREFIX):
+                        current_reason = current_marker.note
                     case = self._handling_case(self.store.load_case(merchant, case.case_id))
                     if not case.is_open:
                         self.store.cancel_deadline(

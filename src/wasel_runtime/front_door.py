@@ -132,11 +132,11 @@ class FrontDoorRuntime:
     def hand_back(self, person) -> Routed:
         return asyncio.run(self.door.hand_back(person))
 
-    def _run_burst_person(self, person, *, non_blocking: bool) -> bool:
+    def _run_burst_person(self, person) -> tuple[bool, tuple]:
         self._turn_slots.acquire()
         self._inc_active()
         try:
-            return asyncio.run(self.door.flush_person(person, non_blocking=non_blocking))
+            return asyncio.run(self.door.flush_person_attributed(person, non_blocking=True))
         finally:
             self._dec_active()
             self._turn_slots.release()
@@ -154,12 +154,14 @@ class FrontDoorRuntime:
         if not ready:
             return 0
         if len(ready) == 1 or self.max_turn_workers == 1:
-            return sum(1 for person in ready if self._run_burst_person(person, non_blocking=True))
-        futures = [
-            self._turn_pool.submit(self._run_burst_person, person, non_blocking=True)
-            for person in ready
-        ]
-        return sum(1 for future in as_completed(futures) if future.result())
+            flushed = [self._run_burst_person(person) for person in ready]
+        else:
+            futures = [self._turn_pool.submit(self._run_burst_person, person) for person in ready]
+            flushed = [future.result() for future in as_completed(futures)]
+        wakes = tuple(wake for _, pending in flushed for wake in pending)
+        if wakes:
+            asyncio.run(self.door.coordination.run_wakes(wakes))
+        return sum(handled for handled, _ in flushed)
 
     def run_due(self) -> int:
         if self._legacy_lock is not None:
