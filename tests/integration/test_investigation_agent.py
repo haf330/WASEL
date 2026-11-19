@@ -467,10 +467,7 @@ def test_the_report_covers_each_part_and_unknowns_reach_the_manager(tmp_path, mo
         assert title in report
     assert "Unknown: the merchant was not asked." in report
     # Each reply with the question it answered; the merchant's rejection first.
-    assert (
-        '- Parcel holder, asked "What happened?": "I called twice around 10am, no answer."'
-        in report
-    )
+    assert '- Driver, asked "What happened?": "I called twice around 10am, no answer."' in report
     assert (
         '- Merchant, rejecting the cancellation: "Please try again, the customer wants the order."'
         in report

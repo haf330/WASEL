@@ -154,7 +154,8 @@ class Difference(Record):
 
 ROLE_LABEL = {
     "merchant": "Merchant",
-    "parcel_holder": "Parcel holder",
+    # R192 (owner, revises M102): people read "Driver", not the system's "Parcel holder".
+    "parcel_holder": "Driver",
     "branch_staff": "Branch staff",
     "branch_manager": "Branch Manager",
     "customer": "Customer",
@@ -191,7 +192,7 @@ def _sentence(text: str) -> str:
 
 
 def holder_label(history, holder_step=None) -> str:
-    """M102: "Parcel holder" only for a person who holds it now; earlier holders say so."""
+    """M102: "Driver" only for a person who holds it now; earlier holders say so."""
     current = history.current_step if history is not None else None
     if (
         current is not None

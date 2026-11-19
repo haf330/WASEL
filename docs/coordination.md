@@ -613,7 +613,8 @@ replayed case one live report call then gave it once, under the decision.
 ## Report labels (M102), 2026-11-15
 
 Report labels follow current custody, on both triggers. A person who holds the parcel now is
-“Parcel holder”; a person who held it at an earlier step is “Person who held the parcel”, in
+“Driver” (R192, 2026-11-19; was “Parcel holder”); a person who held it at an earlier step is
+“Person who held the parcel”, in
 “What each person said” and in “Where accounts differ”. A difference may now name branch
 staff as its source (`branch_staff`), so staff accounts are no longer written as a holder's.
 The report writer refers to people by role and as “they”, never assuming gender. Checked

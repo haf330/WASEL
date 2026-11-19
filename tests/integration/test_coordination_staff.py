@@ -762,7 +762,7 @@ def test_earlier_holder_and_staff_are_labelled_by_custody(staff_case):
     assert "Parcel holder" not in text
 
 
-def test_a_driver_who_holds_the_parcel_now_stays_parcel_holder(staff_case):
+def test_a_driver_who_holds_the_parcel_now_is_labelled_driver(staff_case):
     company, store, policy = staff_case
     seed(company, DRIVER, "rejection")
     models, messaging = Models(), RecordingMessagingAdapter()
@@ -779,7 +779,7 @@ def test_a_driver_who_holds_the_parcel_now_stays_parcel_holder(staff_case):
         coordinator.receive(person("synthetic:driver-7"), "Nobody answered.", dedupe_key="d:1")
     )
     text = _report_text(store)
-    assert 'Parcel holder, asked "What happened?"' in text
+    assert 'Driver, asked "What happened?"' in text
     assert "Person who held the parcel" not in text
 
 
