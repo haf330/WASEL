@@ -8,6 +8,7 @@ what, beyond participation, belongs to the agent's checks.
 
 import json
 import re
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -638,11 +639,14 @@ class SQLiteCoordinationStore:
         dedupe_key: str,
         at: datetime,
         choices: tuple = (),
+        matches_body: Callable[[str], bool] | None = None,
     ) -> tuple[OutboundMessage, bool]:
         """Save a message before it is sent. False means an earlier claim stands: do not send.
 
         Every case must be open, include this person and be named in the text (M16). `cases`
         is (merchant id, case id) pairs, since one message can serve several cases.
+        `matches_body` compares the saved text to the caller's body when a display label
+        changes between concurrent calls or retries.
         """
         if not cases:
             raise ValueError("an outbound message must belong to at least one case")
@@ -659,7 +663,11 @@ class SQLiteCoordinationStore:
                 message = self._decode_message(row)
                 wanted = {case_id for _, case_id in cases}
                 if (
-                    message.request.text != text
+                    not (
+                        message.request.text == text
+                        or (matches_body is not None and matches_body(message.request.text))
+                    )
+                    or message.request.choices != choices
                     or self._linked_cases(con, message.message_id) != wanted
                 ):
                     raise MemoryConflict("dedupe key already used for a different message")

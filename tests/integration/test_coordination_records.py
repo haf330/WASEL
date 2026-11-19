@@ -7,6 +7,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Event
 from uuid import uuid4
 
 import pytest
@@ -24,7 +25,7 @@ from wasel_core.domain.coordination import (
 )
 from wasel_core.domain.exceptions import AttributedStatement
 from wasel_core.domain.logistics import CompanyOrderReadRequest, ParcelHolder
-from wasel_core.domain.messaging import MessageRecipient, MessageSendResult
+from wasel_core.domain.messaging import MessageChoice, MessageRecipient, MessageSendResult
 from wasel_core.domain.policy import BranchCoordinationLimits
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import (
@@ -536,22 +537,39 @@ def test_repeated_dedupe_key_sends_once_even_after_restart(store, database):
                 thread.thread_id, cases, f"Order {ORDER}: other", dedupe_key="ask"
             )
         )
+    with pytest.raises(MemoryConflict, match="different message"):
+        asyncio.run(
+            CaseMessenger(store, messaging).send(
+                thread.thread_id,
+                cases,
+                text,
+                dedupe_key="ask",
+                choices=(MessageChoice(choice_id="yes", title="Yes"),),
+            )
+        )
     assert len(messaging.messages) == 1
 
 
-def test_concurrent_callers_send_once(store, database):
+def test_concurrent_callers_send_once(store, database, monkeypatch):
     case = new_case(store)
     thread = joined(store, case)
     messaging = CountingMessaging()
+    first = CaseMessenger(store, messaging)
+    second = CaseMessenger(reopened(database), messaging)
+    labelling, sent = Event(), Event()
+    label = second._labelled
 
-    def send(_):
+    def label_after_first_send(*args):
+        # The second caller starts before the first claim but reads labels after it.
+        labelling.set()
+        assert sent.wait(timeout=10)
+        return label(*args)
+
+    monkeypatch.setattr(second, "_labelled", label_after_first_send)
+
+    def send(messenger):
         return asyncio.run(
-            CaseMessenger(
-                SQLiteCoordinationStore(
-                    SQLiteDatabase(database.path, dataset="synthetic", timeout_seconds=10)
-                ),
-                messaging,
-            ).send(
+            messenger.send(
                 thread.thread_id,
                 ((MERCHANT, case.case_id),),
                 f"Order {ORDER}?",
@@ -559,10 +577,16 @@ def test_concurrent_callers_send_once(store, database):
             )
         )
 
-    with ThreadPoolExecutor(6) as pool:
-        results = list(pool.map(send, range(6)))
+    with ThreadPoolExecutor(1) as pool:
+        retry = pool.submit(send, second)
+        try:
+            assert labelling.wait(timeout=10)
+            original = send(first)
+        finally:
+            sent.set()
+        repeated = retry.result(timeout=10)
     assert len(messaging.messages) == 1
-    assert len({r.message_id for r in results}) == 1
+    assert repeated == original
 
 
 def test_interrupted_send_is_never_repeated(store, database):

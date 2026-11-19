@@ -109,13 +109,14 @@ class CaseMessenger:
             else nullcontext()
         )
         with lock_ctx:
-            existing = self.store.outbound_by_key(thread_id, dedupe_key)
-            if existing is not None and _without_label(existing.request.text) == text:
-                # The same message again, labelled when first sent (labels live in memory only).
-                return existing
-            text = self._labelled(thread_id, cases, text)
             claimed, created = self.store.claim_outbound(
-                thread_id, cases, text, dedupe_key=dedupe_key, at=self.clock(), choices=choices
+                thread_id,
+                cases,
+                self._labelled(thread_id, cases, text),
+                dedupe_key=dedupe_key,
+                at=self.clock(),
+                choices=choices,
+                matches_body=lambda saved: saved == text or _without_label(saved) == text,
             )
             if not created:
                 return claimed
