@@ -360,3 +360,13 @@ def test_no_details_check_goes_out_after_the_first_report():
     )
     case = SimpleNamespace(merchant_id="m", case_id="c")
     asyncio.run(agent._send_confirmations(case, tools))
+
+
+def test_report_wording_rules_reach_the_report_writer():
+    """R179: the report shares the voice, leads with news, and drops lines that say nothing."""
+    assert "How WASEL sounds" in inv.PROMPT["write_report"]
+    assert "earlier_decision" in inv.PROMPT["write_report"]
+    assert "{{voice}}" not in inv.PROMPT["write_report"]
+    assert not inv._says_something("None.") and not inv._says_something(" unknown ")
+    assert inv._says_something("The driver will try again after 5 pm.")
+    assert "will follow up if needed" not in inv.PROMPT["write_message"]

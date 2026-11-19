@@ -59,7 +59,7 @@ def prompts_for(card):
     for name in ("decide", "write_report"):
         for slot, value in CARDS[card].items():
             result[name] = result[name].replace("{{" + slot + "}}", value)
-    for name in ("decide", "write_message"):
+    for name in ("decide", "write_message", "write_report"):
         # NC (owner, 2026-11-19): one shared voice for every message WASEL writes.
         result[name] = result[name].replace("{{voice}}", CORE["voice"])
     return result
@@ -523,6 +523,12 @@ def delay_playbook_for(reason):
     }
 
 
+def _says_something(text) -> bool:
+    """R179: a short-report line that would only say "None" or "Unknown" is left out."""
+    words = (text or "").strip().rstrip(".").lower()
+    return bool(words) and words not in ("none", "no", "unknown", "n/a")
+
+
 class InvestigationReportTools(base.InvestigationTools):
     """The report layout: each covered part, then what each person said, word for word."""
 
@@ -636,7 +642,7 @@ class InvestigationReportTools(base.InvestigationTools):
         lines.append(f"What happened: {report.cause}")
         if history := self._order_history():
             lines.append(history)
-        if not isinstance(report, Report) and getattr(report, "agreement", None):
+        if not isinstance(report, Report) and _says_something(getattr(report, "agreement", None)):
             lines.append(f"Agreed next step: {report.agreement}")
         for item in report.differences or ():
             lines.append(
@@ -918,6 +924,17 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         view["everything_said"] = [
             {"role": c.role.value, "words": c.statement.text} for c in tools._claims()
         ]
+        decided = [
+            p
+            for p in tools.store.case_proposals(tools.merchant_id, tools.case.case_id)
+            if p.decision_words
+        ]
+        if decided:
+            # R179: a report after a decision leads with what changed since it.
+            view["earlier_decision"] = {
+                "decision": decided[-1].decision_words,
+                "decided_at": base._local_time(decided[-1].decided_at),
+            }
         return view
 
     # The loop

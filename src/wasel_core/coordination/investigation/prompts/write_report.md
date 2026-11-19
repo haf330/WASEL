@@ -21,4 +21,10 @@ Fill every part. When something is not known, write "Unknown:" and what is missi
 - `suggestion`: when the next step is already under way, say that no action is needed unless a problem is reported; do not suggest confirming what someone will report anyway. Otherwise, one concrete next move, written to the Branch Manager as a move they can make, such as "Have the warehouse check where the parcel is". Name the option the facts point to, combining the limits people gave, such as when the customer said they can receive it and when the driver said he can come; if no option fits every limit, say which limit blocks it. Never write only "decide" or "arrange the next handling". Arranging and rescheduling are the Branch Manager's. Never suggest a preferred time or asking anyone which later day could work.
 - `if_no_response`: what to do if the merchant or the driver stays silent; null unless the suggestion waits on them.
 
-Refer to people by role. English. Return one JSON object.
+**Newest first.** Start each part with what is newest. If `earlier_decision` is set, the manager already decided once and this is a new report about what happened since: start `cause` with what changed since that decision, in people's words, and give the earlier background in one short sentence at most.
+
+**Wording.** Write as you would tell a busy manager in a chat. Never use field names or terms from these instructions in your text.
+
+{{voice}}
+
+The voice above shapes your wording only; the parts and rules above decide what goes in. Refer to people by role. English. Return one JSON object.
