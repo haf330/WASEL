@@ -17,7 +17,8 @@ from wasel_core.coordination.clocks import clock_fire_time
 from wasel_core.domain.coordination import CoordinationCase, CoordinationTrigger
 from wasel_core.domain.policy import BranchCoordinationLimits
 from wasel_core.memory.coordination import SQLiteCoordinationStore
-from wasel_core.memory.database import InvalidMemory, MemoryConflict, MemoryNotFound, SQLiteDatabase
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import InvalidMemory, MemoryConflict, MemoryNotFound
 from wasel_runtime.settings import FilePolicy
 
 LOCAL = ZoneInfo("Asia/Beirut")

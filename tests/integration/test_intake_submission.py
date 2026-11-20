@@ -14,7 +14,8 @@ from wasel_core.checking import OrderChecker, OrderReviewer, ReviewRefused
 from wasel_core.domain.messaging import MessageSendResult
 from wasel_core.domain.records import utc_now
 from wasel_core.intake.replies import submission_reply
-from wasel_core.memory.database import MemoryUnavailable, SQLiteDatabase
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import MemoryUnavailable
 from wasel_core.memory.order_history import SQLiteOrderHistory
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
 from wasel_core.memory.reconciliations import SQLiteReconciliations

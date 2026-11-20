@@ -8,7 +8,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from wasel_core.memory.database import InvalidMemory, MemoryUnavailable, enable_wal_mode
+from wasel_core.memory.database import enable_wal_mode
+from wasel_core.memory.errors import InvalidMemory, MemoryUnavailable
 
 SIMULATOR_ID = 0x5753494D
 SCHEMA_VERSION = 4

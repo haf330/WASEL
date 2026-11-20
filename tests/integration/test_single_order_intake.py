@@ -17,7 +17,7 @@ from wasel_core.domain.validation import CompanyOrderValidationResult
 from wasel_core.intake.review import SingleOrderConversation
 from wasel_core.intake.semantic import ReviewUnavailable
 from wasel_core.intake.state import FIELDS, Evidence, Intake, Proposal
-from wasel_core.memory.database import MemoryConflict, MemoryNotFound
+from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
 from wasel_core.memory.transient_reviews import TransientOrderReviews
 
 

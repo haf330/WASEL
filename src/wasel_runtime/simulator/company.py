@@ -13,7 +13,7 @@ from wasel_core.domain.logistics import CompanyOrderReadRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
 from wasel_core.domain.pickup import PickupReadRequest
 from wasel_core.domain.validation import CompanyOrderValidationRequest
-from wasel_core.memory.database import MemoryFailure
+from wasel_core.memory.errors import MemoryFailure
 from wasel_runtime.simulator.accounts import SimulatedAccounts
 from wasel_runtime.simulator.coordination import SimulatedCoordination
 from wasel_runtime.simulator.creation import SimulatedCreation

@@ -23,12 +23,12 @@ from wasel_core.domain.memory import SubmissionJournal
 from wasel_core.domain.records import utc_now
 from wasel_core.domain.submission import SubmissionRefused
 from wasel_core.memory.cases import SQLiteCaseStorage
-from wasel_core.memory.database import (
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import (
     InvalidMemory,
     MemoryConflict,
     MemoryNotFound,
     MemoryUnavailable,
-    SQLiteDatabase,
     UnknownCommit,
 )
 from wasel_core.memory.operations import SQLiteOperationMemory

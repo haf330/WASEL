@@ -178,7 +178,7 @@ def test_wrong_account_or_recipient_cannot_consume_checkpoint(world, changed):
 def test_schema_15_requires_explicit_upgrade_and_preserves_draft(tmp_path):
     from wasel_core.conversation.topics import Topic
     from wasel_core.domain.messaging import MessageRecipient
-    from wasel_core.memory.database import InvalidMemory
+    from wasel_core.memory.errors import InvalidMemory
 
     path = tmp_path / "old.sqlite3"
     SQLiteDatabase.initialize(path, dataset="synthetic", version=15)

@@ -13,12 +13,8 @@ from test_order_history import corrected
 from test_order_reconciliation import identity
 from test_single_order_intake import apply, approve, ready, run
 
-from wasel_core.memory.database import (
-    InvalidMemory,
-    MemoryNotFound,
-    MemoryUnavailable,
-    SQLiteDatabase,
-)
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import InvalidMemory, MemoryNotFound, MemoryUnavailable
 from wasel_core.memory.history_view import HistoryView
 from wasel_core.memory.reconciliations import SQLiteReconciliations
 from wasel_core.reconciliation import OrderReconciler

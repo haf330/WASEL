@@ -12,12 +12,8 @@ from wasel_core.conversation.topics import Topic, TopicKind, TopicState
 from wasel_core.domain.order_history import ConfirmedOrderHistory
 from wasel_core.domain.order_review import ReviewKey
 from wasel_core.domain.records import utc_now
-from wasel_core.memory.database import (
-    SCHEMA_VERSION,
-    MemoryConflict,
-    MemoryUnavailable,
-    SQLiteDatabase,
-)
+from wasel_core.memory.database import SCHEMA_VERSION, SQLiteDatabase
+from wasel_core.memory.errors import MemoryConflict, MemoryUnavailable
 from wasel_core.memory.order_history import SQLiteOrderHistory
 from wasel_core.memory.topics import SQLiteTopicMemory
 

@@ -14,12 +14,12 @@ from wasel_core.domain.memory import (
     SubmissionAttempt,
 )
 from wasel_core.memory.cases import SQLiteCaseStorage
-from wasel_core.memory.database import (
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import (
     InvalidMemory,
     MemoryConflict,
     MemoryNotFound,
     MemoryUnavailable,
-    SQLiteDatabase,
 )
 from wasel_core.memory.operations import SQLiteOperationMemory
 

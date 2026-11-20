@@ -9,7 +9,8 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from wasel_core.domain.logistics import ParcelHolder
-from wasel_core.memory.database import MemoryFailure, SQLiteDatabase
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import MemoryFailure
 from wasel_core.memory.operations import SQLiteOperationMemory
 from wasel_runtime.settings import load_settings
 

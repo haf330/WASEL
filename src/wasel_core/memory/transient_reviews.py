@@ -3,7 +3,7 @@
 from threading import RLock
 
 from wasel_core.domain.order_review import OrderReview
-from wasel_core.memory.database import MemoryConflict, MemoryNotFound
+from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
 
 
 class TransientOrderReviews:

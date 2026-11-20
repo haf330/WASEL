@@ -43,7 +43,7 @@ from wasel_core.domain.coordination import (
 )
 from wasel_core.domain.records import Record, Text
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
-from wasel_core.memory.database import MemoryConflict
+from wasel_core.memory.errors import MemoryConflict
 
 HERE = Path(__file__).parent
 # What each role may do, a draft (owner); company facts stay under T009.

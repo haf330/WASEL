@@ -24,7 +24,8 @@ from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.conversation.front_door import Incoming
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.messaging import MessageRecipient
-from wasel_core.memory.database import InvalidMemory, SQLiteDatabase
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import InvalidMemory
 from wasel_runtime.backup import acquire_serve_lock
 from wasel_runtime.geography.settings import load_credentials_file, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger

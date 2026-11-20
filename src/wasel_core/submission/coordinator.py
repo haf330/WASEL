@@ -9,7 +9,7 @@ from wasel_core.domain.creation import CompanyOrderCreationRequest, CompanyOrder
 from wasel_core.domain.order_review import ReviewKey
 from wasel_core.domain.records import utc_now
 from wasel_core.domain.submission import SubmissionExecution, SubmissionOutcome, SubmissionRefused
-from wasel_core.memory.database import MemoryFailure
+from wasel_core.memory.errors import MemoryFailure
 from wasel_core.ports.submission import PreparedCreationPort, SubmissionStore
 
 

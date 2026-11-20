@@ -11,7 +11,7 @@ from wasel_core.domain.reconciliation import (
     SavedFoundApplicationOutcome,
 )
 from wasel_core.domain.records import utc_now
-from wasel_core.memory.database import MemoryFailure
+from wasel_core.memory.errors import MemoryFailure
 from wasel_core.ports.accounts import AccountContextPort
 from wasel_core.ports.lookup import CompanyOrderLookupPort
 from wasel_core.ports.reconciliation import ReconciliationStore

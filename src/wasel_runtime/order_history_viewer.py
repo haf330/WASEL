@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
-from wasel_core.memory.database import MemoryFailure, MemoryNotFound
+from wasel_core.memory.errors import MemoryFailure, MemoryNotFound
 from wasel_core.memory.history_view import HistoryView
 from wasel_runtime.history_page import STYLE, page
 

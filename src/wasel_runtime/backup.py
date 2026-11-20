@@ -15,13 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
-from wasel_core.memory.database import (
-    APPLICATION_ID,
-    SCHEMA_VERSION,
-    InvalidMemory,
-    MemoryFailure,
-    MemoryUnavailable,
-)
+from wasel_core.memory.database import APPLICATION_ID, SCHEMA_VERSION
+from wasel_core.memory.errors import InvalidMemory, MemoryFailure, MemoryUnavailable
 from wasel_runtime.geography.settings import load_geo_settings
 from wasel_runtime.intake_geography import IntakeGeographySettings
 from wasel_runtime.settings import RuntimeSettings

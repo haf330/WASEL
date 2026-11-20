@@ -19,7 +19,8 @@ from wasel_core.coordination.investigation.agent import case_file_content
 from wasel_core.domain.coordination import CoordinationRole
 from wasel_core.geography.execution import DependencyFailure
 from wasel_core.memory.coordination import SQLiteCoordinationStore
-from wasel_core.memory.database import InvalidMemory, SQLiteDatabase
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import InvalidMemory
 from wasel_runtime.settings import RuntimeSettings
 
 

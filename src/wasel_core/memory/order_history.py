@@ -1,8 +1,8 @@
 """Immutable synthetic confirmation archives and a trusted local timeline read."""
 
 from wasel_core.domain.order_history import ConfirmedOrderHistory
-from wasel_core.memory.database import InvalidMemory, MemoryConflict
-from wasel_core.memory.operations import decode
+from wasel_core.memory.errors import InvalidMemory, MemoryConflict
+from wasel_core.memory.rows import decode
 from wasel_core.memory.submissions import SQLiteSubmissions
 
 

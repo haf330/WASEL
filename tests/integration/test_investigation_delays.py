@@ -29,7 +29,7 @@ from wasel_core.domain.coordination import (
 )
 from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.domain.policy import CoordinationTimings
-from wasel_core.memory.database import MemoryConflict
+from wasel_core.memory.errors import MemoryConflict
 
 staff_case = staff_support.staff_case
 

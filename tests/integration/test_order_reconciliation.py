@@ -25,12 +25,8 @@ from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.reconciliation import ReconciliationRefused
 from wasel_core.domain.records import utc_now
 from wasel_core.memory.cases import SQLiteCaseStorage
-from wasel_core.memory.database import (
-    InvalidMemory,
-    MemoryUnavailable,
-    SQLiteDatabase,
-    UnknownCommit,
-)
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import InvalidMemory, MemoryUnavailable, UnknownCommit
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
 from wasel_core.memory.reconciliations import SQLiteReconciliations
 from wasel_core.memory.submissions import SQLiteSubmissions
@@ -625,7 +621,7 @@ def test_atomic_audit_rollback_preserves_found_observation(uncertain, database, 
 
     probe = Interrupted(company)
     if stage == "claim":
-        from wasel_core.memory.database import MemoryConflict
+        from wasel_core.memory.errors import MemoryConflict
 
         with pytest.raises(MemoryConflict):
             reconcile(database, probe, uncertain.execution.key)

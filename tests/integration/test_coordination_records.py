@@ -28,12 +28,8 @@ from wasel_core.domain.logistics import CompanyOrderReadRequest, ParcelHolder
 from wasel_core.domain.messaging import MessageChoice, MessageRecipient, MessageSendResult
 from wasel_core.domain.policy import BranchCoordinationLimits
 from wasel_core.memory.coordination import SQLiteCoordinationStore
-from wasel_core.memory.database import (
-    InvalidMemory,
-    MemoryConflict,
-    MemoryNotFound,
-    SQLiteDatabase,
-)
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import InvalidMemory, MemoryConflict, MemoryNotFound
 from wasel_runtime.__main__ import main
 from wasel_runtime.settings import FilePolicy, RuntimeSettings, load_settings
 from wasel_runtime.simulator.client import SimulatorHTTPClient

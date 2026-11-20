@@ -214,7 +214,7 @@ def test_reset_cannot_touch_application_database(company, database, sample_case)
 
     store = SQLiteCaseStorage(database)
     asyncio.run(store.create_case(sample_case))
-    from wasel_core.memory.database import InvalidMemory
+    from wasel_core.memory.errors import InvalidMemory
 
     with pytest.raises(InvalidMemory) as error:
         SimulatorState(database.path).reset()

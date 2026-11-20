@@ -24,7 +24,7 @@ from wasel_core.domain.pickup import (
 )
 from wasel_core.domain.policy import CompanyPolicy
 from wasel_core.domain.records import Record, Timestamp, utc_now
-from wasel_core.memory.database import MemoryConflict, MemoryNotFound
+from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
 from wasel_core.ports.messaging import MessagingPort
 from wasel_core.ports.pickup import CompanyPickupPort
 

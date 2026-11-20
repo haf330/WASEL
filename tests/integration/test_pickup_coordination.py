@@ -220,7 +220,7 @@ def test_outcome_recorded_only_once(company, creation_request, database, simulat
     seeded(company, creation_request)
     pickup, _, store = coordinator(company, database, simulator_settings)
     request = asyncio.run(pickup.request_pickup(context(company), uuid4(), confirmation="yes"))
-    from wasel_core.memory.database import MemoryConflict
+    from wasel_core.memory.errors import MemoryConflict
 
     with pytest.raises(MemoryConflict):
         store.record_outcome(request)

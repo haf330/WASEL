@@ -14,7 +14,8 @@ from wasel_core.conversation.topics import (
 )
 from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
-from wasel_core.memory.database import MemoryConflict, SQLiteDatabase
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import MemoryConflict
 
 
 def _topic(row) -> Topic:

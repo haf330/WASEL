@@ -5,6 +5,13 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
+from wasel_core.memory.errors import (
+    InvalidMemory,
+    MemoryConflict,
+    MemoryUnavailable,
+    UnknownCommit,
+)
+
 APPLICATION_ID = 0x57415345
 SCHEMA_VERSION = 27
 MIGRATIONS = {
@@ -266,30 +273,6 @@ MIGRATIONS = {
         "CREATE TABLE frinzo_apologies (person TEXT PRIMARY KEY, since TEXT NOT NULL)",
     ),
 }
-
-
-class MemoryFailure(RuntimeError):
-    code = "memory_failure"
-
-
-class MemoryUnavailable(MemoryFailure):
-    code = "temporarily_unavailable"
-
-
-class InvalidMemory(MemoryFailure):
-    code = "invalid_stored_data"
-
-
-class MemoryConflict(MemoryFailure):
-    code = "conflict"
-
-
-class MemoryNotFound(MemoryFailure):
-    code = "not_found"
-
-
-class UnknownCommit(MemoryFailure):
-    code = "unknown"
 
 
 def enable_wal_mode(path: Path, *, timeout_seconds: float = 5.0) -> None:

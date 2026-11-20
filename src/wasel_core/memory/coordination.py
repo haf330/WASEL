@@ -39,14 +39,9 @@ from wasel_core.domain.coordination import (
 from wasel_core.domain.exceptions import AttributedStatement
 from wasel_core.domain.memory import AuditEntry
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
-from wasel_core.memory.cases import insert_audit
-from wasel_core.memory.database import (
-    InvalidMemory,
-    MemoryConflict,
-    MemoryNotFound,
-    SQLiteDatabase,
-)
-from wasel_core.memory.operations import decode, timestamp
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import InvalidMemory, MemoryConflict, MemoryNotFound
+from wasel_core.memory.rows import decode, insert_audit, timestamp
 
 INBOUND, OUTBOUND = "inbound", "outbound"
 REPLY_WAKE_PREFIX = "reply_from_"

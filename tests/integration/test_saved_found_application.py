@@ -33,7 +33,8 @@ from wasel_core.domain.cases import OrderCaseFile, OrderConfirmation, OrderSubmi
 from wasel_core.domain.reconciliation import ReconciliationRefused, SavedFoundApplication
 from wasel_core.domain.records import utc_now
 from wasel_core.memory.cases import SQLiteCaseStorage
-from wasel_core.memory.database import InvalidMemory, MemoryUnavailable, SQLiteDatabase
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import InvalidMemory, MemoryUnavailable
 from wasel_core.memory.reconciliations import SQLiteReconciliations
 from wasel_core.reconciliation import apply_saved_found
 from wasel_runtime.simulator.company import SimulatedCompany

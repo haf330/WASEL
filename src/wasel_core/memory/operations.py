@@ -3,8 +3,6 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import TypeAdapter, ValidationError
-
 from wasel_core.domain.memory import (
     AuditEntry,
     Conversation,
@@ -13,20 +11,9 @@ from wasel_core.domain.memory import (
     SubmissionAttempt,
     SubmissionJournal,
 )
-from wasel_core.domain.records import Timestamp
-from wasel_core.memory.cases import insert_audit
-from wasel_core.memory.database import InvalidMemory, MemoryConflict, MemoryNotFound, SQLiteDatabase
-
-
-def decode(record_type, payload):
-    try:
-        return record_type.model_validate_json(payload)
-    except ValidationError as error:
-        raise InvalidMemory("stored operation record is malformed") from error
-
-
-def timestamp(at: datetime) -> datetime:
-    return TypeAdapter(Timestamp).validate_python(at)
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import InvalidMemory, MemoryConflict, MemoryNotFound
+from wasel_core.memory.rows import decode, insert_audit, timestamp
 
 
 class SQLiteOperationMemory:
