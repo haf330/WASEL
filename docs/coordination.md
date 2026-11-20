@@ -39,8 +39,8 @@ runs and no model is called.
      naming no order to the case whose latest question it answers, and to hold when it answers
      two or none (M127). Live check (M127): 11 of 14 right on the 21 approved items and 8 of 12
      on 18 held-out items, 0 wrong; 7 of 26 still held. OpenAI's Decisions API was tried first and
-     held far more (M121, M122); its adapter (`wasel_runtime/coordination_decisions.py`) is kept
-     but no longer called, so routing calls keep zero data retention.
+     held far more (M121, M122); its adapter was removed on 2026-11-20 (it is in Git history),
+     so routing calls keep zero data retention.
   An unclear or failed result stays saved but unassigned, and a fixed line asks which order, with
   one tap per order ("Order N", the order number and a neutral issue label) plus "Something else"
   for up to nine cases. The text stands alone for channels without taps. A later explicit
