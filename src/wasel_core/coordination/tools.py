@@ -20,6 +20,7 @@ from wasel_core.coordination.messages import BANNER, SEPARATOR
 from wasel_core.coordination.timing import working_time
 from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.coordination import (
+    WAITING_KINDS,
     CaseCause,
     CaseClaim,
     CaseDeadline,
@@ -35,6 +36,8 @@ from wasel_core.domain.coordination import (
     OutboundMessage,
     OutboundState,
     ProposalState,
+    WakeReason,
+    reply_from,
 )
 from wasel_core.domain.exceptions import AttributedStatement
 from wasel_core.domain.logistics import CompanyOrderReadRequest, LogisticsReadStatus
@@ -56,11 +59,11 @@ FOLLOW_THROUGH_QUESTION = ("Will you do this? Please reply.", "هل ستقوم �
 
 # M134: what models see as the wake reason; `order_changed` read as "order data changed" (R158).
 MODEL_WAKE_NAMES = {
-    "order_changed": "new_company_step",
+    WakeReason.ORDER_CHANGED: "new_company_step",
     # SV37: the agreed step's check time passed and the company record shows no update.
-    "agreed_step_due": "agreed_step_due_no_company_update",
-    "decided_step_due": "decided_step_due_no_company_update",
-    "setback_after_decision": "new_delay_after_decision",
+    WakeReason.AGREED_STEP_DUE: "agreed_step_due_no_company_update",
+    WakeReason.DECIDED_STEP_DUE: "decided_step_due_no_company_update",
+    WakeReason.SETBACK_AFTER_DECISION: "new_delay_after_decision",
 }
 # Statuses that never show an agreed or decided step happened.
 NOT_COMPLETION = ("Delayed", "Delay", "Request Cancel")
@@ -225,16 +228,10 @@ class CaseTools:
         return {"proposal_id": str(proposal.proposal_id), "from_step": started, "seen": seen}
 
     def _waiting_threads(self) -> set:
-        waiting_kinds = (
-            DeadlineKind.REMINDER,
-            DeadlineKind.PROPOSE_WITHOUT_ANSWER,
-            DeadlineKind.MANAGER_FLAG,
-            DeadlineKind.FOLLOW_THROUGH_SILENT,
-        )
         return {
             deadline.thread_id
             for deadline in self.store.case_deadlines(self.merchant_id, self.case.case_id)
-            if deadline.state == DeadlineState.PENDING and deadline.kind in waiting_kinds
+            if deadline.state == DeadlineState.PENDING and deadline.kind in WAITING_KINDS
         }
 
     def _awaiting_reply(self, thread_id) -> bool:
@@ -756,7 +753,7 @@ class CaseTools:
 
     def _require_replies_in(self) -> None:
         """Answers still coming could change the conclusion; only the deadline ends the wait."""
-        if self.wake.reason == "no_answer":
+        if self.wake.reason == WakeReason.NO_ANSWER:
             return
         waiting = [
             participant.role.value
@@ -1221,7 +1218,7 @@ class CaseTools:
         if (
             not is_cancellation(self.store, self.case)
             or self.checked_everyone_asked
-            or self.wake.reason != "case_opened"
+            or self.wake.reason != WakeReason.CASE_OPENED
         ):
             return
         self.checked_everyone_asked = True
@@ -1264,7 +1261,7 @@ class CaseTools:
         self._require_merchant_told(proposal)
         self._check_everyone_asked_once()
         if (
-            self.wake.reason == f"reply_from_{CoordinationRole.BRANCH_MANAGER.value}"
+            self.wake.reason == reply_from(CoordinationRole.BRANCH_MANAGER)
             and proposal is not None
             and proposal.state == ProposalState.PENDING
             and self._report_manager_replied(proposal)

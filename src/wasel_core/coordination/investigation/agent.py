@@ -43,6 +43,8 @@ from wasel_core.domain.coordination import (
     InboundMessage,
     OutboundMessage,
     OutboundState,
+    WakeReason,
+    reply_from,
 )
 from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure
@@ -955,7 +957,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         role = CoordinationRole.PARCEL_HOLDER
         if (
             stage != "decided"
-            or tools.wake.reason not in ("reply", f"reply_from_{role.value}")
+            or tools.wake.reason not in (WakeReason.REPLY, reply_from(role))
             or is_cancellation(tools.store, tools.case)
         ):
             return None
@@ -1005,7 +1007,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         if (
             stage != "investigating"
             or not self._manager_task(tools)
-            or tools.wake.reason != f"reply_from_{CoordinationRole.BRANCH_MANAGER.value}"
+            or tools.wake.reason != reply_from(CoordinationRole.BRANCH_MANAGER)
         ):
             return None
         number, message = self._latest_from(tools, CoordinationRole.BRANCH_MANAGER)

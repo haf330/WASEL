@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from wasel_core.domain.coordination import (
+    REPLY_FROM,
     CancellationRejection,
     CaseCause,
     CaseClaim,
@@ -34,6 +35,8 @@ from wasel_core.domain.coordination import (
     OutboundState,
     PersonThread,
     ProposalState,
+    WakeReason,
+    reply_from,
 )
 from wasel_core.domain.exceptions import AttributedStatement
 from wasel_core.domain.memory import AuditEntry
@@ -44,7 +47,6 @@ from wasel_core.memory.errors import InvalidMemory, MemoryConflict, MemoryNotFou
 from wasel_core.memory.rows import decode, insert_audit, timestamp
 
 INBOUND, OUTBOUND = "inbound", "outbound"
-REPLY_WAKE_PREFIX = "reply_from_"
 
 
 def _instant(at: datetime) -> str:
@@ -236,7 +238,7 @@ class SQLiteCoordinationStore:
                 (str(case.case_id),),
             ).fetchone()
             pending = self._decode_deadline(row) if row else None
-            if pending and (pending.note or "").startswith(REPLY_WAKE_PREFIX):
+            if pending and (pending.note or "").startswith(REPLY_FROM):
                 if pending.due_at <= trigger.recorded_at:
                     return case, True, pending
             if pending:
@@ -246,7 +248,9 @@ class SQLiteCoordinationStore:
                 kind=DeadlineKind.WAKE,
                 due_at=trigger.recorded_at,
                 created_at=trigger.recorded_at,
-                note="case_opened" if case.case_id == candidate.case_id else "trigger_received",
+                note=WakeReason.CASE_OPENED
+                if case.case_id == candidate.case_id
+                else WakeReason.TRIGGER_RECEIVED,
                 attempt=pending.attempt if pending else 0,
             )
             con.execute(
@@ -1120,7 +1124,7 @@ class SQLiteCoordinationStore:
                 # A queued manager decision still needs the manager-specific handling
                 # even if another participant adds information before the wake starts.
                 if (
-                    pending.note == f"{REPLY_WAKE_PREFIX}{CoordinationRole.BRANCH_MANAGER.value}"
+                    pending.note == reply_from(CoordinationRole.BRANCH_MANAGER)
                     and pending.due_at <= deadline.created_at
                 ):
                     note = pending.note

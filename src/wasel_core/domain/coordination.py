@@ -294,6 +294,37 @@ class DeadlineKind(StrEnum):
     WAKE = "wake"
 
 
+# Deadlines that wait while a merchant's messages are held (CR3).
+SILENCE_KINDS = (
+    DeadlineKind.REMINDER,
+    DeadlineKind.PROPOSE_WITHOUT_ANSWER,
+    DeadlineKind.FOLLOW_THROUGH_SILENT,
+)
+# Deadlines that mean someone was asked and has not answered yet.
+WAITING_KINDS = (*SILENCE_KINDS, DeadlineKind.MANAGER_FLAG)
+
+
+class WakeReason(StrEnum):
+    """Why a case agent wakes. A reply from a known person wakes it as `reply_from(role)`."""
+
+    CASE_OPENED = "case_opened"
+    TRIGGER_RECEIVED = "trigger_received"
+    ORDER_CHANGED = "order_changed"
+    NO_ANSWER = "no_answer"
+    REPLY = "reply"
+    # SV37: the agreed step's check time passed and the company record shows no update.
+    AGREED_STEP_DUE = "agreed_step_due"
+    DECIDED_STEP_DUE = "decided_step_due"  # M142
+    SETBACK_AFTER_DECISION = "setback_after_decision"
+
+
+REPLY_FROM = "reply_from_"
+
+
+def reply_from(role) -> str:
+    return f"{REPLY_FROM}{role.value}"
+
+
 class DeadlineState(StrEnum):
     PENDING = "pending"
     FIRED = "fired"

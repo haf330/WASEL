@@ -38,6 +38,8 @@ from wasel_core.domain.coordination import (
     OutboundMessage,
     OutboundState,
     ProposalState,
+    WakeReason,
+    reply_from,
 )
 from wasel_core.domain.records import Record, Text
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
@@ -110,7 +112,6 @@ PEOPLE_ROLES = (
 DETAILS = re.compile(r"(full )?(details?|report)[.!?]?|تفاصيل|التفاصيل")
 
 # M143: the wake reason when a delay step arrives after the manager's decision.
-SETBACK_AFTER_DECISION = "setback_after_decision"
 
 EXPECTS_REPLY = ("question", "request", "confirmation")
 
@@ -398,15 +399,15 @@ class InvestigatorBase(CaseAgentBase):
         await self._read_replies(tools)
         proposal = tools._proposal()
         if proposal is not None and proposal.state == ProposalState.PENDING:
-            if tools.wake.reason == f"reply_from_{CoordinationRole.BRANCH_MANAGER.value}":
+            if tools.wake.reason == reply_from(CoordinationRole.BRANCH_MANAGER):
                 return await self._after_report(case, tools)
             return await self._steps(case, tools, "report_with_manager")
         if proposal is not None and not self._manager_task(tools):
             if await self._follow_through(case, tools) and tools.finished is not None:
                 return WakeOutcome(tools.finished)
             if tools._decision_watch() is not None and tools.wake.reason in (
-                "order_changed",
-                "trigger_received",
+                WakeReason.ORDER_CHANGED,
+                WakeReason.TRIGGER_RECEIVED,
             ):
                 return await self._check_decision_steps(case, tools)
             return await self._steps(case, tools, self._decided_stage(tools))
@@ -1089,7 +1090,7 @@ class InvestigatorBase(CaseAgentBase):
             )
             # M143 (owner, 2026-11-19): ask at once what happened, then report anew.
             self._trace(case, "decision_follow_up", setback_step=setback.sequence)
-            tools.wake = replace(tools.wake, reason=SETBACK_AFTER_DECISION)
+            tools.wake = replace(tools.wake, reason=WakeReason.SETBACK_AFTER_DECISION)
             return await self._steps(case, tools, "following_up")
         return WakeOutcome("waiting")
 

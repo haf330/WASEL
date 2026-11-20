@@ -42,6 +42,9 @@ from wasel_core.domain.company_events import (
     FeedPoll,
 )
 from wasel_core.domain.coordination import (
+    REPLY_FROM,
+    SILENCE_KINDS,
+    WAITING_KINDS,
     CancellationRejection,
     CancellationRejectionsRequest,
     CaseDeadline,
@@ -56,6 +59,8 @@ from wasel_core.domain.coordination import (
     OutboundMessage,
     OutboundState,
     ProposalState,
+    WakeReason,
+    reply_from,
 )
 from wasel_core.domain.coordination_reads import (
     ActiveCoordinationOrdersRequest,
@@ -78,7 +83,7 @@ from wasel_core.geography.execution import (
     LimitReached,
     UsageAllowance,
 )
-from wasel_core.memory.coordination import REPLY_WAKE_PREFIX, SQLiteCoordinationStore
+from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.ports.messaging import MessagingPort
 
 MAX_PERSON_TEXT = 2000
@@ -87,12 +92,6 @@ MAX_PERSON_TEXT = 2000
 WAITING_WINDOW = timedelta(hours=24)
 MAX_ORDER_CHOICES = 9
 OTHER_CHOICE = "other"
-# Deadlines that wait while a merchant's messages are held (CR3).
-SILENCE_KINDS = (
-    DeadlineKind.REMINDER,
-    DeadlineKind.PROPOSE_WITHOUT_ANSWER,
-    DeadlineKind.FOLLOW_THROUGH_SILENT,
-)
 ISSUE_LABEL = {
     CaseTrigger.REJECTED_CANCELLATION: "Cancellation",
     CaseTrigger.DELAY: "Delay",
@@ -101,11 +100,6 @@ ISSUE_LABEL = {
 }
 # Consecutive failed wakes before a person is asked to look, rather than retrying forever.
 MAX_WAKE_ATTEMPTS = 3
-
-
-# SV37: the wake reason when an agreed next step is due and the company record is unchanged.
-AGREED_STEP_DUE = "agreed_step_due"
-DECIDED_STEP_DUE = "decided_step_due"  # M142
 
 
 @dataclass(frozen=True)
@@ -584,11 +578,11 @@ class CaseCoordinator:
             outcome = "no_open_case"
             for case in self.store.cases_for_order(merchant, event.company_order_number):
                 if case.is_open and self._can_wake(case):
-                    marker = self._wake_marker(case, "order_changed")
+                    marker = self._wake_marker(case, WakeReason.ORDER_CHANGED)
                     if defer_wake is not None:
-                        defer_wake.append((case, "order_changed", marker))
+                        defer_wake.append((case, WakeReason.ORDER_CHANGED, marker))
                     else:
-                        await self._wake(case, "order_changed", marker)
+                        await self._wake(case, WakeReason.ORDER_CHANGED, marker)
                     outcome = "woke_case"
         self.store.record_feed_event(
             merchant,
@@ -933,18 +927,12 @@ class CaseCoordinator:
 
     def _waiting_cases(self, thread, open_cases, now):
         """Cases waiting for this person's answer to a message sent within the last 24 hours."""
-        waiting_kinds = (
-            DeadlineKind.REMINDER,
-            DeadlineKind.PROPOSE_WITHOUT_ANSWER,
-            DeadlineKind.MANAGER_FLAG,
-            DeadlineKind.FOLLOW_THROUGH_SILENT,
-        )
         found = []
         for case in open_cases:
             pending = any(
                 d.thread_id == thread.thread_id
                 and d.state == DeadlineState.PENDING
-                and d.kind in waiting_kinds
+                and d.kind in WAITING_KINDS
                 for d in self.store.case_deadlines(case.merchant_id, case.case_id)
             )
             if not pending:
@@ -968,7 +956,7 @@ class CaseCoordinator:
             if role == CoordinationRole.BRANCH_MANAGER:
                 # Only the manager's attention clears a flag, not someone else writing in.
                 self.store.clear_flag(case.merchant_id, case.case_id)
-            reason = f"{REPLY_WAKE_PREFIX}{role.value}"
+            reason = reply_from(role)
             # Replace the marker so a wake already in flight cannot resolve this reply's work.
             marker = self._wake_marker(case, reason, replace_pending=True)
             wakes.append((case, reason, marker))
@@ -978,7 +966,7 @@ class CaseCoordinator:
         final_marker = items[-1][2]
         merchant = items[0][0].merchant_id
         for idx, (case, reason, marker) in enumerate(items):
-            if reason.startswith(REPLY_WAKE_PREFIX):
+            if reason.startswith(REPLY_FROM):
                 # A newer reply may already have replaced this marker.
                 await self._wake(case, reason, marker)
                 continue
@@ -1156,7 +1144,11 @@ class CaseCoordinator:
         if deadline.kind == DeadlineKind.DECISION_NOT_SEEN:
             # Judge any newer step first, so the notice never contradicts a step already there.
             if changed:
-                await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
+                await self._wake(
+                    case,
+                    WakeReason.ORDER_CHANGED,
+                    self._wake_marker(case, WakeReason.ORDER_CHANGED),
+                )
             current = self.store.load_case(merchant, case.case_id)
             if current.is_open and self._proposal_pending(current):
                 # R190: a newer report already waits for the manager; the old check is moot.
@@ -1166,22 +1158,32 @@ class CaseCoordinator:
                 # M142: not a fixed notice; the agent follows up with the people, then reports.
                 self._trace(current, "decision_follow_up")
                 await self._wake(
-                    current, DECIDED_STEP_DUE, self._wake_marker(current, DECIDED_STEP_DUE)
+                    current,
+                    WakeReason.DECIDED_STEP_DUE,
+                    self._wake_marker(current, WakeReason.DECIDED_STEP_DUE),
                 )
             return True
         if changed:
-            await self._wake(case, "order_changed", self._wake_marker(case, "order_changed"))
+            await self._wake(
+                case, WakeReason.ORDER_CHANGED, self._wake_marker(case, WakeReason.ORDER_CHANGED)
+            )
         elif deadline.kind == DeadlineKind.REMINDER:
             await self._remind(case, deadline)
         elif deadline.kind == DeadlineKind.PROPOSE_WITHOUT_ANSWER:
             if not self._proposal_pending(case):
-                await self._wake(case, "no_answer", self._wake_marker(case, "no_answer"))
+                await self._wake(
+                    case, WakeReason.NO_ANSWER, self._wake_marker(case, WakeReason.NO_ANSWER)
+                )
         elif deadline.kind == DeadlineKind.TIMELINE_CHECK:
             if is_watching(self.store, case) and not self._followed_up(case):
                 # SV37 (owner, 2026-11-17): the agreed step's check time passed with no company
                 # update. Wake the agent once per agreement to follow up with the people.
                 self._trace(case, "agreed_step_followup")
-                await self._wake(case, AGREED_STEP_DUE, self._wake_marker(case, AGREED_STEP_DUE))
+                await self._wake(
+                    case,
+                    WakeReason.AGREED_STEP_DUE,
+                    self._wake_marker(case, WakeReason.AGREED_STEP_DUE),
+                )
             else:
                 self._schedule_timeline_check(case)
         elif deadline.kind == DeadlineKind.FOLLOW_THROUGH_SILENT:
@@ -1331,7 +1333,7 @@ class CaseCoordinator:
                 while True:
                     if not self.store.deadline_is_pending(merchant, current_marker.deadline_id):
                         return
-                    if (current_marker.note or "").startswith(REPLY_WAKE_PREFIX):
+                    if (current_marker.note or "").startswith(REPLY_FROM):
                         current_reason = current_marker.note
                     case = self._handling_case(self.store.load_case(merchant, case.case_id))
                     if not case.is_open:
@@ -1348,8 +1350,8 @@ class CaseCoordinator:
                     case = self._handling_case(self.store.load_case(merchant, case.case_id))
                     # The reply is already attached when the wake takes its watermark.
                     if (
-                        current_reason not in (AGREED_STEP_DUE, "reply")
-                        and not current_reason.startswith(REPLY_WAKE_PREFIX)
+                        current_reason not in (WakeReason.AGREED_STEP_DUE, WakeReason.REPLY)
+                        and not current_reason.startswith(REPLY_FROM)
                         and is_watching(self.store, case)
                         and history.current_step.sequence <= case.last_seen_step
                         and self.store.case_watermark(merchant, case.case_id) == before_watermark
@@ -1423,10 +1425,10 @@ class CaseCoordinator:
     @staticmethod
     def _next_wake_reason(before: tuple[int, int, int], after: tuple[int, int, int]) -> str:
         if after[0] > before[0]:
-            return "reply"
+            return WakeReason.REPLY
         if after[2] > before[2]:
-            return "order_changed"
-        return "trigger_received"
+            return WakeReason.ORDER_CHANGED
+        return WakeReason.TRIGGER_RECEIVED
 
     def _retry(self, case, marker, code) -> None:
         """Keep the work: try later, and after repeated failures ask a person to look."""
