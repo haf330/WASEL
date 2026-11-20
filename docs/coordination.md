@@ -110,8 +110,9 @@ starts the same watch at once (M147, 2026-11-20); its check time comes from the 
 `read_decision` returns as `latest` and `time_words`. A task reopens the investigation with `manager_instruction`: the agent asks
 exactly what was asked, of the person named, at most one follow-up if the reply does not answer it, then
 tells the manager, suggesting rather than taking any next step. A manager's later message during a task is
-read as a decision first; that path still closes at once when nobody must act (not yet
-covered by M147). Someone asked to act must say whether they will (`read_follow_through`).
+read as a decision first. That decision is saved as its own decided record (same report, the
+manager's words; the task's record is kept) and carried out exactly like one on the report, so the
+yes question, watch, check and follow-up read the decision, not the task (M148). Someone asked to act must say whether they will (`read_follow_through`).
 When everyone asked to act says they will, the case stays open and watches the company record (M131).
 New steps are read once each by `read_decision_step`; the case closes on a newer step that shows the
 decision happened. Delayed or Request Cancel never counts and sends the manager a fixed update;
@@ -480,9 +481,7 @@ runner for polls/sweeps/`run_due`, and every real adapter remain incomplete. Tri
 one-open-case enforcement are transactional across workers; concurrent execution of case agents
 is not protected by a distributed wake lock. Code cannot check that a
 message told to someone matches the manager's decision. Live multi-case routing has been probed on invented
-cases; the extra clarification rate needs an owner decision. When a decision made after a manager task asks
-someone to act, their follow-through still runs through the investigator rather than the usual follow-through
-path.
+cases; the extra clarification rate needs an owner decision.
 
 
 ## Earlier verification checkpoints (historical)

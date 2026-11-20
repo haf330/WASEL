@@ -967,6 +967,44 @@ class CaseTools:
             return {"recorded": "declined", "next": "Tell nobody. Wait for new evidence."}
         return {"recorded": state.value, "next": "Tell those who need it with tell_decision."}
 
+    def record_decision_after_task(self, message_number, quote, decision) -> CaseProposal:
+        """M148: save the manager's decision given after a task as its own decided record, so
+        everything that reads the latest record reads the decision, not the task."""
+        proposal = self._proposal()
+        if proposal is None or proposal.state != ProposalState.DECLINED:
+            raise ToolRefused("No report was set aside for a manager task.")
+        message = self._inbound(message_number)
+        if self._participants()[
+            message.thread_id
+        ].role != CoordinationRole.BRANCH_MANAGER or self.store.load_thread(
+            message.thread_id
+        ).recipient != self._contact(CoordinationRole.BRANCH_MANAGER):
+            raise ToolRefused("Only the report's Branch Manager decides.")
+        if message.received_at < proposal.decided_at:
+            raise ToolRefused("That message came before the task.")
+        if not contains_exact(message.text, quote):
+            raise ToolRefused("quote must be the manager's exact deciding words")
+        state = {
+            "approve": ProposalState.APPROVED,
+            "change": ProposalState.CHANGED,
+            "decline": ProposalState.DECLINED,
+        }[decision]
+        decided = self.store.decide_after_task(
+            self.merchant_id,
+            proposal.proposal_id,
+            state=state,
+            decided_by=self.store.load_thread(message.thread_id).recipient.recipient_reference,
+            decision_message_id=message.message_id,
+            decision_words=quote.strip(),
+            decided_at_step=self.history.current_step.sequence,
+            at=self.clock(),
+        )
+        self.store.cancel_deadlines(
+            self.merchant_id, self.case.case_id, at=self.clock(), thread_id=message.thread_id
+        )
+        self.store.clear_flag(self.merchant_id, self.case.case_id)
+        return decided
+
     async def _tool_tell_decision(self, action) -> dict:
         proposal = self._proposal()
         if proposal is None or proposal.state not in (

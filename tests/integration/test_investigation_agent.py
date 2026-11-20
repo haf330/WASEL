@@ -746,9 +746,9 @@ def test_simulated_times_follow_each_story(tmp_path, models, case):
     assert len(days) == len({spec.split()[0] for spec in case["times"]["steps"]})
 
 
-def test_a_manager_decision_after_a_task_closes_the_case(tmp_path, models):
+def test_a_manager_decision_after_a_task_tells_everyone_and_is_watched(tmp_path, models):
     # R146: after a task, the manager's decision went to the decider and nobody was told (owner,
-    # 2026-11-14).
+    # 2026-11-14). M148: an approved plan nobody must act on is then watched, not closed.
     play = started(
         tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
     )
@@ -799,7 +799,8 @@ def test_a_manager_decision_after_a_task_closes_the_case(tmp_path, models):
     )
     asyncio.run(play.reply("manager", "fine, the branch will arrange a redelivery"))
     assert len(models.m["decide"].seen) == decides  # read as a decision, not handed to the decider
-    assert "closed" in play.status().lower()
+    assert "open" in play.status().lower()
+    assert "decision_watch_started" in [e.kind for e in play._trace()]
     closings = [seen for seen in models.m["write_message"].seen if seen.get("kind") == "closing"]
     assert [c["to"] for c in closings] == ["merchant", "parcel_holder"]
     assert "open_decision_after_task" in [e.kind for e in play._trace()]

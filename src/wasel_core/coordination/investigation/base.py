@@ -843,6 +843,13 @@ class InvestigatorBase(CaseAgentBase):
                 case, "manager_task", proposal_id=str(proposal.proposal_id), task=read.task or quote
             )
             return await self._steps(case, tools, "investigating")
+        return await self._carry_out_decision(case, tools, read, number, quote, "chain_result")
+
+    async def _carry_out_decision(self, case, tools, read, number, quote, issue) -> WakeOutcome:
+        """Tell everyone a recorded decision. Close a decline at once; watch an approved step.
+
+        Shared by a decision on the report and one given after a manager task (M148).
+        """
         people = self._case_people(tools)
         acting = False
         for role, step in people:
@@ -860,7 +867,10 @@ class InvestigatorBase(CaseAgentBase):
                 case, tools, closing, "The manager decided.", kind="closing", asks_to_act=asks
             )
             if problems:
-                self._trace(case, "chain_result", result=None, refused=problems)
+                if issue == "chain_result":
+                    self._trace(case, issue, result=None, refused=problems)
+                else:
+                    self._trace(case, issue, result="; ".join(problems))
         if not acting and read.kind == "decline":
             # Declined, or the manager took the case over: nothing is left to watch.
             await self._run(

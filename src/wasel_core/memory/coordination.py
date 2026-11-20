@@ -1369,6 +1369,79 @@ class SQLiteCoordinationStore:
             self._audit(con, merchant_id, "coordination.proposal_decided", proposal_id, state)
         return decided
 
+    def decide_after_task(
+        self,
+        merchant_id: str,
+        task_proposal_id: UUID,
+        *,
+        state: ProposalState,
+        decided_by: str,
+        decision_message_id: UUID,
+        decision_words: str,
+        decided_at_step: int,
+        at: datetime,
+    ) -> CaseProposal:
+        """M148: a decision given after a manager task, saved as its own decided record.
+
+        The task was recorded as the report's decision (``declined``), and a decision is recorded
+        once. So the later decision gets a new record with the same report and the manager's own
+        words; the task's record stays as it was. Saving the same message again returns the
+        record already saved.
+        """
+        with self.database.transaction(write=True) as con:
+            rows = con.execute(
+                "SELECT * FROM coordination_proposals WHERE case_id=("
+                "SELECT case_id FROM coordination_proposals WHERE proposal_id=?) ORDER BY rowid",
+                (str(task_proposal_id),),
+            ).fetchall()
+            if not rows:
+                raise MemoryNotFound("proposal absent")
+            proposals = [self._decode_proposal(row) for row in rows]
+            task = next(p for p in proposals if p.proposal_id == task_proposal_id)
+            case = self._case(con, merchant_id, task.case_id)
+            already = next(
+                (p for p in proposals if p.decision_message_id == decision_message_id), None
+            )
+            if already is not None and already.proposal_id != task_proposal_id:
+                return already
+            if proposals[-1].proposal_id != task_proposal_id:
+                raise MemoryConflict("a newer report exists")
+            if task.state != ProposalState.DECLINED:
+                raise MemoryConflict("the report was not set aside for a task")
+            if not case.is_open:
+                raise MemoryConflict("cannot decide on a closed case")
+            decided = CaseProposal(
+                case_id=task.case_id,
+                text=task.text,
+                what_happened=task.what_happened,
+                proposed_solution=task.proposed_solution,
+                claim_ids=task.claim_ids,
+                created_at=task.created_at,
+                state=state,
+                decided_by=decided_by,
+                decided_at=timestamp(at),
+                decision_message_id=decision_message_id,
+                decision_words=decision_words,
+                decided_at_step=decided_at_step,
+            )
+            con.execute(
+                "INSERT INTO coordination_proposals VALUES (?,?,?,?)",
+                (
+                    str(decided.proposal_id),
+                    str(decided.case_id),
+                    decided.state,
+                    decided.model_dump_json(),
+                ),
+            )
+            if state in (ProposalState.APPROVED, ProposalState.CHANGED) and self._cancel_deadlines(
+                con, case, at, None, kind=DeadlineKind.DECISION_NOT_SEEN
+            ):
+                self._audit(con, merchant_id, "coordination.deadlines_cancelled", case.case_id)
+            self._audit(
+                con, merchant_id, "coordination.decided_after_task", decided.proposal_id, state
+            )
+        return decided
+
     # Commitments
 
     def _decode_commitment(self, row) -> DecisionCommitment:

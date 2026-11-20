@@ -4,6 +4,7 @@ import asyncio
 import math
 from datetime import datetime, time, timedelta
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 import test_coordination_staff as staff_support
@@ -28,6 +29,7 @@ from wasel_core.domain.coordination import (
 )
 from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.domain.policy import CoordinationTimings
+from wasel_core.memory.database import MemoryConflict
 
 staff_case = staff_support.staff_case
 
@@ -1045,21 +1047,72 @@ def transcript(store, case_id):
     return lines
 
 
-def decided_without_actors(staff_case, read, reply):
+# M148: the same decision given after the manager first set the agent a task.
+TASK_WORDS = "Ask the driver whether he can come back tomorrow."
+TASK_QUESTION = "Can you come back with the parcel tomorrow?"
+TASK_ANSWER = "No, I can't come back tomorrow."
+PATHS = ["on-report", "after-task"]
+
+
+def give_task(models, coord):
+    """The manager answers the report with a task; the agent asks and tells the manager."""
+    models.queue(
+        "read_decision",
+        {
+            "kind": "task",
+            "quote": TASK_WORDS,
+            "what_happens": None,
+            "who_must_act": ["parcel_holder"],
+            "task": TASK_WORDS,
+            "question_to_manager": None,
+        },
+    )
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", TASK_QUESTION)]), step("wait"))
+    asyncio.run(coord.receive(DELIVERY_MANAGER, TASK_WORDS, dedupe_key="task"))
+    models.queue(
+        "decide",
+        step(
+            "tell",
+            tell={
+                "to": "branch_manager",
+                "kind": "manager_update",
+                "note": f"The driver said: {TASK_ANSWER}",
+            },
+        ),
+        step("wait"),
+    )
+    asyncio.run(coord.receive(HOLDER, TASK_ANSWER, dedupe_key="task-answer"))
+
+
+def decided_without_actors(staff_case, read, reply, path="on-report"):
     company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
     report(models)
     asyncio.run(coord.receive(HOLDER, "I still have the parcel.", dedupe_key="driver"))
-    models.queue("read_decision", read)
 
     def write(_):
         return {"text": models.m["write_message"].seen[-1]["need"], "arabic_text": None}
 
     models.m["write_message"].default = write
+    if path == "after-task":
+        give_task(models, coord)
+        task_record = store.case_proposals(MERCHANT, case.case_id)[-1]
+        assert task_record.state == ProposalState.DECLINED
+        assert task_record.decision_words == TASK_WORDS
+        decides = len(models.m["decide"].seen)
+    models.queue("read_decision", read)
     asyncio.run(coord.receive(DELIVERY_MANAGER, reply, dedupe_key="decision"))
+    if path == "after-task":
+        assert len(models.m["decide"].seen) == decides  # read as a decision, not by the decider
+        task, decided = store.case_proposals(MERCHANT, case.case_id)
+        assert task == task_record  # the task's record is kept as it was
+        assert decided.decision_words == read["quote"] and decided.text == task.text
+        trace = store.case_trace(MERCHANT, case.case_id)
+        (after,) = [e for e in trace if e.kind == "open_decision_after_task"]
+        assert after.data["proposal_id"] == str(decided.proposal_id)
     return company, store, number, models, coord, case.case_id
 
 
-def branch_plan(staff_case):
+def branch_plan(staff_case, path="on-report"):
     company = staff_case[0]
     tomorrow = company.state.now().astimezone(BEIRUT).date() + timedelta(days=1)
     read = {
@@ -1072,18 +1125,21 @@ def branch_plan(staff_case):
         "latest": f"{tomorrow.isoformat()} 12:00",
         "time_words": "tomorrow morning",
     }
-    values = decided_without_actors(staff_case, read, BRANCH_PLAN)
+    values = decided_without_actors(staff_case, read, BRANCH_PLAN, path)
     return (*values, tomorrow)
 
 
-def test_branch_owned_plan_stays_open_with_a_watch_and_closes_on_the_handoff(staff_case):
-    company, store, number, models, coord, case_id, tomorrow = branch_plan(staff_case)
+@pytest.mark.parametrize("path", PATHS)
+def test_branch_owned_plan_stays_open_with_a_watch_and_closes_on_the_handoff(staff_case, path):
+    company, store, number, models, coord, case_id, tomorrow = branch_plan(staff_case, path)
     assert models.m["read_decision"].seen[-1]["now_local"]
     case = store.load_case(MERCHANT, case_id)
     assert case.is_open and case.flagged_at is None
     trace = store.case_trace(MERCHANT, case_id)
+    decided = store.case_proposals(MERCHANT, case_id)[-1]
     (started,) = [e for e in trace if e.kind == "decision_watch_started"]
     assert started.data["step_sequence"] == 1
+    assert started.data["proposal_id"] == str(decided.proposal_id)
     (check_set,) = [e for e in trace if e.kind == "decision_check_set"]
     assert check_set.data["time_words"] == "tomorrow morning"
     (check,) = decision_checks(store, case_id)
@@ -1111,8 +1167,9 @@ def test_branch_owned_plan_stays_open_with_a_watch_and_closes_on_the_handoff(sta
     transcript(store, case_id)
 
 
-def test_branch_owned_plan_overdue_asks_the_driver_and_reports_anew(staff_case):
-    company, store, number, models, coord, case_id, _ = branch_plan(staff_case)
+@pytest.mark.parametrize("path", PATHS)
+def test_branch_owned_plan_overdue_asks_the_driver_and_reports_anew(staff_case, path):
+    company, store, number, models, coord, case_id, _ = branch_plan(staff_case, path)
     (check,) = decision_checks(store, case_id)
     before = transcript(store, case_id)
     question = "Did branch staff collect the parcel from you yesterday afternoon?"
@@ -1122,6 +1179,7 @@ def test_branch_owned_plan_overdue_asks_the_driver_and_reports_anew(staff_case):
     view = models.m["decide"].seen[-2]
     assert view["wake"]["reason"] == "decided_step_due_no_company_update"
     assert view["stage"] == "following_up"
+    assert "manager_instruction" not in view  # M148: the task is over once the manager decided
     assert store.load_case(MERCHANT, case_id).is_open
     after = transcript(store, case_id)
     new = after[len(before) :]
@@ -1146,6 +1204,7 @@ def test_branch_owned_plan_overdue_asks_the_driver_and_reports_anew(staff_case):
     )
     asyncio.run(coord.receive(HOLDER, reply, dedupe_key="overdue-reply"))
     assert models.m["decide"].seen[-1]["stage"] == "following_up"
+    assert models.m["write_report"].seen[-1]["earlier_decision"]["decision"] == BRANCH_PLAN
     *_, pending = store.case_proposals(MERCHANT, case_id)
     assert len(store.case_proposals(MERCHANT, case_id)) == proposals + 1
     assert pending.state == ProposalState.PENDING
@@ -1164,7 +1223,8 @@ def test_branch_owned_plan_overdue_asks_the_driver_and_reports_anew(staff_case):
     ["No, leave the order as it is.", "I'll handle this one myself."],
     ids=["decline", "manager-takes-over"],
 )
-def test_decline_or_takeover_still_closes_at_once(staff_case, words):
+@pytest.mark.parametrize("path", PATHS)
+def test_decline_or_takeover_still_closes_at_once(staff_case, words, path):
     read = {
         "kind": "decline",
         "quote": words,
@@ -1172,10 +1232,68 @@ def test_decline_or_takeover_still_closes_at_once(staff_case, words):
         "who_must_act": [],
         "recipient_actions": [],
     }
-    _, store, _, _, _, case_id = decided_without_actors(staff_case, read, words)
+    _, store, _, _, _, case_id = decided_without_actors(staff_case, read, words, path)
     case = store.load_case(MERCHANT, case_id)
     assert not case.is_open and words in case.closure_reason
     assert not decision_checks(store, case_id)
     trace = store.case_trace(MERCHANT, case_id)
     assert not any(e.kind == "decision_watch_started" for e in trace)
     transcript(store, case_id)
+
+
+def test_after_a_task_someone_who_must_act_is_asked_and_watched_on_the_yes(staff_case):
+    # M148: a decision after a task asks the driver for a yes, as one on the report does.
+    company = staff_case[0]
+    day = company.state.now().astimezone(BEIRUT).date() + timedelta(days=1)
+    advance_to(company, datetime.combine(day, time(8), BEIRUT))
+    _, store, _, _, models, _, coord, case = prepare(staff_case)
+    report(models)
+    asyncio.run(coord.receive(HOLDER, "I still have the parcel.", dedupe_key="driver"))
+
+    def write(_):
+        return {"text": models.m["write_message"].seen[-1]["need"], "arabic_text": None}
+
+    models.m["write_message"].default = write
+    give_task(models, coord)
+    decision, request = approve_return(models, coord, 9)
+    _, decided = store.case_proposals(MERCHANT, case.case_id)
+    assert decided.state == ProposalState.APPROVED and decided.decision_words == decision
+    (commitment,) = store.case_commitments(MERCHANT, case.case_id)
+    assert commitment.proposal_id == decided.proposal_id and commitment.state == "awaiting"
+    sent = transcript(store, case.case_id)
+    driver = [line for line in sent if line.startswith(f"To {HOLDER.recipient_reference}:")]
+    assert request in driver[-1] and "Will you do this? Please reply." in driver[-1]
+    assert store.load_case(MERCHANT, case.case_id).is_open
+    assert not decision_checks(store, case.case_id)  # no watch before the yes
+
+    confirm_return(models, coord, day, 9)
+    assert models.m["read_follow_through"].seen[-1]["decision"] == decision
+    trace = store.case_trace(MERCHANT, case.case_id)
+    (started,) = [e for e in trace if e.kind == "decision_watch_started"]
+    assert started.data["proposal_id"] == str(decided.proposal_id)
+    (check,) = decision_checks(store, case.case_id)
+    assert check.state == DeadlineState.PENDING
+    assert check.due_at == datetime.combine(day, time(9, 30), BEIRUT)
+    assert store.load_case(MERCHANT, case.case_id).is_open
+    transcript(store, case.case_id)
+
+
+def test_decision_after_task_record_is_saved_once_and_only_on_the_task(staff_case):
+    # M148: the store keeps the task's record, saves the decision once, and refuses other records.
+    _, store, _, _, _, case_id, _ = branch_plan(staff_case, "after-task")
+    task, decided = store.case_proposals(MERCHANT, case_id)
+    again = {
+        "state": ProposalState.CHANGED,
+        "decided_by": decided.decided_by,
+        "decided_at_step": decided.decided_at_step,
+        "at": decided.decided_at,
+        "decision_words": decided.decision_words,
+    }
+    same = store.decide_after_task(
+        MERCHANT, task.proposal_id, decision_message_id=decided.decision_message_id, **again
+    )
+    assert same == decided and len(store.case_proposals(MERCHANT, case_id)) == 2
+    with pytest.raises(MemoryConflict, match="newer report"):
+        store.decide_after_task(MERCHANT, task.proposal_id, decision_message_id=uuid4(), **again)
+    with pytest.raises(MemoryConflict, match="not set aside"):
+        store.decide_after_task(MERCHANT, decided.proposal_id, decision_message_id=uuid4(), **again)

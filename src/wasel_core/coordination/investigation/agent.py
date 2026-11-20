@@ -995,8 +995,9 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
 
     async def _decision_after_task(self, case, tools, stage) -> WakeOutcome | None:
         """A manager message while a manager task is active is read as a decision first (owner,
-        2026-11-14, after R146): a new task replaces the old one; a decision tells everyone and
-        closes when nobody must act; anything unclear goes to the decider as before.
+        2026-11-14, after R146): a new task replaces the old one; anything unclear goes to the
+        decider as before. A decision is saved as its own record and carried out like one on the
+        report (M148): a decline or takeover closes; an approved step is asked about or watched.
         """
         if (
             stage != "investigating"
@@ -1033,38 +1034,22 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 case, "manager_task", proposal_id=str(proposal.proposal_id), task=read.task or quote
             )
             return None
-        self._trace(case, "open_decision_after_task", decision=read.kind, quote=quote)
-        people = self._case_people(tools)
-        acting = False
-        for role, step in people:
-            if tools._contact(role, step) is None:
-                continue
-            asks = role.value in read.who_must_act
-            acting = acting or asks
-            closing = base.Message(
-                role=role,
-                holder_step=step,
-                kind="result",
-                need=read.need_for(role),
-            )
-            problems = await self._deliver(
-                case, tools, closing, "The manager decided.", kind="closing", asks_to_act=asks
-            )
-            if problems:
-                self._trace(case, "open_result", result="; ".join(problems))
-        if not acting:
-            await self._run(
-                tools,
-                AgentAction(
-                    thought="open",
-                    tool="close_case",
-                    basis="manager",
-                    reason="The manager decided and everyone was told.",
-                    message_number=number,
-                    quote=quote,
-                ),
-            )
-        return WakeOutcome(tools.finished or "waiting")
+        # M148: the decision gets its own record, so the yes question, the watch, the check, the
+        # step reader, the follow-up and later reports read the manager's decision, not the task.
+        try:
+            decided = tools.record_decision_after_task(number, quote, read.kind)
+        except (ToolRefused, MemoryConflict) as refusal:
+            self._trace(case, "open_result", result=str(refusal))
+            return WakeOutcome("failed", "decision_not_recorded")
+        self._trace(
+            case,
+            "open_decision_after_task",
+            decision=read.kind,
+            quote=quote,
+            task_proposal_id=str(proposal.proposal_id),
+            proposal_id=str(decided.proposal_id),
+        )
+        return await self._carry_out_decision(case, tools, read, number, quote, "open_result")
 
     async def _steps(self, case, tools, stage) -> WakeOutcome:
         decided = await self._decision_after_task(case, tools, stage)
