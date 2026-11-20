@@ -3,13 +3,11 @@
 import hashlib
 import json
 from datetime import UTC, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
+from wasel_core.coordination.timing import BEIRUT
 from wasel_core.domain.coordination import CaseTrigger, CoordinationTrigger
 from wasel_core.domain.coordination_reads import ActiveCoordinationOrder
 from wasel_core.domain.policy import CompanyPolicy
-
-BEIRUT = ZoneInfo("Asia/Beirut")
 
 
 def clock_fire_time(expiry: datetime) -> datetime:

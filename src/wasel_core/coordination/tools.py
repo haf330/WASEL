@@ -16,7 +16,7 @@ from pydantic import Field
 
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.contacts import holder_route
-from wasel_core.coordination.messages import SEPARATOR
+from wasel_core.coordination.messages import BANNER, SEPARATOR
 from wasel_core.coordination.timing import working_time
 from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.coordination import (
@@ -545,7 +545,7 @@ class CaseTools:
             arabic = "\n\n".join(p for p in (before and before[1], arabic, after and after[1]) if p)
             text = english + SEPARATOR + arabic
         if self.policy.simulated:
-            text = f"SIMULATED - no real delivery\n{text}"
+            text = f"{BANNER}\n{text}"
         return text
 
     def _compose_fixed(self, thread, pair) -> str:
@@ -559,7 +559,7 @@ class CaseTools:
         else:
             text = pair[0] + SEPARATOR + pair[1]
         if self.policy.simulated:
-            text = f"SIMULATED - no real delivery\n{text}"
+            text = f"{BANNER}\n{text}"
         return text
 
     async def _send(self, role, thread, text, dedupe_key) -> OutboundMessage:
@@ -1347,7 +1347,7 @@ async def tell_manager_follow_through(
     thread = store.find_thread(contact) if contact else None
     if thread is None:
         return
-    lines = ["SIMULATED - no real delivery"] if policy.simulated else []
+    lines = [BANNER] if policy.simulated else []
     lines += [
         f"WASEL update for order {case.company_order_number}",
         # R194: everyday words for the person, never their contact reference.
@@ -1377,7 +1377,7 @@ async def tell_manager_decision_update(
     thread = store.find_thread(contact) if contact else None
     if thread is None:
         return
-    lines = ["SIMULATED - no real delivery"] if policy.simulated else []
+    lines = [BANNER] if policy.simulated else []
     lines += [f"WASEL update for order {case.company_order_number}", text]
     if flag_reason is not None:
         lines.append(

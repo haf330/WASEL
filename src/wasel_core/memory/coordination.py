@@ -1530,6 +1530,18 @@ class SQLiteCoordinationStore:
 
     # Trace
 
+    def trace(self, case: CoordinationCase, kind: str, at: datetime, **data) -> None:
+        """Append one event to the case's trace; `data` is kept as plain JSON."""
+        self.add_trace(
+            case.merchant_id,
+            CaseTraceEvent(
+                case_id=case.case_id,
+                kind=kind,
+                data=json.loads(json.dumps(data, default=str, ensure_ascii=False)),
+                recorded_at=at,
+            ),
+        )
+
     def add_trace(self, merchant_id: str, event: CaseTraceEvent) -> None:
         event = CaseTraceEvent.model_validate_json(event.model_dump_json())
         with self.database.transaction(write=True) as con:

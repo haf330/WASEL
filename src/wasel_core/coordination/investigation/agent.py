@@ -28,6 +28,7 @@ from wasel_core.coordination.investigation import base
 from wasel_core.coordination.investigation.base import ROLE_LIMITS
 from wasel_core.coordination.investigation.evidence import EvidenceMixin
 from wasel_core.coordination.investigation.progress import ProgressMixin
+from wasel_core.coordination.messages import BANNER
 from wasel_core.coordination.timing import BEIRUT, check_time, local_now, read_local
 from wasel_core.coordination.tools import NOT_COMPLETION, AgentAction, ToolRefused
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation, is_watching
@@ -544,7 +545,7 @@ class InvestigationReportTools(base.InvestigationTools):
 
     def _render(self, what, solution, claims, conflicts, unknowns, checked, undetermined=None):
         report = self.report
-        lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
+        lines = [BANNER] if self.policy.simulated else []
         lines += [
             f"WASEL report for order {self.case.company_order_number}",
             f"Case: {self.case.case_id}",
@@ -646,7 +647,7 @@ class InvestigationReportTools(base.InvestigationTools):
 
     def _short(self, solution) -> str:
         report = self.report
-        lines = ["SIMULATED - no real delivery"] if self.policy.simulated else []
+        lines = [BANNER] if self.policy.simulated else []
         lines.append(f"What happened: {report.cause}")
         if history := self._order_history():
             lines.append(history)

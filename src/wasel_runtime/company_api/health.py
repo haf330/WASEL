@@ -9,6 +9,7 @@ alert send is recorded, never raised: the connection's own work must go on.
 from datetime import datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
+from wasel_core.coordination.timing import BEIRUT
 from wasel_core.domain.company_events import FeedPoll
 from wasel_core.domain.logistics import LogisticsReadStatus
 from wasel_core.domain.messaging import TextMessage
@@ -32,9 +33,8 @@ def working(poll: FeedPoll) -> bool:
 
 
 def _local(moment: datetime) -> str:
-    from zoneinfo import ZoneInfo
 
-    return moment.astimezone(ZoneInfo("Asia/Beirut")).strftime("%Y-%m-%d %H:%M")
+    return moment.astimezone(BEIRUT).strftime("%Y-%m-%d %H:%M")
 
 
 class ConnectionHealth:

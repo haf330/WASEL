@@ -13,14 +13,13 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
-from zoneinfo import ZoneInfo
 
 from pydantic import Field, model_validator
 
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
-from wasel_core.coordination.messages import SEPARATOR
-from wasel_core.coordination.timing import check_time, local_now, read_local
+from wasel_core.coordination.messages import BANNER, SEPARATOR
+from wasel_core.coordination.timing import BEIRUT, check_time, local_now, read_local
 from wasel_core.coordination.tools import (
     NOT_COMPLETION,
     AgentAction,
@@ -32,7 +31,6 @@ from wasel_core.coordination.tools import (
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation
 from wasel_core.domain.coordination import (
     CaseDeadline,
-    CaseTraceEvent,
     CommitmentState,
     CoordinationRole,
     DeadlineKind,
@@ -72,7 +70,7 @@ def role_limits_for(store, case):
     return ROLE_LIMITS
 
 
-LOCAL = ZoneInfo("Asia/Beirut")
+LOCAL = BEIRUT
 
 
 def _timed_conversation(messages) -> list[dict]:
@@ -162,7 +160,7 @@ ROLE_LABEL = {
     "record": "Record",
 }
 
-SIMULATED_PREFIX = "SIMULATED - no real delivery\n"
+SIMULATED_PREFIX = f"{BANNER}\n"
 
 
 def _trimmed(view: dict) -> dict:
@@ -1129,15 +1127,7 @@ class InvestigationCoordinator(CaseCoordinator):
         context = EvaluationContext(self.limits, self.allowance)
 
         def trace(kind, **data):
-            self.store.add_trace(
-                case.merchant_id,
-                CaseTraceEvent(
-                    case_id=case.case_id,
-                    kind=kind,
-                    data=json.loads(json.dumps(data, default=str, ensure_ascii=False)),
-                    recorded_at=self.clock(),
-                ),
-            )
+            self._trace(case, kind, **data)
 
         brief = {
             "kind": "reminder",
@@ -1159,7 +1149,7 @@ class InvestigationCoordinator(CaseCoordinator):
         if written.arabic_text and not brief["language_known"]:
             text = f"{text}{SEPARATOR}{written.arabic_text}"
         if self.policy.simulated:
-            text = f"SIMULATED - no real delivery\n{text}"
+            text = f"{BANNER}\n{text}"
         if role == CoordinationRole.BRANCH_STAFF:
             try:
                 check_outgoing(self.store, case, role, text)

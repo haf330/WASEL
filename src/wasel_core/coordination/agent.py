@@ -8,7 +8,6 @@ other.
 """
 
 import asyncio
-import json
 import re
 import threading
 import time
@@ -24,7 +23,7 @@ from wasel_core.concurrency import LEVEL_CASE, LEVEL_PERSON, LEVEL_POLL, KeyedLo
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.clocks import clock_triggers
 from wasel_core.coordination.contacts import holder_route
-from wasel_core.coordination.messages import CaseMessenger
+from wasel_core.coordination.messages import BANNER, CaseMessenger
 from wasel_core.coordination.routing import OrderAnchors, ReplyRouter
 from wasel_core.coordination.timing import working_time
 from wasel_core.coordination.tools import (
@@ -46,7 +45,6 @@ from wasel_core.domain.coordination import (
     CancellationRejection,
     CancellationRejectionsRequest,
     CaseDeadline,
-    CaseTraceEvent,
     CaseTrigger,
     CommitmentState,
     CoordinationCase,
@@ -156,15 +154,7 @@ class CaseAgentBase:
         self.allowance, self.diagnostics = allowance, diagnostics
 
     def _trace(self, case, kind, **data) -> None:
-        self.store.add_trace(
-            case.merchant_id,
-            CaseTraceEvent(
-                case_id=case.case_id,
-                kind=kind,
-                data=json.loads(json.dumps(data, default=str, ensure_ascii=False)),
-                recorded_at=self.clock(),
-            ),
-        )
+        self.store.trace(case, kind, self.clock(), **data)
 
     async def run(self, wake: Wake) -> WakeOutcome:
         case = wake.case
@@ -1066,7 +1056,7 @@ class CaseCoordinator:
             f"لردك السابق، أي طلب تقصد؟ {numbers}. اذكر رقم الطلب."
         )
         if self.policy.simulated:
-            text = f"SIMULATED - no real delivery\n{text}"
+            text = f"{BANNER}\n{text}"
         choices = ()
         if offer_choices and len(open_cases) <= MAX_ORDER_CHOICES:
             choices = tuple(
@@ -1506,12 +1496,4 @@ class CaseCoordinator:
         return result.history
 
     def _trace(self, case, kind, **data) -> None:
-        self.store.add_trace(
-            case.merchant_id,
-            CaseTraceEvent(
-                case_id=case.case_id,
-                kind=kind,
-                data=json.loads(json.dumps(data, default=str, ensure_ascii=False)),
-                recorded_at=self.clock(),
-            ),
-        )
+        self.store.trace(case, kind, self.clock(), **data)
