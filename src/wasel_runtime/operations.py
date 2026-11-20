@@ -221,9 +221,7 @@ class Operations:
         settings = self.service.settings
         rows = [self._calls("order chat", settings.order_calls)]
         rows[0]["reserved_usd"] = _reserved(settings.order_reservations)
-        for name, path in settings.model_settings_files():
-            if name == "geography":  # the order chat's geography is not listed here yet
-                continue
+        for name, path in settings.agent_model_files():
             ledger = _ledger_of(path)
             rows.append(
                 {

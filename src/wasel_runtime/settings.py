@@ -185,16 +185,20 @@ class RuntimeSettings(Record):
     def turn_timings(self) -> Path:
         return self.usage_directory / "turns.sqlite3"
 
-    def model_settings_files(self) -> tuple[tuple[str, Path], ...]:
-        """`(role, model settings file)` for each configured model with its own usage ledger."""
-        files = [
+    def agent_model_files(self) -> tuple[tuple[str, Path], ...]:
+        """`(role, model settings file)` for the pickup and coordination agents."""
+        return tuple(
             (role, path)
             for role, path in (
                 ("pickup", self.service.pickup_model_settings),
                 ("coordination", self.service.coordination_model_settings),
             )
             if path is not None
-        ]
+        )
+
+    def model_settings_files(self) -> tuple[tuple[str, Path], ...]:
+        """`(role, model settings file)` for each configured model with its own usage ledger."""
+        files = list(self.agent_model_files())
         if self.service.geography_settings is not None:
             from wasel_runtime.intake_geography import IntakeGeographySettings
 
