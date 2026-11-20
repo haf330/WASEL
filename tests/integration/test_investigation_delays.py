@@ -26,6 +26,7 @@ from wasel_core.domain.coordination import (
     OutboundMessage,
     ProposalState,
 )
+from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.domain.policy import CoordinationTimings
 
 staff_case = staff_support.staff_case
@@ -887,6 +888,7 @@ def test_full_delay_report_headings_use_plain_words(staff_case):
     assert "The delay and any agreed step:" in full and "The driver's account:" in full
     assert "current holder" not in full and "delay or clock" not in full
 
+
 # M146 (R196): merchant updates keep the approved plan and never say "parcel holder".
 R196_SAME_DAY = {
     "kind": "change",
@@ -928,9 +930,7 @@ def decide_with(staff_case, *reads, reply=None):
     models.m["write_message"].default = write
     asyncio.run(coord.receive(DELIVERY_MANAGER, reply or reads[0]["quote"], dedupe_key="decision"))
     briefs = {
-        brief["to"]: brief
-        for brief in models.m["write_message"].seen
-        if brief["kind"] == "closing"
+        brief["to"]: brief for brief in models.m["write_message"].seen if brief["kind"] == "closing"
     }
     sent = [
         message.request.text
@@ -1022,3 +1022,160 @@ def test_decision_reads_refuse_system_role_names(field):
         ]
     with pytest.raises(ValueError, match="everyday words"):
         base.DecisionRead.model_validate(read)
+
+
+# M147: an approved plan nobody must act on is watched like a promised one; decline closes.
+NEW_DRIVER = ParcelHolder(kind="person", reference="driver-9", display_name="Another Driver")
+BRANCH_PLAN = (
+    "Our branch staff will pick it up from the driver this afternoon and give it to another "
+    "driver tomorrow morning. Order unchanged."
+)
+
+
+def transcript(store, case_id):
+    """Every message on the case, in order, word for word (for the verification note)."""
+    lines = []
+    for message in store.case_messages(MERCHANT, case_id):
+        who = store.load_thread(message.thread_id).recipient.recipient_reference
+        if isinstance(message, OutboundMessage):
+            lines.append(f"To {who}: {message.request.text}")
+        else:
+            lines.append(f"From {who}: {message.text}")
+    print("\n".join(lines))
+    return lines
+
+
+def decided_without_actors(staff_case, read, reply):
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    report(models)
+    asyncio.run(coord.receive(HOLDER, "I still have the parcel.", dedupe_key="driver"))
+    models.queue("read_decision", read)
+
+    def write(_):
+        return {"text": models.m["write_message"].seen[-1]["need"], "arabic_text": None}
+
+    models.m["write_message"].default = write
+    asyncio.run(coord.receive(DELIVERY_MANAGER, reply, dedupe_key="decision"))
+    return company, store, number, models, coord, case.case_id
+
+
+def branch_plan(staff_case):
+    company = staff_case[0]
+    tomorrow = company.state.now().astimezone(BEIRUT).date() + timedelta(days=1)
+    read = {
+        "kind": "change",
+        "quote": BRANCH_PLAN,
+        "what_happens": "Branch staff will collect the parcel from the driver this afternoon "
+        "and hand it to another driver tomorrow morning. The order will not change.",
+        "who_must_act": [],
+        "recipient_actions": [],
+        "latest": f"{tomorrow.isoformat()} 12:00",
+        "time_words": "tomorrow morning",
+    }
+    values = decided_without_actors(staff_case, read, BRANCH_PLAN)
+    return (*values, tomorrow)
+
+
+def test_branch_owned_plan_stays_open_with_a_watch_and_closes_on_the_handoff(staff_case):
+    company, store, number, models, coord, case_id, tomorrow = branch_plan(staff_case)
+    assert models.m["read_decision"].seen[-1]["now_local"]
+    case = store.load_case(MERCHANT, case_id)
+    assert case.is_open and case.flagged_at is None
+    trace = store.case_trace(MERCHANT, case_id)
+    (started,) = [e for e in trace if e.kind == "decision_watch_started"]
+    assert started.data["step_sequence"] == 1
+    (check_set,) = [e for e in trace if e.kind == "decision_check_set"]
+    assert check_set.data["time_words"] == "tomorrow morning"
+    (check,) = decision_checks(store, case_id)
+    assert check.state == DeadlineState.PENDING
+    assert check.due_at == datetime.combine(tomorrow, time(12, 30), BEIRUT)
+    assert not store.case_commitments(MERCHANT, case_id)
+    sent = transcript(store, case_id)
+    assert not any("Will you do this?" in line for line in sent)
+
+    company.coordination.add_step(number, "In Warehouse", holder=BRANCH, branch_id="current")
+    handoff = company.coordination.add_step(
+        number, "Picked Up", holder=NEW_DRIVER, branch_id="current"
+    ).sequence
+    models.queue(
+        "read_decision_step",
+        {"done": True, "step_sequence": handoff, "why": "Another driver picked it up."},
+    )
+    decides = len(models.m["decide"].seen)
+    advance_to(company, check.due_at)
+    asyncio.run(coord.run_due())
+    case = store.load_case(MERCHANT, case_id)
+    assert not case.is_open and f"company step {handoff}" in case.closure_reason
+    assert models.m["read_decision_step"].seen[-1]["decision"] == BRANCH_PLAN
+    assert len(models.m["decide"].seen) == decides  # judged by the step reader, no follow-up
+    transcript(store, case_id)
+
+
+def test_branch_owned_plan_overdue_asks_the_driver_and_reports_anew(staff_case):
+    company, store, number, models, coord, case_id, _ = branch_plan(staff_case)
+    (check,) = decision_checks(store, case_id)
+    before = transcript(store, case_id)
+    question = "Did branch staff collect the parcel from you yesterday afternoon?"
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", question)]), step("wait"))
+    advance_to(company, check.due_at)
+    asyncio.run(coord.run_due())
+    view = models.m["decide"].seen[-2]
+    assert view["wake"]["reason"] == "decided_step_due_no_company_update"
+    assert view["stage"] == "following_up"
+    assert store.load_case(MERCHANT, case_id).is_open
+    after = transcript(store, case_id)
+    new = after[len(before) :]
+    assert len(new) == 1 and new[0].startswith(f"To {HOLDER.recipient_reference}:")
+    assert question in new[0]
+
+    proposals = len(store.case_proposals(MERCHANT, case_id))
+    reply = "Nobody from the branch came. I still have the parcel."
+    models.queue("decide", step("report"))
+    payload = dict(REPORT)
+    payload.pop("record_and_rejection")
+    models.queue(
+        "write_report",
+        payload
+        | {
+            "record_and_delay": "The company record still shows a delay.",
+            "agreement": "None",
+            "driver_account": f"The driver says: {reply}",
+            "cause": "Branch staff did not collect the parcel as decided.",
+            "suggestion": "Decide how the parcel reaches another driver.",
+        },
+    )
+    asyncio.run(coord.receive(HOLDER, reply, dedupe_key="overdue-reply"))
+    assert models.m["decide"].seen[-1]["stage"] == "following_up"
+    *_, pending = store.case_proposals(MERCHANT, case_id)
+    assert len(store.case_proposals(MERCHANT, case_id)) == proposals + 1
+    assert pending.state == ProposalState.PENDING
+    final = transcript(store, case_id)
+    merchant = f"To {person('fixture-merchant-sender').recipient_reference}:"
+    assert not any(line.startswith(merchant) for line in final[len(before) :])
+    assert any(
+        line.startswith(f"To {DELIVERY_MANAGER.recipient_reference}:")
+        and "Decide how the parcel reaches another driver." in line
+        for line in final[len(after) :]
+    )
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["No, leave the order as it is.", "I'll handle this one myself."],
+    ids=["decline", "manager-takes-over"],
+)
+def test_decline_or_takeover_still_closes_at_once(staff_case, words):
+    read = {
+        "kind": "decline",
+        "quote": words,
+        "what_happens": "The Branch Manager will handle this.",
+        "who_must_act": [],
+        "recipient_actions": [],
+    }
+    _, store, _, _, _, case_id = decided_without_actors(staff_case, read, words)
+    case = store.load_case(MERCHANT, case_id)
+    assert not case.is_open and words in case.closure_reason
+    assert not decision_checks(store, case_id)
+    trace = store.case_trace(MERCHANT, case_id)
+    assert not any(e.kind == "decision_watch_started" for e in trace)
+    transcript(store, case_id)

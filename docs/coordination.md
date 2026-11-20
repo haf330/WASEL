@@ -104,11 +104,14 @@ move and what to do if someone stays silent. Code adds what each person said, wo
 **After the report.** `read_decision` reads the manager's reply as approve, change, decline, a task or unclear.
 A decision sends closing messages to the merchant and each holder, telling each only their part; an
 update keeps the approved plan that affects them (who, where, when, conditions), and the reader names
-people in everyday words, refusing "parcel holder" (M146). The case
-closes when nobody must act. A task reopens the investigation with `manager_instruction`: the agent asks
+people in everyday words, refusing "parcel holder" (M146). A decline,
+or the manager taking the case over, closes it at once. An approval or change that asks nobody to act
+starts the same watch at once (M147, 2026-11-20); its check time comes from the manager's words, which
+`read_decision` returns as `latest` and `time_words`. A task reopens the investigation with `manager_instruction`: the agent asks
 exactly what was asked, of the person named, at most one follow-up if the reply does not answer it, then
 tells the manager, suggesting rather than taking any next step. A manager's later message during a task is
-read as a decision first. Someone asked to act must say whether they will (`read_follow_through`).
+read as a decision first; that path still closes at once when nobody must act (not yet
+covered by M147). Someone asked to act must say whether they will (`read_follow_through`).
 When everyone asked to act says they will, the case stays open and watches the company record (M131).
 New steps are read once each by `read_decision_step`; the case closes on a newer step that shows the
 decision happened. Delayed or Request Cancel never counts and sends the manager a fixed update;
@@ -118,7 +121,7 @@ waits for the manager, the earlier decision's check does not wake the agent (R19
 M142 (2026-11-19) replaced the 24-hour `decision_check_hours` notice. `read_follow_through` also
 returns the latest local time the decision and the yes allow (`latest`, with `time_words`); a start
 time is not a deadline. The decision is checked `check_after_minutes` (30) after the latest time
-of everyone's yes; a window running to the end of the working day, or no stated time, is checked
+of everyone's yes, or of the manager's words when nobody was asked to act; a window running to the end of the working day, or no stated time, is checked
 `end_of_day_check_minutes` (30) before the day ends (20:30). If no matching step is there, the
 decider is woken (`decided_step_due`, shown as `decided_step_due_no_company_update`) in stage
 `following_up`: it may check, ask, tell, wait, report or hand off, and close only on a newer company

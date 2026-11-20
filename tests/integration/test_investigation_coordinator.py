@@ -291,15 +291,15 @@ def test_unknown_people_and_replies_after_closing_wake_nothing(tmp_path, models)
     models.queue(
         "read_decision",
         {
-            "kind": "approve",
-            "quote": "go ahead",
-            "what_happens": "The branch will redeliver.",
+            "kind": "decline",
+            "quote": "I'll handle it myself",
+            "what_happens": "The Branch Manager will handle it.",
             "who_must_act": [],
             "task": None,
             "question_to_manager": None,
         },
     )
-    asyncio.run(play.reply("manager", "go ahead"))
+    asyncio.run(play.reply("manager", "I'll handle it myself"))
     assert "closed" in play.status()
     calls = len(models.m["decide"].seen)
     assert asyncio.run(play.reply("merchant", "thanks")) == "no_open_case"

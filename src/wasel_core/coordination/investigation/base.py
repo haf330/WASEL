@@ -282,6 +282,10 @@ class DecisionRead(Record):
     recipient_actions: tuple[RecipientAction, ...] = Field(default=(), max_length=2)
     task: str | None = None
     question_to_manager: str | None = None
+    # M147: the latest local time the manager's words allow for the decided step, and those
+    # words. Used for the check when nobody is asked to act, so no reply gives a time.
+    latest: str | None = Field(default=None, max_length=16)
+    time_words: str | None = Field(default=None, max_length=300)
 
     @model_validator(mode="after")
     def _plain_names(self):
@@ -797,6 +801,7 @@ class InvestigatorBase(CaseAgentBase):
                 "report": details[-1] if details else proposal.text,
                 "manager_reply": message.text,
                 "role_limits": role_limits_for(tools.store, tools.case),
+                "now_local": local_now(tools.clock()),
             },
         )
         if read.kind == "unclear":
@@ -856,7 +861,8 @@ class InvestigatorBase(CaseAgentBase):
             )
             if problems:
                 self._trace(case, "chain_result", result=None, refused=problems)
-        if not acting:
+        if not acting and read.kind == "decline":
+            # Declined, or the manager took the case over: nothing is left to watch.
             await self._run(
                 tools,
                 AgentAction(
@@ -867,6 +873,14 @@ class InvestigatorBase(CaseAgentBase):
                     message_number=number,
                     quote=quote,
                 ),
+            )
+        elif not acting:
+            # M147: an approved step stays planned until the company record shows it, even when
+            # nobody was asked to act. The manager's own words give the check time.
+            tools.history = await tools._read()
+            latest = read_local(read.latest, tools.clock())
+            self._start_decision_watch(
+                case, tools, tools._proposal(), latest, read.time_words if latest else None
             )
         return WakeOutcome(tools.finished or "waiting")
 
@@ -954,34 +968,38 @@ class InvestigatorBase(CaseAgentBase):
         ):
             # M131: a promise is not the result. Watch the company record until it shows it.
             tools.history = await tools._read()
-            self._trace(
-                case,
-                "decision_watch_started",
-                proposal_id=str(proposal.proposal_id),
-                step_sequence=tools.history.current_step.sequence,
-            )
-            now = tools.clock()
-            latest, words = self._decision_window(tools, proposal, now)
-            due = check_time(latest, now, tools.policy.coordination_timings)
-            self._trace(
-                case,
-                "decision_check_set",
-                proposal_id=str(proposal.proposal_id),
-                latest=latest.isoformat() if latest else None,
-                time_words=words,
-                check_at=due.isoformat(),
-            )
-            tools.store.schedule_deadline(
-                case.merchant_id,
-                CaseDeadline(
-                    case_id=case.case_id,
-                    kind=DeadlineKind.DECISION_NOT_SEEN,
-                    due_at=due,
-                    created_at=now,
-                ),
-            )
-            tools.finished = "waiting"
+            latest, words = self._decision_window(tools, proposal, tools.clock())
+            self._start_decision_watch(case, tools, proposal, latest, words)
         return handled
+
+    def _start_decision_watch(self, case, tools, proposal, latest, words) -> None:
+        """M131/M142/M147: watch the record from the current step; check after the latest time."""
+        self._trace(
+            case,
+            "decision_watch_started",
+            proposal_id=str(proposal.proposal_id),
+            step_sequence=tools.history.current_step.sequence,
+        )
+        now = tools.clock()
+        due = check_time(latest, now, tools.policy.coordination_timings)
+        self._trace(
+            case,
+            "decision_check_set",
+            proposal_id=str(proposal.proposal_id),
+            latest=latest.isoformat() if latest else None,
+            time_words=words,
+            check_at=due.isoformat(),
+        )
+        tools.store.schedule_deadline(
+            case.merchant_id,
+            CaseDeadline(
+                case_id=case.case_id,
+                kind=DeadlineKind.DECISION_NOT_SEEN,
+                due_at=due,
+                created_at=now,
+            ),
+        )
+        tools.finished = "waiting"
 
     def _decision_window(self, tools, proposal, now):
         """M142: the latest time everyone's yes allows, read from their words; None if none."""

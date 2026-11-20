@@ -257,7 +257,11 @@ def test_staff_questions_reply_claims_and_cancellation_report_use_distinct_recip
         },
     )
     asyncio.run(coordinator.receive(DELIVERY_MANAGER, "Keep it active.", dedupe_key="decision"))
-    assert not store.load_case(MERCHANT, opened.case_id).is_open
+    # M147: an approval nobody must act on is watched until the company record shows it.
+    assert store.load_case(MERCHANT, opened.case_id).is_open
+    assert any(
+        e.kind == "decision_watch_started" for e in store.case_trace(MERCHANT, opened.case_id)
+    )
     assert any(
         m.dedupe_key.startswith("decision:")
         for m in store.thread_messages(staff_thread.thread_id)
