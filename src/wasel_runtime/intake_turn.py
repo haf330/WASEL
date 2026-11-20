@@ -29,6 +29,7 @@ import httpx
 from pydantic import ValidationError
 
 import wasel_core.intake as intake_package
+from wasel_core import tracing
 from wasel_core.conversation.topics import NewerMessage
 from wasel_core.geography.execution import LimitReached
 from wasel_core.intake.semantic import AuditReport, ReviewUnavailable, audit_schema
@@ -286,6 +287,26 @@ class IntakeUsage:
             )
 
 
+def _trace_reply(reply) -> None:
+    """Tracing step 2b: model, provider, tokens, cost and finish reason on the current try."""
+    usage = reply.get("usage") or {}
+    choices = reply.get("choices") or [{}]
+    tracing.usage(
+        tracing.current(),
+        {
+            "model": reply.get("model"),
+            "provider": reply.get("provider"),
+            "prompt_tokens": usage.get("prompt_tokens"),
+            "completion_tokens": usage.get("completion_tokens"),
+            "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens"),
+            "reported_cost_usd": None if usage.get("cost") is None else str(usage.get("cost")),
+        },
+    )
+    reason = choices[0].get("finish_reason") if isinstance(choices[0], dict) else None
+    if isinstance(reason, str):
+        tracing.current().set_attribute("gen_ai.response.finish_reasons", [reason])
+
+
 class TechnicalFailure(ValueError):
     """Unusable remote review attempt; local guard failures are different."""
 
@@ -409,35 +430,62 @@ class Endpoint:
             lookup=lookup,
             force_lookup=force_lookup,
         )
-        if not self.routes:
-            model = self.backup_model if backup else self.model
-            provider = self.backup_provider if backup else self.provider
-            return self._generate(messages, model, provider, **options)
-        failures = []
-        for model, provider in self.routes:
-            checking = time.perf_counter()
-            try:
-                self._ready(model, provider, audit)
-            except (ValueError, TechnicalFailure, httpx.HTTPError) as error:
-                failures.append(f"{provider}: not usable ({str(error)[:120]})")
-                continue  # never call a route that fails our checks
-            checked = time.perf_counter() - checking
-            for retry in (False, True):
+        phase = "review" if audit else "proposal" if proposal else "reply"
+        # Tracing step 2b: one step per order-chat model call, one child step per try.
+        with tracing.step(
+            f"model_call:order_chat:{phase}",
+            layer="model_provider",
+            **{"gen_ai.operation.name": "chat", "gen_ai.system": "openrouter"},
+        ) as call:
+            tracing.content(call, "input", json.dumps(messages, ensure_ascii=False))
+            if not self.routes:
+                model = self.backup_model if backup else self.model
+                provider = self.backup_provider if backup else self.provider
+                with tracing.step("model_try", layer="model_provider", provider=provider) as one:
+                    tracing.attempt(one, 1)
+                    return self._generate(messages, model, provider, **options)
+            failures = []
+            number, previous = 0, None
+            for model, provider in self.routes:
+                checking = time.perf_counter()
                 try:
-                    message, usage = self._generate(
-                        messages,
-                        model,
-                        provider,
-                        **options,
-                        check_seconds=None if retry or checked < 0.001 else checked,
+                    self._ready(model, provider, audit)
+                except (ValueError, TechnicalFailure, httpx.HTTPError) as error:
+                    failures.append(f"{provider}: not usable ({str(error)[:120]})")
+                    call.add_event(
+                        "route_skipped", {"provider": provider, "reason": str(error)[:200]}
                     )
-                    return message, usage | {"route_failures": failures}
-                except TechnicalFailure as error:
-                    failures.append(f"{provider}: {str(error)[:160]}")
-                    if retry or "HTTP 429" not in str(error):
-                        break
-                    self.pause(RATE_LIMIT_PAUSE)
-        raise TechnicalFailure("All model routes failed. " + " | ".join(failures)[:900])
+                    continue  # never call a route that fails our checks
+                checked = time.perf_counter() - checking
+                for retry in (False, True):
+                    number += 1
+                    try:
+                        with tracing.step(
+                            "model_try",
+                            layer="model_provider",
+                            provider=provider,
+                            fallback_from=previous if previous != provider else None,
+                        ) as one:
+                            tracing.attempt(one, number)
+                            message, usage = self._generate(
+                                messages,
+                                model,
+                                provider,
+                                **options,
+                                check_seconds=None if retry or checked < 0.001 else checked,
+                            )
+                        call.set_attribute("wasel.tries", number)
+                        return message, usage | {"route_failures": failures}
+                    except TechnicalFailure as error:
+                        failures.append(f"{provider}: {str(error)[:160]}")
+                        previous = provider
+                        if retry or "HTTP 429" not in str(error):
+                            break
+                        call.add_event("retry_wait", {"seconds": float(RATE_LIMIT_PAUSE)})
+                        self.pause(RATE_LIMIT_PAUSE)
+            call.set_attribute("wasel.tries", number)
+            tracing.mark_current("dependency", "temporarily_unavailable")
+            raise TechnicalFailure("All model routes failed. " + " | ".join(failures)[:900])
 
     def _ready(self, model, provider, audit):
         with self._verify_lock:
@@ -466,6 +514,7 @@ class Endpoint:
                 try:
                     self.verify(model, provider, audit=audit)
                 except httpx.HTTPError as error:
+                    tracing.mark_current("dependency", "temporarily_unavailable")
                     raise TechnicalFailure("Endpoint metadata service unavailable") from error
             token_parameter = self.token_parameters.get((model, provider), "max_tokens")
             reasoning_mandatory = self.reasoning_mandatory.get(model, True)
@@ -537,6 +586,7 @@ class Endpoint:
             }
         request_bytes = len(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode())
         if request_bytes > MAX_CONTEXT_BYTES:
+            tracing.mark_current("dependency", "model_input_limit")
             raise ValueError(
                 f"Conversation context limit reached ({request_bytes} bytes; audit={audit}); no silent truncation. Export and start a new conversation."
             )
@@ -566,6 +616,15 @@ class Endpoint:
                 except (ValueError, AttributeError, TypeError):
                     detail = ""
                 failure = ValueError if response.status_code in (401, 403) else TechnicalFailure
+                tracing.current().set_attribute("http.response.status_code", response.status_code)
+                tracing.mark_current(
+                    "dependency",
+                    "provider_access_denied"
+                    if response.status_code in (401, 403)
+                    else "temporarily_unavailable"
+                    if response.status_code == 429 or response.status_code >= 500
+                    else "model_refused_or_invalid_response",
+                )
                 raise failure(
                     f"Model request failed (HTTP {response.status_code}). {detail} No automatic retry or fallback. Reserved cost remains held."
                 )
@@ -573,6 +632,7 @@ class Endpoint:
             seconds = time.perf_counter() - sent
             self.budget.finish(attempt, reply, seconds=seconds)
         except (httpx.HTTPError, json.JSONDecodeError):
+            tracing.mark_current("dependency", "temporarily_unavailable")
             raise TechnicalFailure(
                 "Model connection failed or returned unusable data. No automatic retry. Reserved cost remains held; external usage may be unknown."
             ) from None
@@ -583,15 +643,20 @@ class Endpoint:
             reply.get("model") != model
             or str(reply.get("provider", "")).casefold() != expected_provider
         ):
+            tracing.mark_current("dependency", "unexpected_model")
             raise ValueError("Unexpected returned model/provider; result not applied.")
         choices = reply.get("choices", [])
+        _trace_reply(reply)
         if len(choices) != 1 or choices[0].get("finish_reason") in ("length", "content_filter"):
+            tracing.mark_current("dependency", "invalid_model_output")
             raise TechnicalFailure(
                 f"Model output unusable ({choices[0].get('finish_reason') if choices else 'no choice'}); no automatic retry."
             )
         message = choices[0]["message"]
         if message.get("refusal"):
+            tracing.mark_current("dependency", "model_refusal")
             raise TechnicalFailure("Model refused this request; no changes assumed.")
+        tracing.content(tracing.current(), "output", json.dumps(message, ensure_ascii=False))
         return message, {
             "finish_reason": choices[0].get("finish_reason"),
             "returned_tool_count": len(message.get("tool_calls") or []),

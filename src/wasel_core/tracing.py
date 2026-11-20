@@ -18,6 +18,7 @@ re-raised unchanged. `fail` and `refused` mark a step without an exception.
 
 import contextvars
 import json
+import weakref
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -31,6 +32,9 @@ TRACER_NAME = "wasel"
 CONTENT_LIMIT = 20_000  # characters of model input or output kept on one span
 
 _state: dict[str, Any] = {"provider": None, "record_content": False, "stamp": {}}
+# Steps already marked failed with a precise reason, so the exception leaving them does not
+# overwrite it with a vaguer one.
+_marked: "weakref.WeakSet" = weakref.WeakSet()
 
 
 def use_provider(provider, *, record_content: bool = False, stamp: dict | None = None) -> None:
@@ -71,8 +75,26 @@ def step(name: str, *, layer: str, link: str | None = None, **attributes) -> Ite
         try:
             yield span
         except BaseException as error:
-            fail(span, error)
+            if not _is_marked(span):
+                fail(span, error)
             raise
+
+
+def _is_marked(span) -> bool:
+    try:
+        return span in _marked
+    except TypeError:
+        return False
+
+
+def current():
+    """The step being recorded now (a no-op span when none)."""
+    return trace.get_current_span()
+
+
+def mark_current(source: Source | str, raw: str) -> None:
+    """Mark the current step failed with a precise raw code, just before raising."""
+    fail(current(), source=source, raw=raw)
 
 
 def _raw(error: BaseException) -> tuple[Source, str]:
@@ -117,12 +139,33 @@ def fail(
             {"exception.type": type(error).__name__, "exception.message": str(error)[:500]},
         )
     span.set_status(Status(StatusCode.ERROR, failure.code))
+    try:
+        _marked.add(span)
+    except TypeError:
+        pass
 
 
 def refused(span, reason: str, *, source: Source | str = Source.EXCEPTION, raw: str) -> None:
     """A rule refused the step, as designed (not a fault, but counted)."""
     fail(span, source=source, raw=raw, result="refused")
     span.set_attribute("wasel.refused_reason", reason[:500])
+
+
+def usage(span, event: dict | None) -> None:
+    """Model, provider, tokens and cost from a model call's usage record."""
+    if not event:
+        return
+    _attributes(
+        span,
+        {
+            "gen_ai.response.model": event.get("model"),
+            "wasel.provider": event.get("provider"),
+            "gen_ai.usage.input_tokens": event.get("prompt_tokens"),
+            "gen_ai.usage.output_tokens": event.get("completion_tokens"),
+            "wasel.cached_tokens": event.get("cached_tokens"),
+            "wasel.cost_usd": event.get("reported_cost_usd"),
+        },
+    )
 
 
 def attempt(span, number: int, *, of: int | None = None, fallback_from: str | None = None) -> None:

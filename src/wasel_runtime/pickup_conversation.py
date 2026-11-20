@@ -12,6 +12,7 @@ from pathlib import Path
 
 import httpx
 
+from wasel_core import tracing
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
 from wasel_core.pickup.conversation import PickupConversation, PickupTurn
 from wasel_core.pickup.coordinator import PickupCoordinator
@@ -35,28 +36,37 @@ class LivePickupModel:
         key = os.environ.get("OPENROUTER_API_KEY")
         if not key:
             raise DependencyFailure("missing_credentials")
-        async with httpx.AsyncClient(
-            trust_env=False, follow_redirects=False, transport=self.transport
-        ) as client:
-            for number, endpoint in enumerate(self.endpoints):
-                if number:
-                    context.start_model()
-                    context.record(
-                        "model_fallback", model=endpoint.model, provider=endpoint.provider
+        with tracing.step("model_request:pickup_turn", layer="model_provider"):
+            async with httpx.AsyncClient(
+                trust_env=False, follow_redirects=False, transport=self.transport
+            ) as client:
+                for number, endpoint in enumerate(self.endpoints):
+                    if number:
+                        context.start_model()
+                        context.record(
+                            "model_fallback", model=endpoint.model, provider=endpoint.provider
+                        )
+                    model = OpenRouterModel(
+                        JsonHTTP(client),
+                        key,
+                        endpoint,
+                        schema=PickupTurn.model_json_schema(),
+                        schema_name="pickup_turn",
                     )
-                model = OpenRouterModel(
-                    JsonHTTP(client),
-                    key,
-                    endpoint,
-                    schema=PickupTurn.model_json_schema(),
-                    schema_name="pickup_turn",
-                )
-                try:
-                    return await model.complete(messages, context)
-                except DependencyFailure as failure:
-                    if not failure.temporary or number == len(self.endpoints) - 1:
-                        raise
-            raise DependencyFailure("temporarily_unavailable", temporary=True)
+                    try:
+                        # Tracing 2b: each provider route is a step; a fallback says from where.
+                        with tracing.step(
+                            "model_route",
+                            layer="model_provider",
+                            provider=endpoint.provider,
+                            fallback_from=self.endpoints[number - 1].provider if number else None,
+                        ) as route:
+                            tracing.attempt(route, number + 1, of=len(self.endpoints))
+                            return await model.complete(messages, context)
+                    except DependencyFailure as failure:
+                        if not failure.temporary or number == len(self.endpoints) - 1:
+                            raise
+                raise DependencyFailure("temporarily_unavailable", temporary=True)
 
 
 def live_conversation(

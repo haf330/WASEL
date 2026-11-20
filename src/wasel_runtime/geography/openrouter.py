@@ -5,6 +5,7 @@ import json
 import time
 from decimal import Decimal, InvalidOperation
 
+from wasel_core import tracing
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.settings import ModelEndpoint
@@ -38,6 +39,23 @@ def _temporary_error(error) -> bool:
         code = None
     metadata = error.get("metadata") if isinstance(error.get("metadata"), dict) else {}
     return code in TEMPORARY_ERROR_CODES or metadata.get("error_type") == "rate_limit_exceeded"
+
+
+def _last_model_event(context) -> dict | None:
+    return next((e for e in reversed(context.events) if e.get("kind") == "model"), None)
+
+
+def _finish_reason(span, reply) -> None:
+    try:
+        reason = reply["choices"][0].get("finish_reason")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return
+    if isinstance(reason, str):
+        span.set_attribute("gen_ai.response.finish_reasons", [reason])
+
+
+def _attributes_tries(span, number: int) -> None:
+    span.set_attribute("wasel.tries", number)
 
 
 class OpenRouterModel:
@@ -99,34 +117,68 @@ class OpenRouterModel:
         }
         if self.endpoint.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.endpoint.reasoning_effort}
-        while True:
-            started = time.monotonic()
-            try:
-                async with asyncio.timeout(context.remaining(context.limits.model_seconds)):
-                    reply = await self.http.request(
-                        "POST",
-                        "https://openrouter.ai/api/v1/chat/completions",
-                        context=context,
-                        timeout=context.remaining(context.limits.model_seconds),
-                        upper_usd=upper,
-                        body=payload,
-                        headers={"Authorization": "Bearer " + self.api_key},
-                    )
-                return self._content(reply, context, time.monotonic() - started)
-            except (DependencyFailure, TimeoutError) as error:
-                temporary = isinstance(error, TimeoutError) or error.temporary
-                if not temporary or context.model_retries >= context.limits.model_retries:
-                    if isinstance(error, TimeoutError):
-                        raise DependencyFailure("model_timeout") from None
-                    raise
-                context.model_retries += 1
-                if self.retry_delays:
-                    delay = self.retry_delays[
-                        min(context.model_retries, len(self.retry_delays)) - 1
-                    ]
-                    await asyncio.sleep(context.remaining(delay))
-                context.start_model()
-                context.record("model_retry", code="temporary_transport_failure")
+        # Tracing step 2b: one step per call, one child step per try.
+        with tracing.step(
+            f"model_call:{self.schema_name}",
+            layer="model_provider",
+            **{
+                "gen_ai.operation.name": "chat",
+                "gen_ai.system": "openrouter",
+                "gen_ai.request.model": self.endpoint.model,
+                "gen_ai.request.max_tokens": self.endpoint.max_output_tokens,
+                "wasel.provider": self.endpoint.provider,
+                "wasel.reasoning_effort": self.endpoint.reasoning_effort,
+                "wasel.upper_usd": str(upper),
+            },
+        ) as call:
+            tracing.content(call, "input", json.dumps(messages, ensure_ascii=False))
+            number = 0
+            while True:
+                number += 1
+                started = time.monotonic()
+                try:
+                    with tracing.step("model_try", layer="model_provider") as try_span:
+                        tracing.attempt(try_span, number)
+                        try:
+                            async with asyncio.timeout(
+                                context.remaining(context.limits.model_seconds)
+                            ):
+                                reply = await self.http.request(
+                                    "POST",
+                                    "https://openrouter.ai/api/v1/chat/completions",
+                                    context=context,
+                                    timeout=context.remaining(context.limits.model_seconds),
+                                    upper_usd=upper,
+                                    body=payload,
+                                    headers={"Authorization": "Bearer " + self.api_key},
+                                )
+                        except TimeoutError:
+                            tracing.fail(try_span, source="dependency", raw="model_timeout")
+                            raise
+                        _finish_reason(try_span, reply)
+                        content = self._content(reply, context, time.monotonic() - started)
+                        tracing.usage(try_span, _last_model_event(context))
+                    tracing.usage(call, _last_model_event(context))
+                    _attributes_tries(call, number)
+                    tracing.content(call, "output", content)
+                    return content
+                except (DependencyFailure, TimeoutError) as error:
+                    temporary = isinstance(error, TimeoutError) or error.temporary
+                    if not temporary or context.model_retries >= context.limits.model_retries:
+                        _attributes_tries(call, number)
+                        if isinstance(error, TimeoutError):
+                            tracing.mark_current("dependency", "model_timeout")
+                            raise DependencyFailure("model_timeout") from None
+                        raise
+                    context.model_retries += 1
+                    if self.retry_delays:
+                        delay = self.retry_delays[
+                            min(context.model_retries, len(self.retry_delays)) - 1
+                        ]
+                        call.add_event("retry_wait", {"seconds": float(delay), "after_try": number})
+                        await asyncio.sleep(context.remaining(delay))
+                    context.start_model()
+                    context.record("model_retry", code="temporary_transport_failure")
 
     def _content(self, reply: dict, context: EvaluationContext, elapsed: float) -> str:
         try:

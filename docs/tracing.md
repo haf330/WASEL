@@ -2,8 +2,9 @@
 
 Owner, 2026-11-20: track every step (tool calls, retries, fallbacks, failures, latency) so the
 source of any failure can be pinpointed. Built on OpenTelemetry. **Step 2a (this):** the module,
-the local store and a command to read it. The service does not record anything yet; steps 2b–2h
-add model calls, outside calls, entry points, the agent, order chat and Langfuse export.
+the local store and a command to read it. **Step 2b:** every model call. The service does not
+turn recording on yet (2d); steps 2c–2h add outside calls, entry points, the agent, order chat
+internals and Langfuse export.
 
 ## Recording steps (`wasel_core.tracing`)
 
@@ -39,3 +40,19 @@ python -m wasel_runtime.tracing show TRACE_ID --store PATH
 ```
 
 `show` prints the trace as a timed tree with "Failed at: …" or "Recovered after …" on top.
+
+## Model calls (step 2b)
+
+| Step | Where | Records |
+| --- | --- | --- |
+| `model_request:<name>` | coordination and pickup models | the whole request, across provider fallbacks |
+| `model_route` | each configured provider | provider, attempt n of m, `fallback_from` |
+| `model_call:<name>` | the shared OpenRouter connection | model, provider, reasoning effort, cost upper bound, tries, input and output (content switch) |
+| `model_try` | each try, including retries | attempt, tokens in/out/cached, cost, finish reason; a `retry_wait` event on the call |
+| `model_call:order_chat:<phase>` | the order-chat model (reply, proposal, review) | tries across routes, skipped routes, rate-limit waits |
+
+Failures are named precisely: a provider timeout (`model_provider.timeout`), rate limits and
+5xx (`model_provider.unavailable`), 401/403 (`model_provider.access_denied`, for us to fix), a
+cut-off answer (`model.output_invalid`), a refusal (`model.refused`), an unexpected model or
+provider, and a request too large. A retry or fallback that saves the work shows the trace as
+"Recovered after …".
