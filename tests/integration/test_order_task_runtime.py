@@ -225,6 +225,8 @@ def test_timer_runs_without_incoming_and_stops_on_failure():
     called = threading.Event()
 
     class Door:
+        bursts = person_locks = None
+
         async def run_due(self):
             called.set()
             raise ValueError("invented storage failure")
@@ -235,34 +237,6 @@ def test_timer_runs_without_incoming_and_stops_on_failure():
     runtime.close()
     assert isinstance(runtime.timer_error, ValueError)
     assert not runtime._thread.is_alive()
-
-
-def test_timer_waits_for_an_in_flight_turn():
-    entered, release, tick = threading.Event(), threading.Event(), threading.Event()
-    trace = []
-
-    class Door:
-        async def receive(self, event):
-            entered.set()
-            assert release.wait(2)
-            trace.append("turn")
-
-        async def run_due(self):
-            trace.append("tick")
-            tick.set()
-            return 0
-
-    runtime = FrontDoorRuntime(Door())
-    worker = threading.Thread(target=lambda: runtime.receive(None))
-    worker.start()
-    assert entered.wait(2)
-    runtime.start_timer()
-    assert not tick.wait(0.02)
-    release.set()
-    worker.join(2)
-    assert tick.wait(2)
-    runtime.close()
-    assert trace == ["turn", "tick"]
 
 
 def test_failed_reopen_keeps_the_original_draft(world):

@@ -15,7 +15,6 @@ import math
 import threading
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, as_completed, wait
 
-from wasel_core.concurrency import LEVEL_PERSON, KeyedLocks
 from wasel_core.conversation.front_door import FrontDoor, Incoming, Routed
 from wasel_core.conversation.topics import person_key
 
@@ -39,13 +38,8 @@ class FrontDoorRuntime:
         self.burst_tick_seconds = burst_tick_seconds
         self.max_turn_workers = max_turn_workers
         self._burst_thread: threading.Thread | None = None
-        self._groups = getattr(door, "bursts", None) is not None
-        door_locks = getattr(door, "person_locks", None)
-        self.person_locks = (
-            door_locks if door_locks is not None else KeyedLocks(level=LEVEL_PERSON, name="person")
-        )
-        # Lightweight test doubles without per-person locks fall back to stub serialization.
-        self._legacy_lock = threading.RLock() if door_locks is None else None
+        self._groups = door.bursts is not None
+        self.person_locks = door.person_locks
         self._turn_slots = threading.BoundedSemaphore(max_turn_workers)
         self._turn_pool = ThreadPoolExecutor(
             max_workers=max_turn_workers, thread_name_prefix="wasel-turn"
@@ -78,40 +72,11 @@ class FrontDoorRuntime:
             self._active_turns = max(0, self._active_turns - 1)
 
     def receive(self, event: Incoming) -> Routed:
-        if (
-            self._legacy_lock is not None
-            or event is None
-            or not hasattr(self.door, "receive_locked")
-        ):
-            self._turn_slots.acquire()
-            self._inc_active()
-            try:
-                guard = self._legacy_lock or self.person_locks.hold(
-                    person_key(event.person) if event is not None else "__legacy__"
-                )
-                with guard:
-                    return asyncio.run(self.door.receive(event))
-            finally:
-                self._dec_active()
-                self._turn_slots.release()
-        staffed = getattr(self.door, "takeover", None) is not None
         key = person_key(event.person)
-        if self._groups and self.door.holds(event):
-            if staffed:
-                outcome = self.door.memory.hold_inbound(
-                    event.person,
-                    event.dedupe_key,
-                    event.text,
-                    event.reply_to,
-                    self.door.clock(),
-                    check_staff=True,
-                )
-                if outcome in ("held", "staff_holding", "duplicate"):
-                    return Routed(outcome)
-            else:
-                # MB1: holding a text message only writes to the database, so it never waits
-                # behind a running turn; that turn can then see the newer message (B5/B6).
-                return asyncio.run(self.door.receive(event))
+        if self._groups:
+            held = self.door.hold_unlocked(event)
+            if held is not None:
+                return held
         wakes: tuple = ()
         self._turn_slots.acquire()
         self._inc_active()
@@ -167,9 +132,6 @@ class FrontDoorRuntime:
         return sum(handled for handled, _ in flushed)
 
     def run_due(self) -> int:
-        if self._legacy_lock is not None:
-            with self._legacy_lock:
-                return asyncio.run(self.door.run_due())
         return asyncio.run(self.door.run_due())
 
     def awaits_result(self, reference: str) -> bool:

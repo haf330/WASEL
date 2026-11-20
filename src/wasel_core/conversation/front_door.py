@@ -323,24 +323,30 @@ class FrontDoor:
             await self._release(person)
             return Routed("handed_back")
 
-    async def receive(self, event: Incoming) -> Routed:
-        now = self.clock()
-        if self.holds(event):
-            if self.takeover is None:
-                held = self.memory.hold_inbound(
-                    event.person, event.dedupe_key, event.text, event.reply_to, now
-                )
-                return Routed("held" if held else "duplicate")
-            outcome = self.memory.hold_inbound(
-                event.person,
-                event.dedupe_key,
-                event.text,
-                event.reply_to,
-                now,
-                check_staff=True,
+    def _hold(self, event: Incoming, now) -> str:
+        """Keep a burst's text: `held`, `duplicate`, `staff_holding` (kept for staff), or
+        `expired` (the staff quiet period is over; the caller hands back under the lock)."""
+        if self.takeover is None:
+            held = self.memory.hold_inbound(
+                event.person, event.dedupe_key, event.text, event.reply_to, now
             )
-            if outcome in ("held", "staff_holding", "duplicate"):
-                return Routed(outcome)
+            return "held" if held else "duplicate"
+        return self.memory.hold_inbound(
+            event.person, event.dedupe_key, event.text, event.reply_to, now, check_staff=True
+        )
+
+    def hold_unlocked(self, event: Incoming) -> Routed | None:
+        """MB1: holding a burst's text only writes to the database, so it never waits behind
+        a running turn, and that turn can see the newer message (B5/B6). None: take the lock."""
+        if not self.holds(event):
+            return None
+        outcome = self._hold(event, self.clock())
+        return None if outcome == "expired" else Routed(outcome)
+
+    async def receive(self, event: Incoming) -> Routed:
+        held = self.hold_unlocked(event)
+        if held is not None:
+            return held
         with self.person_locks.hold(person_key(event.person)):
             routed, wakes = await self.receive_locked(event)
         if wakes:
@@ -363,22 +369,8 @@ class FrontDoor:
                 )
                 return Routed("staff_holding" if kept else "duplicate"), ()
         if self.holds(event):
-            if self.takeover is not None:
-                outcome = self.memory.hold_inbound(
-                    event.person,
-                    event.dedupe_key,
-                    event.text,
-                    event.reply_to,
-                    now,
-                    check_staff=True,
-                )
-                if outcome == "staff_holding":
-                    return Routed("staff_holding"), ()
-                return Routed("held" if outcome == "held" else "duplicate"), ()
-            held = self.memory.hold_inbound(
-                event.person, event.dedupe_key, event.text, event.reply_to, now
-            )
-            return Routed("held" if held else "duplicate"), ()
+            outcome = self._hold(event, now)
+            return Routed(outcome if outcome in ("held", "staff_holding") else "duplicate"), ()
         if not self.memory.claim_inbound(event.person, event.dedupe_key, now):
             return Routed("duplicate"), ()
         if event.choice is not None and event.choice.startswith(SAY):
