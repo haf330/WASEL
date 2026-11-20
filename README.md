@@ -1061,6 +1061,14 @@ Every failure code the app raises is named once as `layer.reason` in `wasel_core
 plain sentence, whether it is temporary and who acts; a test fails when a new code has no name.
 See `docs/failures.md`. Not yet used at run time (tracing step 2).
 
+## Tracing
+
+`wasel_core.tracing` records each step of work as an OpenTelemetry span in a timed tree, with
+failures named from the catalog, retries and fallbacks, links to later work and a version stamp;
+`wasel_runtime.tracing` keeps the spans in a local SQLite store and
+`python -m wasel_runtime.tracing show TRACE_ID --store PATH` prints one trace with its first cause.
+Step 2a only: the service does not record yet. See `docs/tracing.md`.
+
 ## Verification and continuous checks
 
 The offline Talabetak candidate baseline adds 96 sanitized operational/negative

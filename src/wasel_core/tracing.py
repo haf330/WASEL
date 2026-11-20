@@ -1,0 +1,168 @@
+"""Recording every step as a trace (tracing step 2a, owner, 2026-11-20).
+
+One trace per piece of work; each step inside it is a span with a parent, so a reply, a wake or a
+job reads as a timed tree. Failed steps carry their name from the failure catalog
+(`wasel_core.failures`) beside the raw code, so the first cause can be found. Built on the
+OpenTelemetry API; with no recorder configured (`use_provider`), every call here is a cheap
+no-op, so code can be traced before the service records anything.
+
+Use:
+
+    with step("model_call:decide", layer="model_provider", model="luna") as span:
+        ...
+        attempt(span, 2, fallback_from="azure")
+
+An exception leaving a step marks it failed (catalog name, raw code, temporary, who acts) and is
+re-raised unchanged. `fail` and `refused` mark a step without an exception.
+"""
+
+import contextvars
+import json
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import Any
+
+from opentelemetry import trace
+from opentelemetry.trace import Link, SpanContext, Status, StatusCode, TraceFlags
+
+from wasel_core.failures import Source, classify
+
+TRACER_NAME = "wasel"
+CONTENT_LIMIT = 20_000  # characters of model input or output kept on one span
+
+_state: dict[str, Any] = {"provider": None, "record_content": False, "stamp": {}}
+
+
+def use_provider(provider, *, record_content: bool = False, stamp: dict | None = None) -> None:
+    """Send WASEL's spans to `provider` (None stops recording). `record_content` keeps model
+    inputs and outputs (invented data only, owner choice 3); `stamp` is the version stamp put on
+    every trace's first step."""
+    _state.update(provider=provider, record_content=record_content, stamp=dict(stamp or {}))
+
+
+def tracer():
+    provider = _state["provider"]
+    return provider.get_tracer(TRACER_NAME) if provider is not None else trace.NoOpTracer()
+
+
+def _attributes(span, values: dict) -> None:
+    for key, value in values.items():
+        if value is None:
+            continue
+        if not isinstance(value, str | bool | int | float):
+            value = json.dumps(value, ensure_ascii=False, default=str)
+        span.set_attribute(key if "." in key else f"wasel.{key}", value)
+
+
+@contextmanager
+def step(name: str, *, layer: str, link: str | None = None, **attributes) -> Iterator[Any]:
+    """One step of work. A step with no current parent starts a new trace; `link` ties it to the
+    step that scheduled it (from `trace_link`)."""
+    root = not trace.get_current_span().get_span_context().is_valid
+    links = [found] if (found := _parse_link(link)) is not None else None
+    with tracer().start_as_current_span(
+        name, links=links, record_exception=False, set_status_on_exception=False
+    ) as span:
+        span.set_attribute("wasel.layer", layer)
+        span.set_attribute("wasel.result", "ok")
+        if root:
+            _attributes(span, {f"wasel.version.{k}": v for k, v in _state["stamp"].items()})
+        _attributes(span, attributes)
+        try:
+            yield span
+        except BaseException as error:
+            fail(span, error)
+            raise
+
+
+def _raw(error: BaseException) -> tuple[Source, str]:
+    from wasel_core.geography.execution import DependencyFailure, LimitReached
+
+    if isinstance(error, LimitReached):
+        return Source.LIMIT, error.code
+    if isinstance(error, DependencyFailure):
+        return Source.DEPENDENCY, error.code
+    if type(error).__name__ == "JobStopped" and hasattr(error, "code"):
+        return Source.JOB_STOP, error.code
+    return Source.EXCEPTION, type(error).__name__
+
+
+def fail(
+    span,
+    error: BaseException | None = None,
+    *,
+    source: Source | str | None = None,
+    raw: str | None = None,
+    result: str = "failed",
+) -> None:
+    """Mark a step failed, by its exception or by a raw code from a known source."""
+    if error is not None and (source is None or raw is None):
+        source, raw = _raw(error)
+    failure = classify(source or Source.EXCEPTION, raw or "unknown")
+    span.set_attribute("wasel.result", result)
+    _attributes(
+        span,
+        {
+            "wasel.failure.code": failure.code,
+            "wasel.failure.layer": failure.layer,
+            "wasel.failure.source": str(source),
+            "wasel.failure.raw": raw,
+            "wasel.failure.temporary": failure.temporary,
+            "wasel.failure.who": failure.who.value,
+        },
+    )
+    if error is not None:
+        span.add_event(
+            "exception",
+            {"exception.type": type(error).__name__, "exception.message": str(error)[:500]},
+        )
+    span.set_status(Status(StatusCode.ERROR, failure.code))
+
+
+def refused(span, reason: str, *, source: Source | str = Source.EXCEPTION, raw: str) -> None:
+    """A rule refused the step, as designed (not a fault, but counted)."""
+    fail(span, source=source, raw=raw, result="refused")
+    span.set_attribute("wasel.refused_reason", reason[:500])
+
+
+def attempt(span, number: int, *, of: int | None = None, fallback_from: str | None = None) -> None:
+    """Which try this step is, and what it fell back from."""
+    _attributes(span, {"attempt": number, "attempt_of": of, "fallback_from": fallback_from})
+
+
+def content(span, key: str, text: str | None) -> None:
+    """Keep a model input or output on the step, only when recording content is on."""
+    if _state["record_content"] and text is not None:
+        span.set_attribute(f"wasel.content.{key}", text[:CONTENT_LIMIT])
+
+
+def trace_link() -> str | None:
+    """The current step as 'trace_id:span_id', to save with work that runs later."""
+    context = trace.get_current_span().get_span_context()
+    if not context.is_valid:
+        return None
+    return f"{context.trace_id:032x}:{context.span_id:016x}"
+
+
+def _parse_link(text: str | None) -> Link | None:
+    try:
+        trace_hex, span_hex = (text or "").split(":")
+        context = SpanContext(
+            trace_id=int(trace_hex, 16),
+            span_id=int(span_hex, 16),
+            is_remote=True,
+            trace_flags=TraceFlags(TraceFlags.SAMPLED),
+        )
+    except ValueError:
+        return None
+    return Link(context) if context.is_valid else None
+
+
+def carry(function: Callable) -> Callable:
+    """`function` bound to the caller's trace context, for a thread pool or another thread."""
+    context = contextvars.copy_context()
+
+    def run(*args, **kwargs):
+        return context.run(function, *args, **kwargs)
+
+    return run
