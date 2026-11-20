@@ -210,27 +210,9 @@ def test_without_takeover_settings_staff_events_are_refused(world):
 
 def test_schema21_upgrade_adds_staff_tables(tmp_path):
     path = tmp_path / "old.sqlite3"
-    SQLiteDatabase.initialize(path, dataset="synthetic")
+    SQLiteDatabase.initialize(path, dataset="synthetic", version=21)
     with sqlite3.connect(path) as con:
         con.execute("INSERT INTO topic_people (person,language) VALUES ('whatsapp:p','ar')")
-        con.execute("DROP TABLE frinzo_events")
-        con.execute("DROP TABLE frinzo_sends")
-        con.execute("DROP TABLE frinzo_apologies")
-        con.execute("DROP TABLE company_connection_state")
-        con.execute("DROP TABLE company_feed_gaps")
-        con.execute("DROP TABLE company_feed_events")
-        con.execute("DROP TABLE company_feed_positions")
-        con.execute("DROP TABLE turn_failures")
-        con.execute("ALTER TABLE topic_people DROP COLUMN team_since")
-        con.execute("ALTER TABLE topic_pending DROP COLUMN tried_at")
-        con.execute("DROP TABLE operations_actions")
-        con.execute("ALTER TABLE jobs DROP COLUMN reason")
-        con.execute("ALTER TABLE jobs DROP COLUMN claim")
-        con.execute("ALTER TABLE jobs DROP COLUMN resends")
-        con.execute("DROP TABLE staff_messages")
-        con.execute("DROP TABLE staff_inbound")
-        con.execute("ALTER TABLE topic_people DROP COLUMN staff_until")
-        con.execute("PRAGMA user_version=21")
     SQLiteDatabase.upgrade(path, dataset="synthetic")
     with sqlite3.connect(path) as con:
         assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION

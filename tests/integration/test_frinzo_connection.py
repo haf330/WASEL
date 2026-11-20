@@ -193,7 +193,9 @@ def test_a_staff_message_pauses_wasel_but_an_echo_of_its_own_does_not(world):
 
 
 def test_assignments_are_only_recorded(world):
-    world.post(world.frinzo.assignment(MERCHANT, "staff"))
+    response = world.post(world.frinzo.assignment(MERCHANT, "staff"))
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "received"
     assert (
         world.service.memory.staff_until(
             MessageRecipient(channel="whatsapp", recipient_reference=MERCHANT)

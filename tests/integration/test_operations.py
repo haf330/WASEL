@@ -287,26 +287,12 @@ def test_operations_allows_configured_bridge_cidr_with_loopback_host_only(world)
 
 def test_schema22_upgrade_keeps_jobs_and_adds_action_records(tmp_path):
     path = tmp_path / "old.sqlite3"
-    SQLiteDatabase.initialize(path, dataset="synthetic")
+    SQLiteDatabase.initialize(path, dataset="synthetic", version=22)
     with sqlite3.connect(path) as con:
-        con.execute("DROP TABLE frinzo_events")
-        con.execute("DROP TABLE frinzo_sends")
-        con.execute("DROP TABLE frinzo_apologies")
-        con.execute("DROP TABLE company_connection_state")
-        con.execute("DROP TABLE company_feed_gaps")
-        con.execute("DROP TABLE company_feed_events")
-        con.execute("DROP TABLE company_feed_positions")
-        con.execute("DROP TABLE turn_failures")
-        con.execute("ALTER TABLE topic_people DROP COLUMN team_since")
-        con.execute("ALTER TABLE topic_pending DROP COLUMN tried_at")
-        con.execute("DROP TABLE operations_actions")
-        for column in ("reason", "claim", "resends"):
-            con.execute(f"ALTER TABLE jobs DROP COLUMN {column}")
         con.execute(
             "INSERT INTO jobs (id,merchant,language,confirmation,phase,error) "
             "VALUES ('j','m','en','c','blocked','ValueError')"
         )
-        con.execute("PRAGMA user_version=22")
     SQLiteDatabase.upgrade(path, dataset="synthetic")
     with sqlite3.connect(path) as con:
         assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION

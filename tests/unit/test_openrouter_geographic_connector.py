@@ -92,7 +92,7 @@ def test_temporary_model_service_failure_retries_once(status):
 
 
 def test_retries_pause_after_throttling(monkeypatch):
-    monkeypatch.setattr(OpenRouterModel, "retry_delays", (2.0, 6.0))
+    monkeypatch.undo()  # the configured pauses, not the suite's zero-second ones
     pauses = []
 
     async def pause(seconds):

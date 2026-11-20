@@ -78,7 +78,7 @@ def test_a_repeated_event_id_is_ignored_like_on_the_channel(chat):
     headers = {"X-Wasel-Token": token}
     assert client.post("/test-chat/event", json=body, headers=headers).json()["route"] == "started"
     again = client.post("/test-chat/event", json=body, headers=headers).json()["route"]
-    assert again != "started"
+    assert again == "duplicate"
 
 
 def test_the_clock_and_company_events_change_the_simulator(chat, company):

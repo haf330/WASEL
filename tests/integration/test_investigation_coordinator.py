@@ -357,7 +357,8 @@ def test_older_coordination_databases_need_an_explicit_upgrade(tmp_path, version
     with pytest.raises(InvalidMemory, match="explicit upgrade"):
         SQLiteDatabase(path, dataset="synthetic")
     SQLiteDatabase.upgrade(path, dataset="synthetic")
-    assert SQLiteCoordinationStore(SQLiteDatabase(path, dataset="synthetic")) is not None
+    store = SQLiteCoordinationStore(SQLiteDatabase(path, dataset="synthetic"))
+    assert store.order_numbers_except("none") == ()
 
 
 def test_settings_refuse_duplicate_managers_and_bad_timings(simulator_settings):

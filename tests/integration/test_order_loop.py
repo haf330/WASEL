@@ -330,28 +330,9 @@ def test_application_order_task_links_the_order_before_it_is_queued(database):
 
 def test_schema17_upgrade_adds_results_and_keeps_topics(tmp_path):
     path = tmp_path / "old.sqlite3"
-    SQLiteDatabase.initialize(path, dataset="synthetic")
+    SQLiteDatabase.initialize(path, dataset="synthetic", version=17)
     with sqlite3.connect(path) as con:
         con.execute("INSERT INTO topics VALUES ('t','whatsapp:p','order','closed','2026','2026')")
-        con.execute("DROP TABLE frinzo_events")
-        con.execute("DROP TABLE frinzo_sends")
-        con.execute("DROP TABLE frinzo_apologies")
-        con.execute("DROP TABLE company_connection_state")
-        con.execute("DROP TABLE company_feed_gaps")
-        con.execute("DROP TABLE company_feed_events")
-        con.execute("DROP TABLE company_feed_positions")
-        con.execute("DROP TABLE turn_failures")
-        con.execute("ALTER TABLE topic_people DROP COLUMN team_since")
-        con.execute("DROP TABLE operations_actions")
-        con.execute("DROP TABLE staff_messages")
-        con.execute("DROP TABLE staff_inbound")
-        con.execute("ALTER TABLE topic_people DROP COLUMN staff_until")
-        con.execute("DROP TABLE channel_sent")
-        con.execute("DROP TABLE jobs")
-        con.execute("DROP TABLE topic_pending")
-        con.execute("ALTER TABLE topic_people DROP COLUMN skipped_reply")
-        con.execute("DROP TABLE topic_results")
-        con.execute("PRAGMA user_version=17")
     SQLiteDatabase.upgrade(path, dataset="synthetic")
     with sqlite3.connect(path) as con:
         assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
