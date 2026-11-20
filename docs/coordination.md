@@ -113,7 +113,8 @@ tells the manager, suggesting rather than taking any next step. The manager alre
 a task the decider does not see `report_required` and a `report` step is refused (M149, after R197). A manager's later message during a task is
 read as a decision first. That decision is saved as its own decided record (same report, the
 manager's words; the task's record is kept) and carried out exactly like one on the report, so the
-yes question, watch, check and follow-up read the decision, not the task (M148). Someone asked to act must say whether they will (`read_follow_through`).
+yes question, watch, check and follow-up read the decision, not the task (M148). Someone asked to act must say whether they will (`read_follow_through`). Someone the parcel is only
+collected from, such as the driver when branch staff pick it up, is told the plan and not asked (M150).
 When everyone asked to act says they will, the case stays open and watches the company record (M131).
 New steps are read once each by `read_decision_step`; the case closes on a newer step that shows the
 decision happened. Delayed or Request Cancel never counts and sends the manager a fixed update;
