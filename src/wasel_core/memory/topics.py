@@ -566,15 +566,6 @@ class SQLiteTopicMemory:
             ).fetchall()
         return tuple(row["held_reference"] for row in rows)
 
-    def latest_saved(self, person: MessageRecipient) -> Topic | None:
-        with self.database.transaction() as con:
-            row = con.execute(
-                "SELECT * FROM topics WHERE person=? AND state='saved' "
-                "ORDER BY updated_at DESC LIMIT 1",
-                (person_key(person),),
-            ).fetchone()
-        return _topic(row) if row else None
-
     # CR-3: drafts.
 
     def touch(self, topic_id: UUID, at: datetime) -> None:

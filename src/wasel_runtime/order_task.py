@@ -30,10 +30,8 @@ log = logging.getLogger("wasel.order")
 
 
 class OrderTask:
-    def __init__(self, host_for, memory: SQLiteTopicMemory, *, legacy_account=None):
+    def __init__(self, host_for, memory: SQLiteTopicMemory):
         self.host_for, self.memory = host_for, memory
-        # Only the former single-account playground may explicitly bind its old draft format.
-        self.legacy_account = legacy_account
 
     async def _open(self, topic: Topic, payload: str | None = None):
         host = self.host_for(topic)
@@ -50,8 +48,6 @@ class OrderTask:
                 # A changed account must never consume the previous merchant's draft.
                 account = session.account
                 identity = (account.merchant_id, account.actor_id)
-                if "merchant_id" not in saved and self.legacy_account == identity:
-                    saved = saved | {"merchant_id": identity[0], "actor_id": identity[1]}
                 if (saved["merchant_id"], saved["actor_id"]) != identity:
                     raise ValueError("Order state does not belong to the current account.")
                 flow.load(saved["conversation"])

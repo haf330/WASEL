@@ -6,7 +6,6 @@ from wasel_core.ports.coordination import CompanyCoordinationPort
 from wasel_core.ports.creation import CompanyOrderCreationPort
 from wasel_core.ports.geographic_evidence import GeographicEvidenceProviderPort
 from wasel_core.ports.geographic_resolution import GeographicResolutionPort
-from wasel_core.ports.logistics import LogisticsSystemPort
 from wasel_core.ports.lookup import CompanyOrderLookupPort
 from wasel_core.ports.memory import OperationMemoryPort
 from wasel_core.ports.messaging import MessagingPort
@@ -17,7 +16,6 @@ from wasel_core.ports.validation import CompanyOrderValidationPort
 __all__ = [
     "OrderReviewStore",
     "MessagingPort",
-    "LogisticsSystemPort",
     "PolicyPort",
     "OperationMemoryPort",
     "AccountContextPort",

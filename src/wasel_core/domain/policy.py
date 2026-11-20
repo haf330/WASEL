@@ -117,9 +117,3 @@ class CompanyPolicy(Record):
             if item.branch_id == branch_id:
                 return item.recipient
         return None
-
-    def interpret_status(self, original_status: str) -> str:
-        for mapping in self.status_mappings:
-            if mapping.original_status == original_status:
-                return mapping.interpretation
-        return "unknown"

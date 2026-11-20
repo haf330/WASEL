@@ -951,10 +951,6 @@ class FrontDoor:
             self.coordination.restart_silence(person)
         return released
 
-    def awaits_result(self, reference: str) -> bool:
-        found = self.memory.awaited(reference)
-        return found is not None and found[1] == "pending"
-
     async def report_result(
         self,
         reference: str,

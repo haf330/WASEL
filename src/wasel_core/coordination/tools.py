@@ -9,7 +9,6 @@ staff change wins over an old plan (M13). A rule failure returns a refusal for t
 import json
 import re
 from contextlib import nullcontext
-from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated, Literal
 
@@ -46,13 +45,7 @@ from wasel_core.memory.coordination import names_order
 ARABIC_LETTER = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
 # A manager's message this short can match ordinary wording, so it is not treated as a copy.
 MIN_COPIED_TEXT = 15
-# Questions to one person in one case, a starting value to tune (M50).
-MAX_QUESTIONS_PER_PERSON = 3
-# A reviewer's send-back gives the agent room to act on it (M63). A starting value to tune.
-EXTRA_QUESTIONS_PER_SEND_BACK = 2
 MAX_CAUSES = 6
-CHECK_BEFORE_PROPOSING = True
-ASK_EVERYONE_FIRST = True
 GREETING = re.compile(
     r"^\s*(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: there)?"
     r"|مرحب[اًا]?|مرحبًا|أهلاً|أهلا|اهلا|السلام عليكم)\s*[,،!.]?\s+",
@@ -71,15 +64,6 @@ MODEL_WAKE_NAMES = {
 }
 # Statuses that never show an agreed or decided step happened.
 NOT_COMPLETION = ("Delayed", "Delay", "Request Cancel")
-
-
-@dataclass(frozen=True)
-class ReviewOutcome:
-    """What the manager is told about the review (M59, M63). The conclusion stays the agent's."""
-
-    reviewed: bool
-    concerns: tuple[str, ...] = ()
-    reviewer_view: str | None = None
 
 
 class ToolRefused(Exception):
@@ -180,11 +164,6 @@ class CaseTools:
         self.asked_who_acts = False
         self.checked_conclusion = False
         self.checked_everyone_asked = False
-        self.checked_manager_question = False
-        self.checked_deciding_facts = False
-        self.review: ReviewOutcome | None = None
-        self.sent_back_this_wake = 0
-        self.case_facts: dict = {}
         self.model_context = None
 
     # What the model sees
@@ -839,7 +818,7 @@ class CaseTools:
 
     def _check_conclusion_once(self) -> None:
         """Asked once a wake, before the manager sees anything, so the theory can still change."""
-        if self.checked_conclusion or not CHECK_BEFORE_PROPOSING:
+        if self.checked_conclusion:
             return
         self.checked_conclusion = True
         theory = [
@@ -1240,8 +1219,7 @@ class CaseTools:
     def _check_everyone_asked_once(self) -> None:
         """One person's silence must not end the investigation before anyone else was asked."""
         if (
-            not ASK_EVERYONE_FIRST
-            or not is_cancellation(self.store, self.case)
+            not is_cancellation(self.store, self.case)
             or self.checked_everyone_asked
             or self.wake.reason != "case_opened"
         ):

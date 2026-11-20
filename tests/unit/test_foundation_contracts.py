@@ -127,7 +127,6 @@ def test_example_settings_snapshot():
     settings.require_simulator()
     policy = FilePolicy(settings).get_policy()
     assert policy.simulated and policy.defaults.currency == "USD"
-    assert policy.interpret_status("unrecognized") == "unknown"
     assert settings.retention.cases_days is None
 
 
