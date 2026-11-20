@@ -10,7 +10,8 @@ temporary, and who acts: `nobody` (handled as designed), `retry` (WASEL tries ag
 - **Raw codes kept:** `RAW` maps each existing code to its catalog name: `DependencyFailure` and
   `LimitReached` codes, coordination case flags (`handoff: …` by its prefix), failed or stalled
   coordination wakes, confirmed-order job stops, failed or unknown sends, and error classes whose
-  message is free text. 112 raw codes map to 63 catalog names.
+  message is free text. 112 raw codes map to the catalog names; map-service transport failures are
+  named `geography.*` through `MAP_SERVICE` (tracing 2c).
 - **`classify(source, raw)`** returns the entry, or `unknown.unmapped` (the raw code is never
   dropped).
 - **Guard:** `tests/unit/test_failure_catalog.py` scans the source and fails when a new failure

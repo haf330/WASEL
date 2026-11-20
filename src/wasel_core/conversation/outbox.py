@@ -11,6 +11,7 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
+from wasel_core import tracing
 from wasel_core.concurrency import LEVEL_PERSON, KeyedLocks
 from wasel_core.conversation.topics import person_key
 from wasel_core.domain.messaging import (
@@ -61,6 +62,10 @@ class MerchantOutbox:
             if not self.is_holding(person):
                 return await self.inner.send_text(request)
             now = self.clock()
+            # Tracing 2c: a coordination message held while the person is busy or with staff.
+            tracing.current().add_event(
+                "message_held", {"staff": self.memory.staff_holding(person, now)}
+            )
             reference = f"held:{uuid4()}"
             self.memory.hold(reference, request, now)
             # While staff hold the conversation the agent says nothing, not even the notice.

@@ -220,3 +220,22 @@ def test_a_received_event_is_handled_after_a_restart(world):
     assert world.channel.handle_saved(world.service) == 1
     assert "Please send the order details" in world.texts()[-1]
     assert world.channel.handle_saved(world.service) == 0
+
+
+def test_frinzo_sends_are_traced_with_their_check_and_result(world, tmp_path):
+    """Tracing 2c: a lost answer is checked once; an unconfirmed send is named for staff."""
+    from wasel_runtime.tracing import configure
+
+    handle = configure(tmp_path / "spans.sqlite3", batch=False)
+    try:
+        world.frinzo.faults.lose_answer = 1
+        world.frinzo.faults.lookup = [503]
+        assert send(world).status == "unknown"
+        assert send(world).status == "accepted"
+        lost, fine = sorted(handle.store.recent(), key=lambda s: s["start_ns"])
+    finally:
+        handle.stop()
+    assert lost["name"] == "frinzo_send" and lost["failure_code"] == "channel.delivery_unknown"
+    assert lost["attributes"]["wasel.failure.who"] == "staff"
+    assert [e["name"] for e in lost["events"]] == ["unclear_answer_checked"]
+    assert fine["result"] == "ok" and fine["attributes"]["wasel.send_status"] == "accepted"

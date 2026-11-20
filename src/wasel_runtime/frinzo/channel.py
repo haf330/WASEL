@@ -32,6 +32,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 import httpx
 
+from wasel_core import tracing
 from wasel_core.concurrency import KeyedLocks
 from wasel_core.domain.messaging import MessageSendResult, MessageStatus, TextMessage
 from wasel_core.domain.records import utc_now
@@ -90,6 +91,22 @@ class FrinzoChannel(LocalChannel):
             return await self._deliver(request)
 
     async def _deliver(self, request: TextMessage) -> MessageSendResult:
+        # Tracing 2c: the Frinzo call, its check after an unclear answer, and its result.
+        with tracing.step(
+            "frinzo_send", layer="channel", message=str(request.message_reference)
+        ) as span:
+            result = await self._deliver_once(request, span)
+            span.set_attribute("wasel.send_status", str(result.status))
+            if result.status in (MessageStatus.FAILED, MessageStatus.UNKNOWN):
+                tracing.fail(
+                    span,
+                    source="send",
+                    raw="failed" if result.status == MessageStatus.FAILED else "unknown",
+                )
+                span.set_attribute("wasel.send_detail", (result.reason or "")[:300])
+            return result
+
+    async def _deliver_once(self, request: TextMessage, span) -> MessageSendResult:
         reference = str(request.message_reference)
         body = {
             "client_reference": reference,
@@ -135,6 +152,10 @@ class FrinzoChannel(LocalChannel):
                     return await self._post(client, reference, body)
                 except Uncertain as why:
                     found = await self._lookup(client, reference)
+                    tracing.current().add_event(
+                        "unclear_answer_checked",
+                        {"try": attempt, "reason": str(why)[:200], "found": str(found)[:40]},
+                    )
                     if found == "not_found" and attempt == 1:
                         continue
                     if found == "not_found":

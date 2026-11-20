@@ -9,6 +9,7 @@ import threading
 from contextlib import nullcontext
 from uuid import UUID
 
+from wasel_core import tracing
 from wasel_core.concurrency import KeyedLocks
 from wasel_core.conversation.topics import person_key
 from wasel_core.domain.coordination import InboundMessage, OutboundMessage, OutboundState
@@ -103,6 +104,23 @@ class CaseMessenger:
         choices: tuple = (),
     ) -> OutboundMessage:
         recipient = self.store.load_thread(thread_id).recipient
+        # Tracing 2c: one step per case message, ending in its send state.
+        with tracing.step(
+            "send",
+            layer="channel",
+            channel=recipient.channel,
+            case=",".join(str(case) for _, case in cases),
+        ) as span:
+            tracing.content(span, "text", text)
+            sent = await self._send(thread_id, cases, text, recipient, dedupe_key, choices, span)
+            span.set_attribute("wasel.send_state", str(sent.state))
+            span.set_attribute("wasel.message", str(sent.message_id))
+            if sent.state in (OutboundState.FAILED, OutboundState.UNKNOWN):
+                tracing.fail(span, source="send", raw=str(sent.state))
+                span.set_attribute("wasel.send_detail", (sent.detail or "")[:300])
+            return sent
+
+    async def _send(self, thread_id, cases, text, recipient, dedupe_key, choices, span):
         lock_ctx = (
             self.person_locks.hold(person_key(recipient))
             if self.person_locks is not None
@@ -119,6 +137,7 @@ class CaseMessenger:
                 matches_body=lambda saved: saved == text or _without_label(saved) == text,
             )
             if not created:
+                span.add_event("already_claimed", {"state": str(claimed.state)})
                 return claimed
             try:
                 result = await self.messaging.send_text(claimed.request)

@@ -2,9 +2,9 @@
 
 Owner, 2026-11-20: track every step (tool calls, retries, fallbacks, failures, latency) so the
 source of any failure can be pinpointed. Built on OpenTelemetry. **Step 2a (this):** the module,
-the local store and a command to read it. **Step 2b:** every model call. The service does not
-turn recording on yet (2d); steps 2c–2h add outside calls, entry points, the agent, order chat
-internals and Langfuse export.
+the local store and a command to read it. **Step 2b:** every model call. **Step 2c:** calls to the
+company system, map services and message sends. The service does not turn recording on yet (2d);
+steps 2d–2h add entry points, the agent, order chat internals and Langfuse export.
 
 ## Recording steps (`wasel_core.tracing`)
 
@@ -56,3 +56,16 @@ Failures are named precisely: a provider timeout (`model_provider.timeout`), rat
 cut-off answer (`model.output_invalid`), a refusal (`model.refused`), an unexpected model or
 provider, and a request too large. A retry or fallback that saves the work shows the trace as
 "Recovered after …".
+
+## Outside calls (step 2c)
+
+| Step | Where | Records |
+| --- | --- | --- |
+| `company_read` > `company_try` | the company contract client | path, order, each try's HTTP status, `retry_wait` events, the read status and reason on failure; the token is never recorded |
+| `http:<host>` | map services (Google) through the shared HTTP helper | method, path (never query parameters, which can carry keys), status; failures named `geography.*` |
+| `send` | every coordination case message | channel, case, final state (sent, failed, unknown), detail, text (content switch), `already_claimed` for a duplicate |
+| `frinzo_send` | the Frinzo connection | result status, `unclear_answer_checked` when an answer was lost and looked up |
+| event `message_held` | the outbox | a coordination message held while the person is busy or with staff |
+
+A message whose delivery is unknown is named `channel.delivery_unknown` (staff should look); a
+refused one `channel.send_failed`. Model calls' HTTP status is recorded on their try (2b).

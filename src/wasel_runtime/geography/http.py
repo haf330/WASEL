@@ -4,11 +4,14 @@ import json
 import sqlite3
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from decimal import Decimal
 from urllib.parse import urlsplit
 
 import httpx
 
+from wasel_core import tracing
+from wasel_core.failures import MAP_SERVICE
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
 
 ALLOWED_ORIGINS = {
@@ -62,6 +65,40 @@ class JsonHTTP:
         if parts.hostname != "openrouter.ai":
             context.evidence_http_requests += 1
         started = time.monotonic()
+        # Tracing 2c: map-service calls are their own step; a model call's HTTP status goes on
+        # its try (step 2b). Query parameters are never recorded (they can carry keys).
+        traced = (
+            tracing.step(
+                f"http:{parts.hostname}",
+                layer="geography",
+                **{"http.request.method": method, "url.path": parts.path},
+            )
+            if parts.hostname != "openrouter.ai"
+            else nullcontext(tracing.current())
+        )
+        with traced as span:
+            try:
+                return await self._send(
+                    span,
+                    method,
+                    url,
+                    parts,
+                    context,
+                    timeout,
+                    upper_usd,
+                    headers,
+                    body,
+                    params,
+                    started,
+                )
+            except DependencyFailure as failure:
+                if parts.hostname != "openrouter.ai" and failure.code in MAP_SERVICE:
+                    tracing.fail(span, failure, code=MAP_SERVICE[failure.code])
+                raise
+
+    async def _send(
+        self, span, method, url, parts, context, timeout, upper_usd, headers, body, params, started
+    ) -> dict:
         try:
             async with self.client.stream(
                 method,
@@ -72,6 +109,7 @@ class JsonHTTP:
                 timeout=timeout,
                 follow_redirects=False,
             ) as response:
+                span.set_attribute("http.response.status_code", response.status_code)
                 if response.status_code in (408, 429, 500, 502, 503, 504):
                     raise DependencyFailure("temporarily_unavailable", temporary=True)
                 if 300 <= response.status_code < 400:

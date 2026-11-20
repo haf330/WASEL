@@ -17,6 +17,7 @@ from datetime import datetime
 import httpx
 from pydantic import ValidationError
 
+from wasel_core import tracing
 from wasel_core.domain.company_events import (
     LATEST,
     CompanyEvent,
@@ -93,42 +94,70 @@ class ContractCompany:
 
     async def _get(self, path: str, params: dict) -> dict:
         """One read, retried on short failures. Raises ReadFailed with the agreed result."""
+        # Tracing 2c: one step per read, one child step per try; ids, not tokens, are recorded.
+        with tracing.step(
+            "company_read",
+            layer="company_api",
+            **{"url.path": path, "wasel.order": params.get("company_order_number")},
+        ) as read:
+            try:
+                body = await self._get_tries(path, params, read)
+            except ReadFailed as failure:
+                read.set_attribute("wasel.read_status", str(failure.status))
+                read.set_attribute("wasel.read_reason", failure.reason)
+                raise
+            return body
+
+    async def _get_tries(self, path: str, params: dict, read) -> dict:
         for attempt in range(self.retries + 1):
             last = attempt == self.retries
-            try:
-                async with httpx.AsyncClient(
-                    base_url=self.base_url,
-                    transport=self.transport,
-                    timeout=self.timeout_seconds,
-                    trust_env=False,
-                    follow_redirects=False,
-                ) as client:
-                    response = await client.get(
-                        path, params=params, headers={"Authorization": "Bearer " + self.token}
-                    )
-            except (httpx.TimeoutException, httpx.TransportError):
-                if last:
-                    raise ReadFailed(
-                        LogisticsReadStatus.TEMPORARILY_UNAVAILABLE, "connection_failed"
-                    ) from None
-                await self.pause(min(2**attempt, self.longest_wait_seconds))
-                continue
-            code = response.status_code
-            if code == 200:
+            wait = None
+            with tracing.step("company_try", layer="company_api") as one:
+                tracing.attempt(one, attempt + 1, of=self.retries + 1)
                 try:
-                    body = response.json()
-                except ValueError:
-                    raise ReadFailed(LogisticsReadStatus.INVALID_COMPANY_DATA, "not_json") from None
-                if not isinstance(body, dict):
-                    raise ReadFailed(LogisticsReadStatus.INVALID_COMPANY_DATA, "not_an_object")
-                return body
-            error = self._error(response)
-            if code in RETRYABLE and not last:
-                wait = error.get("retry_after_seconds")
-                wait = wait if isinstance(wait, int | float) and wait >= 0 else 2**attempt
-                await self.pause(min(wait, self.longest_wait_seconds))
-                continue
-            raise self._failure(code, error)
+                    async with httpx.AsyncClient(
+                        base_url=self.base_url,
+                        transport=self.transport,
+                        timeout=self.timeout_seconds,
+                        trust_env=False,
+                        follow_redirects=False,
+                    ) as client:
+                        response = await client.get(
+                            path,
+                            params=params,
+                            headers={"Authorization": "Bearer " + self.token},
+                        )
+                except (httpx.TimeoutException, httpx.TransportError) as error:
+                    if last:
+                        raise ReadFailed(
+                            LogisticsReadStatus.TEMPORARILY_UNAVAILABLE, "connection_failed"
+                        ) from None
+                    tracing.fail(one, error, source="exception", raw="ReadFailed")
+                    wait = min(2**attempt, self.longest_wait_seconds)
+                else:
+                    code = response.status_code
+                    one.set_attribute("http.response.status_code", code)
+                    if code == 200:
+                        try:
+                            body = response.json()
+                        except ValueError:
+                            raise ReadFailed(
+                                LogisticsReadStatus.INVALID_COMPANY_DATA, "not_json"
+                            ) from None
+                        if not isinstance(body, dict):
+                            raise ReadFailed(
+                                LogisticsReadStatus.INVALID_COMPANY_DATA, "not_an_object"
+                            )
+                        return body
+                    error = self._error(response)
+                    if not (code in RETRYABLE and not last):
+                        raise self._failure(code, error)
+                    tracing.fail(one, source="exception", raw="ReadFailed")
+                    found = error.get("retry_after_seconds")
+                    found = found if isinstance(found, int | float) and found >= 0 else 2**attempt
+                    wait = min(found, self.longest_wait_seconds)
+            read.add_event("retry_wait", {"seconds": float(wait), "after_try": attempt + 1})
+            await self.pause(wait)
         raise AssertionError("unreachable")
 
     @staticmethod

@@ -26,7 +26,7 @@ from typing import Any
 from opentelemetry import trace
 from opentelemetry.trace import Link, SpanContext, Status, StatusCode, TraceFlags
 
-from wasel_core.failures import Source, classify
+from wasel_core.failures import CATALOG, Source, classify
 
 TRACER_NAME = "wasel"
 CONTENT_LIMIT = 20_000  # characters of model input or output kept on one span
@@ -116,11 +116,13 @@ def fail(
     source: Source | str | None = None,
     raw: str | None = None,
     result: str = "failed",
+    code: str | None = None,
 ) -> None:
-    """Mark a step failed, by its exception or by a raw code from a known source."""
+    """Mark a step failed, by its exception or by a raw code from a known source. `code`
+    names the catalog entry directly when the raw code alone is ambiguous."""
     if error is not None and (source is None or raw is None):
         source, raw = _raw(error)
-    failure = classify(source or Source.EXCEPTION, raw or "unknown")
+    failure = CATALOG[code] if code else classify(source or Source.EXCEPTION, raw or "unknown")
     span.set_attribute("wasel.result", result)
     _attributes(
         span,

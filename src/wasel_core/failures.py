@@ -123,6 +123,18 @@ _ENTRIES = (
         Who.RETRY,
     ),
     _F(
+        "geography.access_denied",
+        "The map service refused our key or request.",
+        False,
+        Who.US,
+    ),
+    _F(
+        "geography.bad_response",
+        "The map service sent an answer we cannot read.",
+        True,
+        Who.RETRY,
+    ),
+    _F(
         "geography.unsupported_link",
         "A map link or pin we cannot read; the person is asked instead.",
         False,
@@ -454,6 +466,18 @@ RAW: dict[tuple[Source, str], str] = {
 
 # Exception classes that are internal signals, not failures.
 NOT_FAILURES = {"_Held": "a reply held before any model call (routing control flow)"}
+
+
+# The same transport codes, raised by a map-service call rather than a model call (tracing 2c).
+MAP_SERVICE = {
+    "temporarily_unavailable": "geography.unavailable",
+    "provider_access_denied": "geography.access_denied",
+    "provider_redirect_refused": "geography.access_denied",
+    "unsupported_provider_request": "geography.bad_response",
+    "provider_response_too_large": "geography.bad_response",
+    "invalid_provider_json": "geography.bad_response",
+    "invalid_provider_shape": "geography.bad_response",
+}
 
 
 def classify(source: Source | str, raw: str) -> Failure:
