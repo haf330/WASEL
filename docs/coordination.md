@@ -109,7 +109,8 @@ or the manager taking the case over, closes it at once. An approval or change th
 starts the same watch at once (M147, 2026-11-20); its check time comes from the manager's words, which
 `read_decision` returns as `latest` and `time_words`. A task reopens the investigation with `manager_instruction`: the agent asks
 exactly what was asked, of the person named, at most one follow-up if the reply does not answer it, then
-tells the manager, suggesting rather than taking any next step. A manager's later message during a task is
+tells the manager, suggesting rather than taking any next step. The manager already has the report, so during
+a task the decider does not see `report_required` and a `report` step is refused (M149, after R197). A manager's later message during a task is
 read as a decision first. That decision is saved as its own decided record (same report, the
 manager's words; the task's record is kept) and carried out exactly like one on the report, so the
 yes question, watch, check and follow-up read the decision, not the task (M148). Someone asked to act must say whether they will (`read_follow_through`).
@@ -117,7 +118,9 @@ When everyone asked to act says they will, the case stays open and watches the c
 New steps are read once each by `read_decision_step`; the case closes on a newer step that shows the
 decision happened. Delayed or Request Cancel never counts and sends the manager a fixed update;
 since M143 (2026-11-19) it also starts the `following_up` turn at once (wake
-`new_delay_after_decision`), which asks what happened and reports anew. While that newer report
+`new_delay_after_decision`), which asks what happened and reports anew. That new report names the earlier
+decision in a few words (M149, after R198); a watched decision does not get the M32 "nobody has been asked to
+act" prompt during its follow-up. While that newer report
 waits for the manager, the earlier decision's check does not wake the agent (R190).
 M142 (2026-11-19) replaced the 24-hour `decision_check_hours` notice. `read_follow_through` also
 returns the latest local time the decision and the yes allow (`latest`, with `time_words`); a start

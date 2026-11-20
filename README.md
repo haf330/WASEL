@@ -207,7 +207,7 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - [Delivery coordination](docs/coordination.md): one case investigator for rejected cancellations and delays/clocks.
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
   reports to the Branch Manager, carries out the manager's decision (watching the company record until
-  it shows the decided step, whether or not anyone was asked to act, and also after a manager task, M131/M147/M148) or a bounded task, and handles
+  it shows the decided step, whether or not anyone was asked to act, and also after a manager task, M131/M147/M148) or a bounded task (no second report during it, M149), and handles
   silence, restarts and staff changes. Each person asked to act receives their own assignment
   from the manager's decision (M144); a merchant update keeps the approved plan in everyday words (M146). Timing (M142): the agent reads the latest time people's
   words allow for an agreed or decided step and checks the record 30 minutes after it; a window

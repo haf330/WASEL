@@ -1218,6 +1218,92 @@ def test_branch_owned_plan_overdue_asks_the_driver_and_reports_anew(staff_case, 
     )
 
 
+NUDGE = "Nobody has been asked to act on this decision"
+
+
+@pytest.mark.parametrize("path", PATHS)
+def test_a_watched_plan_follow_up_waits_without_the_who_acts_nudge(staff_case, path):
+    # M149 (R198): the M32 nudge fired during the follow-up of a watched plan nobody acts on.
+    company, store, number, models, coord, case_id, _ = branch_plan(staff_case, path)
+    (check,) = decision_checks(store, case_id)
+    question = "Did branch staff collect the parcel from you yesterday afternoon?"
+    decides = len(models.m["decide"].seen)
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", question)]), step("wait"))
+    advance_to(company, check.due_at)
+    asyncio.run(coord.run_due())
+    assert len(models.m["decide"].seen) == decides + 2  # the wait was accepted at once
+    trace = store.case_trace(MERCHANT, case_id)
+    assert not any(NUDGE in str(event.data) for event in trace)
+
+
+def test_a_report_during_a_manager_task_is_refused_and_the_decision_is_read_after_it(staff_case):
+    # M149 (R197): after telling the manager the task's answer, the decider reported again, so
+    # the manager's decision was read on that report instead of after the task (M148).
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    report(models, "cannot_or_silent")
+    asyncio.run(coord.receive(HOLDER, "I still have the parcel.", dedupe_key="driver"))
+    assert store.load_case(MERCHANT, case.case_id).delay_report_required == "cannot_or_silent"
+
+    def write(_):
+        return {"text": models.m["write_message"].seen[-1]["need"], "arabic_text": None}
+
+    models.m["write_message"].default = write
+    models.queue(
+        "read_decision",
+        {
+            "kind": "task",
+            "quote": TASK_WORDS,
+            "what_happens": None,
+            "who_must_act": ["parcel_holder"],
+            "task": TASK_WORDS,
+            "question_to_manager": None,
+        },
+    )
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", TASK_QUESTION)]), step("wait"))
+    asyncio.run(coord.receive(DELIVERY_MANAGER, TASK_WORDS, dedupe_key="task"))
+    reports = len(models.m["write_report"].seen)
+    models.queue(
+        "decide",
+        step(
+            "tell",
+            tell={
+                "to": "branch_manager",
+                "kind": "manager_update",
+                "note": f"The driver said: {TASK_ANSWER}",
+            },
+        ),
+        step("report", report_reason="cannot_or_silent"),
+        step("wait"),
+    )
+    asyncio.run(coord.receive(HOLDER, TASK_ANSWER, dedupe_key="task-answer"))
+    views = models.m["decide"].seen[-3:]
+    assert all(view["manager_instruction"] == TASK_WORDS for view in views)
+    assert all("report_required" not in view for view in views)
+    assert any("Do not report again" in item for item in views[-1]["not_done"])
+    assert len(models.m["write_report"].seen) == reports  # no second report
+    (task,) = store.case_proposals(MERCHANT, case.case_id)
+    assert task.decision_words == TASK_WORDS
+
+    # So the manager's decision is read after the task and saved as its own record.
+    decides = len(models.m["decide"].seen)
+    read = {
+        "kind": "change",
+        "quote": BRANCH_PLAN,
+        "what_happens": "Branch staff will collect the parcel from the driver this afternoon.",
+        "who_must_act": [],
+        "recipient_actions": [],
+        "latest": None,
+        "time_words": None,
+    }
+    models.queue("read_decision", read)
+    asyncio.run(coord.receive(DELIVERY_MANAGER, BRANCH_PLAN, dedupe_key="decision"))
+    assert len(models.m["decide"].seen) == decides
+    trace = store.case_trace(MERCHANT, case.case_id)
+    assert any(e.kind == "open_decision_after_task" for e in trace)
+    _, decided = store.case_proposals(MERCHANT, case.case_id)
+    assert decided.decision_words == BRANCH_PLAN
+
+
 @pytest.mark.parametrize(
     "words",
     ["No, leave the order as it is.", "I'll handle this one myself."],

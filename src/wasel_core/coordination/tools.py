@@ -1312,6 +1312,8 @@ class CaseTools:
             and proposal.state in (ProposalState.APPROVED, ProposalState.CHANGED)
             and not self.asked_who_acts
             and not any(r.proposal_id == proposal.proposal_id for r in commitments)
+            # M149 (R198): a watched decision is followed through the company record (M147).
+            and self._decision_watch() is None
         ):
             # Otherwise WASEL can never learn whether the decision will be applied (M32).
             self.asked_who_acts = True

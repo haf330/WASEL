@@ -900,7 +900,9 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             view["agreed_next_step"] = (
                 current.delay_watch.model_dump(mode="json") if current.delay_watch else None
             )
-            view["report_required"] = current.delay_report_required
+            # M149 (R197): during a manager task the report is already with the manager.
+            if not self._manager_task(tools):
+                view["report_required"] = current.delay_report_required
         cached = self._cached_checks(tools)
         view["tool_results"] = {tool: data["result"] for tool, data in cached.items()}
         # R177: when each result was read, so a fresh one is not read again.
@@ -1131,6 +1133,14 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return [
                 f"The report is with the Branch Manager (stage {stage}): only tell, wait or "
                 f"handoff."
+            ]
+        if step.next == "report" and stage == "investigating" and self._manager_task(tools):
+            # M149 (R197): a second report with the same facts sent the manager's later decision
+            # past the decision-after-task reading (M148). New facts go to them with tell.
+            return [
+                "The Branch Manager already has your report and gave you a task "
+                "(manager_instruction): do what they asked and tell them the answer. Do not "
+                "report again."
             ]
         delay = not is_cancellation(tools.store, tools.case)
         if delay and getattr(step, "report_reason", None):
