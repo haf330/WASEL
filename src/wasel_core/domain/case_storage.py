@@ -5,21 +5,13 @@ import json
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from wasel_core.domain.cases import OrderCaseFile
 from wasel_core.domain.enums import OrderCaseLoadStatus, OrderCaseWriteStatus
+from wasel_core.domain.records import Fingerprint, FrozenRecord, Text
 
-
-def _not_blank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("text must not be blank")
-    return value
-
-
-_Text = Annotated[str, Field(min_length=1), AfterValidator(_not_blank)]
 _Revision = Annotated[int, Field(strict=True, gt=0)]
-_Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 def _fingerprint(operation: str, request: dict[str, object]) -> str:
@@ -28,22 +20,18 @@ def _fingerprint(operation: str, request: dict[str, object]) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-class _Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
-
-class OrderCaseKey(_Record):
+class OrderCaseKey(FrozenRecord):
     """Draft identity within a supplied merchant scope, not proof of authority."""
 
     draft_id: UUID
-    merchant_id: _Text
+    merchant_id: Text
 
     @classmethod
     def for_case(cls, case: OrderCaseFile) -> Self:
         return cls(draft_id=case.draft_id, merchant_id=case.order.merchant_id)
 
 
-class StoredOrderCase(_Record):
+class StoredOrderCase(FrozenRecord):
     """Latest existing case plus storage metadata, without changing its schema.
 
     Revisions begin at one and increase by one for each successful replacement.
@@ -59,7 +47,7 @@ class StoredOrderCase(_Record):
         return OrderCaseKey.for_case(self.case)
 
 
-class OrderCaseReplacement(_Record):
+class OrderCaseReplacement(FrozenRecord):
     """Validated replacement and revision read by the caller; no blind upsert."""
 
     case: OrderCaseFile
@@ -74,7 +62,7 @@ class OrderCaseReplacement(_Record):
         return _fingerprint("replace", self.model_dump(mode="json"))
 
 
-class OrderCaseLoadResult(_Record):
+class OrderCaseLoadResult(FrozenRecord):
     """Scoped latest-case read; only found exposes a case and its revision.
 
     Not-found means absent within the supplied scope, never proof that no
@@ -85,7 +73,7 @@ class OrderCaseLoadResult(_Record):
     key: OrderCaseKey
     status: OrderCaseLoadStatus
     stored: StoredOrderCase | None = None
-    reason: _Text | None = None
+    reason: Text | None = None
 
     @model_validator(mode="after")
     def check_outcome(self) -> Self:
@@ -102,7 +90,7 @@ class OrderCaseLoadResult(_Record):
         return self.key == key
 
 
-class OrderCaseWriteResult(_Record):
+class OrderCaseWriteResult(FrozenRecord):
     """One create/replace acknowledgment, separate from company submission.
 
     Saved includes the exact case and new revision; all other outcomes include
@@ -113,10 +101,10 @@ class OrderCaseWriteResult(_Record):
     """
 
     key: OrderCaseKey
-    input_fingerprint: _Fingerprint
+    input_fingerprint: Fingerprint
     status: OrderCaseWriteStatus
     stored: StoredOrderCase | None = None
-    reason: _Text | None = None
+    reason: Text | None = None
 
     @model_validator(mode="after")
     def check_outcome(self) -> Self:

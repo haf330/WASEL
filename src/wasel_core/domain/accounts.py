@@ -1,15 +1,11 @@
 """Account-context records; constructing them performs no identity or access check."""
 
 from datetime import UTC, datetime
-from typing import Annotated, Self
+from typing import Self
 
 import phonenumbers
 from pydantic import (
-    AfterValidator,
     AwareDatetime,
-    BaseModel,
-    ConfigDict,
-    Field,
     field_validator,
     model_validator,
 )
@@ -22,22 +18,10 @@ from wasel_core.domain.enums import (
     SourceChannel,
 )
 from wasel_core.domain.geo import CountryCode
+from wasel_core.domain.records import FrozenRecord, Text
 
 
-def _not_blank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("text must not be blank")
-    return value
-
-
-_Text = Annotated[str, Field(min_length=1), AfterValidator(_not_blank)]
-
-
-class _Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
-
-class AccountContextRequest(_Record):
+class AccountContextRequest(FrozenRecord):
     """Reference from a trusted channel integration, never credentials/model output.
 
     actor_reference identifies a sender or company-authenticated account in the
@@ -46,9 +30,9 @@ class AccountContextRequest(_Record):
     may omit it until selection. Supplying an ID does not establish permission.
     """
 
-    actor_reference: _Text
+    actor_reference: Text
     source_channel: SourceChannel
-    merchant_id: _Text | None = None
+    merchant_id: Text | None = None
 
     @model_validator(mode="after")
     def require_website_selection(self) -> Self:
@@ -57,7 +41,7 @@ class AccountContextRequest(_Record):
         return self
 
 
-class AccountOrderDefaults(_Record):
+class AccountOrderDefaults(FrozenRecord):
     """Resolved settings with provenance; None means genuinely absent/unknown.
 
     The adapter prefers merchant settings, then deployment configuration, and
@@ -89,14 +73,14 @@ class AccountOrderDefaults(_Record):
         return self
 
 
-class MerchantChoice(_Record):
+class MerchantChoice(FrozenRecord):
     """An authorized choice supplied by the company; final menu layout is future work."""
 
-    merchant_id: _Text
-    display_name: _Text
+    merchant_id: Text
+    display_name: Text
 
 
-class AccountContext(_Record):
+class AccountContext(FrozenRecord):
     """Immutable operation-start snapshot supplied by a trusted integration.
 
     Staff keep their own actor identity and use the selected merchant's defaults.
@@ -105,9 +89,9 @@ class AccountContext(_Record):
     delivery_country checks syntax only; company coverage remains company-owned.
     """
 
-    actor_id: _Text
-    merchant_id: _Text
-    merchant_name: _Text
+    actor_id: Text
+    merchant_id: Text
+    merchant_name: Text
     entry_mode: EntryMode
     defaults: AccountOrderDefaults
     checked_at: AwareDatetime
@@ -118,7 +102,7 @@ class AccountContext(_Record):
         return value.astimezone(UTC)
 
 
-class AccountContextResult(_Record):
+class AccountContextResult(FrozenRecord):
     """Ready context, merchant choices, or a failure with a safe explanation.
 
     Failure reasons must be safe for workflow use: no raw company responses or
@@ -130,7 +114,7 @@ class AccountContextResult(_Record):
     status: AccountContextStatus
     context: AccountContext | None = None
     merchants: tuple[MerchantChoice, ...] = ()
-    reason: _Text | None = None
+    reason: Text | None = None
 
     @model_validator(mode="after")
     def check_result(self) -> Self:

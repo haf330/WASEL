@@ -3,14 +3,10 @@
 import hashlib
 import json
 from datetime import UTC, datetime
-from typing import Annotated, Self
+from typing import Self
 from uuid import UUID
 
 from pydantic import (
-    AfterValidator,
-    AwareDatetime,
-    BaseModel,
-    ConfigDict,
     Field,
     model_validator,
 )
@@ -18,21 +14,7 @@ from pydantic import (
 from wasel_core.domain.enums import SubmissionStatus
 from wasel_core.domain.geo import CountryCode, GeoResolution
 from wasel_core.domain.models import CanonicalOrderDraft
-
-
-def _not_blank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("text must not be blank")
-    return value
-
-
-def _utc(value: datetime) -> datetime:
-    return value.astimezone(UTC)
-
-
-_Text = Annotated[str, Field(min_length=1), AfterValidator(_not_blank)]
-_Timestamp = Annotated[AwareDatetime, AfterValidator(_utc)]
-_Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+from wasel_core.domain.records import Fingerprint, FrozenRecord, Text, Timestamp
 
 # Deliberate business-content allowlist. Metadata is not user-approved content.
 _business_fields = frozenset(
@@ -57,19 +39,17 @@ _business_fields = frozenset(
 )
 
 
-class OrderConfirmation(BaseModel):
+class OrderConfirmation(FrozenRecord):
     """Evidence that an actor approved specific business content.
 
     Actor identity and evidence are supplied by a trusted caller. Matching a
     fingerprint does not authenticate an actor or establish merchant ownership.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
-    confirmed_by: _Text
-    confirmed_at: _Timestamp
-    order_fingerprint: _Fingerprint
-    evidence_reference: _Text
+    confirmed_by: Text
+    confirmed_at: Timestamp
+    order_fingerprint: Fingerprint
+    evidence_reference: Text
 
     @staticmethod
     def fingerprint_for(order: CanonicalOrderDraft) -> str:
@@ -92,7 +72,7 @@ class OrderConfirmation(BaseModel):
         return self.order_fingerprint == self.fingerprint_for(order)
 
 
-class OrderSubmission(BaseModel):
+class OrderSubmission(FrozenRecord):
     """Current state of one WASEL-initiated creation request.
 
     A reference identifies this request, not a new order or each network retry.
@@ -101,15 +81,13 @@ class OrderSubmission(BaseModel):
     this record deliberately excludes credentials and raw company payloads.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
     status: SubmissionStatus = SubmissionStatus.NOT_ATTEMPTED
     submission_reference: UUID | None = None
     submitted_order: CanonicalOrderDraft | None = None
     submitted_geo_resolution: GeoResolution | None = None
     country_context: CountryCode | None = None
-    recorded_at: _Timestamp | None = None
-    reason: _Text | None = None
+    recorded_at: Timestamp | None = None
+    reason: Text | None = None
 
     @model_validator(mode="after")
     def check_submission(self) -> Self:
@@ -150,7 +128,7 @@ class OrderSubmission(BaseModel):
         return self
 
 
-class OrderCaseFile(BaseModel):
+class OrderCaseFile(FrozenRecord):
     """One immutable case for a complete order, regardless of entry channel.
 
     The draft UUID is the case identity; no separate case ID is generated.
@@ -162,16 +140,14 @@ class OrderCaseFile(BaseModel):
     company rules, retry safety, or whether an external event actually occurred.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
     order: CanonicalOrderDraft
     country_context: CountryCode | None
     geo_resolution: GeoResolution | None = None
     confirmation: OrderConfirmation | None = None
     submission: OrderSubmission | None = None
-    company_order_number: _Text | None = None
-    created_at: _Timestamp = Field(default_factory=lambda: datetime.now(UTC))
-    updated_at: _Timestamp = Field(default_factory=lambda: datetime.now(UTC))
+    company_order_number: Text | None = None
+    created_at: Timestamp = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: Timestamp = Field(default_factory=lambda: datetime.now(UTC))
 
     @property
     def draft_id(self) -> UUID:

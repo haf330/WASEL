@@ -2,37 +2,26 @@
 
 from typing import Annotated, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, model_validator
+from pydantic import Field, StrictBool, model_validator
 
 from wasel_core.domain.enums import GeoResolutionReason, GeoResolutionStatus
 from wasel_core.domain.geo import CountryCode, GeoResolution
 from wasel_core.domain.models import CanonicalOrderDraft
+from wasel_core.domain.records import FrozenRecord, Text
 
-
-def _not_blank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("text must not be blank")
-    return value
-
-
-_Text = Annotated[str, Field(min_length=1), AfterValidator(_not_blank)]
 _routing_fields = ("branch_id", "route_id", "zone_id")
 
 
-class _Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
-
-class CompanyGeoAssignment(_Record):
+class CompanyGeoAssignment(FrozenRecord):
     """One supplied permitted combination, including genuinely partial data.
 
     Missing identifiers remain unknown, not wildcards. This record does not
     establish company authority, coverage, or that an assignment is current.
     """
 
-    branch_id: _Text | None = None
-    route_id: _Text | None = None
-    zone_id: _Text | None = None
+    branch_id: Text | None = None
+    route_id: Text | None = None
+    zone_id: Text | None = None
 
     @model_validator(mode="after")
     def require_assignment_information(self) -> Self:
@@ -53,7 +42,7 @@ class CompanyGeoAssignment(_Record):
         )
 
 
-class CompanyGeoArea(_Record):
+class CompanyGeoArea(FrozenRecord):
     """A source-referenced company area, not a standardized locality catalogue.
 
     reference points to the supplied definition; it is not an invented company
@@ -62,14 +51,14 @@ class CompanyGeoArea(_Record):
     Empty assignments means this definition supplies no routing assignment.
     """
 
-    reference: _Text
-    name: _Text
-    description: _Text | None = None
-    aliases: tuple[_Text, ...] = ()
+    reference: Text
+    name: Text
+    description: Text | None = None
+    aliases: tuple[Text, ...] = ()
     assignments: tuple[CompanyGeoAssignment, ...] = ()
 
 
-class CompanyGeoSnapshot(_Record):
+class CompanyGeoSnapshot(FrozenRecord):
     """Immutable company information selected by the trusted integration.
 
     scope_description explains the applicable scope, not a machine-enforced
@@ -81,10 +70,10 @@ class CompanyGeoSnapshot(_Record):
     must not be disguised as an empty or absent successful snapshot.
     """
 
-    source_references: Annotated[tuple[_Text, ...], Field(min_length=1)]
-    scope_description: _Text
+    source_references: Annotated[tuple[Text, ...], Field(min_length=1)]
+    scope_description: Text
     coverage_complete: StrictBool
-    mapping_version: _Text | None = None
+    mapping_version: Text | None = None
     areas: tuple[CompanyGeoArea, ...] = ()
 
     @model_validator(mode="after")
@@ -95,7 +84,7 @@ class CompanyGeoSnapshot(_Record):
         return self
 
 
-class GeoResolutionRequest(_Record):
+class GeoResolutionRequest(FrozenRecord):
     """One complete order and explicit country context, with optional mappings.
 
     Trusted callers resolve merchant/company country defaults before calling;

@@ -19,9 +19,11 @@ Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Timestamp = Annotated[AwareDatetime, AfterValidator(lambda value: value.astimezone(UTC))]
 
 
-class Record(BaseModel):
+class FrozenRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
 
+
+class Record(FrozenRecord):
     def fingerprint(self) -> str:
         payload = {
             "version": 1,

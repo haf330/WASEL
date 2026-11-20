@@ -2,10 +2,10 @@
 
 import hashlib
 import json
-from typing import Annotated, Self
+from typing import Self
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import model_validator
 
 from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.cases import OrderConfirmation, OrderSubmission
@@ -16,24 +16,11 @@ from wasel_core.domain.enums import (
 )
 from wasel_core.domain.geo import CountryCode, GeoResolution
 from wasel_core.domain.models import CanonicalOrderDraft
+from wasel_core.domain.records import Fingerprint, FrozenRecord, Text
 from wasel_core.domain.validation import CompanyValidationIssue
 
 
-def _not_blank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("text must not be blank")
-    return value
-
-
-_Text = Annotated[str, Field(min_length=1), AfterValidator(_not_blank)]
-_Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-
-
-class _Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
-
-class CompanyOrderCreationRequest(_Record):
+class CompanyOrderCreationRequest(FrozenRecord):
     """Exact confirmed inputs from trusted workflow code, never credentials.
 
     The workflow enforces completed checks; no prior validation report is an
@@ -79,7 +66,7 @@ class CompanyOrderCreationRequest(_Record):
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-class CompanyOrderCreationResult(_Record):
+class CompanyOrderCreationResult(FrozenRecord):
     """One reported outcome, not a case mutation or proof of an external event.
 
     Reuse OrderSubmission for exact core inputs, request reference, outcome time,
@@ -89,8 +76,8 @@ class CompanyOrderCreationResult(_Record):
     """
 
     submission: OrderSubmission
-    input_fingerprint: _Fingerprint
-    company_order_number: _Text | None = None
+    input_fingerprint: Fingerprint
+    company_order_number: Text | None = None
     rejection_kind: CompanyOrderRejectionKind | None = None
     issues: tuple[CompanyValidationIssue, ...] = ()
 

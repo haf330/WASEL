@@ -3,15 +3,11 @@
 import hashlib
 import json
 from datetime import UTC, datetime
-from typing import Annotated, Self
+from typing import Self
 from uuid import UUID
 
 from pydantic import (
-    AfterValidator,
     AwareDatetime,
-    BaseModel,
-    ConfigDict,
-    Field,
     field_validator,
     model_validator,
 )
@@ -19,23 +15,10 @@ from pydantic import (
 from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.creation import CompanyOrderCreationRequest
 from wasel_core.domain.enums import CompanyOrderLookupStatus
+from wasel_core.domain.records import Fingerprint, FrozenRecord, Text
 
 
-def _not_blank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("text must not be blank")
-    return value
-
-
-_Text = Annotated[str, Field(min_length=1), AfterValidator(_not_blank)]
-_Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-
-
-class _Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
-
-class CompanyOrderLookupRequest(_Record):
+class CompanyOrderLookupRequest(FrozenRecord):
     """Original creation snapshot plus the lookup operation's trusted context.
 
     Never refresh fields inside the original request. Reuse operation-start
@@ -61,7 +44,7 @@ class CompanyOrderLookupRequest(_Record):
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-class CompanyOrderLookupResult(_Record):
+class CompanyOrderLookupResult(FrozenRecord):
     """Reported company evidence, separate from creation and submission state.
 
     Found requires the official number for this specific creation request.
@@ -72,11 +55,11 @@ class CompanyOrderLookupResult(_Record):
     """
 
     submission_reference: UUID
-    input_fingerprint: _Fingerprint
+    input_fingerprint: Fingerprint
     evaluated_at: AwareDatetime
     status: CompanyOrderLookupStatus
-    company_order_number: _Text | None = None
-    reason: _Text | None = None
+    company_order_number: Text | None = None
+    reason: Text | None = None
 
     @field_validator("evaluated_at")
     @classmethod

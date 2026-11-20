@@ -3,15 +3,11 @@
 import hashlib
 import json
 from datetime import UTC, datetime
-from typing import Annotated, Self
+from typing import Self
 from uuid import UUID
 
 from pydantic import (
-    AfterValidator,
     AwareDatetime,
-    BaseModel,
-    ConfigDict,
-    Field,
     StrictBool,
     field_validator,
     model_validator,
@@ -21,23 +17,10 @@ from wasel_core.domain.accounts import AccountContext
 from wasel_core.domain.enums import CompanyValidationSeverity, CompanyValidationStatus
 from wasel_core.domain.geo import CountryCode, GeoResolution
 from wasel_core.domain.models import CanonicalOrderDraft
+from wasel_core.domain.records import Fingerprint, FrozenRecord, Text
 
 
-def _not_blank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("text must not be blank")
-    return value
-
-
-_Text = Annotated[str, Field(min_length=1), AfterValidator(_not_blank)]
-_Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-
-
-class _Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
-
-class CompanyOrderValidationRequest(_Record):
+class CompanyOrderValidationRequest(FrozenRecord):
     """Complete inputs from a trusted workflow, without credentials.
 
     Reuse operation-start account context. Explicit country context may be
@@ -77,7 +60,7 @@ class CompanyOrderValidationRequest(_Record):
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-class CompanyValidationIssue(_Record):
+class CompanyValidationIssue(FrozenRecord):
     """Adapter-mapped problem with a safe explanation, never replacement values.
 
     Fields use canonical order names, country_context, or geo_resolution.<name>.
@@ -85,10 +68,10 @@ class CompanyValidationIssue(_Record):
     Codes are adapter-defined text, not a hardcoded company rule catalogue.
     """
 
-    code: _Text
-    message: _Text
+    code: Text
+    message: Text
     severity: CompanyValidationSeverity
-    fields: tuple[_Text, ...] = ()
+    fields: tuple[Text, ...] = ()
 
     @field_validator("fields")
     @classmethod
@@ -103,15 +86,15 @@ class CompanyValidationIssue(_Record):
         return value
 
 
-class UnavailableCompanyCheck(_Record):
+class UnavailableCompanyCheck(FrozenRecord):
     """A check that could not run; its requirement comes from verified company rules."""
 
-    code: _Text
-    message: _Text
+    code: Text
+    message: Text
     required: StrictBool
 
 
-class CompanyOrderValidationResult(_Record):
+class CompanyOrderValidationResult(FrozenRecord):
     """Immutable report beside the order, not company acceptance or a case update.
 
     Completed describes execution, not validity: errors still block. Incomplete
@@ -122,12 +105,12 @@ class CompanyOrderValidationResult(_Record):
     """
 
     draft_id: UUID
-    input_fingerprint: _Fingerprint
+    input_fingerprint: Fingerprint
     evaluated_at: AwareDatetime
     status: CompanyValidationStatus
     issues: tuple[CompanyValidationIssue, ...] = ()
     unavailable_checks: tuple[UnavailableCompanyCheck, ...] = ()
-    reason: _Text | None = None
+    reason: Text | None = None
 
     @field_validator("evaluated_at")
     @classmethod

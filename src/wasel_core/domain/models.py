@@ -9,8 +9,6 @@ from uuid import UUID, uuid4
 import phonenumbers
 from pydantic import (
     AwareDatetime,
-    BaseModel,
-    ConfigDict,
     Field,
     HttpUrl,
     StrictBool,
@@ -20,11 +18,12 @@ from pydantic import (
 )
 
 from wasel_core.domain.enums import Currency, EntryMode, ParcelService, SourceChannel
+from wasel_core.domain.records import FrozenRecord
 
 NonEmptyText = Annotated[str, Field(min_length=1)]
 
 
-class CanonicalOrderDraft(BaseModel):
+class CanonicalOrderDraft(FrozenRecord):
     """A complete intake snapshot awaiting confirmation and company submission.
 
     Authentication supplies merchant_id, created_by, and entry_mode. This model
@@ -34,8 +33,6 @@ class CanonicalOrderDraft(BaseModel):
     Bare ASCII country-prefixed digits also require a known region; conflicting
     valid national/international interpretations require an explicit prefix.
     """
-
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
 
     draft_id: UUID = Field(default_factory=uuid4)
     merchant_id: NonEmptyText

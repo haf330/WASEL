@@ -6,10 +6,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Self
 
 from pydantic import (
-    AfterValidator,
     AwareDatetime,
-    BaseModel,
-    ConfigDict,
     Field,
     HttpUrl,
     field_validator,
@@ -18,23 +15,10 @@ from pydantic import (
 
 from wasel_core.domain.enums import GeoEvidenceStatus
 from wasel_core.domain.geo import CountryCode
+from wasel_core.domain.records import Fingerprint, FrozenRecord, Text
 
 
-def _not_blank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("text must not be blank")
-    return value
-
-
-_Text = Annotated[str, Field(min_length=1), AfterValidator(_not_blank)]
-_Fingerprint = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-
-
-class _Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
-
-
-class GeoEvidenceRequest(_Record):
+class GeoEvidenceRequest(FrozenRecord):
     """Search necessary address/landmark text OR inspect one supplied map link.
 
     When both sources exist the resolver considers both through separate requests.
@@ -44,7 +28,7 @@ class GeoEvidenceRequest(_Record):
     Text/link are preserved as stored; HttpUrl validates syntax, not safe fetching.
     """
 
-    query: _Text | None = None
+    query: Text | None = None
     map_link: HttpUrl | None = None
     country_context: CountryCode | None
     result_limit: Annotated[int, Field(strict=True, gt=0)]
@@ -62,7 +46,7 @@ class GeoEvidenceRequest(_Record):
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-class GeoEvidenceFinding(_Record):
+class GeoEvidenceFinding(FrozenRecord):
     """One source-referenced observation/match, not an accepted destination.
 
     Reference identifies retrievable supporting evidence in the adapter's source
@@ -72,10 +56,10 @@ class GeoEvidenceFinding(_Record):
     Do not include raw provider payloads, secrets or unrelated personal information.
     """
 
-    reference: _Text
-    label: _Text
-    address_text: _Text | None = None
-    locality: _Text | None = None
+    reference: Text
+    label: Text
+    address_text: Text | None = None
+    locality: Text | None = None
     country_code: CountryCode | None = None
     map_link: HttpUrl | None = None
     latitude: Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)] | None = None
@@ -88,7 +72,7 @@ class GeoEvidenceFinding(_Record):
         return self
 
 
-class GeoEvidenceResult(_Record):
+class GeoEvidenceResult(FrozenRecord):
     """One logical provider lookup report, with reliable partial findings retained.
 
     Completed may be empty; it never means exhaustive geographic/company coverage.
@@ -98,12 +82,12 @@ class GeoEvidenceResult(_Record):
     A structurally valid record must also pass matches_request before consumption.
     """
 
-    provider: _Text
-    input_fingerprint: _Fingerprint
+    provider: Text
+    input_fingerprint: Fingerprint
     retrieved_at: AwareDatetime
     status: GeoEvidenceStatus
     findings: tuple[GeoEvidenceFinding, ...] = ()
-    reason: _Text | None = None
+    reason: Text | None = None
 
     @field_validator("retrieved_at")
     @classmethod

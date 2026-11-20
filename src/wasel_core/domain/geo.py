@@ -8,8 +8,6 @@ from uuid import UUID
 
 from pydantic import (
     AwareDatetime,
-    BaseModel,
-    ConfigDict,
     Field,
     TypeAdapter,
     field_validator,
@@ -18,6 +16,7 @@ from pydantic import (
 
 from wasel_core.domain.enums import GeoResolutionReason, GeoResolutionStatus
 from wasel_core.domain.models import CanonicalOrderDraft, NonEmptyText
+from wasel_core.domain.records import FrozenRecord
 
 # Validate syntax only. Deployment policy determines supported countries.
 CountryCode = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
@@ -27,7 +26,7 @@ _technical_reasons = frozenset(
 )
 
 
-class GeoResolution(BaseModel):
+class GeoResolution(FrozenRecord):
     """One immutable evaluation beside an order draft.
 
     No result means not evaluated. A resolved result needs locality, branch,
@@ -39,8 +38,6 @@ class GeoResolution(BaseModel):
     authorize submission. Neither uncertainty nor technical failure blocks
     the order contract. Future workflows deliver review flags to operations.
     """
-
-    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
 
     draft_id: UUID
     input_fingerprint: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
