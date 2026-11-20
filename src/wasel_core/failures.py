@@ -1,0 +1,463 @@
+"""One catalog of failures (tracing step 1, owner, 2026-11-20).
+
+Every failure WASEL raises today keeps its own raw code; this module names it once as
+`layer.reason`, with a plain sentence, whether it is usually temporary, and who acts. Tracing
+(step 2) records the catalog code beside the raw one, so the dashboard can say where a failure
+came from and group failures by part of the system. Nothing here changes behaviour.
+
+`RAW` maps (source, raw code) to a catalog code. A test scans the source for raw codes and
+fails when one has no mapping, so a new failure cannot appear unnamed.
+"""
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class Who(StrEnum):
+    """Who acts when this failure happens."""
+
+    NOBODY = "nobody"  # handled as designed; no one needs to do anything
+    RETRY = "retry"  # WASEL tries again by itself
+    STAFF = "staff"  # a person on the operations side should look
+    US = "us"  # setup, settings or code need fixing
+
+
+class Source(StrEnum):
+    """Where a raw code comes from."""
+
+    DEPENDENCY = "dependency"  # DependencyFailure(code)
+    LIMIT = "limit"  # LimitReached(code)
+    CASE_FLAG = "case_flag"  # a coordination case flagged for a person
+    WAKE = "wake"  # a coordination wake that failed or stalled
+    JOB_STOP = "job_stop"  # a confirmed-order job that stopped
+    SEND = "send"  # an outgoing message's final state
+    EXCEPTION = "exception"  # an error class whose message is free text
+
+
+@dataclass(frozen=True)
+class Failure:
+    code: str  # "layer.reason"
+    sentence: str
+    temporary: bool
+    who: Who
+
+    @property
+    def layer(self) -> str:
+        return self.code.split(".", 1)[0]
+
+
+LAYERS = (
+    "config",  # settings and credentials
+    "model_provider",  # the model service (OpenRouter and the providers behind it)
+    "model",  # a model's answer itself
+    "limits",  # our own call, time and spending limits
+    "geography",  # map and place evidence (Google)
+    "company_api",  # the company's system
+    "channel",  # sending and receiving messages (WhatsApp, Frinzo)
+    "storage",  # our database
+    "agent",  # the coordination agent's own work
+    "case",  # a coordination case that needs a person
+    "order_job",  # a confirmed order being sent to the company
+    "conversation",  # a person's chat turn
+    "guard",  # a safety check that refused an action, as designed
+    "unknown",
+)
+
+_F = Failure
+_ENTRIES = (
+    # Settings and credentials.
+    _F("config.missing_credentials", "A needed key is not set.", False, Who.US),
+    _F("config.no_branch_manager", "No Branch Manager is set for this branch.", False, Who.US),
+    _F("config.usage_ledger_unavailable", "The spending ledger cannot be read.", False, Who.US),
+    # The model service.
+    _F("model_provider.unavailable", "The model service is busy or down.", True, Who.RETRY),
+    _F("model_provider.timeout", "The model service did not answer in time.", True, Who.RETRY),
+    _F(
+        "model_provider.bad_response",
+        "The model service sent an answer we cannot read.",
+        True,
+        Who.RETRY,
+    ),
+    _F(
+        "model_provider.unexpected_route",
+        "The answer came from a model or provider we did not choose.",
+        False,
+        Who.US,
+    ),
+    _F(
+        "model_provider.access_denied",
+        "The model service refused our key or request.",
+        False,
+        Who.US,
+    ),
+    _F(
+        "model_provider.request_too_large",
+        "Our request or its answer was larger than allowed.",
+        False,
+        Who.US,
+    ),
+    _F(
+        "model_provider.request_unsupported",
+        "The provider does not support this request right now.",
+        True,
+        Who.RETRY,
+    ),
+    # The model's answer.
+    _F("model.refused", "The model refused to answer.", True, Who.RETRY),
+    _F(
+        "model.output_invalid",
+        "The model's answer did not match what we asked for.",
+        True,
+        Who.RETRY,
+    ),
+    # Our limits.
+    _F("limits.call_limit", "A step used all the model or lookup calls allowed.", False, Who.STAFF),
+    _F("limits.time_limit", "A step used all the time allowed.", True, Who.RETRY),
+    _F("limits.budget_exhausted", "The spending allowance is used up.", False, Who.US),
+    # Map and place evidence.
+    _F("geography.unavailable", "The map service did not answer in time.", True, Who.RETRY),
+    _F(
+        "geography.invalid_evidence",
+        "The map service's answer could not be trusted or matched.",
+        True,
+        Who.RETRY,
+    ),
+    _F(
+        "geography.unsupported_link",
+        "A map link or pin we cannot read; the person is asked instead.",
+        False,
+        Who.NOBODY,
+    ),
+    _F(
+        "geography.outside_or_unverified",
+        "The place could not be confirmed inside Lebanon.",
+        False,
+        Who.NOBODY,
+    ),
+    # The company's system.
+    _F("company_api.read_failed", "The company's record could not be read.", True, Who.RETRY),
+    # Sending messages.
+    _F("channel.send_failed", "A message could not be sent.", False, Who.STAFF),
+    _F(
+        "channel.delivery_unknown",
+        "A message may or may not have arrived; it is never resent by itself.",
+        False,
+        Who.STAFF,
+    ),
+    _F("channel.uncertain", "The channel's answer about a send was unclear.", False, Who.STAFF),
+    # Our database.
+    _F("storage.failure", "The database could not be read or written.", False, Who.US),
+    _F("storage.unavailable", "The database was busy; the work is tried again.", True, Who.RETRY),
+    _F("storage.conflict", "Two writes clashed; the work is tried again.", True, Who.RETRY),
+    _F("storage.invalid_data", "Saved data failed its own checks.", False, Who.US),
+    _F("storage.not_found", "A saved record that should exist was not found.", False, Who.STAFF),
+    _F(
+        "storage.commit_unknown",
+        "We cannot tell whether a database write was saved.",
+        False,
+        Who.STAFF,
+    ),
+    # The coordination agent's work.
+    _F("agent.wake_failed", "The agent's turn failed and will be tried again.", True, Who.RETRY),
+    _F(
+        "agent.actions_refused",
+        "The agent's chosen actions were refused three times in a row.",
+        False,
+        Who.STAFF,
+    ),
+    _F("agent.step_limit", "The agent used all its steps in one turn.", False, Who.STAFF),
+    _F(
+        "agent.nothing_to_wait_for",
+        "The agent chose to wait with nothing pending.",
+        False,
+        Who.STAFF,
+    ),
+    _F(
+        "agent.decision_not_recorded",
+        "The manager's decision could not be saved.",
+        True,
+        Who.RETRY,
+    ),
+    _F(
+        "agent.action_refused",
+        "One of the agent's actions was refused by a rule; it chooses again.",
+        False,
+        Who.NOBODY,
+    ),
+    # Coordination cases that need a person.
+    _F("case.agent_stalled", "The agent could not move the case forward.", False, Who.STAFF),
+    _F("case.wake_failed", "The case failed repeatedly and needs a person.", False, Who.STAFF),
+    _F("case.manager_silent", "The Branch Manager has not answered the report.", False, Who.STAFF),
+    _F("case.no_merchant_contact", "There is no contact for the merchant.", False, Who.STAFF),
+    _F(
+        "case.no_reachable_holder",
+        "Nobody holding the parcel can be reached.",
+        False,
+        Who.STAFF,
+    ),
+    _F("case.proposal_not_sent", "The report could not be sent.", False, Who.STAFF),
+    _F(
+        "case.send_outcome_unresolved",
+        "A case message may or may not have arrived.",
+        False,
+        Who.STAFF,
+    ),
+    _F(
+        "case.follow_through_refused",
+        "Someone said they will not do what the manager decided.",
+        False,
+        Who.STAFF,
+    ),
+    _F(
+        "case.follow_through_silent",
+        "Someone did not answer whether they will do what the manager decided.",
+        False,
+        Who.STAFF,
+    ),
+    _F("case.handed_off", "The agent handed the case to a person.", False, Who.STAFF),
+    # Confirmed orders sent to the company.
+    _F(
+        "order_job.stopped_while_sending",
+        "The service stopped while sending the result message.",
+        False,
+        Who.STAFF,
+    ),
+    _F(
+        "order_job.delivery_unconfirmed",
+        "The result message was sent, but the channel did not confirm it.",
+        False,
+        Who.STAFF,
+    ),
+    _F(
+        "order_job.outcome_unverified",
+        "We could not confirm whether the company created the order.",
+        False,
+        Who.STAFF,
+    ),
+    _F(
+        "order_job.submission_unconfirmed",
+        "Our record of sending the order could not be confirmed.",
+        False,
+        Who.STAFF,
+    ),
+    _F(
+        "order_job.lookup_unconfirmed",
+        "Our record of the company lookup could not be confirmed.",
+        False,
+        Who.STAFF,
+    ),
+    _F(
+        "order_job.validation_blocked",
+        "Company validation blocked the order after confirmation.",
+        False,
+        Who.STAFF,
+    ),
+    _F(
+        "order_job.confirmation_changed",
+        "The order changed after it was confirmed.",
+        False,
+        Who.STAFF,
+    ),
+    _F("order_job.unexpected", "An unexpected error stopped the job.", False, Who.US),
+    # A person's chat turn.
+    _F(
+        "conversation.turn_failed",
+        "A chat turn failed; nothing was saved and it is tried again.",
+        True,
+        Who.RETRY,
+    ),
+    _F(
+        "conversation.model_unavailable",
+        "No order-chat model route could answer.",
+        True,
+        Who.RETRY,
+    ),
+    _F(
+        "conversation.newer_message",
+        "A newer message arrived, so the older turn was dropped.",
+        False,
+        Who.NOBODY,
+    ),
+    # Safety checks refusing an action, as designed.
+    _F(
+        "guard.operations_refused",
+        "An operations action was refused by its safety check.",
+        False,
+        Who.NOBODY,
+    ),
+    _F(
+        "guard.review_refused",
+        "An order review step was refused by its safety check.",
+        False,
+        Who.NOBODY,
+    ),
+    _F(
+        "guard.submission_refused",
+        "Sending an order was refused by its safety check.",
+        False,
+        Who.NOBODY,
+    ),
+    _F(
+        "guard.reconciliation_refused",
+        "Matching an order with the company's was refused by its safety check.",
+        False,
+        Who.NOBODY,
+    ),
+    _F(
+        "guard.review_unavailable",
+        "The order review could not run; nothing was changed.",
+        True,
+        Who.RETRY,
+    ),
+    _F(
+        "guard.simulator_response_invalid",
+        "The simulator's answer was invalid (tests only).",
+        False,
+        Who.US,
+    ),
+    _F("unknown.unmapped", "A failure the catalog does not name yet.", False, Who.US),
+)
+
+CATALOG: dict[str, Failure] = {failure.code: failure for failure in _ENTRIES}
+
+_GEOGRAPHY_INVALID = (
+    "ambiguous_or_invalid_grounding",
+    "duplicate_grounding_source",
+    "grounding_findings_limit",
+    "grounding_place_mismatch",
+    "invalid_evidence_binding",
+    "invalid_evidence_country",
+    "invalid_google_components",
+    "invalid_google_finding",
+    "invalid_google_location_shape",
+    "invalid_google_place",
+    "invalid_google_place_binding",
+    "invalid_google_place_id",
+    "invalid_google_place_shape",
+    "invalid_google_prediction",
+    "invalid_google_report_binding",
+    "invalid_google_reverse_response",
+    "invalid_google_source_link",
+    "invalid_google_suggestions",
+    "invalid_google_url_entity",
+    "invalid_google_url_failure",
+    "invalid_google_url_resolution",
+    "invalid_grounded_finding",
+    "invalid_grounding_content",
+    "invalid_grounding_country_binding",
+    "invalid_grounding_location",
+    "invalid_grounding_payload",
+    "invalid_grounding_rpc_binding",
+    "invalid_grounding_source",
+    "invalid_grounding_tool_result",
+    "missing_google_country_evidence",
+    "missing_google_source_link",
+    "missing_grounding_attribution",
+)
+
+RAW: dict[tuple[Source, str], str] = {
+    # DependencyFailure codes.
+    **{(Source.DEPENDENCY, raw): "geography.invalid_evidence" for raw in _GEOGRAPHY_INVALID},
+    (Source.DEPENDENCY, "evidence_timeout"): "geography.unavailable",
+    (Source.DEPENDENCY, "evidence_unavailable"): "geography.unavailable",
+    (Source.DEPENDENCY, "grounding_rpc_failure"): "geography.unavailable",
+    (Source.DEPENDENCY, "unsupported_map_link"): "geography.unsupported_link",
+    (Source.DEPENDENCY, "unsupported_map_coordinates"): "geography.unsupported_link",
+    (Source.DEPENDENCY, "unsupported_unique_place_link"): "geography.unsupported_link",
+    (Source.DEPENDENCY, "map_country_conflict_or_unverified"): "geography.outside_or_unverified",
+    (Source.DEPENDENCY, "company_read_failed"): "company_api.read_failed",
+    (Source.DEPENDENCY, "missing_credentials"): "config.missing_credentials",
+    (Source.DEPENDENCY, "usage_ledger_unavailable"): "config.usage_ledger_unavailable",
+    (Source.DEPENDENCY, "temporarily_unavailable"): "model_provider.unavailable",
+    (Source.DEPENDENCY, "model_timeout"): "model_provider.timeout",
+    (Source.DEPENDENCY, "invalid_model_response"): "model_provider.bad_response",
+    (Source.DEPENDENCY, "invalid_provider_json"): "model_provider.bad_response",
+    (Source.DEPENDENCY, "invalid_provider_shape"): "model_provider.bad_response",
+    (Source.DEPENDENCY, "invalid_usage_metadata"): "model_provider.bad_response",
+    (Source.DEPENDENCY, "missing_provider_identity"): "model_provider.unexpected_route",
+    (Source.DEPENDENCY, "unexpected_model"): "model_provider.unexpected_route",
+    (Source.DEPENDENCY, "unexpected_provider"): "model_provider.unexpected_route",
+    (Source.DEPENDENCY, "provider_access_denied"): "model_provider.access_denied",
+    (Source.DEPENDENCY, "provider_redirect_refused"): "model_provider.access_denied",
+    (Source.DEPENDENCY, "provider_response_too_large"): "model_provider.request_too_large",
+    (Source.DEPENDENCY, "model_input_limit"): "model_provider.request_too_large",
+    (Source.DEPENDENCY, "unsupported_provider_request"): "model_provider.request_unsupported",
+    (Source.DEPENDENCY, "model_refusal"): "model.refused",
+    (Source.DEPENDENCY, "model_refused_or_invalid_response"): "model.refused",
+    (Source.DEPENDENCY, "invalid_model_output"): "model.output_invalid",
+    # LimitReached codes.
+    (Source.LIMIT, "model_call_limit"): "limits.call_limit",
+    (Source.LIMIT, "conversation_model_call_limit"): "limits.call_limit",
+    (Source.LIMIT, "evidence_call_limit"): "limits.call_limit",
+    (Source.LIMIT, "evidence_http_limit"): "limits.call_limit",
+    (Source.LIMIT, "evaluation_timeout"): "limits.time_limit",
+    (Source.LIMIT, "usage_budget_exhausted"): "limits.budget_exhausted",
+    # Coordination case flags.
+    (Source.CASE_FLAG, "agent_stalled"): "case.agent_stalled",
+    (Source.CASE_FLAG, "wake_failed"): "case.wake_failed",
+    (Source.CASE_FLAG, "manager_silent"): "case.manager_silent",
+    (Source.CASE_FLAG, "no_branch_manager"): "config.no_branch_manager",
+    (Source.CASE_FLAG, "no_merchant_contact"): "case.no_merchant_contact",
+    (Source.CASE_FLAG, "no_reachable_holder"): "case.no_reachable_holder",
+    (Source.CASE_FLAG, "proposal_not_sent"): "case.proposal_not_sent",
+    (Source.CASE_FLAG, "send_outcome_unresolved"): "case.send_outcome_unresolved",
+    (Source.CASE_FLAG, "follow_through_refused"): "case.follow_through_refused",
+    (Source.CASE_FLAG, "follow_through_silent"): "case.follow_through_silent",
+    (Source.CASE_FLAG, "handoff"): "case.handed_off",  # saved as "handoff: <issue>"
+    # Coordination wakes that failed or stalled.
+    (Source.WAKE, "failed"): "agent.wake_failed",
+    (Source.WAKE, "company_read_failed"): "company_api.read_failed",
+    (Source.WAKE, "agent_actions_refused"): "agent.actions_refused",
+    (Source.WAKE, "step_limit"): "agent.step_limit",
+    (Source.WAKE, "nothing_to_wait_for"): "agent.nothing_to_wait_for",
+    (Source.WAKE, "decision_not_recorded"): "agent.decision_not_recorded",
+    (Source.WAKE, "evaluation_timeout"): "limits.time_limit",
+    # Confirmed-order job stops.
+    **{
+        (Source.JOB_STOP, raw): f"order_job.{raw}"
+        for raw in (
+            "stopped_while_sending",
+            "delivery_unconfirmed",
+            "outcome_unverified",
+            "submission_unconfirmed",
+            "lookup_unconfirmed",
+            "validation_blocked",
+            "confirmation_changed",
+            "unexpected",
+        )
+    },
+    # Outgoing message states.
+    (Source.SEND, "failed"): "channel.send_failed",
+    (Source.SEND, "unknown"): "channel.delivery_unknown",
+    # Error classes with free-text messages; step 2 can give them finer codes.
+    (Source.EXCEPTION, "TechnicalFailure"): "conversation.model_unavailable",
+    (Source.EXCEPTION, "TurnFailed"): "conversation.turn_failed",
+    (Source.EXCEPTION, "NewerMessage"): "conversation.newer_message",
+    (Source.EXCEPTION, "MemoryFailure"): "storage.failure",
+    (Source.EXCEPTION, "MemoryConflict"): "storage.conflict",
+    (Source.EXCEPTION, "MemoryUnavailable"): "storage.unavailable",
+    (Source.EXCEPTION, "InvalidMemory"): "storage.invalid_data",
+    (Source.EXCEPTION, "MemoryNotFound"): "storage.not_found",
+    (Source.EXCEPTION, "UnknownCommit"): "storage.commit_unknown",
+    (Source.EXCEPTION, "ReadFailed"): "company_api.read_failed",
+    (Source.EXCEPTION, "Uncertain"): "channel.uncertain",
+    (Source.EXCEPTION, "ToolRefused"): "agent.action_refused",
+    (Source.EXCEPTION, "Refused"): "guard.operations_refused",
+    (Source.EXCEPTION, "ReviewRefused"): "guard.review_refused",
+    (Source.EXCEPTION, "ReviewUnavailable"): "guard.review_unavailable",
+    (Source.EXCEPTION, "SubmissionRefused"): "guard.submission_refused",
+    (Source.EXCEPTION, "ReconciliationRefused"): "guard.reconciliation_refused",
+    (Source.EXCEPTION, "InvalidSimulatorResponse"): "guard.simulator_response_invalid",
+    (Source.EXCEPTION, "JobStopped"): "order_job.unexpected",  # its reason maps via JOB_STOP
+}
+
+
+# Exception classes that are internal signals, not failures.
+NOT_FAILURES = {"_Held": "a reply held before any model call (routing control flow)"}
+
+
+def classify(source: Source | str, raw: str) -> Failure:
+    """The catalog entry for a raw failure code; `unknown.unmapped` when it has none."""
+    source = Source(source)
+    key = raw.split(":", 1)[0].strip() if source == Source.CASE_FLAG else raw
+    return CATALOG[RAW.get((source, key), "unknown.unmapped")]

@@ -1055,6 +1055,12 @@ In the protected profile identical requests reuse a fake order number; changing 
 
 Extension points: add scenario data without changing transport, add capabilities in separate `wasel_runtime/simulator/` modules, and add a route/client method for a new port. Keep source-backed real-company adapters separate. Large-traffic throughput, PostgreSQL support and production hosting are not tested or implemented.
 
+## Failure catalog
+
+Every failure code the app raises is named once as `layer.reason` in `wasel_core.failures`, with a
+plain sentence, whether it is temporary and who acts; a test fails when a new code has no name.
+See `docs/failures.md`. Not yet used at run time (tracing step 2).
+
 ## Verification and continuous checks
 
 The offline Talabetak candidate baseline adds 96 sanitized operational/negative
