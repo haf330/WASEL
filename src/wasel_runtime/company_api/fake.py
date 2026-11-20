@@ -47,8 +47,6 @@ class PretendTalabetak:
         self._snapshot = 1
         self._last_sent: dict | None = None
 
-    # Invented data.
-
     def add_contact(self, contact_id, person_id, role, recipient, merchant_id, *, active=True):
         self.contacts.append(
             {
@@ -108,8 +106,6 @@ class PretendTalabetak:
             }
         )
         return sequence
-
-    # The web interface.
 
     def app(self) -> FastAPI:
         app = FastAPI()

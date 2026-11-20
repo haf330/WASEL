@@ -311,8 +311,6 @@ class CaseCoordinator:
     def close(self) -> None:
         self._wake_pool.shutdown(wait=True)
 
-    # Events
-
     async def poll_rejections(
         self,
         merchant_id: str,
@@ -1098,8 +1096,6 @@ class CaseCoordinator:
             finally:
                 self._exit_case(case_id)
 
-    # Deadlines
-
     async def _handle_deadline(self, deadline: CaseDeadline, case: CoordinationCase) -> bool:
         merchant, now = case.merchant_id, self.clock()
         silence_recipient = (
@@ -1300,8 +1296,6 @@ class CaseCoordinator:
                 created_at=now,
             ),
         )
-
-    # Wakes
 
     def _wake_marker(
         self, case, reason, *, delay_minutes=0, attempt=0, replace_pending=False

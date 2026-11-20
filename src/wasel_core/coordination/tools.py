@@ -169,8 +169,6 @@ class CaseTools:
         self.checked_everyone_asked = False
         self.model_context = None
 
-    # What the model sees
-
     def _participants(self):
         return {
             p.thread_id: p for p in self.store.participants(self.merchant_id, self.case.case_id)
@@ -456,8 +454,6 @@ class CaseTools:
             },
         }
 
-    # Company re-read
-
     async def _read(self):
         request = CompanyOrderReadRequest(
             company_order_number=self.case.company_order_number,
@@ -500,8 +496,6 @@ class CaseTools:
                     if step.holder.reference == contact.reference and step.holder.display_name:
                         return step.holder.display_name
         return reference
-
-    # Rules for outgoing text
 
     def _check_outgoing(self, role: CoordinationRole, text: str) -> None:
         check_outgoing(self.store, self.case, role, text)
@@ -599,8 +593,6 @@ class CaseTools:
                     created_at=now,
                 ),
             )
-
-    # Tools
 
     async def dispatch(self, action: AgentAction) -> dict:
         tool = getattr(self, f"_tool_{action.tool}")

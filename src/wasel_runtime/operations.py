@@ -14,8 +14,8 @@ model spending. Then only these actions, each recorded with the typed name and t
 
 "Who" is a typed name: a record, not proof of identity. There is no sign-in; the web entry
 serves this page to this machine only (G2). Each action carries its own id: repeating it
-returns the first result and changes nothing. Actions are serialized in this process, like
-the service's turn lock, so run one service per database.
+returns the first result and changes nothing. Actions are serialized only within this
+process, so run one service per database.
 
 This reads only data the service already saves. It is not the observability dashboard
 (deferred); `view()` is the reusable data layer, separate from the page.
@@ -73,8 +73,6 @@ class Operations:
     def __init__(self, service):
         self.service = service
         self._lock = threading.Lock()
-
-    # Read-only view.
 
     def view(self) -> dict:
         service = self.service
@@ -259,8 +257,6 @@ class Operations:
                 "SELECT * FROM operations_actions ORDER BY sequence DESC LIMIT ?", (limit,)
             ).fetchall()
         return [{key: row[key] for key in row.keys() if key != "sequence"} for row in rows]
-
-    # Actions.
 
     def act(self, *, action_id: str, actor: str, action: str, target: str) -> dict:
         """Apply one action once. Returns {"result": ...}: "done", "refused: ..." or

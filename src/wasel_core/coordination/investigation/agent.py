@@ -71,7 +71,7 @@ def prompts_for(card):
     return result
 
 
-# Public cancellation registry stays byte-identical for existing callers and M83 captures.
+# The cancellation card's prompts, which the M83 captures were made with.
 PROMPT = prompts_for("cancellation")
 PROMPT_VERSION = (
     "coordination-investigation:"
@@ -211,9 +211,6 @@ def runtime_identity():
             for path in paths
         },
     }
-
-
-# What the decider returns
 
 
 class Note(Record):
@@ -864,8 +861,6 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             )
         return ledger
 
-    # What the decider sees
-
     def _open_file(self, tools, stage, not_done) -> dict:
         view = self._case_file(tools, stage, [])
         view["messages"] = self._evidence_messages(tools, view["messages"])
@@ -949,8 +944,6 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 "decided_at": base._local_time(decided[-1].decided_at),
             }
         return view
-
-    # The loop
 
     def _early_driver_reply(self, tools, stage) -> dict | None:
         """Identify a new reply from the driver on the current decision watch."""

@@ -37,8 +37,8 @@ class OrderSubmitter:
             country_context=review.request.country_context,
             geo_resolution=review.checks.geo_resolution,
         )
-        # Round-trip prevents a mutable nested object from changing the frozen inputs.
         journal = self.creation.prepare_creation(request, self.clock())
+        # Round-trip prevents a mutable nested object from changing the frozen inputs.
         execution = SubmissionExecution.model_validate_json(
             SubmissionExecution(
                 review=review, journal=journal, attempt_id=uuid4(), case_revision=1

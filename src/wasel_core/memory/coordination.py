@@ -71,8 +71,6 @@ class SQLiteCoordinationStore:
             ),
         )
 
-    # Cases
-
     def _decode_case(self, row) -> CoordinationCase:
         case = decode(CoordinationCase, row["payload"])
         if (
@@ -473,8 +471,6 @@ class SQLiteCoordinationStore:
             ).fetchall()
             return tuple(row["company_order_number"] for row in rows)
 
-    # Threads and participants
-
     def _decode_thread(self, row) -> PersonThread:
         thread = decode(PersonThread, row["payload"])
         if (
@@ -591,8 +587,6 @@ class SQLiteCoordinationStore:
                 (str(thread_id),),
             ).fetchall()
             return tuple(self._decode_case(row) for row in rows)
-
-    # Messages
 
     def _decode_message(self, row) -> InboundMessage | OutboundMessage:
         if row["direction"] == INBOUND:
@@ -1030,8 +1024,6 @@ class SQLiteCoordinationStore:
             ).fetchall()
             return tuple(self._decode_message(row) for row in rows)
 
-    # Claims
-
     def add_claim(self, merchant_id: str, claim: CaseClaim) -> CaseClaim:
         """Save what someone said. A cited message must be theirs and attached to this case."""
         claim = CaseClaim.model_validate_json(claim.model_dump_json())
@@ -1081,8 +1073,6 @@ class SQLiteCoordinationStore:
             if any(claim.case_id != case_id for claim in claims):
                 raise InvalidMemory("stored claim belongs to another case")
             return claims
-
-    # Deadlines
 
     def _decode_deadline(self, row) -> CaseDeadline:
         deadline = decode(CaseDeadline, row["payload"])
@@ -1272,8 +1262,6 @@ class SQLiteCoordinationStore:
             ).fetchall()
             return tuple(self._decode_deadline(row) for row in rows)
 
-    # Proposals
-
     def _decode_proposal(self, row) -> CaseProposal:
         proposal = decode(CaseProposal, row["payload"])
         if (
@@ -1434,8 +1422,6 @@ class SQLiteCoordinationStore:
             )
         return decided
 
-    # Commitments
-
     def _decode_commitment(self, row) -> DecisionCommitment:
         record = decode(DecisionCommitment, row["payload"])
         if (
@@ -1525,8 +1511,6 @@ class SQLiteCoordinationStore:
             ).fetchall()
             return tuple(self._decode_commitment(row) for row in rows)
 
-    # Trace
-
     def trace(self, case: CoordinationCase, kind: str, at: datetime, **data) -> None:
         """Append one event to the case's trace; `data` is kept as plain JSON."""
         self.add_trace(
@@ -1556,8 +1540,6 @@ class SQLiteCoordinationStore:
                 (str(case_id),),
             ).fetchall()
             return tuple(decode(CaseTraceEvent, row["payload"]) for row in rows)
-
-    # Evidence and working theory
 
     def add_evidence(self, merchant_id: str, evidence: CaseEvidence) -> int:
         """Save a finding once; the same words again return the existing number."""

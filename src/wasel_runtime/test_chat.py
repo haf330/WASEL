@@ -46,8 +46,6 @@ class TestChat:
         self._typed: list[dict] = []
         self._lock = threading.Lock()
 
-    # What the page shows.
-
     def senders(self) -> list[dict]:
         """Invented people the simulator knows: account senders and merchant contacts."""
         accounts, _ = self.company.catalogs

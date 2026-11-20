@@ -68,8 +68,6 @@ class FrinzoChannel(LocalChannel):
         self._inflight_events: set[str] = set()
         self._send_locks = KeyedLocks(level=None, name="frinzo-send")
 
-    # Sending.
-
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             base_url=self.settings.base_url.rstrip("/"),
@@ -212,8 +210,6 @@ class FrinzoChannel(LocalChannel):
     def _clear_apology(self, person) -> None:
         with self.database.transaction(write=True) as con:
             con.execute("DELETE FROM frinzo_apologies WHERE person=?", (person,))
-
-    # Receiving.
 
     def receive(self, body: bytes, signature: str | None) -> dict:
         """Check and save one webhook event. Raises PermissionError or ValueError."""

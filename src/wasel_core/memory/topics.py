@@ -671,7 +671,7 @@ class SQLiteTopicMemory:
         return tuple(_topic(row) for row in rows)
 
     def drafts_changed_before(self, before: datetime):
-        """(topic, draft row) for live drafts last changed before `before`."""
+        """(topic, reminded_at) for live drafts last changed before `before`."""
         with self.database.transaction() as con:
             rows = con.execute(
                 "SELECT t.*, d.reminded_at AS reminded_at FROM topics t "

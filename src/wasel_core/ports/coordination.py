@@ -1,4 +1,4 @@
-"""Company reads for Stage 4 coordination; only the simulator implements them (T009 open)."""
+"""Company reads for Stage 4 coordination. No real Talabetak contract is verified (T009)."""
 
 from typing import Protocol
 

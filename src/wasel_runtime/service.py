@@ -10,7 +10,7 @@ agent when the host supplies a coordinator (its models). Coordination is connect
 changing its behaviour (owner decision F1): its messages pass through the merchant outbox,
 the front door hands it replies, and a driver thread polls company events and deadlines.
 The operations view (P7) reads this object and acts through it (`wasel_runtime.operations`).
-The turn lock is per process, so run one service per database.
+Its per-person locks hold only within one process, so run one service per database.
 SV38: every handled message or burst is timed into `turns.sqlite3` beside the usage records.
 """
 
@@ -344,8 +344,6 @@ class Service:
                 merchant_id=key.merchant_id,
             ),
         )
-
-    # Entry points.
 
     def receive(self, event: Incoming) -> Routed:
         return self.runtime.receive(event)

@@ -91,8 +91,6 @@ class ContractCompany:
     async def resolve_account_context(self, request):
         return await self.accounts.resolve_account_context(request)
 
-    # HTTP
-
     async def _get(self, path: str, params: dict) -> dict:
         """One read, retried on short failures. Raises ReadFailed with the agreed result."""
         for attempt in range(self.retries + 1):
