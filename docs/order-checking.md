@@ -58,43 +58,12 @@ policy or background task. Cancellation and programming exceptions from executin
 ports propagate. Missing WhatsApp validation wiring fails before geography runs.
 Invalid caller input fails validation rather than becoming an order finding.
 
-## Run the synthetic demonstration
-
-From the application repository after the README setup:
-
-```bash
-uv run python -m wasel_runtime.order_checking --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
-```
-
-The demo replays a supplied invented geographic report and calls the existing
-company simulator over actual loopback HTTP. It creates fresh temporary simulator
-state and removes it afterward; it does not initialize or change the configured
-application/simulator databases. The request's account context is a synthetic
-established snapshot, not an account lookup or authentication result.
-
-Expected summary: `simulated=true`, `matches_request=true`,
-`company_checks_owner=wasel`, `blocks_submission=false`,
-`needs_operations_review=true`. The full bound result is also returned as JSON.
-All JSON inputs use UTF-8; console JSON escapes non-ASCII characters.
-
-Replace `unresolved.json` with `resolved.json` to remove geographic review, or
-`failed.json` to exercise nonblocking failure with supported partial information.
-Append `--scenario partial_validation` for a blocking synthetic company error plus
-an unavailable required check; the geographic findings remain available.
-Other existing simulator profiles include `validation_error`, `unavailable` and
-`invalid_data`. Real connection mode is rejected. Use invented data only.
-
-These fixtures replay predetermined conclusions; they perform no geographic
-reasoning and establish no live provider, company or authentication capability.
-Integration tests also compose the existing geographic executor with a scripted
-model and the HTTP company adapter. Scripted model output is synthetic evidence
-of orchestration only. Stage 1 live verification remains separately incomplete.
-
 ## Verification and limits
 
 `uv run pytest -q tests/integration/test_order_checking.py` runs 50 checks covering
 channels, binding, partial results, failure gates, invalid records, cancellation,
-existing executor/HTTP composition and the runnable demo. The full suite passes
+and existing executor/HTTP composition. (The runnable demo command was removed on
+2026-11-20; the tests above replay the same invented reports.) The full suite passes
 890 tests, lint/formatting and eleven README Python examples locally.
 
 No channel endpoint, message collection, parsing, incomplete-input storage,

@@ -1,7 +1,6 @@
 """Real synthetic checker/messaging/SQLite composition; no language or delivery proof."""
 
 import asyncio
-import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -9,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from order_support import SuppliedSyntheticGeography, synthetic_reply
 from pydantic import ValidationError
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
@@ -34,9 +34,6 @@ from wasel_core.memory.database import (
     UnknownCommit,
 )
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
-from wasel_runtime.order_checking import SuppliedSyntheticGeography
-from wasel_runtime.order_review import demonstrate, main, synthetic_reply
-from wasel_runtime.settings import load_settings
 from wasel_runtime.simulator.client import SimulatorHTTPClient
 
 
@@ -622,38 +619,3 @@ def test_staff_confirms_as_staff_under_selected_merchant(database, company):
     state = reviewer.apply_reply(state.key, synthetic_reply(state))
     assert state.confirmation.confirmed_by == "fixture-staff-actor"
     assert state.request.order.merchant_id == "fixture-merchant"
-
-
-@pytest.mark.parametrize("scenario", [None, "partial_validation"])
-def test_runnable_demo_uses_http_and_persistent_review(scenario):
-    output = demonstrate(
-        request(),
-        geography(),
-        load_settings(Path("examples/simulator.toml")),
-        scenario=scenario,
-        correct_price="18.4500",
-    )
-    assert output["simulated"]
-    if scenario:
-        assert output["confirmation"] is None and not output["messages"]
-    else:
-        assert output["restart_gate"] == "checks_invalidated"
-        assert output["unchanged_approval_preserved"]
-        assert len(output["messages"]) == 2 and "18.4500 USD" in output["messages"][1]
-        assert output["confirmation_usable"] and not output["company_creation_attempted"]
-
-
-def test_demo_cli_json_and_invalid_input(capsys, tmp_path):
-    arguments = [
-        "--settings",
-        "examples/simulator.toml",
-        "--request",
-        "examples/order-checking/request.json",
-        "--geography-report",
-        "examples/order-checking/unresolved.json",
-    ]
-    assert main(arguments) == 0
-    assert json.loads(capsys.readouterr().out)["confirmation_usable"]
-    arguments[3] = str(tmp_path / "absent.json")
-    assert main(arguments) == 2
-    assert "error" in json.loads(capsys.readouterr().out)

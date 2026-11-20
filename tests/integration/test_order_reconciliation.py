@@ -13,6 +13,7 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
+from order_support import SuppliedSyntheticGeography, synthetic_reply
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.checking import OrderChecker, OrderReviewer
@@ -35,10 +36,6 @@ from wasel_core.memory.reconciliations import SQLiteReconciliations
 from wasel_core.memory.submissions import SQLiteSubmissions
 from wasel_core.reconciliation import OrderReconciler
 from wasel_core.submission import OrderSubmitter
-from wasel_runtime.order_checking import SuppliedSyntheticGeography
-from wasel_runtime.order_reconciliation import demonstrate, main
-from wasel_runtime.order_review import synthetic_reply
-from wasel_runtime.settings import load_settings
 from wasel_runtime.simulator.client import InvalidSimulatorResponse, SimulatorHTTPClient
 from wasel_runtime.simulator.submission import PreparedSimulatorCreation
 
@@ -786,50 +783,6 @@ def test_corrupt_saved_lookup_is_not_absent_or_replayed(uncertain, database, com
     with pytest.raises(InvalidMemory):
         reconcile(database, probe, uncertain.execution.key)
     assert probe.lookups == 1
-
-
-@pytest.mark.parametrize(
-    "scenario,status,calls",
-    [
-        ("found", "found", 1),
-        ("not_created", "not_created", 1),
-        ("inconclusive", "inconclusive", 1),
-        ("denied", "access_denied", 0),
-        ("unavailable", "temporarily_unavailable", 1),
-        ("invalid_data", "invalid_company_data", 1),
-    ],
-)
-def test_runnable_loopback_demonstration(scenario, status, calls):
-    request = OrderCheckRequest.model_validate_json(
-        Path("examples/order-checking/request.json").read_text()
-    )
-    report = GeoResolution.model_validate_json(
-        Path("examples/order-checking/unresolved.json").read_text()
-    )
-    output = demonstrate(
-        request, report, load_settings(Path("examples/simulator.toml")), scenario=scenario
-    )
-    assert output["status"] == output["restart_status"] == status
-    assert output["lookup_calls"] == calls and output["same_saved_reconciliation"]
-    assert output["original_creation_unchanged"] and output["creation_status"] == "unknown"
-    assert output["case_status"] == ("accepted" if status == "found" else "unknown")
-    assert bool(output["company_order_number"]) == (status == "found")
-
-
-def test_demo_command_and_invalid_input(capsys, tmp_path):
-    argv = [
-        "--settings",
-        "examples/simulator.toml",
-        "--request",
-        "examples/order-checking/request.json",
-        "--geography-report",
-        "examples/order-checking/unresolved.json",
-    ]
-    assert main(argv) == 0 and json.loads(capsys.readouterr().out)["status"] == "found"
-    bad = tmp_path / "bad.json"
-    bad.write_text("{}")
-    argv[3] = str(bad)
-    assert main(argv) == 2 and "error" in json.loads(capsys.readouterr().out)
 
 
 @pytest.mark.parametrize("committed", [False, True])

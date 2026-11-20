@@ -12,6 +12,7 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
+from order_support import SuppliedSyntheticGeography, synthetic_reply
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.checking import OrderChecker, OrderReviewer
@@ -34,10 +35,6 @@ from wasel_core.memory.operations import SQLiteOperationMemory
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
 from wasel_core.memory.submissions import SQLiteSubmissions
 from wasel_core.submission import OrderSubmitter
-from wasel_runtime.order_checking import SuppliedSyntheticGeography
-from wasel_runtime.order_review import synthetic_reply
-from wasel_runtime.order_submission import demonstrate, main
-from wasel_runtime.settings import load_settings
 from wasel_runtime.simulator.client import SimulatorHTTPClient
 from wasel_runtime.simulator.submission import PreparedSimulatorCreation
 
@@ -472,40 +469,6 @@ def test_schema_v3_upgrade_preserves_review_and_requires_explicit_action(ready, 
     reopened = SQLiteDatabase(path, dataset="synthetic")
     assert SQLiteOrderReviews(reopened).load(review.key) == review
     assert SQLiteSubmissions(reopened).load(review.key) is None
-
-
-@pytest.mark.parametrize(
-    "scenario,status",
-    [
-        (None, "accepted"),
-        ("rejected", "rejected"),
-        ("definite_failure", "failed"),
-        ("lost_reply", "unknown"),
-    ],
-)
-def test_runnable_http_demo(scenario, status):
-    request, geography = inputs()
-    output = demonstrate(
-        request, geography, load_settings(Path("examples/simulator.toml")), scenario=scenario
-    )
-    assert output["simulated"] and output["status"] == output["restart_status"] == status
-    assert output["same_saved_execution"] and not output["lookup_executed"]
-    assert output["reconciliation_required"] == (status == "unknown")
-
-
-def test_demo_command_and_invalid_input(capsys, tmp_path):
-    arguments = [
-        "--settings",
-        "examples/simulator.toml",
-        "--request",
-        "examples/order-checking/request.json",
-        "--geography-report",
-        "examples/order-checking/unresolved.json",
-    ]
-    assert main(arguments) == 0
-    assert json.loads(capsys.readouterr().out)["status"] == "accepted"
-    arguments[3] = str(tmp_path / "missing.json")
-    assert main(arguments) == 2 and "error" in json.loads(capsys.readouterr().out)
 
 
 @pytest.mark.parametrize("after_creation", [False, True])

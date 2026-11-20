@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from order_support import SuppliedSyntheticGeography
 from pydantic import ValidationError
 
 from wasel_core.checking import OrderChecker
@@ -17,7 +18,6 @@ from wasel_core.domain import (
 from wasel_core.domain.records import utc_now
 from wasel_core.geography import ToolLoopResolver
 from wasel_core.geography.company_search import Area, CompanySearch
-from wasel_runtime.order_checking import SuppliedSyntheticGeography, demonstrate, main
 from wasel_runtime.simulator.client import SimulatorHTTPClient
 
 
@@ -317,30 +317,3 @@ def test_tool_loop_resolver_composes_without_live_reasoning(check_request, simul
     assert result.matches_request(check_request)
     assert result.geo_resolution.route_id == "synthetic-route"
     assert not result.blocks_submission and not result.needs_operations_review
-
-
-def test_runnable_demo_isolated_state_and_explicit_simulation(check_request, simulator_settings):
-    output = demonstrate(check_request, report(), simulator_settings, scenario="partial_validation")
-    assert output["simulated"] and output["matches_request"]
-    assert output["blocks_submission"] and output["needs_operations_review"]
-    assert not simulator_settings.simulator_database.exists()
-    assert not simulator_settings.application_database.exists()
-
-
-def test_actual_demo_command(capsys):
-    assert (
-        main(
-            [
-                "--request",
-                "examples/order-checking/request.json",
-                "--geography-report",
-                "examples/order-checking/resolved.json",
-                "--settings",
-                "examples/simulator.toml",
-            ]
-        )
-        == 0
-    )
-    output = json.loads(capsys.readouterr().out)
-    assert output["simulated"] and not output["blocks_submission"]
-    assert not output["needs_operations_review"]

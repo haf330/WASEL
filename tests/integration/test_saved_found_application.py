@@ -36,8 +36,6 @@ from wasel_core.memory.cases import SQLiteCaseStorage
 from wasel_core.memory.database import InvalidMemory, MemoryUnavailable, SQLiteDatabase
 from wasel_core.memory.reconciliations import SQLiteReconciliations
 from wasel_core.reconciliation import apply_saved_found
-from wasel_runtime.saved_found_application import demonstrate, main
-from wasel_runtime.settings import load_settings
 from wasel_runtime.simulator.company import SimulatedCompany
 
 uncertain = unknown_creation
@@ -719,36 +717,3 @@ def test_existing_reconcile_read_reports_application_without_losing_conflict(
     )
     assert result.case_application == "applied" and not result.uncertainty_remaining
     assert result.execution.case_application == "revision_conflict" and result.warning is None
-
-
-def test_runnable_offline_demonstration_and_cli(capsys):
-    from wasel_core.domain import GeoResolution, OrderCheckRequest
-
-    request_path = Path("examples/order-checking/request.json")
-    report_path = Path("examples/order-checking/unresolved.json")
-    result = demonstrate(
-        OrderCheckRequest.model_validate_json(request_path.read_text(encoding="utf-8")),
-        GeoResolution.model_validate_json(report_path.read_text(encoding="utf-8")),
-        load_settings(Path("examples/simulator.toml")),
-    )
-    assert result["setup"]["creation_calls"] == result["setup"]["lookup_calls"] == 1
-    assert result["application"]["creation_calls"] == result["application"]["lookup_calls"] == 0
-    assert result["application"]["account_calls"] == 0
-    assert result["application"]["status"] == "applied"
-    assert result["explicit_after_restart"] == "already_applied"
-    assert result["original_creation_unchanged"] and result["original_conflict_preserved"]
-    assert (
-        main(
-            [
-                "--settings",
-                "examples/simulator.toml",
-                "--request",
-                str(request_path),
-                "--geography-report",
-                str(report_path),
-            ]
-        )
-        == 0
-    )
-    output = json.loads(capsys.readouterr().out)
-    assert output["application"]["creation_calls"] == output["application"]["lookup_calls"] == 0

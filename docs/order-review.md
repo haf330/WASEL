@@ -6,28 +6,6 @@ interfaces. It returns confirmation evidence for the later automatic-submission
 workflow. It never calls company creation and adds no merchant submission action.
 Website/warehouse confirmation remains company-owned and is refused here.
 
-## Runnable synthetic demonstration
-
-From the application repository after the README setup:
-
-```bash
-uv run python -m wasel_runtime.order_review --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
-```
-
-Add `--correct-price 18.4500` to demonstrate rechecking, a full updated summary and
-new approval. Add `--scenario partial_validation` to demonstrate a blocking company
-check, with no summary or confirmation. `resolved.json` and `failed.json` are other
-supplied geographic reports in the same example directory; uncertain/failed
-geography does not block review.
-
-The demonstration invokes `OrderChecker` and actual loopback company HTTP in
-temporary isolated synthetic state. It records plain text through
-`RecordingMessagingAdapter`, which contacts nobody, and supplies explicitly
-invented correlated approval events. It persists invalidation, reopens the SQLite
-database, demonstrates the gate and rechecks before reusing unchanged business
-approval. Geographic reports are replayed; no geographic inference, free-text/LLM
-interpretation, message delivery or human viewing is established.
-
 ## Inputs and operations
 
 Use `SQLiteOrderReviews(database)` behind `OrderReviewStore` and construct
@@ -142,5 +120,5 @@ creation/recovery, batches, new framework or resolver/provider change is added.
 `SingleOrderConversation` now connects partial intake, automatic checking and this
 review workflow. The local invented-data host uses natural approval interpretation
 through one proposal operation. See [single-order intake](single-order-intake.md).
-The standalone demonstration above still uses invented structured events. Its
-historical verification does not establish conversational accuracy.
+The review tests use invented structured events; they do not establish
+conversational accuracy.

@@ -112,23 +112,7 @@ The complete case remains pending until a result is established; the execution
 and attempt records distinguish an observed interruption from a possibly active
 call. No lease, timeout-based takeover or invented liveness proof is added.
 
-## Demonstration and verification
-
-From the application directory after the README's locked environment setup:
-
-```bash
-uv run python -m wasel_runtime.order_submission --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
-```
-
-Optional creation scenarios: `rejected`, `definite_failure`, `lost_reply`,
-`delayed_visibility`, `unavailable` or `unprotected`. Checks use the normal
-synthetic company; the selected creation scenario runs after structured approval.
-The demo starts a real loopback HTTP service with temporary isolated application
-and company SQLite files, automatically submits after the synthetic approving
-reply, reopens storage and repeats the internal operation without another create.
-Output labels simulation and reports the official number only for acceptance.
-Replayed geography and invented trusted events prove neither language reasoning
-nor delivery/human viewing of the summary. No external service is called.
+## Verification
 
 Run `uv run pytest tests/integration/test_order_submission.py -q` for the focused
 integration suite. Its 53 cases exercise actual synthetic creation and durable

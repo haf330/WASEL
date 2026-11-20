@@ -192,10 +192,9 @@ partial-commit boundary separates case, receipt and audit. Local failure never p
 noncreation, reopens dispatch or grants creation/lookup permission. Broad recovery of
 unfinished creation or unsuccessful investigations remains visibly incomplete.
 
-Run the offline demonstration:
+Run the checks:
 
 ```bash
-uv run python -m wasel_runtime.saved_found_application --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
 uv run pytest tests/integration/test_saved_found_application.py -q
 ```
 
@@ -211,21 +210,7 @@ The saved-found application increment passes 64 new integration cases; all 1,141
 tests, Ruff lint/format, eleven README examples, offline source/wheel builds and a
 built-wheel zero-call demonstration pass. No live or remote-CI result is inferred.
 
-## Runnable synthetic lookup demonstration
-
-From the application directory after the README environment setup:
-
-```bash
-uv run python -m wasel_runtime.order_reconciliation --settings examples/simulator.toml --request examples/order-checking/request.json --geography-report examples/order-checking/unresolved.json
-```
-
-Use `--scenario not_created`, `inconclusive`, `denied`, `unavailable` or
-`invalid_data` for other outcomes. The demo uses temporary synthetic application
-and company SQLite files, real loopback HTTP, replayed geography and structured
-synthetic approval. For `not_created`, explicit synthetic fault injection hides a
-definitive noncreation reply while the company retains its final ledger. It reopens
-storage and reads the investigation again without another lookup. No external
-service, real customer data, message delivery or language reasoning is involved.
+## Verification
 
 Run `uv run pytest tests/integration/test_order_reconciliation.py -q` for the
 **67 integration checks**. They exercise actual synthetic services/SQLite, concurrent callers,
