@@ -114,9 +114,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
   coordinator runs in the service unchanged, behind the merchant outbox, with its own driver
   for company events and deadlines. Operations view (SV5, schema 23): `GET /operations` on
   this machine only lists stopped jobs with their reason, failed bursts, timer errors,
-  waiting coordination messages, conversations held by staff and model spending, and offers
-  only recorded actions: resend a result once, mark as told, record an outcome after a
-  manual check, pause and hand back. The typed name is a record, not a sign-in. Test chat
+  waiting coordination messages, coordination messages that may not have arrived (stopped
+  while sending, unknown or failed; also counted on `/health`, schema 29), conversations held
+  by staff and model spending, and offers only recorded actions: resend a result once, mark
+  as told, record an outcome after a manual check, resend a coordination message once or
+  mark it as sent (never automatic), pause and hand back. The typed name is a record, not a sign-in. Test chat
   (SV6): `serve --test-chat` also serves `GET /test-chat` on this machine, a page that
   drives the running service as any invented sender through the channel-event path, with
   simulator controls (handle waiting now, move the clock, add a website order, mark an

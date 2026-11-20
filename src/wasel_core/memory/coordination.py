@@ -8,6 +8,7 @@ what, beyond participation, belongs to the agent's checks.
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -48,6 +49,30 @@ from wasel_core.memory.errors import InvalidMemory, MemoryConflict, MemoryNotFou
 from wasel_core.memory.rows import decode, insert_audit, timestamp
 
 INBOUND, OUTBOUND = "inbound", "outbound"
+# Dedupe key prefix of the one staff resend of a message, followed by that message's id.
+RESEND = "resend:"
+# Outcomes that leave staff unsure whether the person has the message.
+UNSENT = (OutboundState.CLAIMED, OutboundState.UNKNOWN, OutboundState.FAILED)
+
+
+@dataclass(frozen=True)
+class UnsentOutbound:
+    """A message that may not have arrived, the open cases it is about, the person's role in
+    the first of them, and the message it resends when it is the one staff resend."""
+
+    message: OutboundMessage
+    cases: tuple[CoordinationCase, ...]
+    role: CoordinationRole | None
+    resend_of: UUID | None
+
+
+def resend_of(message: OutboundMessage) -> UUID | None:
+    if not message.dedupe_key.startswith(RESEND):
+        return None
+    try:
+        return UUID(message.dedupe_key.removeprefix(RESEND))
+    except ValueError:
+        return None
 
 
 def _instant(at: datetime) -> str:
@@ -769,6 +794,85 @@ class SQLiteCoordinationStore:
                 (OUTBOUND, OutboundState.CLAIMED),
             ).fetchall()
             return tuple(self._decode_message(row) for row in rows)
+
+    def unsent_outbound(self) -> tuple[UnsentOutbound, ...]:
+        """Messages staff should check, oldest first: claimed with no outcome (such as after a
+        crash) or sent with an unknown or failed outcome, about at least one open case, not
+        marked as sent and not already resent. A claim being sent right now is listed too;
+        the caller tells those apart. Nothing here sends."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT m.* FROM coordination_messages m WHERE m.direction=? "
+                "AND m.state IN (?,?,?) AND NOT EXISTS (SELECT 1 FROM coordination_marked_sent "
+                "k WHERE k.message_id=m.message_id) AND NOT EXISTS (SELECT 1 FROM "
+                "coordination_messages r WHERE r.thread_id=m.thread_id AND r.direction=? "
+                "AND r.dedupe_key=?||m.message_id) ORDER BY m.sequence",
+                (OUTBOUND, *UNSENT, OUTBOUND, RESEND),
+            ).fetchall()
+            found = []
+            for row in rows:
+                message = self._decode_message(row)
+                cases = tuple(
+                    case
+                    for case in (
+                        self._decode_case(r)
+                        for r in con.execute(
+                            "SELECT c.* FROM coordination_cases c JOIN coordination_message_cases "
+                            "l ON l.case_id=c.case_id WHERE l.message_id=? ORDER BY c.rowid",
+                            (str(message.message_id),),
+                        ).fetchall()
+                    )
+                    if case.is_open
+                )
+                if not cases:
+                    continue
+                participant = self._participant(con, cases[0].case_id, message.thread_id)
+                found.append(
+                    UnsentOutbound(
+                        message,
+                        cases,
+                        participant.role if participant is not None else None,
+                        resend_of(message),
+                    )
+                )
+            return tuple(found)
+
+    def mark_outbound_sent(self, message_id: UUID, *, actor: str, at: datetime) -> None:
+        """Staff confirmed the person has a message whose delivery was unknown; nothing is
+        sent and the message's own outcome stays as it was. Once per message."""
+        with self.database.transaction(write=True) as con:
+            row = con.execute(
+                "SELECT * FROM coordination_messages WHERE message_id=? AND direction=?",
+                (str(message_id), OUTBOUND),
+            ).fetchone()
+            if row is None:
+                raise MemoryNotFound("outbound message absent")
+            message = self._decode_message(row)
+            if message.state not in (OutboundState.CLAIMED, OutboundState.UNKNOWN):
+                raise MemoryConflict("only a message whose delivery is unknown can be marked")
+            if (
+                con.execute(
+                    "SELECT 1 FROM coordination_marked_sent WHERE message_id=?", (str(message_id),)
+                ).fetchone()
+                or con.execute(
+                    "SELECT 1 FROM coordination_messages WHERE thread_id=? AND direction=? "
+                    "AND dedupe_key=?",
+                    (str(message.thread_id), OUTBOUND, f"{RESEND}{message_id}"),
+                ).fetchone()
+            ):
+                raise MemoryConflict("this message was already marked as sent or resent")
+            con.execute(
+                "INSERT INTO coordination_marked_sent (message_id,actor,at) VALUES (?,?,?)",
+                (str(message_id), actor, _instant(at)),
+            )
+            for link in con.execute(
+                "SELECT c.merchant_id FROM coordination_message_cases l JOIN coordination_cases c "
+                "ON c.case_id=l.case_id WHERE l.message_id=?",
+                (str(message_id),),
+            ).fetchall():
+                self._audit(
+                    con, link["merchant_id"], "coordination.message_marked_sent", message_id
+                )
 
     def record_inbound(
         self,

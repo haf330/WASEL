@@ -13,7 +13,7 @@ from wasel_core.memory.errors import (
 )
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 29
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -274,6 +274,14 @@ MIGRATIONS = {
     ),
     # Tracing 2d: a confirmed-order job keeps the step that queued it, so its run links back.
     28: ("ALTER TABLE jobs ADD COLUMN trace_link TEXT",),
+    # A coordination message that may not have arrived, which staff marked as sent from the
+    # operations page; nothing was sent. One mark per message, never changed.
+    29: (
+        "CREATE TABLE coordination_marked_sent (message_id TEXT PRIMARY KEY "
+        "REFERENCES coordination_messages(message_id), actor TEXT NOT NULL, at TEXT NOT NULL)",
+        "CREATE TRIGGER coordination_marked_sent_no_update BEFORE UPDATE ON "
+        "coordination_marked_sent BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
 }
 
 

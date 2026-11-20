@@ -9,6 +9,8 @@ from uuid import uuid4
 LABELS = {
     "resend": "Resend once",
     "mark_told": "Mark as told",
+    "resend_message": "Resend once",
+    "mark_sent": "Mark as sent",
     "record_created": "Checked: created",
     "record_not_created": "Checked: not created",
     "pause": "Pause the agent",
@@ -276,6 +278,30 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
                     "",
                 ),
                 ("SQLite lock-wait failures", _t(timers["lock_wait_failures"]), ""),
+            ],
+        )
+    )
+
+    parts.append("<h2>Coordination messages that may not have arrived</h2>")
+    parts.append(
+        "<p class='note'>Messages to drivers, branches and managers whose delivery is not "
+        "confirmed. They are never resent automatically. Check with the person if you can, "
+        "then resend once or mark as sent. Marking sends nothing.</p>"
+    )
+    parts.append(
+        _table(
+            ("To", "Order", "Why it is here", "Message", "Since", "Actions"),
+            [
+                (
+                    _t(u["person"]) + (f"<br><small>{_t(u['role'])}</small>" if u["role"] else ""),
+                    _t(", ".join(u["orders"])),
+                    _t(u["explanation"])
+                    + (f"<br><small>{_t(u['detail'])}</small>" if u["detail"] else ""),
+                    f"<pre dir='auto'>{_t(u['message'])}</pre>",
+                    _when(u["since"]),
+                    _forms(token, u["id"], u["actions"]),
+                )
+                for u in view.get("unsent_coordination", [])
             ],
         )
     )

@@ -15,7 +15,8 @@ from wasel_core.conversation.topics import person_key
 from wasel_core.domain.coordination import InboundMessage, OutboundMessage, OutboundState
 from wasel_core.domain.messaging import MessageStatus
 from wasel_core.domain.records import utc_now
-from wasel_core.memory.coordination import SQLiteCoordinationStore
+from wasel_core.memory.coordination import RESEND, SQLiteCoordinationStore
+from wasel_core.memory.errors import MemoryConflict
 from wasel_core.ports.messaging import MessagingPort
 
 BANNER = "SIMULATED - no real delivery"
@@ -139,34 +140,75 @@ class CaseMessenger:
             if not created:
                 span.add_event("already_claimed", {"state": str(claimed.state)})
                 return claimed
-            try:
-                result = await self.messaging.send_text(claimed.request)
-            except Exception as error:
-                return self.store.record_send_outcome(
-                    claimed.model_copy(
-                        update={
-                            "state": OutboundState.UNKNOWN,
-                            "detail": f"Send raised {type(error).__name__}; delivery unconfirmed",
-                        }
-                    )
+            return await self._deliver(claimed)
+
+    async def resend(self, original: OutboundMessage) -> OutboundMessage | None:
+        """Staff's one resend of a message that may not have arrived: the saved text and
+        choices again, claimed first under its own key like any case message. None when this
+        message was already resent; a closed case refuses (MemoryConflict)."""
+        recipient = original.request.recipient
+        with tracing.step("resend", layer="channel", channel=recipient.channel) as span:
+            span.set_attribute("wasel.resend_of", str(original.message_id))
+            lock_ctx = (
+                self.person_locks.hold(person_key(recipient))
+                if self.person_locks is not None
+                else nullcontext()
+            )
+            with lock_ctx:
+                cases = tuple(
+                    (case.merchant_id, case.case_id)
+                    for case in self.store.open_cases_for_thread(original.thread_id)
+                    if case.case_id in self.store.message_case_ids(original.message_id)
                 )
-            if not result.matches_request(claimed.request):
-                return self.store.record_send_outcome(
-                    claimed.model_copy(
-                        update={
-                            "state": OutboundState.UNKNOWN,
-                            "detail": "Send result does not match the message",
-                        }
-                    )
+                if not cases:
+                    raise MemoryConflict("cannot message about a closed case")
+                claimed, created = self.store.claim_outbound(
+                    original.thread_id,
+                    cases,
+                    original.request.text,
+                    dedupe_key=f"{RESEND}{original.message_id}",
+                    at=self.clock(),
+                    choices=original.request.choices,
                 )
-            state = {
-                MessageStatus.ACCEPTED: OutboundState.SENT,
-                MessageStatus.DELIVERED: OutboundState.SENT,
-                MessageStatus.FAILED: OutboundState.FAILED,
-                MessageStatus.UNKNOWN: OutboundState.UNKNOWN,
-            }[result.status]
+                if not created:
+                    return None
+                sent = await self._deliver(claimed)
+            span.set_attribute("wasel.send_state", str(sent.state))
+            span.set_attribute("wasel.message", str(sent.message_id))
+            if sent.state != OutboundState.SENT:
+                tracing.fail(span, source="send", raw=str(sent.state))
+            return sent
+
+    async def _deliver(self, claimed: OutboundMessage) -> OutboundMessage:
+        """Send a message just claimed and record its outcome once."""
+        try:
+            result = await self.messaging.send_text(claimed.request)
+        except Exception as error:
             return self.store.record_send_outcome(
-                OutboundMessage.model_validate(
-                    claimed.model_dump() | {"state": state, "send_result": result.model_dump()}
+                claimed.model_copy(
+                    update={
+                        "state": OutboundState.UNKNOWN,
+                        "detail": f"Send raised {type(error).__name__}; delivery unconfirmed",
+                    }
                 )
             )
+        if not result.matches_request(claimed.request):
+            return self.store.record_send_outcome(
+                claimed.model_copy(
+                    update={
+                        "state": OutboundState.UNKNOWN,
+                        "detail": "Send result does not match the message",
+                    }
+                )
+            )
+        state = {
+            MessageStatus.ACCEPTED: OutboundState.SENT,
+            MessageStatus.DELIVERED: OutboundState.SENT,
+            MessageStatus.FAILED: OutboundState.FAILED,
+            MessageStatus.UNKNOWN: OutboundState.UNKNOWN,
+        }[result.status]
+        return self.store.record_send_outcome(
+            OutboundMessage.model_validate(
+                claimed.model_dump() | {"state": state, "send_result": result.model_dump()}
+            )
+        )

@@ -1,8 +1,9 @@
 """The operations view (SV5, part P7): what is stuck, and the few safe ways to release it.
 
 Owner decisions G1 and G2 (2026-11-17). Read-only lists: stopped jobs with their reason,
-failed bursts, timer errors, held coordination messages, conversations held by staff and
-model spending. Then only these actions, each recorded with the typed name and the time:
+failed bursts, timer errors, held coordination messages, coordination messages that may not
+have arrived, conversations held by staff and model spending. Then only these actions, each
+recorded with the typed name and the time:
 
 - resend once: the claimed result message whose delivery is unknown goes out one more time;
 - mark as told: a person confirms the merchant has that result; nothing is sent;
@@ -10,6 +11,10 @@ model spending. Then only these actions, each recorded with the typed name and t
   the final message;
 - pause and hand back a conversation (the staff takeover of SN2);
 - retry now (K3): messages whose automatic retries are used up are tried again;
+- resend message / mark as sent: a coordination message (to a driver, branch or manager)
+  that may not have arrived, because the service stopped while sending it or the channel
+  answered unknown or failed. It is resent once, or marked as sent with nothing sent; a
+  failed one can only be resent. Never resent automatically;
 - geography on / off (TM3): the real address routing for orders checked after the change.
 
 "Who" is a typed name: a record, not proof of identity. There is no sign-in; the web entry
@@ -21,18 +26,20 @@ This reads only data the service already saves. It is not the observability dash
 (deferred); `view()` is the reusable data layer, separate from the page.
 """
 
+import asyncio
 import json
 import sqlite3
 import threading
 from decimal import Decimal
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from wasel_core import tracing
 from wasel_core.conversation.topics import person_from_key, person_key
 from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.intake.replies import checked_outcome_notice
+from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
 from wasel_runtime.confirmed_orders import UNVERIFIED
 
 CLAIMED = ("notification_claimed", "followup_claimed")
@@ -53,9 +60,23 @@ EXPLAIN = {
     "unexpected": "An unexpected error stopped the job. No action here yet.",
 }
 
+UNSENT = {
+    "claimed": (
+        "stopped_while_sending",
+        "The service stopped while sending this message. We do not know whether it arrived.",
+    ),
+    "unknown": (
+        "delivery_unknown",
+        "The channel did not confirm this message. It may or may not have arrived.",
+    ),
+    "failed": ("send_failed", "The channel said this message was not delivered."),
+}
+
 ACTIONS = (
     "resend",
     "mark_told",
+    "resend_message",
+    "mark_sent",
     "record_created",
     "record_not_created",
     "pause",
@@ -95,6 +116,7 @@ class Operations:
                 for person, error in service.door.burst_error_items()
             ],
             "timers": self.timers(),
+            "unsent_coordination": self.unsent_coordination(),
             "held_coordination": [
                 {"person": person, "since": since.isoformat(), "text": text}
                 for person, since, text in memory.all_held()
@@ -141,6 +163,34 @@ class Operations:
                 }
             )
         return waiting
+
+    def unsent_coordination(self) -> list[dict]:
+        """Coordination messages that may not have arrived, oldest first, with what staff may
+        do: resend once (not for a resend) and mark as sent (not for a failed send)."""
+        rows = []
+        for item in self.service.unsent_coordination():
+            message = item.message
+            reason, explanation = UNSENT[message.state]
+            if item.resend_of is not None:
+                explanation += " It was already resent once."
+            rows.append(
+                {
+                    "id": str(message.message_id),
+                    "person": message.request.recipient.recipient_reference,
+                    "channel": str(message.request.recipient.channel),
+                    "role": str(item.role) if item.role is not None else None,
+                    "orders": [case.company_order_number for case in item.cases],
+                    "message": message.request.text,
+                    "since": message.claimed_at.isoformat(),
+                    "reason": reason,
+                    "explanation": explanation,
+                    "detail": message.detail
+                    or (message.send_result.reason if message.send_result else None),
+                    "resend_of": str(item.resend_of) if item.resend_of else None,
+                    "actions": _message_actions(message.state, item.resend_of),
+                }
+            )
+        return rows
 
     def timers(self) -> dict:
         health = self.service.health()
@@ -288,7 +338,7 @@ class Operations:
             if earlier is not None:
                 return {"result": earlier, "repeated": True}
             try:
-                result = self._apply(action, target)
+                result = self._apply(action, target, actor)
             except Refused as why:
                 result = f"refused: {why}"
             self._record(action_id, actor, action, target, result)
@@ -341,7 +391,9 @@ class Operations:
                 )
         return MessageRecipient(channel=SourceChannel.WHATSAPP, recipient_reference=target)
 
-    def _apply(self, action, target) -> str:
+    def _apply(self, action, target, actor) -> str:
+        if action in ("resend_message", "mark_sent"):
+            return self._message_action(action, target, actor)
         if action in ("geography_on", "geography_off"):
             if not self.service.geography_configured:
                 raise Refused("real geography is not configured for this service")
@@ -398,6 +450,44 @@ class Operations:
             jobs.set_phase(job, "notification_claimed", claim=claim)
             return self._send(job, claim)
 
+    def _message_action(self, action, target, actor) -> str:
+        """Resend once or mark as sent one listed coordination message. The list is read
+        again here, so a message being sent right now, or already handled, is refused."""
+        coordinator = self.service.coordinator
+        if coordinator is None:
+            raise Refused("coordination is not running in this service")
+        try:
+            message_id = UUID(target)
+        except ValueError:
+            raise Refused("no such message") from None
+        item = next(
+            (i for i in self.service.unsent_coordination() if i.message.message_id == message_id),
+            None,
+        )
+        if item is None:
+            raise Refused("this message is not waiting for staff")
+        if action not in _message_actions(item.message.state, item.resend_of):
+            raise Refused("not available for this message")
+        if action == "mark_sent":
+            try:
+                coordinator.store.mark_outbound_sent(
+                    message_id, actor=actor, at=self.service.clock()
+                )
+            except (MemoryConflict, MemoryNotFound) as error:
+                raise Refused(str(error)) from None
+            return "done"
+        try:
+            sent = asyncio.run(coordinator.messenger.resend(item.message))
+        except MemoryConflict as error:
+            raise Refused(str(error)) from None
+        except Exception as error:
+            return f"failed: {type(error).__name__}"
+        if sent is None:
+            raise Refused("the one resend was already used")
+        if sent.state != "sent":
+            return f"failed: the resend's delivery is {sent.state}"
+        return "done"
+
     def _reason_locked(self, job):
         """Like `_reason`, for a job whose lock this thread already holds."""
         if job["phase"] == "blocked":
@@ -438,6 +528,13 @@ class Operations:
             self.service.jobs.set_phase(job, "blocked", reason="outcome_unverified")
         else:
             self.service.jobs.set_phase(job, claim["next"])
+
+
+def _message_actions(state, resend_of) -> list[str]:
+    actions = [] if resend_of is not None else ["resend_message"]
+    if state in ("claimed", "unknown"):
+        actions.append("mark_sent")
+    return actions
 
 
 def _ledger_of(settings_path: Path) -> Path | None:

@@ -28,7 +28,7 @@ from wasel_core.checking import OrderChecker, OrderReviewer
 from wasel_core.concurrency import LEVEL_PERSON, KeyedLocks
 from wasel_core.conversation.front_door import FrontDoor, Incoming, Routed, TurnTiming
 from wasel_core.conversation.outbox import MerchantOutbox
-from wasel_core.conversation.topics import TopicKind
+from wasel_core.conversation.topics import TopicKind, person_key
 from wasel_core.coordination.entry import CoordinationFrontEntry
 from wasel_core.domain.accounts import AccountContextRequest
 from wasel_core.memory.coordination import SQLiteCoordinationStore
@@ -537,6 +537,22 @@ class Service:
             if source is not None
         )
 
+    def unsent_coordination(self) -> list:
+        """Coordination messages that may not have arrived and wait for staff. A claim whose
+        person lock is held may be going out right now, so it is left out until it is free;
+        a claim with its lock free is one whose send was cut off."""
+        if self.coordinator is None:
+            return []
+        waiting = []
+        for item in self.coordinator.store.unsent_outbound():
+            if item.message.state == "claimed":
+                person = person_key(item.message.request.recipient)
+                with self.person_locks.try_hold(person) as free:
+                    if not free:
+                        continue
+            waiting.append(item)
+        return waiting
+
     def health(self) -> dict:
         options = self.settings.service
         with self._error_lock:
@@ -570,6 +586,8 @@ class Service:
             if self.connection_health
             else None,
             "held_by_staff": len(self.memory.staff_holds()),
+            # Counted only: staff resolve each one on the operations page.
+            "unsent_coordination_messages": len(self.unsent_coordination()),
             "jobs": {
                 phase: sum(job["phase"] == phase for job in self.jobs.jobs())
                 for phase in sorted({job["phase"] for job in self.jobs.jobs()})

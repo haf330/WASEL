@@ -213,7 +213,8 @@ hand-back buttons.
 - `GET /health` returns the service's own state and no business data (worker/pool counts such
   as `draft_timer_running`, `burst_timer_running`, `active_turn_workers`, `max_turn_workers`,
   `pending_burst_people`, `active_coordination_workers`, `max_coordination_workers`,
-  `pending_coordination_wakes`, and `lock_wait_failures`; HTTP 200 when healthy; HTTP 503 if a
+  `pending_coordination_wakes`, `lock_wait_failures` and `unsent_coordination_messages`;
+  HTTP 200 when healthy; HTTP 503 if a
   worker, timer, or coordination error occurs or any managed worker, draft/burst timer, or
   coordinator thread is not running). Transient async reply-wake failures clear from
   `coordination_error` once subsequent coordination work or a later reply wake succeeds, and
@@ -235,7 +236,8 @@ web entry shows it at `GET /operations` (a plain page), `GET /operations/state` 
 
 **What it lists.** Stopped jobs with a plain reason; failed bursts; worker, timer,
 worker-pool/queue counts, SQLite lock-wait failures, and coordination-driver errors;
-waiting coordination messages; conversations held by staff; model spending (order chat:
+waiting coordination messages; coordination messages that may not have arrived (below);
+conversations held by staff; model spending (order chat:
 calls and reported cost from `calls.sqlite3`, and the reserved upper bound from each
 ledger; pickup and coordination: only their ledgers' reserved amounts); the last 50 actions;
 the geography switch (TM3).
@@ -262,6 +264,30 @@ result message is being sent, the claimed message itself (schema 23).
 - **Retry now** (K3) tries again the messages of a person whose automatic retries are used
   up, holding the person's lock and preserving their stored channel; the page also lists the
   recent failed turns with their technical reasons.
+
+**Coordination messages that may not have arrived** (owner, 2026-11-21). A case message to a
+driver, branch or manager is saved as claimed before it is sent and never sent again by the
+agent. The page lists each one whose delivery staff cannot be sure of, with the person and
+their role, the order, the text and when it was claimed, and `/health` counts them
+(`unsent_coordination_messages`; a count only, never a 503). Messages about closed cases
+are left out. Nothing is resent automatically.
+
+| Reason | Meaning | Actions |
+|---|---|---|
+| `stopped_while_sending` | claimed, no outcome, and the person's lock is free (the send was cut off) | resend once, mark as sent |
+| `delivery_unknown` | the channel answered unknown, raised, or answered for another message | resend once, mark as sent |
+| `send_failed` | the channel said it was not delivered | resend once |
+
+- **Resend once** claims a new message with the same text and buttons under the key
+  `resend:<message id>`, then sends it like any case message (through the merchant outbox,
+  so it waits if the person is busy). The original leaves the list. A resend that does not
+  come back as sent is listed itself, with "mark as sent" only (none if it failed).
+- **Mark as sent** sends nothing and records the typed name and time (table
+  `coordination_marked_sent`, schema 29). The message's own outcome is unchanged.
+- A claim whose person lock is held may be going out right now, so it is not listed until
+  the lock is free. After either action the case is not woken: its reply reminder does not
+  start, so if the person never answers, nothing chases them (owner choice 4, 2026-11-21;
+  a later step).
 
 Every action is recorded in `operations_actions` (append-only) with the typed name, the
 action, its target, the result (`done`, `refused: …`, `failed: …`) and the time. Each form
