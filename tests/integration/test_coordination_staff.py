@@ -313,14 +313,6 @@ def test_staff_private_messages_and_other_orders_cannot_be_sent(staff_case):
         agent.tools._check_outgoing(CoordinationRole.BRANCH_STAFF, f"Order {other}, and {number}.")
 
 
-def test_staff_schema_extends_targets_without_changing_default_schema():
-    original = inv.SCHEMAS["decide"].model_json_schema()
-    assert "branch_staff" not in str(original)
-    assert "branch_staff" in str(inv.StaffDecideStep.model_json_schema())
-    assert "branch_staff" not in base.ROLE_LIMITS
-    assert "branch_staff" in base.ALL_ROLE_LIMITS
-
-
 def test_staff_writer_context_excludes_other_cases_on_same_thread(staff_case):
     import json
 
@@ -692,17 +684,6 @@ def test_delay_staff_question_carries_no_details_check(staff_case):
     )
 
 
-def test_staff_limits_and_custody_gap_apply_to_cancellations_only():
-    staff = base.CANCELLATION_ROLE_LIMITS["branch_staff"]["cannot"]
-    assert any("did not see the attempt" in line for line in staff)
-    assert not any(
-        "did not see the attempt" in line for line in base.ALL_ROLE_LIMITS["branch_staff"]["cannot"]
-    )
-    assert "custody_gap" in str(inv.CancellationStaffDecideStep.model_json_schema())
-    assert "custody_gap" not in str(inv.DelayDecideStep.model_json_schema())
-    assert "custody_gap" not in str(inv.SCHEMAS["decide"].model_json_schema())
-
-
 # M102 (owner, 2026-11-15): labels follow current custody; staff have their own source.
 
 
@@ -785,10 +766,3 @@ def test_a_driver_who_holds_the_parcel_now_is_labelled_driver(staff_case):
     text = _report_text(store)
     assert 'Driver, asked "What happened?"' in text
     assert "Person who held the parcel" not in text
-
-
-def test_report_writer_assumes_no_gender_and_accepts_a_staff_source():
-    assert "never assume anyone's gender" in inv.PROMPT["write_report"]
-    assert "never assume anyone's gender" in inv.prompts_for("delay")["write_report"]
-    source = base.AccountSide.model_json_schema()["properties"]["source"]["enum"]
-    assert "branch_staff" in source

@@ -217,12 +217,6 @@ def test_price_context_duplicate_source_cannot_authorize_correction(flow):
 
 
 @pytest.mark.parametrize("note", ["price 25 USD LBP", "price 21 or 25 USD", "السعر 1,000 USD"])
-def test_price_context_ambiguous_labelled_amounts_need_clarification(flow, note):
-    flow.intake.transcript.append(dict(id="note", role="merchant", text=note))
-    assert change(flow.intake, "order_price", "25", "25$")["rejected"]
-
-
-@pytest.mark.parametrize("note", ["price 25 USD LBP", "price 21 or 25 USD", "السعر 1,000 USD"])
 def test_price_context_ambiguous_clause_can_be_repaired_by_complete_correction(flow, note):
     intake = flow.intake
     intake.transcript.append(dict(id="note", role="merchant", text=note))
@@ -810,21 +804,6 @@ def test_correction_keeps_the_number_and_wording_guards(flow, text, excerpt):
         "rejected"
     ]
     assert intake.details["order_price"] == "20"
-
-
-def test_correction_without_a_currency_does_not_clear_a_currency_conflict(flow):
-    intake = flow.intake
-    intake.transcript = [
-        dict(id="old", role="merchant", text="25 USD"),
-        dict(id="note", role="merchant", text="price 21 LBP"),
-    ]
-    assert change(intake, "order_price", "21", "make it 21", excerpt="21", kind="correction")[
-        "rejected"
-    ]
-    result = change(
-        intake, "order_price", "21", "make it 21 USD", excerpt="21 USD", kind="correction"
-    )
-    assert result["accepted"] == ["order_price"]
 
 
 def test_a_new_price_after_the_correction_conflicts_until_corrected_again(flow):

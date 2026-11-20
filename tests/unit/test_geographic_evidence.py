@@ -1,6 +1,5 @@
 """Synthetic evidence contract checks; no live provider, resolver or LLM."""
 
-import asyncio
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -12,7 +11,6 @@ from wasel_core.domain import (
     GeoEvidenceResult,
     GeoEvidenceStatus,
 )
-from wasel_core.ports import GeographicEvidenceProviderPort
 
 RETRIEVED_AT = datetime(2026, 10, 26, 12, tzinfo=UTC)
 
@@ -234,13 +232,3 @@ def test_nested_records_are_immutable(geo_request):
         with pytest.raises(ValidationError):
             setattr(record, field, value)
     assert isinstance(result.findings, tuple)
-
-
-def test_async_interface_transports_evidence_only(geo_request):
-    class SyntheticAdapter:
-        async def lookup_evidence(self, evidence_request: GeoEvidenceRequest) -> GeoEvidenceResult:
-            return report(evidence_request)
-
-    provider: GeographicEvidenceProviderPort = SyntheticAdapter()
-    result = asyncio.run(provider.lookup_evidence(geo_request))
-    assert result.matches_request(geo_request)

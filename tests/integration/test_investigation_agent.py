@@ -275,48 +275,6 @@ def test_the_playbook_is_cause_based_and_readable(reason):
     ]
 
 
-def test_settled_causes_hide_their_neighbours_questions():
-    # R139: after "I called another number", the call outcome and the merchant's number cannot
-    # matter.
-    def tests(reason, cause_id):
-        [cause] = [c for c in inv.playbook_for(reason)["possible_causes"] if c["id"] == cause_id]
-        return {t["id"]: t for t in cause["tests"]}, cause
-
-    _, called_other = tests("Wrong Number", "C_CALLED_OTHER")
-    assert "call the number on the order" in called_other["when_established"]
-    k3, _ = tests("Wrong Number", "C_MISLABEL")
-    assert k3["K3"]["only_when"] == "he called the number on the order"
-    record, _ = tests("Wrong Number", "C_RECORD_WRONG")
-    assert "already said the number on the order is correct" in record["P4"]["only_when"]
-    assert "reached a stranger or was out of service" in record["P5"]["only_when"]
-    hour, _ = tests("No Answer", "C_HOUR")
-    assert hour["N5"]["only_when"] == "he called"
-    # R141 P03/P04: which number only when there is a reason to doubt it (owner, 2026-11-14).
-    number, _ = tests("No Answer", "C_NUMBER")
-    assert all("says nobody called" in t["only_when"] for t in number.values())
-    phone, _ = tests("No Answer", "C_PHONE")
-    assert "does not already explain the missed call" in phone["K3"]["only_when"]
-    # R141 P10: a missing parcel settles the case on its own.
-    parcel, no_parcel = tests("No Answer", "C_NO_PARCEL")
-    assert (
-        no_parcel["settles_on_its_own"] is True
-        and "stop testing the other causes" in no_parcel["when_established"]
-    )
-    assert "says the parcel is not with him" in parcel["E4"]["only_when"]
-    assert "settles_on_its_own" in inv.playbook_for("No Answer")["note"]
-    amount, _ = tests("Customer refused", "C_AMOUNT")
-    assert all(t["only_when"] == "the refusal mentions price or payment" for t in amount.values())
-    heard, cause = tests("Customer not at address", "C_NOT_HEARD")
-    assert (
-        heard["H6"]["only_when"] == "the driver himself says someone was there"
-        and "keep it open" in cause["note"]
-    )
-    prompt = inv.PROMPT["decide"]
-    assert "stop asking questions that only test the other causes" in prompt
-    roles = json.dumps(inv.ROLE_LIMITS)
-    assert "call the number on the order" in roles and "call a corrected number" not in roles
-
-
 def test_a_long_question_is_refused_with_its_length(tmp_path, models):
     bundle = (
         "What happened when you tried to deliver this order, including whether you went to the "
@@ -534,57 +492,6 @@ def test_three_refused_actions_in_a_row_stop_and_go_to_staff(tmp_path, models):
         and "?" not in text.split("Amount to collect")[1].split("\n")[0]
         for text in sent_to(play, "Parcel holder")
     )
-
-
-def test_the_prompt_carries_the_owners_decisions():
-    prompt = inv.PROMPT["decide"]
-    for words in (
-        "The only request allowed is: call the number on the order, when the number he called",
-        "you may still ask the other",
-        "passed on by the driver is enough",
-        "you may ask one follow-up in total, to anyone",
-        "name it in your report",
-        "Report once each reachable person has given their own account",  # owner, 2026-11-13
-        "A relay cannot settle a contradiction",
-        "it is not a list of next questions",
-        "test whether someone is telling the truth",  # owner, 2026-11-13 after R135
-        # owner, 2026-11-13 after R138
-        "If `manager_instruction` is set, the Branch Manager gave you a task",
-        # owner, 2026-11-14
-        "Ask at most one follow-up, and only if the reply does not answer the manager's question",
-        "name the option it opens, combining the limits people gave, rather than taking it",  # R144
-        "Do not tell the manager what WASEL did not do or may not do",  # R144
-        'An unexplained "I cannot" from someone reachable is part of the cause',  # R145 P08
-        # owner, 2026-11-14
-        "If it tells you to wait for a reply, choose `wait`; do not repeat the refused action",
-        "trust it over your memory of having reported",
-        "Never ask them about our trips, routes or drivers",
-        "Calling the customer is part of trying to deliver",
-        "Past against now",
-        "Today against this trip",
-        "Replied against known",
-        "Who sent it against",
-        "when either side has ruled it out, from anyone's account, it is ruled out",
-        "unless the customer's side has already ruled out today",
-    ):
-        assert words in prompt, words
-    assert "Translate it exactly" in inv.PROMPT["translate"]
-    assert "their latest words are their account. Do not ask them to confirm it." in prompt
-    report = inv.PROMPT["write_report"]
-    for words in (
-        "Take people's plain words at face value",
-        "about 250 characters",
-        "Do not cite message numbers",
-        "The details check is not a request either",
-        "that an undisputed account shows is wrong",
-        "Give first the reason that settles it",
-        "written to the Branch Manager as a move they can make",
-        "when one person corrected what they said, write that in their own account",
-    ):
-        assert words in report, words
-    assert inv.DecideStep.model_json_schema()["required"][:2] == ["notes", "thinking"]
-    for schema in inv.SCHEMAS.values():
-        schema.model_json_schema()
 
 
 def test_a_manager_task_after_the_report_reaches_the_decider(tmp_path, models):

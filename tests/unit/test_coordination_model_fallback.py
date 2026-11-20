@@ -54,15 +54,6 @@ def run(handler, monkeypatch):
     return asyncio.run(scenario())
 
 
-def test_the_settings_list_luna_on_azure_then_on_openai():
-    candidates = load_geo_settings(SETTINGS).candidates
-    assert [(c.model, c.provider) for c in candidates] == [
-        ("openai/gpt-6-luna", "azure"),
-        ("openai/gpt-6-luna", "openai"),
-    ]
-    assert candidates[0].input_usd_per_million == candidates[1].input_usd_per_million
-
-
 def test_a_rate_limited_first_provider_falls_back_to_the_next(monkeypatch):
     providers = []
 

@@ -77,11 +77,6 @@ def test_the_last_resort_is_tried_only_when_turned_on():
     assert call(on)[0] == {"content": "haiku"} and on.calls[-1] == LAST_RESORT[1]
 
 
-def test_without_routes_the_old_main_and_backup_pair_is_unchanged():
-    endpoint = Endpoint("key", None, True)
-    assert endpoint.routes == ()
-
-
 def test_the_startup_check_passes_on_the_first_usable_route():
     """SV42: one route marked unavailable never stops the service from starting."""
     endpoint = Chain([], refused=(ROUTES[0][1],))

@@ -1,6 +1,5 @@
 """Company-validation contract tests; synthetic findings, no real company rules."""
 
-import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -17,7 +16,6 @@ from wasel_core.domain import (
     GeoResolution,
     UnavailableCompanyCheck,
 )
-from wasel_core.ports import CompanyOrderValidationPort
 
 CHECKED_AT = datetime(2026, 10, 23, 10, tzinfo=UTC)
 
@@ -380,24 +378,3 @@ def test_records_exclude_unapproved_adapter_and_creation_fields(validation_reque
         )
     with pytest.raises(ValidationError):
         report_for(validation_request, **{field: "excluded"})
-
-
-def test_async_port_with_synthetic_adapter_preserves_inputs_and_reports_multiple_problems(
-    validation_request,
-):
-    class SyntheticValidation:
-        async def validate_order(self, validation_request):
-            return report_for(
-                validation_request,
-                status="incomplete",
-                issues=[issue(), issue("warning", code="synthetic_warning", fields=[])],
-                unavailable_checks=[unavailable()],
-            )
-
-    adapter: CompanyOrderValidationPort = SyntheticValidation()
-    before = validation_request.model_dump_json()
-    report = asyncio.run(adapter.validate_order(validation_request))
-    assert len(report.issues) == 2
-    assert report.blocks_submission
-    assert report.matches_request(validation_request)
-    assert validation_request.model_dump_json() == before

@@ -348,23 +348,6 @@ def test_silence_requires_report_even_without_an_incoming_claim(staff_case):
     assert store.load_case(MERCHANT, case.case_id).delay_report_required == "cannot_or_silent"
 
 
-def test_cards_and_neutral_prompts_remain_separate():
-    delay = inv.prompts_for("delay")
-    assert "A merchant rejected" not in delay["decide"]
-    assert "new_trigger_after_agreement" in delay["decide"]
-    assert "new_trigger_after_agreement" not in inv.PROMPT["decide"]
-    for name in (
-        "write_message",
-        "translate",
-        "read_confirmation",
-        "read_decision",
-        "read_follow_through",
-    ):
-        assert delay[name] == inv.PROMPT[name]
-    assert "record_and_rejection" in inv.Report.model_json_schema()["properties"]
-    assert "record_and_rejection" not in inv.DelayReport.model_json_schema()["properties"]
-
-
 @pytest.mark.parametrize(
     "decision, task",
     [

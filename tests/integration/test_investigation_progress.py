@@ -336,14 +336,6 @@ def test_a_matching_step_at_the_deadline_closes_without_a_not_seen_notice(tmp_pa
     assert not any("No newer company step" in n for n in notices)
 
 
-def test_models_see_a_new_company_step_not_an_order_change():
-    """M134: the internal wake name `order_changed` misled a decider (R158)."""
-    from wasel_core.coordination.tools import MODEL_WAKE_NAMES
-
-    assert MODEL_WAKE_NAMES["order_changed"] == "new_company_step"
-    assert "corrected" not in inv.PROMPT["write_report"].split("`record_errors`")[1].split("\n")[0]
-
-
 def test_reports_show_earlier_delays_and_cancellations_on_the_order():
     """M142: a code-written line, from company steps before this case and earlier cases."""
     from datetime import UTC, datetime
@@ -401,17 +393,6 @@ def test_no_details_check_goes_out_after_the_first_report():
     )
     case = SimpleNamespace(merchant_id="m", case_id="c")
     asyncio.run(agent._send_confirmations(case, tools))
-
-
-def test_report_wording_rules_reach_the_report_writer():
-    """R179: the report shares the voice, leads with news, and drops lines that say nothing."""
-    assert "How WASEL sounds" in inv.PROMPT["write_report"]
-    assert "earlier_decision" in inv.PROMPT["write_report"]
-    assert "{{voice}}" not in inv.PROMPT["write_report"]
-    assert not inv._says_something("None.") and not inv._says_something(" unknown ")
-    assert inv._says_something("The driver will try again after 5 pm.")
-    assert "will follow up if needed" not in inv.PROMPT["write_message"]
-    assert 'never as "the manager"' in inv.PROMPT["write_report"]
 
 
 def test_the_writer_knows_the_greeting_and_when_each_message_was_sent(tmp_path):

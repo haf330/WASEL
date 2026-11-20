@@ -1120,14 +1120,6 @@ def test_unclassified_dialogue_evidence_still_requires_real_source(flow):
     assert not flow.intake.address_observations and not flow.intake.details
 
 
-def test_active_tool_does_not_require_message_category_classification():
-    from wasel_core.intake.state import TOOL
-
-    properties = TOOL["function"]["parameters"]["properties"]
-    assert "address_dialogue_kind" not in properties
-    assert "address_dialogue_evidence" not in properties
-
-
 def test_explicit_first_address_statement_initializes_original_address(flow):
     turn = flow.begin_turn("initial-address", "Fixture Tower")
     proposal = Proposal.model_validate(

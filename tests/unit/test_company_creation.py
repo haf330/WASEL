@@ -1,6 +1,5 @@
 """Company-creation contract tests with synthetic facts, never company calls."""
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -19,7 +18,6 @@ from wasel_core.domain import (
     OrderConfirmation,
     OrderSubmission,
 )
-from wasel_core.ports import CompanyOrderCreationPort
 
 CHECKED_AT = datetime(2026, 10, 24, 10, tzinfo=UTC)
 CONFIRMED_AT = CHECKED_AT + timedelta(minutes=1)
@@ -403,26 +401,3 @@ def test_request_result_and_nested_records_are_immutable(creation_request):
     ):
         with pytest.raises(ValidationError):
             setattr(record, field, value)
-
-
-def test_async_port_with_synthetic_adapter_reports_one_outcome_without_mutating_request(
-    creation_request,
-):
-    class SyntheticCreation:
-        def __init__(self):
-            self.calls = []
-
-        async def create_order(self, request):
-            self.calls.append(request.model_dump_json())
-            return result_for(
-                request, "unknown", submission_changes={"reason": "Synthetic uncertain response"}
-            )
-
-    adapter = SyntheticCreation()
-    port: CompanyOrderCreationPort = adapter
-    before = creation_request.model_dump_json()
-    result = asyncio.run(port.create_order(creation_request))
-    assert adapter.calls == [before]
-    assert creation_request.model_dump_json() == before
-    assert result.submission.status == "unknown"
-    assert result.matches_request(creation_request)

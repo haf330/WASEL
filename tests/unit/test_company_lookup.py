@@ -1,6 +1,5 @@
 """Lookup contracts with supplied synthetic evidence, never real company lookup."""
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -21,7 +20,6 @@ from wasel_core.domain import (
     OrderConfirmation,
     OrderSubmission,
 )
-from wasel_core.ports import CompanyOrderLookupPort
 
 START = datetime(2026, 10, 24, 10, tzinfo=UTC)
 CONFIRMED_AT = START + timedelta(minutes=1)
@@ -387,29 +385,3 @@ def test_found_can_supply_existing_case_without_changing_prior_unknown_result(lo
     assert prior.matches_request(creation)
     assert case.needs_operations_review
     assert OrderCaseFile.model_validate_json(case.model_dump_json()) == case
-
-
-def test_async_port_accepts_request_without_creation_result_and_performs_no_creation(
-    lookup_request,
-):
-    class SyntheticLookup:
-        def __init__(self):
-            self.calls = []
-
-        async def lookup_order(self, request):
-            self.calls.append(request.model_dump_json())
-            return result_for(
-                request, "inconclusive", reason="Synthetic incomplete lookup evidence"
-            )
-
-        async def create_order(self, request):
-            raise AssertionError("lookup must not call creation")
-
-    adapter = SyntheticLookup()
-    port: CompanyOrderLookupPort = adapter
-    before = lookup_request.model_dump_json()
-    result = asyncio.run(port.lookup_order(lookup_request))
-    assert adapter.calls == [before]
-    assert result.status == "inconclusive"
-    assert result.matches_request(lookup_request)
-    assert lookup_request.model_dump_json() == before

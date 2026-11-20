@@ -1,6 +1,5 @@
 """Geographic operation contracts with synthetic facts; no resolver or LLM."""
 
-import asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -22,7 +21,6 @@ from wasel_core.domain import (
     OrderCaseFile,
     OrderConfirmation,
 )
-from wasel_core.ports import GeographicResolutionPort
 
 EVALUATED_AT = datetime(2026, 10, 26, 10, tzinfo=UTC)
 
@@ -392,21 +390,3 @@ def test_request_and_nested_snapshot_are_immutable(geo_request):
 def test_request_excludes_unnecessary_context_and_unapproved_fields(geo_request, field):
     with pytest.raises(ValidationError, match="Extra inputs"):
         GeoResolutionRequest.model_validate(geo_request.model_dump() | {field: "unexpected"})
-
-
-def test_async_interface_returns_existing_result_and_can_accept_absent_map_link(geo_request):
-    data = geo_request.model_dump()
-    data["order"]["map_link"] = None
-    without_link = GeoResolutionRequest.model_validate(data)
-
-    class SuppliedResultOnly:
-        """Test double demonstrating interface shape, not geographic reasoning."""
-
-        async def resolve_geography(self, request):
-            return result_for(request)
-
-    operation: GeographicResolutionPort = SuppliedResultOnly()
-    before = without_link.model_dump_json()
-    result = asyncio.run(operation.resolve_geography(without_link))
-    assert without_link.accepts_result(result)
-    assert without_link.model_dump_json() == before

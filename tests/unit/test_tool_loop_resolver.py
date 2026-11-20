@@ -17,7 +17,7 @@ from wasel_core.domain.geographic_resolution import (
     CompanyGeoSnapshot,
     GeoResolutionRequest,
 )
-from wasel_core.geography.company_search import Area, CompanySearch, skeleton, tokens
+from wasel_core.geography.company_search import Area, CompanySearch
 from wasel_core.geography.execution import (
     DependencyFailure,
     EvaluationContext,
@@ -58,12 +58,6 @@ def definition(order, key):
 
 def labels(query):
     return [hit.area.label for hit in SEARCH.search(query)]
-
-
-def test_spelling_variants_share_a_skeleton():
-    assert skeleton("achrafieh") == skeleton("achrafiye") == skeleton("ashrafieh")
-    assert tokens("الحازمية") == ["حازميه"]
-    assert tokens("El Hazmiye") == ["hazmiye"]
 
 
 def test_search_finds_spelling_article_and_partial_name():

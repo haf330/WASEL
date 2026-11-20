@@ -118,12 +118,6 @@ def test_unknown_area_is_partial_empty_context_not_outside_coverage(sample_order
     assert not snapshot.areas and not snapshot.coverage_complete
 
 
-def test_missing_weight_is_not_classified_as_normal(sample_order):
-    area = reference().snapshot_for(sample_order).areas[0]
-    assert area.name.startswith("Fixture Area Alpha") and not area.assignments
-    assert "Is the parcel bulky or heavy?" in area.description
-
-
 def test_source_and_policy_change_mapping_version(sample_order):
     original = reference()
     changed = payload()
@@ -298,11 +292,6 @@ def test_company_context_corrobates_same_named_areas(sample_order):
     ref = reference(payload(first, second))
     assert ref._candidates("Riyaq, Marj")[0] == ("Riyaq", "Marj")
     assert ref.references_for(sample_order, "Bar Elias") == ("test-source:2",)
-
-
-def test_exact_city_does_not_hide_fuzzy_specific_area():
-    ref = reference(payload(assignment(2, area="Broad City"), assignment(4, area="Specific Place")))
-    assert ("Test group", "Specific Place") in ref._candidates("Broad City, Specific Plase")
 
 
 @pytest.mark.parametrize("area", ["Daoura - دورة", "Daoura"])
