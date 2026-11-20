@@ -21,6 +21,7 @@ import json
 import logging
 from uuid import UUID
 
+from wasel_core import tracing
 from wasel_core.conversation.front_door import stale
 from wasel_core.conversation.topics import NewerMessage, TaskReply, Topic, TurnFailed
 from wasel_core.memory.topics import SQLiteTopicMemory
@@ -99,6 +100,29 @@ class OrderTask:
         return await self._turn(topic, tuple(m.text for m in fresh), fresh[-1].sequence)
 
     async def _turn(self, topic: Topic, texts, burst) -> TaskReply:
+        # Tracing 2f: one step per order-chat turn; its model calls (2b) sit inside it.
+        with tracing.step(
+            "order_turn",
+            layer="conversation",
+            topic=str(topic.topic_id),
+            messages=len(texts),
+            burst=burst,
+        ) as span:
+            try:
+                reply = await self._turn_traced(topic, texts, burst, span)
+            except TurnFailed as failure:
+                span.set_attribute("wasel.turn_failure", str(failure)[:500])
+                raise
+            _attributes = {
+                "wasel.replies": len(reply.texts),
+                "wasel.finished": reply.finished,
+                "wasel.superseded": reply.superseded,
+            }
+            for key, value in _attributes.items():
+                span.set_attribute(key, value)
+            return reply
+
+    async def _turn_traced(self, topic: Topic, texts, burst, span) -> TaskReply:
         payload = self.memory.order_state(topic.topic_id)
         if payload is None:
             raise ValueError("Active order state is missing; no replacement order was started.")
@@ -129,6 +153,7 @@ class OrderTask:
             except ValueError as refusal:
                 view = {"transcript": session.transcript}
                 refusal_text = str(refusal)
+                span.add_event("turn_refused", {"reason": refusal_text[:300]})
             else:
                 refusal_text = None
             entries = (view or {}).get("transcript") or session.transcript
@@ -144,6 +169,7 @@ class OrderTask:
             confirmed = getattr(flow, "confirmed_saved", False) or getattr(
                 flow, "submission_started", False
             )
+            span.set_attribute("wasel.confirmed", bool(confirmed))
             if failures and not confirmed:
                 raise TurnFailed(" | ".join(failures))  # nothing saved; tried again later
             finished = self._finished(session, flow)

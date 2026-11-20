@@ -92,3 +92,11 @@ Reply wakes and due deadlines run in the coordination worker pool with the trace
 Deadlines save the scheduling step's link in their record (absent when unset); confirmed-order
 jobs in a new `trace_link` column (schema 28). Not yet linked: delivery results that arrive
 later for a sent message, and the draft timer's idle ticks (they start no trace).
+
+## Order chat, pickup and job internals (step 2f)
+
+`order_turn` (topic, messages, replies, finished, confirmed, refusals, failure text) and
+`pickup_turn` (status) hold their model calls; each confirmed-order job pass holds `job_check`
+(geography status, blocked), `job_submit` (submission, persistence), `job_result_message` and
+`job_lookup`. A stopped job is named by its stop reason (`order_job.*`). Not covered by a
+dedicated test yet: the pickup turn step.

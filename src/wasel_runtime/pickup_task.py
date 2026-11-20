@@ -9,6 +9,7 @@ The host supplies the conversation (its model) and the sender's current account.
 import json
 from uuid import uuid4
 
+from wasel_core import tracing
 from wasel_core.conversation.topics import NewerMessage, TaskReply, Topic, TurnFailed
 from wasel_core.memory.topics import SQLiteTopicMemory
 
@@ -49,6 +50,14 @@ class PickupTask:
         return TaskReply(texts=(reply.text,), finished=not waiting, choices=reply.choices)
 
     async def receive(self, topic: Topic, text: str) -> TaskReply:
+        # Tracing 2f: one step per pickup turn; its model call (2b) sits inside it.
+        with tracing.step("pickup_turn", layer="conversation", topic=str(topic.topic_id)) as span:
+            reply = await self._receive(topic, text)
+            span.set_attribute("wasel.finished", reply.finished)
+            span.set_attribute("wasel.superseded", reply.superseded)
+            return reply
+
+    async def _receive(self, topic: Topic, text: str) -> TaskReply:
         payload = self.memory.order_state(topic.topic_id)
         conversation = self.conversation_for()
         if payload is None or conversation is None:
@@ -69,6 +78,7 @@ class PickupTask:
         except NewerMessage:
             return TaskReply(superseded=True)  # nothing sent or saved; read together next
         waiting = reply.status == "awaiting_confirmation"
+        tracing.current().set_attribute("wasel.pickup_status", str(reply.status))
         if waiting and reply.action is None:
             # K3: the model could not be used. Nothing is saved or sent; the front door
             # tries the same message again instead of asking the merchant to resend it.

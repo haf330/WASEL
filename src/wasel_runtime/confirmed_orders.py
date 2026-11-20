@@ -343,7 +343,10 @@ class ConfirmedOrders:
                     update={"company_geography": self.geography_context(request.order)}
                 )
             # The checker uses the snapshot a search-based resolver returns.
-            checks = await self.checker.check_order(request)
+            with tracing.step("job_check", layer="order_job") as step:
+                checks = await self.checker.check_order(request)
+                step.set_attribute("wasel.geography", str(checks.geo_resolution.status))
+                step.set_attribute("wasel.blocks_submission", bool(checks.blocks_submission))
             geo = checks.geo_resolution
             if geo.status == "failed":
                 # Keep partial findings and technical reasons; the external status is unresolved.
@@ -376,7 +379,10 @@ class ConfirmedOrders:
             self._phase(job, "ready")
             job["phase"] = "ready"
         if job["phase"] == "ready":
-            outcome = await self.submitter.submit(key)
+            with tracing.step("job_submit", layer="order_job") as step:
+                outcome = await self.submitter.submit(key)
+                step.set_attribute("wasel.submission", str(outcome.status))
+                step.set_attribute("wasel.persistence", str(outcome.persistence))
             if outcome.persistence != "confirmed":
                 raise JobStopped(
                     "submission_unconfirmed",
@@ -386,12 +392,15 @@ class ConfirmedOrders:
             job["phase"] = "submitted"
         if job["phase"] == "submitted":
             outcome = await self.submitter.submit(key)  # Existing durable claim; zero resend.
-            checking = outcome.status == "unknown" and self.reconcile is not None
-            checking = checking and await self._notify(
-                job, review, outcome, checking=True, after="checking"
-            )
-            if not checking:
-                await self._notify(job, review, outcome, after="done")
+            with tracing.step(
+                "job_result_message", layer="order_job", submission=str(outcome.status)
+            ):
+                checking = outcome.status == "unknown" and self.reconcile is not None
+                checking = checking and await self._notify(
+                    job, review, outcome, checking=True, after="checking"
+                )
+                if not checking:
+                    await self._notify(job, review, outcome, after="done")
             self._phase(job, "checking" if checking else "done")
             job["phase"] = "checking" if checking else "done"
             if checking:
@@ -402,7 +411,9 @@ class ConfirmedOrders:
                 waited = (self.clock() - datetime.fromisoformat(since)).total_seconds()
                 if waited < self.lookup_wait_seconds:
                     return  # the company may not show a new order at once
-            found = await self.reconcile(key)
+            with tracing.step("job_lookup", layer="order_job") as step:
+                found = await self.reconcile(key)
+                step.set_attribute("wasel.persistence", str(found.persistence))
             if found.persistence != "confirmed":
                 raise JobStopped(
                     "lookup_unconfirmed", "Lookup persistence unconfirmed; investigation required"

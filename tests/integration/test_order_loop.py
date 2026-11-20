@@ -360,3 +360,5 @@ def test_an_order_job_links_back_to_the_message_that_confirmed_it(world, tmp_pat
     [link] = job["links"]
     assert link["trace_id"] in {s["trace_id"] for s in incoming}
     assert job["trace_id"] != link["trace_id"]
+    phases = [s["name"] for s in spans if s["parent_id"] == job["span_id"]]
+    assert phases == ["job_check", "job_submit", "job_result_message"]  # tracing 2f
