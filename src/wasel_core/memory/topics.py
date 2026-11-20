@@ -10,19 +10,18 @@ from wasel_core.conversation.topics import (
     Topic,
     TopicKind,
     TopicState,
+    person_from_key,
     person_key,
 )
-from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_core.memory.errors import MemoryConflict
 
 
 def _topic(row) -> Topic:
-    channel, reference = row["person"].split(":", 1)
     return Topic(
         topic_id=UUID(row["topic_id"]),
-        person=MessageRecipient(channel=SourceChannel(channel), recipient_reference=reference),
+        person=person_from_key(row["person"]),
         kind=TopicKind(row["kind"]),
         state=TopicState(row["state"]),
         started_at=datetime.fromisoformat(row["started_at"]),
@@ -232,8 +231,7 @@ class SQLiteTopicMemory:
             ).fetchall()
         people = []
         for row in rows:
-            channel, reference = row["person"].split(":", 1)
-            person = MessageRecipient(channel=SourceChannel(channel), recipient_reference=reference)
+            person = person_from_key(row["person"])
             people.append(
                 (
                     person,
@@ -287,10 +285,7 @@ class SQLiteTopicMemory:
             if tries > len(delays) or tried is None:
                 continue  # retries used up: waiting for the team or the person
             if (now - datetime.fromisoformat(tried)).total_seconds() >= delays[tries - 1]:
-                channel, reference = row["person"].split(":", 1)
-                due.append(
-                    MessageRecipient(channel=SourceChannel(channel), recipient_reference=reference)
-                )
+                due.append(person_from_key(row["person"]))
         return tuple(due)
 
     def record_turn_failure(self, person, attempt: int, reason: str, texts, at: datetime):
@@ -384,8 +379,7 @@ class SQLiteTopicMemory:
             ).fetchall()
         holds = []
         for row in rows:
-            channel, reference = row["person"].split(":", 1)
-            person = MessageRecipient(channel=SourceChannel(channel), recipient_reference=reference)
+            person = person_from_key(row["person"])
             holds.append((person, datetime.fromisoformat(row["staff_until"])))
         return tuple(holds)
 

@@ -28,7 +28,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
-from wasel_core.conversation.topics import person_key
+from wasel_core.conversation.topics import person_from_key, person_key
 from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.intake.replies import checked_outcome_notice
@@ -130,13 +130,12 @@ class Operations:
         failures = memory.turn_failures(500)
         waiting = []
         for key, since in memory.team_people():
-            channel, reference = key.split(":", 1)
-            person = MessageRecipient(channel=channel, recipient_reference=reference)
+            person = person_from_key(key)
             last = next((f for f in failures if f["person"] == key), None)
             waiting.append(
                 {
                     "person": key,
-                    "sender": reference,
+                    "sender": person.recipient_reference,
                     "since": since.isoformat(),
                     "messages": len(memory.pending(person)),
                     "last_reason": last["reason"] if last else None,

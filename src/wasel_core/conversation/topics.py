@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from pydantic import Field
 
+from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageChoice, MessageRecipient
 from wasel_core.domain.records import Record
 
@@ -153,3 +154,9 @@ def label(kind: TopicKind, language: str | None) -> str:
 
 def person_key(person: MessageRecipient) -> str:
     return f"{person.channel.value}:{person.recipient_reference}"
+
+
+def person_from_key(key: str) -> MessageRecipient:
+    """The person a `person_key` names."""
+    channel, reference = key.split(":", 1)
+    return MessageRecipient(channel=SourceChannel(channel), recipient_reference=reference)
