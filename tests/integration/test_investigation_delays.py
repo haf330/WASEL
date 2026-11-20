@@ -1236,6 +1236,32 @@ def test_a_watched_plan_follow_up_waits_without_the_who_acts_nudge(staff_case, p
     assert not any(NUDGE in str(event.data) for event in trace)
 
 
+@pytest.mark.parametrize("path", PATHS)
+def test_unreachable_branch_staff_are_refused_with_what_to_do_instead(staff_case, path):
+    # M151 (R200): the follow-up asked branch staff, who do not hold the parcel and have no
+    # contact; the bare "No contact" refusal did not say what to do, and it was tried again.
+    company, store, number, models, coord, case_id, _ = branch_plan(staff_case, path)
+    (check,) = decision_checks(store, case_id)
+    question = "Did branch staff collect the parcel from you yesterday afternoon?"
+    decides = len(models.m["decide"].seen)
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("branch_staff", "Did you collect the parcel from the driver?")]),
+        step("ask", ask=[ask("parcel_holder", question)]),
+        step("wait"),
+    )
+    before = transcript(store, case_id)
+    advance_to(company, check.due_at)
+    asyncio.run(coord.run_due())
+    views = models.m["decide"].seen[decides:]
+    assert "branch_staff" not in views[0]["people"]
+    refusal = views[1]["not_done"][0]
+    assert refusal.startswith("No contact for branch_staff: they cannot be contacted")
+    assert "in the report as unknown" in refusal
+    new = transcript(store, case_id)[len(before) :]
+    assert len(new) == 1 and new[0].startswith(f"To {HOLDER.recipient_reference}:")
+
+
 def test_a_report_during_a_manager_task_is_refused_and_the_decision_is_read_after_it(staff_case):
     # M149 (R197): after telling the manager the task's answer, the decider reported again, so
     # the manager's decision was read on that report instead of after the task (M148).

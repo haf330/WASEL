@@ -119,7 +119,8 @@ When everyone asked to act says they will, the case stays open and watches the c
 New steps are read once each by `read_decision_step`; the case closes on a newer step that shows the
 decision happened. Delayed or Request Cancel never counts and sends the manager a fixed update;
 since M143 (2026-11-19) it also starts the `following_up` turn at once (wake
-`new_delay_after_decision`), which asks what happened and reports anew. That new report names the earlier
+`new_delay_after_decision`), which asks what happened and reports anew. The follow-up asks only people the case can contact; branch staff only when they hold the parcel,
+and a refused ask says what to do instead (M151, after R200). That new report names the earlier
 decision in a few words (M149, after R198); a watched decision does not get the M32 "nobody has been asked to
 act" prompt during its follow-up. While that newer report
 waits for the manager, the earlier decision's check does not wake the agent (R190).

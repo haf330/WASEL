@@ -1416,7 +1416,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 tools.store.require_delay_report(
                     tools.merchant_id, case.case_id, "cannot_or_silent"
                 )
-            return [f"No contact for {ask.to}."]
+            # M151 (R200): say why, and what to do instead, so the decider does not retry.
+            return [
+                f"No contact for {ask.to}: they cannot be contacted in this case. Ask someone "
+                "`people` says can be contacted, or put what only they know in the report as "
+                "unknown, with who could know."
+            ]
         thread = tools.store.find_thread(contact)
         if thread is not None and tools._awaiting_reply(thread.thread_id):
             return [
