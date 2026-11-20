@@ -63,6 +63,14 @@ def review_setup(database, company):
     return reviewer, state, checker, messaging
 
 
+def stored(reviewer, state, **updates):
+    """Write a changed review straight to the store, as another writer would."""
+    replacement = OrderReview.model_validate(
+        state.model_dump() | updates | {"revision": state.revision + 1}
+    )
+    return reviewer.store.replace(replacement, expected_revision=state.revision)
+
+
 def sent(setup):
     reviewer, state, checker, messaging = setup
     return reviewer, run(reviewer.send_summary(state.key)), checker, messaging
@@ -163,7 +171,7 @@ def test_send_acceptance_and_delivery_are_not_confirmation(review_setup):
     delivered = MessageSendResult.model_validate(
         state.send_result.model_dump() | {"status": "delivered"}
     )
-    reviewer._save(state, send_result=delivered)
+    stored(reviewer, state, send_result=delivered)
     with pytest.raises(ReviewRefused, match="confirmation_required"):
         reviewer.confirmation_evidence(state.key)
 
@@ -443,7 +451,7 @@ def test_scope_corruption_and_competing_revisions_fail_safely(review_setup, data
         reviewer.store.load(ReviewKey(merchant_id="foreign", draft_id=state.key.draft_id))
     reviewer.invalidate_checks(state.key, "Changed")
     with pytest.raises(MemoryConflict):
-        reviewer._save(state, checks=None, invalidation_reason="Stale write")
+        stored(reviewer, state, checks=None, invalidation_reason="Stale write")
     with database.transaction(write=True) as con:
         con.execute("UPDATE order_reviews SET payload='{}'")
     with pytest.raises(InvalidMemory):

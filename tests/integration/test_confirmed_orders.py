@@ -42,7 +42,7 @@ def test_enqueue_returns_without_geography_and_restart_completes_once(
 def test_locked_job_does_not_run_twice(tmp_path, ready, database, company):
     jobs, review = processor(tmp_path, ready, database, company)
     jobs.enqueue(review.key)
-    with exclusive(str(jobs.path) + "." + str(review.key.draft_id) + ".lock") as owned:
+    with jobs.lock(str(review.key.draft_id)) as owned:
         assert owned
         asyncio.run(jobs.run_pending())
         assert not orders(company)
@@ -53,7 +53,7 @@ def test_locked_job_does_not_run_twice(tmp_path, ready, database, company):
 def test_resume_after_submission_does_not_resend_creation(tmp_path, ready, database, company):
     jobs, review = processor(tmp_path, ready, database, company)
     jobs.enqueue(review.key)
-    jobs._phase(jobs.jobs()[0], "ready")
+    jobs.set_phase(jobs.jobs()[0], "ready")
     asyncio.run(jobs.submitter.submit(review.key))
     assert len(orders(company)) == 1
     asyncio.run(jobs.run_pending())
@@ -131,7 +131,7 @@ def test_stale_confirmation_and_revision_cannot_attach_background_results(ready)
 def test_notification_claim_survives_restart_without_resend(tmp_path, ready, database, company):
     jobs, review = processor(tmp_path, ready, database, company)
     jobs.enqueue(review.key)
-    jobs._phase(jobs.jobs()[0], "notification_claimed")
+    jobs.set_phase(jobs.jobs()[0], "notification_claimed")
     asyncio.run(jobs.run_pending())
     assert not orders(company)
     assert jobs.jobs()[0]["phase"] == "notification_claimed"
