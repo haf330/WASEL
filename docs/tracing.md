@@ -3,8 +3,9 @@
 Owner, 2026-11-20: track every step (tool calls, retries, fallbacks, failures, latency) so the
 source of any failure can be pinpointed. Built on OpenTelemetry. **Step 2a (this):** the module,
 the local store and a command to read it. **Step 2b:** every model call. **Step 2c:** calls to the
-company system, map services and message sends. The service does not turn recording on yet (2d);
-steps 2d–2h add entry points, the agent, order chat internals and Langfuse export.
+company system, map services and message sends. **Step 2d:** the service records by default;
+entry points start traces and later work links back. Steps 2e–2h add the agent's internals,
+order-chat internals, the recording-failure count on `/health` and Langfuse export.
 
 ## Recording steps (`wasel_core.tracing`)
 
@@ -69,3 +70,25 @@ provider, and a request too large. A retry or fallback that saves the work shows
 
 A message whose delivery is unknown is named `channel.delivery_unknown` (staff should look); a
 refused one `channel.send_failed`. Model calls' HTTP status is recorded on their try (2b).
+
+## In the service (step 2d)
+
+`[service] tracing = true` (default) records every span in `usage/spans.sqlite3`;
+`tracing_content = true` (default, invented data) keeps model inputs and outputs and message
+texts. Each trace's first step carries the version stamp: app version, `WASEL_COMMIT` when the
+host sets it, and a settings fingerprint.
+
+| Trace starts at | Step |
+| --- | --- |
+| A message, tap or menu choice | `incoming` (person, channel, kind, route) |
+| A held burst released into a turn | `burst_turn` |
+| Staff writing, pausing or handing back | `staff_wrote`, `staff_pause`, `staff_hand_back` |
+| A coordination case wake (trigger, reply, deadline) | `case_wake` (case, order, reason); a child when inside another step |
+| A due coordination deadline | `deadline:<kind>` (case, order, attempt, handled), linked to the step that scheduled it |
+| A confirmed-order job pass | `order_job` (phase before and after), linked to the turn that queued it |
+| An operations action | `operations:<action>` (who, target, result) |
+
+Reply wakes and due deadlines run in the coordination worker pool with the trace carried over.
+Deadlines save the scheduling step's link in their record (absent when unset); confirmed-order
+jobs in a new `trace_link` column (schema 28). Not yet linked: delivery results that arrive
+later for a sent message, and the draft timer's idle ticks (they start no trace).

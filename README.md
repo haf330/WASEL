@@ -1067,8 +1067,10 @@ See `docs/failures.md`. Not yet used at run time (tracing step 2).
 failures named from the catalog, retries and fallbacks, links to later work and a version stamp;
 `wasel_runtime.tracing` keeps the spans in a local SQLite store and
 `python -m wasel_runtime.tracing show TRACE_ID --store PATH` prints one trace with its first cause.
-Model calls (each try, fallback, tokens, cost, finish reason), company reads, map-service calls
-and message sends are traced; the service does not turn recording on yet. See `docs/tracing.md`.
+The service records by default (`usage/spans.sqlite3`): incoming messages, turns, case wakes,
+deadlines (linked to what scheduled them), order jobs, operations actions, model calls (each
+try, fallback, tokens, cost, finish reason), company reads, map-service calls and message sends.
+Schema 28 adds the job link. See `docs/tracing.md`.
 
 ## Verification and continuous checks
 

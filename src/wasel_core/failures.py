@@ -60,6 +60,7 @@ LAYERS = (
     "order_job",  # a confirmed order being sent to the company
     "conversation",  # a person's chat turn
     "guard",  # a safety check that refused an action, as designed
+    "operations",  # an action taken on the operations page
     "unknown",
 )
 
@@ -326,6 +327,12 @@ _ENTRIES = (
         "The simulator's answer was invalid (tests only).",
         False,
         Who.US,
+    ),
+    _F(
+        "operations.action_failed",
+        "An action on the operations page did not complete.",
+        False,
+        Who.STAFF,
     ),
     _F("unknown.unmapped", "A failure the catalog does not name yet.", False, Who.US),
 )

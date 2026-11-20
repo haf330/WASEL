@@ -406,6 +406,8 @@ coordination_actor = "fixture-coordination-sender"
 coordination_merchants = ["fixture-merchant"]
 coordination_seconds = 60
 geography_settings = "routing-intake.toml"   # optional, off when absent; paid calls
+tracing = true                  # every step recorded in usage/spans.sqlite3 (docs/tracing.md)
+tracing_content = true          # keep model inputs/outputs and texts (invented data)
 
 [service.takeover]
 quiet_hours = 2

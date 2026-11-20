@@ -344,6 +344,16 @@ class CaseDeadline(Record):
     resolved_at: Timestamp | None = None
     note: Text | None = None
     attempt: int = Field(default=0, strict=True, ge=0)
+    # Tracing 2d: the step that scheduled it ("trace_id:span_id"), so the later work links
+    # back. Absent from the saved form when unset, so older records stay unchanged.
+    trace_link: Text | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_link(self, handler):
+        data = handler(self)
+        if data.get("trace_link") is None:
+            data.pop("trace_link", None)
+        return data
 
     @model_validator(mode="after")
     def check_state(self) -> Self:

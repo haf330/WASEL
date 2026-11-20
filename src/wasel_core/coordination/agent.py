@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from wasel_core import tracing
 from wasel_core.concurrency import LEVEL_CASE, LEVEL_PERSON, LEVEL_POLL, KeyedLocks
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.clocks import clock_triggers
@@ -998,7 +999,8 @@ class CaseCoordinator:
         for item in wakes:
             grouped.setdefault(item[0].case_id, []).append(item)
         for batch in grouped.values():
-            yield self._wake_pool.submit(asyncio.run, self._run_case_wakes(batch))
+            # Tracing 2d: a reply wake stays in the trace of the message that caused it.
+            yield self._wake_pool.submit(tracing.carry(asyncio.run), self._run_case_wakes(batch))
 
     async def run_wakes(self, wakes: tuple) -> None:
         await asyncio.gather(*(asyncio.wrap_future(future) for future in self.submit_wakes(wakes)))
@@ -1070,7 +1072,9 @@ class CaseCoordinator:
         counts = await asyncio.gather(
             *(
                 loop.run_in_executor(
-                    self._wake_pool, asyncio.run, self._run_case_deadlines(cid, items)
+                    self._wake_pool,
+                    tracing.carry(asyncio.run),
+                    self._run_case_deadlines(cid, items),
                 )
                 for cid, items in grouped.items()
             )
@@ -1097,6 +1101,22 @@ class CaseCoordinator:
                 self._exit_case(case_id)
 
     async def _handle_deadline(self, deadline: CaseDeadline, case: CoordinationCase) -> bool:
+        # Tracing 2d: a due deadline is its own trace, linked to the step that scheduled it.
+        with tracing.step(
+            f"deadline:{deadline.kind}",
+            layer="agent",
+            link=deadline.trace_link,
+            case=str(case.case_id),
+            order=case.company_order_number,
+            deadline=str(deadline.deadline_id),
+            attempt=deadline.attempt,
+            note=deadline.note,
+        ) as span:
+            handled = await self._handle_deadline_traced(deadline, case)
+            span.set_attribute("wasel.handled", bool(handled))
+            return handled
+
+    async def _handle_deadline_traced(self, deadline: CaseDeadline, case: CoordinationCase) -> bool:
         merchant, now = case.merchant_id, self.clock()
         silence_recipient = (
             self.store.load_thread(deadline.thread_id).recipient
@@ -1318,6 +1338,18 @@ class CaseCoordinator:
     async def _wake(self, case, reason, marker: CaseDeadline) -> None:
         if not self._can_wake(case):
             return
+        # Tracing 2d: the agent's turn on a case; inside a deadline or message it is a child.
+        with tracing.step(
+            "case_wake",
+            layer="agent",
+            link=marker.trace_link,
+            case=str(case.case_id),
+            order=case.company_order_number,
+            reason=reason,
+        ):
+            await self._wake_traced(case, reason, marker)
+
+    async def _wake_traced(self, case, reason, marker: CaseDeadline) -> None:
         merchant = case.merchant_id
         with self.case_locks.hold(str(case.case_id)):
             self._enter_case(case.case_id)

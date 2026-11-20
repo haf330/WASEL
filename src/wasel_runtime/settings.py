@@ -111,6 +111,10 @@ class ServiceSettings(Record):
     company_connection: CompanyConnectionSettings | None = None
     # FZ1: without it, messages are saved by the local channel as before.
     frinzo: FrinzoSettings | None = None
+    # Tracing (owner, 2026-11-20): every step recorded in `usage/spans.sqlite3`. Model inputs
+    # and outputs are kept only with `tracing_content` (invented data; real-data policy open).
+    tracing: StrictBool = True
+    tracing_content: StrictBool = True
 
     @model_validator(mode="after")
     def check_operations_cidrs(self) -> Self:
@@ -184,6 +188,10 @@ class RuntimeSettings(Record):
     @property
     def turn_timings(self) -> Path:
         return self.usage_directory / "turns.sqlite3"
+
+    @property
+    def span_store(self) -> Path:
+        return self.usage_directory / "spans.sqlite3"
 
     def agent_model_files(self) -> tuple[tuple[str, Path], ...]:
         """`(role, model settings file)` for the pickup and coordination agents."""

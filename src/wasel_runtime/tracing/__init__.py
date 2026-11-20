@@ -12,7 +12,15 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from wasel_core import tracing
 from wasel_runtime.tracing.store import SpanStore, StoreExporter, first_cause, tree_text
 
-__all__ = ["Tracing", "configure", "first_cause", "tree_text", "SpanStore", "CountingBatch"]
+__all__ = [
+    "Tracing",
+    "configure",
+    "version_stamp",
+    "first_cause",
+    "tree_text",
+    "SpanStore",
+    "CountingBatch",
+]
 
 
 class CountingBatch(SpanProcessor):
@@ -85,6 +93,25 @@ class Tracing:
     def stop(self) -> None:
         self.provider.shutdown()
         tracing.use_provider(None)
+
+
+def version_stamp(settings=None) -> dict:
+    """What a trace was produced by: the app version, the deployed commit when the host sets
+    `WASEL_COMMIT`, and a fingerprint of the service settings."""
+    import hashlib
+    import os
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        app = version("wasel")
+    except PackageNotFoundError:
+        app = "unknown"
+    stamp = {"app": app, "commit": os.environ.get("WASEL_COMMIT")}
+    if settings is not None:
+        stamp["settings"] = hashlib.sha256(settings.service.model_dump_json().encode()).hexdigest()[
+            :12
+        ]
+    return {key: value for key, value in stamp.items() if value}
 
 
 def configure(

@@ -11,6 +11,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
+from wasel_core import tracing
 from wasel_core.domain.coordination import (
     REPLY_FROM,
     CancellationRejection,
@@ -1089,6 +1090,8 @@ class SQLiteCoordinationStore:
     ) -> tuple[CaseDeadline, bool]:
         """Save a wake-up; the same pending kind for the same person returns the existing one."""
         deadline = CaseDeadline.model_validate_json(deadline.model_dump_json())
+        if deadline.trace_link is None and (link := tracing.trace_link()) is not None:
+            deadline = deadline.model_copy(update={"trace_link": link})
         if deadline.state != DeadlineState.PENDING:
             raise ValueError("a new deadline must be pending")
         thread = None if deadline.thread_id is None else str(deadline.thread_id)

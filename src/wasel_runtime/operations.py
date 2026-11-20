@@ -28,6 +28,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+from wasel_core import tracing
 from wasel_core.conversation.topics import person_from_key, person_key
 from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient
@@ -259,6 +260,22 @@ class Operations:
     def act(self, *, action_id: str, actor: str, action: str, target: str) -> dict:
         """Apply one action once. Returns {"result": ...}: "done", "refused: ..." or
         "failed: ...". A repeated `action_id` returns the first result."""
+        # Tracing 2d: each operations action is a trace, with who acted and its result.
+        with tracing.step(
+            f"operations:{action}", layer="operations", actor=actor[:80], target=target[:200]
+        ) as span:
+            outcome = self._act(action_id=action_id, actor=actor, action=action, target=target)
+            result = str(outcome.get("result", ""))
+            span.set_attribute("wasel.action_result", result[:200])
+            if result.startswith("refused"):
+                tracing.refused(span, result, raw="Refused")
+            elif result.startswith("failed"):
+                tracing.fail(
+                    span, source="exception", raw=result[:80], code="operations.action_failed"
+                )
+            return outcome
+
+    def _act(self, *, action_id: str, actor: str, action: str, target: str) -> dict:
         actor = " ".join(actor.split())
         if not actor or len(actor) > 80:
             raise ValueError("Type your name (up to 80 characters).")

@@ -151,6 +151,16 @@ class Service:
     ):
         settings.require_simulator()
         self.settings = settings
+        # Tracing 2d: recording starts with the service, before any work can arrive.
+        self.tracing = None
+        if settings.service.tracing:
+            from wasel_runtime.tracing import configure, version_stamp
+
+            self.tracing = configure(
+                settings.span_store,
+                record_content=settings.service.tracing_content,
+                stamp=version_stamp(settings),
+            )
         if company is None:
             from wasel_runtime.simulator.company import SimulatedCompany
 
@@ -504,6 +514,8 @@ class Service:
         self.runtime.close()
         if self.coordinator is not None and hasattr(self.coordinator, "close"):
             self.coordinator.close()
+        if self.tracing is not None:
+            self.tracing.flush()
         log.info("service threads stopped")
 
     def lock_wait_failures(self) -> int:

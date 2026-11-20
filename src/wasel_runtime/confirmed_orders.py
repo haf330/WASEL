@@ -24,6 +24,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from wasel_core import tracing
 from wasel_core.domain.geo import GeoResolution
 from wasel_core.domain.messaging import TextMessage
 from wasel_core.domain.order_review import ReviewKey
@@ -204,7 +205,7 @@ class ConfirmedOrders:
                     "CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, merchant TEXT NOT NULL, "
                     "language TEXT NOT NULL, confirmation TEXT NOT NULL, "
                     "phase TEXT NOT NULL, error TEXT, changed_at TEXT, reason TEXT, claim TEXT, "
-                    "resends INTEGER NOT NULL DEFAULT 0)"
+                    "resends INTEGER NOT NULL DEFAULT 0, trace_link TEXT)"
                 )
         finally:
             con.close()
@@ -216,15 +217,27 @@ class ConfirmedOrders:
         identity = hashlib.sha256(review.confirmation.model_dump_json().encode()).hexdigest()
         with self._connect(write=True) as con:
             con.execute(
-                "INSERT OR IGNORE INTO jobs (id,merchant,language,confirmation,phase) "
-                "VALUES (?,?,?,?,?)",
-                (str(key.draft_id), key.merchant_id, language, identity, "queued"),
+                "INSERT OR IGNORE INTO jobs (id,merchant,language,confirmation,phase,trace_link) "
+                "VALUES (?,?,?,?,?,?)",
+                (
+                    str(key.draft_id),
+                    key.merchant_id,
+                    language,
+                    identity,
+                    "queued",
+                    tracing.trace_link(),
+                ),
             )
             row = con.execute(
                 "SELECT merchant,confirmation FROM jobs WHERE id=?", (str(key.draft_id),)
             ).fetchone()
             if tuple(row) != (key.merchant_id, identity):
                 raise ValueError("Confirmed job identity changed")
+
+    def _phase_of(self, job_id: str) -> str | None:
+        with self._connect() as con:
+            row = con.execute("SELECT phase FROM jobs WHERE id=?", (job_id,)).fetchone()
+        return row[0] if row else None
 
     def jobs(self):
         with self._connect() as con:
@@ -292,7 +305,16 @@ class ConfirmedOrders:
                 ):
                     continue
                 try:
-                    await self._run(current)
+                    # Tracing 2d: each pass on a job is a trace linked to the turn that queued it.
+                    with tracing.step(
+                        "order_job",
+                        layer="order_job",
+                        link=current.get("trace_link"),
+                        job=current["id"],
+                        phase=current["phase"],
+                    ) as span:
+                        await self._run(current)
+                        span.set_attribute("wasel.phase_after", self._phase_of(current["id"]))
                 except Exception as error:
                     # Stop for investigation; adapter retries are already bounded.
                     if isinstance(error, JobStopped):

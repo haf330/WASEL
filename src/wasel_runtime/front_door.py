@@ -15,6 +15,7 @@ import math
 import threading
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, as_completed, wait
 
+from wasel_core import tracing
 from wasel_core.conversation.front_door import FrontDoor, Incoming, Routed
 from wasel_core.conversation.topics import person_key
 
@@ -72,6 +73,21 @@ class FrontDoorRuntime:
             self._active_turns = max(0, self._active_turns - 1)
 
     def receive(self, event: Incoming) -> Routed:
+        # Tracing 2d: each incoming message or tap starts a trace; its route ends it.
+        with tracing.step(
+            "incoming",
+            layer="conversation",
+            person=person_key(event.person),
+            channel=event.person.channel,
+            kind="tap" if event.choice else "menu" if event.menu else "text",
+            reply_to=event.reply_to,
+        ) as span:
+            tracing.content(span, "text", event.text)
+            routed = self._receive(event)
+            span.set_attribute("wasel.route", routed.route)
+            return routed
+
+    def _receive(self, event: Incoming) -> Routed:
         key = person_key(event.person)
         if self._groups:
             held = self.door.hold_unlocked(event)
@@ -92,15 +108,22 @@ class FrontDoorRuntime:
 
     def staff_wrote(self, person, text: str, message_id: str) -> Routed:
         """SN2: staff events are serialized per person like any other entry."""
-        return asyncio.run(self.door.staff_wrote(person, text, message_id))
+        with tracing.step("staff_wrote", layer="conversation", person=person_key(person)):
+            return asyncio.run(self.door.staff_wrote(person, text, message_id))
 
     def pause(self, person) -> Routed:
-        return asyncio.run(self.door.pause(person))
+        with tracing.step("staff_pause", layer="conversation", person=person_key(person)):
+            return asyncio.run(self.door.pause(person))
 
     def hand_back(self, person) -> Routed:
-        return asyncio.run(self.door.hand_back(person))
+        with tracing.step("staff_hand_back", layer="conversation", person=person_key(person)):
+            return asyncio.run(self.door.hand_back(person))
 
     def _run_burst_person(self, person) -> tuple[bool, tuple]:
+        with tracing.step("burst_turn", layer="conversation", person=person_key(person)):
+            return self._run_burst_person_traced(person)
+
+    def _run_burst_person_traced(self, person) -> tuple[bool, tuple]:
         self._turn_slots.acquire()
         self._inc_active()
         try:
@@ -110,6 +133,10 @@ class FrontDoorRuntime:
             self._turn_slots.release()
 
     def _run_burst_from_slot(self, person) -> bool:
+        with tracing.step("burst_turn", layer="conversation", person=person_key(person)):
+            return self._run_burst_from_slot_traced(person)
+
+    def _run_burst_from_slot_traced(self, person) -> bool:
         self._inc_active()
         try:
             return asyncio.run(self.door.flush_person(person, non_blocking=True))
@@ -142,6 +169,7 @@ class FrontDoorRuntime:
         self, reference: str, text: str, *, state: str, message_reference, expect=("pending",)
     ):
         """OL2: the background worker's result message, serialized per person."""
+        tracing.current().add_event("order_result_reported", {"state": state})
         return asyncio.run(
             self.door.report_result(
                 reference,

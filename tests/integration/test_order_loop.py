@@ -338,3 +338,25 @@ def test_schema17_upgrade_adds_results_and_keeps_topics(tmp_path):
         assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert con.execute("SELECT COUNT(*) FROM topic_results").fetchone()[0] == 0
         assert con.execute("SELECT COUNT(*) FROM topics").fetchone()[0] == 1
+
+
+def test_an_order_job_links_back_to_the_message_that_confirmed_it(world, tmp_path):
+    """Tracing 2d: incoming messages start traces; the confirmed-order job, run later by the
+    worker, is its own trace linked to the turn that queued it."""
+    from wasel_runtime.tracing import configure
+
+    handle = configure(tmp_path / "spans.sqlite3", batch=False)
+    try:
+        world.confirm()
+        assert world.send("hello").route == "menu_reply"
+        world.work()
+        spans = [s for r in handle.store.recent(50) for s in handle.store.trace(r["trace_id"])]
+    finally:
+        handle.stop()
+    incoming = sorted((s for s in spans if s["name"] == "incoming"), key=lambda s: s["start_ns"])
+    assert [s["attributes"]["wasel.route"] for s in incoming][-1] == "menu_reply"
+    [job] = [s for s in spans if s["name"] == "order_job"]
+    assert job["attributes"]["wasel.phase_after"] == "done"
+    [link] = job["links"]
+    assert link["trace_id"] in {s["trace_id"] for s in incoming}
+    assert job["trace_id"] != link["trace_id"]

@@ -13,7 +13,7 @@ from wasel_core.memory.errors import (
 )
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 28
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -272,6 +272,8 @@ MIGRATIONS = {
         "provider_message_id TEXT, status TEXT NOT NULL, reason TEXT, updated_at TEXT NOT NULL)",
         "CREATE TABLE frinzo_apologies (person TEXT PRIMARY KEY, since TEXT NOT NULL)",
     ),
+    # Tracing 2d: a confirmed-order job keeps the step that queued it, so its run links back.
+    28: ("ALTER TABLE jobs ADD COLUMN trace_link TEXT",),
 }
 
 
