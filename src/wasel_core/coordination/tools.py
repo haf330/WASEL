@@ -38,9 +38,9 @@ from wasel_core.domain.coordination import (
 )
 from wasel_core.domain.exceptions import AttributedStatement
 from wasel_core.domain.logistics import CompanyOrderReadRequest, LogisticsReadStatus
+from wasel_core.domain.order_references import names_order
 from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure
-from wasel_core.memory.coordination import names_order
 
 ARABIC_LETTER = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
 # A manager's message this short can match ordinary wording, so it is not treated as a copy.

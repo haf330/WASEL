@@ -14,6 +14,7 @@ from uuid import UUID
 from pydantic import Field, ValidationError
 
 from wasel_core.domain.coordination import CaseTrigger, CoordinationCase
+from wasel_core.domain.order_references import names_order, names_order_outside
 from wasel_core.domain.records import Record, Text
 from wasel_core.geography.execution import (
     DependencyFailure,
@@ -23,7 +24,6 @@ from wasel_core.geography.execution import (
     UsageAllowance,
 )
 from wasel_core.geography.tool_loop import GeographicReasoningModel
-from wasel_core.memory.coordination import names_order
 
 INSTRUCTIONS = Path(__file__).with_name("routing_instructions.md").read_text(encoding="utf-8")
 PROMPT_VERSION = "coordination-routing:" + hashlib.sha256(INSTRUCTIONS.encode()).hexdigest()[:12]
@@ -73,17 +73,7 @@ _ISSUE_WORDS = {
 def names_unlisted_order(text: str, numbers: set[str]) -> bool:
     """A reply that refers to an order outside this person's open cases cannot be placed in
     one of them (same reference rules as the coordinator's contradiction check)."""
-    references = re.findall(r"(?<![\w-])SIM-[\w-]+(?![\w-])", text, re.IGNORECASE)
-    references += re.findall(
-        r"(?:\border\b|\borders\b|\bطلب\b|\bالطلب\b)\s*[:#-]?\s*([\w-]+)",
-        text,
-        re.IGNORECASE,
-    )
-    return any(
-        reference not in numbers
-        and (any(char.isdigit() for char in reference) or reference.isupper())
-        for reference in references
-    )
+    return names_order_outside(text, numbers)
 
 
 def _issue_named(case: CoordinationCase, words: str) -> bool:

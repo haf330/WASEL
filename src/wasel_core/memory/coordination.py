@@ -7,7 +7,6 @@ what, beyond participation, belongs to the agent's checks.
 """
 
 import json
-import re
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
@@ -39,6 +38,7 @@ from wasel_core.domain.coordination import (
 from wasel_core.domain.exceptions import AttributedStatement
 from wasel_core.domain.memory import AuditEntry
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
+from wasel_core.domain.order_references import hide_order, names_order
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_core.memory.errors import InvalidMemory, MemoryConflict, MemoryNotFound
 from wasel_core.memory.rows import decode, insert_audit, timestamp
@@ -50,11 +50,6 @@ REPLY_WAKE_PREFIX = "reply_from_"
 def _instant(at: datetime) -> str:
     # Fixed width, so stored instants compare correctly as text.
     return timestamp(at).isoformat(timespec="microseconds")
-
-
-def names_order(text: str, number: str) -> bool:
-    # Whole number only: one order's number can be the start of another's.
-    return re.search(rf"(?<![\w-]){re.escape(number)}(?![\w-])", text) is not None
 
 
 class SQLiteCoordinationStore:
@@ -1003,10 +998,8 @@ class SQLiteCoordinationStore:
                         (str(message.message_id), str(case_id), case.company_order_number),
                     ).fetchall()
                     for other in other_orders:
-                        visible = re.sub(
-                            rf"(?<![\w-]){re.escape(other['company_order_number'])}(?![\w-])",
-                            "[another order]",
-                            visible,
+                        visible = hide_order(
+                            visible, other["company_order_number"], "[another order]"
                         )
                     message = message.model_copy(update={"text": visible})
                 elif (

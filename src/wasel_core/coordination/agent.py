@@ -68,6 +68,7 @@ from wasel_core.domain.logistics import (
     LogisticsReadStatus,
 )
 from wasel_core.domain.messaging import MessageChoice, MessageRecipient
+from wasel_core.domain.order_references import names_order, names_order_outside
 from wasel_core.domain.policy import CompanyPolicy
 from wasel_core.domain.records import utc_now
 from wasel_core.geography.execution import (
@@ -77,7 +78,7 @@ from wasel_core.geography.execution import (
     LimitReached,
     UsageAllowance,
 )
-from wasel_core.memory.coordination import REPLY_WAKE_PREFIX, SQLiteCoordinationStore, names_order
+from wasel_core.memory.coordination import REPLY_WAKE_PREFIX, SQLiteCoordinationStore
 from wasel_core.ports.messaging import MessagingPort
 
 MAX_PERSON_TEXT = 2000
@@ -1033,17 +1034,7 @@ class CaseCoordinator:
         # carry an "Order" prefix. A contradictory reference defeats M17's shortcut.
         if any(names_order(text, other) for other in self.store.order_numbers_except(number)):
             return True
-        references = re.findall(r"(?<![\w-])SIM-[\w-]+(?![\w-])", text, re.IGNORECASE)
-        references += re.findall(
-            r"(?:\border\b|\borders\b|\bطلب\b|\bالطلب\b)\s*[:#-]?\s*([\w-]+)",
-            text,
-            re.IGNORECASE,
-        )
-        return any(
-            reference != number
-            and (any(char.isdigit() for char in reference) or reference.isupper())
-            for reference in references
-        )
+        return names_order_outside(text, {number})
 
     async def _ask_which_order(self, thread, message, open_cases, offer_choices=True) -> None:
         """Ask which order the saved reply meant, without assigning it. With nine or fewer
