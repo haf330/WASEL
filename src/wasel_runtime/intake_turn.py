@@ -418,6 +418,7 @@ class Endpoint:
         backup=False,
         lookup=False,
         force_lookup=False,
+        intake_only=False,
     ):
         if not self.enabled or not self.key:
             raise ValueError(
@@ -429,6 +430,7 @@ class Endpoint:
             audit=audit,
             lookup=lookup,
             force_lookup=force_lookup,
+            intake_only=intake_only,
         )
         phase = "review" if audit else "proposal" if proposal else "reply"
         # Tracing step 2b: one step per order-chat model call, one child step per try.
@@ -503,6 +505,7 @@ class Endpoint:
         audit,
         lookup,
         force_lookup,
+        intake_only=False,
         check_seconds=None,
     ):
         checking = time.perf_counter()
@@ -543,7 +546,8 @@ class Endpoint:
                 else "none"
             ),
         }
-        if getattr(self, "intake_only", False) and proposal:
+        if intake_only and proposal:
+            # Collection mode (the host's `intake_only`): no address or place judgments.
             import copy
 
             tool = copy.deepcopy(TOOL)
@@ -770,6 +774,8 @@ def run_turn(host, session, text, earlier=()):
         calls_used += 1
         session.model_calls_this_turn = calls_used
         kwargs = {"lookup": True} if lookup else {}
+        if host.intake_only:
+            kwargs["intake_only"] = True
         if force_lookup:
             kwargs["force_lookup"] = True
         try:

@@ -88,3 +88,71 @@ def test_the_startup_check_fails_with_every_reason_when_no_route_works():
     with pytest.raises(TechnicalFailure, match="No order-model route is usable") as error:
         endpoint.verify_any()
     assert all(provider in str(error.value) for _, provider in ROUTES)
+
+
+TRIMMED = {
+    "address_evidence",
+    "address_quality",
+    "place_evidence",
+    "place_presentation",
+    "place_reference",
+}
+
+
+class _Sent(Exception):
+    pass
+
+
+class Captured(Endpoint):
+    """The real request builder with the HTTP call replaced; returns the body it would send."""
+
+    def __init__(self):
+        super().__init__("key", None, True)
+        self.verified_at[(self.model, self.provider, False)] = 10**12
+        self.route_names[(self.model, self.provider)] = self.provider
+
+    def send(self, monkeypatch, **options):
+        import wasel_runtime.intake_turn as module
+
+        bodies = []
+
+        class Budget:
+            def reserve(self, *args, **kwargs):
+                return "attempt"
+
+            def elapsed(self, *args):
+                pass
+
+        class Client:
+            def __init__(self, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def post(self, url, *, json, headers):
+                bodies.append(json)
+                raise _Sent
+
+        self.budget = Budget()
+        monkeypatch.setattr(module.httpx, "Client", Client)
+        with pytest.raises(_Sent):
+            self.generate([{"role": "system", "content": ""}], proposal=True, timeout=5, **options)
+        return bodies[0]
+
+
+def fields(body):
+    return set(body["tools"][0]["function"]["parameters"]["properties"])
+
+
+def test_collection_mode_sends_the_form_without_address_or_place_fields(monkeypatch):
+    body = Captured().send(monkeypatch, intake_only=True)
+    assert len(body["tools"]) == 1 and not fields(body) & TRIMMED and "changes" in fields(body)
+    assert body["tools"][0]["function"]["parameters"]["required"] == ["changes"]
+
+
+def test_the_full_chat_keeps_the_address_and_place_fields(monkeypatch):
+    assert TRIMMED <= fields(Captured().send(monkeypatch))

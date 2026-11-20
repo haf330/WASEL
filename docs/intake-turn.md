@@ -103,7 +103,9 @@ change geography, hide the full summary or bypass any blocking check.
 If the merchant previously could not provide more locating detail (`no_more_detail`),
 the normal address-checking profile still says that the address is incomplete and needs
 review before asking for confirmation. That is about the destination's insufficient detail,
-not an internal mapping failure. The collection-only profile still defers geographic work.
+not an internal mapping failure. The collection-only profile still defers geographic work:
+`run_turn` passes the host's `intake_only` to `Endpoint.generate`, and the proposal form
+then leaves out the address-quality and place fields (`address_*`, `place_*`).
 
 Other turns, including later questions and requests for useful address detail, retain the
 natural model reply. Both intake profiles now explicitly forbid exposing company routing,

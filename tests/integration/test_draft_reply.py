@@ -128,3 +128,17 @@ def test_listing_a_saved_field_gets_a_reply_written_from_the_result(flow):
     endpoint = Listing([("customer_name", "Rana Khoury", "Rana Khoury")], ["customer_name"])
     state = run_turn(host(flow, endpoint), flow.intake, "The customer is Rana Khoury")
     assert endpoint.calls[-1] == "reply" and last_reply(state) == WRITTEN
+
+
+def test_the_order_chat_asks_for_the_collection_only_form(flow):
+    """The host's `intake_only` reaches the model call, so the model gets the trimmed form."""
+    seen = []
+
+    class Recording(Scripted):
+        def generate(self, messages, *, proposal, audit=False, **kwargs):
+            seen.append((proposal, kwargs.get("intake_only", False)))
+            return super().generate(messages, proposal=proposal, audit=audit, **kwargs)
+
+    endpoint = Recording([("customer_name", "Rana Khoury", "Rana Khoury")])
+    run_turn(host(flow, endpoint), flow.intake, "The customer is Rana Khoury")
+    assert seen and all(intake_only for _, intake_only in seen)
