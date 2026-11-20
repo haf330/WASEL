@@ -654,7 +654,7 @@ def test_closing_messages_do_not_close_while_someone_else_must_act(tmp_path, mod
     assert "handling the next step" in merchant and "closed" not in merchant
     prompt = inv.PROMPT["write_message"]
     assert "If `others_must_act` names someone else, the case is not finished" in prompt
-    assert "Leave out steps between WASEL, the branch and other people" in prompt
+    assert "Leave out only how WASEL, the branch and other people pass messages" in prompt
     assert "do not ask it or ask them to reply" in prompt
     report = inv.PROMPT["write_report"]
     assert "do not suggest confirming what someone will report anyway" in report

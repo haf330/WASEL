@@ -886,3 +886,139 @@ def test_full_delay_report_headings_use_plain_words(staff_case):
     full = messaging.messages[-1].text
     assert "The delay and any agreed step:" in full and "The driver's account:" in full
     assert "current holder" not in full and "delay or clock" not in full
+
+# M146 (R196): merchant updates keep the approved plan and never say "parcel holder".
+R196_SAME_DAY = {
+    "kind": "change",
+    "quote": "The driver should bring the parcel back to Invented Branch today. "
+    "We'll assign another driver tomorrow. Nothing changes on the order.",
+    "what_happens": "The driver will bring the parcel back to Invented Branch today, and the "
+    "branch will assign another driver tomorrow. The order will not change.",
+    "who_must_act": ["parcel_holder"],
+    "recipient_actions": [
+        {"role": "parcel_holder", "request": "Bring the parcel back to Invented Branch today."}
+    ],
+}
+R196_NINE_AM = {
+    "kind": "approve",
+    "quote": "Yes, have the driver bring the parcel back to Invented Branch tomorrow by 9 a.m.",
+    "what_happens": "The parcel holder will bring the parcel back to Invented Branch by 9 a.m. "
+    "tomorrow. The branch will arrange onward delivery after it returns, and the order will "
+    "stay as it is.",
+    "who_must_act": ["parcel_holder"],
+    "recipient_actions": [
+        {
+            "role": "parcel_holder",
+            "request": "Please bring the parcel back to Invented Branch by 9 a.m. tomorrow.",
+        }
+    ],
+}
+
+
+def decide_with(staff_case, *reads, reply=None):
+    """Run one manager decision with scripted reads; the writer sends its brief's `need`."""
+    _, store, _, _, models, _, coord, case = prepare(staff_case)
+    report(models)
+    asyncio.run(coord.receive(HOLDER, "I still have the parcel.", dedupe_key="driver"))
+    models.queue("read_decision", *reads)
+
+    def write(_):
+        return {"text": models.m["write_message"].seen[-1]["need"], "arabic_text": None}
+
+    models.m["write_message"].default = write
+    asyncio.run(coord.receive(DELIVERY_MANAGER, reply or reads[0]["quote"], dedupe_key="decision"))
+    briefs = {
+        brief["to"]: brief
+        for brief in models.m["write_message"].seen
+        if brief["kind"] == "closing"
+    }
+    sent = [
+        message.request.text
+        for message in store.case_messages(MERCHANT, case.case_id)
+        if isinstance(message, OutboundMessage)
+    ]
+    return models, store, case, briefs, sent
+
+
+def only(sent, words):
+    (text,) = [text for text in sent if words in text]
+    return text
+
+
+def test_r196_same_day_decision_tells_the_merchant_the_whole_plan(staff_case):
+    models, _, _, briefs, sent = decide_with(staff_case, R196_SAME_DAY)
+    plan, request = R196_SAME_DAY["what_happens"], "Bring the parcel back to Invented Branch today."
+    merchant, driver = briefs["merchant"], briefs["parcel_holder"]
+    assert merchant["need"] == plan and merchant["must_act_on_decision"] is False
+    assert merchant["others_must_act"] == ["parcel_holder"]
+    assert driver["need"] == request and driver["must_act_on_decision"] is True
+    assert "Will you do this?" not in only(sent, plan)
+    assert f"{request}\n\nWill you do this? Please reply." in only(sent, request)
+    writer = inv.prompts_for("delay")["write_message"]
+    assert "Leave out steps between WASEL" not in writer
+    assert "onward delivery after the parcel returns" in writer
+    assert "Ask them to do something only if they must act on it." in writer
+
+
+def test_r196_nine_am_decision_is_reread_in_everyday_words(staff_case):
+    plain = R196_NINE_AM | {
+        "what_happens": R196_NINE_AM["what_happens"].replace("The parcel holder", "The driver")
+    }
+    models, store, case, briefs, sent = decide_with(staff_case, R196_NINE_AM, plain)
+    assert len(models.m["read_decision"].seen) == 2
+    (read,) = [
+        e.data["result"]
+        for e in store.case_trace(MERCHANT, case.case_id)
+        if e.kind == "call" and e.data.get("name") == "read_decision"
+    ]
+    assert read["what_happens"] == plain["what_happens"]
+    assert briefs["merchant"]["need"] == plain["what_happens"]
+    assert only(sent, "The driver will bring the parcel back to Invented Branch by 9 a.m.")
+    for text in [b["need"] for b in briefs.values()] + sent:
+        assert "parcel holder" not in text.casefold()
+
+
+def test_branch_owned_plan_names_the_branch_and_asks_nobody(staff_case):
+    reply = (
+        "Our branch staff will pick it up from the driver this afternoon and give it to another "
+        "driver tomorrow morning. Order unchanged."
+    )
+    decision = (
+        "Branch staff will collect the parcel from the driver this afternoon and hand it to "
+        "another driver tomorrow morning. The order will not change."
+    )
+    read = {
+        "kind": "change",
+        "quote": reply,
+        "what_happens": decision,
+        "who_must_act": [],
+        "recipient_actions": [],
+    }
+    _, _, _, briefs, sent = decide_with(staff_case, read)
+    merchant = briefs["merchant"]
+    assert merchant["need"] == decision and merchant["must_act_on_decision"] is False
+    assert merchant["others_must_act"] == []
+    # The merchant and the driver each get the plan as an update; nobody is asked to act.
+    assert len([text for text in sent if decision in text]) == 2
+    assert not any("Will you do this?" in text for text in sent)
+
+
+@pytest.mark.parametrize("field", ["what_happens", "request"])
+def test_decision_reads_refuse_system_role_names(field):
+    from wasel_core.coordination.investigation import base
+
+    read = {
+        "kind": "approve",
+        "what_happens": "The driver will bring it to Invented Branch.",
+        "who_must_act": ["parcel_holder"],
+        "recipient_actions": [{"role": "parcel_holder", "request": "Please bring it back."}],
+    }
+    base.DecisionRead.model_validate(read)
+    if field == "what_happens":
+        read["what_happens"] = "The parcel_holder will bring it to Invented Branch."
+    else:
+        read["recipient_actions"] = [
+            {"role": "parcel_holder", "request": "Parcel holder, please bring it back."}
+        ]
+    with pytest.raises(ValueError, match="everyday words"):
+        base.DecisionRead.model_validate(read)

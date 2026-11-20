@@ -102,7 +102,9 @@ the next step, what the manager must decide, record errors, differences between 
 move and what to do if someone stays silent. Code adds what each person said, word for word.
 
 **After the report.** `read_decision` reads the manager's reply as approve, change, decline, a task or unclear.
-A decision sends closing messages to the merchant and each holder, telling each only their part; the case
+A decision sends closing messages to the merchant and each holder, telling each only their part; an
+update keeps the approved plan that affects them (who, where, when, conditions), and the reader names
+people in everyday words, refusing "parcel holder" (M146). The case
 closes when nobody must act. A task reopens the investigation with `manager_instruction`: the agent asks
 exactly what was asked, of the person named, at most one follow-up if the reply does not answer it, then
 tells the manager, suggesting rather than taking any next step. A manager's later message during a task is

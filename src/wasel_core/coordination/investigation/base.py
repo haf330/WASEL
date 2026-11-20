@@ -266,6 +266,9 @@ class ConfirmationRead(Record):
         return self
 
 
+SYSTEM_ROLE_NAME = re.compile(r"parcel[ _-]?holder", re.IGNORECASE)
+
+
 class RecipientAction(Record):
     role: Literal["merchant", "parcel_holder"]
     request: Text
@@ -279,6 +282,17 @@ class DecisionRead(Record):
     recipient_actions: tuple[RecipientAction, ...] = Field(default=(), max_length=2)
     task: str | None = None
     question_to_manager: str | None = None
+
+    @model_validator(mode="after")
+    def _plain_names(self):
+        # M146 (R196): the reader's "The parcel holder will…" reached the merchant word for word.
+        texts = [self.what_happens or ""] + [action.request for action in self.recipient_actions]
+        if any(SYSTEM_ROLE_NAME.search(text) for text in texts):
+            raise ValueError(
+                'Name people in everyday words, such as "the driver" or "the branch", '
+                'never "parcel holder".'
+            )
+        return self
 
     @model_validator(mode="after")
     def _assign_each_actor(self):
