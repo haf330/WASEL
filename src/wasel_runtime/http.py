@@ -291,7 +291,8 @@ def _add_whatsapp(app, service, channel) -> None:
     from fastapi.responses import PlainTextResponse
 
     from wasel_core.domain.messaging import MessageChoice
-    from wasel_runtime.whatsapp import read_webhook, valid_signature
+    from wasel_runtime.channel import valid_signature
+    from wasel_runtime.whatsapp import read_webhook
 
     settings = channel.settings
     menu = (

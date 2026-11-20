@@ -18,7 +18,6 @@ from uuid import uuid4
 from wasel_core.memory.database import APPLICATION_ID, SCHEMA_VERSION
 from wasel_core.memory.errors import InvalidMemory, MemoryFailure, MemoryUnavailable
 from wasel_runtime.geography.settings import load_geo_settings
-from wasel_runtime.intake_geography import IntakeGeographySettings
 from wasel_runtime.settings import RuntimeSettings
 from wasel_runtime.simulator.state import SCHEMA_VERSION as SIMULATOR_SCHEMA_VERSION
 from wasel_runtime.simulator.state import SIMULATOR_ID
@@ -228,27 +227,17 @@ def sqlite_backup(source: Path, target: Path, *, pages: int = 128) -> int:
 
 def _configured_databases(settings: RuntimeSettings) -> tuple[tuple[str, Path, bool], ...]:
     """Return `(role, source_path, in_usage_dir)` entries for all configured SQLite files."""
-    usage_dir = (
-        settings.service.usage_directory or (settings.application_database.parent / "usage")
-    ).resolve()
+    usage_dir = settings.usage_directory.resolve()
     candidates: list[tuple[str, Path, bool]] = [
         ("application", settings.application_database, False),
         ("simulator", settings.simulator_database, False),
-        ("usage_reservations", usage_dir / "reservations.sqlite3", True),
-        ("usage_calls", usage_dir / "calls.sqlite3", True),
-        ("usage_turns", usage_dir / "turns.sqlite3", True),
+        ("usage_reservations", settings.order_reservations, True),
+        ("usage_calls", settings.order_calls, True),
+        ("usage_turns", settings.turn_timings, True),
     ]
-    for role, path in (
-        ("pickup_usage", settings.service.pickup_model_settings),
-        ("coordination_usage", settings.service.coordination_model_settings),
-    ):
-        if path is not None:
-            ledger = load_geo_settings(path).usage_ledger
-            candidates.append((role, ledger, ledger.resolve().parent == usage_dir))
-    if settings.service.geography_settings is not None:
-        intake_geo = IntakeGeographySettings.load(settings.service.geography_settings)
-        ledger = load_geo_settings(intake_geo.geography_settings).usage_ledger
-        candidates.append(("geography_usage", ledger, ledger.resolve().parent == usage_dir))
+    for role, path in settings.model_settings_files():
+        ledger = load_geo_settings(path).usage_ledger
+        candidates.append((f"{role}_usage", ledger, ledger.resolve().parent == usage_dir))
 
     seen_sources: set[Path] = set()
     unique: list[tuple[str, Path, bool]] = []

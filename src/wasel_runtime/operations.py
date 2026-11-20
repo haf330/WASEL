@@ -221,17 +221,11 @@ class Operations:
     def spending(self) -> list[dict]:
         """What the usage records say, per model. Reserved amounts are upper bounds set
         before each call, not the reported cost."""
-        options = self.service.settings.service
-        usage = options.usage_directory or (
-            self.service.settings.application_database.parent / "usage"
-        )
-        rows = [self._calls("order chat", usage / "calls.sqlite3")]
-        rows[0]["reserved_usd"] = _reserved(usage / "reservations.sqlite3")
-        for name, path in (
-            ("pickup", options.pickup_model_settings),
-            ("coordination", options.coordination_model_settings),
-        ):
-            if path is None:
+        settings = self.service.settings
+        rows = [self._calls("order chat", settings.order_calls)]
+        rows[0]["reserved_usd"] = _reserved(settings.order_reservations)
+        for name, path in settings.model_settings_files():
+            if name == "geography":  # the order chat's geography is not listed here yet
                 continue
             ledger = _ledger_of(path)
             rows.append(

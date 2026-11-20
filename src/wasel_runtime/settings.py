@@ -168,6 +168,40 @@ class RuntimeSettings(Record):
             raise ValueError("duplicate branch staff contacts")
         return self
 
+    @property
+    def usage_directory(self) -> Path:
+        """The folder for the order model's usage records and the turn timings."""
+        return self.service.usage_directory or (self.application_database.parent / "usage")
+
+    @property
+    def order_reservations(self) -> Path:
+        return self.usage_directory / "reservations.sqlite3"
+
+    @property
+    def order_calls(self) -> Path:
+        return self.usage_directory / "calls.sqlite3"
+
+    @property
+    def turn_timings(self) -> Path:
+        return self.usage_directory / "turns.sqlite3"
+
+    def model_settings_files(self) -> tuple[tuple[str, Path], ...]:
+        """`(role, model settings file)` for each configured model with its own usage ledger."""
+        files = [
+            (role, path)
+            for role, path in (
+                ("pickup", self.service.pickup_model_settings),
+                ("coordination", self.service.coordination_model_settings),
+            )
+            if path is not None
+        ]
+        if self.service.geography_settings is not None:
+            from wasel_runtime.intake_geography import IntakeGeographySettings
+
+            intake = IntakeGeographySettings.load(self.service.geography_settings)
+            files.append(("geography", intake.geography_settings))
+        return tuple(files)
+
     def require_simulator(self) -> None:
         if self.mode != "simulator":
             raise ValueError("no verified real-company adapter exists; no simulator fallback")

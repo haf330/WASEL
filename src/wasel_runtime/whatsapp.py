@@ -22,8 +22,6 @@ WhatsApp lets a business write freely only within 24 hours of the person's last 
 send outside that window fails and is reported as failed, not retried here.
 """
 
-import hashlib
-import hmac
 import logging
 import os
 import re
@@ -34,13 +32,12 @@ import httpx
 
 from wasel_core.domain.messaging import MessageSendResult, MessageStatus, TextMessage
 from wasel_core.domain.records import utc_now
-from wasel_runtime.channel import LocalChannel
+from wasel_runtime.channel import MENU_CHOICES, LocalChannel, accepted
 
 log = logging.getLogger("wasel.whatsapp")
 
 GRAPH = "https://graph.facebook.com"
 UNMAPPED = "wa-unmapped:"
-MENU_IDS = {"wasel-menu:order": "order", "wasel-menu:pickup": "pickup"}
 NAMES = (
     "WHATSAPP_ACCESS_TOKEN",
     "WHATSAPP_PHONE_NUMBER_ID",
@@ -105,13 +102,6 @@ def parse_phones(raw: str) -> dict[str, str]:
     if len(set(phones.values())) != len(phones):
         raise ValueError("WHATSAPP_TEST_PHONES gives one phone to two people")
     return phones
-
-
-def valid_signature(app_secret: str, body: bytes, header: str | None) -> bool:
-    if not header or not header.startswith("sha256="):
-        return False
-    expected = hmac.new(app_secret.encode(), body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, header.removeprefix("sha256="))
 
 
 class People:
@@ -205,14 +195,8 @@ class WhatsAppTestChannel(LocalChannel):
                 recorded_at=utc_now(),
                 reason=f"whatsapp_send_failed: {error}"[:300],
             )
-        self._save(reference, request)
-        return MessageSendResult(
-            message_reference=request.message_reference,
-            input_fingerprint=request.fingerprint(),
-            status=MessageStatus.ACCEPTED,
-            recorded_at=utc_now(),
-            provider_reference=reference,
-        )
+        self.save_sent(reference, request)
+        return accepted(request, reference)
 
     async def send_note(self, phone: str, text: str, choices=()) -> None:
         """A bridge-only message (the menu, or a note); not part of any conversation."""
@@ -221,15 +205,6 @@ class WhatsAppTestChannel(LocalChannel):
                 await self.post(payload)
         except (httpx.HTTPError, RuntimeError, KeyError) as error:
             log.warning("WhatsApp note failed: %s", error)
-
-    def _save(self, reference: str, request: TextMessage) -> None:
-        recipient = f"{request.recipient.channel.value}:{request.recipient.recipient_reference}"
-        with self.database.transaction(write=True) as con:
-            con.execute(
-                "INSERT INTO channel_sent (provider_reference,recipient,request,sent_at) "
-                "VALUES (?,?,?,?)",
-                (reference, recipient, request.model_dump_json(), self.clock().isoformat()),
-            )
 
 
 @dataclass(frozen=True)
@@ -283,8 +258,8 @@ def _one(message: dict, common: dict) -> Inbound:
         interactive = message.get("interactive") or {}
         reply = interactive.get("button_reply") or interactive.get("list_reply") or {}
         choice = str(reply.get("id", ""))
-        if choice in MENU_IDS:
-            return Inbound(**common, kind="menu", menu=MENU_IDS[choice])
+        if choice in MENU_CHOICES:
+            return Inbound(**common, kind="menu", menu=MENU_CHOICES[choice])
         if choice:
             return Inbound(**common, kind="tap", choice=choice)
     if kind == "button":  # a quick-reply button on a template message

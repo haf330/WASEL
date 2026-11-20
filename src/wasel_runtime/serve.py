@@ -91,23 +91,14 @@ def ensure_service_storage(
             raise
     if not initialize_ledgers:
         return
-    directory = settings.service.usage_directory or (settings.application_database.parent / "usage")
-    UsageLedger.open_or_initialize(directory / "reservations.sqlite3", None)
-    for role, path in (
-        ("pickup", settings.service.pickup_model_settings),
-        ("coordination", settings.service.coordination_model_settings),
-    ):
-        if path is None:
-            continue
+    UsageLedger.open_or_initialize(settings.order_reservations, None)
+    for role, path in settings.model_settings_files():
         geo = load_geo_settings(path)
-        if geo.pricing_checked_at is None or not geo.provider_terms_checked:
+        # The geography resolver checks its own pricing when it is built.
+        if role != "geography" and (
+            geo.pricing_checked_at is None or not geo.provider_terms_checked
+        ):
             raise ValueError(f"{role} model pricing and provider terms must be verified")
-        UsageLedger.open_or_initialize(geo.usage_ledger, geo.total_usage_usd)
-    if settings.service.geography_settings is not None:
-        from wasel_runtime.intake_geography import IntakeGeographySettings
-
-        intake_geo = IntakeGeographySettings.load(settings.service.geography_settings)
-        geo = load_geo_settings(intake_geo.geography_settings)
         UsageLedger.open_or_initialize(geo.usage_ledger, geo.total_usage_usd)
 
 
@@ -118,11 +109,10 @@ def live_endpoint(settings, credentials_file=None):
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         raise ValueError("missing_credentials: OPENROUTER_API_KEY required")
-    directory = settings.service.usage_directory or (settings.application_database.parent / "usage")
-    ledger = UsageLedger.open_or_initialize(directory / "reservations.sqlite3", None)
+    ledger = UsageLedger.open_or_initialize(settings.order_reservations, None)
     endpoint = Endpoint(
         key,
-        IntakeUsage(directory / "calls.sqlite3", ledger),
+        IntakeUsage(settings.order_calls, ledger),
         True,
         routes=ROUTES,  # K1: OpenAI, then Azure and its EU and US regions
         zero_retention_only=False,  # owner direction 2026-11-17

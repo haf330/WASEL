@@ -172,8 +172,7 @@ class Service:
         self.memory = SQLiteTopicMemory(self.database)
         self.person_locks = KeyedLocks(level=LEVEL_PERSON, name="person")
         options = settings.service
-        usage = options.usage_directory or (settings.application_database.parent / "usage")
-        self.turn_timings = TurnTimings(usage / "turns.sqlite3")
+        self.turn_timings = TurnTimings(settings.turn_timings)
         # SV3: `pickup_conversation(coordinator)` returns a new conversation on the host's
         # model. Without it the menu choice gets a fixed "not available" reply.
         self.pickups = PickupCoordinator(

@@ -3,12 +3,36 @@ the test chat can read what WASEL said. Nothing leaves this machine. It stands w
 channel adapter (for example WhatsApp) will stand; no real channel behaviour is assumed.
 """
 
+import hashlib
+import hmac
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from wasel_core.conversation.topics import person_key
 from wasel_core.domain.messaging import MessageSendResult, MessageStatus, TextMessage
 from wasel_core.domain.records import utc_now
 from wasel_core.memory.database import SQLiteDatabase
+
+# The two menu buttons every channel offers, by choice id.
+MENU_CHOICES = {"wasel-menu:order": "order", "wasel-menu:pickup": "pickup"}
+
+
+def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
+    """An `X-...-Signature-256: sha256=<hex>` header over the raw body; no secret, no pass."""
+    if not secret or not header or not header.startswith("sha256="):
+        return False
+    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header.removeprefix("sha256="))
+
+
+def accepted(request: TextMessage, provider_reference: str) -> MessageSendResult:
+    return MessageSendResult(
+        message_reference=request.message_reference,
+        input_fingerprint=request.fingerprint(),
+        status=MessageStatus.ACCEPTED,
+        recorded_at=utc_now(),
+        provider_reference=provider_reference,
+    )
 
 
 class LocalChannel:
@@ -18,20 +42,22 @@ class LocalChannel:
 
     async def send_text(self, request: TextMessage) -> MessageSendResult:
         reference = f"local:{uuid4()}"
-        recipient = f"{request.recipient.channel.value}:{request.recipient.recipient_reference}"
+        self.save_sent(reference, request)
+        return accepted(request, reference)
+
+    def save_sent(self, provider_reference: str, request: TextMessage) -> None:
+        """Keep what WASEL said, so the test chat and operations can read it back."""
         with self.database.transaction(write=True) as con:
             con.execute(
                 "INSERT INTO channel_sent (provider_reference,recipient,request,sent_at) "
                 "VALUES (?,?,?,?)",
-                (reference, recipient, request.model_dump_json(), self.clock().isoformat()),
+                (
+                    provider_reference,
+                    person_key(request.recipient),
+                    request.model_dump_json(),
+                    self.clock().isoformat(),
+                ),
             )
-        return MessageSendResult(
-            message_reference=request.message_reference,
-            input_fingerprint=request.fingerprint(),
-            status=MessageStatus.ACCEPTED,
-            recorded_at=utc_now(),
-            provider_reference=reference,
-        )
 
     def sent(self, *, after: int = 0, recipient: str | None = None, limit: int = 200):
         """Saved messages after `after`, oldest first, for one recipient or everyone."""

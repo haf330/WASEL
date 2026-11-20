@@ -23,8 +23,6 @@ restart finishes what was received. Repeated events are ignored by their id.
 - `message.status_changed`: the result is saved on that send; failures are listed (FZ6).
 """
 
-import hashlib
-import hmac
 import json
 import logging
 import threading
@@ -37,7 +35,7 @@ import httpx
 from wasel_core.concurrency import KeyedLocks
 from wasel_core.domain.messaging import MessageSendResult, MessageStatus, TextMessage
 from wasel_core.domain.records import utc_now
-from wasel_runtime.channel import LocalChannel
+from wasel_runtime.channel import MENU_CHOICES, LocalChannel, valid_signature
 
 log = logging.getLogger("wasel.frinzo")
 
@@ -45,7 +43,6 @@ APOLOGY = "Sorry for the late reply.\n\nنعتذر عن التأخر في الر
 STATUSES = {s.value for s in MessageStatus}
 DEFINITE_REFUSALS = {400, 401, 403, 404, 409, 422}
 # The company menu's two options, as WASEL's proposed format names them (not yet Frinzo's).
-MENU_CHOICES = {"wasel-menu:order": "order", "wasel-menu:pickup": "pickup"}
 
 
 class Uncertain(Exception):
@@ -58,13 +55,6 @@ def _parse_time(value) -> datetime | None:
     except ValueError:
         return None
     return moment if moment.tzinfo else None
-
-
-def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
-    if not secret or not header or not header.startswith("sha256="):
-        return False
-    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, header.removeprefix("sha256="))
 
 
 class FrinzoChannel(LocalChannel):
@@ -119,7 +109,7 @@ class FrinzoChannel(LocalChannel):
             status, provider_id, reason = "unknown", None, f"{type(error).__name__}: {error}"
         self._record_send(reference, request, status, provider_id, reason)
         if status in ("accepted", "delivered") and provider_id:
-            self._save_sent(provider_id, request)
+            self.save_sent(provider_id, request)
             return MessageSendResult(
                 message_reference=request.message_reference,
                 input_fingerprint=request.fingerprint(),
@@ -210,15 +200,6 @@ class FrinzoChannel(LocalChannel):
                 "SET provider_message_id=excluded.provider_message_id, status=excluded.status, "
                 "reason=excluded.reason, updated_at=excluded.updated_at",
                 (reference, recipient, provider_id, status, reason, self.clock().isoformat()),
-            )
-
-    def _save_sent(self, provider_id, request) -> None:
-        recipient = f"{request.recipient.channel.value}:{request.recipient.recipient_reference}"
-        with self.database.transaction(write=True) as con:
-            con.execute(
-                "INSERT INTO channel_sent (provider_reference,recipient,request,sent_at) "
-                "VALUES (?,?,?,?)",
-                (provider_id, recipient, request.model_dump_json(), self.clock().isoformat()),
             )
 
     # Apologies (FZ5).
