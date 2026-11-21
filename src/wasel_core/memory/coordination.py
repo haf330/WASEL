@@ -654,6 +654,7 @@ class SQLiteCoordinationStore:
         at: datetime,
         choices: tuple = (),
         matches_body: Callable[[str], bool] | None = None,
+        follow_up: str | None = None,
     ) -> tuple[OutboundMessage, bool]:
         """Save a message before it is sent. False means an earlier claim stands: do not send.
 
@@ -717,6 +718,7 @@ class SQLiteCoordinationStore:
                 ),
                 dedupe_key=dedupe_key,
                 claimed_at=at,
+                follow_up=follow_up,
             )
             con.execute(
                 "INSERT INTO coordination_messages (message_id,thread_id,direction,dedupe_key,"
@@ -836,6 +838,46 @@ class SQLiteCoordinationStore:
                     )
                 )
             return tuple(found)
+
+    def load_outbound(self, message_id: UUID) -> OutboundMessage:
+        with self.database.transaction() as con:
+            row = con.execute(
+                "SELECT * FROM coordination_messages WHERE message_id=? AND direction=?",
+                (str(message_id), OUTBOUND),
+            ).fetchone()
+            if row is None:
+                raise MemoryNotFound("outbound message absent")
+            return self._decode_message(row)
+
+    def staff_confirmed(self, thread_id: UUID) -> dict[UUID, str]:
+        """G7: this person's messages that count as sent because of staff, each with the key of
+        the message it stands for: one marked as sent, and a staff resend that arrived (which
+        stands for the message it resends)."""
+        with self.database.transaction() as con:
+            messages = [
+                self._decode_message(row)
+                for row in con.execute(
+                    "SELECT * FROM coordination_messages WHERE thread_id=? AND direction=?",
+                    (str(thread_id), OUTBOUND),
+                ).fetchall()
+            ]
+            marked = {
+                UUID(row["message_id"])
+                for row in con.execute(
+                    "SELECT k.message_id FROM coordination_marked_sent k JOIN "
+                    "coordination_messages m ON m.message_id=k.message_id WHERE m.thread_id=?",
+                    (str(thread_id),),
+                ).fetchall()
+            }
+        keys = {m.message_id: m.dedupe_key for m in messages}
+        found = {}
+        for message in messages:
+            original = resend_of(message)
+            if message.message_id in marked or (
+                original is not None and message.state == OutboundState.SENT
+            ):
+                found[message.message_id] = keys.get(original, message.dedupe_key)
+        return found
 
     def mark_outbound_sent(self, message_id: UUID, *, actor: str, at: datetime) -> None:
         """Staff confirmed the person has a message whose delivery was unknown; nothing is

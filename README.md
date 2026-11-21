@@ -118,7 +118,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   while sending, unknown or failed; also counted on `/health`, schema 29), conversations held
   by staff and model spending, and offers only recorded actions: resend a result once, mark
   as told, record an outcome after a manual check, resend a coordination message once or
-  mark it as sent (never automatic), pause and hand back. The typed name is a record, not a sign-in. Test chat
+  mark it as sent (never automatic; once the person has it, the case's reminder and
+  follow-up start as if the first send had worked, G7), pause and hand back. The typed name is a record, not a sign-in. Test chat
   (SV6): `serve --test-chat` also serves `GET /test-chat` on this machine, a page that
   drives the running service as any invented sender through the channel-event path, with
   simulator controls (handle waiting now, move the clock, add a website order, mark an

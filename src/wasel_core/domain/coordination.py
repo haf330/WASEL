@@ -238,6 +238,16 @@ class OutboundMessage(Record):
     state: OutboundState = OutboundState.CLAIMED
     send_result: MessageSendResult | None = None
     detail: Text | None = None
+    # G7: what the case starts once the person has this message, saved with the claim (JSON),
+    # so staff confirming it later can start the same. Absent from the saved form when unset.
+    follow_up: Text | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_follow_up(self, handler):
+        data = handler(self)
+        if data.get("follow_up") is None:
+            data.pop("follow_up", None)
+        return data
 
     @property
     def message_id(self) -> UUID:

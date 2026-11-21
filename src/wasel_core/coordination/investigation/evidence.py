@@ -110,9 +110,26 @@ class EvidenceMixin:
         ]
 
     async def _send_text(self, tools, role, thread, text, key, kind, *, confirmation=False):
-        sent = await super()._send_text(
-            tools, role, thread, text, key, kind, confirmation=confirmation
-        )
+        before = tools.after_send_records
+        if confirmation:
+            values = dict(tools.confirm_values)
+            # G7: the same record, made when staff confirm the send (message id added then).
+            record = {
+                "kind": "open_confirmation_sent",
+                "data": {
+                    "role": role.value,
+                    "thread_id": str(thread.thread_id),
+                    "values": values,
+                    "version": version(values),
+                },
+            }
+            tools.after_send_records = (*before, record)
+        try:
+            sent = await super()._send_text(
+                tools, role, thread, text, key, kind, confirmation=confirmation
+            )
+        finally:
+            tools.after_send_records = before
         tools.open_last_send = sent
         if confirmation and sent.state == OutboundState.SENT:
             values = dict(tools.confirm_values)

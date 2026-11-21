@@ -103,6 +103,7 @@ class CaseMessenger:
         *,
         dedupe_key: str,
         choices: tuple = (),
+        follow_up: str | None = None,
     ) -> OutboundMessage:
         recipient = self.store.load_thread(thread_id).recipient
         # Tracing 2c: one step per case message, ending in its send state.
@@ -113,7 +114,9 @@ class CaseMessenger:
             case=",".join(str(case) for _, case in cases),
         ) as span:
             tracing.content(span, "text", text)
-            sent = await self._send(thread_id, cases, text, recipient, dedupe_key, choices, span)
+            sent = await self._send(
+                thread_id, cases, text, recipient, dedupe_key, choices, span, follow_up
+            )
             span.set_attribute("wasel.send_state", str(sent.state))
             span.set_attribute("wasel.message", str(sent.message_id))
             if sent.state in (OutboundState.FAILED, OutboundState.UNKNOWN):
@@ -121,7 +124,9 @@ class CaseMessenger:
                 span.set_attribute("wasel.send_detail", (sent.detail or "")[:300])
             return sent
 
-    async def _send(self, thread_id, cases, text, recipient, dedupe_key, choices, span):
+    async def _send(
+        self, thread_id, cases, text, recipient, dedupe_key, choices, span, follow_up=None
+    ):
         lock_ctx = (
             self.person_locks.hold(person_key(recipient))
             if self.person_locks is not None
@@ -136,6 +141,7 @@ class CaseMessenger:
                 at=self.clock(),
                 choices=choices,
                 matches_body=lambda saved: saved == text or _without_label(saved) == text,
+                follow_up=follow_up,
             )
             if not created:
                 span.add_event("already_claimed", {"state": str(claimed.state)})

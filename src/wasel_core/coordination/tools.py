@@ -244,10 +244,19 @@ class CaseTools:
         """People who were asked something and have not replied since, with who they are."""
         participants = self._participants()
         asked: dict = {}
+        confirmed: dict = {}
         for message in self._messages():
             if isinstance(message, InboundMessage):
                 asked.pop(message.thread_id, None)
-            elif message.state == OutboundState.SENT and message.dedupe_key.startswith("wake:"):
+                continue
+            if message.thread_id not in confirmed:
+                confirmed[message.thread_id] = self.store.staff_confirmed(message.thread_id)
+            # G7: a message staff resent or marked as sent counts as the one it stands for.
+            key = confirmed[message.thread_id].get(message.message_id, message.dedupe_key)
+            sent = message.state == OutboundState.SENT
+            if (sent or message.message_id in confirmed[message.thread_id]) and key.startswith(
+                "wake:"
+            ):
                 asked[message.thread_id] = True
         return [
             (
@@ -554,7 +563,7 @@ class CaseTools:
             text = f"{BANNER}\n{text}"
         return text
 
-    async def _send(self, role, thread, text, dedupe_key) -> OutboundMessage:
+    async def _send(self, role, thread, text, dedupe_key, follow_up=None) -> OutboundMessage:
         self.store.add_participant(
             self.merchant_id, self.case.case_id, thread.thread_id, role, at=self.clock()
         )
@@ -563,37 +572,21 @@ class CaseTools:
             ((self.merchant_id, self.case.case_id),),
             text,
             dedupe_key=dedupe_key,
+            follow_up=follow_up,
         )
         self.trace("message", role=role, message_id=str(message.message_id), state=message.state)
         return message
 
-    def _awaiting_commitment(self, thread_id) -> DecisionCommitment | None:
-        for record in self.store.case_commitments(self.merchant_id, self.case.case_id):
-            if record.thread_id == thread_id and record.state == CommitmentState.AWAITING:
-                return record
-        return None
-
     def _schedule_silence(self, role, thread) -> None:
-        timings = self.policy.coordination_timings
-        now = self.clock()
-        if self._awaiting_commitment(thread.thread_id) is not None:
-            final = (DeadlineKind.FOLLOW_THROUGH_SILENT, timings.silence_hours)
-        elif role == CoordinationRole.BRANCH_MANAGER and self._proposal() is not None:
-            final = (DeadlineKind.MANAGER_FLAG, timings.manager_flag_hours)
-        else:
-            final = (DeadlineKind.PROPOSE_WITHOUT_ANSWER, timings.silence_hours)
-        for kind, hours in ((DeadlineKind.REMINDER, timings.reminder_hours), final):
-            self.store.schedule_deadline(
-                self.merchant_id,
-                CaseDeadline(
-                    case_id=self.case.case_id,
-                    kind=kind,
-                    thread_id=thread.thread_id,
-                    # M142: nothing timed goes out at night.
-                    due_at=working_time(now + timedelta(hours=hours), timings),
-                    created_at=now,
-                ),
-            )
+        schedule_silence(
+            self.store,
+            self.policy,
+            self.merchant_id,
+            self.case.case_id,
+            role,
+            thread.thread_id,
+            self.clock(),
+        )
 
     async def dispatch(self, action: AgentAction) -> dict:
         tool = getattr(self, f"_tool_{action.tool}")
@@ -1016,8 +1009,13 @@ class CaseTools:
             if person_locks is not None
             else nullcontext()
         )
+        follow_up = follow_up_plan(
+            role,
+            silence=bool(action.asks_to_act),
+            commitment=str(proposal.proposal_id) if action.asks_to_act else None,
+        )
         with lock_ctx:
-            message = await self._send(role, thread, text, key)
+            message = await self._send(role, thread, text, key, follow_up)
             if action.asks_to_act and message.state == OutboundState.SENT:
                 self.store.save_commitment(
                     self.merchant_id,
@@ -1391,7 +1389,11 @@ async def send_proposal(tools: CaseTools, proposal: CaseProposal, contact) -> di
     """Send a saved proposal once; also resumes one saved before a crash."""
     thread = tools.store.thread_for(contact, at=tools.clock())
     message = await tools._send(
-        CoordinationRole.BRANCH_MANAGER, thread, proposal.text, f"proposal:{proposal.proposal_id}"
+        CoordinationRole.BRANCH_MANAGER,
+        thread,
+        proposal.text,
+        f"proposal:{proposal.proposal_id}",
+        follow_up_plan(CoordinationRole.BRANCH_MANAGER, silence=True),
     )
     if message.state != OutboundState.SENT:
         tools.store.flag_case(
@@ -1402,3 +1404,46 @@ async def send_proposal(tools: CaseTools, proposal: CaseProposal, contact) -> di
     tools._schedule_silence(CoordinationRole.BRANCH_MANAGER, thread)
     tools.finished = "waiting"
     return {"sent": True, "waiting_for": "the Branch Manager"}
+
+
+def follow_up_plan(role, *, silence, commitment=None, records=()) -> str:
+    """G7: what starts once the person has a message, saved with its claim. `records` are the
+    agent's own trace entries ({"kind", "data"}) a confirmed send adds."""
+    return json.dumps(
+        {
+            "role": role.value,
+            "silence": silence,
+            "commitment": commitment,
+            "records": list(records),
+        },
+        ensure_ascii=False,
+    )
+
+
+def schedule_silence(store, policy, merchant_id, case_id, role, thread_id, now, *, restart=False):
+    """The reminder, then the final silence deadline, for someone just asked (M27). `restart`
+    replaces pending ones, so both count from `now`."""
+    timings = policy.coordination_timings
+    awaiting = any(
+        record.thread_id == thread_id and record.state == CommitmentState.AWAITING
+        for record in store.case_commitments(merchant_id, case_id)
+    )
+    if awaiting:
+        final = (DeadlineKind.FOLLOW_THROUGH_SILENT, timings.silence_hours)
+    elif role == CoordinationRole.BRANCH_MANAGER and store.case_proposals(merchant_id, case_id):
+        final = (DeadlineKind.MANAGER_FLAG, timings.manager_flag_hours)
+    else:
+        final = (DeadlineKind.PROPOSE_WITHOUT_ANSWER, timings.silence_hours)
+    for kind, hours in ((DeadlineKind.REMINDER, timings.reminder_hours), final):
+        store.schedule_deadline(
+            merchant_id,
+            CaseDeadline(
+                case_id=case_id,
+                kind=kind,
+                thread_id=thread_id,
+                # M142: nothing timed goes out at night.
+                due_at=working_time(now + timedelta(hours=hours), timings),
+                created_at=now,
+            ),
+            replace_pending=restart,
+        )

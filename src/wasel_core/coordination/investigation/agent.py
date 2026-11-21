@@ -916,7 +916,13 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             {e.data["tool"] for e in self._events(tools, "open_check") if not e.data.get("refused")}
             - cached.keys()
         )
-        view["send_issues"] = [e.data for e in self._events(tools, "open_send_issue")]
+        # G7: a send staff later resent or marked as sent is no longer an issue.
+        confirmed = {e.data["message_id"] for e in self._events(tools, "send_confirmed_by_staff")}
+        view["send_issues"] = [
+            e.data
+            for e in self._events(tools, "open_send_issue")
+            if e.data["message_id"] not in confirmed
+        ]
         view["your_notes"] = self._notes_view(tools)
         view["questions_asked"] = self._ledger(tools)
         view["your_last_thinking"] = self._last(tools, "thinking")
@@ -1458,6 +1464,16 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             arabic = (await self._call(tools, "translate", {"text": text})).arabic_text
         if fixed:
             text, arabic = f"{text} {CONFIRM_AGAIN[0]}", arabic and f"{arabic} {CONFIRM_AGAIN[1]}"
+        asked = {
+            "to": role.value,
+            "about": ask.about,
+            "question": ask.question,
+            "question_kind": ask.kind,
+            "holder_step": ask.holder_step,
+        }
+        # G7: if this send is not confirmed, staff confirming it later records the question
+        # (its id and person then).
+        tools.after_send_records = ({"kind": "open_asked", "data": asked},)
         try:
             problems = await self._send(
                 case,
@@ -1469,21 +1485,13 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             )
         except (ToolRefused, MemoryConflict) as refusal:
             return [str(refusal)]
+        finally:
+            tools.after_send_records = ()
         if problems:
             return problems
         sent = tools.store.find_thread(contact)
         count = len(self._events(tools, "open_asked"))
-        self._trace(
-            case,
-            "open_asked",
-            id=f"Q{count + 1}",
-            to=role.value,
-            thread_id=str(sent.thread_id),
-            about=ask.about,
-            question=ask.question,
-            question_kind=ask.kind,
-            holder_step=ask.holder_step,
-        )
+        self._trace(case, "open_asked", id=f"Q{count + 1}", thread_id=str(sent.thread_id), **asked)
         return []
 
     async def _report(self, case, tools):

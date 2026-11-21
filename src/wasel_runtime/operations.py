@@ -14,7 +14,8 @@ recorded with the typed name and the time:
 - resend message / mark as sent: a coordination message (to a driver, branch or manager)
   that may not have arrived, because the service stopped while sending it or the channel
   answered unknown or failed. It is resent once, or marked as sent with nothing sent; a
-  failed one can only be resent. Never resent automatically;
+  failed one can only be resent. Never resent automatically. Once the person has it, the
+  case carries on as if the first send had worked (G7: reminder, follow-up, no model call);
 - geography on / off (TM3): the real address routing for orders checked after the change.
 
 "Who" is a typed name: a record, not proof of identity. There is no sign-in; the web entry
@@ -469,16 +470,15 @@ class Operations:
             raise Refused("this message is not waiting for staff")
         if action not in _message_actions(item.message.state, item.resend_of):
             raise Refused("not available for this message")
+        # G7: once the person has it, the case carries on as if the first send had worked.
         if action == "mark_sent":
             try:
-                coordinator.store.mark_outbound_sent(
-                    message_id, actor=actor, at=self.service.clock()
-                )
+                coordinator.mark_message_sent(item.message, actor=actor)
             except (MemoryConflict, MemoryNotFound) as error:
                 raise Refused(str(error)) from None
             return "done"
         try:
-            sent = asyncio.run(coordinator.messenger.resend(item.message))
+            sent = asyncio.run(coordinator.resend_message(item.message))
         except MemoryConflict as error:
             raise Refused(str(error)) from None
         except Exception as error:

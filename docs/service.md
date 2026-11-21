@@ -285,9 +285,18 @@ are left out. Nothing is resent automatically.
 - **Mark as sent** sends nothing and records the typed name and time (table
   `coordination_marked_sent`, schema 29). The message's own outcome is unchanged.
 - A claim whose person lock is held may be going out right now, so it is not listed until
-  the lock is free. After either action the case is not woken: its reply reminder does not
-  start, so if the person never answers, nothing chases them (owner choice 4, 2026-11-21;
-  a later step).
+  the lock is free.
+- **The case carries on (G7, owner, 2026-11-21).** Each case message is claimed with what
+  its send starts (`follow_up` on the saved message): for a question or the details check,
+  the reply reminder and the silence deadline; for a decision that asks someone to act, its
+  follow-up record and the follow-through silence; for the report, the manager deadline;
+  and the agent's own records (question asked, details sent). A good send starts these as
+  before. When a resend comes back as sent, or staff mark a message as sent, the same start
+  from that moment, with the existing hours and no model call; the case is not woken. The
+  agent no longer sees that send as an issue, and the case's `send_outcome_unresolved` or
+  `proposal_not_sent` flag clears once none of its messages waits for staff. A resend that
+  does not arrive starts nothing. Messages claimed before this change carry no follow-up,
+  so confirming one starts nothing.
 
 Every action is recorded in `operations_actions` (append-only) with the typed name, the
 action, its target, the result (`done`, `refused: …`, `failed: …`) and the time. Each form

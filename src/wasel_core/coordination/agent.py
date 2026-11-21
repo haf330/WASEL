@@ -8,6 +8,7 @@ other.
 """
 
 import asyncio
+import json
 import re
 import threading
 import time
@@ -29,6 +30,7 @@ from wasel_core.coordination.routing import OrderAnchors, ReplyRouter
 from wasel_core.coordination.timing import working_time
 from wasel_core.coordination.tools import (
     CaseTools,
+    schedule_silence,
     send_proposal,
     tell_manager_follow_through,
 )
@@ -56,6 +58,7 @@ from wasel_core.domain.coordination import (
     CoordinationTrigger,
     DeadlineKind,
     DeadlineState,
+    DecisionCommitment,
     InboundMessage,
     OutboundMessage,
     OutboundState,
@@ -84,7 +87,7 @@ from wasel_core.geography.execution import (
     LimitReached,
     UsageAllowance,
 )
-from wasel_core.memory.coordination import SQLiteCoordinationStore
+from wasel_core.memory.coordination import SQLiteCoordinationStore, resend_of
 from wasel_core.ports.messaging import MessagingPort
 
 MAX_PERSON_TEXT = 2000
@@ -93,6 +96,8 @@ MAX_PERSON_TEXT = 2000
 WAITING_WINDOW = timedelta(hours=24)
 MAX_ORDER_CHOICES = 9
 OTHER_CHOICE = "other"
+# Case flags a message staff later resend or mark as sent can settle (G7).
+SEND_FLAGS = ("send_outcome_unresolved", "proposal_not_sent")
 ISSUE_LABEL = {
     CaseTrigger.REJECTED_CANCELLATION: "Cancellation",
     CaseTrigger.DELAY: "Delay",
@@ -1237,13 +1242,15 @@ class CaseCoordinator:
         skipped = ("reminder:", "which:", "followthrough:")
         if not awaiting_answer:
             skipped += ("decision:",)
+        # G7: a message staff resent or marked as sent counts as the one it stands for.
+        confirmed = self.store.staff_confirmed(deadline.thread_id)
         asked = [
             message
             for message in self.store.case_messages(case.merchant_id, case.case_id)
             if isinstance(message, OutboundMessage)
             and message.thread_id == deadline.thread_id
-            and message.state == OutboundState.SENT
-            and not message.dedupe_key.startswith(skipped)
+            and (message.state == OutboundState.SENT or message.message_id in confirmed)
+            and not confirmed.get(message.message_id, message.dedupe_key).startswith(skipped)
         ]
         if not asked:
             return
@@ -1504,6 +1511,95 @@ class CaseCoordinator:
             )
         )
         return result.context if result.status == "ready" else None
+
+    async def resend_message(self, message: OutboundMessage) -> OutboundMessage | None:
+        """Staff's one resend (G4). Once it arrives the case carries on as if the first send
+        had worked (G7). None when the message was already resent."""
+        sent = await self.messenger.resend(message)
+        if sent is not None and sent.state == OutboundState.SENT:
+            self.carry_on(message, sent, how="resent")
+        return sent
+
+    def mark_message_sent(self, message: OutboundMessage, *, actor: str) -> None:
+        """Staff say the person has the message (G4); nothing is sent, the case carries on."""
+        self.store.mark_outbound_sent(message.message_id, actor=actor, at=self.clock())
+        self.carry_on(message, message, how="marked_sent", actor=actor)
+
+    def carry_on(self, message, arrived, *, how: str, actor: str | None = None) -> None:
+        """G7 (owner, 2026-11-21): start, from now and with no model call, what the first send
+        would have started, as saved with its claim: the reminder and silence deadlines, a
+        decision's follow-up record, and the agent's own records. The send is then no longer
+        an issue, and the case's send flag clears once nothing of the case waits for staff.
+        `message` may be the staff resend itself; its original's plan is used. Once each."""
+        original_id = resend_of(message)
+        original = self.store.load_outbound(original_id) if original_id else message
+        plan = json.loads(original.follow_up) if original.follow_up else {}
+        linked = self.store.message_case_ids(original.message_id)
+        for case in self.store.open_cases_for_thread(original.thread_id):
+            if case.case_id in linked:
+                with self.case_locks.hold(str(case.case_id)):
+                    self._carry_on(case, original, arrived, plan, how, actor)
+
+    def _carry_on(self, case, original, arrived, plan, how, actor) -> None:
+        merchant, now = case.merchant_id, self.clock()
+        trace = self.store.case_trace(merchant, case.case_id)
+        if any(
+            e.kind == "send_confirmed_by_staff"
+            and e.data.get("message_id") == str(original.message_id)
+            for e in trace
+        ):
+            return
+        role = CoordinationRole(plan["role"]) if plan.get("role") else None
+        started = []
+        if plan.get("commitment") and role is not None:
+            self.store.save_commitment(
+                merchant,
+                DecisionCommitment(
+                    proposal_id=UUID(plan["commitment"]),
+                    case_id=case.case_id,
+                    thread_id=original.thread_id,
+                    role=role,
+                    decision_message_id=arrived.message_id,
+                    asked_at=now,
+                ),
+            )
+            started.append("decision_follow_up")
+        asked = sum(e.kind == "open_asked" for e in trace)
+        for record in plan.get("records", ()):
+            data = {"thread_id": str(original.thread_id), **record["data"]}
+            if record["kind"] == "open_asked":
+                asked += 1
+                data = {"id": f"Q{asked}", **data}
+            elif record["kind"] == "open_confirmation_sent":
+                data["message_id"] = str(arrived.message_id)
+            self._trace(case, record["kind"], **data)
+            started.append(record["kind"])
+        if plan.get("silence") and role is not None:
+            schedule_silence(
+                self.store,
+                self.policy,
+                merchant,
+                case.case_id,
+                role,
+                original.thread_id,
+                now,
+                restart=True,
+            )
+            started.append("reminder")
+        self._trace(
+            case,
+            "send_confirmed_by_staff",
+            message_id=str(original.message_id),
+            arrived=str(arrived.message_id),
+            how=how,
+            actor=actor,
+            started=started,
+        )
+        flag = self.store.load_case(merchant, case.case_id).flag_reason
+        if flag in SEND_FLAGS and not any(
+            case.case_id in {c.case_id for c in item.cases} for item in self.store.unsent_outbound()
+        ):
+            self.store.clear_flag(merchant, case.case_id)
 
     async def _history(self, case, context) -> CompanyOrderHistory | None:
         request = CompanyOrderReadRequest(

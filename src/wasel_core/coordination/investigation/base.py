@@ -27,6 +27,7 @@ from wasel_core.coordination.tools import (
     CaseTools,
     ToolRefused,
     check_outgoing,
+    follow_up_plan,
     tell_manager_decision_update,
 )
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation
@@ -351,6 +352,8 @@ class InvestigationTools(CaseTools):
     not_asked: tuple = ()
     telling = False
     told: frozenset = frozenset()
+    # G7: the agent's own trace entries a send adds once it arrives (see `follow_up_plan`).
+    after_send_records: tuple = ()
 
     def question_limit(self) -> int:
         return MAX_QUESTIONS_PER_PERSON
@@ -674,9 +677,19 @@ class InvestigatorBase(CaseAgentBase):
             if person_locks is not None
             else nullcontext()
         )
+        records = list(getattr(tools, "after_send_records", ()))
+        if confirmation:
+            records.append(
+                {
+                    "kind": "confirmation_sent",
+                    "data": {"role": role.value, "thread_id": str(thread.thread_id)},
+                }
+            )
+        # G7: saved with the claim, so a send staff confirm later starts the same as this one.
+        follow_up = follow_up_plan(role, silence=kind in EXPECTS_REPLY, records=records)
         try:
             with lock_ctx:
-                sent = await tools._send(role, thread, text, key)
+                sent = await tools._send(role, thread, text, key, follow_up)
                 tools.messaged.add(thread.thread_id)
                 if kind in EXPECTS_REPLY and sent.state == OutboundState.SENT:
                     tools._schedule_silence(role, thread)
@@ -770,7 +783,11 @@ class InvestigatorBase(CaseAgentBase):
             sent = [
                 m for m in tools.store.thread_messages(thread_id) if isinstance(m, OutboundMessage)
             ]
-            only_confirmation = bool(sent) and sent[-1].dedupe_key.startswith("wake:confirm:")
+            # G7: a staff resend stands for the message it resends.
+            last = sent and tools.store.staff_confirmed(thread_id).get(
+                sent[-1].message_id, sent[-1].dedupe_key
+            )
+            only_confirmation = bool(sent) and last.startswith("wake:confirm:")
             waiting.append(
                 {
                     "role": participant.role.value,
