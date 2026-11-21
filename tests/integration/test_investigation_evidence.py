@@ -135,6 +135,24 @@ def test_stated_unknown_is_not_confirmed_and_is_not_asked_again(tmp_path):
     assert inv.CONFIRM_AGAIN[0] not in last
 
 
+def test_details_check_reminder_follows_an_arabic_question(tmp_path):
+    # Quick-set rerun 2026-11-21 (phone-company-record-wrong): an Arabic question to a driver who
+    # had written in Arabic ended with the English details-check line.
+    models = Models()
+    play = started(
+        tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
+    )
+    models.queue("read_confirmation", {"status": "not_addressed", "corrections": []})
+    question = "هل الرقم الذي تتواصل معه هو 03 112222؟"
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", question)]))
+    models.m["decide"].default = step("wait")
+    asyncio.run(play.reply("holder", "رقم غلط"))
+    last = [e for e in play.transcript() if e["who"] == "To Parcel holder"][-1]["text"]
+    assert question in last
+    assert inv.CONFIRM_AGAIN[1] in last
+    assert inv.CONFIRM_AGAIN[0] not in last
+
+
 def test_confirmed_rows_keep_their_earlier_shape(tmp_path):
     models = Models()
     play = started(

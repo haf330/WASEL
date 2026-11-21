@@ -31,7 +31,7 @@ from wasel_core.coordination.investigation.evidence import EvidenceMixin
 from wasel_core.coordination.investigation.progress import ProgressMixin
 from wasel_core.coordination.messages import BANNER
 from wasel_core.coordination.timing import BEIRUT, check_time, local_now, read_local
-from wasel_core.coordination.tools import NOT_COMPLETION, AgentAction, ToolRefused
+from wasel_core.coordination.tools import ARABIC_LETTER, NOT_COMPLETION, AgentAction, ToolRefused
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation, is_watching
 from wasel_core.domain.coordination import (
     CauseState,
@@ -173,6 +173,12 @@ MAX_REFUSED_IN_A_ROW = 3
 # 190 to 220
 # characters.
 MAX_QUESTION_CHARS = 160
+# How a report names each person WASEL can ask (role value -> words, the first used in feedback).
+ASKED_WORDS = {
+    "parcel_holder": ("driver",),
+    "merchant": ("merchant",),
+    "branch_staff": ("branch staff", "staff"),
+}
 CONFIRM_AGAIN = (
     "Please also confirm the order details we sent you.",
     "يرجى أيضاً تأكيد تفاصيل الطلب التي أرسلناها لك.",
@@ -408,7 +414,7 @@ class ModelCalls:
 
     models: dict
 
-    async def ask(self, name, content, context, trace):
+    async def ask(self, name, content, context, trace, check=None):
         seen = len(context.events)
         schema = SCHEMAS[name]
         card = content.get("rules_card", "cancellation")
@@ -443,6 +449,9 @@ class ModelCalls:
             raw = await model.complete(messages, context)
             try:
                 result = schema.model_validate(json.JSONDecoder().raw_decode(raw.strip())[0])
+                # A case rule the schema cannot know is corrected the same way.
+                if check is not None and (problem := check(result)):
+                    raise ValueError(problem)
             except (ValueError, ValidationError) as error:
                 # Tracing 2e: an answer that did not match its schema is asked again.
                 tracing.current().add_event(
@@ -700,7 +709,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         acting = (reads[-1] or {}).get("who_must_act") or [] if reads else []
         return [other for other in acting if other != role]
 
-    async def _call(self, tools, name, content):
+    async def _call(self, tools, name, content, check=None):
         if name == "write_message" and content.get("kind") == "closing":
             # A closing message does not ask for the details check (owner, 2026-11-14, after R143).
             content = {
@@ -708,7 +717,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 "others_must_act": self._others_must_act(tools, content["to"]),
                 "also_ask_to_confirm": False,
             }
-        return await super()._call(tools, name, content)
+        return await super()._call(tools, name, content, check)
 
     async def _send(
         self, case, tools, role, holder_step, written, kind, asks_to_act=None
@@ -1462,8 +1471,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         arabic = None
         if not known:
             arabic = (await self._call(tools, "translate", {"text": text})).arabic_text
-        if fixed:
-            text, arabic = f"{text} {CONFIRM_AGAIN[0]}", arabic and f"{arabic} {CONFIRM_AGAIN[1]}"
+        if fixed and arabic:
+            text, arabic = f"{text} {CONFIRM_AGAIN[0]}", f"{arabic} {CONFIRM_AGAIN[1]}"
+        elif fixed:
+            # Quick-set rerun 2026-11-21: a known language gets the line in the question's language.
+            text = f"{text} {CONFIRM_AGAIN[1 if ARABIC_LETTER.search(text) else 0]}"
         asked = {
             "to": role.value,
             "about": ask.about,
@@ -1494,6 +1506,24 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         self._trace(case, "open_asked", id=f"Q{count + 1}", thread_id=str(sent.thread_id), **asked)
         return []
 
+    def _suggestion_problem(self, tools, report) -> str | None:
+        """Quick-set rerun 2026-11-21 (owner: code): the suggestion asked the manager to have WASEL
+        seek the driver's account after WASEL had asked the driver and reminded them. A suggestion
+        naming WASEL together with someone WASEL already asked in this case is sent back.
+        """
+        suggestion = report.suggestion.lower()
+        if not re.search(r"\bwasel\b", suggestion):
+            return None
+        asked = {e.data["to"] for e in self._events(tools, "open_asked")}
+        for role, words in ASKED_WORDS.items():
+            if role in asked and any(re.search(rf"\b{word}", suggestion) for word in words):
+                return (
+                    f"`suggestion` asks WASEL to contact the {words[0]}, but WASEL already asked "
+                    f"the {words[0]} in this case: their answer, or their silence, is in this "
+                    "report. Write a move the Branch Manager can make, without naming WASEL."
+                )
+        return None
+
     async def _report(self, case, tools):
         """The report, covering each part. The application refuses it while someone owes a reply,
         unless their silence deadline passed.
@@ -1502,7 +1532,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             tools._require_replies_in()
         except ToolRefused as refusal:
             return None, [str(refusal)]
-        report = await self._call(tools, "write_report", self._report_case(tools))
+        report = await self._call(
+            tools,
+            "write_report",
+            self._report_case(tools),
+            check=lambda written: self._suggestion_problem(tools, written),
+        )
         tools.report, tools.state_bundle = report, {"open_questions": []}
         tools.said_lines, tools.not_asked = self._said_lines(tools), ()
         causes = tools._causes()

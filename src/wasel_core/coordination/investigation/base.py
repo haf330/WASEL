@@ -382,14 +382,16 @@ class InvestigatorBase(CaseAgentBase):
             if e.kind == kind
         ]
 
-    async def _call(self, tools, name, content):
+    async def _call(self, tools, name, content, check=None):
         def trace(kind, **data):
             return self._trace(tools.case, kind, **data)
 
         # Tracing 2e: one step per agent model call (decide, readers, writers), with the gist
         # of its answer; the model call itself (2b) sits under it.
         with tracing.step(f"agent_call:{name}", layer="agent", call=name) as span:
-            result = await self.calls.ask(name, content, tools.model_context, trace)
+            # Only a call with a case check passes one, so other `calls` objects keep working.
+            extra = {"check": check} if check is not None else {}
+            result = await self.calls.ask(name, content, tools.model_context, trace, **extra)
             for key, value in _gist(result).items():
                 span.set_attribute(f"wasel.answer.{key}", value)
             tracing.content(span, "answer", result.model_dump_json())

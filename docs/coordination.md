@@ -168,6 +168,15 @@ decision. The Branch Manager gets a short report (what happened, differences, re
 suggestion, the question); the full report is kept as `report_details` in the case trace,
 used to read the manager's decision, and sent when the manager replies "details".
 
+**Quick-set fixes (owner, 2026-11-21).** When the person's language is known, the reminder to
+confirm the order details added to a question is in the question's language (it was always
+English). A report whose suggestion names WASEL together with someone WASEL already asked in
+the case is sent back to the report writer to rewrite, within the same three tries an answer
+that does not match its schema gets; after three, the wake fails as for any unusable answer. The report instructions
+now ask for each person's limit on its own and a plain clash when the customer's and driver's
+times do not overlap; the decide instructions ask a direct question (did you call, which number,
+is the parcel with you) when a reply only repeats the record's reason.
+
 **Busy merchants (CR-2).** When coordination is given the merchant outbox as its channel, a
 message to a merchant who is in an order or pickup is held and reported as accepted with a
 `held:` reference; the merchant gets one notice instead. Reminder and silence deadlines on that

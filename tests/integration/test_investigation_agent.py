@@ -467,6 +467,48 @@ def test_the_report_covers_each_part_and_unknowns_reach_the_manager(tmp_path, mo
     assert "only tell, wait or handoff" in models.m["decide"].seen[-1]["not_done"][0]
 
 
+def test_a_suggestion_to_have_wasel_ask_someone_already_asked_is_sent_back(tmp_path, models):
+    # Quick-set rerun 2026-11-21 (d5-delay-holder-silent): after WASEL asked and reminded the
+    # driver, the report suggested "Ask WASEL to seek the driver's account of the attempt".
+    play = started(
+        tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
+    )
+    models.queue("decide", step("wait"))
+    asyncio.run(play.reply("merchant", "Details are right."))
+    models.queue("decide", step("report"))
+    models.m["decide"].default = step("wait")
+    again = "Ask WASEL to seek the driver's account of the attempt before you decide."
+    better = "Have the warehouse check where the parcel is."
+    models.queue("write_report", {**REPORT, "suggestion": again}, {**REPORT, "suggestion": better})
+    last_user_text, writer = [], models.m["write_report"]
+    complete = writer.complete
+
+    async def capture(messages, context):
+        last_user_text.append([m["content"] for m in messages if m["role"] == "user"][-1])
+        return await complete(messages, context)
+
+    writer.complete = capture
+    asyncio.run(play.reply("holder", "I called twice around 10am, no answer."))
+    assert len(last_user_text) == 2
+    assert "WASEL already asked the driver" in str(last_user_text[1])
+    [report] = [e.data["text"] for e in play._trace() if e.kind == "report_details"]
+    assert better in report and again not in report
+
+
+def test_a_suggestion_naming_wasel_passes_for_someone_not_yet_asked():
+    from types import SimpleNamespace
+
+    agent = object.__new__(inv.CaseInvestigator)
+    agent._events = lambda tools, kind: [SimpleNamespace(data={"to": "parcel_holder"})]
+    check = agent._suggestion_problem
+    asked_driver = SimpleNamespace(suggestion="Ask WASEL to ask the driver again.")
+    new_person = SimpleNamespace(suggestion="Ask WASEL to ask the merchant what the customer said.")
+    no_wasel = SimpleNamespace(suggestion="Have the driver call the customer after 5 pm.")
+    assert "already asked the driver" in check(None, asked_driver)
+    assert check(None, new_person) is None
+    assert check(None, no_wasel) is None
+
+
 def test_a_handoff_names_the_issue_and_flags_the_case(tmp_path, models):
     play = started(
         tmp_path,
