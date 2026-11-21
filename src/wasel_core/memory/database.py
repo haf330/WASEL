@@ -13,7 +13,7 @@ from wasel_core.memory.errors import (
 )
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 29
+SCHEMA_VERSION = 30
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -281,6 +281,32 @@ MIGRATIONS = {
         "REFERENCES coordination_messages(message_id), actor TEXT NOT NULL, at TEXT NOT NULL)",
         "CREATE TRIGGER coordination_marked_sent_no_update BEFORE UPDATE ON "
         "coordination_marked_sent BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    # Scorecard test runs on invented stories (owner, 2026-11-21). Never real cases. A saved run
+    # is not edited afterwards.
+    30: (
+        "CREATE TABLE evaluation_runs (run_id TEXT PRIMARY KEY, finished_at TEXT NOT NULL, "
+        "story_set TEXT NOT NULL, tries INTEGER NOT NULL CHECK(tries > 0), "
+        "stories INTEGER NOT NULL CHECK(stories >= 0), "
+        "passed_every_try INTEGER NOT NULL CHECK(passed_every_try >= 0), "
+        "graded INTEGER NOT NULL CHECK(graded IN (0,1)), total_usd TEXT NOT NULL, "
+        "payload TEXT NOT NULL)",
+        "CREATE INDEX evaluation_runs_finished ON evaluation_runs(finished_at)",
+        "CREATE TABLE evaluation_tries (run_id TEXT NOT NULL REFERENCES evaluation_runs(run_id), "
+        "story TEXT NOT NULL, try_number INTEGER NOT NULL CHECK(try_number > 0), "
+        "passed INTEGER NOT NULL CHECK(passed IN (0,1)), payload TEXT NOT NULL, "
+        "PRIMARY KEY(run_id, story, try_number))",
+        "CREATE TABLE evaluation_messages (run_id TEXT NOT NULL, story TEXT NOT NULL, "
+        "try_number INTEGER NOT NULL, message_number INTEGER NOT NULL "
+        "CHECK(message_number > 0), all_passed INTEGER CHECK(all_passed IN (0,1)), "
+        "payload TEXT NOT NULL, PRIMARY KEY(run_id, story, try_number, message_number), "
+        "FOREIGN KEY(run_id, story, try_number) "
+        "REFERENCES evaluation_tries(run_id, story, try_number))",
+        *(
+            f"CREATE TRIGGER {table}_no_update BEFORE UPDATE ON {table} "
+            "BEGIN SELECT RAISE(ABORT, 'append_only'); END"
+            for table in ("evaluation_runs", "evaluation_tries", "evaluation_messages")
+        ),
     ),
 }
 

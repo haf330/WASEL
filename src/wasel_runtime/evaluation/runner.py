@@ -8,15 +8,13 @@ Optionally every outgoing message is then graded for wording (informational, nev
 
 import json
 import re
-import statistics
 from collections import Counter
 from datetime import datetime, timedelta
-from decimal import Decimal
 from importlib import resources
 from pathlib import Path
 
 from wasel_core.coordination.timing import BEIRUT
-from wasel_core.evaluation import checks
+from wasel_core.evaluation import checks, scoring
 from wasel_runtime.evaluation import grader as wording
 from wasel_runtime.evaluation.session import StorySession
 
@@ -233,37 +231,14 @@ def summarise(session: StorySession) -> dict:
 # Scoring
 
 
-def _share(values) -> float:
-    if not values:
-        return 0.0
-    return Counter(values).most_common(1)[0][1] / len(values)
-
-
 def score(story: dict, tries: list[dict]) -> dict:
-    """pass^k (every try), pass@k (any try) and consistency across the tries."""
+    """pass^k, pass@k and consistency (`wasel_core.evaluation.scoring`), with each try's checks."""
     graded = [{"checks": checks.check_try(story["expected"], t), "summary": t} for t in tries]
     for one in graded:
         one["passed"] = checks.passed(one["checks"])
-    same = {
-        "ending": _share([t["phase"] for t in tries]),
-        "first_asked": _share([t["asked"][0] if t["asked"] else None for t in tries]),
-        "contacted": _share([tuple(sorted(t["messages_to"])) for t in tries]),
-    }
-    questions = [sum(t["questions_to"].values()) for t in tries]
-    costs = [Decimal(t["agent_usd"]) + Decimal(t["people_usd"]) for t in tries]
-    return {
-        "story": story["story"],
+    return scoring.story_result(story["story"], graded) | {
         "approved": story.get("approved", False),
         "tries": graded,
-        "pass_all": all(g["passed"] for g in graded),
-        "pass_any": any(g["passed"] for g in graded),
-        "consistency": round(statistics.mean(same.values()), 2),
-        "same": same,
-        "questions": [min(questions), max(questions)] if questions else [],
-        "usd": [str(min(costs)), str(max(costs))] if costs else [],
-        "failed_checks": sorted(
-            {c["check"] for g in graded for c in g["checks"] if c["gating"] and not c["passed"]}
-        ),
     }
 
 
@@ -311,23 +286,11 @@ def wording_items(results: list[dict], stories: list[dict]) -> list[dict]:
 
 
 def wording_by_story(summary: dict) -> dict[str, dict]:
-    """Per story: messages graded, how many passed all four marks, and the fault codes found."""
-    out: dict[str, dict] = {}
+    """Per story: the wording result (`scoring.wording_result`) of its graded messages."""
+    by_story: dict[str, list] = {}
     for graded in summary["results"]:
-        one = out.setdefault(
-            graded["story"], {"messages": 0, "all_four": 0, "errors": 0, "faults": Counter()}
-        )
-        one["messages"] += 1
-        if graded["error"]:
-            one["errors"] += 1
-            continue
-        one["all_four"] += graded["all_passed"]
-        for mark in wording.MARKS:
-            if fault := graded["marks"][mark].get("fault"):
-                one["faults"][fault] += 1
-    return {
-        story: one | {"faults": dict(sorted(one["faults"].items()))} for story, one in out.items()
-    }
+        by_story.setdefault(graded["story"], []).append(graded)
+    return {story: scoring.wording_result(messages) for story, messages in by_story.items()}
 
 
 async def grade(results: list[dict], stories: list[dict], wording_grader) -> dict:

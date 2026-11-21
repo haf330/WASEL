@@ -501,6 +501,9 @@ def test_v4_upgrade_preserves_full_creation_evidence(uncertain, database, tmp_pa
     with sqlite3.connect(database.path) as source, sqlite3.connect(path) as old:
         source.backup(old)
         for table in (
+            "evaluation_messages",
+            "evaluation_tries",
+            "evaluation_runs",
             "coordination_marked_sent",
             "company_connection_state",
             "frinzo_events",

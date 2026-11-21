@@ -6,16 +6,24 @@
 `list` makes no calls. `run --live` makes PAID model calls (the agent and the model-played
 people; with `--grade` also the wording grader) on invented stories and their own simulated
 company. Unapproved story endings are refused unless `--allow-draft`, which never gives a score
-to report. Results go to `--output` (default `data/evaluation/<time>`).
+to report. Each finished run is saved in the app database of `--settings` (default
+`examples/simulator.toml`) for the operations page; files go to `--output` (default
+`data/evaluation/<time>`).
 """
 
 import argparse
 import asyncio
 import json
 import os
-from datetime import datetime
+import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
+from wasel_core.coordination.investigation.agent import PROMPT_VERSION
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_core.memory.errors import MemoryFailure
+from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_runtime.coordination_agent import live_coordinator
 from wasel_runtime.evaluation import grader as wording
 from wasel_runtime.evaluation import runner
@@ -45,6 +53,12 @@ def parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--grader-settings", type=Path, default=Path("examples/scorecard-grader.toml"))
     run.add_argument("--env-file", type=Path, default=Path(".env"))
+    run.add_argument(
+        "--settings",
+        type=Path,
+        default=Path("examples/simulator.toml"),
+        help="service settings whose application database keeps the run's results",
+    )
     return cli
 
 
@@ -80,13 +94,61 @@ def _tracer(folder: Path, story: str):
     )
 
 
+def _results_store(settings_path: Path) -> SQLiteEvaluationResults:
+    """The app database that keeps saved runs; checked before any paid call."""
+    from wasel_runtime.settings import load_settings
+
+    try:
+        path = load_settings(settings_path).application_database
+        return SQLiteEvaluationResults(SQLiteDatabase(path, dataset="synthetic"))
+    except (MemoryFailure, OSError, ValueError) as error:
+        raise SystemExit(
+            f"Cannot save results in the database of {settings_path}: {error}. "
+            "Run `python -m wasel_runtime --settings ... db-init` or `db-upgrade` first."
+        ) from None
+
+
+def commit() -> str | None:
+    """The app's commit: `WASEL_COMMIT` when the host sets it, else the checkout's."""
+    if os.environ.get("WASEL_COMMIT"):
+        return os.environ["WASEL_COMMIT"]
+    try:
+        found = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            cwd=Path(__file__).resolve().parent,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return found.stdout.strip() or None
+
+
+def stamp(agent_settings: Path, grader_settings: Path | None) -> dict:
+    """What a run was produced by: app commit, the agent's prompt version and the models."""
+
+    def model(path):
+        endpoint = load_geo_settings(path).candidates[0]
+        return {"model": endpoint.model, "provider": endpoint.provider}
+
+    return {
+        "commit": commit(),
+        "prompt_version": PROMPT_VERSION,
+        "agent_model": model(agent_settings),
+        "grader_model": model(grader_settings) if grader_settings else None,
+    }
+
+
 def _run(stories, args) -> int:
     if not args.live:
         raise SystemExit("A run makes paid model calls: add --live to confirm.")
     drafts = [s["story"] for s in stories if not s.get("approved")]
     if drafts and not args.allow_draft:
         raise SystemExit("Endings not approved by the owner: " + ", ".join(drafts))
+    store = _results_store(args.settings)
     _credentials(args.env_file)
+    started = datetime.now(UTC)
     output = args.output or Path("data/evaluation") / datetime.now().strftime("%Y%m%dT%H%M%S")
     output.mkdir(parents=True)
 
@@ -136,6 +198,20 @@ def _run(stories, args) -> int:
     (output / "report.md").write_text(
         runner.report(results, draft=bool(drafts), wording_summary=graded), encoding="utf-8"
     )
+    run_id = store.save_run(
+        {
+            "run_id": str(uuid4()),
+            "started_at": started.isoformat(),
+            "finished_at": datetime.now(UTC).isoformat(),
+            "story_set": args.stories,
+            "tries": args.tries,
+            "stamp": stamp(args.agent_settings, args.grader_settings if args.grade else None),
+            "output": str(output),
+        },
+        results,
+        graded,
+    )
+    print(f"Saved as run {run_id}.")
     passed = sum(r["pass_all"] for r in results)
     print(f"Stories passing every try: {passed} of {len(results)}. Report: {output / 'report.md'}")
     return 0

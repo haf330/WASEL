@@ -260,6 +260,9 @@ def test_schema16_upgrade_preserves_existing_task_payload(tmp_path, flow):
     memory.start(topic)
     memory.save_order_state(topic.topic_id, "synthetic existing checkpoint")
     with sqlite3.connect(path) as con:
+        con.execute("DROP TABLE evaluation_messages")
+        con.execute("DROP TABLE evaluation_tries")
+        con.execute("DROP TABLE evaluation_runs")
         con.execute("DROP TABLE coordination_marked_sent")
         con.execute("DROP TABLE order_history")
         con.execute("DROP TABLE frinzo_events")

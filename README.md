@@ -1113,8 +1113,16 @@ uv run python -m wasel_runtime.evaluation run --stories quick --tries 3 --live [
 `--grade`, the grader), refuses unapproved endings unless `--allow-draft`, keeps its usage ledgers
 and traces in its output folder (default `data/evaluation/<time>`, with `results.json` and
 `report.md`), and needs `OPENROUTER_API_KEY` (from `--env-file`, default `.env`). Test data only:
-nothing touches a real service's data. Results are not yet stored in the database or shown on the
-operations page.
+the stories never touch a real service's cases.
+
+Each finished run is saved (schema 30) in the application database of `--settings` (default
+`examples/simulator.toml`): `evaluation_runs` (when, story set, tries, stories passing every try,
+whether graded, total cost, and the app commit, the agent's prompt version and the models),
+`evaluation_tries` (each try's checks and summary) and `evaluation_messages` (each graded message's
+marks). `wasel_core.memory.evaluation.SQLiteEvaluationResults` saves and reads them; story results
+are worked out from the saved tries with `wasel_core.evaluation.scoring`, the same definition the
+run report uses. Saved runs are never edited; `db-upgrade` adds the tables; backups include them.
+The run checks the database before any paid call. Not yet shown on the operations page.
 
 ## Verification and continuous checks
 
