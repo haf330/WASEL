@@ -42,6 +42,7 @@ from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.intake.replies import checked_outcome_notice
 from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
+from wasel_runtime import live_checks
 from wasel_runtime.case_views import case_views
 from wasel_runtime.confirmed_orders import UNVERIFIED
 
@@ -87,6 +88,7 @@ ACTIONS = (
     "retry_now",
     "geography_on",
     "geography_off",
+    "mark_reviewed",
 )
 
 
@@ -140,6 +142,7 @@ class Operations:
             "company_connection": self.company_connection(),
             "spending": self.spending(),
             "test_results": self.test_results(),
+            "live_quality": live_checks.quality(service),
             "actions": self.recent_actions(),
         }
 
@@ -378,6 +381,23 @@ class Operations:
                 (action_id, actor, action, target, result, self.service.clock().isoformat()),
             )
 
+    def _mark_reviewed(self, target: str) -> str:
+        """Step 5: staff looked at a case's broken message rules. Recorded with the name and
+        time like every action; the reasons leave "needs you" until a new message breaks a rule."""
+        try:
+            case_id = UUID(target)
+        except ValueError:
+            raise Refused("that is not a case") from None
+        with self.service.database.transaction() as con:
+            row = con.execute(
+                "SELECT closed_at FROM coordination_cases WHERE case_id=?", (str(case_id),)
+            ).fetchone()
+        if row is None:
+            raise Refused("no such case")
+        if row["closed_at"] is not None:
+            raise Refused("the case is closed")
+        return "done"
+
     def _person(self, action: str, target: str) -> MessageRecipient:
         channels = {channel.value for channel in SourceChannel}
         if ":" in target:
@@ -411,6 +431,8 @@ class Operations:
         return MessageRecipient(channel=SourceChannel.WHATSAPP, recipient_reference=target)
 
     def _apply(self, action, target, actor) -> str:
+        if action == "mark_reviewed":
+            return self._mark_reviewed(target)
         if action in ("resend_message", "mark_sent"):
             return self._message_action(action, target, actor)
         if action in ("geography_on", "geography_off"):

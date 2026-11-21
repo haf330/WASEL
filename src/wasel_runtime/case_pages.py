@@ -115,6 +115,43 @@ def case_list(rows, needs_you):
     return "".join(parts) + "</tbody></table></section>"
 
 
+def _checks(checked):
+    """Step 5 (owner, 2026-11-22): the scorecard's message rules and question limits on this
+    case, with each message that broke a rule."""
+    if checked is None:
+        return ""
+    parts = ["<h2>Checks</h2>"]
+    if not checked["broken"]:
+        parts.append("<p>No message rule broken; questions within their limits.</p>")
+    for broken in checked["broken"]:
+        state = "needs you" if broken["needs_you"] else "shown and counted"
+        if (
+            broken["needs_you"]
+            and checked["reviewed_at"]
+            and broken["last_at"] <= checked["reviewed_at"]
+        ):
+            state = f"reviewed {_time(checked['reviewed_at'])}"
+        parts.append(f"<p><strong>{escape(broken['reads'].capitalize())}</strong> · {state}</p>")
+        if broken.get("detail"):
+            parts.append(f"<p>{escape(broken['detail'])}</p>")
+        if broken["messages"]:
+            parts.append("<ol>")
+            for message in broken["messages"]:
+                parts.append(
+                    f"<li><time>{_time(message['at'])}</time>"
+                    f"<strong>To {escape(str(message['to']).replace('_', ' '))}</strong>"
+                    f"<p dir='auto'>{escape(message['text'])}</p></li>"
+                )
+            parts.append("</ol>")
+    if checked["questions"]:
+        counts = ", ".join(
+            f"{escape(role.replace('_', ' '))} {q['asked']} of {q['limit']}"
+            for role, q in checked["questions"].items()
+        )
+        parts.append(f"<p>Questions before the first report: {counts}.</p>")
+    return "".join(parts)
+
+
 def case_page(row, base_style):
     order = escape(row["order"])
     parts = [
@@ -144,6 +181,7 @@ def case_page(row, base_style):
             )
     else:
         parts.append("<p>No trace recorded.</p>")
+    parts.append(_checks(row.get("checks")))
     parts.append("<h2>Timeline</h2><p>Times in Beirut</p><ol>")
     for at, kind, text in row["events"]:
         parts.append(

@@ -20,6 +20,7 @@ LABELS = {
     "retry_now": "Retry now",
     "geography_on": "Turn geography on",
     "geography_off": "Turn geography off",
+    "mark_reviewed": "Mark as reviewed",
 }
 
 STYLE = """
@@ -84,6 +85,47 @@ GAPS = {
     "cursor_expired": "The company no longer kept updates from where we stopped reading.",
     "updates_too_old": "Missed updates older than the catch-up limit opened no case.",
 }
+
+
+def _live_quality(quality, token) -> str:
+    """Step 5 (owner, 2026-11-22): the scorecard's message rules and question limits on real
+    cases, with the same definitions as the test results below. Test runs are never counted."""
+    if quality is None:
+        return ""
+    parts = [
+        "<h2 id='live-quality'>Quality on real cases</h2>",
+        f"<p class='note'>Open cases and cases closed in the last {_t(quality['days'])} days, "
+        "checked with the scorecard's rules. A broken message rule means a real person saw the "
+        "message.</p>",
+        _table(
+            ("Cases", "A message broke a rule", "Over a question limit", "Stuck"),
+            [
+                (
+                    _t(quality["cases"]),
+                    _t(quality["rule_broken"]),
+                    _t(quality["over_limit"]),
+                    _t(quality["stuck"]),
+                )
+            ],
+        ),
+    ]
+    if quality["waiting"]:
+        parts.append("<h3>Broken rules waiting for review</h3>")
+        parts.append(
+            _table(
+                ("Order", "Rule", "Latest message", "Action"),
+                [
+                    (
+                        f"<a href='/operations/cases/{_t(c['id'])}'>{_t(c['order'])}</a>",
+                        _t(", ".join(c["reasons"])),
+                        f"<p dir='auto'>{_t(c['message'][:300])}</p>",
+                        _forms(token, c["id"], ["mark_reviewed"]),
+                    )
+                    for c in quality["waiting"]
+                ],
+            )
+        )
+    return "".join(parts)
 
 
 def render(view: dict, *, token: str, flash: str | None = None, needs_you=False) -> str:
@@ -365,6 +407,7 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
         'maxlength="80" aria-label="Your name"> <button>Pause the agent</button></form>'
     )
 
+    parts.append(_live_quality(view.get("live_quality"), token))
     parts.append(test_results_page.section(view.get("test_results")))
 
     parts.append("<h2>Model spending</h2>")

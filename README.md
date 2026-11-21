@@ -1129,6 +1129,19 @@ the earlier runs one line each. `/operations/test-runs/<run>` shows one run: eac
 every message with its wording marks, and the failed checks. Local-only like the rest of the
 page; runs are started from the command line, never from the page.
 
+The same checks run on real coordination cases (`wasel_core.evaluation.live`,
+`wasel_runtime.live_checks`), worked out from the saved messages when the page is read: no model
+call, no new table, no change to the agent. A message that broke a rule a real person would see
+(customer contacted, an internal id, letters from another alphabet, a system label such as
+"parcel holder") adds "Message broke a rule: …" to the case's "needs you" reasons; the manager
+not addressed as "you" and questions over the limit before the first report are shown and counted
+only. Question limits by case kind live in `wasel_core.evaluation.limits` (cancellations 2 to each
+person; delays and clocks 2 to the driver, 1 to the merchant, 2 to branch staff), shared with the
+stories. The case page lists each broken check with its messages and the question counts; the
+operations page's "Quality on real cases" counts open cases and cases closed in the last 7 days
+(broken rule, over a limit, stuck) and lists broken rules waiting for review with a recorded
+"Mark as reviewed" action, which clears the reason until a later message breaks a rule.
+
 ## Verification and continuous checks
 
 The offline Talabetak candidate baseline adds 96 sanitized operational/negative

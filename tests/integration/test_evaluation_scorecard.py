@@ -101,6 +101,21 @@ def test_the_stories_are_approved_and_well_formed():
         runner.load_stories("no-such-story")
 
 
+def test_story_question_limits_come_from_one_place():
+    """Owner, 2026-11-22 (step 5, L5): the real-case checks and the stories use the same limits;
+    a story may differ only where the owner approved it."""
+    from wasel_core.evaluation.limits import QUESTION_LIMITS, STORY_EXCEPTIONS
+
+    for story in runner.load_stories("all"):
+        entry = story["sheet"].get("entry", "rejection")
+        kind = "cancellation" if entry == "rejection" else "delay"
+        budget = story["expected"]["budget"]
+        if story["story"] in STORY_EXCEPTIONS:
+            assert budget != {r: QUESTION_LIMITS[kind][r] for r in budget}, story["story"]
+            continue
+        assert budget == {r: QUESTION_LIMITS[kind][r] for r in budget}, story["story"]
+
+
 def test_every_story_sheet_builds_its_simulated_order(tmp_path):
     for story in runner.load_stories("all"):
         session = StorySession(story["sheet"], tmp_path / story["story"], None, SIMULATOR)

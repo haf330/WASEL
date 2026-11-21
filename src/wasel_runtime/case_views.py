@@ -17,6 +17,7 @@ from wasel_core.domain.coordination import (
     InboundMessage,
 )
 from wasel_core.memory.coordination import SQLiteCoordinationStore
+from wasel_runtime import live_checks
 from wasel_runtime.tracing import LANGFUSE_EU
 
 
@@ -367,6 +368,13 @@ def case_views(service, *, case_id=None, unsent=None):
             )
             if is_cancellation(store, case):
                 summary["kind"] = "Rejected cancellation"
+            # Step 5 (owner, 2026-11-22): the scorecard's message rules on this real case.
+            checked = live_checks.for_case(db, store, case)
+            summary["checks"] = checked
+            if case.is_open and checked["open_reasons"]:
+                reads = ", ".join(b["reads"] for b in checked["open_reasons"])
+                summary["flags"].append(f"Message broke a rule: {reads}")
+                summary["needs_you"] = True
             if case_id is not None:
                 return summary | {
                     "events": _timeline(
