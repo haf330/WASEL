@@ -179,6 +179,11 @@ def content(span, key: str, text: str | None) -> None:
     """Keep a model input or output on the step, only when recording content is on."""
     if _state["record_content"] and text is not None:
         span.set_attribute(f"wasel.content.{key}", text[:CONTENT_LIMIT])
+        # Langfuse shows a step's input and output from these names (2h).
+        if key in ("input", "text"):
+            span.set_attribute("langfuse.observation.input", text[:CONTENT_LIMIT])
+        elif key in ("output", "answer"):
+            span.set_attribute("langfuse.observation.output", text[:CONTENT_LIMIT])
 
 
 def trace_link() -> str | None:

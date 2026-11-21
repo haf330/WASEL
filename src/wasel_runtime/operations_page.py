@@ -281,7 +281,14 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
                 (
                     "Tracing",
                     ("on" if timers["tracing"]["on"] else "off")
-                    + f" (steps not recorded: {_t(timers['tracing']['recording_failures'])})",
+                    + f" (steps not recorded: {_t(timers['tracing']['recording_failures'])}); "
+                    + "Langfuse: "
+                    + (
+                        f"sending (batches not accepted: "
+                        f"{_t(timers['tracing']['langfuse_failures'])})"
+                        if timers["tracing"]["langfuse"]
+                        else "off (no keys)"
+                    ),
                     "",
                 ),
             ],

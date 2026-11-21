@@ -115,6 +115,9 @@ class ServiceSettings(Record):
     # and outputs are kept only with `tracing_content` (invented data; real-data policy open).
     tracing: StrictBool = True
     tracing_content: StrictBool = True
+    # 2h: also send spans to Langfuse (EU cloud) when LANGFUSE_PUBLIC_KEY and
+    # LANGFUSE_SECRET_KEY are set; without the keys nothing is sent.
+    tracing_langfuse: StrictBool = True
 
     @model_validator(mode="after")
     def check_operations_cidrs(self) -> Self:

@@ -154,12 +154,13 @@ class Service:
         # Tracing 2d: recording starts with the service, before any work can arrive.
         self.tracing = None
         if settings.service.tracing:
-            from wasel_runtime.tracing import configure, version_stamp
+            from wasel_runtime.tracing import configure, langfuse_exporter, version_stamp
 
             self.tracing = configure(
                 settings.span_store,
                 record_content=settings.service.tracing_content,
                 stamp=version_stamp(settings),
+                export=langfuse_exporter() if settings.service.tracing_langfuse else None,
             )
         if company is None:
             from wasel_runtime.simulator.company import SimulatedCompany
@@ -597,6 +598,8 @@ class Service:
             "tracing": {
                 "on": self.tracing is not None,
                 "recording_failures": self.tracing.recording_failures if self.tracing else 0,
+                "langfuse": bool(self.tracing and self.tracing.sender),
+                "langfuse_failures": self.tracing.export_failures if self.tracing else 0,
             },
         }
 

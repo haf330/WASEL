@@ -123,3 +123,16 @@ the agent chose (stage, check), marked `refused` with the rule's reason when a r
 `tool:<name>` for each tool use, also `refused` rather than failed when a rule refuses it; a
 `decision_refused` event when the decision cited messages or questions that do not exist.
 Refusals are counted but are not failures to chase.
+
+## Langfuse (step 2h)
+
+With `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set (in `.env`, which `serve` reads for these
+names, or the container environment), the service also sends every span to Langfuse's EU cloud
+(`LANGFUSE_HOST`, default `https://cloud.langfuse.com`) over OpenTelemetry HTTP at
+`/api/public/otel/v1/traces`, with the keys as Basic auth. Without both keys nothing is sent;
+`[service] tracing_langfuse = false` turns it off even with keys. Spans still go to the local store
+first; the Langfuse export has its own batch, so a slow or refusing Langfuse never delays the
+service or the store. Batches Langfuse does not accept are counted (`/health` →
+`tracing.langfuse_failures`; operations page "Langfuse: sending (batches not accepted: N)").
+Model inputs and outputs also carry `langfuse.observation.input` / `output` so Langfuse shows
+them. Tested against a local stand-in only; not yet against Langfuse itself (needs the keys).

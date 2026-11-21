@@ -1072,7 +1072,9 @@ failures named from the catalog, retries and fallbacks, links to later work and 
 The service records by default (`usage/spans.sqlite3`): incoming messages, turns, case wakes,
 deadlines (linked to what scheduled them), order jobs, operations actions, model calls (each
 try, fallback, tokens, cost, finish reason), company reads, map-service calls and message sends.
-Schema 28 adds the job link. See `docs/tracing.md`.
+Schema 28 adds the job link. Inside the coordination agent, each answer, action and tool use is
+a step. With `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` set, spans also go to Langfuse's EU cloud.
+See `docs/tracing.md`.
 
 ## Verification and continuous checks
 

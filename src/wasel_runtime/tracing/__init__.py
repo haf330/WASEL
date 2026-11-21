@@ -7,7 +7,7 @@ from pathlib import Path
 
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 
 from wasel_core import tracing
 from wasel_runtime.tracing.store import SpanStore, StoreExporter, first_cause, tree_text
@@ -20,6 +20,8 @@ __all__ = [
     "tree_text",
     "SpanStore",
     "CountingBatch",
+    "CountingExporter",
+    "langfuse_exporter",
 ]
 
 
@@ -79,17 +81,66 @@ class CountingBatch(SpanProcessor):
         self._drain()
 
 
+LANGFUSE_EU = "https://cloud.langfuse.com"
+
+
+class CountingExporter(SpanExporter):
+    """Sends spans to an outside service (Langfuse, 2h); a failed send is counted, never raised."""
+
+    def __init__(self, inner):
+        self.inner, self.failures = inner, 0
+
+    def export(self, spans):
+        try:
+            outcome = self.inner.export(spans)
+        except Exception:  # noqa: BLE001  sending traces must never stop the work
+            outcome = SpanExportResult.FAILURE
+        if outcome != SpanExportResult.SUCCESS:
+            self.failures += 1
+        return outcome
+
+    def shutdown(self) -> None:
+        self.inner.shutdown()
+
+
+def langfuse_exporter(environ=None, *, timeout: float = 10):
+    """Tracing 2h (owner: Langfuse's free EU cloud): an OpenTelemetry HTTP export to Langfuse,
+    or None while `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are not both set."""
+    import base64
+    import os
+
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+    environ = os.environ if environ is None else environ
+    public, secret = environ.get("LANGFUSE_PUBLIC_KEY"), environ.get("LANGFUSE_SECRET_KEY")
+    if not public or not secret:
+        return None
+    host = environ.get("LANGFUSE_HOST", LANGFUSE_EU).rstrip("/")
+    token = base64.b64encode(f"{public}:{secret}".encode()).decode()
+    return OTLPSpanExporter(
+        endpoint=f"{host}/api/public/otel/v1/traces",
+        headers={"Authorization": f"Basic {token}", "x-langfuse-ingestion-version": "4"},
+        timeout=timeout,
+    )
+
+
 @dataclass
 class Tracing:
     provider: TracerProvider
     store: SpanStore
     exporter: StoreExporter
     processor: SpanProcessor = field(repr=False)
+    sender: CountingExporter | None = None
 
     @property
     def recording_failures(self) -> int:
-        """Spans that could not be written or were dropped; shown on /health later (2g)."""
+        """Spans that could not be written or were dropped; shown on /health (2g)."""
         return self.exporter.failures + getattr(self.processor, "dropped", 0)
+
+    @property
+    def export_failures(self) -> int:
+        """Batches Langfuse did not accept (2h); the local store still has them."""
+        return self.sender.failures if self.sender else 0
 
     def flush(self) -> None:
         self.provider.force_flush()
@@ -124,6 +175,7 @@ def configure(
     record_content: bool = False,
     stamp: dict | None = None,
     batch: bool = True,
+    export=None,
 ) -> Tracing:
     """Record WASEL's spans in the local store. `batch=False` writes each span at once (tests
     and short commands); the service batches them off the request path."""
@@ -132,5 +184,9 @@ def configure(
     provider = TracerProvider(resource=Resource.create({"service.name": "wasel"}))
     processor = CountingBatch(exporter) if batch else SimpleSpanProcessor(exporter)
     provider.add_span_processor(processor)
+    sender = None
+    if export is not None:  # 2h: a second, separate batch so a slow service never delays the store
+        sender = CountingExporter(export)
+        provider.add_span_processor(CountingBatch(sender) if batch else SimpleSpanProcessor(sender))
     tracing.use_provider(provider, record_content=record_content, stamp=stamp)
-    return Tracing(provider, store, exporter, processor)
+    return Tracing(provider, store, exporter, processor, sender)

@@ -102,10 +102,22 @@ def ensure_service_storage(
         UsageLedger.open_or_initialize(geo.usage_ledger, geo.total_usage_usd)
 
 
+LANGFUSE_NAMES = ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_HOST")
+
+
+def _load_names(credentials_file, names) -> None:
+    """Fill only these names from the ignored credentials file; never execute it."""
+    for line in credentials_file.read_text(encoding="utf-8").splitlines():
+        name, separator, value = line.strip().partition("=")
+        if separator and name.strip() in names and value.strip():
+            os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
+
+
 def live_endpoint(settings, credentials_file=None):
     """The order model with its usage records in their own files (decision B1)."""
     if credentials_file is not None and credentials_file.is_file():
         load_credentials_file(credentials_file)
+        _load_names(credentials_file, LANGFUSE_NAMES)  # tracing 2h: optional Langfuse keys
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         raise ValueError("missing_credentials: OPENROUTER_API_KEY required")

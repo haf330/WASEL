@@ -434,6 +434,7 @@ coordination_seconds = 60
 geography_settings = "routing-intake.toml"   # optional, off when absent; paid calls
 tracing = true                  # every step recorded in usage/spans.sqlite3 (docs/tracing.md)
 tracing_content = true          # keep model inputs/outputs and texts (invented data)
+tracing_langfuse = true         # send spans to Langfuse when LANGFUSE_* keys are set
 
 [service.takeover]
 quiet_hours = 2
