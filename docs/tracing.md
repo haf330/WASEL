@@ -98,5 +98,5 @@ later for a sent message, and the draft timer's idle ticks (they start no trace)
 `order_turn` (topic, messages, replies, finished, confirmed, refusals, failure text) and
 `pickup_turn` (status) hold their model calls; each confirmed-order job pass holds `job_check`
 (geography status, blocked), `job_submit` (submission, persistence), `job_result_message` and
-`job_lookup`. A stopped job is named by its stop reason (`order_job.*`). Not covered by a
-dedicated test: none missing; the pickup turn is checked through the running service.
+`job_lookup`. A stopped job is named by its stop reason (`order_job.*`). The pickup turn is
+checked through the running service.
