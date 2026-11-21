@@ -320,6 +320,28 @@ def test_one_open_question_per_person_and_the_other_may_still_be_asked(tmp_path,
     assert started is not None
 
 
+def test_a_pending_details_check_does_not_block_a_first_question(tmp_path, models):
+    # Quick-set run after M152 (refused-both-firm, parcel-never-with-driver): the merchant's only
+    # unanswered message was the details check, and three refused asks flagged the case to staff.
+    play = started(
+        tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
+    )
+    [details_check] = sent_to(play, "Merchant")
+    assert "Please check the order details" in details_check
+    question = "What did the customer tell you about it?"
+    models.queue("decide", step("ask", ask=[ask("merchant", question)]))
+    models.m["decide"].default = step("wait")
+    asyncio.run(play.reply("holder", "I called twice around 10am, no answer."))
+    merchant = sent_to(play, "Merchant")
+    assert len(merchant) == 2 and question in merchant[-1]
+    assert inv.CONFIRM_AGAIN[0] in merchant[-1]  # the details check is asked for again
+    assert not models.m["decide"].seen[-1].get("not_done")
+    # A real question still waiting blocks the next one.
+    models.queue("decide", step("ask", ask=[ask("merchant", "Anything else?")]))
+    asyncio.run(play.reply("holder", "That is all I know."))
+    assert "one open question per person" in models.m["decide"].seen[-1]["not_done"][0]
+
+
 def test_notes_must_cite_real_messages_and_show_who_sent_them(tmp_path, models):
     play = started(
         tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")

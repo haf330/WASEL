@@ -175,7 +175,9 @@ the case is sent back to the report writer to rewrite, within the same three tri
 that does not match its schema gets; after three, the wake fails as for any unusable answer. The report instructions
 now ask for each person's limit on its own and a plain clash when the customer's and driver's
 times do not overlap; the decide instructions ask a direct question (did you call, which number,
-is the parcel with you) when a reply only repeats the record's reason.
+is the parcel with you) when a reply only repeats the record's reason. A details check, or its
+reminder, left unanswered does not count as an open question: the person can still be asked one,
+and it asks again for the details (M153); a pending question still blocks the next.
 
 **Busy merchants (CR-2).** When coordination is given the merchant outbox as its channel, a
 message to a merchant who is in an order or pickup is held and reported as accepted with a

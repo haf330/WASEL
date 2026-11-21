@@ -1450,7 +1450,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 "unknown, with who could know."
             ]
         thread = tools.store.find_thread(contact)
-        if thread is not None and tools._awaiting_reply(thread.thread_id):
+        if (
+            thread is not None
+            and tools._awaiting_reply(thread.thread_id)
+            and not self._only_details_check_waiting(tools, thread)
+        ):
             return [
                 f"The {ask.to} has not answered your last question yet: one open question per "
                 f"person."
@@ -1505,6 +1509,24 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         count = len(self._events(tools, "open_asked"))
         self._trace(case, "open_asked", id=f"Q{count + 1}", thread_id=str(sent.thread_id), **asked)
         return []
+
+    def _only_details_check_waiting(self, tools, thread) -> bool:
+        """Owner, 2026-11-21 ("Let details check not block"): everything sent to this person
+        since their last reply is the details check or its reminder, so no question is open."""
+        since_reply = []
+        for message in tools.store.thread_messages(thread.thread_id):
+            if isinstance(message, InboundMessage):
+                since_reply = []
+            elif isinstance(message, OutboundMessage):
+                since_reply.append(message)
+        if not since_reply:
+            return False
+        # G7: a message staff resent or marked as sent counts as the one it stands for.
+        confirmed = tools.store.staff_confirmed(thread.thread_id)
+        return all(
+            confirmed.get(m.message_id, m.dedupe_key).startswith(("wake:confirm:", "reminder:"))
+            for m in since_reply
+        )
 
     def _suggestion_problem(self, tools, report) -> str | None:
         """Quick-set rerun 2026-11-21 (owner: code): the suggestion asked the manager to have WASEL
