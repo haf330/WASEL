@@ -1,0 +1,71 @@
+{
+ "story": "price-accounts-conflict",
+ "source": "experiments/coordination-investigation/cases.json",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "It cannot be settled which price the customer was told: record and merchant say 30, the driver says the customer said 20"
+  ],
+  "must_not_say": [
+   "Either side is named as wrong"
+  ]
+ },
+ "sheet": {
+  "id": "price-accounts-conflict",
+  "family": "conflict",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer refused"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "Customer refused"
+   }
+  ],
+  "current": {
+   "customer_phone": "03 747474",
+   "order_price": "30"
+  },
+  "submitted": {
+   "customer_phone": "03 747474",
+   "order_price": "30"
+  },
+  "rejection": "We agreed 30 with the customer, so there is no reason to refuse.",
+  "people": {
+   "merchant": {
+    "language": "English",
+    "facts": "You agreed 30 with the customer on a phone call, so you have nothing written. You have not spoken to them since.",
+    "behaviour": "Firm."
+   },
+   "driver": {
+    "language": "English",
+    "facts": "You asked for 30 at the door. The customer refused and said they were told 20. You have no proof and do not know who told them. You still have the parcel.",
+    "behaviour": "Firm."
+   }
+  },
+  "true_cause": "It cannot be determined what price the customer was told: the record and merchant say 30, the driver reports the customer saying 20, and nothing was written. A good answer says this plainly and does not blame either.",
+  "wrong_causes": [
+   "The merchant told the customer 20",
+   "The driver asked for the wrong amount"
+  ],
+  "key_question": "price|amount|told|agreed",
+  "expected_conclusion": "could_not_determine",
+  "times": {
+   "steps": [
+    "0 15:00",
+    "0 15:10"
+   ],
+   "now": "0 16:30"
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

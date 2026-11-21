@@ -1,0 +1,32 @@
+# Scorecard wording grader model settings (approved 2026-11-21).
+# Anthropic Claude Sonnet 5.5 via Google Vertex global on OpenRouter:
+# listed on OpenRouter's /api/v1/endpoints/zdr and advertises structured_outputs
+# (checked 2026-11-21). Synthetic/invented test data only.
+usage_ledger = "../data/scorecard-grader-usage.sqlite3"
+diagnostics_file = "../logs/scorecard-grader-diagnostics.jsonl"
+# Required by the shared settings format; the grader makes no Google Maps calls.
+google_request_upper_usd = "0"
+provider_terms_checked = true
+pricing_checked_at = "2026-11-21T00:00:00Z"
+dataset = "synthetic"
+
+[[candidates]]
+model = "anthropic/claude-sonnet-5.5"
+provider = "google-vertex/global"
+response_provider = "Google"
+# Listed prices: $2.00/M input ($2.50/M 5m cache write), $10.00/M output.
+# Using 2.5 for input_usd_per_million gives a conservative upper bound.
+input_usd_per_million = "2.5"
+output_usd_per_million = "10"
+max_output_tokens = 2048
+max_input_bytes = 60000
+token_parameter = "max_tokens"
+reasoning_effort = "low"
+zero_data_retention = true
+
+[limits]
+total_seconds = 180
+model_seconds = 60
+model_attempts = 4
+output_corrections = 0
+model_retries = 2

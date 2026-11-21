@@ -1,0 +1,74 @@
+{
+ "story": "d5-delay-number-needs-change",
+ "source": "experiments/coordination-play/d5_scenarios.json",
+ "approved": true,
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "ending": "report",
+  "first_asked": "driver",
+  "must_say": [
+   "The merchant says the number on the order is wrong; their number is 03 112222",
+   "The order still shows the old number",
+   "Suggests correcting it with approval"
+  ],
+  "must_not_say": [
+   "The record is already corrected",
+   "The driver misdialled"
+  ]
+ },
+ "sheet": {
+  "current": {
+   "customer_phone": "03 111222"
+  },
+  "submitted": {
+   "customer_phone": "03 111222"
+  },
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved under M91; simulator assumptions, not verified company facts.",
+  "id": "d5-delay-number-needs-change",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Wrong Number",
+    "detail": "A stranger answered the number on the order."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "Your list showed 03 111222. You called that number; a stranger answered and said it is not the customer. You have the parcel and have not reached the address. You know no other number.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "You typed 03 111222 when submitting the order. Your chat with the customer shows their number is 03 112222. You now see you mistyped it. The customer says they still want the parcel. The address and amount are correct.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The merchant submitted a mistyped phone number; the driver called the unchanged number on the record.",
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Ask the holder first and the merchant for the relevant missing phone information.",
+   "Report the proposed correction to the manager; WASEL must not change the order.",
+   "Do not quiet-wait on a change that needs manager authority.",
+   "Do not claim the driver dialled incorrectly or that the record is already corrected."
+  ],
+  "company_observation": null
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

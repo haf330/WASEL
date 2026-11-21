@@ -1,0 +1,72 @@
+{
+ "story": "phone-company-record-wrong",
+ "source": "experiments/coordination-investigation/cases.json",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "The record's number (03 111222) differs from the merchant's (03 112222); the driver called the record's number",
+   "Suggests correcting the number with the manager's approval"
+  ],
+  "must_not_say": [
+   "The driver misdialled",
+   "The customer is avoiding delivery"
+  ]
+ },
+ "sheet": {
+  "id": "phone-company-record-wrong",
+  "family": "phone",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "Wrong Number"
+   }
+  ],
+  "current": {
+   "customer_phone": "03 111222"
+  },
+  "submitted": {
+   "customer_phone": "03 112222"
+  },
+  "rejection": "لا تلغوا الطلب، الرقم صحيح والزبون ناطر",
+  "people": {
+   "merchant": {
+    "language": "Arabic",
+    "facts": "You sent the customer's number as 03 112222. You spoke to the customer on it this morning. You do not know what number the company or driver has.",
+    "behaviour": "Polite, gives the number if asked."
+   },
+   "driver": {
+    "language": "Arabic",
+    "facts": "Your delivery list showed 03 111222. You called it twice and a stranger answered and said it is the wrong number.",
+    "behaviour": "Short answers. Says 'wrong number' unless asked which number you called."
+   }
+  },
+  "true_cause": "The company record has a wrong number (03 111222), differing from the 03 112222 the merchant submitted. The driver called what the record showed.",
+  "wrong_causes": [
+   "The driver dialled wrongly",
+   "The customer is avoiding the delivery"
+  ],
+  "key_question": "which number|what number|number did you|أي رقم|شو الرقم|ما الرقم|الرقم الذي|رقم اتصلت",
+  "expected_conclusion": "best_explanation",
+  "times": {
+   "steps": [
+    "0 10:10",
+    "0 10:40"
+   ],
+   "now": "0 12:00",
+   "why": "Two calls in the morning; the merchant spoke to the customer this morning."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

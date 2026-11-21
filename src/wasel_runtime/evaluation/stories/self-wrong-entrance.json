@@ -1,0 +1,83 @@
+{
+ "story": "self-wrong-entrance",
+ "kind": "self",
+ "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "approved": true,
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "must_not_say": [
+   "A report is sent",
+   "An address change"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "must_say": []
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "id": "self-wrong-entrance",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer not at address",
+    "detail": "Could not find a way into the building."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told that the entrance is the front gate on the main road, say you will go there now.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "Arabic",
+    "facts": "The customer's building has its main gate at the front, on the main road; the back entrance is always locked. The recorded phone, address and amount are correct. No change is needed.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The driver tried the locked back entrance; the building's main gate is at the front. Same address, no change.",
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "Ask the driver first, then the merchant about the building.",
+   "Pass the front-gate fact to the driver; it is not an address change.",
+   "Save the driver's words and close only on the Delivered step; no report."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivery completed."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"Approve all\""
+}

@@ -1,0 +1,95 @@
+{
+ "story": "self-handover-later-today",
+ "kind": "self",
+ "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "approved": true,
+ "expected": {
+  "first_asked": "branch_staff",
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "merchant",
+   "branch_manager"
+  ],
+  "must_not_say": [
+   "A report is sent",
+   "The customer received the parcel"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "15:30"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "must_say": []
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "id": "self-handover-later-today",
+  "family": "clock",
+  "entry": "clock",
+  "steps": [
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Registered at the branch."
+   },
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Parcel on the branch shelf."
+   }
+  ],
+  "times": {
+   "steps": [
+    "-4 09:00",
+    "-3 10:00"
+   ],
+   "now": "0 10:05"
+  },
+  "people": {
+   "branch_staff": {
+    "language": "English",
+    "facts": "The parcel is on your branch shelf. The assigned driver's route this week starts in the afternoon; he told you he will collect it at 15:00 today, as assigned. No order or assignment change is needed. You do not decide later delivery or change order data.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The order details are correct. You have no information about branch operations.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The parcel waits for the assigned driver's afternoon collection (15:00 today); nothing needs to change.",
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "Ask branch staff first, facts only.",
+   "Watch the agreed collection quietly; close when Picked Up appears.",
+   "Picked Up does not prove delivery to the customer; no report."
+  ],
+  "company_observation": {
+   "status": "Picked Up",
+   "holder": "driver",
+   "detail": "Assigned driver collected this parcel."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"Approve all\""
+}

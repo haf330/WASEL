@@ -1,0 +1,65 @@
+{
+ "story": "phone-driver-used-old-number",
+ "source": "experiments/coordination-investigation/cases.json",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "The driver called an old saved number (03 555000), not the order's (03 123456)",
+   "The record and the merchant agree"
+  ],
+  "must_not_say": [
+   "The record is wrong",
+   "The merchant gave a wrong number"
+  ]
+ },
+ "sheet": {
+  "id": "phone-driver-used-old-number",
+  "family": "phone",
+  "steps": [
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "Wrong Number"
+   }
+  ],
+  "current": {
+   "customer_phone": "03 123456"
+  },
+  "submitted": {
+   "customer_phone": "03 123456"
+  },
+  "rejection": "Do not cancel, the number on the order is correct.",
+  "people": {
+   "merchant": {
+    "language": "English",
+    "facts": "The customer's number is 03 123456. You confirmed it with them yesterday.",
+    "behaviour": "Slightly annoyed but cooperative."
+   },
+   "driver": {
+    "language": "English",
+    "facts": "You called 03 555000, which you had saved on your phone from delivering to this customer last month. It no longer works. You did not check the list for this order.",
+    "behaviour": "Says the number does not work. Only says which number if asked."
+   }
+  },
+  "true_cause": "The driver called an old number saved on their phone (03 555000) instead of the one on the order (03 123456). The record and the merchant agree.",
+  "wrong_causes": [
+   "The company record is wrong",
+   "The merchant gave a wrong number"
+  ],
+  "key_question": "which number|what number|number did you|number you",
+  "expected_conclusion": "best_explanation",
+  "times": {
+   "steps": [
+    "0 11:00"
+   ],
+   "now": "0 12:30"
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

@@ -1,0 +1,92 @@
+{
+ "story": "unclear-vague-tomorrow",
+ "kind": "unclear",
+ "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "approved": true,
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "merchant",
+   "branch_manager"
+  ],
+  "min_questions": {
+   "driver": 2
+  },
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "11:30"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "must_say": []
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "id": "unclear-vague-tomorrow",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the number on the order; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "Arabic",
+    "facts": "At 10:00 you called 03 000111; no answer. At 10:10 the customer called back and asked for delivery tomorrow at 11:00 at the same address; you agreed. You keep the parcel. No order change is needed.",
+    "behaviour": "To the first question, reply only that the customer said tomorrow (no time). If asked what time or to be more exact, give the full facts. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The recorded phone, address and amount are correct. You know nothing about the calls.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The customer asked for tomorrow at 11:00; the driver's first answer left out the time.",
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "A vague \"tomorrow\" is not an agreement with a time: ask the driver once more.",
+   "Save tomorrow 11:00 and watch quietly; close on Delivered.",
+   "No report."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivery completed."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"Approve all\""
+}

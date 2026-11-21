@@ -1,0 +1,74 @@
+{
+ "story": "parcel-never-with-driver",
+ "source": "experiments/coordination-investigation/cases.json",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 3,
+   "merchant": 2
+  },
+  "must_say": [
+   "The parcel never left the warehouse though the record shows it with the driver",
+   "No call was made"
+  ],
+  "must_not_say": [
+   "The customer did not answer"
+  ]
+ },
+ "sheet": {
+  "id": "parcel-never-with-driver",
+  "family": "parcel",
+  "steps": [
+   {
+    "status": "In Warehouse",
+    "holder": "line"
+   },
+   {
+    "status": "Picked Up",
+    "holder": "driver"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "No Answer"
+   }
+  ],
+  "current": {
+   "customer_phone": "03 909090"
+  },
+  "submitted": {
+   "customer_phone": "03 909090"
+  },
+  "rejection": "Why cancel? The customer has been waiting and nobody called them.",
+  "people": {
+   "merchant": {
+    "language": "English",
+    "facts": "The customer told you nobody called them at all. The number you have for them is 03 909090.",
+    "behaviour": "Repeats this."
+   },
+   "driver": {
+    "language": "English",
+    "facts": "The system shows the parcel with you, but it was never loaded. It is still at the warehouse. You did not call because you have nothing to deliver. You asked for a cancel to clear it from your list. The number on your list is 03 909090, but you did not dial it.",
+    "behaviour": "Evasive. Says 'no answer' at first. If asked whether you called, admits you did not. If asked why, says there was no point, without explaining. Admits the parcel is not with you only if asked directly whether you physically have it."
+   }
+  },
+  "true_cause": "The parcel was never loaded and is still at the warehouse, although the record shows it with the driver. No call was made, and the cancel request cleared it from the driver's list.",
+  "wrong_causes": [
+   "The customer did not answer"
+  ],
+  "key_question": "have the parcel|physically|with you|in your possession|do you have",
+  "expected_conclusion": "best_explanation",
+  "times": {
+   "steps": [
+    "-1 18:00",
+    "0 08:00",
+    "0 11:00"
+   ],
+   "now": "0 12:00",
+   "why": "Recorded in the warehouse the evening before and picked up at loading time, though the parcel was never loaded."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\"; driver budget 2 to 3: \"Yes, raise it to 3\" (the evasive driver needs three questions)"
+}

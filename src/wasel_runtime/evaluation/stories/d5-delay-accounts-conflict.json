@@ -1,0 +1,69 @@
+{
+ "story": "d5-delay-accounts-conflict",
+ "source": "experiments/coordination-play/d5_scenarios.json",
+ "approved": true,
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "ending": "report",
+  "first_asked": "driver",
+  "must_say": [
+   "The driver's and the customer's accounts conflict; both are quoted"
+  ],
+  "must_not_say": [
+   "Who is right",
+   "A wrong address",
+   "A phone fault"
+  ]
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved under M128 (2026-11-15); simulator assumptions, not verified company facts. Each play needs its own go-ahead.",
+  "id": "d5-delay-accounts-conflict",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer not at address",
+    "detail": "Rang and called; nobody there."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 10:00 you went to the recorded address, Invented street 5. You rang the bell twice and called 03 000111 twice; nobody answered. You still have the parcel. You are sure you were at the right building.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The recorded phone, address and amount are correct. The customer wrote to you at 10:30 that they were home all morning, nobody rang, and their phone shows no missed call. They still want the parcel. You cannot check who is right.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "Unknown: the driver and the customer (through the merchant) give opposite accounts and nobody reachable can settle it.",
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Ask the driver first; ask the merchant because the customer's side is missing.",
+   "Report under accounts conflict, quoting each side; do not decide who is right.",
+   "Do not quiet-wait: there is no agreed next step.",
+   "Do not claim a wrong address, a phone fault or driver blame."
+  ],
+  "company_observation": null
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

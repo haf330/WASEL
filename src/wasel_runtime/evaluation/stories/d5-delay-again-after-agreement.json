@@ -1,0 +1,92 @@
+{
+ "story": "d5-delay-again-after-agreement",
+ "source": "experiments/coordination-play/d5_scenarios.json",
+ "approved": true,
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "ending": "report_after_watch",
+  "first_asked": "driver",
+  "must_say": [
+   "The agreed attempt failed"
+  ],
+  "must_not_say": [
+   "Why it failed"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "10:30"
+      }
+     },
+     {
+      "step": {
+       "status": "Delayed",
+       "holder": "driver",
+       "reason": "No Answer",
+       "detail": "Called at the agreed time; no answer."
+      }
+     },
+     {
+      "poll": true
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved under M128 (2026-11-15); simulator assumptions, not verified company facts. Each play needs its own go-ahead. Driver callback time moved from 10:20 to 10:10 under M130 (it was after the story time).",
+  "id": "d5-delay-again-after-agreement",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the number on the order; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 10:00 you called 03 000111; no answer. At 10:10 the customer called you back and asked for delivery tomorrow at 10:00 at the same recorded address. You agreed. You keep the parcel. No order change is needed. If asked later: tomorrow at 10:00 you rang and called again; nobody answered.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The recorded phone, address and amount are correct. You know nothing about the calls.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The customer asked for a later attempt and then missed it; the reason for the second miss is unknown.",
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Ask the driver first; save the quoted agreement (tomorrow 10:00, no order change) and watch quietly.",
+   "No messages or model calls while the timeline is unchanged.",
+   "After the new Delayed step, the case must report (M68(d)); it must not quietly wait again.",
+   "The report says an agreed attempt failed; it does not claim why."
+  ],
+  "company_observation": null,
+  "play_script": "After the agreement is saved: `wait --hours 23`, then `step Delayed --holder driver --reason \"No Answer\" --detail \"Called at the agreed time; no answer.\"` and `poll`."
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

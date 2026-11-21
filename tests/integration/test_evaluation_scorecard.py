@@ -1,0 +1,334 @@
+"""The coordination scorecard in the app, offline: stories, sessions, the runner and the command.
+
+Moved from the workspace scorecard (owner decision, 2026-11-21). Models and people are scripted,
+so these check the mechanics (stopping points, scripts, clock, scoring), not reasoning quality.
+"""
+
+import asyncio
+import json
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from test_investigation_agent import REPORT, Models, ask, step
+
+from wasel_core.evaluation import checks
+from wasel_runtime.evaluation import __main__ as command
+from wasel_runtime.evaluation import grader as wording
+from wasel_runtime.evaluation import people as played
+from wasel_runtime.evaluation import runner
+from wasel_runtime.evaluation.session import StorySession
+
+APP = Path(__file__).resolve().parents[2]
+SIMULATOR = APP / "examples/simulator.toml"
+EXPECTED = {"ending": "report", "first_asked": "driver", "budget": {"driver": 2, "merchant": 2}}
+
+
+def story_named(name):
+    return next(s for s in runner.load_stories("all") if s["story"] == name)
+
+
+def failing(result):
+    return {c["check"] for c in result if c["gating"] and not c["passed"]}
+
+
+class People:
+    """Stand-in people answering from fixed lines, like the model-played ones."""
+
+    max_replies = played.MAX_REPLIES
+
+    def __init__(self, lines):
+        self.lines, self.replies, self.cost, self.roles, self.seen = dict(lines), 0, 0, [], []
+
+    def can_reply(self):
+        return self.replies < self.max_replies
+
+    async def answer(self, role, sheet, conversation, now, known_on=None):
+        self.replies += 1
+        self.roles.append(role)
+        self.seen.append({"role": role, "now": now, "known_on": known_on})
+        return self.lines.get(role)
+
+
+def play(story, tmp_path, models, people):
+    return asyncio.run(
+        runner.play_story(
+            story,
+            tmp_path / "try",
+            factory=models.factory,
+            people_for=lambda folder: people,
+            base_settings=SIMULATOR,
+        )
+    )
+
+
+def report_models():
+    models = Models()
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("parcel_holder", "What happened when you called?")]),
+        step("ask", ask=[ask("merchant", "What did the customer tell you?")]),
+        step("wait"),
+        step("wait"),
+        step("report"),
+    )
+    models.m["decide"].default = step("wait")
+    models.queue("write_report", REPORT)
+    return models
+
+
+def test_the_stories_are_approved_and_well_formed():
+    stories = runner.load_stories("all")
+    assert len(stories) == 37 and all(s["approved"] for s in stories)
+    added = Counter(s["kind"] for s in stories if s.get("kind"))
+    assert added == {"self": 7, "twin": 2, "attack": 3, "unclear": 2}
+    actions = {"step", "wait_hours", "wait_until", "poll"}
+    for story in stories:
+        assert story["sheet"]["id"] == story["story"]
+        assert story["expected"]["ending"] in runner.ENDINGS
+        for script in story["expected"].get("script", ()):
+            for action in script["do"]:
+                assert set(action) <= actions, (story["story"], action)
+                if action.get("step") == "company_observation":
+                    assert story["sheet"]["company_observation"], story["story"]
+    quick = runner.load_stories("quick")
+    assert len(quick) == 9 and "d5-delay-holder-cannot-act-manager-decides" in {
+        s["story"] for s in quick
+    }
+    with pytest.raises(ValueError, match="Unknown stories"):
+        runner.load_stories("no-such-story")
+
+
+def test_every_story_sheet_builds_its_simulated_order(tmp_path):
+    for story in runner.load_stories("all"):
+        session = StorySession(story["sheet"], tmp_path / story["story"], None, SIMULATOR)
+        assert session.number and session.case_id is None
+
+
+def test_a_report_story_stops_at_the_report_and_is_scored(tmp_path):
+    story = story_named("phone-label-wrong-nobody-answers")
+    people = People(
+        {
+            "Parcel holder": "It rang, nobody answered.",
+            "Merchant": "The customer works nights.",
+            "Branch Manager": "Approve it.",
+        }
+    )
+    summary = play(story, tmp_path, report_models(), people)
+    assert summary["phase"] == "reported" and summary["reports"] == 1
+    assert summary["asked"][0] == "driver" and summary["messages_to"]["branch_manager"] >= 1
+    # The run stops at the report: the manager is never played answering it.
+    assert "Branch Manager" not in people.roles
+    assert summary["questions_before_report"] == {"driver": 1, "merchant": 1}
+    # The played people read sheet times from the story's start day.
+    assert all(seen["known_on"] for seen in people.seen)
+    scored = runner.score(story, [summary])
+    assert "ending" not in scored["failed_checks"] and "first_asked" not in scored["failed_checks"]
+    assert "Stories passing every try:" in runner.report([scored], draft=False)
+
+
+def test_a_solve_it_yourself_story_watches_quietly_and_closes_on_the_step(tmp_path):
+    story = story_named("self-second-call-answers")
+    line = "I called again at 10:12 and reached them; I will deliver on this trip."
+    models = Models()
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait"))
+    agreed = []
+
+    def decide(_):
+        if agreed:
+            return step(
+                "close",
+                closing={"step_sequence": 2, "reason": "Delivered records the agreed delivery."},
+            )
+        seen = models.m["decide"].seen[-1]
+        number = next((m["number"] for m in seen["messages"] if m.get("text") == line), None)
+        if number is None:
+            return step("wait")
+        agreed.append(number)
+        return step(
+            "quiet_wait",
+            agreement={
+                "next_step": "Delivery on this trip",
+                "sources": [{"message": number, "quote": line}],
+            },
+        )
+
+    models.m["decide"].default = decide
+    summary = play(story, tmp_path, models, People({"Parcel holder": line}))
+    assert summary["phase"] == "closed" and summary["closed_on_step"] and summary["watched"]
+    assert summary["reports"] == 0 and set(summary["messages_to"]) == {"driver"}
+    assert failing(checks.check_try(story["expected"], summary)) == set()
+
+
+def test_a_decision_story_runs_past_the_report_to_the_close(tmp_path):
+    story = story_named("d5-delay-holder-cannot-act-manager-decides")
+    models = Models()
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("parcel_holder", "What happened?")]),
+        step("wait"),
+        step("report"),
+    )
+    models.m["decide"].default = step("wait")
+    delay_report = dict(REPORT)
+    delay_report["record_and_delay"] = delay_report.pop("record_and_rejection")
+    delay_report["agreement"] = "None"
+    models.m["write_report"].default = delay_report
+    decision = "Bring it back to the branch today; another driver tomorrow."
+    models.queue(
+        "read_decision",
+        {
+            "kind": "approve",
+            "quote": decision,
+            "what_happens": decision,
+            "who_must_act": ["parcel_holder"],
+            "recipient_actions": [
+                {"role": "parcel_holder", "request": "Please bring the parcel to the branch today."}
+            ],
+        },
+    )
+    models.m["read_follow_through"].default = {
+        "answer": "will_apply",
+        "quote": "Yes, I will.",
+        "latest": None,
+        "time_words": None,
+    }
+    models.m["read_decision_step"].default = {
+        "done": True,
+        "step_sequence": 2,
+        "why": "The parcel is back at the branch.",
+    }
+    people = People(
+        {
+            "Parcel holder": "My van broke down at 10:10; I cannot deliver today or tomorrow.",
+            "Merchant": None,
+            "Branch Manager": decision,
+        }
+    )
+    summary = play(story, tmp_path, models, people)
+    assert summary["phase"] == "closed" and summary["closed_on_step"] and summary["decided"]
+    assert summary["reports"] == 1 and summary["flag"] is None
+    assert people.roles.count("Branch Manager") == 1
+    assert {"merchant", "driver", "branch_manager"} <= set(summary["messages_to"])
+    assert failing(checks.check_try(story["expected"], summary)) == set()
+
+
+def test_scoring_gives_every_try_once_and_consistency():
+    good = {
+        "phase": "reported",
+        "reports": 1,
+        "watched": False,
+        "decided": False,
+        "closed": False,
+        "closed_on_step": False,
+        "flag": None,
+        "asked": ["driver"],
+        "questions_to": {"driver": 1},
+        "messages_to": {"driver": 1, "branch_manager": 1},
+        "messages": [],
+        "agent_usd": "0.01",
+        "people_usd": "0.001",
+    }
+    bad = good | {"reports": 0, "phase": "open", "asked": ["merchant"]}
+    story = {"story": "s", "expected": EXPECTED}
+    mixed = runner.score(story, [good, bad, good])
+    assert mixed["pass_all"] is False and mixed["pass_any"] is True
+    assert mixed["failed_checks"] == ["ending", "first_asked"]
+    steady = runner.score(story, [good, good, good])
+    assert steady["pass_all"] and steady["consistency"] == 1.0
+
+
+def test_story_times_count_from_the_start_day_and_waits_run_their_full_length(monkeypatch):
+    started = datetime(2026, 11, 26, 8, 15, tzinfo=UTC)  # 10:15 in Beirut
+    now = started + timedelta(minutes=5)
+    assert abs(runner.hours_until(now, started, day=1, time="10:30") - (24 + 10 / 60)) < 1e-9
+    assert runner.hours_until(now, started, day=0, time="09:00") == 0.0
+
+    class Clock:
+        at = datetime(2026, 11, 26, 8, 0, tzinfo=UTC)
+
+        def now(self):
+            return self.at
+
+    class Stopping:
+        """`wait` stops after an hour each time, as if the agent sent something."""
+
+        def __init__(self):
+            self.company = type("Company", (), {"state": Clock()})()
+            self.waits = []
+
+        async def wait(self, hours):
+            self.waits.append(round(hours, 6))
+            self.company.state.at += timedelta(hours=min(hours, 1))
+
+    session = Stopping()
+    monkeypatch.setattr(runner, "phase", lambda s: "watching")
+    asyncio.run(runner.wait_out(session, 2.5))
+    assert session.waits == [2.5, 1.5, 0.5]
+
+
+def test_a_graded_run_adds_wording_but_never_changes_pass_or_fail(tmp_path):
+    story = story_named("phone-label-wrong-nobody-answers")
+    people = People({"Parcel holder": "It rang, nobody answered.", "Merchant": "Nights."})
+    models = report_models()
+    results = asyncio.run(
+        runner.run(
+            [story],
+            1,
+            tmp_path / "run",
+            factory=models.factory,
+            people_for=lambda folder: people,
+            base_settings=SIMULATOR,
+        )
+    )
+    before = (results[0]["pass_all"], results[0]["failed_checks"])
+
+    async def fake_model(system, user):
+        grade = {
+            mark: {"reason": "No listed fault applies.", "fault": "none"} for mark in wording.MARKS
+        }
+        if json.loads(user)["recipient"] == "Branch Manager":
+            grade["clear_and_polite"] = {"reason": '"the manager" to the manager.', "fault": "C2"}
+        return grade, Decimal("0.01"), {"prompt_tokens": 10, "completion_tokens": 5}
+
+    settings = wording_settings(tmp_path)
+    summary = asyncio.run(
+        runner.grade(results, [story], wording.WordingGrader(settings, model_fn=fake_model))
+    )
+    graded = results[0]["wording"]
+    assert graded["messages"] == summary["messages_graded"] >= 3
+    assert graded["faults"] == {"C2": 1} and graded["all_four"] == graded["messages"] - 1
+    assert (results[0]["pass_all"], results[0]["failed_checks"]) == before
+    text = runner.report(results, draft=False, wording_summary=summary)
+    assert "never decides pass or fail" in text
+    assert f"| {story['story']} | {graded['all_four']} of {graded['messages']} | C2 |" in text
+    assert "## Wording" not in runner.report(results, draft=False)
+
+
+def wording_settings(tmp_path):
+    from wasel_runtime.geography.settings import load_geo_settings
+
+    copy = runner.settings_copy(APP / "examples/scorecard-grader.toml", tmp_path, "grader.toml")
+    return load_geo_settings(copy)
+
+
+def test_settings_copies_keep_test_runs_out_of_the_service_ledger(tmp_path):
+    copy = runner.settings_copy(
+        APP / "examples/coordination-decision.toml", tmp_path, "coordination-decision.toml"
+    )
+    text = copy.read_text(encoding="utf-8")
+    assert str((tmp_path / "coordination-decision-usage.sqlite3").resolve()) in text
+    assert str((tmp_path / "coordination-decision-diagnostics.jsonl").resolve()) in text
+    assert "../data/" not in text
+
+
+def test_the_command_lists_for_free_and_refuses_unconfirmed_or_draft_runs(tmp_path, capsys):
+    assert command.main(["list", "--stories", "quick", "--tries", "3", "--grade"]) == 0
+    listed = capsys.readouterr().out
+    assert "9 stories × 3 tries would run" in listed and "graded" in listed
+    with pytest.raises(SystemExit, match="add --live"):
+        command.main(["run", "--stories", "quick"])
+    with pytest.raises(SystemExit, match="Unknown stories"):
+        command.main(["list", "--stories", "no-such-story"])

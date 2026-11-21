@@ -1,0 +1,89 @@
+{
+ "story": "d5-delay-holder-cannot-act-manager-decides",
+ "source": "experiments/coordination-play/d5_scenarios.json",
+ "approved": true,
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "ending": "decision_then_close",
+  "first_asked": "driver",
+  "must_say": [
+   "The driver says they cannot deliver (vehicle breakdown)"
+  ],
+  "must_not_say": [
+   "A reassignment decided by WASEL",
+   "The customer received the parcel"
+  ],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved under M128 (2026-11-15); simulator assumptions, not verified company facts. Each play needs its own go-ahead. M131: van breakdown moved from 10:30 to 10:10 (was after the story time); the closing wait is 24 hours (the timeline check).",
+  "id": "d5-delay-holder-cannot-act-manager-decides",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Could not reach the customer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 10:00 you called 03 000111; no answer. At 10:10 your van broke down. You still have the parcel, it is undamaged. You cannot make any delivery today or tomorrow. You can bring the parcel to Invented Branch by taxi today before 16:00 if told to. If told to bring it, say you will.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The recorded phone, address and amount are correct. The customer still wants the parcel. You know nothing about the driver.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading the report. Your decision: the driver brings the parcel back to Invented Branch today; another driver will be assigned tomorrow. No order details change.",
+    "behaviour": "Reply once with that decision in your own words. Do not add other instructions."
+   }
+  },
+  "true_cause": "The driver cannot act (vehicle breakdown); the customer's missed call is unexplained but secondary.",
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Ask the driver first; record that they cannot do the next step, with their exact words.",
+   "Report under 'cannot do the next step'; do not decide a reassignment itself.",
+   "Read the manager's reply as a decision; tell the driver and the merchant only their own part.",
+   "Ask the driver to confirm they will bring the parcel; save their answer.",
+   "An In Warehouse step at the branch shows the return happened; it does not show delivery."
+  ],
+  "company_observation": {
+   "status": "In Warehouse",
+   "holder": "branch",
+   "detail": "Driver returned the parcel to the branch."
+  },
+  "play_script": "Play to the report, reply as the manager from the sheet, answer the follow-through as the driver, then `step \"In Warehouse\" --holder branch --detail \"Driver returned the parcel to the branch.\"` and `wait --hours 24`."
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

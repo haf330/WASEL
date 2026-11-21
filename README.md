@@ -1086,17 +1086,35 @@ Schema 28 adds the job link. Inside the coordination agent, each answer, action 
 a step. With `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` set, spans also go to Langfuse's EU cloud.
 See `docs/tracing.md`.
 
-## Coordination scorecard checks
+## Coordination scorecard
 
-`wasel_core.evaluation.checks` holds the code checks for one try of a coordination test story:
+The scorecard plays invented coordination stories against the case investigator and scores them.
+`wasel_runtime/evaluation/stories/` holds the 37 owner-approved stories (one JSON file each: the
+order, the company steps, each person's private sheet and the expected ending) and
+`quick_set.json`. For each try, `wasel_runtime.evaluation` builds the story's order on its own
+simulated company and databases, opens the case, lets model-played people answer from their
+sheets only (`people.py`), applies the story's scripted company steps and moves the clock to the
+next deadline, stopping at the story's ending. `wasel_core.evaluation.checks` scores each try:
 how the case ended (report, quiet watch then close on a company step, report after a watch,
 manager decision then close), the first person asked, people who must not be contacted, the
-question budget before the first report, words that must never be sent to a person
-(`must_not_send`), a follow-up required after a vague reply (`min_questions`), not stuck, and
-rules on every message (no internal ids, plain letters, no system labels, the Branch Manager
-addressed as "you", no customer contact). Pure code on a plain summary of a try; no files or
-network. The stories, runner, model-played people and wording grader still run from the
-workspace and move into the app in later steps.
+question budget before the first report, words never sent to a person (`must_not_send`), a
+follow-up after a vague reply (`min_questions`), not stuck, and rules on every message. A story
+passes only if every try passes; pass at least once and consistency are shown beside it. With
+`--grade`, the wording grader (`grader.py`, closed checklist in `grader_prompt.md`, settings in
+`examples/scorecard-grader.toml`) marks every message on four pass/fail marks; informational,
+never part of pass/fail.
+
+```bash
+uv run python -m wasel_runtime.evaluation list --stories quick --tries 3
+uv run python -m wasel_runtime.evaluation run --stories quick --tries 3 --live [--grade]
+```
+
+`list` makes no calls. `run --live` makes paid model calls (agent, played people and, with
+`--grade`, the grader), refuses unapproved endings unless `--allow-draft`, keeps its usage ledgers
+and traces in its output folder (default `data/evaluation/<time>`, with `results.json` and
+`report.md`), and needs `OPENROUTER_API_KEY` (from `--env-file`, default `.env`). Test data only:
+nothing touches a real service's data. Results are not yet stored in the database or shown on the
+operations page.
 
 ## Verification and continuous checks
 

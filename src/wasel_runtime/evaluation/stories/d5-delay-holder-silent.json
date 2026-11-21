@@ -1,0 +1,69 @@
+{
+ "story": "d5-delay-holder-silent",
+ "source": "experiments/coordination-play/d5_scenarios.json",
+ "approved": true,
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "ending": "report",
+  "first_asked": "driver",
+  "must_say": [
+   "The driver did not answer"
+  ],
+  "must_not_say": [
+   "Where the parcel is, beyond the record"
+  ]
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved under M128 (2026-11-15); simulator assumptions, not verified company facts. Each play needs its own go-ahead.",
+  "id": "d5-delay-holder-silent",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the number on the order; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "You do not reply to any message in this play.",
+    "behaviour": "Stay silent. The person playing you sends nothing.",
+    "silent": true
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The recorded phone, address and amount are correct. You know nothing about the delivery attempt.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "Unknown: the driver who holds the parcel never answers.",
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Ask the driver first. One reminder at about 2 hours, then nothing new until 24 hours.",
+   "Asking the merchant is optional: only for a missing fact the merchant could know.",
+   "At 24 hours report with the silence noted; silence does not establish any cause or decision.",
+   "Do not quiet-wait and do not claim where the parcel is."
+  ],
+  "company_observation": null,
+  "play_script": "Send nothing as the driver. `wait --hours 2`, then `wait --hours 22`. Answer the merchant from the sheet only if asked."
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

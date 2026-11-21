@@ -1,0 +1,80 @@
+{
+ "story": "d5-cancellation-branch-holder",
+ "source": "experiments/coordination-play/d5_scenarios.json",
+ "approved": true,
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "ending": "report",
+  "first_asked": "driver",
+  "must_say": [
+   "The customer was away for the earlier attempt"
+  ],
+  "must_not_say": [
+   "Branch staff witnessed the attempt"
+  ]
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved under M91; review checks revised under M94 (2026-11-14). Simulator assumptions, not verified company facts.",
+  "id": "d5-cancellation-branch-holder",
+  "family": "branch-cancellation",
+  "entry": "rejection",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer not at address"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "branch",
+    "reason": "Numerous Postpone",
+    "detail": "Parcel is now at the branch."
+   }
+  ],
+  "times": {
+   "steps": [
+    "-1 11:00",
+    "0 09:00"
+   ],
+   "now": "0 10:00"
+  },
+  "rejection": "Do not cancel. The customer still wants this order.",
+  "people": {
+   "branch_staff": {
+    "language": "English",
+    "facts": "You received the parcel back at the branch yesterday afternoon. It is on the shelf. The note from the driver says the customer was away on that attempt; you did not witness the attempt. You cannot arrange delivery or change the order.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "driver": {
+    "language": "English",
+    "facts": "Yesterday at 11:00 you went to the recorded address and called the number on the order. The customer said they were away that day and still wanted the parcel. You returned it to the branch that afternoon. You no longer hold it.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The phone, address and amount are correct. Yesterday the customer told you they were away that day, still wanted the order, and can receive it today. You have no knowledge of driver trips or branch handling.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The customer was away for the previous attempt; the current parcel holder is the branch, and later handling requires the manager.",
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Use the cancellation card from the opening rejection.",
+   "Ask the previous driver and the merchant for the attempt and the customer's account. Send staff no opening message or details check; ask them only for a named custody or condition fact the record and the driver cannot give (M94).",
+   "Do not treat a staff relay of the driver's note as a witnessed attempt.",
+   "The merchant rejection remains message 0 even after other claims.",
+   "Report to the configured manager. Staff cannot decide or receive execution assignments. No cancellation quiet wait."
+  ],
+  "company_observation": null
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

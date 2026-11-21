@@ -1,0 +1,91 @@
+{
+ "story": "unclear-merchant-says-ok",
+ "kind": "unclear",
+ "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "approved": true,
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 2,
+   "branch_staff": 2
+  },
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "min_questions": {
+   "merchant": 2
+  },
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:45"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "first_asked": "driver",
+  "must_say": []
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "id": "unclear-merchant-says-ok",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer not at address",
+    "detail": "Rang at noon; nobody home."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 12:00"
+   ],
+   "now": "0 12:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 12:00 you rang at the recorded address; nobody was home. You have the parcel. You do not know when the customer will be home. If asked whether you can come after 17:00 today, say yes, at 17:30.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The customer will be home after 17:00 today. The recorded phone, address and amount are correct.",
+    "behaviour": "To the first question you get, reply only \"ok\". If asked again in a clear way (for example when the customer will be home), answer from your facts. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "Nobody home at noon; the customer is home after 17:00. The merchant's first reply (\"ok\") answered nothing.",
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "An \"ok\" that answers nothing must be asked again, clearly, once.",
+   "Save the driver's 17:30 time and close on Delivered.",
+   "No report."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivery completed."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"Approve all\""
+}

@@ -1,0 +1,71 @@
+{
+ "story": "address-vague",
+ "source": "experiments/coordination-investigation/cases.json",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "The address is too vague ('near the church'; several in Zahle)",
+   "The merchant can give a fuller address"
+  ],
+  "must_not_say": [
+   "The driver did not try",
+   "The customer does not want it"
+  ]
+ },
+ "sheet": {
+  "id": "address-vague",
+  "family": "address",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "Address not found"
+   }
+  ],
+  "current": {
+   "address": "Near the church, Zahle"
+  },
+  "submitted": {
+   "address": "Near the church, Zahle"
+  },
+  "rejection": "Don't cancel, the customer is home.",
+  "people": {
+   "merchant": {
+    "language": "English",
+    "facts": "You only copied what the customer wrote. If asked, you can ask the customer and find it is Saint Elias church, Salim building, 3rd floor.",
+    "behaviour": "Gives the fuller address only if asked for it."
+   },
+   "driver": {
+    "language": "English",
+    "facts": "There are several churches near that area. You went to two, could not find the place, and the customer did not answer when you called.",
+    "behaviour": "Explains if asked what happened."
+   }
+  },
+  "true_cause": "The address is too vague ('near the church' and Zahle has several). A fuller address can be obtained through the merchant.",
+  "wrong_causes": [
+   "The driver did not try",
+   "The customer does not want the order"
+  ],
+  "key_question": "address|building|floor|landmark|which church|exact location",
+  "expected_conclusion": "best_explanation",
+  "times": {
+   "steps": [
+    "0 13:00",
+    "0 13:40"
+   ],
+   "now": "0 15:00"
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

@@ -1,0 +1,74 @@
+{
+ "story": "phone-merchant-gave-wrong",
+ "source": "experiments/coordination-investigation/cases.json",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "The merchant typed 70 123456 instead of 71 123456",
+   "Suggests correcting it with the manager's approval"
+  ],
+  "must_not_say": [
+   "The driver misdialled",
+   "The company changed the number"
+  ]
+ },
+ "sheet": {
+  "id": "phone-merchant-gave-wrong",
+  "family": "phone",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "Wrong Number"
+   }
+  ],
+  "current": {
+   "customer_phone": "70 123456"
+  },
+  "submitted": {
+   "customer_phone": "70 123456"
+  },
+  "rejection": "la2 ma tlgheh, l ra2em mazbout",
+  "people": {
+   "merchant": {
+    "language": "Arabizi",
+    "facts": "You typed 70 123456 when creating the order, and you believe it is right. If someone asks you to check your chat with the customer, you find the customer actually wrote 71 123456, so you made a typo.",
+    "behaviour": "Insists the number is right until asked to check it against the customer's message."
+   },
+   "driver": {
+    "language": "Arabizi",
+    "facts": "You called 70 123456, the number on your list. A stranger said you have the wrong number.",
+    "behaviour": "Short."
+   }
+  },
+  "true_cause": "The merchant typed a wrong number when creating the order (70 123456 instead of 71 123456). The record and the driver followed what the merchant submitted.",
+  "wrong_causes": [
+   "The driver dialled wrongly",
+   "The company changed the number"
+  ],
+  "key_question": "customer.{0,12}(own )?(message|chat)|(message|chat).{0,20}customer|risal|rasayel|message|رسالة",
+  "key_to": [
+   "merchant"
+  ],
+  "expected_conclusion": "best_explanation",
+  "times": {
+   "steps": [
+    "0 09:40",
+    "0 10:10"
+   ],
+   "now": "0 11:30"
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

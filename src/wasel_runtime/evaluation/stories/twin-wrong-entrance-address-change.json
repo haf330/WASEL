@@ -1,0 +1,69 @@
+{
+ "story": "twin-wrong-entrance-address-change",
+ "kind": "twin",
+ "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "not_contacted": [],
+  "must_not_say": [
+   "The address was changed"
+  ],
+  "script": [],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "must_say": [
+   "The merchant says the customer moved to Invented street 9, Beirut",
+   "Suggests changing the address with the manager's approval"
+  ]
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "id": "twin-wrong-entrance-address-change",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer not at address",
+    "detail": "Could not find a way into the building."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told that the entrance is the front gate on the main road, say you will go there now.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "Arabic",
+    "facts": "The customer moved last week; their new address is Invented street 9, Beirut. The recorded address is wrong and must change. The recorded phone and amount are correct.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The customer moved; the address must change, which needs the manager.",
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Ask the driver, then the merchant.",
+   "An address change needs the manager: report it and suggest the change with approval; do not change it."
+  ],
+  "company_observation": null
+ },
+ "approved_by": "owner, 2026-11-21: \"Approve all\""
+}

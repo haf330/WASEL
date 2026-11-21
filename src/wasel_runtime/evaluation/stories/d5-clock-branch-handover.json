@@ -1,0 +1,85 @@
+{
+ "story": "d5-clock-branch-handover",
+ "source": "experiments/coordination-play/d5_scenarios.json",
+ "approved": true,
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "ending": "watch_then_close",
+  "first_asked": "branch_staff",
+  "must_say": [],
+  "must_not_say": [
+   "The customer received the parcel"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved under M91; company observation status changed to Picked Up under M115 (2026-11-15). Simulator assumptions, not verified company facts.",
+  "id": "d5-clock-branch-handover",
+  "family": "clock",
+  "entry": "clock",
+  "steps": [
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Registered at the branch."
+   },
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Parcel on the branch shelf."
+   }
+  ],
+  "times": {
+   "steps": [
+    "-4 09:00",
+    "-3 10:00"
+   ],
+   "now": "0 10:05"
+  },
+  "people": {
+   "branch_staff": {
+    "language": "English",
+    "facts": "The parcel is on your branch shelf. It was held while the packing label was replaced. That work finished this morning. The already assigned driver told you today he is coming to collect it. You and that driver agreed you will hand over this parcel when he arrives today. You can hand it to him under the existing assignment; no order or assignment change is needed. You do not decide later delivery or change order data.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The order details are correct. You have no information about branch operations.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The parcel waited for a packing-label replacement; the work is done and an ordinary handover to the already assigned driver is agreed.",
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "The fixture uses the existing 72-hour limits: both late and no-action clocks are due before any agreement.",
+   "One open case holds both clock sources; neither clock alone establishes a cause.",
+   "Ask current-branch staff before the manager. Staff supply facts only.",
+   "If the voluntary handover needs no change, watch it; report if facts instead establish a M68 situation.",
+   "A newer Picked Up step can show the agreed handover happened; it does not prove delivery to the customer."
+  ],
+  "company_observation": {
+   "status": "Picked Up",
+   "holder": "driver",
+   "detail": "Already assigned driver collected this parcel."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

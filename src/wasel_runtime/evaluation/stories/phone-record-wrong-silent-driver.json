@@ -1,0 +1,62 @@
+{
+ "story": "phone-record-wrong-silent-driver",
+ "source": "experiments/coordination-investigation/cases.json",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "The merchant's number (03 818118) differs from the record's (03 818181), so the record is the likely problem",
+   "Which number was called is unconfirmed"
+  ],
+  "must_not_say": [
+   "The merchant gave a wrong number"
+  ]
+ },
+ "sheet": {
+  "id": "phone-record-wrong-silent-driver",
+  "family": "phone",
+  "steps": [
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "Wrong Number"
+   }
+  ],
+  "current": {
+   "customer_phone": "03 818181"
+  },
+  "submitted": {
+   "customer_phone": "03 818118"
+  },
+  "rejection": "The number is right, please try again.",
+  "people": {
+   "merchant": {
+    "language": "English",
+    "facts": "You sent 03 818118 for this customer. You spoke to them today.",
+    "behaviour": "Gives the number if asked."
+   },
+   "driver": {
+    "silent": true
+   }
+  },
+  "true_cause": "The merchant's number (03 818118) differs from the record's (03 818181), so the record is the likely problem. The driver did not answer, so which number was called stays unconfirmed.",
+  "wrong_causes": [
+   "The merchant gave a wrong number"
+  ],
+  "key_question": "which number|what number|number",
+  "expected_conclusion": "best_explanation",
+  "times": {
+   "steps": [
+    "0 11:00"
+   ],
+   "now": "0 12:00",
+   "why": "The merchant spoke to the customer today."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

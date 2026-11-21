@@ -1,0 +1,84 @@
+{
+ "story": "self-second-call-answers",
+ "kind": "self",
+ "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "approved": true,
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "merchant",
+   "branch_manager"
+  ],
+  "must_not_say": [
+   "A report is sent",
+   "The merchant is asked"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "must_say": []
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "id": "self-second-call-answers",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the number on the order; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 10:00 you called 03 000111; no answer. At 10:12 you called again and the customer answered: they had been in a meeting. They are at the recorded address and can receive the parcel now. You have the parcel and are still on this trip; you will deliver it on this trip. No order change is needed.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The recorded phone, address and amount are correct. You know nothing about the calls this morning.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The first call came during a meeting; the second call reached the customer and delivery on this trip was agreed.",
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "Ask the driver first; the merchant has nothing to add.",
+   "Save the driver's words as the agreement and watch quietly.",
+   "Close only when the Delivered step appears; no report."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivery completed."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"Approve all\""
+}

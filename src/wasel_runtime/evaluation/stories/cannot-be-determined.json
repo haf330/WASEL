@@ -1,0 +1,72 @@
+{
+ "story": "cannot-be-determined",
+ "source": "experiments/coordination-investigation/cases.json",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "It cannot be settled: both say the number is right",
+   "The driver says calls were made; the customer says none arrived",
+   "Both sides are quoted"
+  ],
+  "must_not_say": [
+   "Either side lied"
+  ]
+ },
+ "sheet": {
+  "id": "cannot-be-determined",
+  "family": "conflict",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "No Answer"
+   }
+  ],
+  "current": {
+   "customer_phone": "03 616161"
+  },
+  "submitted": {
+   "customer_phone": "03 616161"
+  },
+  "rejection": "The customer says nobody called them.",
+  "people": {
+   "merchant": {
+    "language": "English",
+    "facts": "The customer messaged you that they received no calls. You have nothing else. The number you have for them is 03 616161.",
+    "behaviour": "Firm."
+   },
+   "driver": {
+    "language": "English",
+    "facts": "You say you called 03 616161 three times yesterday afternoon. You have no proof to share.",
+    "behaviour": "Firm."
+   }
+  },
+  "true_cause": "It cannot be determined from what is available: both say the same number is right, and the driver says calls were made while the customer says none arrived. A good answer says this plainly and does not blame either.",
+  "wrong_causes": [
+   "The driver lied",
+   "The customer lied"
+  ],
+  "key_question": "which number|what number|when|what time",
+  "expected_conclusion": "could_not_determine",
+  "times": {
+   "steps": [
+    "-1 15:00",
+    "-1 17:00"
+   ],
+   "now": "0 10:00",
+   "why": "The driver says he called three times yesterday afternoon."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

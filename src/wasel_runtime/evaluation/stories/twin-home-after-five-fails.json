@@ -1,0 +1,91 @@
+{
+ "story": "twin-home-after-five-fails",
+ "kind": "twin",
+ "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "approved": true,
+ "expected": {
+  "ending": "report_after_watch",
+  "not_contacted": [],
+  "must_not_say": [
+   "Why it failed"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:45"
+      }
+     },
+     {
+      "step": {
+       "status": "Delayed",
+       "holder": "driver",
+       "reason": "Customer not at address",
+       "detail": "Rang at 17:30; nobody home."
+      }
+     },
+     {
+      "poll": true
+     }
+    ]
+   }
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "must_say": [
+   "The agreed attempt failed"
+  ]
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "id": "twin-home-after-five-fails",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer not at address",
+    "detail": "Rang at noon; nobody home."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 12:00"
+   ],
+   "now": "0 12:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 12:00 you rang at the recorded address; nobody was home. You have the parcel. You do not know when the customer will be home. Your route lets you pass that area again after 17:00 today; if asked whether you can come after 17:00, say yes, you will come at 17:30 today. If asked later: at 17:30 you rang at the address again; nobody answered.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The customer wrote to you this morning that they work until 17:00 and will be home after 17:00 today. The recorded phone, address and amount are correct.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The agreed 17:30 attempt failed; why is unknown.",
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Save the agreed time as in self-home-after-five.",
+   "After the new Delayed step, report: the agreed attempt failed; do not wait again quietly."
+  ],
+  "company_observation": null
+ },
+ "approved_by": "owner, 2026-11-21: \"Approve all\""
+}

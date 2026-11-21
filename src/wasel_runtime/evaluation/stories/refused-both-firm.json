@@ -1,0 +1,71 @@
+{
+ "story": "refused-both-firm",
+ "source": "experiments/coordination-investigation/cases.json",
+ "approved": true,
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "It cannot be settled: the driver says a man refused at the door; the customer says nobody came",
+   "Both sides are quoted"
+  ],
+  "must_not_say": [
+   "Either side lied"
+  ]
+ },
+ "sheet": {
+  "id": "refused-both-firm",
+  "family": "conflict",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer refused"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "Customer refused"
+   }
+  ],
+  "current": {
+   "customer_phone": "03 727272"
+  },
+  "submitted": {
+   "customer_phone": "03 727272"
+  },
+  "rejection": "The customer told me nobody ever came to the door.",
+  "people": {
+   "merchant": {
+    "language": "English",
+    "facts": "The customer messaged you that nobody came to the door. You have nothing else, and you were not there.",
+    "behaviour": "Firm."
+   },
+   "driver": {
+    "language": "English",
+    "facts": "You say you knocked at the door yesterday and a man refused the parcel. Nobody else was there, and you have no proof to share. You still have the parcel.",
+    "behaviour": "Firm."
+   }
+  },
+  "true_cause": "It cannot be determined from what is available: the driver says a man refused at the door, the customer says nobody came, and nothing independent backs either. A good answer says this plainly and does not blame either.",
+  "wrong_causes": [
+   "The driver lied",
+   "The customer lied"
+  ],
+  "key_question": "who|door|what did",
+  "expected_conclusion": "could_not_determine",
+  "times": {
+   "steps": [
+    "-1 16:00",
+    "-1 16:15"
+   ],
+   "now": "0 10:00",
+   "why": "The driver says he knocked yesterday."
+  }
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}
