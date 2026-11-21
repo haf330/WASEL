@@ -112,7 +112,12 @@ Local synthetic workflow, not production. Details live in `docs/`:
   reported staff message or a manual pause the agent stays quiet for that person until a
   hand-back, a menu choice or two quiet hours. Coordination (SV4): the existing case
   coordinator runs in the service unchanged, behind the merchant outbox, with its own driver
-  for company events and deadlines. Operations view (SV5, schema 23): `GET /operations` on
+  for company events and deadlines. The local operations page opens with all open coordination
+  cases. **Needs you** includes a staff flag or handoff, a held or unresolved outgoing message,
+  or a person waiting without a scheduled check. Select an order to read its messages, saved
+  company steps, decisions and manager reports in Beirut time. A dash means no model cost
+  was reported. Case-linked local traces have Langfuse links when export is configured.
+  Operations view (SV5, schema 23): `GET /operations` on
   this machine only lists stopped jobs with their reason, failed bursts, timer errors,
   waiting coordination messages, coordination messages that may not have arrived (stopped
   while sending, unknown or failed; also counted on `/health`, schema 29), conversations held

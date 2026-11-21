@@ -6,6 +6,8 @@ Each form carries a fresh action id, so submitting the same form twice records o
 from html import escape
 from uuid import uuid4
 
+from wasel_runtime import case_pages
+
 LABELS = {
     "resend": "Resend once",
     "mark_told": "Mark as told",
@@ -84,11 +86,15 @@ GAPS = {
 }
 
 
-def render(view: dict, *, token: str, flash: str | None = None) -> str:
+def render(view: dict, *, token: str, flash: str | None = None, needs_you=False) -> str:
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>",
         "<title>WASEL operations</title><style>",
         STYLE,
+        case_pages.STYLE,
+        "@media(max-width:700px){table:not(.case-list){display:block;overflow-x:auto}"
+        "body{margin:12px auto;padding:0 12px}}",
         "</style></head><body><h1>WASEL operations</h1>",
         "<p class='note'>This machine only. Every action is recorded with the name you type "
         "and the time; the name is a record, not a sign-in.</p>",
@@ -96,6 +102,7 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
 
+    parts.append(case_pages.case_list(view.get("open_cases", []), needs_you))
     frinzo = view.get("frinzo")
     if frinzo is not None:
         parts.append("<h2>Frinzo messages</h2>")

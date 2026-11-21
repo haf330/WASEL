@@ -1,0 +1,207 @@
+"""Read-only case views over saved records, including with the coordinator switched off."""
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from test_service import MERCHANT, world  # noqa: F401
+
+from wasel_core.domain.coordination import CaseDeadline, CaseProposal, CoordinationCase
+from wasel_core.memory.coordination import SQLiteCoordinationStore
+from wasel_runtime.case_views import _trace_links, case_views
+from wasel_runtime.http import create_app
+from wasel_runtime.tracing.store import SpanStore
+
+NOW = datetime(2026, 11, 21, 8, tzinfo=UTC)
+
+
+@pytest.fixture
+def saved(world):  # noqa: F811
+    store = SQLiteCoordinationStore(world.service.database)
+
+    def opened(number):
+        case = CoordinationCase(
+            merchant_id="shop",
+            company_order_number=number,
+            trigger="delay",
+            trigger_reference=number,
+            opened_at=NOW,
+        )
+        return store.open_case(case)[0]
+
+    case = opened("ORDER-1")
+    thread = store.thread_for(MERCHANT, at=NOW)
+    key = (case.merchant_id, case.case_id)
+    store.add_participant(*key, thread.thread_id, "merchant", at=NOW)
+    app = create_app(world.service, secret="fixture-secret-for-tests", manage=False)
+    client = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000))
+    return SimpleNamespace(
+        service=world.service,
+        store=store,
+        opened=opened,
+        case=case,
+        key=key,
+        thread=thread.thread_id,
+        client=client,
+        app=app,
+    )
+
+
+def test_all_open_and_needs_you_are_case_scoped(saved):
+    normal = saved.opened("ORDER-2")
+    closed = saved.opened("ORDER-3")
+    saved.store.close_case("shop", closed.case_id, closed_by="staff", reason="finished", at=NOW)
+    saved.store.trace(saved.case, "open_asked", NOW, thread_id=str(saved.thread), to="merchant")
+    state = saved.client.get("/operations/state").json()["open_cases"]
+    assert [r["order"] for r in state] == ["ORDER-1", "ORDER-2"]
+    assert state[0]["waiting"] == ["Merchant"] and state[0]["flags"] == ["No next check"]
+    assert state[0]["cost_usd"] is None
+    filtered = saved.client.get("/operations?needs_you=1").text
+    assert "ORDER-1" in filtered and "ORDER-2" not in filtered and "ORDER-3" not in filtered
+    saved.store.schedule_deadline(
+        "shop",
+        CaseDeadline(
+            case_id=saved.case.case_id,
+            kind="reminder",
+            thread_id=saved.thread,
+            due_at=NOW + timedelta(hours=3),
+            created_at=NOW,
+        ),
+    )
+    assert "No open cases need you" in saved.client.get("/operations?needs_you=1").text
+    saved.store.flag_case("shop", normal.case_id, reason="manual_review", at=NOW)
+    assert "ORDER-2" in saved.client.get("/operations?needs_you=1").text
+
+
+def test_unsent_and_handoff_each_qualify_alone(saved):
+    message, _ = saved.store.claim_outbound(
+        saved.thread, (saved.key,), "ORDER-1: Please check", dedupe_key="test", at=NOW
+    )
+    assert case_views(saved.service)[0]["flags"] == ["Unsent message"]
+    saved.store.mark_outbound_sent(message.message_id, actor="staff", at=NOW)
+    assert not case_views(saved.service)[0]["needs_you"]
+    saved.store.trace(saved.case, "open_handoff", NOW, next_owner="staff", issue="Review")
+    row = case_views(saved.service)[0]
+    assert row["flags"] == ["Staff handoff"] and row["waiting"] == ["Staff"]
+
+
+def test_message_held_for_a_busy_merchant_clears_only_after_release(saved):
+    message, _ = saved.store.claim_outbound(
+        saved.thread, (saved.key,), "ORDER-1: Question", dedupe_key="held-test", at=NOW
+    )
+    saved.store.mark_outbound_sent(message.message_id, actor="staff", at=NOW)
+    saved.service.memory.hold("held:test", message.request, NOW)
+    assert case_views(saved.service)[0]["flags"] == ["Message held for delivery"]
+    saved.service.memory.mark_released(("held:test",), "released", NOW + timedelta(seconds=2))
+    row = case_views(saved.service, case_id=saved.case.case_id)
+    assert not row["needs_you"]
+    assert "Message released" in [kind for _, kind, _ in row["events"]]
+
+
+def test_missing_zero_and_partial_provider_cost(saved):
+    saved.store.trace(
+        saved.case, "wake_finished", NOW, reported_cost_usd="0", cost_known_for_all_calls=True
+    )
+    assert case_views(saved.service)[0]["cost_usd"] is None
+    saved.store.trace(saved.case, "call", NOW, model=[{"reported_cost_usd": "0.00"}])
+    saved.store.trace(saved.case, "wake_finished", NOW, reported_cost_usd="0.00")
+    assert case_views(saved.service)[0]["cost_usd"] == "0.00"
+    saved.store.trace(
+        saved.case, "wake_finished", NOW, reported_cost_usd="0.0012", cost_known_for_all_calls=False
+    )
+    row = case_views(saved.service)[0]
+    assert row["cost_usd"] == "0.0012" and row["partial_cost"]
+
+
+def test_detail_reads_messages_company_steps_decisions_and_reports_in_time_order(saved):
+    step = {
+        "sequence": 1,
+        "status": "Delayed",
+        "reason": "No Answer",
+        "occurred_at": NOW.isoformat(),
+    }
+    saved.store.trace(saved.case, "open_check", NOW, tool="order_steps", result={"steps": [step]})
+    saved.store.trace(
+        saved.case,
+        "open_step",
+        NOW,
+        stage="investigating",
+        step={"next": "ask", "ask": [{"to": "merchant"}]},
+    )
+    saved.store.trace(saved.case, "open_asked", NOW, thread_id=str(saved.thread), to="merchant")
+    later = NOW + timedelta(seconds=5)
+    reply, _ = saved.store.record_inbound(saved.thread, "<reply> yes", at=later, dedupe_key="reply")
+    saved.store.attach_inbound("shop", saved.case.case_id, reply.message_id)
+    proposal = saved.store.save_proposal(
+        "shop",
+        CaseProposal(
+            case_id=saved.case.case_id,
+            text="Review report",
+            what_happened="Delay",
+            proposed_solution="Check",
+            claim_ids=(),
+            created_at=later,
+        ),
+    )
+    url = f"/operations/cases/{saved.case.case_id}"
+    before = saved.store.case_trace(*saved.key)
+    page = saved.client.get(url).text
+    assert page.index("No Answer") < page.index("Ask Merchant") < page.index("&lt;reply&gt;")
+    assert "Review report" in page and "Manager report prepared" in page
+    assert "<form" not in page and "<reply>" not in page
+    assert saved.store.case_trace(*saved.key) == before
+    assert "Merchant" not in case_views(saved.service)[0]["waiting"]
+    assert case_views(saved.service)[0]["stage"] == "Report prepared"
+    report, _ = saved.store.claim_outbound(
+        saved.thread,
+        (saved.key,),
+        "ORDER-1: Review report",
+        dedupe_key=f"proposal:{proposal.proposal_id}",
+        at=later,
+    )
+    confirmed = later + timedelta(minutes=2)
+    saved.store.mark_outbound_sent(report.message_id, actor="staff", at=confirmed)
+    row = case_views(saved.service)[0]
+    assert row["stage"] == "Report with manager"
+    assert row["waiting_since"] == {"Branch manager": confirmed}
+    assert "No next check" in row["flags"]
+    assert saved.client.post(url).status_code == 405
+    assert saved.client.get("/operations/cases/" + str(uuid4())).status_code == 404
+    assert saved.client.get(url, headers={"Host": "elsewhere.example"}).status_code == 403
+
+
+def test_trace_links_select_only_this_cases_spans_and_work_offline(saved, monkeypatch):
+    import json
+    import sqlite3
+
+    path = saved.service.settings.span_store
+    SpanStore(path)
+    trace = "a" * 32
+    with sqlite3.connect(path) as db:
+        for span, tid, case in [("s1", trace, saved.case.case_id), ("s2", "b" * 32, uuid4())]:
+            db.execute(
+                "INSERT INTO spans VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    span,
+                    tid,
+                    None,
+                    "wake",
+                    "agent",
+                    1,
+                    2,
+                    "ok",
+                    None,
+                    None,
+                    json.dumps({"wasel.case": str(case)}),
+                    "[]",
+                    "[]",
+                ),
+            )
+    assert _trace_links(saved.service, str(saved.case.case_id)) == [(trace, None)]
+    monkeypatch.setenv("LANGFUSE_HOST", "https://observations.example")
+    monkeypatch.setattr(saved.service, "tracing", SimpleNamespace(sender=True))
+    assert _trace_links(saved.service, str(saved.case.case_id)) == [
+        (trace, "https://observations.example/trace/" + trace)
+    ]

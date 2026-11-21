@@ -41,6 +41,7 @@ from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.intake.replies import checked_outcome_notice
 from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
+from wasel_runtime.case_views import case_views
 from wasel_runtime.confirmed_orders import UNVERIFIED
 
 CLAIMED = ("notification_claimed", "followup_claimed")
@@ -101,6 +102,7 @@ class Operations:
         service = self.service
         memory = service.memory
         held_people = memory.staff_holds()
+        unsent = service.unsent_coordination()
         return {
             "frinzo": service.frinzo.problems() if getattr(service, "frinzo", None) else None,
             "geography": {
@@ -117,7 +119,8 @@ class Operations:
                 for person, error in service.door.burst_error_items()
             ],
             "timers": self.timers(),
-            "unsent_coordination": self.unsent_coordination(),
+            "unsent_coordination": self.unsent_coordination(unsent),
+            "open_cases": case_views(service, unsent=unsent if service.coordinator else None),
             "held_coordination": [
                 {"person": person, "since": since.isoformat(), "text": text}
                 for person, since, text in memory.all_held()
@@ -165,11 +168,11 @@ class Operations:
             )
         return waiting
 
-    def unsent_coordination(self) -> list[dict]:
+    def unsent_coordination(self, items=None) -> list[dict]:
         """Coordination messages that may not have arrived, oldest first, with what staff may
         do: resend once (not for a resend) and mark as sent (not for a failed send)."""
         rows = []
-        for item in self.service.unsent_coordination():
+        for item in self.service.unsent_coordination() if items is None else items:
             message = item.message
             reason, explanation = UNSENT[message.state]
             if item.resend_of is not None:

@@ -36,6 +36,7 @@ import secrets
 from contextlib import asynccontextmanager
 from typing import Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -45,8 +46,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from wasel_core.conversation.front_door import Incoming
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.messaging import MessageRecipient
+from wasel_runtime.case_pages import case_page
+from wasel_runtime.case_views import case_views
 from wasel_runtime.operations import Operations
-from wasel_runtime.operations_page import LABELS, render
+from wasel_runtime.operations_page import LABELS, STYLE, render
 from wasel_runtime.service import Service
 from wasel_runtime.settings import parse_local_cidrs
 
@@ -217,8 +220,19 @@ def create_app(
     token = secrets.token_urlsafe(24)
 
     @app.get("/operations", dependencies=[Depends(local_only)], response_class=HTMLResponse)
-    def operations_page(result: str | None = None) -> str:
-        return render(operations.view(), token=token, flash=result)
+    def operations_page(result: str | None = None, needs_you: bool = False) -> str:
+        return render(operations.view(), token=token, flash=result, needs_you=needs_you)
+
+    @app.get(
+        "/operations/cases/{case_id}",
+        dependencies=[Depends(local_only)],
+        response_class=HTMLResponse,
+    )
+    def coordination_case(case_id: UUID) -> str:
+        row = case_views(service, case_id=case_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Case not found.")
+        return case_page(row, STYLE)
 
     @app.get("/operations/state", dependencies=[Depends(local_only)])
     def operations_state() -> dict:
