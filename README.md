@@ -214,7 +214,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   Branch Manager a short report; the reply “details” returns the full report without a model call.
   The fixed details-check reminder follows the question's language, and a report suggesting that
   WASEL ask someone it already asked is sent back to the writer (2026-11-21). An unanswered
-  details check no longer blocks a person's first question (M153).
+  details check no longer blocks a person's first question (M153), and the reminder to confirm
+  the details goes on at most one question per person (M154).
 - [Delivery coordination](docs/coordination.md): one case investigator for rejected cancellations and delays/clocks.
   It asks the merchant and the people who held the parcel what happened, with a cause-based playbook,
   reports to the Branch Manager, carries out the manager's decision (watching the company record until

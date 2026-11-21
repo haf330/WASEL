@@ -153,6 +153,26 @@ def test_details_check_reminder_follows_an_arabic_question(tmp_path):
     assert inv.CONFIRM_AGAIN[0] not in last
 
 
+def test_details_check_reminder_goes_on_one_question_per_person(tmp_path):
+    # M154 (owner, 2026-11-21): with the line on every question, people kept answering "I can't
+    # confirm the order details" and the decider asked why, costing questions.
+    models = Models()
+    play = started(
+        tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
+    )
+    models.m["read_confirmation"].default = {"status": "not_addressed", "corrections": []}
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What time did you call?")]))
+    models.m["decide"].default = step("wait")
+    asyncio.run(play.reply("holder", "I called, nobody answered."))
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "Can you go after 5 today?")]))
+    asyncio.run(play.reply("holder", "Around 10am."))
+    sent = [e["text"] for e in play.transcript() if e["who"] == "To Parcel holder"]
+    second = next(t for t in sent if "What time did you call?" in t)
+    third = next(t for t in sent if "Can you go after 5 today?" in t)
+    assert inv.CONFIRM_AGAIN[0] in second
+    assert inv.CONFIRM_AGAIN[0] not in third and inv.CONFIRM_AGAIN[1] not in third
+
+
 def test_confirmed_rows_keep_their_earlier_shape(tmp_path):
     models = Models()
     play = started(

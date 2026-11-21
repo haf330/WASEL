@@ -1468,7 +1468,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     f"{MAX_QUESTION_CHARS}."
                 )
             ]
-        fixed = thread is not None and self._unconfirmed(tools, thread)
+        # M154 (owner, 2026-11-21): the line goes on one question per person, not every one.
+        fixed = (
+            thread is not None
+            and self._unconfirmed(tools, thread)
+            and not self._asked_to_confirm_again(tools, thread)
+        )
         known = role == CoordinationRole.MERCHANT or (
             thread is not None and tools._language_known(thread.thread_id)
         )
@@ -1509,6 +1514,13 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         count = len(self._events(tools, "open_asked"))
         self._trace(case, "open_asked", id=f"Q{count + 1}", thread_id=str(sent.thread_id), **asked)
         return []
+
+    def _asked_to_confirm_again(self, tools, thread) -> bool:
+        """Whether an earlier question to this person already carried the details-check line."""
+        return any(
+            isinstance(m, OutboundMessage) and any(line in m.request.text for line in CONFIRM_AGAIN)
+            for m in tools.store.thread_messages(thread.thread_id)
+        )
 
     def _only_details_check_waiting(self, tools, thread) -> bool:
         """Owner, 2026-11-21 ("Let details check not block"): everything sent to this person
