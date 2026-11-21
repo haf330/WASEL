@@ -55,12 +55,16 @@ class SpanStore:
             db.executemany("INSERT OR REPLACE INTO spans VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
 
     def trace(self, trace_id: str) -> list[dict]:
+        """One trace as a tree in order: each step before the steps under it. Steps that start
+        in the same clock tick (a coarse clock, as on Windows) keep the order they were saved
+        in (`seq`), so the order never depends on the clock's resolution."""
         with self._connect() as db:
             db.row_factory = sqlite3.Row
             rows = db.execute(
-                "SELECT * FROM spans WHERE trace_id = ? ORDER BY start_ns", (trace_id,)
+                "SELECT rowid AS seq, * FROM spans WHERE trace_id = ? ORDER BY start_ns, rowid",
+                (trace_id,),
             ).fetchall()
-        return [_loaded(row) for row in rows]
+        return tree_order([_loaded(row) for row in rows])
 
     def recent(self, limit: int = 20, *, failed_only: bool = False) -> list[dict]:
         """The latest traces, newest first, by their first step."""
@@ -72,7 +76,9 @@ class SpanStore:
         with self._connect() as db:
             db.row_factory = sqlite3.Row
             rows = db.execute(
-                f"SELECT * FROM spans {where} ORDER BY start_ns DESC LIMIT ?", (limit,)
+                f"SELECT rowid AS seq, * FROM spans {where} ORDER BY start_ns DESC, rowid DESC "
+                "LIMIT ?",
+                (limit,),
             ).fetchall()
         return [_loaded(row) for row in rows]
 
@@ -144,13 +150,35 @@ class StoreExporter(SpanExporter):
         return None
 
 
+def _key(span: dict) -> tuple:
+    return (span["start_ns"], span.get("seq", 0))
+
+
+def tree_order(spans: list[dict]) -> list[dict]:
+    """Parents before children; siblings by start time, then by the order they were saved."""
+    known = {s["span_id"] for s in spans}
+    children: dict = {}
+    for span in spans:
+        parent = span["parent_id"] if span["parent_id"] in known else None
+        children.setdefault(parent, []).append(span)
+    ordered: list[dict] = []
+
+    def walk(parent):
+        for span in sorted(children.get(parent, []), key=_key):
+            ordered.append(span)
+            walk(span["span_id"])
+
+    walk(None)
+    return ordered
+
+
 def first_cause(spans: list[dict]) -> dict | None:
     """The step that failed first: among failed steps with no failed step under them, the one
     that ended earliest."""
     failed = [s for s in spans if s["result"] in FAILED]
     parents_of_failed = {s["parent_id"] for s in failed}
     leaves = [s for s in failed if s["span_id"] not in parents_of_failed]
-    return min(leaves, key=lambda s: s["end_ns"], default=None)
+    return min(leaves, key=lambda s: (s["end_ns"], s.get("seq", 0)), default=None)
 
 
 _SHOWN = (
@@ -210,9 +238,9 @@ def tree_text(spans: list[dict]) -> str:
             + (f"  ({extra})" if extra else "")
             + mark
         )
-        for child in sorted(children.get(span["span_id"], []), key=lambda s: s["start_ns"]):
+        for child in sorted(children.get(span["span_id"], []), key=_key):
             walk(child, depth + 1)
 
-    for root in sorted(roots, key=lambda s: s["start_ns"]):
+    for root in sorted(roots, key=_key):
         walk(root, 0)
     return "\n".join(lines)

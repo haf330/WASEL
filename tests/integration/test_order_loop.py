@@ -353,7 +353,9 @@ def test_an_order_job_links_back_to_the_message_that_confirmed_it(world, tmp_pat
         spans = [s for r in handle.store.recent(50) for s in handle.store.trace(r["trace_id"])]
     finally:
         handle.stop()
-    incoming = sorted((s for s in spans if s["name"] == "incoming"), key=lambda s: s["start_ns"])
+    incoming = sorted(
+        (s for s in spans if s["name"] == "incoming"), key=lambda s: (s["start_ns"], s["seq"])
+    )
     assert [s["attributes"]["wasel.route"] for s in incoming][-1] == "menu_reply"
     [job] = [s for s in spans if s["name"] == "order_job"]
     assert job["attributes"]["wasel.phase_after"] == "done"

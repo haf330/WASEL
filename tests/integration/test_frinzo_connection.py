@@ -232,7 +232,7 @@ def test_frinzo_sends_are_traced_with_their_check_and_result(world, tmp_path):
         world.frinzo.faults.lookup = [503]
         assert send(world).status == "unknown"
         assert send(world).status == "accepted"
-        lost, fine = sorted(handle.store.recent(), key=lambda s: s["start_ns"])
+        lost, fine = sorted(handle.store.recent(), key=lambda s: (s["start_ns"], s["seq"]))
     finally:
         handle.stop()
     assert lost["name"] == "frinzo_send" and lost["failure_code"] == "channel.delivery_unknown"
