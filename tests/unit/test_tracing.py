@@ -169,7 +169,7 @@ def test_batched_spans_are_all_written_and_a_full_queue_is_counted(tmp_path):
             pass
     handle.flush()
     with handle.store._connect() as db:
-        assert db.execute("SELECT count(*) FROM spans").fetchone()[0] == 1200
+        assert db.execute("SELECT count(*) FROM spans WHERE name = 'x'").fetchone()[0] == 1200
     assert handle.recording_failures == 0
     handle.stop()
 

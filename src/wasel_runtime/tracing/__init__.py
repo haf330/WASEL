@@ -32,6 +32,8 @@ class CountingBatch(SpanProcessor):
         self.dropped = 0
         self._queue: deque = deque()
         self._lock = threading.Lock()
+        # One writer at a time, so a flush waits for a batch the timer thread is still writing.
+        self._writing = threading.Lock()
         self._wake = threading.Event()
         self._stopped = False
         self._thread = threading.Thread(target=self._run, name="wasel-spans", daemon=True)
@@ -51,12 +53,14 @@ class CountingBatch(SpanProcessor):
             self._wake.set()
 
     def _drain(self) -> None:
-        while True:
-            with self._lock:
-                items = [self._queue.popleft() for _ in range(min(self.batch, len(self._queue)))]
-            if not items:
-                return
-            self.exporter.export(items)  # the exporter counts its own failures
+        with self._writing:
+            while True:
+                with self._lock:
+                    count = min(self.batch, len(self._queue))
+                    items = [self._queue.popleft() for _ in range(count)]
+                if not items:
+                    return
+                self.exporter.export(items)  # the exporter counts its own failures
 
     def _run(self) -> None:
         while not self._stopped:
