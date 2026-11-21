@@ -60,6 +60,13 @@ def parser() -> argparse.ArgumentParser:
         type=Path,
         help="Recovery directory for replaced files (default: <data>/recovery/<UTC timestamp>)",
     )
+    weekly = commands.add_parser(
+        "insights-weekly", help="Make and keep a week's weakness report (no model calls)"
+    )
+    weekly.add_argument(
+        "--week",
+        help="Monday (Beirut) starting the week, YYYY-MM-DD (default: last full week)",
+    )
     service = commands.add_parser("serve", help="Start the single service (simulator only)")
     service.add_argument("--console", action="store_true", help="Talk to it from this terminal")
     service.add_argument("--sender", default="fixture-merchant-sender")
@@ -147,6 +154,28 @@ def run(args) -> dict:
     if args.command == "db-upgrade":
         SQLiteDatabase.upgrade(settings.application_database, dataset="synthetic")
         return {"upgraded": True, "dataset": "synthetic"}
+    if args.command == "insights-weekly":
+        from datetime import UTC, date, datetime, timedelta
+
+        from wasel_core.memory.insights import SQLiteWeeklyReports
+        from wasel_runtime import insights
+
+        now = datetime.now(UTC)
+        monday = (
+            date.fromisoformat(args.week)
+            if args.week
+            else insights.week_start(now) - timedelta(days=7)
+        )
+        if monday.weekday() != 0:
+            raise ValueError("--week must be a Monday")
+        database = SQLiteDatabase(settings.application_database, dataset="synthetic")
+        reports = SQLiteWeeklyReports(database)
+        kept = reports.week(monday.isoformat())
+        if kept is not None:
+            return {"week": kept["week"], "made": False, "weak_spots": len(kept["weak_spots"])}
+        report = insights.weekly_report(settings.span_store, database, monday, made_at=now)
+        reports.save(report)
+        return {"week": report["week"], "made": True, "weak_spots": len(report["weak_spots"])}
     if args.command == "db-backup":
         from wasel_runtime.backup import backup_service_databases
 

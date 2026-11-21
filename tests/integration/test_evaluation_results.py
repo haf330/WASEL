@@ -130,7 +130,7 @@ def test_upgrade_adds_the_tables_without_touching_other_data(tmp_path):
     con.close()
     SQLiteDatabase.upgrade(path, dataset="synthetic")
     con = sqlite3.connect(path)
-    assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 30
+    assert con.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     assert con.execute("SELECT identity FROM seen_messages").fetchall() == [("kept",)]
     tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     con.close()
@@ -150,17 +150,16 @@ def test_a_backup_keeps_saved_runs(tmp_path):
 
 
 def test_a_run_stops_before_any_paid_call_when_results_cannot_be_saved(tmp_path, monkeypatch):
-    settings = tmp_path / "settings.toml"
-    text = (APP / "examples/simulator.toml").read_text(encoding="utf-8")
-    settings.write_text(
-        text.replace('"../data/wasel.sqlite3"', json.dumps(str(tmp_path / "missing.sqlite3"))),
-        encoding="utf-8",
-    )
+    import shutil
+
+    shutil.copytree(APP / "examples", tmp_path / "examples")  # data goes to tmp_path/data
+    settings = tmp_path / "examples/simulator.toml"
     monkeypatch.setattr(
         command, "_credentials", lambda *_: pytest.fail("credentials loaded before the check")
     )
-    with pytest.raises(SystemExit, match="Cannot save results"):
+    with pytest.raises(SystemExit, match="Cannot save results.*does not exist|Cannot save results"):
         command.main(["run", "--stories", "quick", "--live", "--settings", str(settings)])
+    assert not (tmp_path / "data/wasel.sqlite3").exists()  # never created by the check
 
 
 def test_a_run_records_what_produced_it():

@@ -141,6 +141,8 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
         "</style></head><body><h1>WASEL operations</h1>",
         "<p class='note'>This machine only. Every action is recorded with the name you type "
         "and the time; the name is a record, not a sign-in.</p>",
+        "<p><a href='/operations/insights'>Insights</a> · "
+        "<a href='/operations/insights/weekly'>Weekly weakness report</a></p>",
     ]
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")

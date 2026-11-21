@@ -13,7 +13,7 @@ from wasel_core.memory.errors import (
 )
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 30
+SCHEMA_VERSION = 31
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -307,6 +307,13 @@ MIGRATIONS = {
             "BEGIN SELECT RAISE(ABORT, 'append_only'); END"
             for table in ("evaluation_runs", "evaluation_tries", "evaluation_messages")
         ),
+    ),
+    # The weekly weakness report (owner, 2026-11-22), one per week, kept unchanged.
+    31: (
+        "CREATE TABLE insights_weekly (week TEXT PRIMARY KEY, made_at TEXT NOT NULL, "
+        "payload TEXT NOT NULL)",
+        "CREATE TRIGGER insights_weekly_no_update BEFORE UPDATE ON insights_weekly "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
     ),
 }
 

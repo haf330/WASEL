@@ -274,6 +274,7 @@ class Service:
             wal=True,
         )
         self.worker_error: Exception | None = None
+        self.insights_error: Exception | None = None
         self.coordination_error: Exception | None = None
         self._reply_wake_error: Exception | None = None
         self._error_lock = threading.Lock()
@@ -504,6 +505,21 @@ class Service:
                 self.worker_error = error
                 log.exception("order worker stopped (%s)", type(error).__name__)
                 return
+            self.weekly_once()
+
+    def weekly_once(self) -> str | None:
+        """Make last week's weakness report once Monday 08:00 Beirut has passed (owner,
+        2026-11-22). A failure is kept and logged; it never stops the order worker."""
+        from wasel_runtime import insights
+
+        try:
+            made = insights.make_due_report(self)
+        except Exception as error:
+            self.insights_error = error
+            log.exception("weekly report not made (%s)", type(error).__name__)
+            return None
+        self.insights_error = None
+        return made
 
     def stop(self) -> None:
         self._stop.set()

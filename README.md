@@ -1142,6 +1142,26 @@ operations page's "Quality on real cases" counts open cases and cases closed in 
 (broken rule, over a limit, stuck) and lists broken rules waiting for review with a recorded
 "Mark as reviewed" action, which clears the reason until a later message breaks a rule.
 
+## Insights and the weekly weakness report
+
+`/operations/insights` (local-only, read-only, linked from the operations page) shows where
+failures, slowness, cost and staff effort pile up over the last 7 or 30 days
+(`wasel_runtime.insights`, worked out when read from the span store and the application database;
+no model call): top problems (failure codes by cases touched, with who acts and example traces),
+where time goes (each kind of step's typical, slowest 5% and slowest 1% time, and which steps make
+up the slowest replies), where money goes (model cost by model and per kind of case), where cases
+get stuck (per kind of case: reported, agreed, closed, open, stuck, hours to report and to close),
+why people stepped in (staff actions; how often the manager decided against the suggestion) and
+version against version (a change of more than a fifth is flagged). Each figure shows what it rests
+on; fewer than 5 is "too few to judge". Scorecard runs keep their own span stores and databases
+and are never counted. The service makes the weekly weakness report every Monday at 08:00 Beirut
+for the week before (`Service.weekly_once` in the order-worker loop; a failure is logged and never
+stops the worker) and keeps one per week (schema 31, `insights_weekly`, never edited): the top five
+weak spots with their numbers, the change against the week before, example traces and a suggested
+next step from fixed rules. `/operations/insights/weekly` shows it with the earlier weeks; it is
+not sent anywhere. On demand: `uv run python -m wasel_runtime --settings examples/simulator.toml
+insights-weekly [--week YYYY-MM-DD]` (a Monday; made once per week).
+
 ## Verification and continuous checks
 
 The offline Talabetak candidate baseline adds 96 sanitized operational/negative

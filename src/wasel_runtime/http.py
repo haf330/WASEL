@@ -48,7 +48,8 @@ from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.memory.errors import MemoryNotFound
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
-from wasel_runtime import test_results_page
+from wasel_core.memory.insights import SQLiteWeeklyReports
+from wasel_runtime import insights, insights_page, test_results_page
 from wasel_runtime.case_pages import case_page
 from wasel_runtime.case_views import case_views
 from wasel_runtime.operations import Operations
@@ -248,6 +249,30 @@ def create_app(
         except MemoryNotFound:
             raise HTTPException(status_code=404, detail="Test run not found.") from None
         return test_results_page.run_page(run, STYLE)
+
+    @app.get(
+        "/operations/insights", dependencies=[Depends(local_only)], response_class=HTMLResponse
+    )
+    def insights_view(days: int = 7) -> str:
+        if days not in (7, 30):
+            raise HTTPException(status_code=422, detail="The period is 7 or 30 days.")
+        return insights_page.page(insights.view(service, days=days), STYLE)
+
+    @app.get(
+        "/operations/insights/weekly",
+        dependencies=[Depends(local_only)],
+        response_class=HTMLResponse,
+    )
+    def weekly_report(week: str | None = None) -> str:
+        reports = SQLiteWeeklyReports(service.database)
+        kept = reports.weeks()
+        if week is None:
+            report = kept[0] if kept else None
+        else:
+            report = reports.week(week)
+            if report is None:
+                raise HTTPException(status_code=404, detail="No report kept for that week.")
+        return insights_page.weekly(report, kept, STYLE)
 
     @app.get("/operations/state", dependencies=[Depends(local_only)])
     def operations_state() -> dict:
