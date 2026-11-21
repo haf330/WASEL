@@ -41,6 +41,7 @@ from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.intake.replies import checked_outcome_notice
 from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
+from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_runtime.case_views import case_views
 from wasel_runtime.confirmed_orders import UNVERIFIED
 
@@ -138,8 +139,21 @@ class Operations:
             "turn_failures": memory.turn_failures(20),
             "company_connection": self.company_connection(),
             "spending": self.spending(),
+            "test_results": self.test_results(),
             "actions": self.recent_actions(),
         }
+
+    def test_results(self, earlier: int = 5) -> dict | None:
+        """The latest saved scorecard run with each story's result, and the runs before it, one
+        line each. Simulated test stories, never real cases. None before the first run."""
+        runs = SQLiteEvaluationResults(self.service.database).runs(earlier + 1)
+        if not runs:
+            return None
+        latest = SQLiteEvaluationResults(self.service.database).run(runs[0]["run_id"])
+        for story in latest["stories"]:
+            story.pop("tries_detail")
+            story.pop("messages")
+        return {"latest": latest, "earlier": runs[1:]}
 
     def company_connection(self) -> dict | None:
         """SV53: the company connection's state and its recent gaps; None on the simulator."""

@@ -1122,7 +1122,12 @@ whether graded, total cost, and the app commit, the agent's prompt version and t
 marks). `wasel_core.memory.evaluation.SQLiteEvaluationResults` saves and reads them; story results
 are worked out from the saved tries with `wasel_core.evaluation.scoring`, the same definition the
 run report uses. Saved runs are never edited; `db-upgrade` adds the tables; backups include them.
-The run checks the database before any paid call. Not yet shown on the operations page.
+The run checks the database before any paid call. The operations page (`/operations`) has a
+read-only "Test results" section, marked as simulated: the latest run (when, story set and tries,
+stories passing every try and at least once, cost, version, wording), each story's result, and
+the earlier runs one line each. `/operations/test-runs/<run>` shows one run: each story's tries,
+every message with its wording marks, and the failed checks. Local-only like the rest of the
+page; runs are started from the command line, never from the page.
 
 ## Verification and continuous checks
 

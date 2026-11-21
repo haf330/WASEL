@@ -46,6 +46,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from wasel_core.conversation.front_door import Incoming
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.memory.errors import MemoryNotFound
+from wasel_core.memory.evaluation import SQLiteEvaluationResults
+from wasel_runtime import test_results_page
 from wasel_runtime.case_pages import case_page
 from wasel_runtime.case_views import case_views
 from wasel_runtime.operations import Operations
@@ -233,6 +236,18 @@ def create_app(
         if row is None:
             raise HTTPException(status_code=404, detail="Case not found.")
         return case_page(row, STYLE)
+
+    @app.get(
+        "/operations/test-runs/{run_id}",
+        dependencies=[Depends(local_only)],
+        response_class=HTMLResponse,
+    )
+    def test_run(run_id: UUID) -> str:
+        try:
+            run = SQLiteEvaluationResults(service.database).run(str(run_id))
+        except MemoryNotFound:
+            raise HTTPException(status_code=404, detail="Test run not found.") from None
+        return test_results_page.run_page(run, STYLE)
 
     @app.get("/operations/state", dependencies=[Depends(local_only)])
     def operations_state() -> dict:

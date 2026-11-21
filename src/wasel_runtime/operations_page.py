@@ -6,7 +6,7 @@ Each form carries a fresh action id, so submitting the same form twice records o
 from html import escape
 from uuid import uuid4
 
-from wasel_runtime import case_pages
+from wasel_runtime import case_pages, test_results_page
 
 LABELS = {
     "resend": "Resend once",
@@ -93,6 +93,7 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
         "<title>WASEL operations</title><style>",
         STYLE,
         case_pages.STYLE,
+        test_results_page.STYLE,
         "@media(max-width:700px){table:not(.case-list){display:block;overflow-x:auto}"
         "body{margin:12px auto;padding:0 12px}}",
         "</style></head><body><h1>WASEL operations</h1>",
@@ -363,6 +364,8 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
         '</label> <input type="text" name="actor" placeholder="Your name" required '
         'maxlength="80" aria-label="Your name"> <button>Pause the agent</button></form>'
     )
+
+    parts.append(test_results_page.section(view.get("test_results")))
 
     parts.append("<h2>Model spending</h2>")
     parts.append(
