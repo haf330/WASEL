@@ -197,3 +197,21 @@ def test_a_failed_pickup_turn_is_tried_again_not_answered_with_reply_again(world
     [failure] = world.service.memory.turn_failures()
     assert "pickup model" in failure["reason"] and failure["messages"] == ["yes"]
     assert world.service.memory.pending(MERCHANT)  # kept for the retry
+
+
+def test_pickup_turns_are_recorded_by_the_running_service(world):
+    """Tracing 2f: the service records each pickup turn under the message that started it."""
+    world.send(menu=TopicKind.PICKUP)
+    world.model.outputs.append(turn("add_notes", ready_time="at 4", reply="Car or motorcycle?"))
+    world.send("ready at 4")
+    world.service.tracing.flush()
+    store = world.service.tracing.store
+    with store._connect() as db:
+        [trace_id] = {
+            row[0] for row in db.execute("SELECT trace_id FROM spans WHERE name='pickup_turn'")
+        }
+    spans = {s["name"]: s for s in store.trace(trace_id)}
+    pickup = spans["pickup_turn"]
+    assert pickup["attributes"]["wasel.pickup_status"] == "awaiting_confirmation"
+    assert pickup["attributes"]["wasel.finished"] is False
+    assert spans[store.trace(trace_id)[0]["name"]]["parent_id"] is None  # an entry step on top
