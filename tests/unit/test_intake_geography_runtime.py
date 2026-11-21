@@ -220,39 +220,6 @@ def test_partial_address_uses_original_parent_limit_without_complete_order(runti
     assert runtime.ledger.reserved_usd == 0
 
 
-def test_read_only_lookup_has_no_reasoning_model_and_binds_result(runtime_settings, monkeypatch):
-    from wasel_core.domain.geographic_evidence import GeoEvidenceRequest, GeoEvidenceResult
-    from wasel_core.domain.records import utc_now
-    from wasel_core.geography.execution import active_evaluation
-
-    def no_network(request):
-        raise AssertionError("This controlled provider must not dispatch any model request")
-
-    async def evidence_only(self, request):
-        context = active_evaluation.get()
-        assert context.model_attempts == 0 and context.evidence_lookups == 1
-        assert self.locating_information
-        return GeoEvidenceResult(
-            provider="synthetic",
-            input_fingerprint=request.fingerprint(),
-            retrieved_at=utc_now(),
-            status="completed",
-            findings=(),
-        )
-
-    monkeypatch.setattr(
-        "wasel_runtime.intake_geography.GroundedGoogleEvidenceProvider.lookup_evidence",
-        evidence_only,
-    )
-    runtime = IntakeGeography(runtime_settings, transport=httpx.MockTransport(no_network))
-    request = GeoEvidenceRequest(query="Fixture Tower", country_context="LB", result_limit=2)
-    diagnostics = []
-    result = asyncio.run(runtime.lookup_evidence(request, diagnostics=diagnostics.append))
-    assert result.matches_request(request)
-    assert diagnostics[0]["model_attempts"] == 0
-    assert runtime.ledger.reserved_usd == 0
-
-
 def test_runtime_research_returns_the_real_reference_snapshot(
     runtime_settings, sample_order, monkeypatch
 ):

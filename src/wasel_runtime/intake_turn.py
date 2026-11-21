@@ -1,15 +1,13 @@
 # ruff: noqa: E501  (messages and instructions moved verbatim from the playground)
 """The order-entry turn (CR-4b step 2): moved unchanged from the workspace playground.
 
-One merchant message runs a bounded loop of model calls with tool calls (propose order changes,
-optionally look up an address), the semantic review and at most one repair, then a final
-reply. At most six calls per message; geography has its own allowance. Each call is recorded
+One merchant message runs through an order proposal, semantic review and at most one
+repair, then a final reply. At most six model calls run per message. Each call is recorded
 with its reported cost (`IntakeUsage`), and a conservative amount is reserved in the
 application's usage ledger when one is supplied; there is no spending limit (owner, CR12).
 
 The host supplies the session (an `Intake`), `host.conversation(session)` (its
-`SingleOrderConversation`), `host.view(session)`, `host.endpoint`, `host.intake_only` and
-`host.routing_runtime`.
+`SingleOrderConversation`), `host.view(session)`, `host.endpoint` and `host.intake_only`.
 """
 
 from __future__ import annotations
@@ -31,10 +29,9 @@ from pydantic import ValidationError
 import wasel_core.intake as intake_package
 from wasel_core import tracing
 from wasel_core.conversation.topics import NewerMessage
-from wasel_core.geography.execution import LimitReached
 from wasel_core.intake.semantic import AuditReport, ReviewUnavailable, audit_schema
 from wasel_core.intake.state import TOOL, Proposal
-from wasel_core.intake.tools import LOOKUP_TOOL, AddressLookup, decode_proposal
+from wasel_core.intake.tools import decode_proposal
 from wasel_core.memory.database import enable_wal_mode
 
 INTAKE = Path(intake_package.__file__).parent
@@ -62,7 +59,6 @@ INPUT_PRICE = Decimal("0.75")
 OUTPUT_PRICE = Decimal("3.75")
 MAX_TOKENS = 2400
 MAX_CONTEXT_BYTES = 48000
-GEOGRAPHIC_CALLS_PER_TURN = 12
 MAX_CALL_SECONDS = 35
 CALL_RESERVATION = Decimal("0.06")
 LIMIT = Decimal("2")
@@ -142,24 +138,6 @@ def conversational_state(state):
             ],
         }
     return value
-
-
-def locating_fingerprint(state):
-    """Identify address clues only; unrelated order changes cannot trigger a repeat search."""
-    details = state["details"]
-    clues = {
-        name: details.get(name) for name in ("original_address", "clarified_address", "map_link")
-    }
-    observations = []
-    for item in state.get("address_observations", []):
-        clue = {name: item[name] for name in ("excerpt", "question_options") if name in item}
-        if clue and clue not in observations:
-            observations.append(clue)
-    clues["observations"] = observations
-    if not any(clues.values()):
-        return None
-    clues["country"] = state["defaults"].get("delivery_country")
-    return hashlib.sha256(json.dumps(clues, sort_keys=True).encode()).hexdigest()
 
 
 # SV38: how long each call took, so slow replies can be explained. Added to older files.
@@ -416,8 +394,6 @@ class Endpoint:
         timeout,
         audit=False,
         backup=False,
-        lookup=False,
-        force_lookup=False,
         intake_only=False,
     ):
         if not self.enabled or not self.key:
@@ -428,8 +404,6 @@ class Endpoint:
             proposal=proposal,
             timeout=timeout,
             audit=audit,
-            lookup=lookup,
-            force_lookup=force_lookup,
             intake_only=intake_only,
         )
         phase = "review" if audit else "proposal" if proposal else "reply"
@@ -503,8 +477,6 @@ class Endpoint:
         proposal,
         timeout,
         audit,
-        lookup,
-        force_lookup,
         intake_only=False,
         check_seconds=None,
     ):
@@ -535,12 +507,8 @@ class Endpoint:
             }
             | ({"data_collection": "deny", "zdr": True} if self.zero_retention_only else {}),
             "max_tokens": MAX_TOKENS,
-            "tools": [LOOKUP_TOOL] if force_lookup else [TOOL, LOOKUP_TOOL] if lookup else [TOOL],
-            "tool_choice": {"type": "function", "function": {"name": "lookup_address"}}
-            if force_lookup
-            else "required"
-            if lookup
-            else (
+            "tools": [TOOL],
+            "tool_choice": (
                 {"type": "function", "function": {"name": "propose_order_changes"}}
                 if proposal
                 else "none"
@@ -682,10 +650,10 @@ class Endpoint:
         }
 
 
-def plain_turn(proposal, result, flow, audits_before, corrections, lookups) -> bool:
+def plain_turn(proposal, result, flow, audits_before, corrections) -> bool:
     """SV44: may the reading's drafted reply be sent? Only when nothing happened after the
     reading that the draft could not know: every proposed change saved as proposed (a listed
-    unresolved field may only be one still missing), nothing refused or repaired, no lookup or correction round, no review, no summary, no approval,
+    unresolved field may only be one still missing), nothing refused or repaired, no correction round, no review, no summary, no approval,
     finish or cancel reading and no notice for the merchant. Otherwise the reply is written
     by its own call from the actual result, as before."""
     state = flow.snapshot()
@@ -694,7 +662,6 @@ def plain_turn(proposal, result, flow, audits_before, corrections, lookups) -> b
     return bool(
         proposal.draft_reply.strip()
         and not corrections
-        and not lookups
         and not result.get("rejected")
         and not result.get("address_fallback_refused")
         and "repair" not in result
@@ -765,19 +732,13 @@ def run_turn(host, session, text, earlier=()):
         audit=False,
         backup=False,
         timeout=MAX_CALL_SECONDS,
-        lookup=False,
-        force_lookup=False,
     ):
         nonlocal calls_used, backup_used
         if calls_used >= 6:
             raise ValueError("Six-call turn limit reached; no extra call made.")
         calls_used += 1
         session.model_calls_this_turn = calls_used
-        kwargs = {"lookup": True} if lookup else {}
-        if host.intake_only:
-            kwargs["intake_only"] = True
-        if force_lookup:
-            kwargs["force_lookup"] = True
+        kwargs = {"intake_only": True} if host.intake_only else {}
         try:
             return host.endpoint.generate(
                 messages,
@@ -797,17 +758,6 @@ def run_turn(host, session, text, earlier=()):
             return host.endpoint.generate(
                 messages, proposal=proposal, audit=audit, backup=True, timeout=timeout, **kwargs
             )
-
-    geographic_calls_used = 0
-
-    def geographic_model_guard():
-        nonlocal geographic_calls_used
-        # The tool-loop resolver searches in several short model steps. It has
-        # its own per-turn allowance so the merchant turn's six calls stay intact.
-        if geographic_calls_used >= GEOGRAPHIC_CALLS_PER_TURN:
-            raise LimitReached("conversation_model_call_limit")
-        geographic_calls_used += 1
-        session.geographic_model_calls_this_turn = geographic_calls_used
 
     async def audit(request):
         nonlocal backup_used
@@ -943,193 +893,63 @@ def run_turn(host, session, text, earlier=()):
     ]
     applied = False
     session.model_calls_this_turn = 0
-    session.geographic_model_guard = geographic_model_guard
     try:
-        planning_corrections = 0
-        force_lookup_next = False
-        initial_lookups = len(getattr(session, "address_lookups", []))
-        required_context = None
-        for planning_step in range(3):
-            force_lookup = force_lookup_next
-            force_lookup_next = False
-            allow_lookup = (
-                host.routing_runtime is not None
-                and not host.intake_only
-                and planning_step < 2
-                and not planning_corrections
-            )
-            allow_lookup = allow_lookup or force_lookup
-            message, usage = generate(
-                messages, proposal=True, lookup=allow_lookup, force_lookup=force_lookup
-            )
+        for correction in (False, True):
+            message, usage = generate(messages, proposal=True)
             calls = message.get("tool_calls") or []
             if len(calls) != 1:
                 raise ValueError("Expected one tool action at a time; no state change assumed")
             toolcall = calls[0]
             function = toolcall.get("function", {})
-            if force_lookup and function.get("name") != "lookup_address":
-                raise ValueError("Required geographic lookup was not returned; no proposal applied")
-            if function.get("name") == "propose_order_changes":
-                failure = None
-                preview = None
-                try:
-                    proposal = decode_proposal(function["arguments"], on_repeated=repeated_proposal)
-                    preview = session.preview(proposal)
-                    if preview["rejected"]:
-                        failure = preview["rejected"]
-                except (ValueError, ValidationError, KeyError, TypeError) as error:
-                    if planning_corrections or planning_step >= 2:
-                        raise
-                    failure = (
-                        [
-                            {"field": ".".join(map(str, e["loc"])), "reason": e["type"]}
-                            for e in error.errors()
-                        ]
-                        if isinstance(error, ValidationError)
-                        else [{"reason": str(error).split("\n")[0][:350]}]
-                    )
-                context_key = locating_fingerprint(preview["state"]) if preview else None
-                searches = getattr(session, "address_lookups", [])
-                needs_search = (
-                    host.routing_runtime is not None
-                    and not host.intake_only
-                    and preview
-                    and proposal.intent != "cancel"
-                    and (
-                        before["address_quality"] == "needs_detail"
-                        or preview["state"]["address_quality"] == "needs_detail"
-                    )
-                    and not preview["state"].get("selected_place")
-                    and context_key
-                    and len(searches) == initial_lookups
-                    and not any(
-                        entry.get("address_context_fingerprint") == context_key
-                        for entry in searches
-                    )
-                )
-                if needs_search:
-                    if planning_step != 0:
-                        raise ValueError(
-                            "Geographic lookup required but planning limit cannot fit lookup and final proposal; no extra call made"
-                        )
-                    required_context = context_key
-                    force_lookup_next = True
-                    if failure:
-                        planning_corrections += 1
-                        note_refusal(usage, failure)
-                    session.model_normalizations.append(
-                        {"kind": "geographic_lookup_handoff", "count": 1}
-                    )
-                    messages.extend(
-                        [
-                            {
-                                "role": "assistant",
-                                "content": message.get("content"),
-                                "tool_calls": calls,
-                            },
-                            {
-                                "role": "tool",
-                                "tool_call_id": toolcall["id"],
-                                "content": json.dumps(
-                                    {
-                                        "changes_applied": False,
-                                        "geographic_lookup_required": True,
-                                        "validation_error": failure or [],
-                                        "instruction": "Before asking for more locating detail, investigate the available address/place clues. The next action must be lookup_address. Form a necessary place-only query from original merchant sources and context, preserving uncertainty. No identity, phone, price or weight. After the lookup, return the final source-evidenced proposal with independent valid facts and any corrections. Search results are candidates, not destination selection or completion.",
-                                    },
-                                    ensure_ascii=False,
-                                ),
-                            },
-                        ]
-                    )
-                    continue
-                if failure and not planning_corrections and planning_step < 2:
-                    planning_corrections += 1
-                    session.model_normalizations.append(
-                        {"kind": "local_proposal_validation_feedback", "count": 1}
-                    )
-                    note_refusal(usage, failure)
-                    messages.append(
-                        {
-                            "role": "assistant",
-                            "content": message.get("content"),
-                            "tool_calls": calls,
-                        }
-                    )
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": toolcall["id"],
-                            "content": json.dumps(
-                                {
-                                    "validation_error": failure,
-                                    "changes_applied": False,
-                                    "instruction": "No changes have been saved. One local correction remains within the same turn budget. Read the original sources and fix the proposal. Preserve exact numeric tokens, including trailing zeros; do not invent evidence or waive guards. If order_price evidence is an entire message containing unrelated numbers, cite the shortest exact price phrase from the original merchant message, including its currency when supplied; do not cite the full order. A yes to a prior price question refers to that question: reuse the original exact price phrase with its original message ID, not yes as the price. Keep all genuinely conflicting cited prices and currencies unresolved. Missing/code-invalid fields do not need duplicate issue entries with empty evidence.",
-                                },
-                                ensure_ascii=False,
-                                separators=(",", ":"),
-                            ),
-                        }
-                    )
-                    continue
-                break
-            if function.get("name") != "lookup_address" or not allow_lookup:
+            if function.get("name") != "propose_order_changes":
                 raise ValueError("Unavailable or out-of-budget conversation tool")
-            lookup = AddressLookup.model_validate_json(function["arguments"])
-            limit = getattr(
-                getattr(host.routing_runtime, "geography_settings", None), "limits", None
-            )
-            request = lookup.request(session, result_limit=min(getattr(limit, "findings", 5), 5))
-            sources, diagnostics = {}, []
-            report = asyncio.run(
-                host.routing_runtime.lookup_evidence(
-                    request, diagnostics=diagnostics.append, attribution=sources.update
+            failure = None
+            try:
+                proposal = decode_proposal(function["arguments"], on_repeated=repeated_proposal)
+                preview = session.preview(proposal)
+                if preview["rejected"]:
+                    failure = preview["rejected"]
+            except (ValueError, ValidationError, KeyError, TypeError) as error:
+                if correction:
+                    raise
+                failure = (
+                    [
+                        {"field": ".".join(map(str, e["loc"])), "reason": e["type"]}
+                        for e in error.errors()
+                    ]
+                    if isinstance(error, ValidationError)
+                    else [{"reason": str(error).split("\n")[0][:350]}]
                 )
-            )
-            if turn != flow.turn or not report.matches_request(request):
-                raise ValueError("Geographic evidence does not match the current tool request")
-            presentation = "places-" + message_id + "-" + str(planning_step + 1)
-            if report.findings:
-                session.present_places(report.findings, presentation_reference=presentation)
-                text_parts = ["Google Maps place information:"]
-                for place in report.findings:
-                    text_parts += [place.label, str(place.map_link or "")]
-                session.transcript.append(
-                    {"id": presentation, "role": "agent", "text": "\n".join(text_parts)}
+            if failure and not correction:
+                session.model_normalizations.append(
+                    {"kind": "local_proposal_validation_feedback", "count": 1}
                 )
-            entry = {
-                "required_handoff": force_lookup,
-                "address_context_fingerprint": required_context or locating_fingerprint(before),
-                "request": request.model_dump(mode="json"),
-                "result": report.model_dump(mode="json"),
-                "presentation_reference": presentation if report.findings else None,
-                "diagnostics": diagnostics[-1] if diagnostics else None,
-                "sources": sources.get("sources", []),
-                "usage": usage,
-            }
-            session.address_lookups = [*getattr(session, "address_lookups", []), entry]
-            messages.append(
-                {"role": "assistant", "content": message.get("content"), "tool_calls": calls}
-            )
-            messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": toolcall["id"],
-                    "content": json.dumps(
-                        {
-                            "result": entry["result"],
-                            "presentation_reference": entry["presentation_reference"],
-                            "instruction": "Evidence was displayed as candidate information. It is not an accepted merchant destination. A selection must refer to a presentation visible BEFORE the current merchant message.",
-                        },
-                        ensure_ascii=False,
-                        separators=(",", ":"),
-                    ),
-                }
-            )
-        else:
-            raise ValueError("Conversation planning limit reached before an order proposal")
+                note_refusal(usage, failure)
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": message.get("content"),
+                        "tool_calls": calls,
+                    }
+                )
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": toolcall["id"],
+                        "content": json.dumps(
+                            {
+                                "validation_error": failure,
+                                "changes_applied": False,
+                                "instruction": "No changes have been saved. One local correction remains within the same turn budget. Read the original sources and fix the proposal. Preserve exact numeric tokens, including trailing zeros; do not invent evidence or waive guards. If order_price evidence is an entire message containing unrelated numbers, cite the shortest exact price phrase from the original merchant message, including its currency when supplied; do not cite the full order. A yes to a prior price question refers to that question: reuse the original exact price phrase with its original message ID, not yes as the price. Keep all genuinely conflicting cited prices and currencies unresolved. Missing/code-invalid fields do not need duplicate issue entries with empty evidence.",
+                            },
+                            ensure_ascii=False,
+                            separators=(",", ":"),
+                        ),
+                    }
+                )
+                continue
+            break
         session.submission_language = proposal.response_language
-        lookups = len(getattr(session, "address_lookups", [])) - initial_lookups
         audits_before = len(flow.semantic_audits)
         if (
             proposal.review_decision == "approve"
@@ -1141,8 +961,6 @@ def run_turn(host, session, text, earlier=()):
         applied = True
         if flow.submission_started or flow.confirmed_saved:
             return host.view(session)
-        for entry in getattr(session, "address_lookups", [])[initial_lookups:]:
-            entry["address_context_fingerprint"] = locating_fingerprint(result["state"])
         review = flow.review()
         summary_added = False
         if review and review.summary:
@@ -1183,7 +1001,7 @@ def run_turn(host, session, text, earlier=()):
             # B5: the merchant wrote again; the next turn's reply covers this one too.
             session.trace[-1]["reply_skipped"] = True
             return host.view(session)
-        if plain_turn(proposal, result, flow, audits_before, planning_corrections, lookups):
+        if plain_turn(proposal, result, flow, audits_before, correction):
             # SV44 (step 3, option A): the reading already wrote the reply, and the code
             # saved exactly what that reading proposed, so the draft still fits the result.
             session.transcript.append(
@@ -1263,6 +1081,4 @@ def run_turn(host, session, text, earlier=()):
             safe = str(error).split("\n")[0][:400]
         session.last_error = safe
         session.transcript.append({"id": "error-" + message_id, "role": "system", "text": safe})
-    finally:
-        session.geographic_model_guard = None
     return host.view(session)

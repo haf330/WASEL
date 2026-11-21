@@ -54,8 +54,8 @@ by these classes. The local harness enforces serialization with its request lock
    local receipt time. Confirmation uses that captured event time, not inference
    completion time. An event older than the summary cannot approve it.
 2. Provide `conversation.snapshot()` and the full visible conversation to the model.
-   The local host offers a read-only geographic lookup and the proposal tool in a
-   bounded planning loop. Code validates a proposal before applying it once.
+   The order chat offers the proposal tool. Code previews the proposal, allows one
+   local correction and applies the result once.
    Semantic review still runs when required; all normal replies use the model.
 3. Validate the returned `Proposal`, then
    `await conversation.apply(proposal, turn=turn)`. A stale/already applied turn
@@ -127,20 +127,11 @@ Scripted semantic verdicts establish wiring, not LLM extraction accuracy or real
 WhatsApp/company delivery. The local preview host remains review-only unless its
 composition explicitly supplies a submitter.
 
-## Geographic understanding during collection
+## Address collection
 
-The active host uses model-selected read-only Google evidence, source-bound place
-selection and a model-written reply. A selected prior finding can supply a map
-link without the merchant typing its URL. Unsearched unresolved locating clues
-require an evidence step before the final proposal. Luna forms the query; the host
-does not infer a destination from the search. Unchanged attempts are reused for
-this handoff, and exhausted planning fails visibly without an extra call.
-Current merchant evidence and the exact prior presentation are required to select
-a finding. The model must not treat a question as selection; the source/presentation
-guard cannot prove affirmative meaning. Selection
-cannot finish an order or approve its summary. Legacy optional `address_assessor`
-and typed dialogue fields remain compatible but are not active host dependencies.
-See [tools, limits and failure boundaries](address-assessment.md).
+The chat collects the merchant's address and any later correction. Once the merchant
+confirms the order, the worker can run geographic routing. See [address collection
+and assessment](address-assessment.md).
 
 ## Behavior and refusal boundaries
 

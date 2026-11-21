@@ -56,7 +56,6 @@ def test_ready_summary_does_not_repeat_recorded_internal_routing_reply(flow, lan
     endpoint = RecordedReplyEndpoint(language)
     host = SimpleNamespace(
         intake_only=False,
-        routing_runtime=None,
         endpoint=endpoint,
         conversation=lambda session: flow,
         view=lambda session: flow.snapshot(),
@@ -76,7 +75,6 @@ def test_ready_summary_does_not_repeat_recorded_internal_routing_reply(flow, lan
 def host_for(flow, endpoint):
     return SimpleNamespace(
         intake_only=False,
-        routing_runtime=None,
         endpoint=endpoint,
         conversation=lambda session: flow,
         view=lambda session: flow.snapshot(),

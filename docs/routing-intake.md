@@ -163,18 +163,11 @@ explicit unknown is retained. Changed intake/audit/geographic instructions and
 tool descriptions require real-model acceptance, pending under this task's no-call
 constraint. Scripted tests do not establish language or geographic accuracy.
 
-## Evidence before completion
+## Order chat and background routing
 
-The active host lets the conversational model call read-only Google evidence
-through `IntakeGeography.lookup_evidence`. Unsearched unresolved source clues now
-trigger a required lookup before further generic locating questions; repeated
-unchanged context does not force another attempt. It uses the existing ledger, limits and
-country/source guards, without an inner reasoning call. Actual findings are
-presented as candidate information; selection requires current merchant evidence
-and an exact prior presentation. Selection never advances completion or approval.
-Complete-order routing remains a separate operation after explicit completion.
-The older partial-address assessor remains optional for other callers.
-See [tools and limits](address-assessment.md).
+The service collects the address in the order chat. After the merchant confirms the
+summary, the background worker runs the configured checker and uses the geographic
+resolver when enabled. See [address collection and assessment](address-assessment.md).
 
 ## Inspecting background geographic runs
 

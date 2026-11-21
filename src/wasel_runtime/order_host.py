@@ -38,7 +38,6 @@ class UnresolvedGeography:
 
 class OrderHost:
     intake_only = True  # collection instructions, no address tools in the chat
-    routing_runtime = None
 
     def __init__(self, account, person, *, endpoint, database, company, enqueue, review=True):
         self.account, self.person = account, person

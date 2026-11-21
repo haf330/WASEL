@@ -3,13 +3,13 @@
 `wasel_runtime.intake_turn.run_turn(host, session, text)` runs one merchant message
 through the order-entry model, proposal tools, semantic review, at most one repair,
 and a final reply. The host supplies an `Intake` session, `conversation(session)`
-returning its `SingleOrderConversation`, `view(session)`, `endpoint`, `intake_only`
-and `routing_runtime`. This is the existing playground loop moved into the application;
-the application task below now connects it to the front door. No real channel host exists.
+returning its `SingleOrderConversation`, `view(session)`, `endpoint` and `intake_only`.
+The service order chat collects the merchant's address in the order proposal.
+After confirmation, the background worker runs the configured geography check.
 
 `Endpoint` checks the configured provider, price and zero-retention route before
-model generation. At most six intake calls run per message. Geography has its own
-12-call allowance. Output is capped at 2,400 tokens, request context at 48 KB.
+model generation. At most six intake calls run per message.
+Output is capped at 2,400 tokens, request context at 48 KB.
 Existing local guards and errors remain in place; exceeding a limit does not grant
 permission to accept unchecked order data.
 

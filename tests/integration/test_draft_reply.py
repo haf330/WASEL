@@ -58,7 +58,6 @@ def talk_messages(payload):
 def host(flow, endpoint):
     return SimpleNamespace(
         intake_only=True,
-        routing_runtime=None,
         endpoint=endpoint,
         conversation=lambda session: flow,
         view=lambda session: flow.snapshot(),

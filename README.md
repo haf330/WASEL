@@ -38,7 +38,7 @@ cover the wiring; real-model acceptance of these new anchors remains pending.
 Local synthetic workflow, not production. Details live in `docs/`:
 
 - [Single-order intake](docs/single-order-intake.md) with [source grounding](docs/intake-grounding.md)
-  and [address assessment during collection](docs/address-assessment.md).
+  and [address collection and assessment](docs/address-assessment.md).
 - [Shared order checking](docs/order-checking.md) and
   [WhatsApp review and confirmation](docs/order-review.md).
 - [Confirmed orders processed in the background](docs/confirmed-background-orders.md),

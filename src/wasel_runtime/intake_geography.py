@@ -1,9 +1,7 @@
 """Explicit local intake/reference/provider composition; imports start no network calls."""
 
-import asyncio
 import json
 import sqlite3
-import time
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -12,16 +10,10 @@ from typing import Annotated, Literal
 import httpx
 from pydantic import Field, StrictBool
 
-from wasel_core.domain.geographic_evidence import GeoEvidenceRequest, GeoEvidenceResult
-from wasel_core.domain.records import Record, Text, utc_now
+from wasel_core.domain.records import Record, Text
 from wasel_core.geography.address_assessor import AddressAssessmentTurn, AddressAssessor
 from wasel_core.geography.company_search import CompanySearch
-from wasel_core.geography.execution import (
-    DependencyFailure,
-    EvaluationContext,
-    active_evaluation,
-    configuration_fingerprint,
-)
+from wasel_core.geography.execution import configuration_fingerprint
 from wasel_core.geography.tool_loop import LoopAction, ToolLoopResolver
 from wasel_runtime.geography.grounding import GroundedGoogleEvidenceProvider
 from wasel_runtime.geography.http import JsonHTTP
@@ -208,62 +200,3 @@ class IntakeGeography:
 
         request = AddressAssessmentRequest.model_validate_json(request.model_dump_json())
         return await self._run(request, _address_only=True, **callbacks)
-
-    async def lookup_evidence(self, request, *, diagnostics=None, attribution=None):
-        """Read-only Google evidence; conversational reasoning stays with the caller model."""
-        request = GeoEvidenceRequest.model_validate_json(request.model_dump_json())
-        if request.result_limit > self.geography_settings.limits.findings:
-            raise ValueError("Requested findings exceed configured evidence limit")
-        _, google_key = credentials()
-        context = EvaluationContext(self.geography_settings.limits, self.ledger)
-        token = active_evaluation.set(context)
-        try:
-            async with asyncio.timeout(context.remaining()):
-                context.start_lookup()
-                async with httpx.AsyncClient(
-                    trust_env=False, follow_redirects=False, transport=self.transport
-                ) as client:
-                    result = await GroundedGoogleEvidenceProvider(
-                        JsonHTTP(client),
-                        google_key,
-                        locating_information=True,
-                        request_upper_usd=self.geography_settings.google_request_upper_usd,
-                        limits=self.geography_settings.limits,
-                    ).lookup_evidence(request)
-                if not result.matches_request(request):
-                    raise DependencyFailure("invalid_evidence_binding")
-        except (DependencyFailure, TimeoutError) as error:
-            code = error.code if isinstance(error, DependencyFailure) else "evaluation_timeout"
-            context.record("failure", code=code)
-            result = GeoEvidenceResult(
-                provider="Google Maps",
-                input_fingerprint=request.fingerprint(),
-                retrieved_at=utc_now(),
-                status="temporarily_unavailable",
-                reason=code,
-            )
-        finally:
-            active_evaluation.reset(token)
-        record = {
-            "operation": "address_lookup",
-            "evaluation_reference": context.reference,
-            "status": result.status.value,
-            "elapsed_seconds": time.monotonic() - context.started,
-            "model_attempts": 0,
-            "evidence_lookups": context.evidence_lookups,
-            "evidence_http_requests": context.evidence_http_requests,
-            "events": context.events,
-            "config_fingerprint": configuration_fingerprint(
-                self.geography_settings.model_dump(mode="json")
-            ),
-            "reserved_campaign_usd": str(self.ledger.reserved_usd),
-        }
-        path = self.geography_settings.diagnostics_file
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as file:
-            file.write(json.dumps(record) + "\n")
-        if diagnostics:
-            diagnostics(record)
-        if attribution:
-            attribution({"sources": list(context.source_attributions.values())})
-        return result
