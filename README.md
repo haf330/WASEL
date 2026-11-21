@@ -1086,6 +1086,18 @@ Schema 28 adds the job link. Inside the coordination agent, each answer, action 
 a step. With `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` set, spans also go to Langfuse's EU cloud.
 See `docs/tracing.md`.
 
+## Coordination scorecard checks
+
+`wasel_core.evaluation.checks` holds the code checks for one try of a coordination test story:
+how the case ended (report, quiet watch then close on a company step, report after a watch,
+manager decision then close), the first person asked, people who must not be contacted, the
+question budget before the first report, words that must never be sent to a person
+(`must_not_send`), a follow-up required after a vague reply (`min_questions`), not stuck, and
+rules on every message (no internal ids, plain letters, no system labels, the Branch Manager
+addressed as "you", no customer contact). Pure code on a plain summary of a try; no files or
+network. The stories, runner, model-played people and wording grader still run from the
+workspace and move into the app in later steps.
+
 ## Verification and continuous checks
 
 The offline Talabetak candidate baseline adds 96 sanitized operational/negative

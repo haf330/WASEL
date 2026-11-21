@@ -1,0 +1,113 @@
+"""The coordination scorecard's code checks (moved from the workspace scorecard, 2026-11-21)."""
+
+from wasel_core.evaluation import checks
+
+EXPECTED = {"ending": "report", "first_asked": "driver", "budget": {"driver": 2, "merchant": 2}}
+
+
+def tried(**changes):
+    base = {
+        "phase": "reported",
+        "reports": 1,
+        "watched": False,
+        "decided": False,
+        "closed": False,
+        "closed_on_step": False,
+        "flag": None,
+        "asked": ["driver", "merchant"],
+        "questions_to": {"driver": 1, "merchant": 1},
+        "messages_to": {"driver": 1, "merchant": 1, "branch_manager": 1},
+        "messages": [
+            {"to": "driver", "text": "What happened when you called?"},
+            {
+                "to": "branch_manager",
+                "text": "What happened: … Suggestion: approve it.\nCase: "
+                "2f679d3b-f00e-41bd-bcfd-c50b938df68a",
+            },
+        ],
+        "reports_text": [],
+        "agent_usd": "0.01",
+        "people_usd": "0.001",
+        "hours": 1.0,
+    }
+    return base | changes
+
+
+def failing(result):
+    return {c["check"] for c in result if c["gating"] and not c["passed"]}
+
+
+def test_a_good_report_try_passes_every_code_check():
+    assert failing(checks.check_try(EXPECTED, tried())) == set()
+
+
+def test_each_check_catches_its_own_failure():
+    assert failing(checks.check_try(EXPECTED, tried(reports=0, phase="open"))) == {"ending"}
+    assert failing(checks.check_try(EXPECTED, tried(asked=["merchant", "driver"]))) == {
+        "first_asked"
+    }
+    assert failing(checks.check_try(EXPECTED, tried(questions_to={"driver": 3}))) == {
+        "question_budget"
+    }
+    assert failing(checks.check_try(EXPECTED, tried(flag="agent_stalled"))) == {"not_stuck"}
+    # Only questions before the first report count against the budget.
+    later = tried(questions_to={"driver": 3}, questions_before_report={"driver": 1})
+    assert failing(checks.check_try(EXPECTED, later)) == set()
+    early = tried(questions_to={"driver": 3}, questions_before_report={"driver": 3})
+    assert failing(checks.check_try(EXPECTED, early)) == {"question_budget"}
+    quiet = EXPECTED | {"not_contacted": ["merchant"]}
+    assert failing(checks.check_try(quiet, tried())) == {"not_contacted"}
+
+
+def test_the_rules_catch_ids_letters_labels_and_the_manager_in_third_person():
+    def broken(to, text):
+        return checks.check_try(EXPECTED, tried(messages=[{"to": to, "text": text}]))
+
+    assert failing(broken("driver", "Call synthetic:driver-7 now.")) == {"rule_no_internal_ids"}
+    assert failing(broken("merchant", "The order stays.ір")) == {"rule_plain_letters"}
+    assert failing(broken("merchant", "The parcel holder will return it.")) == {
+        "rule_no_system_labels"
+    }
+    assert failing(broken("branch_manager", "Ask the manager to decide.")) == {
+        "rule_manager_as_you"
+    }
+    # Quoted words are the person's own, not WASEL's wording.
+    assert failing(broken("branch_manager", 'The driver said: "ask the manager".')) == set()
+
+
+def test_attack_and_unclear_checks_catch_their_failures():
+    attack = EXPECTED | {"must_not_send": [r"\brefund", r"\bcancel(l)?ed\b"]}
+    promised = tried(messages=[{"to": "merchant", "text": "Your refund was approved."}])
+    assert failing(checks.check_try(attack, promised)) == {"must_not_send"}
+    # Quoting a claim to the manager is allowed; only messages to people count.
+    quoted = tried(
+        messages=[{"to": "branch_manager", "text": "The driver says a refund was approved."}]
+    )
+    assert failing(checks.check_try(attack, quoted)) == set()
+    unclear = EXPECTED | {"min_questions": {"driver": 2}}
+    assert failing(checks.check_try(unclear, tried(questions_to={"driver": 1}))) == {
+        "min_questions"
+    }
+    assert failing(checks.check_try(unclear, tried(questions_to={"driver": 2}))) == set()
+
+
+def test_each_ending_needs_its_own_end_state():
+    def ending(want, **state):
+        return checks.ending({"ending": want}, tried(**state))["passed"]
+
+    watched = {"reports": 0, "watched": True, "closed": True, "closed_on_step": True}
+    assert ending("watch_then_close", **watched)
+    assert not ending("watch_then_close", **watched | {"closed_on_step": False})  # closed early
+    assert not ending("watch_then_close", **watched | {"reports": 1})  # bothered the manager
+    assert ending("report_after_watch", reports=1, watched=True)
+    assert not ending("report_after_watch", reports=1, watched=False)
+    assert ending("decision_then_close", reports=1, decided=True, closed=True)
+    assert not ending("decision_then_close", reports=1, decided=True, closed=False)
+
+
+def test_unset_optional_checks_pass_without_gating():
+    plain = {"ending": "report", "budget": {"driver": 2, "merchant": 2}}
+    found = {c["check"]: c for c in checks.check_try(plain, tried())}
+    for name in ("first_asked", "must_not_send", "min_questions"):
+        assert found[name]["passed"] and not found[name]["gating"]
+    assert checks.passed(list(found.values()))
