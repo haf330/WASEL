@@ -23,6 +23,7 @@ from typing import Literal
 
 from pydantic import Field, ValidationError, create_model, model_validator
 
+from wasel_core import tracing
 from wasel_core.coordination.agent import WakeOutcome
 from wasel_core.coordination.investigation import base
 from wasel_core.coordination.investigation.base import ROLE_LIMITS
@@ -443,6 +444,10 @@ class ModelCalls:
             try:
                 result = schema.model_validate(json.JSONDecoder().raw_decode(raw.strip())[0])
             except (ValueError, ValidationError) as error:
+                # Tracing 2e: an answer that did not match its schema is asked again.
+                tracing.current().add_event(
+                    "answer_corrected", {"call": name, "problem": str(error)[:300]}
+                )
                 messages.append({"role": "assistant", "content": shortened(raw)})
                 messages.append(
                     {
@@ -1092,8 +1097,19 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 not_done = evidence_problems
             else:
                 self._trace(case, "open_step", step=step.model_dump(mode="json"), stage=stage)
-                not_done = await self._act(case, tools, step, stage, early_reply)
+                # Tracing 2e: each action the agent chose is a step; a rule refusing it says why.
+                with tracing.step(
+                    f"act:{step.next}",
+                    layer="agent",
+                    stage=stage,
+                    check=getattr(step, "check", None),
+                ) as acting:
+                    not_done = await self._act(case, tools, step, stage, early_reply)
+                    if not_done:
+                        tracing.refused(acting, "; ".join(not_done), raw="ToolRefused")
                 self._trace(case, "open_result", result="; ".join(not_done) if not_done else "done")
+            if not_done and (bad or unknown):
+                tracing.current().add_event("decision_refused", {"reason": not_done[0][:300]})
             refused_in_a_row = refused_in_a_row + 1 if not_done else 0
             if refused_in_a_row >= MAX_REFUSED_IN_A_ROW:
                 self._trace(

@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from wasel_core import tracing
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.contacts import holder_route
 from wasel_core.coordination.messages import BANNER, SEPARATOR
@@ -596,7 +597,13 @@ class CaseTools:
 
     async def dispatch(self, action: AgentAction) -> dict:
         tool = getattr(self, f"_tool_{action.tool}")
-        return await tool(action)
+        # Tracing 2e: each tool use is a step; a rule refusing it is a refusal, not a fault.
+        with tracing.step(f"tool:{action.tool}", layer="agent", tool=action.tool) as span:
+            try:
+                return await tool(action)
+            except ToolRefused as refusal:
+                tracing.refused(span, str(refusal), raw="ToolRefused")
+                raise
 
     async def _tool_read_order(self, action) -> dict:
         self.history = await self._read()

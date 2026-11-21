@@ -112,3 +112,14 @@ cannot reorder a trace.
 Cost, measured 2026-11-21 with the offline acceptance run (S1–S4) on and off: median turn
 handling 1.040 s with tracing and 1.041 s without (within noise); about 3–4 recorded steps per turn
 at roughly 16 µs each.
+
+## Inside the coordination agent (step 2e)
+
+Within a `case_wake`: `agent_call:<name>` for every agent model call (decide, the readers and
+the writers) with the gist of its answer (`wasel.answer.next`, `check`, `kind`, `answer`,
+`status`, `done`, `report_reason`) and the full answer when content is on; an `answer_corrected`
+event when an answer did not match its schema and was asked again; `act:<next>` for each action
+the agent chose (stage, check), marked `refused` with the rule's reason when a rule blocks it;
+`tool:<name>` for each tool use, also `refused` rather than failed when a rule refuses it; a
+`decision_refused` event when the decision cited messages or questions that do not exist.
+Refusals are counted but are not failures to chase.

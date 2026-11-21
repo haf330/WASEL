@@ -16,6 +16,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from wasel_core import tracing
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
 from wasel_core.coordination.messages import BANNER, SEPARATOR
@@ -83,6 +84,19 @@ def _timed_conversation(messages) -> list[dict]:
         else {"we_said": m.request.text, "at": _local_time(m.claimed_at)}
         for m in messages
     ]
+
+
+GIST = ("next", "check", "report_reason", "kind", "answer", "status", "done", "step_sequence")
+
+
+def _gist(result) -> dict:
+    """The few plain fields that say what an answer decided (tracing 2e)."""
+    found = {}
+    for key in GIST:
+        value = getattr(result, key, None)
+        if isinstance(value, str | bool | int | float) and value is not None:
+            found[key] = str(value)[:120] if isinstance(value, str) else value
+    return found
 
 
 def _local_time(moment) -> str:
@@ -369,7 +383,14 @@ class InvestigatorBase(CaseAgentBase):
         def trace(kind, **data):
             return self._trace(tools.case, kind, **data)
 
-        return await self.calls.ask(name, content, tools.model_context, trace)
+        # Tracing 2e: one step per agent model call (decide, readers, writers), with the gist
+        # of its answer; the model call itself (2b) sits under it.
+        with tracing.step(f"agent_call:{name}", layer="agent", call=name) as span:
+            result = await self.calls.ask(name, content, tools.model_context, trace)
+            for key, value in _gist(result).items():
+                span.set_attribute(f"wasel.answer.{key}", value)
+            tracing.content(span, "answer", result.model_dump_json())
+            return result
 
     async def _loop(self, case, tools, context) -> WakeOutcome:
         tools.__class__ = InvestigationTools
