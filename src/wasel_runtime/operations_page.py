@@ -278,6 +278,12 @@ def render(view: dict, *, token: str, flash: str | None = None) -> str:
                     "",
                 ),
                 ("SQLite lock-wait failures", _t(timers["lock_wait_failures"]), ""),
+                (
+                    "Tracing",
+                    ("on" if timers["tracing"]["on"] else "off")
+                    + f" (steps not recorded: {_t(timers['tracing']['recording_failures'])})",
+                    "",
+                ),
             ],
         )
     )

@@ -215,3 +215,18 @@ def test_pickup_turns_are_recorded_by_the_running_service(world):
     assert pickup["attributes"]["wasel.pickup_status"] == "awaiting_confirmation"
     assert pickup["attributes"]["wasel.finished"] is False
     assert spans[store.trace(trace_id)[0]["name"]]["parent_id"] is None  # an entry step on top
+
+
+def test_health_and_the_operations_page_show_unrecorded_steps(world, monkeypatch):
+    """Tracing 2g: a failed recording write is counted where staff look, never hidden."""
+    from wasel_runtime.operations import Operations
+    from wasel_runtime.operations_page import render
+
+    tracing = world.service.tracing
+    monkeypatch.setattr(tracing.store, "write", lambda spans: (_ for _ in ()).throw(OSError()))
+    world.send(menu=TopicKind.PICKUP)
+    tracing.flush()
+    health = world.service.health()["tracing"]
+    assert health["on"] is True and health["recording_failures"] >= 1
+    page = render(Operations(world.service).view(), token="t")
+    assert "Tracing" in page and "steps not recorded:" in page

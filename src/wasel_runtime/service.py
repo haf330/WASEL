@@ -592,6 +592,12 @@ class Service:
                 phase: sum(job["phase"] == phase for job in self.jobs.jobs())
                 for phase in sorted({job["phase"] for job in self.jobs.jobs()})
             },
+            # Tracing 2g: steps that could not be recorded (a failed write or a full queue).
+            # Work goes on regardless, so this never makes the service unhealthy by itself.
+            "tracing": {
+                "on": self.tracing is not None,
+                "recording_failures": self.tracing.recording_failures if self.tracing else 0,
+            },
         }
 
 

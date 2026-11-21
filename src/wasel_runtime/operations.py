@@ -211,6 +211,7 @@ class Operations:
                 "max_coordination_workers",
                 "pending_coordination_wakes",
                 "lock_wait_failures",
+                "tracing",
             )
         }
 

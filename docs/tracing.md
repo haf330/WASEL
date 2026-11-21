@@ -100,3 +100,15 @@ later for a sent message, and the draft timer's idle ticks (they start no trace)
 (geography status, blocked), `job_submit` (submission, persistence), `job_result_message` and
 `job_lookup`. A stopped job is named by its stop reason (`order_job.*`). The pickup turn is
 checked through the running service.
+
+## Recording health and cost (step 2g)
+
+`/health` has `tracing: {on, recording_failures}` and the operations page shows "Tracing: on
+(steps not recorded: N)". A failed recording write or a span dropped from a full queue is counted
+there; it never makes the service unhealthy by itself, since the work goes on. Steps that start
+in the same clock tick are ordered by the order they were saved, so a coarse clock (Windows)
+cannot reorder a trace.
+
+Cost, measured 2026-11-21 with the offline acceptance run (S1–S4) on and off: median turn
+handling 1.040 s with tracing and 1.041 s without (within noise); about 3–4 recorded steps per turn
+at roughly 16 µs each.
