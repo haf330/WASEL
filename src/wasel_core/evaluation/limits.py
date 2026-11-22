@@ -22,6 +22,10 @@ STORY_EXCEPTIONS = {
     "parcel-never-with-driver": "an evasive driver needs three questions (owner, 2026-11-21)",
     "unclear-merchant-says-ok": "a bare 'ok' must be asked again (owner, 2026-11-21)",
     "d5-cancellation-branch-holder": "a cancellation played under the delay limits (its sheet)",
+    "no-answer-bad-hour": (
+        "calls at a bad hour need the driver's account, the call time and whether they can come "
+        "when the customer can (owner, 2026-11-22)"
+    ),
 }
 
 

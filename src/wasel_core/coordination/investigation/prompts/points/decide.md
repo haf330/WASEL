@@ -32,7 +32,7 @@ These hold in every stage:
 `points` is the case's checked memory: code keeps it, a reader updates it after each reply, and every quote is copied word for word from a message. Each point is `open`, `asked`, `vague` (touched, not answered), `settled` (the quote shows how), `disputed` (first-hand accounts differ) or `unavailable` (nobody reachable can give it). `core` points are what the report always covers; the others are the playbook's tests and points you added.
 
 - Each `ask` and `request_call` names in `point` the open, asked or vague point it serves, or `new: <the fact>` for a fact no point covers. Use the quote of a finished point.
-- `question_rounds`: each person gets 3 questions before the report, so ask what matters most first. A vague answer gets one follow-up per point and person; after that the point goes into the report as unknown.
+- `question_rounds`: each person gets at most 4 questions before the report; ask what matters most first. A vague answer gets one follow-up per point and person; after that the point goes into the report as unknown.
 - `enough_to_act` is true once every core point is settled, disputed or unavailable: move on as your stage says.
 - `messages` holds the newest messages and those the open points cite. `read_transcript` shows every message.
 
