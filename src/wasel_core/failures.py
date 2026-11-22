@@ -32,6 +32,7 @@ class Source(StrEnum):
     JOB_STOP = "job_stop"  # a confirmed-order job that stopped
     SEND = "send"  # an outgoing message's final state
     EXCEPTION = "exception"  # an error class whose message is free text
+    REFUSAL = "refusal"  # M157: a coordination agent action refused by a rule, by fixed code
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ LAYERS = (
     "order_job",  # a confirmed order being sent to the company
     "conversation",  # a person's chat turn
     "guard",  # a safety check that refused an action, as designed
+    "action",  # M157: a coordination agent action a rule refused, as designed; it chooses again
     "operations",  # an action taken on the operations page
     "unknown",
 )
@@ -350,6 +352,42 @@ _ENTRIES = (
     _F("unknown.unmapped", "A failure the catalog does not name yet.", False, Who.US),
 )
 
+# M157 (T5, owner 2026-11-22): every refusal of a coordination agent action has a fixed name, so
+# Insights can count which refusals happen most. The agent sees the code with the reason.
+REFUSAL_CODES = {
+    "not_offered": "The agent chose a tool this stage does not offer.",
+    "point_missing": "A question did not name the point it serves.",
+    "point_unknown": "A question named a point the case does not have.",
+    "point_settled": "A question asked about a point already settled, disputed or unavailable.",
+    "point_followed_up": "A point already had its one follow-up for that person.",
+    "rounds_used": "The person already had their questions before the report.",
+    "enough_to_act": "The case already had enough to act; no more questions.",
+    "case_question_limit": "The case reached its question limit and went to staff.",
+    "reply_pending": "The person has not answered the last question yet.",
+    "question_too_long": "A question was longer than the limit.",
+    "no_contact": "The person cannot be contacted in this case.",
+    "use_staff_contact": "The holder's staff contact comes before the manager fallback.",
+    "staff_facts_only": "Branch staff were asked to act; they give facts only.",
+    "staff_custody_gap": "A question to branch staff did not name the custody fact it needs.",
+    "staff_asked_early": "Branch staff were asked before the people who held the parcel.",
+    "staff_not_asked": "Branch staff were told something before they were asked anything.",
+    "already_read": "A tool was read again with nothing changed.",
+    "replies_owed": "Someone still owes a reply, so the report waits.",
+    "report_required": "This delay must be reported to the Branch Manager.",
+    "report_again": "The manager already has the report and gave a task.",
+    "quote_not_found": "An agreement quote is not found word for word in a message.",
+    "bad_time": "An agreement's latest time is not a valid future local time.",
+    "read_refused": "A read was refused by its rule.",
+    "send_refused": "A message was refused by its rule.",
+    "report_refused": "The report was refused by its rule.",
+    "watch_refused": "Watching the agreed step was refused by its rule.",
+    "wait_refused": "Waiting was refused by its rule.",
+    "close_refused": "Closing the case was refused by its rule.",
+}
+_ENTRIES += tuple(
+    _F(f"action.{code}", sentence, False, Who.NOBODY) for code, sentence in REFUSAL_CODES.items()
+)
+
 CATALOG: dict[str, Failure] = {failure.code: failure for failure in _ENTRIES}
 
 _GEOGRAPHY_INVALID = (
@@ -483,6 +521,8 @@ RAW: dict[tuple[Source, str], str] = {
     (Source.EXCEPTION, "ReconciliationRefused"): "guard.reconciliation_refused",
     (Source.EXCEPTION, "InvalidSimulatorResponse"): "guard.simulator_response_invalid",
     (Source.EXCEPTION, "JobStopped"): "order_job.unexpected",  # its reason maps via JOB_STOP
+    # M157: refusals of the coordination agent's actions, by fixed code.
+    **{(Source.REFUSAL, code): f"action.{code}" for code in REFUSAL_CODES},
 }
 
 

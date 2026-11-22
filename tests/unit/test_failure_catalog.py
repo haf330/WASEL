@@ -26,6 +26,8 @@ RAW_IN_SOURCE = {
     Source.WAKE: found(r'WakeOutcome\(\s*"(?:failed|stalled)",\s*"([a-z_]+)"')
     | found(r'self\._retry\([^)]*?"([a-z_]+)"'),
     Source.JOB_STOP: found(r'JobStopped\(\s*"([a-z_]+)"') | found(r'reason\s*=\s*"([a-z_]+)"\s+if'),
+    # M157: the coordination agent's refusal codes, given where a rule refuses an action.
+    Source.REFUSAL: found(r'refuse\(\s*"([a-z_]+)"'),
     Source.EXCEPTION: found(
         r"(?m)^class (\w+)\("
         r"(?:Exception|RuntimeError|ValueError|DependencyFailure|LimitReached|MemoryFailure)\)"

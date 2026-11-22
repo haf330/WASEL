@@ -228,15 +228,48 @@ Code keeps these limits, before the report only:
 - 3 question rounds per person (reminders, the details check and the manager do not count);
 - a safety stop at 8 questions for the case, which flags it `question_limit` for staff.
 
-Once every core point is settled, disputed or unavailable, further questions are refused, so the
-decider reports, watches quietly or closes.
+Once every core point is settled, disputed or unavailable, there is enough to act: asking leaves
+the decider's tools, so it reports, watches quietly or closes.
 
 The decider sees the points, the question rounds and "enough to act". It also gets the newest
-six messages plus those the open points cite; `check: transcript` shows every message for the
+six messages plus those the open points cite; `read_transcript` shows every message for the
 rest of the wake. The settings value is part of the version fingerprint.
 
-Tested offline with scripted models only (`tests/integration/test_investigation_points.py`). It
-has not run on a live model yet (owner, 2026-11-22).
+**Tools (M157).** With points the decider uses the tools redesign
+(`wasel_core.coordination.investigation.actions`). Each decision is `thinking` plus one `action`,
+chosen from separate tool shapes in the same structured answer (no native function calling).
+Each tool has its own description and only its own fields:
+
+| Stage | Tools offered |
+| --- | --- |
+| investigating | read order details, read earlier cases, read transcript, ask, request call, answer a person, report to the manager, watch an agreed step (delay only), wait for a reply, hand to staff, close on a company step |
+| report with the manager, decided | update the manager, answer a person, wait for a reply, hand to staff (and report to the manager when the driver's early reply changes the approved plan) |
+| manager task | ask, update the manager, wait for a reply, hand to staff |
+| following up | read order details, ask, answer a person, report to the manager, wait for a reply, hand to staff, close on a company step |
+
+Code builds the list for each decision, so a tool not offered is not in the schema; an answer
+that names one is sent back with a short reason. Before the report, a person leaves `ask` once
+they used their 3 rounds, and `ask` and `request_call` leave the list once there is enough to
+act or the case reached 8 questions (the hand to staff on an ask past 8 stays as a backstop).
+`wait_for_reply` is offered only while someone owes a reply, or the manager's decision or the
+decided step is awaited. A delay that must report loses watch and close.
+
+`ask` carries `to`, `point`, `question` (at most 160 characters) and two likely answers with
+what each changes (cause, report, manager decision or nothing); `holder_step` stays optional for
+an order with several holders, and a branch-staff question on a cancellation still names its
+custody gap (M94). There is no `check order_steps`: the company steps are read at every wake.
+
+Every action returns `last_action` to the next decision: `tool`, `outcome` (done, refused or
+waiting), `code`, `detail` and the `message` number it sent. Refusal codes are fixed names in
+`wasel_core.failures.REFUSAL_CODES` (catalogued as `action.<code>`, traced as refusals). The
+decision writes no notes or question readings; the report writer reads the points, their quotes
+and every message. The tool list (each tool's schema and description, and the stage lists) has
+its own version, `coordination-tools:<hash>`, part of the prompt version and the release
+fingerprint (`coordination_tools`) and recorded on each traced decision.
+
+Tested offline with scripted models only (`tests/integration/test_investigation_points.py`,
+`tests/integration/test_investigation_tools.py`). Neither the points memory nor the tools have
+run on a live model yet (owner, 2026-11-22).
 
 ### Live model
 

@@ -1,9 +1,10 @@
 """M156 (owner, 2026-11-22): the coordination agent's checked memory, offline with scripted models.
 
 Case points from code, a memory writer whose quotes code checks, question limits (a named open
-point, one follow-up per point and person, 3 rounds per person before the report, a safety stop
-for the case), "enough to act", and the decider's working view. Scripted models check mechanics,
-not reasoning quality; the old "notes" design stays the default.
+point, one follow-up per point and person, 3 rounds per person before the report, a case limit),
+"enough to act", and the decider's working view. Since M157 the points design decides with the
+tools redesign (`test_investigation_tools.py`): thinking plus one action. Scripted models check
+mechanics, not reasoning quality; the old "notes" design stays the default.
 """
 
 import asyncio
@@ -33,8 +34,26 @@ def opened(tmp_path, models, *steps, memory="points"):
     return play
 
 
+def act(name, **fields):
+    """One points-design decision: thinking, then one action (M157)."""
+    return {"thinking": "Scripted thinking.", "action": {"tool": name, **fields}}
+
+
 def on(point, to, question):
-    return ask(to, question) | {"point": point}
+    return act(
+        "ask",
+        to=to,
+        point=point,
+        question=question,
+        answers=[
+            {"answer": "Yes.", "changes": "cause"},
+            {"answer": "No.", "changes": "nothing"},
+        ],
+    )
+
+
+WAIT = act("wait_for_reply")
+STAFF = act("hand_to_staff", issue="Scripted stop.")
 
 
 def trace(play, kind):
@@ -43,6 +62,10 @@ def trace(play, kind):
 
 def settle(point, message, quote, state="settled"):
     return {"point": point, "state": state, "message": message, "quote": quote, "why": "Scripted."}
+
+
+def tools_of(seen):
+    return [t["tool"] for t in seen["your_tools"]]
 
 
 def test_notes_stays_the_default_and_shows_no_points(tmp_path, models):
@@ -55,13 +78,14 @@ def test_notes_stays_the_default_and_shows_no_points(tmp_path, models):
     )
     first = models.m["decide"].seen[0]
     assert "points" not in first and "question_rounds" not in first
+    assert "your_tools" not in first and "last_action" not in first
     assert models.m["write_memory"].seen == []
     assert RuntimeSettings.model_fields["coordination_memory"].default == "notes"
     assert "coordination_memory" in TOP_BEHAVIOUR  # the version fingerprint tells them apart
 
 
 def test_the_case_starts_with_code_drawn_points_and_the_points_prompt(tmp_path, models):
-    opened(tmp_path, models, step("wait"))
+    opened(tmp_path, models, STAFF)
     first = models.m["decide"].seen[0]
     ids = [p["id"] for p in first["points"]]
     # Core points for a rejected cancellation, then the playbook's tests for "No Answer".
@@ -77,18 +101,17 @@ def test_a_question_must_name_an_open_point_and_is_recorded_against_it(tmp_path,
     play = opened(
         tmp_path,
         models,
-        step("ask", ask=[ask("parcel_holder", "What happened?")]),
-        step("ask", ask=[on("Z9", "parcel_holder", "What happened?")]),
-        step("ask", ask=[on("A1", "parcel_holder", "What happened when you tried to deliver?")]),
-        step(
-            "ask",
-            ask=[on("new: whether the gate code works", "merchant", "Does the gate code work?")],
-        ),
-        step("wait"),
+        on("", "parcel_holder", "What happened?"),
+        on("Z9", "parcel_holder", "What happened?"),
+        on("A1", "parcel_holder", "What happened when you tried to deliver?"),
+        on("new: whether the gate code works", "merchant", "Does the gate code work?"),
+        WAIT,
     )
     seen = models.m["decide"].seen
-    assert "Name in `point`" in seen[1]["not_done"][0]
-    assert "Z9 is not a point" in seen[2]["not_done"][0]
+    assert seen[1]["last_action"]["code"] == "point_missing"
+    assert "Name in `point`" in seen[1]["last_action"]["detail"]
+    assert seen[2]["last_action"]["code"] == "point_unknown"
+    assert "Z9 is not a point" in seen[2]["last_action"]["detail"]
     assert [(a["point"], a["question"], a["to"]) for a in trace(play, "point_asked")] == [
         ("A1", "Q1", "parcel_holder"),
         ("X1", "Q2", "merchant"),
@@ -102,22 +125,13 @@ def test_a_question_must_name_an_open_point_and_is_recorded_against_it(tmp_path,
 
 
 def test_the_memory_writer_settles_a_point_only_with_an_exact_quote(tmp_path, models):
-    play = opened(
-        tmp_path,
-        models,
-        step("ask", ask=[on("A1", "parcel_holder", "What happened?")]),
-        step("wait"),
-    )
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
     models.queue(
         "write_memory",
         {"updates": [settle("A1", 3, "I called at ten and nobody answered")]},  # not in the reply
         {"updates": [settle("A1", 3, "called twice around 10am")]},
     )
-    models.queue(
-        "decide",
-        step("ask", ask=[on("A1", "parcel_holder", "What happened exactly?")]),
-        step("wait"),
-    )
+    models.queue("decide", on("A1", "parcel_holder", "What happened exactly?"), STAFF)
     asyncio.run(play.reply("holder", "I called twice around 10am, no answer."))
     writer = models.m["write_memory"].seen
     assert [r["text"] for r in writer[0]["new_replies"]] == [
@@ -130,91 +144,72 @@ def test_the_memory_writer_settles_a_point_only_with_an_exact_quote(tmp_path, mo
     seen = models.m["decide"].seen
     a1 = next(p for p in seen[-2]["points"] if p["id"] == "A1")
     assert a1["state"] == "settled" and a1["quote"] == "called twice around 10am"
-    assert "Point A1 is settled" in seen[-1]["not_done"][0]
-    assert "called twice around 10am" in seen[-1]["not_done"][0]
+    refused = seen[-1]["last_action"]
+    assert refused["outcome"] == "refused" and refused["code"] == "point_settled"
+    assert "Point A1 is settled" in refused["detail"]
+    assert "called twice around 10am" in refused["detail"]
 
 
 def test_a_vague_point_gets_one_follow_up_then_is_unavailable(tmp_path, models):
-    play = opened(
-        tmp_path,
-        models,
-        step("ask", ask=[on("A4", "parcel_holder", "Can you deliver today?")]),
-        step("wait"),
-    )
+    play = opened(tmp_path, models, on("A4", "parcel_holder", "Can you deliver today?"), WAIT)
     models.queue("write_memory", {"updates": [settle("A4", 3, "maybe later", state="vague")]})
-    models.queue(
-        "decide", step("ask", ask=[on("A4", "parcel_holder", "By what time today?")]), step("wait")
-    )
+    models.queue("decide", on("A4", "parcel_holder", "By what time today?"), WAIT)
     asyncio.run(play.reply("holder", "maybe later"))
     models.queue("write_memory", {"updates": [settle("A4", 5, "we will see", state="vague")]})
-    models.queue(
-        "decide", step("ask", ask=[on("A4", "parcel_holder", "Today or not?")]), step("wait")
-    )
+    models.queue("decide", on("A4", "parcel_holder", "Today or not?"), STAFF)
     asyncio.run(play.reply("holder", "we will see"))
     seen = models.m["decide"].seen
     a4 = next(p for p in seen[-2]["points"] if p["id"] == "A4")
     assert a4["state"] == "unavailable" and a4["why"] == "still vague after a follow-up"
-    assert "Point A4 is unavailable" in seen[-1]["not_done"][0]
+    assert "Point A4 is unavailable" in seen[-1]["last_action"]["detail"]
 
 
 def test_one_follow_up_per_point_and_person(tmp_path, models):
-    play = opened(
-        tmp_path,
-        models,
-        step("ask", ask=[on("K1", "parcel_holder", "Which number did you call?")]),
-        step("wait"),
-    )
+    play = opened(tmp_path, models, on("K1", "parcel_holder", "Which number did you call?"), WAIT)
     models.queue("write_memory", {"updates": []}, {"updates": []})
-    models.queue(
-        "decide", step("ask", ask=[on("K1", "parcel_holder", "Was it 03 000111?")]), step("wait")
-    )
+    models.queue("decide", on("K1", "parcel_holder", "Was it 03 000111?"), WAIT)
     asyncio.run(play.reply("holder", "Thanks."))
-    models.queue(
-        "decide", step("ask", ask=[on("K1", "parcel_holder", "Which one exactly?")]), step("wait")
-    )
+    models.queue("decide", on("K1", "parcel_holder", "Which one exactly?"), STAFF)
     asyncio.run(play.reply("holder", "OK."))
-    assert (
-        "already asked of the parcel_holder with one follow-up"
-        in models.m["decide"].seen[-1]["not_done"][0]
-    )
+    last = models.m["decide"].seen[-1]["last_action"]
+    assert last["code"] == "point_followed_up"
+    assert "already asked of the parcel_holder with one follow-up" in last["detail"]
     assert [a["question"] for a in trace(play, "point_asked")] == ["Q1", "Q2"]
 
 
 def test_three_rounds_per_person_before_the_report(tmp_path, models):
-    play = opened(
-        tmp_path,
-        models,
-        step("ask", ask=[on("A1", "parcel_holder", "What happened?")]),
-        step("wait"),
-    )
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
     for question, point in (("Which number did you call?", "K1"), ("At what time?", "N5")):
         models.queue("write_memory", {"updates": []})
-        models.queue(
-            "decide", step("ask", ask=[on(point, "parcel_holder", question)]), step("wait")
-        )
+        models.queue("decide", on(point, "parcel_holder", question), WAIT)
         asyncio.run(play.reply("holder", "Hmm."))
     models.queue("write_memory", {"updates": []})
-    models.queue(
-        "decide",
-        step("ask", ask=[on("E5", "parcel_holder", "Did you go to the address?")]),
-        step("wait"),
-    )
+    models.queue("decide", STAFF)
     asyncio.run(play.reply("holder", "Hmm."))
     seen = models.m["decide"].seen
-    assert "has had 3 questions, the limit before the report" in seen[-1]["not_done"][0]
     assert seen[-1]["question_rounds"]["used"] == {"parcel_holder": 3}
-    e5 = next(p for p in seen[-1]["points"] if p["id"] == "E5")
-    assert e5["state"] == "unavailable" and "question limit" in e5["why"]
+    # T2: the driver used their rounds, so `ask` offers only the merchant, and no call request.
+    tools = tools_of(seen[-1])
+    assert "ask" in tools and "request_call" not in tools
     assert len([t for t in tool.CasePlay.transcript(play) if t["who"] == "To Parcel holder"]) == 3
 
 
-def test_enough_to_act_refuses_further_questions(tmp_path, models):
-    play = opened(
-        tmp_path,
-        models,
-        step("ask", ask=[on("A1", "parcel_holder", "What happened?")]),
-        step("wait"),
-    )
+def test_the_rounds_guard_stays_as_a_backstop(tmp_path, models, monkeypatch):
+    """Code still checks a question the list would not offer (AM4), recording the point."""
+    monkeypatch.setattr(case_points, "ROUNDS_PER_PERSON", 1)
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    monkeypatch.setattr(inv.CaseInvestigator, "_askable", lambda self, tools, stage, to: to)
+    models.queue("write_memory", {"updates": []})
+    models.queue("decide", on("E5", "parcel_holder", "Did you go to the address?"), STAFF)
+    asyncio.run(play.reply("holder", "Hmm."))
+    seen = models.m["decide"].seen
+    assert seen[-1]["last_action"]["code"] == "rounds_used"
+    e5 = next(p for p in seen[-1]["points"] if p["id"] == "E5")
+    assert e5["state"] == "unavailable" and "question limit" in e5["why"]
+
+
+def test_enough_to_act_takes_asking_off_the_list(tmp_path, models):
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
     reply = "I called at 10, no answer. She works till 5. I pass there only mornings."
     models.queue(
         "write_memory",
@@ -227,59 +222,57 @@ def test_enough_to_act_refuses_further_questions(tmp_path, models):
             ]
         },
     )
-    models.queue(
-        "decide",
-        step("ask", ask=[on("K1", "parcel_holder", "Which number did you call?")]),
-        step("wait"),
-    )
+    models.queue("decide", STAFF)
     asyncio.run(play.reply("holder", reply))
     seen = models.m["decide"].seen
-    assert seen[-2]["enough_to_act"] is True
-    assert "you have enough to act" in seen[-1]["not_done"][0]
+    assert seen[-1]["enough_to_act"] is True
+    assert "ask" not in tools_of(seen[-1]) and "request_call" not in tools_of(seen[-1])
+    assert "report_to_manager" in tools_of(seen[-1])
 
 
-def test_the_safety_stop_hands_the_case_to_staff(tmp_path, models, monkeypatch):
+def test_the_case_question_limit_takes_asking_off_the_list(tmp_path, models, monkeypatch):
     monkeypatch.setattr(case_points, "ROUNDS_PER_CASE", 2)
     play = opened(
         tmp_path,
         models,
-        step(
-            "ask",
-            ask=[
-                on("A1", "parcel_holder", "What happened?"),
-                on("A3", "merchant", "What did the customer tell you?"),
-            ],
-        ),
-        step("wait"),
+        on("A1", "parcel_holder", "What happened?"),
+        on("A3", "merchant", "What did the customer tell you?"),
+        WAIT,
     )
     models.queue("write_memory", {"updates": []})
-    models.queue(
-        "decide", step("ask", ask=[on("K1", "parcel_holder", "Which number did you call?")])
-    )
+    models.queue("decide", STAFF)
+    asyncio.run(play.reply("holder", "Hmm."))
+    assert "ask" not in tools_of(models.m["decide"].seen[-1])
+
+
+def test_the_safety_stop_still_hands_the_case_to_staff(tmp_path, models, monkeypatch):
+    """The backstop: an ask past the case limit goes to staff (AM4), with its own code."""
+    monkeypatch.setattr(case_points, "ROUNDS_PER_CASE", 1)
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    monkeypatch.setattr(inv.CaseInvestigator, "_askable", lambda self, tools, stage, to: to)
+    models.queue("write_memory", {"updates": []})
+    models.queue("decide", on("K1", "parcel_holder", "Which number did you call?"))
     asyncio.run(play.reply("holder", "Hmm."))
     case = play.store.load_case(tool.MERCHANT, play.case_id)
     assert case.flag_reason == "question_limit"
     assert "safety stop" in trace(play, "open_handoff")[-1]["issue"]
+    assert trace(play, "action_result")[-1]["code"] == "case_question_limit"
 
 
 def test_the_working_view_keeps_new_messages_and_the_transcript_is_a_lookup(
     tmp_path, models, monkeypatch
 ):
     monkeypatch.setattr(inv.CaseInvestigator, "RECENT_MESSAGES", 1)
-    play = opened(
-        tmp_path,
-        models,
-        step("ask", ask=[on("A1", "parcel_holder", "What happened?")]),
-        step("wait"),
-    )
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
     models.queue("write_memory", {"updates": []})
-    models.queue("decide", step("check", check="transcript"), step("wait"))
+    models.queue("decide", act("read_transcript"), STAFF)
     asyncio.run(play.reply("holder", "I called, no answer."))
     seen = models.m["decide"].seen
     assert seen[-2]["messages_left_out"] >= 1 and len(seen[-2]["messages"]) < len(
         seen[-1]["messages"]
     )
     assert "messages_left_out" not in seen[-1]
+    assert seen[-1]["last_action"]["tool"] == "read_transcript"
 
 
 def test_the_transcript_lookup_is_refused_without_points(tmp_path, models):

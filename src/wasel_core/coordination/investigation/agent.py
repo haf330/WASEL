@@ -12,6 +12,10 @@ identities and evidence, and keeps a few limits, each for a stated reason:
 - three refused actions in a row stop the wake, and the case goes to staff;
 - no duplicate sends. The base module supplies confirmations, sending, reminders and everything
   after the report.
+
+With `coordination_memory = "points"` (M156, M157) the decider keeps no notes: case points hold
+what is known, and each decision is thinking plus one action from the tools the stage offers
+(`actions.py`), each returning its result. The "notes" design below is unchanged.
 """
 
 import hashlib
@@ -25,8 +29,9 @@ from pydantic import Field, ValidationError, create_model, model_validator
 
 from wasel_core import tracing
 from wasel_core.coordination.agent import WakeOutcome
-from wasel_core.coordination.investigation import base
+from wasel_core.coordination.investigation import actions, base
 from wasel_core.coordination.investigation import points as case_points
+from wasel_core.coordination.investigation.actions import Agreement, refuse
 from wasel_core.coordination.investigation.base import ROLE_LIMITS
 from wasel_core.coordination.investigation.evidence import EvidenceMixin
 from wasel_core.coordination.investigation.progress import ProgressMixin
@@ -49,6 +54,7 @@ from wasel_core.domain.coordination import (
     reply_from,
 )
 from wasel_core.domain.records import Record
+from wasel_core.failures import Source
 from wasel_core.geography.execution import DependencyFailure
 from wasel_core.memory.errors import MemoryConflict
 
@@ -64,17 +70,68 @@ CARDS = {
 
 # M156: the points design adds its own section to the decide prompt; "notes" leaves it out.
 MEMORY_SECTION = {"notes": "", "points": CORE.pop("decide_points") + "\n"}
+# M157 (T6): with points the report writer reads the points, quotes and messages, not notes.
+REPORT_MEMORY = {"notes": "", "points": CORE.pop("write_report_points") + "\n"}
+# M157 (T1, T4): with points the decide prompt's sections on actions, notes, the decision and the
+# stage are replaced by the tool sections; the rest is shared word for word with "notes".
+TOOL_SECTIONS = CORE.pop("decide_tools")
+REPLACED = ("What you can do", "Your notes and the questions asked", "Your decision note", "Stage")
+# The tool names the shared sections and rules cards use, in the points design's words.
+TOOL_WORDS = (
+    (" Cite that reply's message number in a `said` note.", ""),
+    ("`quiet_wait`", "`watch_agreed_step`"),
+    ("`closing.reason`", "`reason`"),
+    ("`close`", "`close_on_company_step`"),
+    ("`report`", "`report_to_manager`"),
+    ("`wait`", "`wait_for_reply`"),
+)
+
+
+def _sections(text: str) -> list[tuple[str, str]]:
+    """A prompt as (heading, text) parts split at its "## " headings; the first has no heading."""
+    parts, heading, lines = [], "", []
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            parts.append((heading, "\n".join(lines)))
+            heading, lines = line[3:].strip(), []
+        lines.append(line)
+    parts.append((heading, "\n".join(lines)))
+    return parts
+
+
+def _with_tools(decide: str) -> str:
+    """The decide prompt for the points design: shared sections kept, replaced ones swapped."""
+    parts = _sections(decide)
+    missing = set(REPLACED) - {heading for heading, _ in parts}
+    if missing:
+        raise ValueError(f"decide.md lost the sections {sorted(missing)}")
+    new = dict(_sections(TOOL_SECTIONS.strip()))
+    kept = []
+    for heading, text in parts:
+        if heading not in REPLACED:
+            kept.append(text)
+        elif heading in new:
+            kept.append(new[heading].rstrip("\n") + "\n")
+    return "\n".join(kept).rstrip() + "\n"
 
 
 def prompts_for(card, memory="notes"):
     result = dict(CORE)
     result["decide"] = result["decide"].replace("{{memory}}", MEMORY_SECTION[memory])
+    if memory == "points":
+        result["decide"] = _with_tools(result["decide"])
+    result["write_report"] = result["write_report"].replace(
+        "{{report_memory}}", REPORT_MEMORY[memory]
+    )
     for name in ("decide", "write_report"):
         for slot, value in CARDS[card].items():
             result[name] = result[name].replace("{{" + slot + "}}", value)
     for name in ("decide", "write_message", "write_report"):
         # NC (owner, 2026-11-19): one shared voice for every message WASEL writes.
         result[name] = result[name].replace("{{voice}}", CORE["voice"])
+    if memory == "points":
+        for old, new in TOOL_WORDS:
+            result["decide"] = result["decide"].replace(old, new)
     return result
 
 
@@ -84,7 +141,15 @@ PROMPT_VERSION = (
     "coordination-investigation:"
     + hashlib.sha256(
         json.dumps(
-            {"core": CORE, "cards": CARDS, "memory": MEMORY_SECTION},
+            {
+                "core": CORE,
+                "cards": CARDS,
+                "memory": MEMORY_SECTION,
+                "report_memory": REPORT_MEMORY,
+                "tool_sections": TOOL_SECTIONS,
+                # M157 (T7): a tool change is a new prompt version, and shows on its own.
+                "tools": actions.TOOLS_VERSION,
+            },
             sort_keys=True,
             ensure_ascii=False,
         ).encode()
@@ -182,7 +247,7 @@ MAX_REFUSED_IN_A_ROW = 3
 # Owner, 2026-11-12: a short question asks one thing. Bundles in R116, R117 and R119 ran to about
 # 190 to 220
 # characters.
-MAX_QUESTION_CHARS = 160
+MAX_QUESTION_CHARS = actions.MAX_QUESTION_CHARS
 # How a report names each person WASEL can ask (role value -> words, the first used in feedback).
 ASKED_WORDS = {
     "parcel_holder": ("driver",),
@@ -212,6 +277,11 @@ def runtime_identity():
         "prompt_cores": CORE,
         "delay_prompts": prompts_for("delay"),
         "points_prompts": {card: prompts_for(card, "points")["decide"] for card in CARDS},
+        "points_report_prompts": {
+            card: prompts_for(card, "points")["write_report"] for card in CARDS
+        },
+        "tools_version": actions.TOOLS_VERSION,
+        "tools": actions.tool_list(),
         "delay_schemas": {
             "decide": DelayDecideStep.model_json_schema(),
             "write_report": DelayReport.model_json_schema(),
@@ -332,19 +402,6 @@ class CancellationStaffDecideStep(StaffDecideStep):
     ask: tuple[CancellationStaffAsk, ...] = Field(default=(), max_length=2)
 
 
-class AgreementQuote(Record):
-    message: int = Field(strict=True, gt=0)
-    quote: str = Field(min_length=1, max_length=800)
-
-
-class Agreement(Record):
-    next_step: str = Field(min_length=1, max_length=500)
-    sources: tuple[AgreementQuote, ...] = Field(min_length=1)
-    # M142: the latest local time ("YYYY-MM-DD HH:MM") the agreed words allow, and those words.
-    latest: str | None = Field(default=None, max_length=16)
-    time_words: str | None = Field(default=None, max_length=300)
-
-
 class DelayDecideStep(StaffDecideStep):
     next: Literal["check", "ask", "tell", "report", "handoff", "wait", "close", "quiet_wait"]
     agreement: Agreement | None = None
@@ -429,11 +486,15 @@ class ModelCalls:
 
     models: dict
 
-    async def ask(self, name, content, context, trace, check=None):
+    async def ask(self, name, content, context, trace, check=None, schema=None):
         seen = len(context.events)
+        tools_schema = schema
         schema = SCHEMAS[name]
         card = content.get("rules_card", "cancellation")
-        if card == "delay" and name == "decide":
+        if tools_schema is not None:
+            # M157: the points design's decision, offering only this stage's tools.
+            schema = tools_schema
+        elif card == "delay" and name == "decide":
             schema = DelayDecideStep
         elif card == "delay" and name == "write_report":
             schema = DelayReport
@@ -447,7 +508,9 @@ class ModelCalls:
         ):
             schema = CancellationStaffDecideStep
         model = self.models[name]
-        if schema is not SCHEMAS[name] and hasattr(model, "with_schema"):
+        if tools_schema is not None and hasattr(model, "with_schema"):
+            model = model.with_schema(actions.json_schema(schema), f"investigation_{name}_tools")
+        elif schema is not SCHEMAS[name] and hasattr(model, "with_schema"):
             model = model.with_schema(
                 schema.model_json_schema(),
                 f"investigation_{name}_{card if card == 'delay' else 'staff'}",
@@ -469,6 +532,9 @@ class ModelCalls:
                 if check is not None and (problem := check(result)):
                     raise ValueError(problem)
             except (ValueError, ValidationError) as error:
+                if tools_schema is not None and isinstance(error, ValidationError):
+                    # M157: say which tool is not offered, or what its own fields lack.
+                    error = ValueError(actions.problem(schema, raw, error))
                 # Tracing 2e: an answer that did not match its schema is asked again.
                 tracing.current().add_event(
                     "answer_corrected", {"call": name, "problem": str(error)[:300]}
@@ -492,6 +558,26 @@ class ModelCalls:
             )
             return result
         raise DependencyFailure("invalid_model_output")
+
+
+@dataclass(frozen=True)
+class _Question:
+    """A question or call request from the points design's tools, as `_ask` reads one."""
+
+    to: str
+    holder_step: int | None
+    kind: str
+    about: str
+    question: str
+    point: str
+    custody_gap: str | None = None
+
+
+def decision_reason(tools) -> str | None:
+    """The latest decision's thinking, as the wait tool records it."""
+    trace = tools.store.case_trace(tools.merchant_id, tools.case.case_id)
+    steps = [e for e in trace if e.kind == "open_step"]
+    return (steps[-1].data["step"].get("thinking") or "")[:500] if steps else None
 
 
 def question_id(raw: str) -> str:
@@ -725,7 +811,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         acting = (reads[-1] or {}).get("who_must_act") or [] if reads else []
         return [other for other in acting if other != role]
 
-    async def _call(self, tools, name, content, check=None):
+    async def _call(self, tools, name, content, check=None, schema=None):
         if name == "write_message" and content.get("kind") == "closing":
             # A closing message does not ask for the details check (owner, 2026-11-14, after R143).
             content = {
@@ -733,7 +819,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 "others_must_act": self._others_must_act(tools, content["to"]),
                 "also_ask_to_confirm": False,
             }
-        return await super()._call(tools, name, content, check)
+        return await super()._call(tools, name, content, check, schema)
 
     async def _send(
         self, case, tools, role, holder_step, written, kind, asks_to_act=None
@@ -841,8 +927,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         points = self._points(tools)
         if case_points.enough_to_act(points):
             return [
-                "Every core point is settled, disputed or unavailable: you have enough to act. "
-                "Report, quietly watch an agreed next step, or close; no more questions."
+                refuse(
+                    "enough_to_act",
+                    "Every core point is settled, disputed or unavailable: you have enough to act. "
+                    "Report, quietly watch an agreed next step, or close; no more questions.",
+                )
             ]
         if sum(self._rounds(tools).values()) >= case_points.ROUNDS_PER_CASE:
             issue = (
@@ -860,24 +949,37 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             named = (ask.point or "").strip()
             if not named:
                 problems.append(
-                    "Name in `point` the open point this question serves (an `id` from "
-                    "`points`), or `new: <the fact>`."
+                    refuse(
+                        "point_missing",
+                        "Name in `point` the open point this question serves (an `id` from "
+                        "`points`), or `new: <the fact>`.",
+                    )
                 )
                 continue
             if named.lower().startswith("new:"):
                 label = named[4:].strip()
                 if not label:
-                    problems.append("`new:` needs the fact the question is for.")
+                    problems.append(
+                        refuse("point_missing", "`new:` needs the fact the question is for.")
+                    )
                 continue
             point = points.get(named)
             if point is None:
-                problems.append(f"{named} is not a point of this case; use an `id` from `points`.")
+                problems.append(
+                    refuse(
+                        "point_unknown",
+                        f"{named} is not a point of this case; use an `id` from `points`.",
+                    )
+                )
                 continue
             if point.state in case_points.DONE:
                 problems.append(
-                    f"Point {named} is {point.state}"
-                    + (f" (message {point.message}: “{point.quote}”)" if point.quote else "")
-                    + ": do not ask about it again; use what it holds."
+                    refuse(
+                        "point_settled",
+                        f"Point {named} is {point.state}"
+                        + (f" (message {point.message}: “{point.quote}”)" if point.quote else "")
+                        + ": do not ask about it again; use what it holds.",
+                    )
                 )
                 continue
             role = ask.to
@@ -888,8 +990,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             ]
             if len(asked_this) > case_points.FOLLOW_UPS_PER_POINT:
                 problems.append(
-                    f"Point {named} was already asked of the {role} with one follow-up: put what "
-                    "is still missing in the report as unknown."
+                    refuse(
+                        "point_followed_up",
+                        f"Point {named} was already asked of the {role} with one follow-up: put "
+                        "what is still missing in the report as unknown.",
+                    )
                 )
                 continue
             if self._rounds(tools).get(role, 0) >= case_points.ROUNDS_PER_PERSON:
@@ -902,8 +1007,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     why=f"the {role} reached the question limit before the report",
                 )
                 problems.append(
-                    f"The {role} has had {case_points.ROUNDS_PER_PERSON} questions, the limit "
-                    "before the report: what they have not said goes into the report as unknown."
+                    refuse(
+                        "rounds_used",
+                        f"The {role} has had {case_points.ROUNDS_PER_PERSON} questions, the limit "
+                        "before the report: what they have not said goes into the report as "
+                        "unknown.",
+                    )
                 )
         return problems or None
 
@@ -1130,6 +1239,19 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     def _points_view(self, tools, view) -> None:
         points = self._points(tools)
         view["points"] = case_points.view(points)
+        # M157 (T6): the decision writes no notes or readings; the points hold what is known.
+        view.pop("your_notes", None)
+        served = {e.data["question"]: e.data["point"] for e in self._events(tools, "point_asked")}
+        view["questions_asked"] = [
+            {
+                "id": q["id"],
+                "to": q["to"],
+                "question": q["question"],
+                "point": served.get(q["id"]),
+                "replied": q["replied"],
+            }
+            for q in view["questions_asked"]
+        ]
         used = self._rounds(tools)
         view["question_rounds"] = {
             "limit_per_person": case_points.ROUNDS_PER_PERSON,
@@ -1155,9 +1277,17 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         return steps[-1].data["step"].get(key) if steps else None
 
     def _report_case(self, tools) -> dict:
+        shown = getattr(tools, "show_all_messages", False)
+        if self._points_mode():
+            # T6: the report writer reads the points, the quotes and every message in full.
+            tools.show_all_messages = True
         view = self._open_file(tools, "investigating", [])
+        tools.show_all_messages = shown
         for key in ("stage", "your_last_thinking", "playbook"):
             view.pop(key, None)
+        if self._points_mode():
+            for key in ("question_rounds", "enough_to_act", "messages_left_out"):
+                view.pop(key, None)
         view["handoff_issues"] = [e.data["issue"] for e in self._events(tools, "open_handoff")]
         view["decision_basis"] = self._last(tools, "thinking")
         view["everything_said"] = [
@@ -1284,6 +1414,8 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         decided = await self._decision_after_task(case, tools, stage)
         if decided is not None:
             return decided
+        if self._points_mode():
+            return await self._tool_steps(case, tools, stage)
         not_done: list[str] = []
         refused_in_a_row = 0
         for _ in range(base.MAX_STEPS_PER_WAKE):
@@ -1351,6 +1483,299 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 return WakeOutcome("stalled", "nothing_to_wait_for")
         return WakeOutcome("stalled", "step_limit")
 
+    # M157: the points design's tools. Each decision is thinking plus one action from the tools
+    # the stage allows; every action returns its result, which the next decision sees.
+
+    def _reply_owed(self, tools) -> bool:
+        """T2: someone owes a reply, or the manager's decision or the decided step is awaited."""
+        if any(tools._awaiting_reply(thread) for thread in tools._waiting_threads()):
+            return True
+        if tools._proposal() is not None or is_watching(tools.store, tools.case):
+            return True
+        return bool(tools.store.load_case(tools.merchant_id, tools.case.case_id).flagged_at)
+
+    def _people_for(self, tools, view) -> tuple[str, tuple, tuple, bool]:
+        """The case's card and who an ask or an answer may go to (as the "notes" schemas)."""
+        card = "cancellation" if is_cancellation(tools.store, tools.case) else "delay"
+        staff = "branch_holder_contact" in view.get("people", {}) or "branch_staff" in view.get(
+            "role_limits", {}
+        )
+        return (card, *actions.people_for(card, staff))
+
+    def _askable(self, tools, stage, ask_to) -> tuple:
+        """T2 with points: a person leaves `ask` once they used their rounds, and everyone does
+        once there is enough to act or the case reached its question limit."""
+        if not self._limits_apply(tools, stage):
+            return ask_to
+        if case_points.enough_to_act(self._points(tools)):
+            return ()
+        used = self._rounds(tools)
+        if sum(used.values()) >= case_points.ROUNDS_PER_CASE:
+            return ()
+        return tuple(
+            role
+            for role in ask_to
+            if role == CoordinationRole.BRANCH_MANAGER.value
+            or used.get(role, 0) < case_points.ROUNDS_PER_PERSON
+        )
+
+    def _offered(self, tools, stage, view, early_reply) -> tuple[tuple, dict]:
+        card, ask_to, answer_to, custody_gap = self._people_for(tools, view)
+        ask_to = self._askable(tools, stage, ask_to)
+        current = tools.store.load_case(tools.merchant_id, tools.case.case_id)
+        names = actions.offered(
+            stage,
+            card=card,
+            manager_task=bool(self._manager_task(tools)),
+            reply_owed=self._reply_owed(tools),
+            report_required=card == "delay"
+            and bool(current.delay_report_required)
+            and tools._proposal() is None,
+            ask_to=ask_to,
+            early_reply=early_reply is not None,
+        )
+        variant = {
+            "card": card,
+            "ask_to": ask_to or ("merchant",),  # unused when ask is not offered
+            "answer_to": answer_to,
+            "custody_gap": custody_gap,
+        }
+        return names, variant
+
+    def _last_action(self, tools) -> dict | None:
+        results = self._events(tools, "action_result")
+        return results[-1].data if results else None
+
+    async def _tool_steps(self, case, tools, stage) -> WakeOutcome:
+        refused_in_a_row = 0
+        for _ in range(base.MAX_STEPS_PER_WAKE):
+            view = self._open_file(tools, stage, [])
+            early_reply = self._early_driver_reply(tools, stage)
+            if early_reply is not None:
+                view["early_driver_reply"] = early_reply
+            names, variant = self._offered(tools, stage, view, early_reply)
+            view["your_tools"] = actions.describe(names)
+            if (last := self._last_action(tools)) is not None:
+                view["last_action"] = last
+            schema = actions.decision_model(names, **variant)
+            decision = await self._call(tools, "decide", view, schema=schema)
+            action = decision.action
+            step = {
+                "thinking": decision.thinking,
+                "next": action.tool,
+                "action": action.model_dump(mode="json"),
+            }
+            if action.tool == "ask":
+                step["ask"] = [{"to": action.to}]  # the case page names who was asked
+            self._trace(
+                case,
+                "open_step",
+                step=step,
+                stage=stage,
+                tools=list(names),
+                tools_version=actions.TOOLS_VERSION,
+            )
+            with tracing.step(
+                f"act:{action.tool}",
+                layer="agent",
+                stage=stage,
+                tools_version=actions.TOOLS_VERSION,
+            ) as acting:
+                result = await self._do(case, tools, action, stage, names)
+                if result.outcome == "refused":
+                    tracing.refused(acting, result.detail, source=Source.REFUSAL, raw=result.code)
+            self._trace(case, "action_result", **result.model_dump(mode="json"))
+            self._trace(
+                case, "open_result", result=result.detail if result.outcome == "refused" else "done"
+            )
+            refused_in_a_row = refused_in_a_row + 1 if result.outcome == "refused" else 0
+            if refused_in_a_row >= MAX_REFUSED_IN_A_ROW:
+                self._trace(
+                    case,
+                    "open_handoff",
+                    issue="Three actions in a row were refused: " + result.detail,
+                    next_owner="staff",
+                )
+                return WakeOutcome("stalled", "agent_actions_refused")
+            if tools.finished is not None:
+                return WakeOutcome(tools.finished)
+            if action.tool == "wait_for_reply" and result.outcome != "refused":
+                return WakeOutcome("stalled", "nothing_to_wait_for")
+        return WakeOutcome("stalled", "step_limit")
+
+    # The code a refusal gets when its rule gave only text (a tool's own refusal).
+    DEFAULT_CODES = {
+        "read_order_details": "read_refused",
+        "read_earlier_cases": "read_refused",
+        "ask": "send_refused",
+        "request_call": "send_refused",
+        "answer_person": "send_refused",
+        "update_manager": "send_refused",
+        "report_to_manager": "report_refused",
+        "watch_agreed_step": "watch_refused",
+        "wait_for_reply": "wait_refused",
+        "close_on_company_step": "close_refused",
+    }
+
+    async def _do(self, case, tools, action, stage, names) -> actions.ActionResult:
+        """Carry out one action and say what happened (T5)."""
+        numbers = self._message_numbers(tools)
+        before = set(numbers.values())
+        if action.tool not in names:
+            problems = [refuse("not_offered", f"{action.tool} is not offered in stage {stage}.")]
+        else:
+            problems = await self._carry_out(case, tools, action, stage)
+        sent = sorted(
+            number
+            for message_id, number in self._message_numbers(tools).items()
+            if number not in before
+            and any(
+                isinstance(m, OutboundMessage) and str(m.message_id) == message_id
+                for m in tools._messages()
+            )
+        )
+        message = sent[-1] if sent else None
+        if problems:
+            first = problems[0]
+            code = getattr(first, "code", None) or self.DEFAULT_CODES.get(
+                action.tool, "not_offered"
+            )
+            return actions.ActionResult(
+                tool=action.tool,
+                outcome="refused",
+                code=code,
+                detail="; ".join(problems)[:800],
+                message=message,
+            )
+        if tools.finished == "flagged" and action.tool != "hand_to_staff":
+            # The safety stop on questions handed the case to staff instead.
+            return actions.ActionResult(
+                tool=action.tool,
+                outcome="refused",
+                code="case_question_limit",
+                detail="The case reached its question limit and went to staff.",
+            )
+        detail = {
+            "read_transcript": "Every message is now in `messages`.",
+            "hand_to_staff": "Handed to staff.",
+            "close_on_company_step": "The case is closed.",
+            "read_order_details": "Read; the result is in `tool_results`.",
+            "read_earlier_cases": "Read; the result is in `tool_results`.",
+        }.get(action.tool, "Done.")
+        if message is not None:
+            detail = f"Sent as message {message}."
+        outcome = "done"
+        if tools.finished in ("waiting", "watching"):
+            outcome = "waiting"
+            waiting = "Watching the agreed step." if tools.finished == "watching" else "Waiting."
+            detail = waiting if detail == "Done." else f"{detail} {waiting}"
+        return actions.ActionResult(
+            tool=action.tool, outcome=outcome, detail=detail, message=message
+        )
+
+    async def _carry_out(self, case, tools, action, stage) -> list[str]:
+        tool = action.tool
+        delay = not is_cancellation(tools.store, tools.case)
+        if tool in ("read_order_details", "read_earlier_cases"):
+            check = tool.removeprefix("read_")
+            return await self._read_check(case, tools, check, action.refresh_reason)
+        if tool == "read_transcript":
+            tools.show_all_messages = True
+            return []
+        if tool in ("ask", "request_call"):
+            question = _Question(
+                to="parcel_holder" if tool == "request_call" else action.to,
+                holder_step=action.holder_step,
+                kind="request" if tool == "request_call" else "question",
+                about=action.point,
+                question=action.request if tool == "request_call" else action.question,
+                point=action.point,
+                custody_gap=getattr(action, "custody_gap", None),
+            )
+            guarded = await self._ask_with_points(case, tools, stage, [question])
+            if guarded is not None:
+                return guarded
+            problems = await self._ask(case, tools, question)
+            if not problems:
+                self._record_point_asked(case, tools, question.point.strip())
+            return problems
+        if tool in ("answer_person", "update_manager"):
+            to = action.to if tool == "answer_person" else CoordinationRole.BRANCH_MANAGER.value
+            holder_step = getattr(action, "holder_step", None)
+            role, _ = tools.holder_target(CoordinationRole(to), holder_step)
+            if (
+                role == CoordinationRole.BRANCH_STAFF
+                and not delay
+                and not self._has_spoken(tools, role)
+            ):
+                return [
+                    refuse(
+                        "staff_not_asked",
+                        "On a rejected cancellation, branch staff get no message until they are "
+                        "asked for a custody fact; the manager's decision reaches them on its own.",
+                    )
+                ]
+            message = base.Message(
+                role=CoordinationRole(to),
+                holder_step=holder_step,
+                kind="answer" if tool == "answer_person" else "manager_update",
+                need=action.note,
+            )
+            return await self._deliver(case, tools, message, action.note)
+        if tool == "report_to_manager":
+            if delay and getattr(action, "report_reason", None):
+                tools.store.require_delay_report(
+                    tools.merchant_id, case.case_id, action.report_reason
+                )
+            await self._send_confirmations(case, tools)
+            _, refused = await self._report(case, tools)
+            return refused
+        if tool == "hand_to_staff":
+            self._trace(case, "open_handoff", issue=action.issue, next_owner="staff")
+            tools.store.flag_case(
+                tools.merchant_id,
+                tools.case.case_id,
+                reason=f"handoff: {action.issue}"[:300],
+                at=tools.clock(),
+            )
+            tools.finished = "flagged"
+            return []
+        current = tools.store.load_case(tools.merchant_id, case.case_id)
+        if (
+            delay
+            and current.delay_report_required
+            and tools._proposal() is None
+            and tool in ("watch_agreed_step", "close_on_company_step")
+        ):
+            return [
+                refuse(
+                    "report_required",
+                    "This delay must report to the Branch Manager: "
+                    + current.delay_report_required,
+                )
+            ]
+        if tool == "watch_agreed_step":
+            return await self._quiet_wait(case, tools, action)
+        if tool == "close_on_company_step":
+            _, refused = await self._run(
+                tools,
+                AgentAction(
+                    thought="open",
+                    tool="close_case",
+                    basis="company_step",
+                    reason=action.reason,
+                    step_sequence=action.step_sequence,
+                ),
+            )
+            return refused
+        if not is_watching(tools.store, case):
+            await self._send_confirmations(case, tools)
+        _, refused = await self._run(
+            tools,
+            AgentAction(thought="open", tool="wait", reason=(decision_reason(tools) or "wait")),
+        )
+        return refused
+
     async def _act(self, case, tools, step, stage, early_reply=None) -> list[str]:
         if stage == "following_up":
             # M142: the decided step is overdue; talk with the people, then report anew.
@@ -1398,72 +1823,20 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         if step.next == "quiet_wait":
             return await self._quiet_wait(case, tools, step)
         if step.next == "check" and step.check == "transcript":
-            # M156 (AM5): the full transcript stays one lookup away.
-            if not self._points_mode():
-                return ["Every message is already in `messages`."]
-            tools.show_all_messages = True
-            return []
+            # M156 (AM5): a lookup of the points design, which since M157 has its own tool.
+            return ["Every message is already in `messages`."]
         if step.next == "check":
             if step.check is None:
                 return ["next is check, but check is empty."]
-            previous = [
-                e
-                for e in self._events(tools, "open_check")
-                if e.data["tool"] == step.check and not e.data.get("refused")
-            ]
-            if (
-                previous
-                and step.check in self._cached_checks(tools)
-                and not (step.refresh_reason or "").strip()
-            ):
-                self._trace(
-                    case,
-                    "open_check",
-                    tool=step.check,
-                    result=previous[-1].data["result"],
-                    refused=[],
-                    reused=True,
-                    input_version=self._check_version(tools),
-                )
-                return [
-                    "That tool result is already available. Choose a useful next action, or "
-                    "explain a fresh read."
-                ]
-            read_this_turn = tools.__dict__.setdefault("read_this_turn", set())
-            if step.check in read_this_turn and step.check in self._cached_checks(tools):
-                # R177: the agent re-read an unchanged record eight times and never moved on.
-                return [
-                    f"You already read {step.check} in this turn and nothing has changed since; "
-                    "another read shows the same. Act on what it shows: choose a different action."
-                ]
-            result, refused = await self._run(
-                tools, AgentAction(thought="open", tool=base.CHECK_TOOLS[step.check])
-            )
-            if not refused:
-                read_this_turn.add(step.check)
-            self._trace(
-                case,
-                "open_check",
-                tool=step.check,
-                result=result,
-                refused=refused,
-                refresh_reason=step.refresh_reason,
-                input_version=self._check_version(tools),
-            )
-            return refused
+            return await self._read_check(case, tools, step.check, step.refresh_reason)
         if step.next == "ask":
             if not step.ask:
                 return ["next is ask, but ask is empty."]
             if len({ask.to for ask in step.ask}) < len(step.ask):
                 return ["One question per person: two asks must go to different people."]
-            guarded = await self._ask_with_points(case, tools, stage, step.ask)
-            if guarded is not None:
-                return guarded
             problems = []
             for ask in step.ask:
                 problems += await self._ask(case, tools, ask)
-                if not problems and self._points_mode() and ask.point:
-                    self._record_point_asked(case, tools, ask.point.strip())
             return problems
         if step.next == "tell":
             if step.tell is None:
@@ -1475,8 +1848,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 and not self._has_spoken(tools, role)
             ):
                 return [
-                    "On a rejected cancellation, branch staff get no message until they are "
-                    "asked for a custody fact; the manager's decision reaches them on its own."
+                    refuse(
+                        "staff_not_asked",
+                        "On a rejected cancellation, branch staff get no message until they are "
+                        "asked for a custody fact; the manager's decision reaches them on its own.",
+                    )
                 ]
             message = base.Message(
                 role=CoordinationRole(step.tell.to),
@@ -1524,9 +1900,64 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         )
         return refused
 
+    async def _read_check(self, case, tools, check, refresh_reason) -> list[str]:
+        """A data read (order details, earlier cases, order steps), reused while fresh."""
+        previous = [
+            e
+            for e in self._events(tools, "open_check")
+            if e.data["tool"] == check and not e.data.get("refused")
+        ]
+        if previous and check in self._cached_checks(tools) and not (refresh_reason or "").strip():
+            self._trace(
+                case,
+                "open_check",
+                tool=check,
+                result=previous[-1].data["result"],
+                refused=[],
+                reused=True,
+                input_version=self._check_version(tools),
+            )
+            return [
+                refuse(
+                    "already_read",
+                    "That tool result is already available. Choose a useful next action, or "
+                    "explain a fresh read.",
+                )
+            ]
+        read_this_turn = tools.__dict__.setdefault("read_this_turn", set())
+        if check in read_this_turn and check in self._cached_checks(tools):
+            # R177: the agent re-read an unchanged record eight times and never moved on.
+            return [
+                refuse(
+                    "already_read",
+                    f"You already read {check} in this turn and nothing has changed since; "
+                    "another read shows the same. Act on what it shows: choose a different action.",
+                )
+            ]
+        result, refused = await self._run(
+            tools, AgentAction(thought="open", tool=base.CHECK_TOOLS[check])
+        )
+        if not refused:
+            read_this_turn.add(check)
+        self._trace(
+            case,
+            "open_check",
+            tool=check,
+            result=result,
+            refused=refused,
+            refresh_reason=refresh_reason,
+            input_version=self._check_version(tools),
+        )
+        return refused
+
     async def _quiet_wait(self, case, tools, step):
         if is_cancellation(tools.store, case):
-            return ["Cancellation cases cannot wait quietly; report or close under M28."]
+            return [
+                refuse(
+                    "not_offered",
+                    "Cancellation cases cannot wait quietly; report or close under M28.",
+                )
+            ]
         agreement = getattr(step, "agreement", None)
         if agreement is None:
             return ["quiet_wait needs the agreed next step and exact incoming source quotes."]
@@ -1544,7 +1975,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 message = incoming.get(ref.message)
                 if message is None or not ref.quote.strip() or ref.quote not in message.text:
                     return [
-                        "Agreement quotes must be exact words from incoming messages in this case."
+                        refuse(
+                            "quote_not_found",
+                            "Agreement quotes must be exact words from incoming messages in this "
+                            "case.",
+                        )
                     ]
                 sources.append(
                     DelayAgreementSource(
@@ -1560,8 +1995,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             latest = read_local(agreement.latest, now)
             if agreement.latest and latest is None:
                 return [
-                    "agreement.latest must be a future local time within 30 days, written "
-                    "YYYY-MM-DD HH:MM, or null when the words give no time."
+                    refuse(
+                        "bad_time",
+                        "agreement.latest must be a future local time within 30 days, written "
+                        "YYYY-MM-DD HH:MM, or null when the words give no time.",
+                    )
                 ]
             watch = DelayWatch(
                 next_step=agreement.next_step,
@@ -1581,7 +2019,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             tools.finished = "watching"
             return []
         except (ToolRefused, MemoryConflict) as refusal:
-            return [str(refusal)]
+            return [refuse("watch_refused", str(refusal))]
 
     def _has_spoken(self, tools, role) -> bool:
         participants = tools._participants()
@@ -1596,9 +2034,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         """M94: on a rejected cancellation staff are asked last, and only for custody facts."""
         if not (getattr(ask, "custody_gap", None) or "").strip():
             return [
-                "On a rejected cancellation, ask branch staff only for a fact about where the "
-                "parcel is or its condition that the record and the people who held it cannot "
-                "give; name that fact in custody_gap."
+                refuse(
+                    "staff_custody_gap",
+                    "On a rejected cancellation, ask branch staff only for a fact about where the "
+                    "parcel is or its condition that the record and the people who held it cannot "
+                    "give; name that fact in custody_gap.",
+                )
             ]
         asked = {e.data["thread_id"] for e in self._events(tools, "open_asked")}
         messages = tools._messages()
@@ -1625,10 +2066,13 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 waiting.append(f"step {step} (no answer or reminder yet)")
         if waiting:
             return [
-                "On a rejected cancellation, branch staff are asked only after each reachable "
-                "person who held the parcel was asked and answered or was reminded: "
-                + ", ".join(waiting)
-                + "."
+                refuse(
+                    "staff_asked_early",
+                    "On a rejected cancellation, branch staff are asked only after each reachable "
+                    "person who held the parcel was asked and answered or was reminded: "
+                    + ", ".join(waiting)
+                    + ".",
+                )
             ]
         return []
 
@@ -1643,19 +2087,28 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             holder_step = tools.history.current_step.sequence
         role, holder_step = tools.holder_target(role, holder_step)
         if role == CoordinationRole.BRANCH_MANAGER and tools.holder_route().role != role:
-            return ["The current holder has a staff contact; use it before manager fallback."]
+            return [
+                refuse(
+                    "use_staff_contact",
+                    "The current holder has a staff contact; use it before manager fallback.",
+                )
+            ]
         if role == CoordinationRole.BRANCH_STAFF and ask.kind == "request":
-            return ["Branch staff provide facts only; ask a question, not an action request."]
+            return [
+                refuse(
+                    "staff_facts_only",
+                    "Branch staff provide facts only; ask a question, not an action request.",
+                )
+            ]
         if role == CoordinationRole.BRANCH_STAFF and is_cancellation(tools.store, case):
             problems = self._cancellation_staff_problems(tools, ask)
             if problems:
                 return problems
-        ask = ask.model_copy(update={"holder_step": holder_step})
         try:
-            tools._require_clear_holder(role, ask.holder_step)
+            tools._require_clear_holder(role, holder_step)
         except ToolRefused as refusal:
-            return [str(refusal)]
-        contact = tools._contact(role, ask.holder_step)
+            return [refuse("send_refused", str(refusal))]
+        contact = tools._contact(role, holder_step)
         if contact is None:
             if role == CoordinationRole.MERCHANT and not is_cancellation(tools.store, case):
                 tools.store.flag_case(
@@ -1667,9 +2120,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 )
             # M151 (R200): say why, and what to do instead, so the decider does not retry.
             return [
-                f"No contact for {ask.to}: they cannot be contacted in this case. Ask someone "
-                "`people` says can be contacted, or put what only they know in the report as "
-                "unknown, with who could know."
+                refuse(
+                    "no_contact",
+                    f"No contact for {ask.to}: they cannot be contacted in this case. Ask someone "
+                    "`people` says can be contacted, or put what only they know in the report as "
+                    "unknown, with who could know.",
+                )
             ]
         thread = tools.store.find_thread(contact)
         if (
@@ -1678,16 +2134,20 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             and not self._only_details_check_waiting(tools, thread)
         ):
             return [
-                f"The {ask.to} has not answered your last question yet: one open question per "
-                f"person."
+                refuse(
+                    "reply_pending",
+                    f"The {ask.to} has not answered your last question yet: one open question per "
+                    f"person.",
+                )
             ]
         text = ask.question.strip()
         if len(text) > MAX_QUESTION_CHARS:
             return [
-                (
+                refuse(
+                    "question_too_long",
                     f"Ask one thing: your question to the {ask.to} is {len(text)} characters; at "
                     f"most "
-                    f"{MAX_QUESTION_CHARS}."
+                    f"{MAX_QUESTION_CHARS}.",
                 )
             ]
         # M154 (owner, 2026-11-21): the line goes on one question per person, not every one.
@@ -1712,7 +2172,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             "about": ask.about,
             "question": ask.question,
             "question_kind": ask.kind,
-            "holder_step": ask.holder_step,
+            "holder_step": holder_step,
         }
         # G7: if this send is not confirmed, staff confirming it later records the question
         # (its id and person then).
@@ -1722,12 +2182,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 case,
                 tools,
                 role,
-                ask.holder_step,
+                holder_step,
                 base.Written(text=text, arabic_text=arabic),
                 ask.kind,
             )
         except (ToolRefused, MemoryConflict) as refusal:
-            return [str(refusal)]
+            return [refuse("send_refused", str(refusal))]
         finally:
             tools.after_send_records = ()
         if problems:
@@ -1787,7 +2247,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         try:
             tools._require_replies_in()
         except ToolRefused as refusal:
-            return None, [str(refusal)]
+            return None, [refuse("replies_owed", str(refusal))]
         report = await self._call(
             tools,
             "write_report",
@@ -1811,9 +2271,18 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         if refused:
             return None, refused
         tools.__class__ = InvestigationReportTools  # the report layout with every covered part
-        unknowns = tuple(
-            note["text"] for note in self._notes_view(tools) if note["kind"] == "unknown"
-        )
+        if self._points_mode():
+            # T6: what is still unknown comes from the points, not from notes.
+            unknowns = tuple(
+                f"{point.label} ({point.state})"
+                for point in self._points(tools).values()
+                if (point.core and point.state not in ("settled", "disputed"))
+                or point.state == "unavailable"
+            )
+        else:
+            unknowns = tuple(
+                note["text"] for note in self._notes_view(tools) if note["kind"] == "unknown"
+            )
         return await self._run(
             tools,
             AgentAction(

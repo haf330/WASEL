@@ -82,7 +82,8 @@ class EvidenceMixin:
         return result
 
     def _notes_view(self, tools):
-        events = [e for e in self._events(tools, "open_step") if e.data["step"]["notes"]]
+        # M157: a points-design decision writes no notes.
+        events = [e for e in self._events(tools, "open_step") if e.data["step"].get("notes")]
         if not events:
             return []
         event = events[-1]

@@ -5,7 +5,7 @@ what decides how the agent behaves:
 
 - the code: the commit (`WASEL_COMMIT` when the host sets it, else the checkout's), plus a hash of
   uncommitted changes under `src/` so an edited prompt is a new version before it is committed;
-- every prompt's version;
+- every prompt's version, and the coordination agent's tool list (M157);
 - each model settings file, without its file paths (a test run writes its usage elsewhere);
 - the behaviour settings: coordination limits and timings, and the service's order-chat timings,
   retries, review and model choices.
@@ -75,6 +75,8 @@ def prompts() -> dict:
     return {
         "coordination_routing": routing.PROMPT_VERSION,
         "coordination_investigation": investigation.PROMPT_VERSION,
+        # M157 (T7): the agent's tool list, so a tool change shows on its own.
+        "coordination_tools": investigation.actions.TOOLS_VERSION,
         "pickup": pickup.PROMPT_VERSION,
         "geography": tool_loop.PROMPT_VERSION,
         "address_assessment": address_assessor.ASSESSMENT_PROMPT_VERSION,
