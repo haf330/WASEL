@@ -8,8 +8,8 @@ from wasel_runtime.ratings import MARK_READS, PROBLEMS
 
 STYLE = """
 .rt-page{max-width:1100px;overflow-wrap:break-word}.rt-page th{overflow-wrap:normal}
-.rt-page h1{font-size:1.3rem}.rt-page h2{margin-top:1.8rem}.rt-page a{color:#18546b}
-.rt-few{color:#6b7280;font-style:italic}.rt-page p.msg{white-space:pre-wrap;margin:.2rem 0}
+.rt-page h1{font-size:1.3rem}.rt-page h2{margin-top:1.8rem}.rt-page a{color:var(--link)}
+.rt-few{color:var(--muted);font-style:italic}.rt-page p.msg{white-space:pre-wrap;margin:.2rem 0}
 @media(max-width:700px){.rt-page table{display:block;overflow-x:auto}}
 """
 FEW = 5
@@ -31,8 +31,8 @@ def _cell(summary, compared=True) -> str:
     if not compared:
         return "<span class='rt-few'>people only on real cases</span>"
     if not summary["pairs"]:
-        return "—"
-    kappa = "—" if summary["kappa"] is None else _t(summary["kappa"])
+        return ""
+    kappa = "" if summary["kappa"] is None else _t(summary["kappa"])
     text = f"{_t(summary['agree'])} of {_t(summary['pairs'])} ({_t(summary['share'])}%), κ {kappa}"
     if summary["pairs"] < FEW:
         text += " · <span class='rt-few'>too few to judge</span>"
@@ -86,9 +86,10 @@ def page(view: dict, base_style: str) -> str:
         case_pages.nav("ratings"),
         "<main class='rt-page'>",
         "<h1>Ratings</h1>",
-        "<p class='note'>Agreement counts each person's latest rating. κ (kappa) is agreement "
+        "<details class='explain'><summary aria-label='About these numbers'>?</summary>"
+        "<p>Agreement counts each person's latest rating. κ (kappa) is agreement "
         "beyond chance: 1 is perfect, 0 is no better than chance. Under 5 pairs is too few to "
-        "judge. The grader runs on rated real messages only on demand (paid).</p>",
+        "judge. The grader runs on rated real messages only on demand (paid).</p></details>",
     ]
     parts += _agreement(view["live"], "Real cases", "No real message rated yet.")
     parts += _agreement(
@@ -103,7 +104,7 @@ def page(view: dict, base_style: str) -> str:
                     _t(r["at"][:16].replace("T", " ")),
                     _t(r["rater"]),
                     f"<a href='/operations/cases/{_t(r.get('case_id'))}#rating'>case</a>",
-                    _t(", ".join(MARK_READS[m] for m, ok in r["marks"].items() if not ok) or "—"),
+                    _t(", ".join(MARK_READS[m] for m, ok in r["marks"].items() if not ok) or ""),
                     _t(r.get("note") or ""),
                 )
                 for r in view["recent"]

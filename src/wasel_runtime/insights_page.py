@@ -9,15 +9,15 @@ from wasel_runtime import case_pages
 STYLE = """
 .in-page{max-width:1100px;overflow-wrap:break-word}.in-page th{overflow-wrap:normal}
 .in-page h1{font-size:1.3rem}.in-page h2{margin-top:1.8rem}
-.in-few{color:#6b7280;font-style:italic}
-.in-worse{color:#a1301f;font-weight:600}.in-better{color:#1b6b3a;font-weight:600}
+.in-few{color:var(--muted);font-style:italic}
+.in-worse{color:var(--red);font-weight:600}.in-better{color:var(--green);font-weight:600}
 .in-periods{display:flex;gap:.3rem;margin:.6rem 0;padding:4px;border-radius:999px;
 box-shadow:var(--inset);width:max-content;max-width:100%}
 .in-periods a{padding:.35rem .9rem;border-radius:999px;color:var(--ink);text-decoration:none}
 .in-periods a[aria-current]{color:var(--accent-ink);font-weight:600;box-shadow:var(--raised-sm)}
-.in-spot{border-top:1px solid #ccd5d7;padding:.6rem 0}.in-spot h3{margin:.2rem 0;font-size:1rem}
+.in-spot{border-top:1px solid var(--line);padding:.6rem 0}.in-spot h3{margin:.2rem 0;font-size:1rem}
 .in-spot p{margin:.2rem 0}.in-page code{font-size:.85rem}
-.in-page a{color:#18546b}
+.in-page a{color:var(--link)}
 @media(max-width:700px){.in-page table{display:block;overflow-x:auto}}
 """
 FEW = "<span class='in-few'>too few to judge</span>"
@@ -43,7 +43,7 @@ def _table(headers, rows, empty="Nothing in this period.") -> str:
 
 
 def _seconds(ms) -> str:
-    return "—" if ms is None else _t(f"{ms / 1000:.1f} s")
+    return "" if ms is None else _t(f"{ms / 1000:.1f} s")
 
 
 def _trace_link(trace_id: str) -> str:
@@ -113,7 +113,7 @@ def page(view: dict, base_style: str) -> str:
                     *(
                         (_seconds(s["typical_ms"]), _seconds(s["p95_ms"]), _seconds(s["p99_ms"]))
                         if s["enough"]
-                        else (FEW, "—", "—")
+                        else (FEW, "", "")
                     ),
                 )
                 for s in time["steps"][:20]
@@ -172,8 +172,8 @@ def page(view: dict, base_style: str) -> str:
                     _t(s["closed"]),
                     _t(s["open"]),
                     _t(s["stuck"]),
-                    _t(s["hours_to_report"]) if s["hours_to_report"] is not None else "—",
-                    _t(s["hours_to_close"]) if s["hours_to_close"] is not None else "—",
+                    _t(s["hours_to_report"]) if s["hours_to_report"] is not None else "",
+                    _t(s["hours_to_close"]) if s["hours_to_close"] is not None else "",
                 )
                 for s in view["stages"]
             ],
@@ -220,7 +220,7 @@ def page(view: dict, base_style: str) -> str:
                     _t(v["steps"]) + ("" if v["enough"] else f" · {FEW}"),
                     _t(v["failures_per_100"]),
                     _seconds(v["typical_reply_ms"]),
-                    _t(v["cost_per_trace_usd"]) or "—",
+                    _t(v["cost_per_trace_usd"]) or "",
                 )
                 for v in found["versions"]
             ],

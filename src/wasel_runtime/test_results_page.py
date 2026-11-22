@@ -11,20 +11,20 @@ STYLE = """
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .tr-section,.tr-run{overflow-wrap:break-word}
 .tr-section th{overflow-wrap:normal}
-.tr-pass{color:#1b6b3a;font-weight:600}.tr-fail{color:#a1301f;font-weight:600}
+.tr-pass{color:var(--green);font-weight:600}.tr-fail{color:var(--red);font-weight:600}
 .tr-sim{display:inline-block;padding:.1rem .5rem;border:1px solid #c9b46a;background:#fbf6e2;
 border-radius:4px;font-size:.85rem;color:#5a4a12}
 .tr-facts{display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;margin:.6rem 0;padding:0;list-style:none}
-.tr-facts li span{color:#5b636e}
+.tr-facts li span{color:var(--muted)}
 .tr-run{max-width:960px}.tr-run h1{font-size:1.3rem}
-.tr-story{border-top:1px solid #ccd5d7;margin-top:1.4rem;padding-top:.4rem}
+.tr-story{border-top:1px solid var(--line);margin-top:1.4rem;padding-top:.4rem}
 .tr-try{margin:.8rem 0 0 0}.tr-try h3{font-size:1rem;margin:.4rem 0}
-.tr-try ol{list-style:none;padding:0;margin:.3rem 0;border-top:1px solid #e2e6e8}
+.tr-try ol{list-style:none;padding:0;margin:.3rem 0;border-top:1px solid var(--line)}
 .tr-try li{display:grid;grid-template-columns:11rem 1fr;gap:.2rem 1rem;padding:.5rem 0;
-border-bottom:1px solid #e2e6e8}
+border-bottom:1px solid var(--line)}
 .tr-try li p{grid-column:2;margin:0;white-space:pre-wrap;unicode-bidi:plaintext;text-align:start}
-.tr-marks{grid-column:2;font-size:.88rem;color:#4e6068}
-.tr-run a,.tr-section a{color:#18546b}
+.tr-marks{grid-column:2;font-size:.88rem;color:var(--muted)}
+.tr-run a,.tr-section a{color:var(--link)}
 @media(max-width:700px){.tr-try li{display:block}.tr-try li p{margin-top:.2rem}}
 """
 
@@ -59,7 +59,7 @@ def _usd(value) -> str:
     try:
         return _t(f"{float(value):.2f}")
     except (TypeError, ValueError):
-        return "—"
+        return ""
 
 
 def _version(run: dict) -> str:
@@ -72,7 +72,7 @@ def _version(run: dict) -> str:
 def _wording(story: dict) -> str:
     wording = story.get("wording")
     if not wording:
-        return "—"
+        return ""
     faults = ", ".join(
         f"{code} ×{n}" if n > 1 else code for code, n in wording.get("faults", {}).items()
     )
@@ -143,7 +143,7 @@ def section(results: dict | None) -> str:
                     _yes(story["pass_any"]),
                     _t(f"{story['tries_passed']} of {story['tries']}"),
                     _t(story["consistency"]),
-                    _t(", ".join(story["failed_checks"])) or "—",
+                    _t(", ".join(story["failed_checks"])) or "",
                     _wording(story),
                 )
                 for story in stories

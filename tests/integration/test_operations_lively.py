@@ -199,9 +199,11 @@ def test_every_operations_page_has_the_shared_top_bar(board):
     case = board.opened("ORDER-PAGE")
     page = board.client.get(f"/operations/cases/{case.case_id}").text
     assert "<header class='topbar'>" in page and "Step 1 of 5: Investigating" in page
-    # One small script from the app, the same on every page; no inline script.
+    # Small scripts from the app, the same on every page (motion, and the responsive buttons of
+    # the design refresh); no inline script.
     for shown in (page, board.client.get("/operations").text):
-        assert shown.count("<script") == 1 and SCRIPT_TAG in shown
+        assert shown.count("<script") == 2 and SCRIPT_TAG in shown
+        assert "<script src='/operations/assets/buttons.js' defer></script>" in shown
     assert MERCHANT  # the shared world fixture is in use
 
 

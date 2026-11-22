@@ -6,43 +6,49 @@ from html import escape
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from wasel_runtime.icons import icon
 from wasel_runtime.ratings import MARK_READS, MARKS, PROBLEMS
 
 BEIRUT = ZoneInfo("Asia/Beirut")
 STYLE = """
 .case-section,.case-detail{overflow-wrap:anywhere}
 .case-filters{display:flex;gap:.5rem;margin:.8rem 0}
-.case-filters a{padding:.35rem .75rem;border:1px solid #becbd1;border-radius:4px;
-color:#24465a;text-decoration:none}
-.case-filters a[aria-current]{background:#24465a;color:white}
+.case-filters a{padding:.35rem .75rem;border:1px solid var(--line);border-radius:4px;
+color:var(--primary);text-decoration:none}
+.case-filters a[aria-current]{background:var(--primary);color:white}
 .case-list{table-layout:fixed}.case-list th:first-child{width:18%}
 .case-detail{max-width:850px}.case-detail h1{font-size:1.3rem}
-.case-detail ol{list-style:none;padding:0;border-top:1px solid #ccd5d7}
+.case-detail ol{list-style:none;padding:0;border-top:1px solid var(--line)}
 .case-detail li{display:grid;grid-template-columns:10rem 1fr;gap:.3rem 1rem;
-padding:.7rem 0;border-bottom:1px solid #d9dfe1}
+padding:.7rem 0;border-bottom:1px solid var(--line)}
 .case-detail li p{grid-column:2;margin:0;white-space:pre-wrap}
-.case-section small,.case-detail time{color:#4e6068}
-.case-list a,.case-detail a{color:#18546b}
-.rate{border-top:1px solid #d9dfe1;padding:.6rem 0}.rate p{white-space:pre-wrap;margin:.3rem 0}
+.case-section small,.case-detail time{color:var(--muted)}
+.case-list a,.case-detail a{color:var(--link)}
+.rate{border-top:1px solid var(--line);padding:.6rem 0}.rate p{white-space:pre-wrap;margin:.3rem 0}
 .rate details{margin:.3rem 0}
-.rate fieldset{border:1px solid #d9dfe1;margin:.3rem 0;padding:.3rem .6rem;min-width:0}
+.rate fieldset{border:1px solid var(--line);margin:.3rem 0;padding:.3rem .6rem;min-width:0}
 .rate legend{font-weight:600;font-size:.9rem}.rate select{max-width:100%}
 .rate label{margin-right:.8rem}
-.rate .given{font-size:.88rem;color:#2f3d44}.rate .fail{color:#a1301f;font-weight:600}
+.rate .given{font-size:.88rem;color:var(--muted)}.rate .fail{color:var(--red);font-weight:600}
 .problems label{display:block;margin:.15rem 0}
 .phone-only{display:none}
-.handover{background:var(--accent-soft,#e8f0f3);border:1px solid #becbd1;border-radius:6px;
+.handover{background:var(--primary-soft);border:0;border-radius:14px;box-shadow:var(--raised-sm);
 padding:.5rem .9rem;margin:.6rem 0}.handover h2{font-size:1.05rem;margin:.3rem 0}
 .handover p,.handover li{margin:.2rem 0;white-space:pre-wrap}
-.staff-actions form{border-top:1px solid #d9dfe1;padding:.5rem 0;margin:0}
+.staff-actions form{border-top:1px solid var(--line);padding:.5rem 0;margin:0}
 .staff-actions label{display:inline-block;margin:.15rem .8rem .15rem 0}
 .staff-actions input[type=text],.staff-actions textarea,.staff-actions select{max-width:100%}
 .staff-actions textarea{width:100%;box-sizing:border-box}
-.staff-actions .why{color:#4e6068;font-size:.88rem;margin:.1rem 0}
+.staff-actions .why{color:var(--muted);font-size:.88rem;margin:.1rem 0}
+.count .icon{float:right;color:var(--label);opacity:.8}
+.count.alert .icon{color:var(--red)}
+.case-card dt .icon{margin-right:.3rem}
+.topbar .brand{display:inline-flex;align-items:center;gap:.4rem}
+.topbar .brand .icon{color:var(--accent)}
 .case-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 1rem}
 .track{display:inline-flex;gap:3px;vertical-align:middle;margin-right:.3rem}
-.track i{width:9px;height:9px;border-radius:50%;border:1.5px solid #9fb3bc;background:var(--card)}
-.track i.done{background:#9fb3bc}
+.track i{width:9px;height:9px;border-radius:50%;border:1.5px solid #9aa4b5;background:var(--card)}
+.track i.done{background:#9aa4b5}
 .track i.now{background:var(--accent);border-color:var(--accent);
 box-shadow:0 0 0 2px var(--accent-soft)}
 .needs-you .track i.now{background:var(--red);border-color:var(--red);
@@ -52,7 +58,7 @@ tr.needs-you td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .case-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
 padding:.7rem .9rem;box-shadow:0 1px 2px rgba(20,40,50,.06)}
-.case-card.needs-you{border-color:#e3b3ab;box-shadow:inset 5px 0 0 var(--red)}
+.case-card.needs-you{border-color:#e6b4b4;box-shadow:inset 5px 0 0 var(--red)}
 .case-card h3{font-size:1rem;margin:0;overflow-wrap:anywhere}
 .case-card p{margin:.2rem 0}.case-card .kind{color:var(--muted);font-size:.9rem}
 .case-card .needs-label{display:inline-block;color:#fff;background:var(--red);border-radius:4px;
@@ -69,7 +75,7 @@ padding:.1rem .8rem .5rem;margin-top:28px;position:sticky;top:12px}
 .feed h2{margin:.6rem 0 .4rem;font-size:15px}
 .feed ol{list-style:none;padding:0;margin:0}
 .feed li{padding:.35rem 0 .35rem .55rem;border-top:1px solid var(--line);font-size:.86rem;
-overflow-wrap:anywhere;box-shadow:inset 3px 0 0 #9fb3bc}
+overflow-wrap:anywhere;box-shadow:inset 3px 0 0 #9aa4b5}
 .feed li:first-child{border-top:0}.feed li a{font-weight:600}
 .feed .kind-closed{box-shadow:inset 3px 0 0 var(--green)}
 .feed .kind-stage,.feed .kind-report,.feed .kind-decision{box-shadow:inset 3px 0 0 var(--accent)}
@@ -80,7 +86,7 @@ overflow-wrap:anywhere;box-shadow:inset 3px 0 0 #9fb3bc}
 padding:.35rem .8rem;min-width:7rem}
 .count .n{display:block;font-size:1.35rem;font-weight:700;font-variant-numeric:tabular-nums}
 .count .what{font-size:.8rem;color:var(--muted)}
-.count.alert{border-color:#e3b3ab;background:var(--red-soft)}.count.alert .n{color:var(--red)}
+.count.alert{border-color:#e6b4b4;background:var(--red-soft)}.count.alert .n{color:var(--red)}
 .count.good .n{color:var(--green)}
 .pipeline{list-style:none;padding:0;margin:0 0 .6rem;display:grid;
 grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
@@ -105,9 +111,9 @@ min-height:3.2rem}
 .case-list caption{display:block;text-align:left;width:auto}
 .case-list thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .case-list tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .8rem;
-padding:.65rem .3rem;border-bottom:1px solid #becbd1}
+padding:.65rem .3rem;border-bottom:1px solid var(--line)}
 .case-list td{border:0;padding:0;font-size:.88rem}
-.case-list td::before{content:attr(data-label) ' ';color:#4e6068}
+.case-list td::before{content:attr(data-label) ' ';color:var(--muted)}
 .case-list td{display:none}
 .case-list td:first-child,.case-list td:nth-child(4),.case-list td:nth-child(6){display:block}
 .case-list td:first-child{grid-row:1;grid-column:1;font-weight:600}
@@ -121,13 +127,19 @@ padding:.65rem .3rem;border-bottom:1px solid #becbd1}
 """
 
 
+# Design refresh D3 (owner, 2026-11-22): short times, the full time on hover; empty values
+# stay blank instead of "—".
 def _time(value):
-    return value.astimezone(BEIRUT).strftime("%d %b %Y %H:%M:%S") if value else "—"
+    return value.astimezone(BEIRUT).strftime("%d %b %H:%M") if value else ""
+
+
+def _full(value):
+    return value.astimezone(BEIRUT).strftime("%A %d %B %Y, %H:%M:%S Beirut")
 
 
 def _cost(row):
     if row["cost_usd"] is None:
-        return "—"
+        return ""
     return "USD " + row["cost_usd"] + (" (partial)" if row["partial_cost"] else "")
 
 
@@ -164,13 +176,15 @@ def stage_track(stage: str) -> str:
 
 def _chips(flags):
     if not flags:
-        return "—"
+        return ""
     return "".join(f"<span class='chip'>{escape(flag)}</span>" for flag in flags)
 
 
 def _stamp(at, rel):
     """A time the script can keep live ("5 min ago", "in 12 min"); plain text without it."""
-    return f"<time datetime='{at.isoformat()}' data-rel='{rel}'>{_time(at)}</time>"
+    return (
+        f"<time datetime='{at.isoformat()}' data-rel='{rel}' title='{_full(at)}'>{_time(at)}</time>"
+    )
 
 
 def _wait(row):
@@ -179,12 +193,12 @@ def _wait(row):
             f"{escape(who)} <small>· {_stamp(at, 'since')}</small>"
             for who, at in row["waiting_since"].items()
         )
-        or "—"
+        or ""
     )
 
 
 def _next(row):
-    return _stamp(row["next_check"], "until") if row["next_check"] else "None scheduled"
+    return _stamp(row["next_check"], "until") if row["next_check"] else ""
 
 
 def _ids(row):
@@ -239,8 +253,8 @@ def _cards(visible, latest):
             f"{needs}<p class='kind'>{escape(row['kind'])}</p>"
             f"<p class='stage'>{stage_track(row['stage'])} {escape(row['stage'])}</p>"
             "<dl>"
-            f"<dt>Waiting on</dt><dd>{_wait(row)}</dd>"
-            f"<dt>Next check</dt><dd>{_next(row)}</dd>"
+            f"<dt>{icon('user-round')}Waiting on</dt><dd>{_wait(row)}</dd>"
+            f"<dt>{icon('clock')}Next check</dt><dd>{_next(row)}</dd>"
             f"<dt>Model cost</dt><dd>{escape(_cost(row))}</dd>"
             "</dl>"
             f"<p class='chips'>{_chips(row['flags']) if row['flags'] else ''}</p>"
@@ -300,18 +314,19 @@ def counts(pulse) -> str:
         return ""
     streak = pulse["streak_days"]
     items = (
-        ("Open", pulse["open"], ""),
-        ("Needs you", pulse["needs_you"], " alert" if pulse["needs_you"] else ""),
-        ("Closed today", pulse["closed_today"], ""),
-        ("Handled without a person today", pulse["handled_alone_today"], " good"),
-        ("Day streak", streak, " good" if streak else ""),
+        ("Open", pulse["open"], "", "package"),
+        ("Needs you", pulse["needs_you"], " alert" if pulse["needs_you"] else "", "hand"),
+        ("Closed today", pulse["closed_today"], "", "circle-check"),
+        ("Handled without a person today", pulse["handled_alone_today"], " good", "route"),
+        ("Day streak", streak, " good" if streak else "", "activity"),
     )
     return (
         "<ul class='counts' aria-label='Today'>"
         + "".join(
-            f"<li class='count{extra}' data-count='{name}'><span class='n' data-value='{value}'>"
+            f"<li class='count{extra}' data-count='{name}'>{icon(glyph)}"
+            f"<span class='n' data-value='{value}'>"
             f"{value}</span><span class='what'>{name}</span></li>"
-            for name, value, extra in items
+            for name, value, extra, glyph in items
         )
         + "</ul>"
     )
@@ -357,21 +372,23 @@ def pipeline(rows, pulse) -> str:
 def nav(current: str) -> str:
     """The same top bar on every operations page."""
     links = (
-        ("operations", "/operations", "Operations"),
-        ("insights", "/operations/insights", "Insights"),
-        ("weekly", "/operations/insights/weekly", "Weekly report"),
-        ("ratings", "/operations/ratings", "Ratings"),
+        ("operations", "/operations", "Operations", "layout-dashboard"),
+        ("insights", "/operations/insights", "Insights", "chart-column"),
+        ("weekly", "/operations/insights/weekly", "Weekly report", "calendar-range"),
+        ("ratings", "/operations/ratings", "Ratings", "star"),
     )
     here = " aria-current='page'"
     items = "".join(
-        f"<a href='{href}'{here if key == current else ''}>{title}</a>"
-        for key, href, title in links
+        f"<a href='{href}'{here if key == current else ''}>{icon(glyph)}{title}</a>"
+        for key, href, title, glyph in links
     )
-    # Lively plan L2: one small script from the app; every page works without it.
+    # Lively plan L2: small scripts from the app (motion; responsive buttons, design refresh
+    # D4); every page works without them.
     return (
-        "<header class='topbar'><span class='brand'>WASEL</span>"
+        f"<header class='topbar'><span class='brand'>{icon('route')}WASEL</span>"
         f"<nav aria-label='Operations pages'>{items}</nav></header>"
         "<script src='/operations/lively.js' defer></script>"
+        "<script src='/operations/assets/buttons.js' defer></script>"
     )
 
 
@@ -488,7 +505,7 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
             fields = []
             for mark in MARKS:
                 options = "".join(
-                    f"<option value='{escape(c)}'>{escape(c)} — {escape(meanings.get(c, ''))}"
+                    f"<option value='{escape(c)}'>{escape(c)}: {escape(meanings.get(c, ''))}"
                     "</option>"
                     for c in codes[mark]
                 )
@@ -496,7 +513,7 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
                     f"<fieldset><legend>{escape(MARK_READS[mark])}</legend>"
                     f"<label><input type='radio' name='mark_{mark}' value='pass' required> pass"
                     f"</label><label><input type='radio' name='mark_{mark}' value='fail'> fail"
-                    f"</label><label>fault <select name='fault_{mark}'><option value=''>—"
+                    f"</label><label>fault <select name='fault_{mark}'><option value=''>none"
                     f"</option>{options}</select></label></fieldset>"
                 )
             parts.append(
@@ -707,11 +724,12 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
             f"{escape(who)} since {_time(at)}" for who, at in row["waiting_since"].items()
         )
         parts.append(f"<p>Waiting on {waits} Beirut.</p>")
-    next_check = _time(row["next_check"]) + " Beirut" if row["next_check"] else "None scheduled"
+    next_check = _time(row["next_check"]) + " Beirut" if row["next_check"] else "none"
     parts.append(
-        f"<p>Next check: {next_check} · Flags: {escape(' · '.join(row['flags']) or '—')}</p>"
+        f"<p>Next check: {next_check} · Flags: {escape(' · '.join(row['flags']) or 'none')}</p>"
     )
-    parts.append("<p>Model cost: " + escape(_cost(row)) + "</p>")
+    if _cost(row):
+        parts.append("<p>Model cost: " + escape(_cost(row)) + "</p>")
     if row["traces"]:
         for tid, url in row["traces"]:
             parts.append(

@@ -56,13 +56,14 @@ from wasel_runtime import (
     insights,
     insights_page,
     operations_pulse,
+    page_style,
     ratings,
     test_results_page,
 )
 from wasel_runtime.case_pages import case_page
 from wasel_runtime.case_views import case_views
 from wasel_runtime.operations import Operations
-from wasel_runtime.operations_page import LABELS, STYLE, render
+from wasel_runtime.operations_page import LABELS, render
 from wasel_runtime.service import Service
 from wasel_runtime.settings import parse_local_cidrs
 
@@ -71,6 +72,13 @@ LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
 LIVELY_SCRIPT = Path(__file__).with_name("static") / "lively.js"
+# Design refresh (owner, 2026-11-22): the shared look, and the files it ships with. Only these
+# names are served; nothing loads from outside.
+BASE_STYLE = page_style.STYLE
+ASSETS = {
+    "fonts/nunito-sans-latin-wght.woff2": "font/woff2",
+    "buttons.js": "text/javascript",
+}
 
 
 def _allowed_client(client: str | None, networks) -> bool:
@@ -269,7 +277,7 @@ def create_app(
         row = case_views(service, case_id=case_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Case not found.")
-        return case_page(row, STYLE, token=token, flash=result)
+        return case_page(row, BASE_STYLE, token=token, flash=result)
 
     @app.post("/operations/cases/{case_id}/act", dependencies=[Depends(local_only)])
     async def case_action(case_id: UUID, request: Request):
@@ -360,7 +368,7 @@ def create_app(
     def ratings_overview() -> str:
         from wasel_runtime import ratings_page
 
-        return ratings_page.page(ratings.view(service), STYLE)
+        return ratings_page.page(ratings.view(service), BASE_STYLE)
 
     @app.get(
         "/operations/test-runs/{run_id}",
@@ -372,7 +380,7 @@ def create_app(
             run = SQLiteEvaluationResults(service.database).run(str(run_id))
         except MemoryNotFound:
             raise HTTPException(status_code=404, detail="Test run not found.") from None
-        return test_results_page.run_page(run, STYLE)
+        return test_results_page.run_page(run, BASE_STYLE)
 
     @app.get(
         "/operations/insights", dependencies=[Depends(local_only)], response_class=HTMLResponse
@@ -380,7 +388,7 @@ def create_app(
     def insights_view(days: int = 7) -> str:
         if days not in (7, 30):
             raise HTTPException(status_code=422, detail="The period is 7 or 30 days.")
-        return insights_page.page(insights.view(service, days=days), STYLE)
+        return insights_page.page(insights.view(service, days=days), BASE_STYLE)
 
     @app.get(
         "/operations/insights/weekly",
@@ -396,13 +404,24 @@ def create_app(
             report = reports.week(week)
             if report is None:
                 raise HTTPException(status_code=404, detail="No report kept for that week.")
-        return insights_page.weekly(report, kept, STYLE)
+        return insights_page.weekly(report, kept, BASE_STYLE)
 
     @app.get("/operations/pulse", dependencies=[Depends(local_only)])
     def operations_pulse_view(response: Response) -> dict:
         # Lively plan L3: the page asks every 10 seconds while visible. Read-only.
         response.headers["Cache-Control"] = "no-store"
         return operations_pulse.pulse(service)
+
+    @app.get("/operations/assets/{name:path}", dependencies=[Depends(local_only)])
+    def operations_asset(name: str) -> Response:
+        if name not in ASSETS:
+            raise HTTPException(status_code=404, detail="Not found.")
+        path = Path(__file__).with_name("static") / name
+        return Response(
+            path.read_bytes(),
+            media_type=ASSETS[name],
+            headers={"Cache-Control": "max-age=86400"},
+        )
 
     @app.get("/operations/lively.js", dependencies=[Depends(local_only)])
     def lively_script() -> Response:
