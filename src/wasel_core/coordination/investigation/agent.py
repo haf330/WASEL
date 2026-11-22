@@ -68,58 +68,54 @@ CARDS = {
 }
 
 
-# M156: the points design adds its own section to the decide prompt; "notes" leaves it out.
-MEMORY_SECTION = {"notes": "", "points": CORE.pop("decide_points") + "\n"}
+# The "notes" decide prompt has a `{{memory}}` slot (M156), empty in "notes".
+MEMORY_SECTION = {"notes": ""}
 # M157 (T6): with points the report writer reads the points, quotes and messages, not notes.
 REPORT_MEMORY = {"notes": "", "points": CORE.pop("write_report_points") + "\n"}
-# M157 (T1, T4): with points the decide prompt's sections on actions, notes, the decision and the
-# stage are replaced by the tool sections; the rest is shared word for word with "notes".
-TOOL_SECTIONS = CORE.pop("decide_tools")
-REPLACED = ("What you can do", "Your notes and the questions asked", "Your decision note", "Stage")
-# The tool names the shared sections and rules cards use, in the points design's words.
-TOOL_WORDS = (
-    (" Cite that reply's message number in a `said` note.", ""),
-    ("`quiet_wait`", "`watch_agreed_step`"),
-    ("`closing.reason`", "`reason`"),
-    ("`close`", "`close_on_company_step`"),
-    ("`report`", "`report_to_manager`"),
-    ("`wait`", "`wait_for_reply`"),
-)
+# M158 (owner, 2026-11-22): the points design's decide prompt is its own: a shared part plus the
+# current stage's section, with its own per-card text. "Notes" keeps decide.md and the cards.
+POINTS = {
+    path.stem: path.read_text(encoding="utf-8")
+    for path in sorted((HERE / "prompts" / "points").glob("*.md"))
+}
+POINTS_CARDS = json.loads((HERE / "prompts" / "points" / "cards.json").read_text(encoding="utf-8"))
+# Advice for one recorded reason, shown beside the playbook in the points design only (M158 I6).
+ADVICE = json.loads((HERE / "playbook_advice.json").read_text(encoding="utf-8"))
+STAGES = {
+    "investigating": ("investigating", "investigating"),
+    "report_with_manager": ("after_report", "report with the Branch Manager"),
+    "decided": ("after_report", "decided"),
+    "manager_task": ("manager_task", "a task from the Branch Manager"),
+    "following_up": ("following_up", "following up an overdue decided step"),
+}
 
 
-def _sections(text: str) -> list[tuple[str, str]]:
-    """A prompt as (heading, text) parts split at its "## " headings; the first has no heading."""
-    parts, heading, lines = [], "", []
-    for line in text.split("\n"):
-        if line.startswith("## "):
-            parts.append((heading, "\n".join(lines)))
-            heading, lines = line[3:].strip(), []
-        lines.append(line)
-    parts.append((heading, "\n".join(lines)))
-    return parts
+def decision_stage(content) -> str:
+    """The stage section a points-design decision gets (M158 I2), read from its case file."""
+    stage = content.get("stage", "investigating") if isinstance(content, dict) else None
+    if stage == "investigating" and content.get("manager_instruction"):
+        return "manager_task"
+    return stage if stage in STAGES else "investigating"
 
 
-def _with_tools(decide: str) -> str:
-    """The decide prompt for the points design: shared sections kept, replaced ones swapped."""
-    parts = _sections(decide)
-    missing = set(REPLACED) - {heading for heading, _ in parts}
-    if missing:
-        raise ValueError(f"decide.md lost the sections {sorted(missing)}")
-    new = dict(_sections(TOOL_SECTIONS.strip()))
-    kept = []
-    for heading, text in parts:
-        if heading not in REPLACED:
-            kept.append(text)
-        elif heading in new:
-            kept.append(new[heading].rstrip("\n") + "\n")
-    return "\n".join(kept).rstrip() + "\n"
+def _points_decide(card: str, stage: str) -> str:
+    section, name = STAGES[stage]
+    text = POINTS["decide"].replace("{{stage}}", POINTS[section].strip())
+    text = text.replace("{{stage_name}}", name)
+    values = dict(POINTS_CARDS[card])
+    if stage != "decided":
+        values["early_reply"] = ""  # the driver's early reply is read only once decided
+    for slot, value in values.items():
+        text = text.replace("{{" + slot + "}}", value)
+    return text
 
 
-def prompts_for(card, memory="notes"):
+def prompts_for(card, memory="notes", stage="investigating"):
     result = dict(CORE)
-    result["decide"] = result["decide"].replace("{{memory}}", MEMORY_SECTION[memory])
     if memory == "points":
-        result["decide"] = _with_tools(result["decide"])
+        result["decide"] = _points_decide(card, stage)
+    else:
+        result["decide"] = result["decide"].replace("{{memory}}", MEMORY_SECTION[memory])
     result["write_report"] = result["write_report"].replace(
         "{{report_memory}}", REPORT_MEMORY[memory]
     )
@@ -129,9 +125,6 @@ def prompts_for(card, memory="notes"):
     for name in ("decide", "write_message", "write_report"):
         # NC (owner, 2026-11-19): one shared voice for every message WASEL writes.
         result[name] = result[name].replace("{{voice}}", CORE["voice"])
-    if memory == "points":
-        for old, new in TOOL_WORDS:
-            result["decide"] = result["decide"].replace(old, new)
     return result
 
 
@@ -146,7 +139,9 @@ PROMPT_VERSION = (
                 "cards": CARDS,
                 "memory": MEMORY_SECTION,
                 "report_memory": REPORT_MEMORY,
-                "tool_sections": TOOL_SECTIONS,
+                "points": POINTS,
+                "points_cards": POINTS_CARDS,
+                "advice": ADVICE,
                 # M157 (T7): a tool change is a new prompt version, and shows on its own.
                 "tools": actions.TOOLS_VERSION,
             },
@@ -276,10 +271,14 @@ def runtime_identity():
         "rules_cards": CARDS,
         "prompt_cores": CORE,
         "delay_prompts": prompts_for("delay"),
-        "points_prompts": {card: prompts_for(card, "points")["decide"] for card in CARDS},
+        "points_prompts": {
+            card: {stage: prompts_for(card, "points", stage)["decide"] for stage in STAGES}
+            for card in CARDS
+        },
         "points_report_prompts": {
             card: prompts_for(card, "points")["write_report"] for card in CARDS
         },
+        "playbook_advice": ADVICE,
         "tools_version": actions.TOOLS_VERSION,
         "tools": actions.tool_list(),
         "delay_schemas": {
@@ -516,7 +515,8 @@ class ModelCalls:
                 f"investigation_{name}_{card if card == 'delay' else 'staff'}",
             )
         memory = "points" if isinstance(content, dict) and "points" in content else "notes"
-        messages = [{"role": "system", "content": prompts_for(card, memory)[name]}]
+        stage = decision_stage(content) if memory == "points" else "investigating"
+        messages = [{"role": "system", "content": prompts_for(card, memory, stage)[name]}]
         if name in SPLIT_CALLS and isinstance(content, dict):
             messages += case_file_messages(content)
         else:
@@ -1239,6 +1239,9 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     def _points_view(self, tools, view) -> None:
         points = self._points(tools)
         view["points"] = case_points.view(points)
+        advice = ADVICE["reasons"].get(self._reason(tools) or "", [])
+        if advice and isinstance(view.get("playbook"), dict):
+            view["playbook"] = {**view["playbook"], "advice": advice}  # M158 (I6)
         # M157 (T6): the decision writes no notes or readings; the points hold what is known.
         view.pop("your_notes", None)
         served = {e.data["question"]: e.data["point"] for e in self._events(tools, "point_asked")}

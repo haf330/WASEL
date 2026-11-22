@@ -234,7 +234,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   (`coordination_timings` working-day settings). Every manager report starts with a code-written
   line of earlier delays and cancellations on the order.
   A second memory design, case points (M156), with the tools redesign (M157: one action per
-  decision from the tools the stage offers, each returning its result), is built and tested
+  decision from the tools the stage offers, each returning its result) and its own shorter
+  instructions by stage (M158), is built and tested
   offline only, behind `coordination_memory = "points"` in the settings file (default `"notes"`,
   the design in use); see [Delivery coordination](docs/coordination.md#case-points-m156-off-by-default).
   Live-checked in plays R179–R183. It replaced the earlier tool-loop and reviewed agents on

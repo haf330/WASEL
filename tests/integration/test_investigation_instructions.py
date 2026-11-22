@@ -1,0 +1,172 @@
+"""M158 (owner, 2026-11-22): the points design's decide instructions, checked offline.
+
+A shared part plus the current stage's section, chosen by code; no rules that code enforces;
+the three M156 contradictions gone; positive wording with one hard-limits list; reason-specific
+advice beside the playbook; three worked examples; a word limit. "Notes" stays frozen.
+Scripted models only.
+"""
+
+import asyncio
+import hashlib
+import json
+import re
+
+import pytest
+from test_investigation_agent import REPORT, Models, ask, step
+from test_investigation_points import STAFF, WAIT, act, on, opened, settle
+
+from wasel_core.coordination.investigation import actions
+from wasel_core.coordination.investigation import agent as inv
+
+# The "notes" prompts as they were before M158 (and M157): frozen.
+NOTES_HASHES = {
+    "cancellation": "086bddbcb8088f58",
+    "delay": "fc557c28926b2002",
+}
+STAGES = tuple(inv.STAGES)
+HARD_LIMITS = (
+    "The customer is reached only through them",
+    "You promise nothing, offer no concession, change no order and give no delivery instruction",
+    "leave choosing a delivery day or time to the Branch Manager",
+    "You record each account as given",
+)
+MAX_WORDS = 2300
+MAX_NEGATIVES = 10
+
+
+def notes_hash(card):
+    found = inv.prompts_for(card)
+    text = json.dumps(
+        {name: found[name] for name in ("decide", "write_report", "write_message")},
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def points_prompt(card, stage):
+    return inv.prompts_for(card, "points", stage)["decide"]
+
+
+@pytest.mark.parametrize("card", list(inv.CARDS))
+def test_the_notes_prompts_stay_frozen(card):
+    assert notes_hash(card) == NOTES_HASHES[card]
+    assert "## Your stage" not in inv.prompts_for(card)["decide"]
+
+
+@pytest.mark.parametrize("card", list(inv.CARDS))
+@pytest.mark.parametrize("stage", STAGES)
+def test_each_stage_prompt_is_whole_short_and_positive(card, stage):
+    text = points_prompt(card, stage)
+    assert "{{" not in text
+    assert f"## Your stage: {inv.STAGES[stage][1]}" in text
+    assert all(limit in text for limit in HARD_LIMITS)
+    assert len(text.split()) <= MAX_WORDS
+    negatives = re.findall(r"\b(do not|don't|never|not to|no more)\b", text, re.IGNORECASE)
+    assert len(negatives) <= MAX_NEGATIVES, negatives
+    # Only this stage's section is sent.
+    for other, (section, _) in inv.STAGES.items():
+        if section != inv.STAGES[stage][0]:
+            assert inv.POINTS[section].strip()[:80] not in text, other
+
+
+@pytest.mark.parametrize("card", list(inv.CARDS))
+@pytest.mark.parametrize("stage", STAGES)
+def test_a_stage_section_names_only_the_tools_that_stage_can_offer(card, stage):
+    section = points_prompt(card, stage).split("## Your stage")[1]
+    named = set(re.findall(r"`([a-z_]+)`", section)) & set(actions.ALL_TOOLS)
+    key = "manager_task" if stage == "manager_task" else stage
+    allowed = set(actions.STAGE_TOOLS[key]) | {"hand_to_staff"}
+    if stage == "decided":
+        allowed.add("report_to_manager")  # offered on the driver's early reply
+    if card == "cancellation":
+        allowed.discard("watch_agreed_step")
+    assert named and named <= allowed, named - allowed
+
+
+def test_the_contradictions_and_enforced_rules_are_gone():
+    for card in inv.CARDS:
+        for stage in STAGES:
+            text = points_prompt(card, stage)
+            for gone in (
+                "one follow-up in total, to anyone",  # code: one per point and person
+                "Rejection message 0",  # a notes citation rule
+                "Speed and few messages",  # against the question limits
+                "160 characters",  # the schema enforces it
+                "One open question per person",  # code refuses
+                "`not_done`",
+                "`notes`",
+                "`ledger`",
+            ):
+                assert gone not in text, (card, stage, gone)
+            assert "one follow-up per point and person" in text
+
+
+@pytest.mark.parametrize("card", list(inv.CARDS))
+def test_the_examples_are_valid_decisions(card):
+    text = points_prompt(card, "investigating").split("## Examples")[1].split("## Your stage")[0]
+    found = [json.loads(line.strip("`")) for line in text.splitlines() if line.startswith("`{")]
+    assert len(found) == 3
+    ask_to, answer_to, custody_gap = actions.people_for(card, False)
+    model = actions.decision_model(
+        actions.ALL_TOOLS, card=card, ask_to=ask_to, answer_to=answer_to, custody_gap=custody_gap
+    )
+    tools = [model.model_validate(example).action.tool for example in found]
+    assert tools[:2] == ["ask", "report_to_manager"]
+    assert tools[2] == ("watch_agreed_step" if card == "delay" else "close_on_company_step")
+
+
+def test_the_decider_gets_the_current_stage_section(tmp_path):
+    models = Models()
+    prompts = []
+    original = models.m["decide"].complete
+
+    async def complete(messages, context):
+        prompts.append(messages[0]["content"])
+        return await original(messages, context)
+
+    models.m["decide"].complete = complete
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    assert "## Your stage: investigating" in prompts[0]
+    models.queue("write_memory", {"updates": []})
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("merchant", "All correct."))
+    reply = "I called at 10, no answer. She works till 5. I pass there only mornings."
+    models.queue(
+        "write_memory",
+        {
+            "updates": [
+                settle("A1", 4, "I called at 10, no answer"),
+                settle("A2", 4, "She works till 5"),
+                settle("A3", 4, "She works till 5"),
+                settle("A4", 4, "I pass there only mornings"),
+            ]
+        },
+    )
+    models.queue("decide", act("report_to_manager"))
+    models.queue("write_report", REPORT)
+    asyncio.run(play.reply("holder", reply))
+    models.queue("write_memory", {"updates": []})
+    models.queue("decide", STAFF)
+    asyncio.run(play.reply("merchant", "Any news?"))
+    assert "## Your stage: report with the Branch Manager" in prompts[-1]
+    assert inv.decision_stage({"stage": "investigating", "manager_instruction": "Ask"}) == (
+        "manager_task"
+    )
+
+
+def test_reason_advice_sits_beside_the_playbook_in_the_points_design_only(tmp_path):
+    models = Models()
+    opened(tmp_path, models, STAFF)
+    playbook = models.m["decide"].seen[0]["playbook"]
+    assert playbook["recorded_reason"] == "No Answer"
+    assert playbook["advice"] == inv.ADVICE["reasons"]["No Answer"]
+    notes = Models()
+    opened(
+        tmp_path / "notes",
+        notes,
+        step("ask", ask=[ask("parcel_holder", "What happened?")]),
+        step("wait"),
+        memory="notes",
+    )
+    assert "advice" not in notes.m["decide"].seen[0]["playbook"]

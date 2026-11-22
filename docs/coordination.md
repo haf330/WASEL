@@ -267,9 +267,21 @@ and every message. The tool list (each tool's schema and description, and the st
 its own version, `coordination-tools:<hash>`, part of the prompt version and the release
 fingerprint (`coordination_tools`) and recorded on each traced decision.
 
+**Instructions (M158).** The points design has its own decide prompt
+(`investigation/prompts/points/`): a shared part (who WASEL is, the people, the hard limits, how
+to weigh accounts and times, the case points, how to decide, the shared voice and three short
+invented worked decisions) plus the current stage's section (investigating, after the report,
+manager task, following up), each with its goal, how to work and when to move on. Code picks the
+section from the case file's `stage` (a `manager_instruction` makes it the manager task). Per
+card text is in `prompts/points/cards.json`; advice for one recorded reason sits beside the
+playbook in `playbook_advice.json` and is shown in this design only. Rules that code enforces are
+not repeated. The prompt runs about 1,600–2,250 words (the old one 3,160–3,620), with at most 10
+"do not"/"never". The "notes" prompts are pinned by a hash test and do not change.
+
 Tested offline with scripted models only (`tests/integration/test_investigation_points.py`,
-`tests/integration/test_investigation_tools.py`). Neither the points memory nor the tools have
-run on a live model yet (owner, 2026-11-22).
+`tests/integration/test_investigation_tools.py`, `tests/integration/test_investigation_instructions.py`).
+Neither the points memory, the tools nor the instructions have run on a live model yet (owner,
+2026-11-22).
 
 ### Live model
 
