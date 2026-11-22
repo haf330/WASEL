@@ -1,4 +1,5 @@
-"""Today's counts for the operations header, read from saved records only (lively plan L6).
+"""Today's counts, the latest real events and the pulse the operations script asks for
+(lively plan L3, L5, L6), read from saved records only.
 
 "Handled without a person" means a case closed with no staff action on it: never flagged,
 never handed to staff, no staff resend or "mark as sent" of its messages, no other operations
@@ -7,13 +8,15 @@ on which at least one case closed and every closed case was handled without a pe
 with no closed case neither adds to it nor breaks it. Reads only; writes nothing.
 """
 
+import hashlib
+import json
 from datetime import datetime, timedelta
 
 from wasel_core.coordination.timing import BEIRUT
 from wasel_core.domain.coordination import CoordinationCase
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_runtime import live_checks
-from wasel_runtime.case_views import _Snapshot
+from wasel_runtime.case_views import _Snapshot, case_views, label
 
 # How far back the streak looks. A longer streak is shown as "at least" this many days.
 STREAK_DAYS = 60
@@ -72,4 +75,138 @@ def today(service, open_rows, *, now: datetime | None = None) -> dict:
         "closed_today": closed,
         "handled_alone_today": handled,
         "streak_days": streak,
+    }
+
+
+# Lively plan L5: only real changes in saved records drive motion. Each event has a stable id,
+# so the page can tell a new event from one it has already shown.
+EVENTS = 12
+_SCAN = 200
+
+
+def _at(value) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
+
+
+def _case_event(kind, case_id, order, at, text):
+    return {
+        "id": f"{kind}:{case_id}",
+        "kind": kind,
+        "at": at,
+        "case_id": case_id,
+        "order": order,
+        "text": text,
+    }
+
+
+def events(service, *, limit: int = EVENTS) -> list[dict]:
+    """The latest real events, newest first: a case opened, moved to another stage, had its
+    report prepared or decided, or closed; a version released; a test run saved."""
+    found = []
+    with service.database.transaction() as db:
+        orders = {}
+        for case_id, order, opened, closed, reason in db.execute(
+            """SELECT case_id, company_order_number, json_extract(payload,'$.opened_at'),
+                      closed_at, json_extract(payload,'$.closure_reason')
+               FROM coordination_cases"""
+        ):
+            orders[case_id] = order
+            found.append(_case_event("opened", case_id, order, _at(opened), "Case opened"))
+            if closed:
+                found.append(
+                    _case_event("closed", case_id, order, _at(closed), f"Closed: {reason}")
+                )
+        rows = db.execute(
+            """SELECT sequence, case_id, json_extract(payload,'$.recorded_at'),
+                      json_extract(payload,'$.kind'), json_extract(payload,'$.data.stage')
+               FROM coordination_trace
+               WHERE json_extract(payload,'$.kind') IN ('open_step','decision_watch_started')
+               ORDER BY sequence DESC LIMIT ?""",
+            (_SCAN,),
+        ).fetchall()
+        for sequence, case_id, at, kind, stage in rows:
+            if kind == "decision_watch_started":
+                text = "Moved to Watching agreed step"
+            else:
+                before = db.execute(
+                    """SELECT json_extract(payload,'$.data.stage') FROM coordination_trace
+                       WHERE case_id=? AND sequence<? AND
+                             json_extract(payload,'$.kind')='open_step'
+                       ORDER BY sequence DESC LIMIT 1""",
+                    (case_id, sequence),
+                ).fetchone()
+                previous = before[0] if before else "investigating"
+                if not stage or stage == previous:
+                    continue
+                text = f"Moved to {label(stage)}"
+            event = _case_event("stage", case_id, orders.get(case_id, ""), _at(at), text)
+            found.append(event | {"id": f"stage:{sequence}"})
+        for proposal_id, case_id, created, decided, state in db.execute(
+            """SELECT proposal_id, case_id, json_extract(payload,'$.created_at'),
+                      json_extract(payload,'$.decided_at'), state FROM coordination_proposals"""
+        ):
+            order = orders.get(case_id, "")
+            event = _case_event("report", case_id, order, _at(created), "Report prepared")
+            found.append(event | {"id": f"report:{proposal_id}"})
+            if decided:
+                event = _case_event(
+                    "decision", case_id, order, _at(decided), f"Manager decided: {label(state)}"
+                )
+                found.append(event | {"id": f"decision:{proposal_id}"})
+        for release_id, fingerprint, at, by in db.execute(
+            "SELECT release_id, fingerprint, released_at, released_by FROM releases"
+        ):
+            found.append(
+                {
+                    "id": f"release:{release_id}",
+                    "kind": "release",
+                    "at": _at(at),
+                    "text": f"Version {fingerprint[:8]} released by {by}",
+                }
+            )
+        for run_id, at, story_set, stories, passed in db.execute(
+            "SELECT run_id, finished_at, story_set, stories, passed_every_try FROM evaluation_runs"
+        ):
+            found.append(
+                {
+                    "id": f"run:{run_id}",
+                    "kind": "run",
+                    "at": _at(at),
+                    "text": f"Test run ({story_set}): {passed} of {stories} stories passed",
+                }
+            )
+    found = [event for event in found if event["at"] is not None]
+    found.sort(key=lambda event: (event["at"], event["id"]), reverse=True)
+    return found[:limit]
+
+
+def working(service) -> bool:
+    """The agent is really working right now: a reply turn or a case wake is running. A wake
+    scheduled for later does not count."""
+    health = service.health()
+    return bool(health.get("active_turn_workers") or health.get("active_coordination_workers"))
+
+
+def pulse(service) -> dict:
+    """What the operations script asks for every 10 seconds while the page is visible."""
+    from wasel_runtime import targets
+
+    rows = case_views(service)
+    found = events(service)
+    lines = targets.for_service(service)
+    shown = [
+        (r["id"], r["stage"], r["needs_you"], r["flags"], r["next_check"], list(r["waiting"]))
+        for r in rows
+    ]
+    counted = today(service, rows)
+    signature = hashlib.sha256(
+        json.dumps([shown, counted, [e["id"] for e in found]], default=str).encode()
+    ).hexdigest()[:16]
+    return {
+        "counts": counted,
+        "working": working(service),
+        "events": [event | {"at": event["at"].isoformat()} for event in found],
+        "targets": None if lines is None else {line["key"]: line["state"] for line in lines},
+        "target_reads": None if lines is None else {line["key"]: line["reads"] for line in lines},
+        "signature": signature,
     }

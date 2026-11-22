@@ -3,6 +3,8 @@ the stage track, the rows/cards switch, the pipeline strip and the shared top ba
 no motion; "needs you" stays marked and still."""
 
 import re
+import shutil
+import subprocess
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -13,8 +15,10 @@ from test_service import MERCHANT, world  # noqa: F401
 from wasel_core.domain.coordination import CoordinationCase
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_runtime import case_pages, operations_pulse
-from wasel_runtime.http import create_app
+from wasel_runtime.http import LIVELY_SCRIPT, create_app
 from wasel_runtime.operations_page import STYLE
+
+SCRIPT_TAG = "<script src='/operations/lively.js' defer></script>"
 
 # 14:00 in Beirut on 21 Nov 2026.
 NOW = datetime(2026, 11, 21, 12, tzinfo=UTC)
@@ -152,7 +156,7 @@ def test_header_counts_and_pipeline_show_saved_cases_only(board):
     numbers = dict(
         (what, n)
         for n, what in re.findall(
-            r"<span class='n'>([^<]+)</span><span class='what'>([^<]+)", strip
+            r"<span class='n' data-value='[^']*'>([^<]+)</span><span class='what'>([^<]+)", strip
         )
     )
     assert numbers == {
@@ -160,16 +164,26 @@ def test_header_counts_and_pipeline_show_saved_cases_only(board):
         "Needs you": "0",
         "Closed today": "1",
         "Handled without a person today": "1",
-        "Streak": "1 day",
+        "Day streak": "1",
     }
     pipe = page[page.index("<ol class='pipeline'") : page.index("</ol>", page.index("pipeline"))]
     assert pipe.count("<a class='dot") == 1 and "ORDER-OPEN" in pipe
 
 
-def test_calm_rule_nothing_moves_and_reduce_motion_is_respected():
+def test_calm_rule_motion_only_when_allowed_and_never_on_needs_you():
     styles = STYLE + case_pages.STYLE
-    assert "@keyframes" not in styles and "animation:" not in styles.split("reduce")[0]
-    assert "prefers-reduced-motion:reduce" in STYLE
+    allowed = styles.index("@media(prefers-reduced-motion:no-preference){")
+    block = styles[allowed : styles.index("\n}\n", allowed)]
+    outside = styles.replace(block, "")
+    assert "@keyframes" not in outside
+    assert outside.count("animation:") == outside.count("animation:none")
+    assert all(
+        line.startswith(("html:not(.calm)", "@keyframes", "@media"))
+        for line in block.splitlines()
+        if line
+    )
+    assert "needs-you" not in block
+    assert ".calm *" in STYLE and "prefers-reduced-motion:reduce" in STYLE
 
 
 def test_every_operations_page_has_the_shared_top_bar(board):
@@ -185,5 +199,58 @@ def test_every_operations_page_has_the_shared_top_bar(board):
     case = board.opened("ORDER-PAGE")
     page = board.client.get(f"/operations/cases/{case.case_id}").text
     assert "<header class='topbar'>" in page and "Step 1 of 5: Investigating" in page
-    assert "<script" not in page and "<script" not in board.client.get("/operations").text
+    # One small script from the app, the same on every page; no inline script.
+    for shown in (page, board.client.get("/operations").text):
+        assert shown.count("<script") == 1 and SCRIPT_TAG in shown
     assert MERCHANT  # the shared world fixture is in use
+
+
+def test_pulse_gives_counts_work_and_real_events_only(board):
+    case = board.opened("ORDER-<i>", at=NOW - timedelta(hours=3))
+    board.store.trace(case, "open_step", NOW - timedelta(hours=2), stage="investigating")
+    board.store.trace(case, "open_step", NOW - timedelta(hours=1), stage="following_up")
+    board.store.trace(case, "open_step", NOW - timedelta(minutes=50), stage="following_up")
+    done = board.closed(NOW - timedelta(minutes=10))
+    reply = board.client.get("/operations/pulse")
+    assert reply.headers["cache-control"] == "no-store"
+    pulse = reply.json()
+    assert pulse["counts"]["open"] == 1 and pulse["counts"]["closed_today"] == 1
+    assert pulse["working"] is False
+    found = [(e["kind"], e.get("order"), e["text"]) for e in pulse["events"]]
+    # Newest first; a repeated stage and the first "investigating" are not events.
+    assert found[0] == ("closed", done.company_order_number, "Closed: done")
+    assert [e for e in found if e[1] == "ORDER-<i>"] == [
+        ("stage", "ORDER-<i>", "Moved to Following up"),
+        ("opened", "ORDER-<i>", "Case opened"),
+    ]
+    assert len({e["id"] for e in pulse["events"]}) == len(pulse["events"])
+    # The signature changes only when something shown changes.
+    again = board.client.get("/operations/pulse").json()["signature"]
+    assert again == pulse["signature"]
+    board.store.trace(case, "open_step", NOW, stage="decided")
+    assert board.client.get("/operations/pulse").json()["signature"] != again
+
+
+def test_feed_and_card_latest_line_are_escaped_and_newest_first(board):
+    case = board.opened("ORDER-<b>", at=NOW - timedelta(hours=3))
+    board.store.trace(case, "open_step", NOW - timedelta(hours=1), stage="decided")
+    page = board.client.get("/operations?view=cards").text
+    feed = page[page.index("<aside class='feed'") : page.index("</aside>")]
+    assert "ORDER-&lt;b&gt;" in feed and "ORDER-<b>" not in page
+    assert feed.index("Moved to Decided") < feed.index("Case opened")
+    assert "aria-live='polite'" in feed
+    card = cases(page)
+    assert "Latest: Moved to Decided" in card and "data-rel='since'" in card
+
+
+def test_the_script_is_served_and_never_builds_html_from_data(board):
+    reply = board.client.get("/operations/lively.js")
+    assert reply.status_code == 200 and reply.headers["content-type"].startswith("text/javascript")
+    code = reply.text
+    assert code == LIVELY_SCRIPT.read_text(encoding="utf-8")
+    for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
+        assert unsafe not in code
+    assert "prefers-reduced-motion: reduce" in code and 'closest(".needs-you")' in code
+    node = shutil.which("node")
+    if node:
+        assert subprocess.run([node, "--check", str(LIVELY_SCRIPT)]).returncode == 0

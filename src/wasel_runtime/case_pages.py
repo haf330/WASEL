@@ -51,6 +51,20 @@ padding:0 .45rem;font-size:.8rem;font-weight:700}
 font-size:.88rem}
 .case-card dt{color:var(--muted)}.case-card dd{margin:0}
 .view-auto .case-cards{display:none}
+.case-card .latest{font-size:.82rem;color:var(--muted);border-top:1px dashed var(--line);
+padding-top:.3rem;margin-top:.4rem}
+.board{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:16px;align-items:start}
+.feed{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+padding:.1rem .8rem .5rem;margin-top:28px;position:sticky;top:12px}
+.feed h2{margin:.6rem 0 .4rem;font-size:15px}
+.feed ol{list-style:none;padding:0;margin:0}
+.feed li{padding:.35rem 0 .35rem .55rem;border-top:1px solid var(--line);font-size:.86rem;
+overflow-wrap:anywhere;box-shadow:inset 3px 0 0 #9fb3bc}
+.feed li:first-child{border-top:0}.feed li a{font-weight:600}
+.feed .kind-closed{box-shadow:inset 3px 0 0 var(--green)}
+.feed .kind-stage,.feed .kind-report,.feed .kind-decision{box-shadow:inset 3px 0 0 var(--accent)}
+.feed .kind-release,.feed .kind-run{box-shadow:inset 3px 0 0 #c9a227}
+.feed small{color:var(--muted)}
 .counts{list-style:none;padding:0;margin:.4rem 0 .8rem;display:flex;flex-wrap:wrap;gap:8px}
 .count{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
 padding:.35rem .8rem;min-width:7rem}
@@ -72,6 +86,7 @@ min-height:3.2rem}
 @media(max-width:700px){
 .view-auto .case-list{display:none}.view-auto .case-cards{display:grid}
 .case-cards{grid-template-columns:1fr}
+.board{grid-template-columns:1fr}.feed{position:static;margin-top:8px}
 .pipeline{grid-template-columns:repeat(3,minmax(0,1fr))}
 .count{min-width:0;flex:1 1 28%;padding:.3rem .6rem}.count .n{font-size:1.15rem}
 .case-list tr.needs-you{box-shadow:inset 4px 0 0 var(--red);padding-left:.8rem}
@@ -143,10 +158,15 @@ def _chips(flags):
     return "".join(f"<span class='chip'>{escape(flag)}</span>" for flag in flags)
 
 
+def _stamp(at, rel):
+    """A time the script can keep live ("5 min ago", "in 12 min"); plain text without it."""
+    return f"<time datetime='{at.isoformat()}' data-rel='{rel}'>{_time(at)}</time>"
+
+
 def _wait(row):
     return (
         "<br>".join(
-            f"{escape(who)} <small>· {_time(at)}</small>"
+            f"{escape(who)} <small>· {_stamp(at, 'since')}</small>"
             for who, at in row["waiting_since"].items()
         )
         or "—"
@@ -154,7 +174,11 @@ def _wait(row):
 
 
 def _next(row):
-    return _time(row["next_check"]) if row["next_check"] else "None scheduled"
+    return _stamp(row["next_check"], "until") if row["next_check"] else "None scheduled"
+
+
+def _ids(row):
+    return f" data-case='{escape(row['id'])}' data-step='{stage_step(row['stage'])}'"
 
 
 def _table(visible):
@@ -185,7 +209,7 @@ def _table(visible):
         )
         marked = " class='needs-you'" if row["needs_you"] else ""
         parts.append(
-            f"<tr{marked}>"
+            f"<tr{marked}{_ids(row)}>"
             + "".join(
                 f"<td data-label='{h}'>{v}</td>" for h, v in zip(headers, values, strict=True)
             )
@@ -194,13 +218,13 @@ def _table(visible):
     return "".join(parts) + "</tbody></table>"
 
 
-def _cards(visible):
+def _cards(visible, latest):
     parts = ["<ul class='case-cards' aria-label='Open cases'>"]
     for row in visible:
         order = escape(row["order"])
         needs = "<p class='needs-label'>Needs you</p>" if row["needs_you"] else ""
         parts.append(
-            f"<li class='case-card{' needs-you' if row['needs_you'] else ''}'>"
+            f"<li class='case-card{' needs-you' if row['needs_you'] else ''}'{_ids(row)}>"
             f"<h3><a href='/operations/cases/{escape(row['id'])}'>{order}</a></h3>"
             f"{needs}<p class='kind'>{escape(row['kind'])}</p>"
             f"<p class='stage'>{stage_track(row['stage'])} {escape(row['stage'])}</p>"
@@ -209,12 +233,19 @@ def _cards(visible):
             f"<dt>Next check</dt><dd>{_next(row)}</dd>"
             f"<dt>Model cost</dt><dd>{escape(_cost(row))}</dd>"
             "</dl>"
-            f"<p class='chips'>{_chips(row['flags']) if row['flags'] else ''}</p></li>"
+            f"<p class='chips'>{_chips(row['flags']) if row['flags'] else ''}</p>"
+            + (
+                f"<p class='latest'>Latest: {escape(latest[row['id']]['text'])} · "
+                f"{_stamp(latest[row['id']]['at'], 'since')}</p>"
+                if row["id"] in latest
+                else ""
+            )
+            + "</li>"
         )
     return "".join(parts) + "</ul>"
 
 
-def case_list(rows, needs_you, view: str | None = None):
+def case_list(rows, needs_you, view: str | None = None, events=()):
     """The open cases as rows, cards, or (no choice made) rows on a wide screen and cards on a
     phone. "Needs you" cases come first in every view and never move by themselves."""
     mode = view if view in VIEWS else "auto"
@@ -246,7 +277,10 @@ def case_list(rows, needs_you, view: str | None = None):
     if mode != "cards":
         parts.append(_table(visible))
     if mode != "rows":
-        parts.append(_cards(visible))
+        latest = {}
+        for event in events:  # newest first
+            latest.setdefault(event.get("case_id"), event)
+        parts.append(_cards(visible, latest))
     return "".join(parts) + "</section>"
 
 
@@ -260,13 +294,13 @@ def counts(pulse) -> str:
         ("Needs you", pulse["needs_you"], " alert" if pulse["needs_you"] else ""),
         ("Closed today", pulse["closed_today"], ""),
         ("Handled without a person today", pulse["handled_alone_today"], " good"),
-        ("Streak", f"{streak} day{'' if streak == 1 else 's'}", " good" if streak else ""),
+        ("Day streak", streak, " good" if streak else ""),
     )
     return (
         "<ul class='counts' aria-label='Today'>"
         + "".join(
-            f"<li class='count{extra}'><span class='n'>{value}</span>"
-            f"<span class='what'>{name}</span></li>"
+            f"<li class='count{extra}' data-count='{name}'><span class='n' data-value='{value}'>"
+            f"{value}</span><span class='what'>{name}</span></li>"
             for name, value, extra in items
         )
         + "</ul>"
@@ -293,7 +327,7 @@ def pipeline(rows, pulse) -> str:
             continue
         cases = lanes[n]
         dots = "".join(
-            f"<a class='dot{' needs-you' if r['needs_you'] else ''}' "
+            f"<a class='dot{' needs-you' if r['needs_you'] else ''}' data-case='{escape(r['id'])}' "
             f"href='/operations/cases/{escape(r['id'])}' title='{escape(r['order'])}'>"
             f"<span class='visually-hidden'>{escape(r['order'])}</span></a>"
             for r in cases[:PIPELINE_DOTS]
@@ -323,10 +357,36 @@ def nav(current: str) -> str:
         f"<a href='{href}'{here if key == current else ''}>{title}</a>"
         for key, href, title in links
     )
+    # Lively plan L2: one small script from the app; every page works without it.
     return (
         "<header class='topbar'><span class='brand'>WASEL</span>"
         f"<nav aria-label='Operations pages'>{items}</nav></header>"
+        "<script src='/operations/lively.js' defer></script>"
     )
+
+
+def feed(events) -> str:
+    """What is happening: the latest real events, newest first, apart from "needs you"."""
+    parts = [
+        "<aside class='feed' id='activity' aria-labelledby='activity-title'>",
+        "<h2 id='activity-title'>What is happening</h2>",
+    ]
+    if not events:
+        return "".join(parts) + "<p class='empty'>Nothing yet.</p></aside>"
+    parts.append("<ol aria-live='polite'>")
+    for event in events:
+        order = event.get("order")
+        subject = (
+            f"<a href='/operations/cases/{escape(event['case_id'])}'>{escape(order)}</a> · "
+            if order
+            else ""
+        )
+        parts.append(
+            f"<li data-event='{escape(event['id'])}' class='kind-{escape(event['kind'])}'>"
+            f"{subject}{escape(event['text'])} "
+            f"<small>{_stamp(event['at'], 'since')}</small></li>"
+        )
+    return "".join(parts) + "</ol></aside>"
 
 
 def _checks(checked):
@@ -501,7 +561,7 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
     if flash:
         parts.append(f"<div class='flash' role='status'>{escape(flash)}</div>")
     parts.append(_checks(row.get("checks")))
-    parts.append("<h2>Timeline</h2><p>Times in Beirut</p><ol>")
+    parts.append("<h2>Timeline</h2><p>Times in Beirut</p><ol class='timeline'>")
     for at, kind, text in row["events"]:
         parts.append(
             f"<li><time datetime='{at.isoformat()}'>{_time(at)}</time>"

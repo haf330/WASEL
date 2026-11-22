@@ -1254,21 +1254,38 @@ message must say). Commands (`uv run python -m wasel_runtime.ratings ... --setti
 0.01 a message); `import-calibration --ratings <csv> --grades <json>` loads a calibration set,
 kept apart as source `calibration`.
 
-### Operations look (lively style, step A)
+### Operations look (lively style, steps A and B)
 
 Every operations page shares one top bar (Operations, Insights, Weekly report, Ratings) and one
 set of colours. `/operations` opens with today's counts (open, needs you, closed today, handled
-without a person today, and the streak) and a strip with one dot per open case on its step
+without a person today, and the day streak) and a strip with one dot per open case on its step
 (Investigating, Report, Agreed step, Following up; then cases closed today). Each case shows a
 five-dot stage track. The case list is shown as **Rows** or **Cards** (`?view=rows` or
 `?view=cards`, remembered on that browser); with no choice made it is rows on a wide screen and
-cards on a phone. "Needs you" cases come first, carry a red edge and the words "Needs you", and
-never move. A case is "handled without a person" when it closed with no flag, no handoff to
-staff, no staff resend or "mark as sent", no operations action naming it and no broken message
-rule; the streak counts days in a row (Beirut) on which every closed case was handled so, and a
-day with none closed neither adds nor breaks it (`wasel_runtime.operations_pulse`, read-only,
-looks back 60 days). No scripts and no motion yet; motion that follows real events is the next
-step. The "reduce motion" setting of the computer is already respected.
+cards on a phone. Cards end with the case's latest event. "Needs you" cases come first, carry a
+red edge and the words "Needs you", and never move. Beside the list, **What is happening** lists
+the latest real events, newest first: a case opened, moved to another stage, had its report
+prepared or decided, or closed; a version released; a test run saved.
+
+A case is "handled without a person" when it closed with no flag, no handoff to staff, no staff
+resend or "mark as sent", no operations action naming it and no broken message rule; the streak
+counts days in a row (Beirut) on which every closed case was handled so, and a day with none
+closed neither adds nor breaks it (`wasel_runtime.operations_pulse`, read-only, looks back 60
+days).
+
+One small script, `/operations/lively.js` (no libraries, nothing from outside), makes the pages
+live. Every page works without it. While the tab is visible it asks `GET /operations/pulse`
+(local-only, read-only JSON: counts, whether a reply turn or case wake is running now, the
+latest events, the service targets' states and a signature) every 10 seconds. When the signature
+changes it fetches the same page again and swaps in the server's new counts, case strip, case
+list, event list or case timeline. Counters tick to their new value, moved cases slide to their
+new place, and new cases, events and timeline entries slide in. The top bar shows "Agent working"
+with a slow pulse while the agent really works. Waiting and next-check times read live ("5 min
+ago", "in 12 min"). A Service target turning met is highlighted. A part someone is using is not
+swapped; an "Updated — show" button appears instead. The script never builds HTML from data.
+Nothing marked "needs you" is ever given motion. The computer's "reduce motion" setting and the
+**Calm** switch in the top bar (remembered on that browser) stop all motion; changes are then
+shown by a still highlight. One ask takes about 0.12 s with 100 open and 200 closed cases.
 
 ## Verification and continuous checks
 

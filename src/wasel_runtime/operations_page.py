@@ -70,6 +70,28 @@ pre{white-space:pre-wrap;margin:0;font:13px/1.4 ui-monospace,monospace}
 background:#eef1f3;border:1px solid var(--line);font-size:.85rem;line-height:1.6}
 .needs-you .chip{background:var(--red-soft);border-color:#e3b3ab;color:#6d1d13}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.agent{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;margin-left:auto}
+.agent .beat{width:10px;height:10px;border-radius:50%;background:#9fc3cf}
+.agent[data-working='true'] .beat{background:#7ee0a8}
+.calm-switch{font-size:.8rem;padding:1px 8px;background:transparent;color:#fff;
+border-color:rgba(255,255,255,.6)}
+.calm-switch:hover{background:rgba(255,255,255,.15)}
+.calm-switch[aria-pressed='true']{background:#fff;color:var(--accent)}
+.rel{color:var(--muted);font-size:.85em}
+.changed{background-color:var(--accent-soft)!important}
+.updated-note{margin:.4rem 0;font-size:.9rem}
+/* Lively plan L7: motion only when the computer allows it and Calm is off. Nothing that needs
+   a person is ever given a motion class. */
+@media(prefers-reduced-motion:no-preference){
+html:not(.calm) .agent[data-working='true'] .beat{animation:beat 2.4s ease-in-out infinite}
+html:not(.calm) .arrived{animation:arrive .6s ease-out both}
+html:not(.calm) .advanced .track i.now{animation:pop .7s ease-out}
+html:not(.calm) .changed{transition:background-color 1.6s ease}
+@keyframes beat{0%,100%{transform:scale(1);opacity:.7}50%{transform:scale(1.35);opacity:1}}
+@keyframes arrive{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.6)}100%{transform:scale(1)}}
+}
+.calm *,.calm *::before,.calm *::after{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;
 transition:none!important;scroll-behavior:auto!important}}
 """
@@ -508,7 +530,12 @@ def render(
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
     parts.append(_release_banner(view.get("release")))
 
-    parts.append(case_pages.case_list(view.get("open_cases", []), needs_you, cases_as))
+    events = (pulse or {}).get("events", [])
+    parts.append("<div class='board'>")
+    parts.append(case_pages.case_list(view.get("open_cases", []), needs_you, cases_as, events))
+    if pulse is not None:
+        parts.append(case_pages.feed(events))
+    parts.append("</div>")
     frinzo = view.get("frinzo")
     if frinzo is not None:
         parts.append("<h2>Frinzo messages</h2>")

@@ -34,6 +34,7 @@ import ipaddress
 import logging
 import secrets
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
@@ -66,6 +67,9 @@ from wasel_runtime.settings import parse_local_cidrs
 
 MAX_TEXT_BYTES = 6000
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+LIVELY_SCRIPT = Path(__file__).with_name("static") / "lively.js"
 
 
 def _allowed_client(client: str | None, networks) -> bool:
@@ -243,7 +247,9 @@ def create_app(
             response.set_cookie("wasel_cases_as", view, samesite="strict", httponly=True)
         cases_as = view if view in case_pages.VIEWS else wasel_cases_as
         state = operations.view()
-        pulse = operations_pulse.today(service, state.get("open_cases", []))
+        pulse = operations_pulse.today(service, state.get("open_cases", [])) | {
+            "events": operations_pulse.events(service)
+        }
         return render(
             state,
             token=token,
@@ -358,6 +364,20 @@ def create_app(
             if report is None:
                 raise HTTPException(status_code=404, detail="No report kept for that week.")
         return insights_page.weekly(report, kept, STYLE)
+
+    @app.get("/operations/pulse", dependencies=[Depends(local_only)])
+    def operations_pulse_view(response: Response) -> dict:
+        # Lively plan L3: the page asks every 10 seconds while visible. Read-only.
+        response.headers["Cache-Control"] = "no-store"
+        return operations_pulse.pulse(service)
+
+    @app.get("/operations/lively.js", dependencies=[Depends(local_only)])
+    def lively_script() -> Response:
+        return Response(
+            LIVELY_SCRIPT.read_text(encoding="utf-8"),
+            media_type="text/javascript",
+            headers={"Cache-Control": "no-cache"},
+        )
 
     @app.get("/operations/state", dependencies=[Depends(local_only)])
     def operations_state() -> dict:
