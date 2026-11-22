@@ -282,7 +282,11 @@ manager task, following up), each with its goal, how to work and when to move on
 section from the case file's `stage` (a `manager_instruction` makes it the manager task). Per
 card text is in `prompts/points/cards.json`; advice for one recorded reason is in the playbook
 (`advice`, M159), shown in both designs. Rules that code enforces are
-not repeated. The prompt runs about 1,600–2,250 words (the old one 3,160–3,620), with at most 10
+not repeated. Since M161 (2026-11-22) the points design may ask when the customer can receive
+the parcel when the answer would change what happens (this trip, or what the manager must
+arrange and nobody has said), and its view of the playbook says so for the customer's receiving
+limit; it proposes and promises no time. "Notes" keeps "never ask". The prompt runs about
+1,600–2,300 words (the old one 3,160–3,620), with at most 10
 "do not"/"never". The "notes" prompts are pinned by a hash test and do not change.
 
 Tested offline with scripted models only (`tests/integration/test_investigation_points.py`,

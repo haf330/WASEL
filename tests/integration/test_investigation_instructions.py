@@ -27,7 +27,7 @@ STAGES = tuple(inv.STAGES)
 HARD_LIMITS = (
     "The customer is reached only through them",
     "You promise nothing, offer no concession, change no order and give no delivery instruction",
-    "leave choosing a delivery day or time to the Branch Manager",
+    "You propose and promise no delivery day or time",
     "You record each account as given",
 )
 MAX_WORDS = 2300
@@ -171,3 +171,24 @@ def test_reason_advice_is_in_the_playbook_for_both_designs(tmp_path):
         memory="notes",
     )
     assert notes.m["decide"].seen[0]["playbook"]["advice"] == playbook["advice"]
+
+
+def test_asking_when_the_customer_can_receive_needs_a_reason_in_points_only(tmp_path):
+    """M161 (owner, 2026-11-22): not bad in itself, bad when asked for no reason."""
+    text = points_prompt("cancellation", "investigating")
+    assert "Ask when the customer can receive the parcel when the answer would change" in text
+    models = Models()
+    opened(tmp_path, models, STAFF)
+    (c2,) = models.m["decide"].seen[0]["playbook"]["report_topics_only"]
+    assert c2["note"] == inv.RECEIVING_NOTE
+    notes = Models()
+    opened(
+        tmp_path / "notes",
+        notes,
+        step("ask", ask=[ask("parcel_holder", "What happened?")]),
+        step("wait"),
+        memory="notes",
+    )
+    (kept,) = notes.m["decide"].seen[0]["playbook"]["report_topics_only"]
+    assert "do not ask for it during the investigation" in kept["note"]
+    assert "preferred delivery time" in inv.prompts_for("cancellation")["decide"]

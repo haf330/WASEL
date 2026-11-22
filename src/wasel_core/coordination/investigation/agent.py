@@ -79,6 +79,13 @@ POINTS = {
     for path in sorted((HERE / "prompts" / "points").glob("*.md"))
 }
 POINTS_CARDS = json.loads((HERE / "prompts" / "points" / "cards.json").read_text(encoding="utf-8"))
+# M161 (owner, 2026-11-22): in the points design, the customer's receiving limit may be asked for
+# when the answer would change what happens; "notes" keeps the playbook's "do not ask".
+RECEIVING_NOTE = (
+    "Report it when someone gives it. Ask for it when the answer would change what happens: "
+    "whether a delivery on this trip still works, or what the Branch Manager has to arrange and "
+    "nobody has said yet."
+)
 STAGES = {
     "investigating": ("investigating", "investigating"),
     "report_with_manager": ("after_report", "report with the Branch Manager"),
@@ -1259,6 +1266,14 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     def _points_view(self, tools, view) -> None:
         points = self._points(tools)
         view["points"] = case_points.view(points)
+        if isinstance(view.get("playbook"), dict) and view["playbook"].get("report_topics_only"):
+            view["playbook"] = {
+                **view["playbook"],
+                "report_topics_only": [
+                    {**topic, "note": RECEIVING_NOTE} if topic.get("id") == "C2" else topic
+                    for topic in view["playbook"]["report_topics_only"]
+                ],
+            }
         # M157 (T6): the decision writes no notes or readings; the points hold what is known.
         view.pop("your_notes", None)
         served = {e.data["question"]: e.data["point"] for e in self._events(tools, "point_asked")}
