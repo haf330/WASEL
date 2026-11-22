@@ -1253,13 +1253,14 @@ at the same moment as an agent wake on that case. None of them sends a message i
   (name)", plus "Held too long" after 2 hours. A handover summary from saved records only (no
   model call) heads the page: stage, who is waiting and since when, the last message each way,
   unanswered questions, the report and decision, and the next check.
-- **Hand back** (optional note): checks that fell due during the hold are dropped and listed on
-  the timeline, except that a missed "manager has not answered" check still raises its flag.
-  Then one fresh agent wake runs at the next coordination tick: a normal **paid** wake that may
+- **Hand back** (optional note): reminders that fell due during the hold are dropped and listed
+  on the timeline; every other missed check (no answer, follow-through silence, decided step not
+  seen, manager silent, company-record check) runs as usual. Then one fresh agent wake runs at the next coordination tick: a normal **paid** wake that may
   send messages. A reply or event that arrived during the hold is that wake, with its own reason.
   The note reaches the agent as `staff_notes`: what staff said, not a checked fact.
 - **Clear the flag** and **Move the next check** (the earliest pending check, any future time
-  within 7 days, typed in Beirut time).
+  within 7 days, typed in Beirut time; a reminder moves together with that person's final check,
+  and no moved check lands outside working hours).
 - **Close the case:** a reason of at least 10 characters; pending checks are cancelled; nobody is
   told (staff tell people themselves).
 - **Record the manager's decision** (M155): approve, approve with a change or decline the pending

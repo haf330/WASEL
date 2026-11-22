@@ -673,8 +673,8 @@ def staff_actions(row, token: str | None) -> str:
                 "<label>Note for the agent (optional) <input type='text' name='detail'"
                 " maxlength='500' placeholder='What you learned or did'></label>",
                 "Hand back",
-                "Missed checks are dropped, then the agent looks at the case once, right away "
-                "(a paid model call; it may send messages).",
+                "Missed reminders are dropped; other missed checks run as usual. Then the agent "
+                "looks at the case once, right away (a paid model call; it may send messages).",
             )
         )
     else:
