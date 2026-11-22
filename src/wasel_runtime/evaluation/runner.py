@@ -49,6 +49,12 @@ def load_stories(names: str = "all", folder: Path = STORIES) -> list[dict]:
     return [stories[n] for n in wanted]
 
 
+def toml_string(text: str) -> str:
+    """`text` as a TOML basic string. JSON's escapes are TOML's, except that `ensure_ascii` writes
+    a letter outside the BMP as a surrogate pair, which TOML refuses, and DEL must be escaped."""
+    return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
 def settings_copy(base: Path, folder: Path, name: str) -> Path:
     """A copy of model settings `base` whose usage ledger and diagnostics live in `folder`, so a
     test run never writes to the service's own ledger. Everything else stays as configured."""
@@ -61,7 +67,7 @@ def settings_copy(base: Path, folder: Path, name: str) -> Path:
         ("usage_ledger", f"{stem}-usage.sqlite3"),
         ("diagnostics_file", f"{stem}-diagnostics.jsonl"),
     ):
-        line = f"{key} = {json.dumps(str((folder / filename).resolve()))}"
+        line = f"{key} = {toml_string(str((folder / filename).resolve()))}"
         text, count = re.subn(rf"(?m)^{key}\s*=.*$", lambda _, line=line: line, text)
         if count != 1:
             raise ValueError(f"Expected one {key} setting in {base}.")

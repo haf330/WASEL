@@ -330,8 +330,11 @@ def wording_settings(tmp_path):
     return load_geo_settings(copy)
 
 
-def test_settings_copies_keep_test_runs_out_of_the_service_ledger(tmp_path):
-    folder = tmp_path / "تشغيل scorecard"
+@pytest.mark.parametrize("name", ["تشغيل scorecard", "run 🚀 1"])
+def test_settings_copies_keep_test_runs_out_of_the_service_ledger(tmp_path, name):
+    """Folder names give valid TOML strings, also with letters outside the BMP (JSON writes
+    them as surrogate-pair escapes, which TOML refuses)."""
+    folder = tmp_path / name
     copy = runner.settings_copy(
         APP / "examples/coordination-decision.toml", folder, "coordination-decision.toml"
     )

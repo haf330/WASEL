@@ -53,17 +53,30 @@ def code() -> dict:
     if os.environ.get("WASEL_COMMIT"):
         return {"commit": os.environ["WASEL_COMMIT"], "changes": None}
     commit = (_git("rev-parse", "--short", "HEAD") or "").strip() or None
-    status = _git("status", "--porcelain", "--", ".") or ""
+    # `-z`: paths unquoted and NUL-separated. Without it Git quotes a path with a space or a
+    # non-ASCII letter, and such a new file was never found to hash.
+    status = _git("status", "--porcelain", "-z", "--", ".") or ""
     if not status.strip():
         return {"commit": commit, "changes": None}
     digest = hashlib.sha256((_git("diff", "HEAD", "--", ".") or "").encode())
-    for line in sorted(status.splitlines()):
-        if line.startswith("??"):  # new files are part of the change too
-            path = (SRC / ".." / line[3:].strip()).resolve()
-            for file in sorted(path.rglob("*")) if path.is_dir() else [path]:
-                if file.is_file():
-                    digest.update(str(file.name).encode() + file.read_bytes())
+    for relative in sorted(_untracked(status)):  # new files are part of the change too
+        path = (SRC / ".." / relative).resolve()
+        for file in sorted(path.rglob("*")) if path.is_dir() else [path]:
+            if file.is_file():
+                digest.update(str(file.name).encode() + file.read_bytes())
     return {"commit": commit, "changes": digest.hexdigest()[:12]}
+
+
+def _untracked(status: str) -> list[str]:
+    """The untracked paths in `git status --porcelain -z` output."""
+    found, entries = [], iter(status.split("\0"))
+    for entry in entries:
+        code, path = entry[:2], entry[3:]
+        if "R" in code or "C" in code:
+            next(entries, None)  # a rename or copy is followed by its original path
+        elif code == "??" and path:
+            found.append(path)
+    return found
 
 
 def prompts() -> dict:
