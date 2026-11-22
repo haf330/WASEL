@@ -191,8 +191,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   quiet (7 until SV40) or 30 seconds at most; taps and menu choices are handled at once. A reply made stale
   by a newer message is not sent, and an order confirmation or pickup request is not carried
   out while a newer message waits. Order turns read a burst as separate source messages.
-  Offline tests plus one real-model run (burst read as one turn; “Yes” then a correction did
-  not confirm); a two-message approval is unchecked and coordination has no re-check yet. See [message bursts](docs/message-bursts.md).
+  Offline tests plus two real-model runs: a burst read as one turn, “Yes” then a correction did
+  not confirm, two-message approvals in English and Arabic confirmed once, and corrections
+  arriving mid-turn gave one updated summary. Coordination has no re-check yet. See
+  [message bursts](docs/message-bursts.md).
 - Merchant outbox (`wasel_core.conversation.outbox`, schema 14): placed in front of the channel
   for coordination, it holds messages to a merchant busy in an order or pickup behind one notice
   (Answer now / After this order) and sends them as one numbered message when the merchant is

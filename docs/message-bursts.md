@@ -4,9 +4,19 @@ People often send several short messages in a row. Owner decisions B1–B8 (2026
 the workspace `message_bursts_discussion.md`. Everything here is offline-tested on invented
 data with stand-in tasks and scripted model transport. One real-model run (2026-11-16,
 workspace `burst_live_2026-11-16.md`): four messages in a row gave one reply with each field
-taken from its own message, and "Yes" followed by a correction did not confirm. A two-message
-approval and messages arriving mid-turn are not yet checked with a real model. No real
-channel is connected.
+taken from its own message, and "Yes" followed by a correction did not confirm. A second
+real-model run (2026-11-22, app `8a27ac3`, the service's test chat, 16 calls, USD 0.009, one try
+each) passed three cases:
+- Two-message approvals, in English ("yes" then "go ahead") and in Arabic ("نعم" then "تفضل"),
+  were each read as one turn. Each gave one reply and confirmed the order once, with both
+  messages kept as sources.
+- A correction to the collected details that arrived mid-turn was held without blocking. The
+  stale reply was skipped, and the next turn sent one summary with the corrected name and price.
+- "wait, change the price to 35 USD", arriving during the "yes" turn, stopped the confirmation.
+  No order was made at the old price; one updated summary went out, and the order was confirmed
+  once after a new "yes".
+
+No real channel is connected.
 
 ## Behaviour
 
@@ -49,7 +59,9 @@ saved before a crash is not applied twice.
 
 ## Open
 
-- Real-model checks still missing: a two-message approval, a message arriving mid-turn, Arabic.
+- Real-model checks are one try each; repeated tries and other wordings are not measured.
+- When a turn skips a stale collecting reply, `turns.sqlite3` records `outcome=task`, not
+  `reply_skipped` (seen 2026-11-22; the behaviour was right, only the record is unclear).
 - Seen in the live run, not caused by bursts: a price correction is refused when the model
   cites a whole message containing a comma as the price evidence.
 - Whether the model ever approves from an early "yes" while ignoring a later correction in
