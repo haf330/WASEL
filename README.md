@@ -1196,7 +1196,42 @@ broken message rule waits for review, or a target burns its allowance fast. A da
 08:00 Beirut: a target missed over 24 hours, stuck cases, messages that may not have arrived.
 Every alert waits for `service.monitoring_alerts = true` (default false, set once the service is
 really hosted, so a sleeping laptop does not read as "the service stopped"). Spending is alerted
-only, never stopped. Not yet checked against a real Grafana Cloud stack.
+only, never stopped. Checked against a real Grafana Cloud stack on 2026-11-22 (numbers stored
+under these names, rules healthy, two alerts set off on purpose and both emails received).
+The alerts switch on the operations page overrides `service.monitoring_alerts` once used.
+
+## Version, switches and the release gate
+
+**One version** (`wasel_runtime.version`): a fingerprint of the commit (plus a hash of uncommitted
+changes under `src/`), every prompt's version, each model settings file without its file paths,
+and the behaviour settings (coordination limits and timings; the service's order-chat timings,
+retries, review and model choices). Paths, addresses, people, tracing, monitoring and switches
+are left out. The service, its traces (`wasel.version.fingerprint`), scorecard runs (their stamp)
+and releases all carry it; a test run counts for a version when it was run with that service's
+settings file (`--settings`) and the same agent model file.
+
+**Switches** on the operations page ("Version and release"), each recorded with the typed name,
+time and an optional reason, the latest deciding (`wasel_runtime.controls`): the coordination
+agent for everyone or per merchant (off: the agent takes no step and sends nothing; company
+events are still read and cases still opened, shown in "needs you" as switched off, and their
+waiting work runs once it is on again), and Grafana alerts. Geography keeps its own switch.
+
+**Release gate** (`wasel_runtime.releases`, schema 32 `releases`, never edited): the running
+version is released with "Release this version" when the gate passes, or "Release anyway" with a
+written reason. The gate needs the quick set run on this version
+(`uv run python -m wasel_runtime.evaluation run --live --tries 1 --settings <the service's
+settings>`, paid). It passes when no try broke a "needs you" message rule and every quick story
+that passes for the latest release also passes here; a newly failing story is re-played to 3
+tries (the page shows the command) and counts as failed if 2 of 3 fail. With no release yet,
+failing stories are listed but not counted. With `service.release_gate = true` (for the hosted
+service; default false) an unreleased version starts with the coordination agent off; otherwise
+the page only shows a notice.
+
+**Rollback watch:** for 24 hours after a release, a service target over its allowance since the
+release, a broken message rule waiting for review, or a stopped worker shows "consider going
+back" with the version replaced (commit and `WASEL_IMAGE` when the host sets it), and the Grafana
+alert `consider-going-back` emails. Going back is a redeploy of that version; nothing rolls back
+on its own. No sign-in exists, so names and reasons are a record, not a lock.
 
 ## Verification and continuous checks
 

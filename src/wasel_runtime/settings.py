@@ -124,6 +124,9 @@ class ServiceSettings(Record):
     # hosted (a laptop going to sleep would otherwise read as "the service stopped").
     monitoring_grafana: StrictBool = True
     monitoring_alerts: StrictBool = False
+    # Release plan R4 (owner, 2026-11-22): on for the hosted service. A version with no release
+    # record then starts with the coordination agent off until it is released on the page.
+    release_gate: StrictBool = False
 
     @model_validator(mode="after")
     def check_operations_cidrs(self) -> Self:

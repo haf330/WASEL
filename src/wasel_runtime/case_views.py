@@ -17,7 +17,7 @@ from wasel_core.domain.coordination import (
     InboundMessage,
 )
 from wasel_core.memory.coordination import SQLiteCoordinationStore
-from wasel_runtime import live_checks
+from wasel_runtime import controls, live_checks
 from wasel_runtime.tracing import LANGFUSE_EU
 
 
@@ -368,6 +368,11 @@ def case_views(service, *, case_id=None, unsent=None):
             )
             if is_cancellation(store, case):
                 summary["kind"] = "Rejected cancellation"
+            # Release plan R2: the agent switched off (or not released) leaves the case to staff.
+            off = controls.why_off(service, case.merchant_id) if service.coordinator else None
+            if case.is_open and off:
+                summary["flags"].append(off)
+                summary["needs_you"] = True
             # Step 5 (owner, 2026-11-22): the scorecard's message rules on this real case.
             checked = live_checks.for_case(db, store, case)
             summary["checks"] = checked

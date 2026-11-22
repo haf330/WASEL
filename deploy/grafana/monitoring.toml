@@ -138,6 +138,14 @@ above = 14.4
 for = "5m"
 
 [[alert]]
+key = "consider-going-back"
+when = "now"
+summary = "The new release is not doing well: consider going back (see the operations page)."
+expr = "max(wasel_rollback_suggested)"
+above = 0
+for = "0m"
+
+[[alert]]
 key = "target-missed"
 when = "daily"
 summary = "A service target was missed over the last 24 hours."

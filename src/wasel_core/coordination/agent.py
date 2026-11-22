@@ -278,6 +278,10 @@ class CaseCoordinator:
         )
         self._active_lock = threading.Lock()
         self._active_case_counts: dict[str, int] = {}
+        # Release plan R2 (owner, 2026-11-22): the host's switches. While it answers False for a
+        # merchant, the agent takes no step on its cases; their wakes and deadlines stay pending
+        # and run once it answers True again.
+        self.may_act: Callable[[str], bool] = lambda merchant: True
 
     def configure_concurrency(
         self, *, person_locks: KeyedLocks | None = None, max_workers: int | None = None
@@ -645,6 +649,8 @@ class CaseCoordinator:
 
     def _can_wake(self, case) -> bool:
         """D2a rollout: mixed cases run as cancellations; pure delay work still waits for D4."""
+        if not self.may_act(case.merchant_id):
+            return False
         return (
             getattr(self.agent, "supports_delay_triggers", False)
             or self._handling_case(case).trigger == CaseTrigger.REJECTED_CANCELLATION
@@ -1089,6 +1095,8 @@ class CaseCoordinator:
     async def _run_case_deadlines(
         self, case_id: UUID, items: list[tuple[CaseDeadline, CoordinationCase]]
     ) -> int:
+        if items and not self.may_act(items[0][1].merchant_id):
+            return 0  # switched off: the deadlines stay due until the agent is on again
         with self.case_locks.try_hold(str(case_id)) as owned:
             if not owned:
                 return 0

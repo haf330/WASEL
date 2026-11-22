@@ -122,6 +122,15 @@ def windows(span_path, database_path, now: datetime) -> dict[str, dict[str, dict
     return result
 
 
+def missed_since(span_path, database_path, start: datetime, now: datetime) -> list[str]:
+    """Targets over their allowance in [start, now), with enough events to judge (the release
+    watch: only what happened after the release counts)."""
+    events = span_events(load_spans(span_path, start, now))
+    events["report"] = report_events(database_path, start, now)
+    found = _window(events)
+    return [t.reads for t in TARGETS if found[t.key]["enough"] and found[t.key]["burn"] > 1]
+
+
 def status(span_path, database_path, now: datetime) -> list[dict]:
     """One line per target for the operations page: met, at risk (the last hour is burning the
     budget fast), missed (the last 24 hours went over budget) or too few to judge."""

@@ -269,6 +269,7 @@ def emitted_names() -> set[str]:
             "needs_you": 0,
             "rule_broken_waiting": 0,
             "stuck_cases": 0,
+            "rollback_suggested": 0,
             "targets": {"1h": {"reply": {"events": 9, "enough": True, "burn": 1}}},
         },
         alerts_on=True,

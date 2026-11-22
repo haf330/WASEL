@@ -163,6 +163,11 @@ def version_stamp(settings=None) -> dict:
         app = "unknown"
     stamp = {"app": app, "commit": os.environ.get("WASEL_COMMIT")}
     if settings is not None:
+        from wasel_runtime import version
+
+        found = version.fingerprint(settings)  # release plan R1: the one version identity
+        stamp["fingerprint"] = found["fingerprint"]
+        stamp["commit"] = stamp["commit"] or found["commit"]
         stamp["settings"] = hashlib.sha256(settings.service.model_dump_json().encode()).hexdigest()[
             :12
         ]

@@ -41,6 +41,7 @@ from wasel_core.memory.topics import SQLiteTopicMemory
 from wasel_core.pickup.coordinator import PickupCoordinator
 from wasel_core.reconciliation import OrderReconciler
 from wasel_core.submission import OrderSubmitter
+from wasel_runtime import controls
 from wasel_runtime.confirmed_orders import ConfirmedOrders
 from wasel_runtime.front_door import FrontDoorRuntime
 from wasel_runtime.order_host import OrderHost, UnresolvedGeography
@@ -151,6 +152,10 @@ class Service:
     ):
         settings.require_simulator()
         self.settings = settings
+        # Release plan R1: the one version identity, shared with traces, test runs and releases.
+        from wasel_runtime import version
+
+        self.version = version.fingerprint(settings)
         # Tracing 2d: recording starts with the service, before any work can arrive.
         self.tracing = None
         self.monitoring = None
@@ -226,6 +231,8 @@ class Service:
                 FilePolicy(settings).get_policy(),
                 self.clock,
             )
+            if hasattr(self.coordinator, "may_act"):  # release plan R2: the page's switches
+                self.coordinator.may_act = lambda merchant: controls.agent_allowed(self, merchant)
             if hasattr(self.coordinator, "configure_concurrency"):
                 self.coordinator.configure_concurrency(
                     person_locks=self.person_locks,
@@ -628,7 +635,7 @@ class Service:
             # Monitoring plan: numbers sent to Grafana; never makes the service unhealthy.
             "monitoring": {
                 "grafana": self.monitoring is not None,
-                "alerts_on": self.settings.service.monitoring_alerts,
+                "alerts_on": controls.alerts_on(self),
                 "send_failures": self.monitoring.send_failures if self.monitoring else 0,
             },
         }

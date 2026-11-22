@@ -125,8 +125,10 @@ def commit() -> str | None:
     return found.stdout.strip() or None
 
 
-def stamp(agent_settings: Path, grader_settings: Path | None) -> dict:
-    """What a run was produced by: app commit, the agent's prompt version and the models."""
+def stamp(agent_settings: Path, grader_settings: Path | None, settings: Path | None = None) -> dict:
+    """What a run was produced by: app commit, the agent's prompt version, the models and the
+    version fingerprint (release plan R1) of the service in `settings` played with this agent
+    file, so the release gate can tell which version the run tested."""
 
     def model(path):
         endpoint = load_geo_settings(path).candidates[0]
@@ -137,7 +139,15 @@ def stamp(agent_settings: Path, grader_settings: Path | None) -> dict:
         "prompt_version": PROMPT_VERSION,
         "agent_model": model(agent_settings),
         "grader_model": model(grader_settings) if grader_settings else None,
-    }
+    } | (_fingerprint(settings, agent_settings) if settings is not None else {})
+
+
+def _fingerprint(settings: Path, agent_settings: Path) -> dict:
+    from wasel_runtime import version
+    from wasel_runtime.settings import load_settings
+
+    found = version.fingerprint(load_settings(settings), coordination_file=agent_settings)
+    return {"fingerprint": found["fingerprint"], "changes": found["changes"]}
 
 
 def _run(stories, args) -> int:
@@ -205,7 +215,11 @@ def _run(stories, args) -> int:
             "finished_at": datetime.now(UTC).isoformat(),
             "story_set": args.stories,
             "tries": args.tries,
-            "stamp": stamp(args.agent_settings, args.grader_settings if args.grade else None),
+            "stamp": stamp(
+                args.agent_settings,
+                args.grader_settings if args.grade else None,
+                args.settings,
+            ),
             "output": str(output),
         },
         results,

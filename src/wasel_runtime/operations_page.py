@@ -21,6 +21,12 @@ LABELS = {
     "geography_on": "Turn geography on",
     "geography_off": "Turn geography off",
     "mark_reviewed": "Mark as reviewed",
+    "agent_on": "Switch on",
+    "agent_off": "Switch off",
+    "alerts_on": "Turn alerts on",
+    "alerts_off": "Turn alerts off",
+    "release": "Release this version",
+    "release_anyway": "Release anyway",
 }
 
 STYLE = """
@@ -29,6 +35,9 @@ color:#1d232b;background:#fafaf8}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}
 .target-missed{color:#a1301f;font-weight:600}.target-at-risk{color:#8a5a00;font-weight:600}
 .target-met{color:#1b6b3a}.target-too-few{color:#6b7280;font-style:italic}
+.banner{border:2px solid #a1301f;background:#fbeceb;color:#6d1d13;padding:8px 12px;margin:12px 0;
+border-radius:4px;font-weight:600}.banner.calm{border-color:#c9a227;background:#fdf6e0;color:#5c4705}
+form.why input[name=detail]{min-width:16em}.release-actions{margin:10px 0}
 p.note{color:#5b636e;margin:0 0 16px}
 table{border-collapse:collapse;width:100%;background:#fff}
 th,td{border:1px solid #dde1e6;padding:6px 8px;text-align:left;vertical-align:top}
@@ -87,6 +96,246 @@ GAPS = {
     "cursor_expired": "The company no longer kept updates from where we stopped reading.",
     "updates_too_old": "Missed updates older than the catch-up limit opened no case.",
 }
+
+
+def _why_form(token, action, target, *, reason_required: bool, placeholder: str) -> str:
+    """A recorded action with a written reason (switches, release anyway)."""
+    required = " required minlength='10'" if reason_required else ""
+    return (
+        '<form class="act why" method="post" action="/operations/actions">'
+        f'<input type="hidden" name="token" value="{_t(token)}">'
+        f'<input type="hidden" name="action_id" value="{uuid4()}">'
+        f'<input type="hidden" name="action" value="{_t(action)}">'
+        f'<input type="hidden" name="target" value="{_t(target)}">'
+        f'<input type="text" name="detail" placeholder="{_t(placeholder)}" maxlength="500"'
+        f' aria-label="Reason"{required}>'
+        '<input type="text" name="actor" placeholder="Your name" required maxlength="80" '
+        'aria-label="Your name">'
+        f"<button>{_t(LABELS[action])}</button></form>"
+    )
+
+
+GATE_STATES = {
+    "passes": "Passes: no worse than live and no rule broken",
+    "replay": "Needs more tries before it can be judged",
+    "blocked": "Blocked",
+    "not tested": "Not tested yet",
+}
+
+
+def _release_banner(release) -> str:
+    if not release:
+        return ""
+    parts = []
+    if release["released"] is None:
+        if release["gate_on"]:
+            parts.append(
+                "<div class='banner' role='alert'>This version is not released: the coordination "
+                "agent is off until it is. See <a href='#release'>Version and release</a>.</div>"
+            )
+        else:
+            parts.append(
+                "<div class='banner calm'>This version is not released (the release gate is off "
+                "on this service). See <a href='#release'>Version and release</a>.</div>"
+            )
+    watch = release.get("watch")
+    if watch and watch["reasons"]:
+        parts.append(
+            "<div class='banner' role='alert'>Consider going back to the previous version: "
+            + _t("; ".join(watch["reasons"]))
+            + ". See <a href='#release'>Version and release</a>.</div>"
+        )
+    return "".join(parts)
+
+
+def _release(release, token) -> str:
+    """Release plan R1–R6 (owner, 2026-11-22): the running version, the gate, the switches and
+    the 24-hour watch."""
+    if not release:
+        return ""
+    version = release["version"]
+    parts = ["<h2 id='release'>Version and release</h2>"]
+    code = _t(version["commit"] or "unknown commit") + (
+        f" with uncommitted changes ({_t(version['changes'])})" if version["changes"] else ""
+    )
+    parts.append(
+        f"<p>Running version <code>{_t(version['fingerprint'])}</code> (code {code}). "
+        "A version is the code, the prompts, the model files and the behaviour settings; a "
+        "change to any of them is a new version. Release gate on this service: "
+        + ("<strong>on</strong>." if release["gate_on"] else "off (the agent runs unreleased).")
+        + "</p>"
+    )
+    record = release["released"]
+    if record is not None:
+        parts.append(
+            f"<p>Released {_t(record['released_at'][:16].replace('T', ' '))} UTC by "
+            f"{_t(record['released_by'])}"
+            + (f", anyway: “{_t(record['reason'])}”" if record["overridden"] else "")
+            + ".</p>"
+        )
+    else:
+        verdict = release["verdict"]
+        parts.append(
+            f"<p><strong>Gate: {_t(GATE_STATES[verdict['state']])}</strong>"
+            + (
+                f" (compared with live version <code>{_t(verdict['live'])}</code>)"
+                if verdict["live"]
+                else " (first release: no live version to compare with)"
+            )
+            + ".</p>"
+        )
+        if verdict["reasons"]:
+            parts.append(
+                "<ul>" + "".join(f"<li>{_t(r)}</li>" for r in verdict["reasons"]) + "</ul>"
+            )
+        if verdict.get("replay_command"):
+            parts.append(f"<p>Re-play (paid): <code>{_t(verdict['replay_command'])}</code></p>")
+        if verdict["state"] == "not tested":
+            parts.append(
+                "<p class='note'>Run the quick set on this version (paid, about USD 0.07): "
+                "<code>uv run python -m wasel_runtime.evaluation run --live --tries 1 "
+                "--settings &lt;this service's settings&gt;</code></p>"
+            )
+        if verdict["stories"]:
+            parts.append(
+                _table(
+                    ("Story", "Tries", "Failed", "On live", "Judged"),
+                    [
+                        (
+                            _t(s["story"]),
+                            _t(s["tries"]),
+                            _t(s["failed"]),
+                            "—"
+                            if s["live_passes"] is None
+                            else ("passes" if s["live_passes"] else "fails"),
+                            _t(s["judged"]),
+                        )
+                        for s in verdict["stories"]
+                    ],
+                )
+            )
+        parts.append("<div class='release-actions'>")
+        if verdict["state"] == "passes":
+            parts.append(_forms(token, version["fingerprint"], ["release"]))
+        parts.append(
+            _why_form(
+                token,
+                "release_anyway",
+                version["fingerprint"],
+                reason_required=True,
+                placeholder="Why it should go live anyway",
+            )
+        )
+        parts.append("</div>")
+    watch = release.get("watch")
+    if watch:
+        until = _t(watch["until"][:16].replace("T", " "))
+        if watch["reasons"]:
+            previous = watch.get("previous")
+            back = (
+                f" Previous version <code>{_t(previous['fingerprint'])}</code> (code "
+                f"{_t(previous.get('commit') or 'unknown')}"
+                + (f", image {_t(previous['image'])}" if previous.get("image") else "")
+                + "): redeploy it to go back."
+                if previous
+                else " There is no earlier release to go back to; switch the agent off below "
+                "if it must stop."
+            )
+            parts.append(
+                "<p class='target-missed'>Consider going back: "
+                + _t("; ".join(watch["reasons"]))
+                + "."
+                + back
+                + "</p>"
+            )
+        else:
+            parts.append(f"<p class='target-met'>Watching this release until {until} UTC: "
+                         "nothing to worry about so far.</p>")  # fmt: skip
+
+    controls = release["controls"]
+    parts.append("<h3>Switches</h3>")
+    rows = []
+    if controls["coordination"]:
+        rows.append(
+            (
+                "Coordination agent (everyone)",
+                "on" if controls["agent"] else "<strong>off</strong>",
+                _why_form(
+                    token,
+                    "agent_off" if controls["agent"] else "agent_on",
+                    "all",
+                    reason_required=False,
+                    placeholder="Reason (optional)",
+                ),
+            )
+        )
+        for merchant, on in controls["merchants"].items():
+            rows.append(
+                (
+                    f"Agent for {_t(merchant)}",
+                    "on" if on else "<strong>off</strong>",
+                    _why_form(
+                        token,
+                        "agent_off" if on else "agent_on",
+                        merchant,
+                        reason_required=False,
+                        placeholder="Reason (optional)",
+                    ),
+                )
+            )
+    rows.append(
+        (
+            "Grafana alerts",
+            "on" if controls["alerts"] else "off",
+            _why_form(
+                token,
+                "alerts_off" if controls["alerts"] else "alerts_on",
+                "alerts",
+                reason_required=False,
+                placeholder="Reason (optional)",
+            ),
+        )
+    )
+    parts.append(_table(("Switch", "Now", "Change"), rows))
+    parts.append(
+        "<p class='note'>Off, the agent takes no step and sends nothing; cases still open and "
+        "show in “needs you”, and their waiting work runs once it is on again. Geography has "
+        "its own switch above.</p>"
+    )
+    if controls["history"]:
+        parts.append(
+            _table(
+                ("When (UTC)", "Change", "For", "Who", "Reason"),
+                [
+                    (
+                        _t(h["at"][:16].replace("T", " ")),
+                        _t(h["action"].replace("_", " ")),
+                        _t(h["target"]),
+                        _t(h["actor"]),
+                        _t(h["detail"] or ""),
+                    )
+                    for h in controls["history"]
+                ],
+            )
+        )
+    if release["history"]:
+        parts.append("<h3>Releases</h3>")
+        parts.append(
+            _table(
+                ("When (UTC)", "Version", "Code", "Who", "How"),
+                [
+                    (
+                        _t(r["released_at"][:16].replace("T", " ")),
+                        f"<code>{_t(r['fingerprint'])}</code>",
+                        _t(r["commit"] or ""),
+                        _t(r["released_by"]),
+                        _t("anyway: " + (r["reason"] or "") if r["overridden"] else "gate passed"),
+                    )
+                    for r in release["history"]
+                ],
+            )
+        )
+    return "".join(parts)
 
 
 TARGET_STATES = {
@@ -194,6 +443,7 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
     ]
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
+    parts.append(_release_banner(view.get("release")))
 
     parts.append(case_pages.case_list(view.get("open_cases", []), needs_you))
     frinzo = view.get("frinzo")
@@ -458,6 +708,7 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
         'maxlength="80" aria-label="Your name"> <button>Pause the agent</button></form>'
     )
 
+    parts.append(_release(view.get("release"), token))
     parts.append(_targets(view.get("targets")))
     parts.append(_live_quality(view.get("live_quality"), token))
     parts.append(test_results_page.section(view.get("test_results")))

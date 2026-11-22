@@ -8,7 +8,8 @@ message text or names. Without the Grafana keys nothing is sent and the service 
   failures by catalog code, model cost and fallbacks.
 - Gauges are read at each send: the heartbeat, workers, queues, "needs you", broken rules waiting
   for review, stuck cases, and the targets' burn (`targets`, the one definition of each target).
-- `wasel_alerts_on` is 0 until `service.monitoring_alerts` marks the service as really hosted;
+- `wasel_alerts_on` is 0 until the page's alerts switch (or, before any switch,
+  `service.monitoring_alerts`) marks the service as really hosted;
   every alert rule in `deploy/grafana/monitoring.toml` requires it (plan M4).
 
 `python -m wasel_runtime.monitoring grafana-load` puts the dashboard and alert rules from that
@@ -144,7 +145,7 @@ class Snapshot:
 
 def service_numbers(service) -> dict:
     """The gauge values for one send, from `/health`, the case list and the targets."""
-    from wasel_runtime import live_checks, targets
+    from wasel_runtime import live_checks, releases, targets
     from wasel_runtime.case_views import case_views
 
     health = service.health()
@@ -173,6 +174,7 @@ def service_numbers(service) -> dict:
         "rule_broken_waiting": None,
         "stuck_cases": None,
         "targets": {},
+        "rollback_suggested": None,
     }
     if service.coordinator is not None:
         rows = case_views(service)
@@ -182,6 +184,8 @@ def service_numbers(service) -> dict:
             "rule_broken_waiting": len(quality["waiting"]),
             "stuck_cases": stuck_cases(service),
         }
+    watched = releases.watch(service)  # release plan R5: the 24-hour watch
+    numbers["rollback_suggested"] = int(bool(watched and watched["reasons"]))
     if service.tracing is not None:
         numbers["targets"] = targets.windows(
             service.settings.span_store, service.settings.application_database, service.clock()
@@ -204,7 +208,9 @@ def stuck_cases(service) -> int:
     return sum(case.is_open and case.flag_reason in STUCK for case in cases)
 
 
-def add_gauges(meter, snapshot: Snapshot, *, alerts_on: bool) -> None:
+def add_gauges(meter, snapshot: Snapshot, *, alerts_on) -> None:
+    """`alerts_on` is a bool or a function read at each send (the page's alerts switch)."""
+
     def gauge(name, description, values):
         def observe(_options: CallbackOptions):
             return [Observation(v, a) for v, a in values(snapshot.get())]
@@ -213,7 +219,9 @@ def add_gauges(meter, snapshot: Snapshot, *, alerts_on: bool) -> None:
 
     gauge("wasel.up", "1 while the service runs (the heartbeat)", lambda _: [(1, {})])
     gauge(
-        "wasel.alerts_on", "1 when the service is really hosted", lambda _: [(int(alerts_on), {})]
+        "wasel.alerts_on",
+        "1 when the service is really hosted",
+        lambda _: [(int(bool(alerts_on() if callable(alerts_on) else alerts_on)), {})],
     )
     gauge(
         "wasel.worker_running",
@@ -234,6 +242,7 @@ def add_gauges(meter, snapshot: Snapshot, *, alerts_on: bool) -> None:
         ("needs_you", "Cases that need a person"),
         ("rule_broken_waiting", "Open cases whose broken message rule waits for review"),
         ("stuck_cases", "Open cases stuck (agent stalled or wake failed)"),
+        ("rollback_suggested", "1 when the release watch suggests going back"),
     ):
         gauge(
             f"wasel.{key}",
@@ -326,7 +335,7 @@ class Monitoring:
 def configure(
     read: Callable[[], dict],
     *,
-    alerts_on: bool,
+    alerts_on,
     exporter=None,
     reader: MetricReader | None = None,
     every_seconds: float = EVERY_SECONDS,
@@ -357,11 +366,15 @@ def for_service(service, environ=None) -> Monitoring | None:
     options = service.settings.service
     if not options.monitoring_grafana:
         return None
+    from wasel_runtime import controls
+
     exporter = grafana_exporter(environ)
     if exporter is None:
         return None
     found = configure(
-        lambda: service_numbers(service), alerts_on=options.monitoring_alerts, exporter=exporter
+        lambda: service_numbers(service),
+        alerts_on=lambda: controls.alerts_on(service),
+        exporter=exporter,
     )
     if service.tracing is not None:
         service.tracing.provider.add_span_processor(found.steps)

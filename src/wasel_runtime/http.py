@@ -294,6 +294,7 @@ def create_app(
                 actor=form.get("actor", ""),
                 action=form.get("action", ""),
                 target=form.get("target", "").strip(),
+                detail=form.get("detail"),
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None

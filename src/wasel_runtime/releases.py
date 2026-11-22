@@ -1,0 +1,220 @@
+"""The release gate and the rollback watch (owner, 2026-11-22, release plan R3–R5).
+
+One service runs one version (its fingerprint, `wasel_runtime.version`). A version is released
+when staff press "Release" (the gate passes) or "Release anyway" (with a written reason) on the
+operations page; each release is kept unchanged (`SQLiteReleases`).
+
+**Pass rule (R3): no worse than live, and no rule broken.** The quick test set must have been run
+on this version (scorecard runs carry the fingerprint). Then:
+- no try broke a message rule that would put a real case in "needs you" (customer contact,
+  internal ids, another alphabet, system labels);
+- every quick story that passes for the live version (the latest release) passes here too. A
+  story that newly fails is re-played until it has 3 tries; it counts as failed if 2 of 3 fail.
+With no release yet there is nothing to be worse than: failing stories are listed, not counted.
+
+**Rollback watch (R5):** for 24 hours after a release, a missed service target, a broken message
+rule waiting for review on a real case, or a stopped worker shows "consider going back", with the
+version it replaced. Going back is a redeploy of that version; nothing rolls back on its own.
+"""
+
+import json
+import os
+from datetime import datetime, timedelta
+
+from wasel_core.evaluation.live import NEEDS_YOU
+from wasel_core.memory.evaluation import SQLiteEvaluationResults
+from wasel_core.memory.releases import SQLiteReleases
+
+WATCH = timedelta(hours=24)
+REPLAYS = 3  # tries a newly failing story needs before it is judged
+REASON_MIN = 10
+
+
+def current(service) -> dict:
+    return service.version
+
+
+def released(service) -> bool:
+    return SQLiteReleases(service.database).of(current(service)["fingerprint"]) is not None
+
+
+def quick_stories() -> list[str]:
+    from wasel_runtime.evaluation.runner import QUICK
+
+    return json.loads(QUICK.read_text(encoding="utf-8"))
+
+
+def story_tries(service, fingerprint: str) -> tuple[dict[str, list[dict]], list[str]]:
+    """Every saved try of each story for runs of this version, and those runs' ids."""
+    store = SQLiteEvaluationResults(service.database)
+    found: dict[str, list[dict]] = {}
+    runs = []
+    for line in store.runs(limit=200):
+        if (line.get("stamp") or {}).get("fingerprint") != fingerprint:
+            continue
+        runs.append(line["run_id"])
+        for story in store.run(line["run_id"])["stories"]:
+            found.setdefault(story["story"], []).extend(story["tries_detail"])
+    return found, runs
+
+
+def _broken(tries: list[dict]) -> list[str]:
+    return sorted(
+        {
+            NEEDS_YOU[check["check"]]
+            for one in tries
+            for check in one.get("checks", [])
+            if check["check"] in NEEDS_YOU and not check["passed"]
+        }
+    )
+
+
+def verdict(service) -> dict:
+    """The gate's verdict on the running version: `passes`, `replay` (newly failing stories
+    need more tries), `blocked` or `not tested`, with the reasons."""
+    fingerprint = current(service)["fingerprint"]
+    latest = SQLiteReleases(service.database).latest(1)
+    live = latest[0] if latest and latest[0]["fingerprint"] != fingerprint else None
+    tries, runs = story_tries(service, fingerprint)
+    baseline, _ = story_tries(service, live["fingerprint"]) if live else ({}, [])
+    wanted = quick_stories()
+    result = {
+        "fingerprint": fingerprint,
+        "live": live["fingerprint"] if live else None,
+        "runs": runs,
+        "stories": [],
+        "reasons": [],
+        "replay": [],
+    }
+    missing = [name for name in wanted if not tries.get(name)]
+    if missing:
+        result["state"] = "not tested"
+        result["reasons"].append(
+            "The quick set has not been run on this version"
+            + ("" if len(missing) == len(wanted) else f" ({len(missing)} stories missing)")
+        )
+        result["missing"] = missing
+        return result
+    for name in wanted:
+        mine = tries[name]
+        failed = sum(not one["passed"] for one in mine)
+        before = baseline.get(name, [])
+        live_passes = None if not before else 2 * sum(one["passed"] for one in before) > len(before)
+        row = {
+            "story": name,
+            "tries": len(mine),
+            "failed": failed,
+            "live_passes": live_passes,
+            "broken_rules": _broken(mine),
+        }
+        if row["broken_rules"]:
+            row["judged"] = "rule broken"
+            result["reasons"].append(f"{name}: broke a rule ({', '.join(row['broken_rules'])})")
+        elif failed == 0:
+            row["judged"] = "passes"
+        elif not live_passes:
+            row["judged"] = "fails, as on live" if live_passes is False else "fails (no live)"
+        elif len(mine) < REPLAYS:
+            row["judged"] = "needs re-play"
+            result["replay"].append(name)
+        elif 2 * failed > len(mine):
+            row["judged"] = "newly failing"
+            result["reasons"].append(f"{name}: passes on live, fails {failed} of {len(mine)} here")
+        else:
+            row["judged"] = "passes (failed once of three)"
+        result["stories"].append(row)
+    if any(row["judged"] in ("rule broken", "newly failing") for row in result["stories"]):
+        result["state"] = "blocked"
+    elif result["replay"]:
+        result["state"] = "replay"
+        result["reasons"].append(
+            "Newly failing stories need more tries: " + ", ".join(result["replay"])
+        )
+        need = max(REPLAYS - len(tries[name]) for name in result["replay"])
+        result["replay_command"] = (
+            "uv run python -m wasel_runtime.evaluation run --live --stories "
+            f"{','.join(result['replay'])} --tries {need} --settings <this service's settings>"
+        )
+    else:
+        result["state"] = "passes"
+    return result
+
+
+def release(service, *, actor: str, override: bool, reason: str | None) -> dict:
+    """Release the running version; raises ValueError with the reason it is refused."""
+    found = current(service)
+    store = SQLiteReleases(service.database)
+    if store.of(found["fingerprint"]) is not None:
+        raise ValueError("this version is already released")
+    reason = " ".join((reason or "").split())
+    judged = verdict(service)
+    if override:
+        if len(reason) < REASON_MIN:
+            raise ValueError("write why it should go live anyway (at least 10 characters)")
+    elif judged["state"] != "passes":
+        raise ValueError("the gate does not pass: " + "; ".join(judged["reasons"]))
+    before = store.latest(1)
+    return store.add(
+        {
+            "fingerprint": found["fingerprint"],
+            "commit": found["commit"],
+            "changes": found["changes"],
+            "image": os.environ.get("WASEL_IMAGE"),
+            "released_at": service.clock().isoformat(),
+            "released_by": actor,
+            "overridden": override,
+            "reason": reason or None,
+            "verdict": {key: judged.get(key) for key in ("state", "reasons", "runs", "live")},
+            "previous": {key: before[0].get(key) for key in ("fingerprint", "commit", "image")}
+            if before
+            else None,
+        }
+    )
+
+
+def watch(service, *, now: datetime | None = None) -> dict | None:
+    """The 24-hour watch after the running version's release; None outside it."""
+    from wasel_runtime import live_checks, targets
+
+    record = SQLiteReleases(service.database).of(current(service)["fingerprint"])
+    if record is None:
+        return None
+    now = now or service.clock()
+    since = datetime.fromisoformat(record["released_at"])
+    if now - since > WATCH:
+        return None
+    reasons = []
+    if service.tracing is not None:
+        for reads in targets.missed_since(
+            service.settings.span_store, service.settings.application_database, since, now
+        ):
+            reasons.append(f"Target missed since the release: {reads}")
+    if service.coordinator is not None and live_checks.quality(service)["waiting"]:
+        reasons.append("A message on a real case broke a rule")
+    health = service.health()
+    if any(health[key] for key in ("worker_error", "timer_error", "coordination_error")):
+        reasons.append("A worker or timer stopped")
+    return {
+        "since": record["released_at"],
+        "until": (since + WATCH).isoformat(),
+        "reasons": reasons,
+        "previous": record.get("previous"),
+    }
+
+
+def view(service) -> dict:
+    """Everything the "Version and release" section shows."""
+    from wasel_runtime import controls
+
+    found = current(service)
+    store = SQLiteReleases(service.database)
+    record = store.of(found["fingerprint"])
+    return {
+        "version": found,
+        "released": record,
+        "gate_on": service.settings.service.release_gate,
+        "verdict": None if record else verdict(service),
+        "watch": watch(service),
+        "history": store.latest(5),
+        "controls": controls.state(service),
+    }
