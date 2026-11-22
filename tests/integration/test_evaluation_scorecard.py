@@ -6,6 +6,7 @@ so these check the mechanics (stopping points, scripts, clock, scoring), not rea
 
 import asyncio
 import json
+import tomllib
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -330,13 +331,18 @@ def wording_settings(tmp_path):
 
 
 def test_settings_copies_keep_test_runs_out_of_the_service_ledger(tmp_path):
+    folder = tmp_path / "تشغيل scorecard"
     copy = runner.settings_copy(
-        APP / "examples/coordination-decision.toml", tmp_path, "coordination-decision.toml"
+        APP / "examples/coordination-decision.toml", folder, "coordination-decision.toml"
     )
-    text = copy.read_text(encoding="utf-8")
-    assert str((tmp_path / "coordination-decision-usage.sqlite3").resolve()) in text
-    assert str((tmp_path / "coordination-decision-diagnostics.jsonl").resolve()) in text
-    assert "../data/" not in text
+    with copy.open("rb") as handle:
+        settings = tomllib.load(handle)
+    assert settings["usage_ledger"] == str(
+        (folder / "coordination-decision-usage.sqlite3").resolve()
+    )
+    assert settings["diagnostics_file"] == str(
+        (folder / "coordination-decision-diagnostics.jsonl").resolve()
+    )
 
 
 def test_the_command_lists_for_free_and_refuses_unconfirmed_or_draft_runs(tmp_path, capsys):

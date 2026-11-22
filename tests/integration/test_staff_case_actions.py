@@ -19,7 +19,7 @@ from test_coordination_staff import (  # noqa: F401  (fixture)
 from test_investigation_agent import REPORT, Models, step
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
-from wasel_core.coordination.timing import BEIRUT
+from wasel_core.coordination.timing import BEIRUT, working_time
 from wasel_core.domain.coordination import (
     CaseDeadline,
     DeadlineKind,
@@ -136,28 +136,41 @@ def test_take_over_holds_this_case_and_hand_back_reads_the_reply_once(desk):
     assert {"staff_took_over", "staff_handed_back"} <= set(desk.kinds())
 
 
-def test_hand_back_drops_missed_checks_but_a_missed_manager_check_still_flags(desk):
+def checks(desk, *kinds, after=timedelta(minutes=30)):
+    """Replace the case's checks with these, all for branch staff, due `after` from now."""
     now = desk.company.state.now()
     staff = desk.store.find_thread(STAFF).thread_id
     desk.store.cancel_deadlines(MERCHANT, desk.case.case_id, at=now)
-    for kind in (DeadlineKind.REMINDER, DeadlineKind.MANAGER_FLAG):
+    return [
         desk.store.schedule_deadline(
             MERCHANT,
             CaseDeadline(
                 case_id=desk.case.case_id,
                 kind=kind,
                 thread_id=staff,
-                due_at=now + timedelta(minutes=30),
+                due_at=now + (after if not isinstance(after, dict) else after[kind]),
                 created_at=now,
             ),
-        )
+        )[0]
+        for kind in kinds
+    ]
+
+
+def test_hand_back_drops_only_missed_reminders_and_other_missed_checks_still_run(desk):
+    """Second review, point 1: a missed silence or manager check still moves the case on."""
+    reminder, propose, flag = checks(
+        desk,
+        DeadlineKind.REMINDER,
+        DeadlineKind.PROPOSE_WITHOUT_ANSWER,
+        DeadlineKind.MANAGER_FLAG,
+    )
     later = desk.store.schedule_deadline(
         MERCHANT,
         CaseDeadline(
             case_id=desk.case.case_id,
             kind=DeadlineKind.TIMELINE_CHECK,
-            due_at=now + timedelta(days=2),
-            created_at=now,
+            due_at=desk.company.state.now() + timedelta(days=2),
+            created_at=desk.company.state.now(),
         ),
     )[0]
     assert desk.act("case_take_over") == "done"
@@ -166,18 +179,39 @@ def test_hand_back_drops_missed_checks_but_a_missed_manager_check_still_flags(de
     assert not desk.store.load_case(MERCHANT, desk.case.case_id).flagged_at  # held: nothing ran
 
     assert desk.act("case_hand_back") == "done"
-    case = desk.store.load_case(MERCHANT, desk.case.case_id)
-    assert case.flag_reason == "manager_silent"
-    after = [e.data for e in desk.store.case_trace(MERCHANT, case.case_id)
+    after = [e.data for e in desk.store.case_trace(MERCHANT, desk.case.case_id)
              if e.kind == "check_after_hold"]  # fmt: skip
-    assert {(a["check"], a["result"]) for a in after} == {
-        ("reminder", "dropped"),
-        ("manager_flag", "flagged"),
-    }
-    left = desk.pending()
-    assert {d.kind for d in left} == {DeadlineKind.WAKE, DeadlineKind.TIMELINE_CHECK}
-    assert next(d for d in left if d.kind == DeadlineKind.WAKE).note == WakeReason.HANDED_BACK
-    assert any(d.deadline_id == later.deadline_id for d in left)  # a future check stays
+    assert [(a["check"], a["result"]) for a in after] == [("reminder", "dropped")]
+    left = {d.deadline_id: d for d in desk.pending()}
+    assert reminder.deadline_id not in left
+    assert {propose.deadline_id, flag.deadline_id, later.deadline_id} <= left.keys()
+    assert any(d.kind == DeadlineKind.WAKE and d.note == WakeReason.HANDED_BACK
+               for d in left.values())  # fmt: skip
+
+    desk.models.m["decide"].default = step("wait")
+    desk.due()
+    case = desk.store.load_case(MERCHANT, desk.case.case_id)
+    assert case.flag_reason == "manager_silent"  # the missed manager check ran as usual
+    left = {d.deadline_id for d in desk.pending()}
+    assert propose.deadline_id not in left and flag.deadline_id not in left
+    assert later.deadline_id in left  # a future check stays
+
+
+def test_moving_a_reminder_moves_its_final_check_and_never_lands_at_night(desk):
+    """Second review, point 2: the pair keeps its order, and the night rule applies."""
+    gaps = {DeadlineKind.REMINDER: timedelta(hours=2),
+            DeadlineKind.PROPOSE_WITHOUT_ANSWER: timedelta(hours=24)}  # fmt: skip
+    reminder, final = checks(desk, *gaps, after=gaps)
+    timings = desk.coordinator.policy.coordination_timings
+    now = desk.company.state.now()
+    night = (now + timedelta(days=1)).astimezone(BEIRUT).replace(hour=23, minute=30)
+    assert desk.act("case_next_check", detail=night.strftime("%Y-%m-%dT%H:%M")) == "done"
+    moved = {d.deadline_id: d.due_at for d in desk.pending()}
+    assert moved[reminder.deadline_id] == working_time(night, timings)
+    assert moved[reminder.deadline_id] > night  # not at 23:30
+    assert moved[final.deadline_id] == working_time(final.due_at + (night - reminder.due_at),
+                                                    timings)  # fmt: skip
+    assert moved[final.deadline_id] > moved[reminder.deadline_id]
 
 
 def test_a_held_case_shows_held_by_staff_and_held_too_long_after_two_hours(desk):

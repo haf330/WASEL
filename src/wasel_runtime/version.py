@@ -39,7 +39,9 @@ SERVICE_BEHAVIOUR = (
 
 def _git(*args: str) -> str | None:
     try:
-        found = subprocess.run(["git", *args], capture_output=True, text=True, timeout=10, cwd=SRC)
+        found = subprocess.run(
+            ["git", *args], capture_output=True, encoding="utf-8", timeout=10, cwd=SRC
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     return found.stdout if found.returncode == 0 else None

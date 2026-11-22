@@ -5,14 +5,15 @@ Owner, 2026-11-22 (Moustafa's session, "Yes, all nine": staff actions plan S1–
 - **Take over** (`case_take_over`): the agent takes no step on this case until it is handed back
   (S2: this case only). Replies are saved and show on the case; the case stays in "needs you"
   as "Held by staff (name)", and as "Held too long" after two hours.
-- **Hand back** (`case_hand_back`, optional note): checks that fell due during the hold are
-  dropped and listed on the timeline, except that a missed "manager has not answered" check
-  still raises its flag (it sends nothing). Then one fresh agent check runs at once: a normal,
-  paid agent wake that may send messages. The note is saved as what staff said, attributed to
+- **Hand back** (`case_hand_back`, optional note): reminders that fell due during the hold are
+  dropped and listed on the timeline; every other missed check runs as usual (owner, 2026-11-22,
+  after the second review). Then one fresh agent check runs at once: a normal, paid agent wake
+  that may send messages. The note is saved as what staff said, attributed to
   the typed name, not as a fact.
 - **Clear a flag** (`case_clear_flag`).
 - **Change the next check** (`case_next_check`): the earliest pending check moves to a future
-  time within 7 days, typed in Beirut time (S6).
+  time within 7 days, typed in Beirut time (S6); a reminder moves together with its person's
+  final check, and no moved check lands at night.
 - **Close with a reason** (`case_close`): at least 10 characters; nothing is sent; pending checks
   are cancelled (S7).
 - **Record the manager's decision** (`case_decide`): approve, change or decline the pending
@@ -29,7 +30,7 @@ from contextlib import nullcontext
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from wasel_core.coordination.timing import BEIRUT
+from wasel_core.coordination.timing import BEIRUT, working_time
 from wasel_core.domain.coordination import (
     CaseDeadline,
     CoordinationRole,
@@ -46,6 +47,13 @@ HOLD = ("case_take_over", "case_hand_back")
 ACTIONS = (*HOLD, "case_clear_flag", "case_next_check", "case_close", "case_decide")
 HELD_TOO_LONG = timedelta(hours=2)  # owner, 2026-11-22 (revised from 3 hours the same day)
 MOVE_LIMIT = timedelta(days=7)
+# A person's reminder and the final check after it (M27): moved together.
+PAIRED = (
+    DeadlineKind.REMINDER,
+    DeadlineKind.PROPOSE_WITHOUT_ANSWER,
+    DeadlineKind.FOLLOW_THROUGH_SILENT,
+    DeadlineKind.MANAGER_FLAG,
+)
 CLOSE_REASON = 10
 DECISIONS = {
     "approve": ProposalState.APPROVED,
@@ -165,7 +173,9 @@ def apply(service, action, target, actor, detail=None, fields=None) -> str:
         store.trace(case, "staff_cleared_flag", now, by=actor, flag=case.flag_reason)
         return "done"
     if action == "case_next_check":
-        _move_check(store, case, actor, detail, now)
+        coordinator = service.coordinator
+        timings = coordinator.policy.coordination_timings if coordinator is not None else None
+        _move_check(store, case, actor, detail, now, timings)
         return "done"
     if action == "case_close":
         reason = (detail or "").strip()
@@ -183,17 +193,16 @@ def apply(service, action, target, actor, detail=None, fields=None) -> str:
 
 
 def _hand_back(service, store, case, actor, note, now) -> None:
-    key = case.merchant_id, case.case_id
-    for deadline in store.case_deadlines(*key):
-        if deadline.state != DeadlineState.PENDING or deadline.due_at > now:
-            continue
-        if deadline.kind == DeadlineKind.WAKE:
-            continue  # a saved reply or event: it is the fresh check below
-        if deadline.kind == DeadlineKind.MANAGER_FLAG:
-            # Owner, 2026-11-22: a missed "manager has not answered" check still flags.
-            if store.fire_deadline(case.merchant_id, deadline.deadline_id, at=now):
-                store.flag_case(*key, reason="manager_silent", at=now)
-                store.trace(case, "check_after_hold", now, check=deadline.kind, result="flagged")
+    # Owner, 2026-11-22 (second review, point 1): only a missed reminder is dropped, since it
+    # would send a stale nudge. Every other missed check still moves the case on (propose without
+    # an answer, tell the manager about silence, follow up a decided step, flag a silent manager,
+    # the company-record check), so it stays due and runs as usual after hand back.
+    for deadline in store.case_deadlines(case.merchant_id, case.case_id):
+        if (
+            deadline.state != DeadlineState.PENDING
+            or deadline.due_at > now
+            or deadline.kind != DeadlineKind.REMINDER
+        ):
             continue
         store.cancel_deadline(case.merchant_id, deadline.deadline_id, at=now)
         store.trace(
@@ -220,7 +229,7 @@ def _hand_back(service, store, case, actor, note, now) -> None:
     store.trace(case, "staff_handed_back", now, by=actor, **({"note": note} if note else {}))
 
 
-def _move_check(store, case, actor, typed, now) -> None:
+def _move_check(store, case, actor, typed, now, timings=None) -> None:
     try:
         local = datetime.fromisoformat((typed or "").strip())
     except ValueError:
@@ -238,19 +247,32 @@ def _move_check(store, case, actor, typed, now) -> None:
     if not pending:
         raise Refused("no check is scheduled on this case")
     earliest = min(pending, key=lambda d: d.due_at)
-    try:
-        store.move_deadline(case.merchant_id, earliest.deadline_id, due_at=due, at=now)
-    except (MemoryConflict, MemoryNotFound) as error:
-        raise Refused(str(error)) from None
-    store.trace(
-        case,
-        "staff_moved_check",
-        now,
-        by=actor,
-        check=earliest.kind,
-        old=earliest.due_at.isoformat(),
-        new=due.isoformat(),
-    )
+    # Second review, point 2: a reminder and the final check for the same person move together,
+    # keeping their gap, so nobody is reported silent before being reminded.
+    group = [earliest]
+    if earliest.thread_id is not None and earliest.kind in PAIRED:
+        group = [d for d in pending if d.thread_id == earliest.thread_id and d.kind in PAIRED]
+    shift = due - earliest.due_at
+    moved = []
+    for deadline in sorted(group, key=lambda d: d.due_at):
+        new = deadline.due_at + shift
+        if timings is not None:
+            new = working_time(new, timings)  # M142: nothing timed goes out at night
+        try:
+            store.move_deadline(case.merchant_id, deadline.deadline_id, due_at=new, at=now)
+        except (MemoryConflict, MemoryNotFound) as error:
+            raise Refused(str(error)) from None
+        moved.append((deadline, new))
+    for deadline, new in moved:
+        store.trace(
+            case,
+            "staff_moved_check",
+            now,
+            by=actor,
+            check=deadline.kind,
+            old=deadline.due_at.isoformat(),
+            new=new.isoformat(),
+        )
 
 
 def _report_thread(store, case, proposal):
