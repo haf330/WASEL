@@ -169,3 +169,16 @@ def test_a_run_records_what_produced_it():
     assert found["prompt_version"].startswith("coordination-investigation:")
     assert found["agent_model"]["model"] and found["grader_model"]["model"]
     assert command.stamp(APP / "examples/coordination-decision.toml", None)["grader_model"] is None
+
+
+def test_a_run_records_the_coordination_design_it_played(tmp_path):
+    """Owner, 2026-11-22: the stamp says whether the stories played "notes" or "points"."""
+    import shutil
+
+    shutil.copytree(APP / "examples", tmp_path / "examples")
+    base = (tmp_path / "examples/simulator.toml").read_text(encoding="utf-8")
+    for memory in ("notes", "points"):
+        settings = tmp_path / f"examples/{memory}.toml"
+        settings.write_text(f'coordination_memory = "{memory}"\n' + base, encoding="utf-8")
+        found = command.stamp(APP / "examples/coordination-decision.toml", None, settings)
+        assert found["coordination_memory"] == memory and found["fingerprint"]

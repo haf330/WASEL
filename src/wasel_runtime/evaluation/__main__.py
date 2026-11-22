@@ -146,8 +146,14 @@ def _fingerprint(settings: Path, agent_settings: Path) -> dict:
     from wasel_runtime import version
     from wasel_runtime.settings import load_settings
 
-    found = version.fingerprint(load_settings(settings), coordination_file=agent_settings)
-    return {"fingerprint": found["fingerprint"], "changes": found["changes"]}
+    loaded = load_settings(settings)
+    found = version.fingerprint(loaded, coordination_file=agent_settings)
+    # Which coordination design the stories played (M156-M159), so runs can be told apart.
+    return {
+        "fingerprint": found["fingerprint"],
+        "changes": found["changes"],
+        "coordination_memory": loaded.coordination_memory,
+    }
 
 
 def same_coordination(simulator_settings: Path, settings: Path) -> None:

@@ -1124,15 +1124,18 @@ the stories never touch a real service's cases.
 
 Each finished run is saved (schema 30) in the application database of `--settings` (default
 `examples/simulator.toml`): `evaluation_runs` (when, story set, tries, stories passing every try,
-whether graded, total cost, and the app commit, the agent's prompt version and the models),
+whether graded, total cost, and the app commit, the agent's prompt version, the models, the
+version fingerprint and the coordination design played, `notes` or `points`),
 `evaluation_tries` (each try's checks and summary) and `evaluation_messages` (each graded message's
 marks). `wasel_core.memory.evaluation.SQLiteEvaluationResults` saves and reads them; story results
 are worked out from the saved tries with `wasel_core.evaluation.scoring`, the same definition the
 run report uses. Saved runs are never edited; `db-upgrade` adds the tables; backups include them.
 The run checks the database before any paid call. The System page (`/operations/system`) has a
 read-only "Test results" section, marked as simulated: the latest run (when, story set and tries,
-stories passing every try and at least once, cost, version, wording), each story's result, and
-the earlier runs one line each. `/operations/test-runs/<run>` shows one run: each story's tries,
+stories passing every try and at least once, cost, design, version, wording), each story's
+result, and the earlier runs one line each. The design line says whether the stories played the
+"notes" or the "points" coordination design; runs saved before it was recorded say "not
+recorded". `/operations/test-runs/<run>` shows one run: each story's tries,
 every message with its wording marks, and the failed checks. Local-only like the rest of the
 page; runs are started from the command line, never from the page.
 

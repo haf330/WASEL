@@ -62,11 +62,27 @@ def _usd(value) -> str:
         return ""
 
 
+# The coordination design a run played (owner, 2026-11-22): runs of the same code share a prompt
+# version, so the design is said in words. Runs saved before it was recorded say so.
+DESIGNS = {
+    "notes": "notes (the design in use)",
+    "points": "points (case points, tools and instructions by stage)",
+}
+
+
+def _design(run: dict) -> str:
+    memory = (run.get("stamp") or {}).get("coordination_memory")
+    return _t(DESIGNS.get(memory, memory or "not recorded"))
+
+
 def _version(run: dict) -> str:
     stamp = run.get("stamp") or {}
     commit = stamp.get("commit") or "unknown"
     prompt = str(stamp.get("prompt_version") or "").split(":")[-1][:12] or "unknown"
-    return f"app {_t(commit)} · prompts {_t(prompt)}"
+    found = f"app {_t(commit)} · prompts {_t(prompt)}"
+    if stamp.get("fingerprint"):
+        found += f" · fingerprint {_t(stamp['fingerprint'])}"
+    return found
 
 
 def _wording(story: dict) -> str:
@@ -115,6 +131,7 @@ def section(results: dict | None) -> str:
         f"{_t(latest['stories_total'])}</strong></li>"
         f"<li><span>At least once</span> {_t(once)} of {_t(len(stories))}</li>"
         f"<li><span>Cost</span> USD {_usd(latest['total_usd'])}</li>"
+        f"<li><span>Design</span> {_design(latest)}</li>"
         f"<li><span>Version</span> {_version(latest)}</li>"
         + (
             f"<li><span>Wording</span> {_t(wording['all_four_passed'])} of "
@@ -155,7 +172,7 @@ def section(results: dict | None) -> str:
         parts.append("<h3>Earlier runs</h3>")
         parts.append(
             _table(
-                ("When", "Stories", "Passing every try", "Cost (USD)", "Version"),
+                ("When", "Stories", "Passing every try", "Cost (USD)", "Design", "Version"),
                 [
                     (
                         f"<a href='/operations/test-runs/{_t(run['run_id'])}'>"
@@ -163,6 +180,7 @@ def section(results: dict | None) -> str:
                         _t(f"{run['story_set']}, {run['tries']} each"),
                         _t(f"{run['passed_every_try']} of {run['stories_total']}"),
                         _usd(run["total_usd"]),
+                        _t((run.get("stamp") or {}).get("coordination_memory") or "not recorded"),
                         _version(run),
                     )
                     for run in results["earlier"]
@@ -241,6 +259,7 @@ def run_page(run: dict, base_style: str) -> str:
         f"<li><span>Passing every try</span> <strong>{_t(run['passed_every_try'])} of "
         f"{_t(run['stories_total'])}</strong></li>"
         f"<li><span>Cost</span> USD {_usd(run['total_usd'])}</li>"
+        f"<li><span>Design</span> {_design(run)}</li>"
         f"<li><span>Version</span> {_version(run)}</li></ul>",
     ]
     for story in run["stories"]:

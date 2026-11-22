@@ -79,3 +79,28 @@ def test_text_from_a_run_is_escaped(world, tmp_path):  # noqa: F811
     local = client(world.service)
     assert "<script>x</script>" not in local.get(f"/operations/test-runs/{run_id}").text
     assert "<b>quick</b>" not in local.get("/operations/system").text
+
+
+def test_each_run_says_which_coordination_design_it_played(world, tmp_path):  # noqa: F811
+    """Owner, 2026-11-22: runs of the same code share a prompt version, so the design is named."""
+    _, results, summary = played_run(tmp_path, graded=True)
+    store = SQLiteEvaluationResults(world.service.database)
+    stamp = {"commit": "abc1234", "prompt_version": "coordination-investigation:x"}
+    older = store.save_run(run_meta(finished_at="2026-11-20T10:00:00+00:00"), results)
+    points = store.save_run(
+        run_meta(
+            finished_at="2026-11-21T21:48:00+00:00",
+            stamp=stamp | {"coordination_memory": "points", "fingerprint": "f1a2b3c4d5e6"},
+        ),
+        results,
+        summary,
+    )
+    local = client(world.service)
+    section = local.get("/operations/system").text.split("id='test-results'", 1)[1]
+    section = section.split("</section>", 1)[0]
+    assert "<span>Design</span> points (case points, tools and instructions by stage)" in section
+    assert "fingerprint f1a2b3c4d5e6" in section
+    assert "<td>not recorded</td>" in section  # saved before the design was recorded
+    run_page = local.get(f"/operations/test-runs/{points}").text
+    assert "<span>Design</span> points" in run_page
+    assert "<span>Design</span> not recorded" in local.get(f"/operations/test-runs/{older}").text
