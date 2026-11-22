@@ -185,6 +185,16 @@ def test_played_people_give_every_relevant_fact_and_never_repeat_a_decision():
     assert "say they\n  match what you have" in prompt and "Do not say you cannot confirm" in prompt
 
 
+def test_a_sheets_behaviour_comes_before_giving_every_fact():
+    """2026-11-22 app confirmation run: the evasive driver of parcel-never-with-driver told
+    everything in the first reply, because "give every fact" outweighed the sheet's behaviour,
+    so the story no longer tested probing."""
+    prompt = played.PROMPT
+    first = prompt.index("How you behave comes first")
+    assert first < prompt.index("give every fact in what you know")
+    assert "even against the rule below" in prompt
+
+
 def test_played_people_read_sheet_times_from_the_day_the_facts_describe():
     """2026-11-21: a driver told "tomorrow at 10:00" denied it the next day, reading
     "tomorrow" from now."""
