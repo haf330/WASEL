@@ -1249,15 +1249,18 @@ streak. Every action is refused on a closed case and runs under the case's lock,
 at the same moment as an agent wake on that case. None of them sends a message itself.
 
 - **Take over:** the agent takes no step on this case only (the coordinator's `case_held` gate);
-  replies are still saved and show on the case. The case stays in "needs you" as "Held by staff
-  (name)", plus "Held too long" after 2 hours. A handover summary from saved records only (no
-  model call) heads the page: stage, who is waiting and since when, the last message each way,
-  unanswered questions, the report and decision, and the next check.
+  replies are still saved and show on the case, and the held case still counts as waiting for that
+  person's reply so a second plain reply is not filed under another open case. The case stays in
+  "needs you" as "Held by staff (name)", plus "Held too long" after 2 hours. A handover summary
+  from saved records only (no model call) heads the page: stage, who is waiting and since when,
+  the last message each way, unanswered questions, the report and decision, and the next check.
 - **Hand back** (optional note): reminders that fell due during the hold are dropped and listed
   on the timeline; every other missed check (no answer, follow-through silence, decided step not
-  seen, manager silent, company-record check) runs as usual. Then one fresh agent wake runs at the next coordination tick: a normal **paid** wake that may
-  send messages. A reply or event that arrived during the hold is that wake, with its own reason.
-  The note reaches the agent as `staff_notes`: what staff said, not a checked fact.
+  seen, manager silent, company-record check) runs as usual. Then one fresh agent wake runs at the
+  next coordination tick: a normal **paid** wake that may send messages. A reply or event that
+  arrived during the hold is that wake, with its own reason; if a new company step (such as
+  Delivered) arrived during the hold, the wake checks it first. The note reaches the agent as
+  `staff_notes`: what staff said, not a checked fact.
 - **Clear the flag** and **Move the next check** (the earliest pending check, any future time
   within 7 days, typed in Beirut time; a reminder moves together with that person's final check,
   and no moved check lands outside working hours).
@@ -1267,9 +1270,10 @@ at the same moment as an agent wake on that case. None of them sends a message i
   report, once it reached the manager, either by picking the manager's message on the case or by
   typing the words heard another way, such as by phone. A phone decision is saved with no message
   and shows as "said by phone, recorded by (name)". The agent then wakes at once (at hand back
-  when held), reads the words with its usual decision reader (**paid**) and tells people as it
-  does for a decision it recorded itself. If its reading disagrees with the recorded decision,
-  nobody is told and the case is flagged `staff_decision_unclear`.
+  when held), checks any new company step first, and otherwise reads the words with its usual
+  decision reader (**paid**) and tells people as it does for a decision it recorded itself. If its
+  reading disagrees with the recorded decision, nobody is told and the case is flagged
+  `staff_decision_unclear`.
 
 Not yet built (step 2): send a message as staff, re-send the report, check now.
 

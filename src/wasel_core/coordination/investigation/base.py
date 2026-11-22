@@ -429,15 +429,29 @@ class InvestigatorBase(CaseAgentBase):
                 return await self._after_report(case, tools)
             return await self._steps(case, tools, "report_with_manager")
         if self._staff_decision_waiting(tools):
+            closed = await self._close_if_decided_step_arrived(case, tools)
+            if closed is not None:
+                return closed
             return await self._carry_out_staff_decision(case, tools)
         if proposal is not None and not self._manager_task(tools):
+            if tools._decision_watch() is None:
+                closed = await self._close_if_decided_step_arrived(case, tools)
+                if closed is not None:
+                    return closed
             if await self._follow_through(case, tools) and tools.finished is not None:
                 return WakeOutcome(tools.finished)
-            if tools._decision_watch() is not None and tools.wake.reason in (
-                WakeReason.ORDER_CHANGED,
-                WakeReason.TRIGGER_RECEIVED,
+            watch = tools._decision_watch()
+            if watch is not None and (
+                tools.wake.reason in (WakeReason.ORDER_CHANGED, WakeReason.TRIGGER_RECEIVED)
+                or any(s.sequence > watch["seen"] for s in tools.history.steps)
             ):
-                return await self._check_decision_steps(case, tools)
+                outcome = await self._check_decision_steps(case, tools)
+                if (
+                    tools.finished is not None
+                    or outcome.status != "waiting"
+                    or tools.wake.reason in (WakeReason.ORDER_CHANGED, WakeReason.TRIGGER_RECEIVED)
+                ):
+                    return outcome
             return await self._steps(case, tools, self._decided_stage(tools))
         return await self._steps(case, tools, "investigating")
 
@@ -1117,6 +1131,52 @@ class InvestigatorBase(CaseAgentBase):
             if event.data.get("time_words"):
                 words.append(event.data["time_words"])
         return latest, "; ".join(words) or None
+
+    async def _close_if_decided_step_arrived(self, case, tools) -> WakeOutcome | None:
+        """Check unseen company steps before carrying out a staff-recorded decision or waiting
+        on follow-through, so a completion such as Delivered closes the case first."""
+        proposal = tools._proposal()
+        if proposal is None or proposal.state not in (
+            ProposalState.APPROVED,
+            ProposalState.CHANGED,
+        ):
+            return None
+        newer = [s for s in tools.history.steps if s.sequence > case.last_seen_step]
+        candidates = [s for s in newer if s.status not in NOT_COMPLETION]
+        if not candidates:
+            return None
+        read = await self._call(
+            tools,
+            "read_decision_step",
+            {
+                "decision": proposal.decision_words,
+                "newer_company_steps": [
+                    {
+                        "sequence": s.sequence,
+                        "status": s.status,
+                        "holder": s.holder.display_name,
+                        "reason": s.reason,
+                        "detail": s.detail,
+                        "at": self._local(s.occurred_at),
+                    }
+                    for s in newer
+                ],
+            },
+        )
+        if read.done and read.step_sequence in {s.sequence for s in candidates}:
+            _, refused = await self._run(
+                tools,
+                AgentAction(
+                    thought="split",
+                    tool="close_case",
+                    basis="company_step",
+                    step_sequence=read.step_sequence,
+                    reason=f"The decision was carried out: {read.why}"[:500],
+                ),
+            )
+            if not refused:
+                return WakeOutcome(tools.finished or "closed")
+        return None
 
     async def _check_decision_steps(self, case, tools) -> WakeOutcome:
         """M131: read only steps after the last one read; close on one showing the decision."""

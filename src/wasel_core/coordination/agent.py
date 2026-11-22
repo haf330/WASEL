@@ -947,23 +947,35 @@ class CaseCoordinator:
         return conversations
 
     def _waiting_cases(self, thread, open_cases, now):
-        """Cases waiting for this person's answer to a message sent within the last 24 hours."""
+        """Cases waiting for this person's answer to a message sent within the last 24 hours.
+
+        A case held by staff still counts as waiting (even after a first reply cancelled its
+        deadlines), so a second plain reply is not filed under another open case.
+        """
         found = []
         for case in open_cases:
+            held = self.case_held(case.case_id)
             pending = any(
                 d.thread_id == thread.thread_id
                 and d.state == DeadlineState.PENDING
                 and d.kind in WAITING_KINDS
                 for d in self.store.case_deadlines(case.merchant_id, case.case_id)
             )
-            if not pending:
+            if not pending and not held:
                 continue
-            asked = [
-                m.claimed_at
+            moments = [
+                m.claimed_at if isinstance(m, OutboundMessage) else m.received_at
                 for m in self.store.case_messages(case.merchant_id, case.case_id)
-                if isinstance(m, OutboundMessage) and m.thread_id == thread.thread_id
+                if m.thread_id == thread.thread_id
+                and (
+                    (
+                        isinstance(m, OutboundMessage)
+                        and not (held and m.dedupe_key.startswith("which:"))
+                    )
+                    or (held and isinstance(m, InboundMessage))
+                )
             ]
-            if asked and now - max(asked) <= WAITING_WINDOW:
+            if moments and now - max(moments) <= WAITING_WINDOW:
                 found.append(case)
         return found
 
@@ -1400,6 +1412,15 @@ class CaseCoordinator:
                         self._retry(case, current_marker, "company_read_failed")
                         return
                     case = self._handling_case(self.store.load_case(merchant, case.case_id))
+                    if (
+                        current_reason
+                        in (WakeReason.HANDED_BACK, WakeReason.DECISION_RECORDED_BY_STAFF)
+                        and history.current_step.sequence > case.last_seen_step
+                    ):
+                        # Staff actions step 1: check a new company step (such as Delivered) first,
+                        # so a step that arrived during the hold or before a staff decision is not
+                        # missed.
+                        current_reason = WakeReason.ORDER_CHANGED
                     # The reply is already attached when the wake takes its watermark.
                     if (
                         current_reason not in LOOK_AFRESH

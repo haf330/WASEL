@@ -288,6 +288,105 @@ def test_staff_pick_the_managers_message_while_the_case_is_held(desk):
     assert len(desk.models.m["read_decision"].seen) == 1
 
 
+def test_hand_back_checks_a_new_company_step_first_and_closes_on_delivered(desk):
+    """After hand back on a watched decision, a Delivered step from during the hold closes it."""
+    to_report(desk)
+    desk.models.queue("read_decision", APPROVE)
+    desk.receive(DELIVERY_MANAGER, "Keep it active.")
+    assert "decision_watch_started" in desk.kinds()
+    assert desk.act("case_take_over") == "done"
+
+    delivered = desk.company.coordination.add_step(
+        desk.case.company_order_number, "Delivered", holder=BRANCH, branch_id="delivery"
+    ).sequence
+    desk.models.m["decide"].default = step("wait")
+    desk.models.queue(
+        "read_decision_step",
+        {
+            "done": True,
+            "step_sequence": delivered,
+            "why": "Delivered shows the order was completed.",
+        },
+    )
+    decides = len(desk.models.m["decide"].seen)
+    assert desk.act("case_hand_back") == "done"
+    desk.due()
+
+    case = desk.store.load_case(MERCHANT, desk.case.case_id)
+    assert not case.is_open
+    assert f"company step {delivered}" in case.closure_reason
+    assert len(desk.models.m["read_decision_step"].seen) == 1
+    assert len(desk.models.m["decide"].seen) == decides
+
+
+def test_staff_recorded_decision_checks_a_new_company_step_first(desk):
+    """After staff record a decision, a Delivered step already on the order closes it first."""
+    to_report(desk)
+    delivered = desk.company.coordination.add_step(
+        desk.case.company_order_number, "Delivered", holder=BRANCH, branch_id="delivery"
+    ).sequence
+    assert (
+        desk.act("case_decide", decision="approve", how="phone", words="Keep it active.") == "done"
+    )
+    desk.models.queue("read_decision", APPROVE)
+    desk.models.queue(
+        "read_decision_step",
+        {
+            "done": True,
+            "step_sequence": delivered,
+            "why": "Delivered shows the order was completed.",
+        },
+    )
+    desk.due()
+
+    case = desk.store.load_case(MERCHANT, desk.case.case_id)
+    assert not case.is_open
+    assert f"company step {delivered}" in case.closure_reason
+    assert len(desk.models.m["read_decision_step"].seen) == 1
+    assert not desk.models.m["read_decision"].seen
+    told = desk.store.thread_messages(desk.store.find_thread(STAFF).thread_id)
+    assert not any(getattr(m, "dedupe_key", "").startswith("decision:") for m in told)
+
+
+def test_a_held_case_still_counts_as_waiting_so_a_second_plain_reply_stays_off_other_case(desk):
+    """While held, a case still counts as waiting after a first reply cancels its deadlines."""
+    seed(desk.company, BRANCH, "rejection")
+    desk.models.queue(
+        "decide", step("ask", ask=[staff_ask("Where is the second parcel?")]), step("wait")
+    )
+    (case2,) = asyncio.run(desk.coordinator.poll_rejections(MERCHANT))
+    assert desk.act("case_take_over") == "done"
+
+    staff_thread = desk.store.find_thread(STAFF).thread_id
+    first_question = next(
+        m
+        for m in desk.store.case_messages(MERCHANT, desk.case.case_id)
+        if getattr(m, "thread_id", None) == staff_thread
+        and getattr(m, "send_result", None) is not None
+    )
+    first = asyncio.run(
+        desk.coordinator.receive(
+            STAFF,
+            "It is on the shelf.",
+            dedupe_key="in-held-1",
+            reply_to=first_question.send_result.provider_reference,
+        )
+    )
+    assert first.status == "attached" and first.case_ids == (desk.case.case_id,)
+
+    desk.models.m["decide"].default = step("wait")
+    decides = len(desk.models.m["decide"].seen)
+    second = asyncio.run(
+        desk.coordinator.receive(STAFF, "Actually the box is torn too.", dedupe_key="in-held-2")
+    )
+    assert second.status == "which_order"
+    case2_texts = [
+        getattr(m, "text", "") for m in desk.store.case_messages(MERCHANT, case2.case_id)
+    ]
+    assert "Actually the box is torn too." not in case2_texts
+    assert len(desk.models.m["decide"].seen) == decides
+
+
 def test_a_decline_heard_by_phone_closes_the_case_after_telling_people(desk):
     to_report(desk)
     words = "No, cancel it, the customer does not want it."
