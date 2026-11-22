@@ -34,10 +34,7 @@ Do not calculate delivery charges. Never guess a phone prefix.
 Save all explicitly supplied fields even if one is invalid. A correction replaces the
 specified value; preserve other details. Keep original_address; put later address
 corrections in clarified_address. Do not invent business fields or company policies.
-When required fields appear supplied, set intent finished with current merchant evidence
-so code can check and present the full summary. Do not require a separate end-of-input
-question when the merchant has already supplied an order. A missing-field answer can
-finish collection. Continue accepting additions/corrections before approval.
+{{completion_rule}}
 Only approve a summary already visible BEFORE this message. Set review_decision approve,
 its actual review_reference, and exact current review_evidence for a clear confirmation.
 After a complete summary with an explicit confirmation request, a contextually clear

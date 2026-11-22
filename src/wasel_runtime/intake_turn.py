@@ -36,7 +36,19 @@ from wasel_core.memory.database import enable_wal_mode
 
 INTAKE = Path(intake_package.__file__).parent
 PROMPT = (INTAKE / "instructions.md").read_text(encoding="utf-8")
-COLLECTION_PROMPT = (INTAKE / "collection_instructions.md").read_text()
+COLLECTION_INTENT = (
+    "When the name, phone, address and amount are supplied, mark entry finished and show "
+    "the summary unless the merchant says more is coming. While they are still adding "
+    "details, use continue. Read the whole burst and prior conversation. An answer to the "
+    "last missing field or a correction can make the order ready for a fresh summary. "
+    "Use the current merchant message as evidence. No separate 'done' is required. "
+    "Never treat readiness for review as approval."
+)
+COLLECTION_PROMPT = (
+    (INTAKE / "collection_instructions.md")
+    .read_text(encoding="utf-8")
+    .replace("{{completion_rule}}", COLLECTION_INTENT)
+)
 
 MODEL = "openai/gpt-6-luna"
 PROVIDER = "azure"
@@ -55,6 +67,13 @@ ROUTES = (
 LAST_RESORT = ("anthropic/claude-haiku-5.5", "google-vertex/europe")
 RATE_LIMIT_PAUSE = 3  # seconds before the one retry on the same route after HTTP 429
 REVIEW_PROMPT = (INTAKE / "semantic_instructions.md").read_text(encoding="utf-8")
+FULL_INTAKE_INTENT = (
+    "Continue for initial additions or when explicitly still entering. Use finished only "
+    "for explicit natural completion, cancel for explicit cancellation, unclear when "
+    "uncertain, and no_change to keep prior completion. Answers to requested missing "
+    "or invalid details retain prior completion. Explicitly resuming entry revokes "
+    "completion. A mere correction after completion is normally no_change."
+)
 INPUT_PRICE = Decimal("0.75")
 OUTPUT_PRICE = Decimal("3.75")
 MAX_TOKENS = 2400
@@ -520,6 +539,7 @@ class Endpoint:
 
             tool = copy.deepcopy(TOOL)
             fields = tool["function"]["parameters"]["properties"]
+            fields["intent"]["description"] = COLLECTION_INTENT
             for name in list(fields):
                 if name.startswith("address_") or name.startswith("place_"):
                     fields.pop(name)
@@ -762,7 +782,13 @@ def run_turn(host, session, text, earlier=()):
     async def audit(request):
         nonlocal backup_used
         messages = [
-            {"role": "system", "content": REVIEW_PROMPT},
+            {
+                "role": "system",
+                "content": REVIEW_PROMPT.replace(
+                    "{{completion_rule}}",
+                    COLLECTION_INTENT if host.intake_only else FULL_INTAKE_INTENT,
+                ),
+            },
             {
                 "role": "user",
                 "content": json.dumps(

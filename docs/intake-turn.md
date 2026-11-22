@@ -5,6 +5,10 @@ through the order-entry model, proposal tools, semantic review, at most one repa
 and a final reply. The host supplies an `Intake` session, `conversation(session)`
 returning its `SingleOrderConversation`, `view(session)`, `endpoint` and `intake_only`.
 The service order chat collects the merchant's address in the order proposal.
+It presents a summary when the name, phone, address and amount are supplied,
+unless the merchant says more details are coming. The reader, proposal tool and
+semantic reviewer share this rule. A correction updates the summary, and the
+merchant must approve the current summary before the service confirms the order.
 After confirmation, the background worker runs the configured geography check.
 
 `Endpoint` checks the configured provider, price and zero-retention route before

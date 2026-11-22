@@ -156,3 +156,11 @@ def test_collection_mode_sends_the_form_without_address_or_place_fields(monkeypa
 
 def test_the_full_chat_keeps_the_address_and_place_fields(monkeypatch):
     assert TRIMMED <= fields(Captured().send(monkeypatch))
+
+
+def test_order_collection_tool_describes_when_to_send_the_summary(monkeypatch):
+    body = Captured().send(monkeypatch, intake_only=True)
+    rule = body["tools"][0]["function"]["parameters"]["properties"]["intent"]["description"]
+    assert "name, phone, address and amount" in rule
+    assert "more is coming" in rule
+    assert "explicit current merchant statement that order entry is done" not in rule

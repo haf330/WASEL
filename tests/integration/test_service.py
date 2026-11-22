@@ -147,6 +147,24 @@ def test_an_order_goes_from_first_message_to_company_result(world):
     assert len(world.sent()) == sent  # nothing is created or sent twice
 
 
+def test_collection_reader_and_reviewer_receive_the_same_completion_rule(world):
+    prompts = {}
+    generate = world.model.generate
+
+    def capture(messages, *, proposal, audit=False, **kwargs):
+        if proposal or audit:
+            prompts["review" if audit else "read"] = messages[0]["content"]
+        return generate(messages, proposal=proposal, audit=audit, **kwargs)
+
+    world.model.generate = capture
+    world.send(menu=TopicKind.ORDER)
+    world.say(*(text for _, _, text, _ in DETAILS))
+    world.say("That is all.")
+    for phase in ("read", "review"):
+        assert "more is coming" in prompts[phase]
+        assert "finished only for explicit natural completion" not in prompts[phase]
+
+
 def test_everything_is_in_one_application_database(world):
     with sqlite3.connect(world.settings.application_database) as con:
         tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master")}

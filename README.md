@@ -57,6 +57,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   labelled merchant notes, and one recorded notice sent only after confirmation.
 - [Order-message turn](docs/intake-turn.md) (`wasel_runtime.intake_turn`): bounded tool-call
   loop, semantic review and repair, and reply, moved from the workspace playground (CR-4b step 2).
+  The service shows a summary when it has the name, phone, address and amount,
+  unless the merchant says more details are coming. Approval applies to the current summary.
   Six intake calls per message; every call recorded, with optional application-ledger
   reservations and no spending limit. The playground now supplies that ledger in live mode.
   A post-move intake-only live replay passed (2 calls, USD 0.000603715); this is a wiring
