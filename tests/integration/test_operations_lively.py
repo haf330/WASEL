@@ -273,3 +273,24 @@ def test_moments_refresh_parts_and_stay_off_needs_you(board):
     motion = styles[styles.index("@media(prefers-reduced-motion:no-preference){") :]
     for name in ("closing", "bump", "moment"):
         assert f"html:not(.calm) .{name}{{animation:" in motion
+
+
+def _luminance(colour):
+    channels = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast(a, b):
+    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_soft_ui_text_colours_meet_wcag_aa_on_the_page_surface():
+    # Soft UI (owner, 2026-11-22): one surface; words stay readable (4.5:1), control outlines 3:1.
+    tokens = dict(re.findall(r"--([a-z-]+):(#[0-9a-f]{6})", STYLE))
+    paper = tokens["paper"]
+    for name in ("ink", "muted", "label", "link", "accent-ink", "red", "green"):
+        assert _contrast(tokens[name], paper) >= 4.5, name
+    assert _contrast("#ffffff", tokens["red-fill"]) >= 4.5  # the "Needs you" label
+    assert _contrast(tokens["edge"], paper) >= 3

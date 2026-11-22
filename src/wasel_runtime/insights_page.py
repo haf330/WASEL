@@ -11,9 +11,10 @@ STYLE = """
 .in-page h1{font-size:1.3rem}.in-page h2{margin-top:1.8rem}
 .in-few{color:#6b7280;font-style:italic}
 .in-worse{color:#a1301f;font-weight:600}.in-better{color:#1b6b3a;font-weight:600}
-.in-periods{display:flex;gap:.5rem;margin:.6rem 0}
-.in-periods a{padding:.3rem .7rem;border:1px solid #becbd1;border-radius:4px;color:#24465a;
-text-decoration:none}.in-periods a[aria-current]{background:#24465a;color:#fff}
+.in-periods{display:flex;gap:.3rem;margin:.6rem 0;padding:4px;border-radius:999px;
+box-shadow:var(--inset);width:max-content;max-width:100%}
+.in-periods a{padding:.35rem .9rem;border-radius:999px;color:var(--ink);text-decoration:none}
+.in-periods a[aria-current]{color:var(--accent-ink);font-weight:600;box-shadow:var(--raised-sm)}
 .in-spot{border-top:1px solid #ccd5d7;padding:.6rem 0}.in-spot h3{margin:.2rem 0;font-size:1rem}
 .in-spot p{margin:.2rem 0}.in-page code{font-size:.85rem}
 .in-page a{color:#18546b}
