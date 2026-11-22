@@ -210,7 +210,7 @@ def message_trace(service, message_id: str) -> str | None:
     path = service.settings.span_store
     if service.tracing is None or not Path(path).is_file():
         return None
-    with closing(sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True)) as con:
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as con:
         row = con.execute(
             "SELECT trace_id FROM spans WHERE json_extract(attributes,'$.\"wasel.message\"')=? "
             "ORDER BY start_ns LIMIT 1",
@@ -230,7 +230,11 @@ def send_to_langfuse(service, record: dict, environ=None, transport=None) -> str
     public, secret = environ.get("LANGFUSE_PUBLIC_KEY"), environ.get("LANGFUSE_SECRET_KEY")
     if not public or not secret:
         return "not sent (no Langfuse keys)"
-    trace = message_trace(service, record["subject"])
+    try:
+        trace = message_trace(service, record["subject"])
+    except (sqlite3.Error, OSError) as error:  # the rating is saved already (review 2026-11-22)
+        log.warning("rating not sent to Langfuse: trace store unreadable (%s)", error)
+        return f"not sent (trace store unreadable: {type(error).__name__})"
     if trace is None:
         return "not sent (no trace for this message)"
     host = environ.get("LANGFUSE_HOST", LANGFUSE_EU).rstrip("/")

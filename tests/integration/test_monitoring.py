@@ -39,22 +39,30 @@ def test_targets_count_bad_events_and_mark_too_few(tmp_path):
         spans.add("burst_turn", 31_000 if n < 2 else 2_000, layer="conversation")
     for n in range(6):  # 6 model calls; one fell back and worked, one failed on every route
         root, trace = spans.add("agent_call", 5)
-        if n in (0, 1):  # a first route that failed
-            spans.add("model_route", 5, trace=trace, parent=root, layer="model_provider",
-                      failure="x.y")  # fmt: skip
-        spans.add("model_route", 5, trace=trace, parent=root, layer="model_provider",
-                  failure="x.y" if n == 0 else None)  # fmt: skip
+        model = {"trace": trace, "layer": "model_provider"}
+        request, _ = spans.add(
+            "model_request:decide", 5, parent=root, failure="x.y" if n == 0 else None, **model
+        )
+        for failed in (True, n == 0) if n in (0, 1) else (False,):  # each route: call and try
+            failure = "x.y" if failed else None
+            route, _ = spans.add("model_route", 5, parent=request, failure=failure, **model)
+            call, _ = spans.add("model_call:decide", 5, parent=route, failure=failure, **model)
+            spans.add("model_try", 5, parent=call, failure=failure, **model)
+    geography, trace = spans.add("address_check", 5)  # a call with no route wrapper, one retry
+    call, _ = spans.add("model_call:area", 5, trace=trace, parent=geography, layer="model_provider")
+    spans.add("model_try", 5, trace=trace, parent=call, layer="model_provider", failure="x.y")
+    spans.add("model_try", 5, trace=trace, parent=call, layer="model_provider")
     root, trace = spans.add("send", 5, layer="channel")
     spans.add("frinzo_send", 5, trace=trace, parent=root, layer="channel")  # the same send
 
     events = targets.span_events(load_spans(path, NOW - timedelta(hours=1), LATER))
     assert events["reply"].count(True) == 2 and len(events["reply"]) == 10
-    assert events["model"] == [True, False, False, False, False, False]
+    assert events["model"] == [True, False, False, False, False, False, False]  # one per request
     assert events["send"] == [False]
 
     lines = by_key(targets.status(path, None, LATER))
     assert lines["reply"]["state"] == "missed" and lines["reply"]["bad"] == 2
-    assert lines["model"]["state"] == "missed"  # 1 of 6 is 17%, over 2%
+    assert lines["model"]["state"] == "missed"  # 1 of 7 is 14%, over 2%
     assert lines["send"]["state"] == "too few" and lines["report"]["state"] == "too few"
 
 
@@ -74,16 +82,19 @@ def test_a_good_day_with_a_bad_hour_is_at_risk(tmp_path):
 
 def test_reports_are_timed_from_the_last_answer_before_them(saved):  # noqa: F811
     fast = saved.case
-    slow = saved.opened("ORDER-2")
+    slow = saved.opened("ORDER-2")  # on the same thread as ORDER-1
     alone = saved.opened("ORDER-3")
-    slow_thread = saved.store.thread_for(OTHER, at=NOW)
-    saved.store.add_participant(slow.merchant_id, slow.case_id, slow_thread.thread_id,
+    saved.store.add_participant(slow.merchant_id, slow.case_id, saved.thread,
                                 "merchant", at=NOW)  # fmt: skip
-    for case, thread, minutes in ((fast, saved.thread, 115), (slow, slow_thread.thread_id, 60)):
-        saved.store.record_inbound(
-            thread, "answer", dedupe_key=str(uuid4()), at=NOW + timedelta(minutes=minutes)
+    for case, minutes in ((slow, 60), (fast, 115)):
+        message, _ = saved.store.record_inbound(
+            saved.thread, "answer", dedupe_key=str(uuid4()), at=NOW + timedelta(minutes=minutes)
         )
+        saved.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)
+    for case in (fast, slow):
         proposal(saved, case, "pending", None)  # made at NOW + 2 h
+    # ORDER-2's own answer came an hour before its report: late, although ORDER-1's answer on
+    # the same thread came 5 min before it (review 2026-11-22, finding 7).
     proposal(saved, alone, "pending", None)  # no answer before it: not counted
     found = targets.report_events(
         saved.service.settings.application_database, NOW, NOW + timedelta(hours=3)
@@ -179,6 +190,34 @@ def test_steps_and_gauges_become_numbers():
     assert dict(burn.attributes) == {"target": "reply", "window": "24h"} and burn.value == 0.5
     assert len(points(got["wasel.target_events"])) == 2
     found.stop()
+
+
+def test_provider_calls_are_counted_by_provider_so_one_failing_provider_shows():
+    reader = InMemoryMetricReader()
+    found = monitoring.configure(lambda: {}, alerts_on=False, reader=reader)
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(found.steps)
+    tracer = tracer_provider.get_tracer("test")
+
+    def call(provider, result, name="model_call:decide"):
+        with tracer.start_as_current_span(name) as span:
+            span.set_attribute("wasel.layer", "model_provider")
+            span.set_attribute("wasel.result", result)
+            span.set_attribute("wasel.provider", provider)
+
+    for _ in range(6):
+        call("azure", "failed")
+    for n in range(94):
+        call("OpenAI" if n % 2 else "openai", "ok")  # a reply's label may differ in case
+    call("openai", "failed", name="model_try")  # a try inside a call is not another call
+    got = {(dict(p.attributes)["provider"], dict(p.attributes)["result"]): p.value
+           for p in points(numbers(reader)["wasel.model.calls"])}  # fmt: skip
+    assert got == {("azure", "failed"): 6, ("openai", "ok"): 94}
+    found.stop()
+
+
+def test_the_alerts_gate_reads_the_latest_switch_value():
+    assert grafana.GATE.startswith("last_over_time(wasel_alerts_on[")
 
 
 def test_a_failed_read_still_sends_the_heartbeat():
@@ -281,6 +320,8 @@ def emitted_names() -> set[str]:
         span.set_attribute("wasel.failure.code", "a.b")
         span.set_attribute("wasel.cost_usd", 1)
         span.set_attribute("wasel.fallback_from", "x")
+    with tracer_provider.get_tracer("t").start_as_current_span("model_call:x") as span:
+        span.set_attribute("wasel.layer", "model_provider")
     names = set()
     for metric in numbers(reader).values():
         base = metric.name.replace(".", "_") + ("_seconds" if metric.unit == "s" else "")

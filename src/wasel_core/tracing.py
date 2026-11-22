@@ -153,8 +153,9 @@ def refused(span, reason: str, *, source: Source | str = Source.EXCEPTION, raw: 
     span.set_attribute("wasel.refused_reason", reason[:500])
 
 
-def usage(span, event: dict | None) -> None:
-    """Model, provider, tokens and cost from a model call's usage record."""
+def usage(span, event: dict | None, *, cost: bool = True) -> None:
+    """Model, provider, tokens and cost from a model call's usage record. `cost=False` leaves
+    the cost off a step that only repeats its try's record, so spend sums count it once."""
     if not event:
         return
     _attributes(
@@ -165,7 +166,7 @@ def usage(span, event: dict | None) -> None:
             "gen_ai.usage.input_tokens": event.get("prompt_tokens"),
             "gen_ai.usage.output_tokens": event.get("completion_tokens"),
             "wasel.cached_tokens": event.get("cached_tokens"),
-            "wasel.cost_usd": event.get("reported_cost_usd"),
+            "wasel.cost_usd": event.get("reported_cost_usd") if cost else None,
         },
     )
 

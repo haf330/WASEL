@@ -126,6 +126,17 @@ class SQLiteEvaluationResults:
             ).fetchall()
         return [self._run_row(row) for row in rows]
 
+    def runs_of(self, fingerprint: str) -> list[dict]:
+        """Every saved run of one version (its stamp's fingerprint), newest first, however many
+        runs of other versions were saved since."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT * FROM evaluation_runs WHERE "
+                "json_extract(payload,'$.stamp.fingerprint')=? ORDER BY finished_at DESC",
+                (fingerprint,),
+            ).fetchall()
+        return [self._run_row(row) for row in rows]
+
     def run(self, run_id: str) -> dict:
         """One run with each story's result, tries and graded messages."""
         with self.database.transaction() as con:

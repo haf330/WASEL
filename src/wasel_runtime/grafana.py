@@ -22,7 +22,9 @@ import httpx
 
 DEFAULT_FILE = Path(__file__).resolve().parents[2] / "deploy" / "grafana" / "monitoring.toml"
 NAMES = ("GRAFANA_URL", "GRAFANA_SERVICE_TOKEN", "GRAFANA_ALERT_EMAIL")
-GATE = "max_over_time(wasel_alerts_on[1d]) == 1"
+# The latest switch value sent in the last day: off stops alerts at the next send (a minute), and
+# a service that stopped sending keeps its last value, so "service stopped" can still fire.
+GATE = "last_over_time(wasel_alerts_on[1d]) == 1"
 CONTACT = "wasel-email"
 MORNING = "wasel-morning"  # the daily summary is sent only in this window
 RULE_GROUP = "wasel"

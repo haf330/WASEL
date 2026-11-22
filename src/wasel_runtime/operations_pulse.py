@@ -210,8 +210,11 @@ def pulse(service) -> dict:
         for r in rows
     ]
     counted = today(service, rows)
+    # Target totals are shown too, so a change in them refreshes the page even when no target's
+    # state changes (review 2026-11-22, finding 10).
+    totals = [(line["key"], line["state"], line["events"], line["bad"]) for line in lines or []]
     signature = hashlib.sha256(
-        json.dumps([shown, counted, [e["id"] for e in found]], default=str).encode()
+        json.dumps([shown, counted, [e["id"] for e in found], totals], default=str).encode()
     ).hexdigest()[:16]
     return {
         "counts": counted,

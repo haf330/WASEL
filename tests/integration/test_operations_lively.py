@@ -277,6 +277,26 @@ def test_moments_refresh_parts_and_stay_off_needs_you(board):
         assert f"html:not(.calm) .{name}{{animation:" in motion
 
 
+def test_the_release_warning_is_refreshed_with_the_release_section(board):
+    """Review 2026-11-22, finding 9: the warning is in a part the script replaces."""
+    page = board.client.get("/operations").text
+    assert page.count("id='release-banner'") == 1
+    assert '"#release-banner"' in LIVELY_SCRIPT.read_text(encoding="utf-8")
+
+
+def test_target_totals_change_the_pulse_signature(board, monkeypatch):
+    """Review 2026-11-22, finding 10: 5 of 5 on time becoming 50 of 50 refreshes the page."""
+    from wasel_runtime import targets
+
+    def lines(events):
+        return [{"key": "reply", "reads": "Replies", "state": "met", "events": events, "bad": 0}]
+
+    monkeypatch.setattr(targets, "for_service", lambda service: lines(5))
+    five = board.client.get("/operations/pulse").json()["signature"]
+    monkeypatch.setattr(targets, "for_service", lambda service: lines(50))
+    assert board.client.get("/operations/pulse").json()["signature"] != five
+
+
 def _luminance(colour):
     channels = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
     linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]

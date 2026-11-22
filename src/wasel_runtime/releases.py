@@ -49,9 +49,7 @@ def story_tries(service, fingerprint: str) -> tuple[dict[str, list[dict]], list[
     store = SQLiteEvaluationResults(service.database)
     found: dict[str, list[dict]] = {}
     runs = []
-    for line in store.runs(limit=200):
-        if (line.get("stamp") or {}).get("fingerprint") != fingerprint:
-            continue
+    for line in store.runs_of(fingerprint):
         runs.append(line["run_id"])
         for story in store.run(line["run_id"])["stories"]:
             found.setdefault(story["story"], []).extend(story["tries_detail"])

@@ -189,7 +189,7 @@
 
   const PARTS = [
     ".counts", ".pipeline", "#cases", "#activity", "ol.timeline",
-    "#part-release", "#part-targets", "#part-test-results",
+    "#release-banner", "#part-release", "#part-targets", "#part-test-results",
   ];
   const pause = (ms) => new Promise((done) => window.setTimeout(done, ms));
 

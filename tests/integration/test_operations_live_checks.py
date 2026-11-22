@@ -130,3 +130,24 @@ def test_closed_cases_count_for_seven_days_then_drop_out(saved, world):  # noqa:
         "shop", old.case_id, closed_by="staff", reason="done", at=NOW + timedelta(days=1)
     )
     assert Operations(saved.service).view()["live_quality"]["cases"] == 1  # 9 days ago: out
+
+
+def test_only_messages_that_may_have_reached_someone_are_checked(saved):  # noqa: F811
+    """Review 2026-11-22, finding 8: a message claimed but not yet sent reached no one."""
+    from wasel_core.domain.coordination import OutboundState
+
+    schedule_check(saved)
+    saved.store.claim_outbound(
+        saved.thread, (saved.key,), "ORDER-1: The parcel holder will call you back.",
+        dedupe_key=str(uuid4()), at=NOW,
+    )  # fmt: skip
+    found = row(saved)
+    assert found["checks"]["needs_you"] == [] and found["flags"] == ["Unsent message"]
+
+    unknown, _ = saved.store.claim_outbound(
+        saved.thread, (saved.key,), "ORDER-1: Ok. synthetic:driver-7 will come.",
+        dedupe_key=str(uuid4()), at=NOW,
+    )  # fmt: skip
+    saved.store.record_send_outcome(unknown.model_copy(update={"state": OutboundState.UNKNOWN,
+                                                               "detail": "timeout"}))  # fmt: skip
+    assert [b["check"] for b in row(saved)["checks"]["needs_you"]] == ["rule_no_internal_ids"]

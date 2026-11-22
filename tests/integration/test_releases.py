@@ -205,6 +205,39 @@ def test_one_failure_in_three_passes_and_a_broken_rule_blocks(world, monkeypatch
     assert judged["reasons"] == ["phone-company-record-wrong: broke a rule (an internal id)"]
 
 
+def test_runs_of_other_versions_never_push_out_the_live_baseline(world, monkeypatch):  # noqa: F811
+    service = world.service
+    first = service.version["fingerprint"]
+    ran(service, first)
+    act(service, "release", first)
+    for _ in range(201):  # more runs than any window, all of another version
+        ran(service, "unrelated", {"refused-both-firm": [tried()]})
+    monkeypatch.setattr(service, "version", dict(service.version, fingerprint="candidate"))
+    ran(service, "candidate",
+        phone_company_record_wrong=[tried(False), tried(False), tried(True)])  # fmt: skip
+    judged = releases.verdict(service)
+    assert judged["live"] == first and judged["state"] == "blocked"
+    assert judged["reasons"] == ["phone-company-record-wrong: passes on live, fails 2 of 3 here"]
+
+
+def test_a_run_is_refused_when_its_stories_play_other_coordination_settings(tmp_path, monkeypatch):
+    import shutil
+
+    shutil.copytree(APP / "examples", tmp_path / "examples")
+    service_settings = tmp_path / "examples/service.toml"
+    service_settings.write_text(
+        SIMULATOR.read_text(encoding="utf-8").replace("reminder_hours = 2", "reminder_hours = 8"),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(command, "_credentials", lambda *_: pytest.fail("paid run started"))
+    with pytest.raises(SystemExit, match="other coordination_timings than the version"):
+        command.main(
+            ["run", "--live", "--settings", str(service_settings), "--simulator-settings",
+             str(tmp_path / "examples/simulator.toml")]
+        )  # fmt: skip
+    command.same_coordination(service_settings, service_settings)  # the same: allowed
+
+
 # R4: the start check
 
 

@@ -287,6 +287,12 @@ GATE_STATES = {
 
 
 def _release_banner(release) -> str:
+    """The release warnings, always in one wrapper (empty when there is none), so the live
+    script replaces them with the release section (review 2026-11-22, finding 9)."""
+    return f"<div id='release-banner'>{_release_warnings(release)}</div>"
+
+
+def _release_warnings(release) -> str:
     if not release:
         return ""
     parts = []

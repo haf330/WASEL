@@ -215,6 +215,35 @@ def test_ratings_go_to_langfuse_as_scores_on_the_message_trace(saved):  # noqa: 
     )
 
 
+def test_an_unreadable_trace_store_never_fails_a_saved_rating(saved, monkeypatch):  # noqa: F811
+    """Review 2026-11-22, finding 11: the rating is saved and the page says why it was not sent."""
+    import sqlite3
+
+    message = sent(saved, "ORDER-1: What happened?")
+    Spans(saved.service.settings.span_store).add("send", 5, layer="channel",
+                                                 message=str(message.message_id))  # fmt: skip
+    for name, value in (("LANGFUSE_PUBLIC_KEY", "pk"), ("LANGFUSE_SECRET_KEY", "sk")):
+        monkeypatch.setenv(name, value)
+
+    def unreadable(*_):
+        raise sqlite3.OperationalError("unable to open database file")
+
+    monkeypatch.setattr(ratings, "message_trace", unreadable)
+    page = post(saved, kind="message", subject=str(message.message_id), actor="Owner", **marks())
+    assert "Rating saved; Langfuse: not sent (trace store unreadable: OperationalError)" in page
+    assert len(SQLiteRatings(saved.service.database).latest("message")) == 1
+
+
+def test_the_trace_lookup_reads_a_span_store_whose_path_has_a_hash(tmp_path):
+    from types import SimpleNamespace
+
+    store = tmp_path / "a#b" / "spans.sqlite3"
+    store.parent.mkdir()
+    _, trace = Spans(store).add("send", 5, layer="channel", message="m-1")
+    service = SimpleNamespace(settings=SimpleNamespace(span_store=store), tracing=object())
+    assert ratings.message_trace(service, "m-1") == trace
+
+
 def test_the_calibration_set_is_imported_apart_from_real_cases(saved, tmp_path):  # noqa: F811
     path = tmp_path / "ratings.csv"
     with open(path, "w", newline="", encoding="utf-8") as handle:

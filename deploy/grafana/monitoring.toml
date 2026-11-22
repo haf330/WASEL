@@ -48,9 +48,9 @@ unit = "s"
 queries = [{ expr = "histogram_quantile(0.95, sum by (le, step) (rate(wasel_step_duration_seconds_bucket[15m])))", legend = "{{step}}" }]
 
 [[panel]]
-title = "Model provider: share of tries failing"
+title = "Model provider: share of calls failing"
 unit = "percentunit"
-queries = [{ expr = 'sum by (provider) (rate(wasel_steps_total{layer="model_provider",result!="ok"}[10m])) / sum by (provider) (rate(wasel_steps_total{layer="model_provider"}[10m]))', legend = "{{provider}}" }]
+queries = [{ expr = 'sum by (provider) (rate(wasel_model_calls_total{result!="ok"}[10m])) / sum by (provider) (rate(wasel_model_calls_total[10m]))', legend = "{{provider}}" }]
 
 [[panel]]
 title = "Model fallbacks (last hour)"
@@ -109,7 +109,7 @@ for = "2m"
 key = "provider-failing"
 when = "now"
 summary = "A model provider is failing most calls."
-expr = 'sum by (provider) (increase(wasel_steps_total{layer="model_provider",result!="ok"}[10m])) / sum by (provider) (increase(wasel_steps_total{layer="model_provider"}[10m])) and sum by (provider) (increase(wasel_steps_total{layer="model_provider"}[10m])) >= 5'
+expr = 'sum by (provider) (increase(wasel_model_calls_total{result!="ok"}[10m])) / sum by (provider) (increase(wasel_model_calls_total[10m])) and sum by (provider) (increase(wasel_model_calls_total[10m])) >= 5'
 above = 0.5
 for = "0m"
 

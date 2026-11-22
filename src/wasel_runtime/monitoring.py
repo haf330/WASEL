@@ -77,6 +77,9 @@ class StepNumbers(SpanProcessor):
         self.fallbacks = meter.create_counter(
             "wasel.model.fallbacks", description="Model calls moved to another provider"
         )
+        self.calls = meter.create_counter(
+            "wasel.model.calls", description="Calls to one model provider, with every retry"
+        )
 
     def on_start(self, span, parent_context=None) -> None:
         return None
@@ -104,6 +107,10 @@ class StepNumbers(SpanProcessor):
                 1, {"code": str(code), "who": str(attributes.get("wasel.failure.who") or "")}
             )
         provider = str(attributes.get("wasel.provider") or "unknown")
+        if layer == "model_provider" and name == "model_call":
+            # One provider's handling of one call, after its retries: the provider alert's
+            # numbers, by provider (review 2026-11-22, finding 5).
+            self.calls.add(1, {"provider": provider.casefold(), "result": result})
         cost = attributes.get("wasel.cost_usd")
         if cost is not None:
             try:

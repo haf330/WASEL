@@ -73,7 +73,7 @@ def load_spans(path: Path | None, start: datetime, end: datetime) -> list[dict]:
     """The spans that started in [start, end), read-only; none when tracing is off."""
     if path is None or not Path(path).is_file():
         return []
-    with closing(sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True)) as con:
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as con:
         con.row_factory = sqlite3.Row
         rows = con.execute(
             "SELECT span_id, trace_id, parent_id, name, layer, start_ns, end_ns, result, "

@@ -10,10 +10,10 @@ The numbers are starting guesses (no real traffic yet), reviewed after the first
 """
 
 import sqlite3
-from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from wasel_runtime.insights import ENOUGH, REPLY_TURNS, _ms, load_spans
 
@@ -42,31 +42,32 @@ def span_events(spans: list[dict]) -> dict[str, list[bool]]:
     """For each span-based target, one entry per event: True when it was bad."""
     events: dict[str, list[bool]] = {"reply": [], "model": [], "send": []}
     by_id = {s["span_id"]: s for s in spans}
-    calls: dict[tuple, list[bool]] = defaultdict(list)
     for span in spans:
         failed = span["result"] in ("failed", "gave_up")
         if span["name"] in REPLY_TURNS and span["parent_id"] is None:
             events["reply"].append(_ms(span) > REPLY_LIMIT_MS)
         elif span["layer"] == "model_provider":
-            # One model call is every route or try under the same parent step.
-            calls[(span["trace_id"], span["parent_id"])].append(failed)
+            # One model call is the outermost model step: its routes, calls and tries inside it
+            # are the same call, and it fails only when every fallback and retry failed.
+            parent = by_id.get(span["parent_id"] or "")
+            if parent is None or parent["layer"] != "model_provider":
+                events["model"].append(failed)
         elif span["name"] in SENDS:
             parent = by_id.get(span["parent_id"] or "")
             if parent is not None and parent["name"] in SENDS:
                 continue  # the Frinzo call inside a case message is the same send
             events["send"].append(failed)
-    events["model"] = [all(tries) for tries in calls.values()]
     return events
 
 
 def report_events(database_path, start: datetime, end: datetime) -> list[bool]:
     """Each first report made in the window: True when it came more than 15 min after the last
-    answer received on the case's threads before it. Reports with no answer before them (the
-    agent reported from company facts alone) are not counted."""
+    answer attached to the case before it. Reports with no answer before them (the agent reported
+    from company facts alone) are not counted."""
     if database_path is None:
         return []
     try:
-        con = sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)
+        con = sqlite3.connect(Path(database_path).resolve().as_uri() + "?mode=ro", uri=True)
     except sqlite3.Error:
         return []
     with closing(con):
@@ -84,10 +85,12 @@ def report_events(database_path, start: datetime, end: datetime) -> list[bool]:
                 continue
             answers = [
                 datetime.fromisoformat(at)
+                # Only replies saved as being about this case: a reply about another order on
+                # the same thread is not this case's answer (review 2026-11-22, finding 7).
                 for (at,) in con.execute(
                     "SELECT json_extract(m.payload,'$.received_at') FROM coordination_messages m "
-                    "JOIN coordination_participants p ON p.thread_id=m.thread_id "
-                    "WHERE p.case_id=? AND m.direction='inbound'",
+                    "JOIN coordination_message_cases l ON l.message_id=m.message_id "
+                    "WHERE l.case_id=? AND m.direction='inbound'",
                     (case_id,),
                 )
                 if at

@@ -158,7 +158,8 @@ class OpenRouterModel:
                         _finish_reason(try_span, reply)
                         content = self._content(reply, context, time.monotonic() - started)
                         tracing.usage(try_span, _last_model_event(context))
-                    tracing.usage(call, _last_model_event(context))
+                    # The try carries the cost; the call repeats the rest (review 2026-11-22).
+                    tracing.usage(call, _last_model_event(context), cost=False)
                     _attributes_tries(call, number)
                     tracing.content(call, "output", content)
                     return content

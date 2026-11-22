@@ -1131,7 +1131,9 @@ page; runs are started from the command line, never from the page.
 
 The same checks run on real coordination cases (`wasel_core.evaluation.live`,
 `wasel_runtime.live_checks`), worked out from the saved messages when the page is read: no model
-call, no new table, no change to the agent. A message that broke a rule a real person would see
+call, no new table, no change to the agent. Only messages that may have reached the person are
+checked (sent, delivery unknown, or marked sent by staff; not one only claimed or whose send
+failed). A message that broke a rule a real person would see
 (customer contacted, an internal id, letters from another alphabet, a system label such as
 "parcel holder") adds "Message broke a rule: …" to the case's "needs you" reasons; the manager
 not addressed as "you" and questions over the limit before the first report are shown and counted
@@ -1166,16 +1168,17 @@ insights-weekly [--week YYYY-MM-DD]` (a Monday; made once per week).
 
 The operations page shows **Service targets** for the last 24 hours (`wasel_runtime.targets`, the
 one definition of each target, worked out from the span store and the application database):
-replies to a person within 30 s (5% may miss), model calls that work after any fallback (2%),
-messages sent and confirmed (1%), and reports within 15 minutes of the last answer received before
-them (5%). Each reads met, at risk (the last hour is using the allowance more than 14.4 times too
+replies to a person within 30 s (5% may miss), model calls that work after any fallback (2%; one
+request counts once, however many routes and retries it took), messages sent and confirmed (1%),
+and reports within 15 minutes of the last answer attached to that case before them (5%). Each reads met, at risk (the last hour is using the allowance more than 14.4 times too
 fast), missed, or too few to judge (under 5 events). These are starting guesses until there is
 real traffic.
 
 With `GRAFANA_OTLP_ENDPOINT` (the stack's OTLP gateway, ending in `/otlp`), `GRAFANA_INSTANCE_ID`
 and `GRAFANA_OTLP_TOKEN` set (in the environment or the ignored `.env` that `serve` reads), the
 service sends numbers to Grafana Cloud every minute by OpenTelemetry (`wasel_runtime.monitoring`):
-steps by name, part and result; step times; failures by catalog code; model cost and fallbacks;
+steps by name, part and result; step times; failures by catalog code; model cost (counted once,
+on each try); calls per model provider and result; fallbacks;
 the heartbeat, workers, queues, "needs you", broken rules waiting for review, stuck cases, and each
 target's allowance used over 1 and 24 hours. Only counts and timings are sent, never message text
 or names. Without all three keys nothing is sent; `service.monitoring_grafana = false` turns
@@ -1191,14 +1194,15 @@ uv run python -m wasel_runtime.monitoring grafana-load [--credentials .env] [--d
 which needs `GRAFANA_URL`, `GRAFANA_SERVICE_TOKEN` (a service account with editor rights) and
 `GRAFANA_ALERT_EMAIL` (kept out of the repository), and replaces the stack's notification policy
 tree with WASEL's. Right-away email alerts: the heartbeat stops for 5 minutes, a worker or timer
-stops, a model provider fails most calls over 10 minutes, model spend over USD 2 in an hour, a
+stops, a model provider fails most of its own calls over 10 minutes, model spend over USD 2 in an hour, a
 broken message rule waits for review, or a target burns its allowance fast. A daily summary at
 08:00 Beirut: a target missed over 24 hours, stuck cases, messages that may not have arrived.
 Every alert waits for `service.monitoring_alerts = true` (default false, set once the service is
 really hosted, so a sleeping laptop does not read as "the service stopped"). Spending is alerted
 only, never stopped. Checked against a real Grafana Cloud stack on 2026-11-22 (numbers stored
 under these names, rules healthy, two alerts set off on purpose and both emails received).
-The alerts switch on the operations page overrides `service.monitoring_alerts` once used.
+The alerts switch on the operations page overrides `service.monitoring_alerts` once used; rules
+read the latest value sent, so switching off stops alerts at the next send (within a minute).
 
 ## Version, switches and the release gate
 
@@ -1208,7 +1212,9 @@ and the behaviour settings (coordination limits and timings; the service's order
 retries, review and model choices). Paths, addresses, people, tracing, monitoring and switches
 are left out. The service, its traces (`wasel.version.fingerprint`), scorecard runs (their stamp)
 and releases all carry it; a test run counts for a version when it was run with that service's
-settings file (`--settings`) and the same agent model file.
+settings file (`--settings`) and the same agent model file. A run is refused before any paid call
+when `--simulator-settings` (what the stories play) has other coordination limits or timings than
+`--settings`. The gate reads every saved run of a version, however many other runs came since.
 
 **Switches** on the operations page ("Version and release"), each recorded with the typed name,
 time and an optional reason, the latest deciding (`wasel_runtime.controls`): the coordination

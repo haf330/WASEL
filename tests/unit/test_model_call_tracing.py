@@ -86,6 +86,10 @@ def test_a_retry_then_a_fallback_reads_as_routes_calls_and_tries(recorded):
     a = last_try["attributes"]
     assert a["gen_ai.usage.input_tokens"] == 120 and a["gen_ai.usage.output_tokens"] == 8
     assert a["wasel.cached_tokens"] == 100 and a["wasel.cost_usd"] == "0.000031"
+    # The cost is on the try alone, so spend sums count it once (review 2026-11-22, finding 4).
+    assert [s["name"] for s in spans if "wasel.cost_usd" in s["attributes"]] == ["model_try"]
+    ok_call = next(s for s in spans if s["parent_id"] == openai["span_id"])
+    assert ok_call["attributes"]["gen_ai.usage.input_tokens"] == 120
     assert a["gen_ai.response.finish_reasons"] == ["stop"] and a["wasel.provider"] == "OpenAI"
     azure_call = next(s for s in spans if s["parent_id"] == azure["span_id"])
     assert azure_call["attributes"]["wasel.tries"] == 2

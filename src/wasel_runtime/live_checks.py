@@ -28,10 +28,14 @@ def for_case(db, store, case: CoordinationCase) -> dict:
     key = case.merchant_id, case.case_id
     roles = {str(p.thread_id): str(p.role) for p in store.participants(*key)}
     messages = []
+    # Only messages that may have reached the person: sent, delivery unknown, or marked sent by
+    # staff. A claim not yet sent, or a failed send, reached no one (review 2026-11-22, 8).
     for thread_id, payload in db.execute(
         "SELECT m.thread_id, m.payload FROM coordination_message_cases l "
         "JOIN coordination_messages m ON l.message_id=m.message_id "
-        "WHERE l.case_id=? AND m.direction='outbound' ORDER BY m.sequence",
+        "WHERE l.case_id=? AND m.direction='outbound' AND (m.state IN ('sent','unknown') "
+        "OR EXISTS (SELECT 1 FROM coordination_marked_sent s WHERE s.message_id=m.message_id)) "
+        "ORDER BY m.sequence",
         (str(case.case_id),),
     ):
         message = OutboundMessage.model_validate_json(payload)

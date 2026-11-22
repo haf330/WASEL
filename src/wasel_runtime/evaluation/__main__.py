@@ -150,12 +150,30 @@ def _fingerprint(settings: Path, agent_settings: Path) -> dict:
     return {"fingerprint": found["fingerprint"], "changes": found["changes"]}
 
 
+def same_coordination(simulator_settings: Path, settings: Path) -> None:
+    """The stories play the coordination limits and timings of `--simulator-settings`, but the
+    run is saved under the version of `--settings`; refuse a run where the two differ, so the
+    release gate never counts a test of other settings (review 2026-11-22, finding 1)."""
+    from wasel_runtime.settings import load_settings
+    from wasel_runtime.version import TOP_BEHAVIOUR
+
+    played = load_settings(simulator_settings).model_dump(mode="json")
+    saved = load_settings(settings).model_dump(mode="json")
+    differ = [key for key in TOP_BEHAVIOUR if played[key] != saved[key]]
+    if differ:
+        raise SystemExit(
+            f"The stories would play other {' and '.join(differ)} than the version the run is "
+            f"saved for: make them the same in {simulator_settings} and {settings}."
+        )
+
+
 def _run(stories, args) -> int:
     if not args.live:
         raise SystemExit("A run makes paid model calls: add --live to confirm.")
     drafts = [s["story"] for s in stories if not s.get("approved")]
     if drafts and not args.allow_draft:
         raise SystemExit("Endings not approved by the owner: " + ", ".join(drafts))
+    same_coordination(args.simulator_settings, args.settings)
     store = _results_store(args.settings)
     _credentials(args.env_file)
     started = datetime.now(UTC)
