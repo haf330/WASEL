@@ -208,6 +208,13 @@ _ENTRIES = (
         Who.STAFF,
     ),
     _F("case.no_merchant_contact", "There is no contact for the merchant.", False, Who.STAFF),
+    # M156: the points design's safety stop, 8 questions in a case before the report.
+    _F(
+        "case.question_limit",
+        "The case reached its question limit before a report.",
+        False,
+        Who.STAFF,
+    ),
     _F(
         "case.no_reachable_holder",
         "Nobody holding the parcel can be reached.",
@@ -424,6 +431,7 @@ RAW: dict[tuple[Source, str], str] = {
     (Source.CASE_FLAG, "staff_decision_unclear"): "case.staff_decision_unclear",
     (Source.CASE_FLAG, "no_branch_manager"): "config.no_branch_manager",
     (Source.CASE_FLAG, "no_merchant_contact"): "case.no_merchant_contact",
+    (Source.CASE_FLAG, "question_limit"): "case.question_limit",
     (Source.CASE_FLAG, "no_reachable_holder"): "case.no_reachable_holder",
     (Source.CASE_FLAG, "proposal_not_sent"): "case.proposal_not_sent",
     (Source.CASE_FLAG, "send_outcome_unresolved"): "case.send_outcome_unresolved",

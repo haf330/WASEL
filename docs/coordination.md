@@ -205,6 +205,39 @@ code (408, 429, 500, 502, 503, 504, or a `rate_limit_exceeded` type) is retried 
 with the configured pauses. The model tries the settings' candidates in order: when the first stays
 temporarily unavailable after its retries, the next one is used, and a `model_fallback` event is recorded.
 
+### Case points (M156, off by default)
+
+`coordination_memory = "points"` in the service settings (default `"notes"`) gives the
+investigator a checked memory (`wasel_core.coordination.investigation.points`). Code draws up
+the case's points: the facts every report covers (cancellation: the holder's own account, why
+delivery failed, what the customer said, whether this trip is possible; delay: the holder's
+account, why, and what the holder will do next and by when), plus the playbook's tests for the
+recorded reason, plus points the decider adds as `new: …`. Points are open, asked, vague,
+settled, disputed or unavailable, folded from append-only trace events (`point_asked`,
+`point_update`, `point_added`).
+
+After each reply a memory writer call (`write_memory`, Luna at low reasoning) proposes point
+updates. Code accepts one only when its quote is found word for word in the cited new reply;
+otherwise the answer goes back for correction. A vague point gets one follow-up, then becomes
+unavailable.
+
+Code keeps these limits, before the report only:
+- every question names the open point it serves;
+- a settled, disputed or unavailable point is not asked again;
+- one follow-up per point and person;
+- 3 question rounds per person (reminders, the details check and the manager do not count);
+- a safety stop at 8 questions for the case, which flags it `question_limit` for staff.
+
+Once every core point is settled, disputed or unavailable, further questions are refused, so the
+decider reports, watches quietly or closes.
+
+The decider sees the points, the question rounds and "enough to act". It also gets the newest
+six messages plus those the open points cite; `check: transcript` shows every message for the
+rest of the wake. The settings value is part of the version fingerprint.
+
+Tested offline with scripted models only (`tests/integration/test_investigation_points.py`). It
+has not run on a live model yet (owner, 2026-11-22).
+
 ### Live model
 
 ```bash

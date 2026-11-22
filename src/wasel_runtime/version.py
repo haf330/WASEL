@@ -26,7 +26,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]
 PATH_KEYS = ("usage_ledger", "diagnostics_file")
-TOP_BEHAVIOUR = ("coordination_limits", "coordination_timings")
+TOP_BEHAVIOUR = ("coordination_limits", "coordination_timings", "coordination_memory")
 SERVICE_BEHAVIOUR = (
     "semantic_review",
     "lookup_wait_seconds",

@@ -26,6 +26,7 @@ from pydantic import Field, ValidationError, create_model, model_validator
 from wasel_core import tracing
 from wasel_core.coordination.agent import WakeOutcome
 from wasel_core.coordination.investigation import base
+from wasel_core.coordination.investigation import points as case_points
 from wasel_core.coordination.investigation.base import ROLE_LIMITS
 from wasel_core.coordination.investigation.evidence import EvidenceMixin
 from wasel_core.coordination.investigation.progress import ProgressMixin
@@ -61,8 +62,13 @@ CARDS = {
 }
 
 
-def prompts_for(card):
+# M156: the points design adds its own section to the decide prompt; "notes" leaves it out.
+MEMORY_SECTION = {"notes": "", "points": CORE.pop("decide_points") + "\n"}
+
+
+def prompts_for(card, memory="notes"):
     result = dict(CORE)
+    result["decide"] = result["decide"].replace("{{memory}}", MEMORY_SECTION[memory])
     for name in ("decide", "write_report"):
         for slot, value in CARDS[card].items():
             result[name] = result[name].replace("{{" + slot + "}}", value)
@@ -77,7 +83,11 @@ PROMPT = prompts_for("cancellation")
 PROMPT_VERSION = (
     "coordination-investigation:"
     + hashlib.sha256(
-        json.dumps({"core": CORE, "cards": CARDS}, sort_keys=True, ensure_ascii=False).encode()
+        json.dumps(
+            {"core": CORE, "cards": CARDS, "memory": MEMORY_SECTION},
+            sort_keys=True,
+            ensure_ascii=False,
+        ).encode()
         + (HERE / "playbook.json").read_bytes()
         + (HERE / "delay_playbook.json").read_bytes()
         + (HERE / "roles.json").read_bytes()
@@ -201,6 +211,7 @@ def runtime_identity():
         "rules_cards": CARDS,
         "prompt_cores": CORE,
         "delay_prompts": prompts_for("delay"),
+        "points_prompts": {card: prompts_for(card, "points")["decide"] for card in CARDS},
         "delay_schemas": {
             "decide": DelayDecideStep.model_json_schema(),
             "write_report": DelayReport.model_json_schema(),
@@ -254,6 +265,9 @@ class Ask(Record):
     to: Literal["merchant", "parcel_holder"]
     holder_step: int | None = None
     kind: Literal["question", "request"]
+    # M156: with the points design, the open point this question serves (an `id` from `points`,
+    # or "new: <what you need>" for a fact no point covers). Ignored without points.
+    point: str | None = Field(default=None, max_length=200)
     about: str = Field(max_length=160)
     question: str = Field(max_length=400)
     answers: tuple[LikelyAnswer, ...] = Field(min_length=2, max_length=3)
@@ -278,7 +292,7 @@ class DecideStep(Record):
     ledger: tuple[LedgerUpdate, ...] = ()
     thinking: str
     next: Literal["check", "ask", "tell", "report", "handoff", "wait", "close"]
-    check: Literal["order_steps", "order_details", "earlier_cases"] | None = None
+    check: Literal["order_steps", "order_details", "earlier_cases", "transcript"] | None = None
     refresh_reason: str | None = Field(default=None, max_length=400)
     ask: tuple[Ask, ...] = Field(default=(), max_length=2)
     tell: Tell | None = None
@@ -405,6 +419,7 @@ SCHEMAS = {
     "decide": DecideStep,
     "translate": Translation,
     "write_report": Report,
+    "write_memory": case_points.MemoryWrite,
 }
 
 
@@ -437,7 +452,8 @@ class ModelCalls:
                 schema.model_json_schema(),
                 f"investigation_{name}_{card if card == 'delay' else 'staff'}",
             )
-        messages = [{"role": "system", "content": prompts_for(card)[name]}]
+        memory = "points" if isinstance(content, dict) and "points" in content else "notes"
+        messages = [{"role": "system", "content": prompts_for(card, memory)[name]}]
         if name in SPLIT_CALLS and isinstance(content, dict):
             messages += case_file_messages(content)
         else:
@@ -733,7 +749,163 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     # The decider reads replies itself; code keeps them word for word.
 
     async def _read_replies(self, tools) -> None:
+        """M156 (AM2): with the points design, the memory writer reads replies that arrived since
+        it last read the case, once per wake; code accepts only updates whose quote is found word
+        for word in the cited new reply."""
+        if not self._points_mode():
+            return None
+        numbers = self._message_numbers(tools)
+        upto = max((e.data["upto"] for e in self._events(tools, "memory_read")), default=0)
+        participants = tools._participants()
+        new = {}
+        for message in tools._messages():
+            number = numbers[str(message.message_id)]
+            if isinstance(message, InboundMessage) and number > upto and message.text.strip():
+                new[number] = (participants[message.thread_id].role.value, message.text)
+        if not new:
+            return None
+        points = self._points(tools)
+        served = {e.data["question"]: e.data["point"] for e in self._events(tools, "point_asked")}
+        content = {
+            "points": [
+                {"id": p.id, "label": p.label, "state": p.state, "who_could_know": list(p.who)}
+                | ({"quote": p.quote} if p.quote else {})
+                for p in points.values()
+            ],
+            "questions": [
+                {
+                    "id": e.data["id"],
+                    "to": e.data["to"],
+                    "question": e.data["question"],
+                    "point": served.get(e.data["id"]),
+                }
+                for e in self._events(tools, "open_asked")
+            ],
+            "new_replies": [
+                {"number": n, "from": who, "text": text} for n, (who, text) in sorted(new.items())
+            ],
+        }
+        texts = {n: text for n, (_, text) in new.items()}
+
+        def check(write):
+            problems = case_points.check_updates(write, points, texts)
+            return "; ".join(problems) if problems else None
+
+        written = await self._call(tools, "write_memory", content, check=check)
+        for update in written.updates:
+            self._trace(tools.case, "point_update", by="writer", **update.model_dump(mode="json"))
+        self._trace(tools.case, "memory_read", upto=max(new))
         return None
+
+    def _points_mode(self) -> bool:
+        return getattr(self.policy, "coordination_memory", "notes") == "points"
+
+    def _points(self, tools) -> dict:
+        """The case points (M156): code's list for this kind of case, folded with saved events."""
+        reason = self._reason(tools)
+        if is_cancellation(tools.store, tools.case):
+            kind, playbook = "cancellation", playbook_for(reason)
+        else:
+            kind, playbook = "delay", delay_playbook_for(reason)
+        trace = tools.store.case_trace(tools.merchant_id, tools.case.case_id)
+        added = [
+            (e.data["point"], e.data["label"], tuple(e.data["who"]))
+            for e in trace
+            if e.kind == "point_added"
+        ]
+        points = case_points.catalogue(kind, playbook, added)
+        return case_points.fold(points, [e for e in trace if e.kind.startswith("point_")])
+
+    def _rounds(self, tools) -> dict:
+        """Questions each person had before the report (AM4); the Branch Manager is not counted."""
+        used: dict = {}
+        for event in self._events(tools, "open_asked"):
+            role = event.data["to"]
+            if role != CoordinationRole.BRANCH_MANAGER.value:
+                used[role] = used.get(role, 0) + 1
+        return used
+
+    def _limits_apply(self, tools, stage) -> bool:
+        return (
+            self._points_mode()
+            and stage == "investigating"
+            and tools._proposal() is None
+            and not self._manager_task(tools)
+        )
+
+    async def _ask_with_points(self, case, tools, stage, asks) -> list[str] | None:
+        """M156 guards before any question goes out (AM4, AM6). Returns problems, or None to go on
+        with the asks (each then names a point the caller records)."""
+        if not self._limits_apply(tools, stage):
+            return None
+        points = self._points(tools)
+        if case_points.enough_to_act(points):
+            return [
+                "Every core point is settled, disputed or unavailable: you have enough to act. "
+                "Report, quietly watch an agreed next step, or close; no more questions."
+            ]
+        if sum(self._rounds(tools).values()) >= case_points.ROUNDS_PER_CASE:
+            issue = (
+                f"The case reached {case_points.ROUNDS_PER_CASE} questions before a report "
+                "(safety stop)."
+            )
+            self._trace(case, "open_handoff", issue=issue, next_owner="staff")
+            tools.store.flag_case(
+                tools.merchant_id, case.case_id, reason="question_limit", at=tools.clock()
+            )
+            tools.finished = "flagged"
+            return []
+        problems = []
+        for ask in asks:
+            named = (ask.point or "").strip()
+            if not named:
+                problems.append(
+                    "Name in `point` the open point this question serves (an `id` from "
+                    "`points`), or `new: <the fact>`."
+                )
+                continue
+            if named.lower().startswith("new:"):
+                label = named[4:].strip()
+                if not label:
+                    problems.append("`new:` needs the fact the question is for.")
+                continue
+            point = points.get(named)
+            if point is None:
+                problems.append(f"{named} is not a point of this case; use an `id` from `points`.")
+                continue
+            if point.state in case_points.DONE:
+                problems.append(
+                    f"Point {named} is {point.state}"
+                    + (f" (message {point.message}: “{point.quote}”)" if point.quote else "")
+                    + ": do not ask about it again; use what it holds."
+                )
+                continue
+            role = ask.to
+            asked_this = [
+                e
+                for e in self._events(tools, "point_asked")
+                if e.data["point"] == named and e.data["to"] == role
+            ]
+            if len(asked_this) > case_points.FOLLOW_UPS_PER_POINT:
+                problems.append(
+                    f"Point {named} was already asked of the {role} with one follow-up: put what "
+                    "is still missing in the report as unknown."
+                )
+                continue
+            if self._rounds(tools).get(role, 0) >= case_points.ROUNDS_PER_PERSON:
+                self._trace(
+                    case,
+                    "point_update",
+                    by="code",
+                    point=named,
+                    state="unavailable",
+                    why=f"the {role} reached the question limit before the report",
+                )
+                problems.append(
+                    f"The {role} has had {case_points.ROUNDS_PER_PERSON} questions, the limit "
+                    "before the report: what they have not said goes into the report as unknown."
+                )
+        return problems or None
 
     def _facts(self, tools) -> list[dict]:
         participants = tools._participants()
@@ -934,10 +1106,49 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         ]
         view["your_notes"] = self._notes_view(tools)
         view["questions_asked"] = self._ledger(tools)
+        if self._points_mode():
+            self._points_view(tools, view)
         view["your_last_thinking"] = self._last(tools, "thinking")
         if not_done:
             view["not_done"] = not_done
         return view
+
+    def _record_point_asked(self, case, tools, named) -> None:
+        asked = self._events(tools, "open_asked")[-1].data
+        if named.lower().startswith("new:"):
+            count = len(self._events(tools, "point_added"))
+            pid = f"X{count + 1}"
+            self._trace(
+                case, "point_added", point=pid, label=named[4:].strip()[:200], who=[asked["to"]]
+            )
+            named = pid
+        self._trace(case, "point_asked", point=named, question=asked["id"], to=asked["to"])
+
+    # AM5: the newest messages stay in full; older ones are summed up in the points.
+    RECENT_MESSAGES = 6
+
+    def _points_view(self, tools, view) -> None:
+        points = self._points(tools)
+        view["points"] = case_points.view(points)
+        used = self._rounds(tools)
+        view["question_rounds"] = {
+            "limit_per_person": case_points.ROUNDS_PER_PERSON,
+            "limit_per_case": case_points.ROUNDS_PER_CASE,
+            "used": used,
+            "applies": tools._proposal() is None and not self._manager_task(tools),
+        }
+        view["enough_to_act"] = case_points.enough_to_act(points)
+        if getattr(tools, "show_all_messages", False):
+            return
+        cited = {
+            p.message for p in points.values() if p.message and p.state not in case_points.DONE
+        }
+        messages = view["messages"]
+        keep = {m["number"] for m in messages[-self.RECENT_MESSAGES :]} | cited | {0}
+        shown = [m for m in messages if m["number"] in keep]
+        if len(shown) < len(messages):
+            view["messages_left_out"] = len(messages) - len(shown)
+        view["messages"] = shown
 
     def _last(self, tools, key):
         steps = self._events(tools, "open_step")
@@ -1186,6 +1397,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             ]
         if step.next == "quiet_wait":
             return await self._quiet_wait(case, tools, step)
+        if step.next == "check" and step.check == "transcript":
+            # M156 (AM5): the full transcript stays one lookup away.
+            if not self._points_mode():
+                return ["Every message is already in `messages`."]
+            tools.show_all_messages = True
+            return []
         if step.next == "check":
             if step.check is None:
                 return ["next is check, but check is empty."]
@@ -1239,9 +1456,14 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 return ["next is ask, but ask is empty."]
             if len({ask.to for ask in step.ask}) < len(step.ask):
                 return ["One question per person: two asks must go to different people."]
+            guarded = await self._ask_with_points(case, tools, stage, step.ask)
+            if guarded is not None:
+                return guarded
             problems = []
             for ask in step.ask:
                 problems += await self._ask(case, tools, ask)
+                if not problems and self._points_mode() and ask.point:
+                    self._record_point_asked(case, tools, ask.point.strip())
             return problems
         if step.next == "tell":
             if step.tell is None:

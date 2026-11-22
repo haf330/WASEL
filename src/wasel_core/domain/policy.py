@@ -1,6 +1,6 @@
 """Deployment-supplied shared settings; no per-merchant rule engine."""
 
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, StrictBool, model_validator
 
@@ -73,6 +73,9 @@ class CompanyPolicy(Record):
     branch_managers: tuple[BranchRecipient, ...] = ()
     branch_staff: tuple[BranchRecipient, ...] = ()
     coordination_timings: CoordinationTimings = CoordinationTimings()
+    # M156 (owner, 2026-11-22): the coordination agent's memory. "notes" is the design in use;
+    # "points" keeps checked case points and question limits. Off until it scores better (AM8).
+    coordination_memory: Literal["notes", "points"] = "notes"
 
     @model_validator(mode="after")
     def check_pickup_recipients(self) -> Self:

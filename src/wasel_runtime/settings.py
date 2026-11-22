@@ -157,6 +157,8 @@ class RuntimeSettings(Record):
     branch_managers: tuple[BranchRecipient, ...] = ()
     branch_staff: tuple[BranchRecipient, ...] = ()
     coordination_timings: CoordinationTimings = CoordinationTimings()
+    # M156: the coordination agent's memory design; "points" is off until it scores better.
+    coordination_memory: Literal["notes", "points"] = "notes"
     service: ServiceSettings = ServiceSettings()
 
     @model_validator(mode="after")
@@ -250,6 +252,7 @@ class FilePolicy:
             branch_managers=settings.branch_managers,
             branch_staff=settings.branch_staff,
             coordination_timings=settings.coordination_timings,
+            coordination_memory=settings.coordination_memory,
         )
 
     def get_policy(self) -> CompanyPolicy:

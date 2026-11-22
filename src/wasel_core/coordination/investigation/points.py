@@ -1,0 +1,279 @@
+"""Case points: the coordination agent's checked memory (M156, owner 2026-11-22).
+
+A case keeps a short list of the facts it needs. Code draws the list up when it is read; nothing
+about the list is the model's to invent (AM1): the facts every report covers for this kind of case
+(core points), plus the playbook's tests for the recorded reason (optional points), plus any point
+the decider adds with a reason. Each point has one state, folded from append-only trace events:
+
+- open: not yet asked;
+- asked: a question naming it went out and no reply has settled it;
+- vague: a reply touched it without answering it (one follow-up allowed, AM7);
+- settled: a reply answered it; an exact quote and its message number are kept;
+- disputed: two first-hand accounts differ;
+- unavailable: the person who could know said they do not, the question limit was reached, or a
+  follow-up was still vague.
+
+A small model call (the memory writer) proposes updates after each reply; code accepts an update
+only when its quote is found word for word in the cited new message (AM2). A settled point changes
+only on a newer message (AM3). Code also keeps the question limits: an ask names an open point,
+one follow-up per point and person, 3 question rounds per person before the report, and a safety
+stop at 8 for the whole case (AM4). Once every core point is settled, unavailable or disputed,
+no more questions are asked (AM6).
+"""
+
+import re
+import unicodedata
+
+from pydantic import Field
+
+from wasel_core.domain.records import Record
+
+STATES = ("open", "asked", "vague", "settled", "disputed", "unavailable")
+DONE = frozenset({"settled", "disputed", "unavailable"})
+WRITER_STATES = ("settled", "vague", "disputed", "unavailable")
+
+# AM4 (owner, 2026-11-22): rounds, not questions in one message. Reminders, the details check and
+# plain updates are not questions; the Branch Manager is not counted.
+ROUNDS_PER_PERSON = 3
+ROUNDS_PER_CASE = 8
+FOLLOW_UPS_PER_POINT = 1  # after the first question, per person
+
+# Core points: what every report for this kind of case covers (the decide prompt's report topics).
+# `who` names the roles that could know; a relay keeps its source in the quote.
+CORE = {
+    "cancellation": (
+        (
+            "A1",
+            "The parcel holder's own account of what happened",
+            ("parcel_holder", "branch_staff"),
+        ),
+        (
+            "A2",
+            "Why delivery failed, beyond the reason the record repeats",
+            ("parcel_holder", "merchant", "branch_staff"),
+        ),
+        (
+            "A3",
+            "What the customer said, passed on by the merchant or the holder",
+            ("merchant", "parcel_holder"),
+        ),
+        (
+            "A4",
+            "Whether delivery on this trip is still possible, and why",
+            ("parcel_holder", "merchant"),
+        ),
+    ),
+    "delay": (
+        (
+            "A1",
+            "The parcel holder's own account of what happened",
+            ("parcel_holder", "branch_staff"),
+        ),
+        (
+            "A2",
+            "Why delivery failed, beyond the reason the record repeats",
+            ("parcel_holder", "merchant", "branch_staff"),
+        ),
+        (
+            "A5",
+            "What the holder will do next and by when, or why they cannot",
+            ("parcel_holder", "branch_staff"),
+        ),
+    ),
+}
+OPTIONAL = {
+    "cancellation": (
+        (
+            "A6",
+            "Any limit people gave for the next delivery, in their words",
+            ("merchant", "parcel_holder"),
+        ),
+    ),
+    "delay": (
+        (
+            "A3",
+            "What the customer said, passed on by the merchant or the holder",
+            ("merchant", "parcel_holder"),
+        ),
+        (
+            "A4",
+            "Whether delivery on this trip is still possible, and why",
+            ("parcel_holder", "merchant"),
+        ),
+        (
+            "A6",
+            "Any limit people gave for the next delivery, in their words",
+            ("merchant", "parcel_holder"),
+        ),
+    ),
+}
+
+
+class Point(Record):
+    id: str
+    label: str
+    core: bool
+    who: tuple[str, ...]
+    state: str = "open"
+    quote: str | None = None
+    message: int | None = None
+    reason: str | None = None
+    asked: tuple[str, ...] = ()  # question ids
+
+
+class MemoryUpdate(Record):
+    """The memory writer's reading of one point after new replies."""
+
+    point: str = Field(max_length=40)
+    state: str = Field(pattern="^(settled|vague|disputed|unavailable)$")
+    message: int = Field(strict=True, gt=0)
+    quote: str = Field(min_length=1, max_length=400)
+    why: str = Field(max_length=300)
+
+
+class MemoryWrite(Record):
+    """Zero or more point updates; an empty list when the new replies touch no point."""
+
+    updates: tuple[MemoryUpdate, ...] = Field(default=(), max_length=12)
+
+
+def _tests(view) -> list[tuple[str, str, tuple[str, ...]]]:
+    """Every playbook test (id, question, who) found in the playbook view for this case."""
+    found = []
+
+    def walk(value):
+        if isinstance(value, dict):
+            if {"id", "question", "who"} <= value.keys():
+                who = value["who"]
+                found.append(
+                    (
+                        value["id"],
+                        value["question"],
+                        tuple(who) if isinstance(who, list) else (who,),
+                    )
+                )
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(view)
+    seen, unique = set(), []
+    for item in found:
+        if item[0] not in seen:
+            seen.add(item[0])
+            unique.append(item)
+    return unique
+
+
+def catalogue(kind: str, playbook: dict, added=()) -> dict[str, Point]:
+    """The case's points before any update: core, the playbook's tests, then decider-added ones."""
+    points = {}
+    for pid, label, who in CORE[kind]:
+        points[pid] = Point(id=pid, label=label, core=True, who=who)
+    for pid, label, who in OPTIONAL[kind]:
+        points.setdefault(pid, Point(id=pid, label=label, core=False, who=who))
+    for pid, label, who in _tests(playbook):
+        points.setdefault(pid, Point(id=pid, label=label, core=False, who=who))
+    for pid, label, who in added:
+        points.setdefault(pid, Point(id=pid, label=label, core=False, who=who))
+    return points
+
+
+def fold(points: dict[str, Point], events) -> dict[str, Point]:
+    """Apply `point_asked` and `point_update` trace events in order (append-only memory)."""
+    asks_by_point: dict[str, list[str]] = {}
+    for event in events:
+        data = event.data
+        pid = data.get("point")
+        if pid not in points:
+            continue
+        point = points[pid]
+        if event.kind == "point_asked":
+            asks_by_point.setdefault(pid, []).append(data["question"])
+            update = {"asked": tuple(asks_by_point[pid])}
+            if point.state in ("open", "vague"):
+                update["state"] = "asked"
+            points[pid] = point.model_copy(update=update)
+        elif event.kind == "point_update":
+            points[pid] = point.model_copy(
+                update={
+                    "state": data["state"],
+                    "quote": data.get("quote"),
+                    "message": data.get("message"),
+                    "reason": data.get("why"),
+                }
+            )
+    # AM7: still vague after its one follow-up is unavailable.
+    for pid, point in points.items():
+        if point.state == "vague" and len(point.asked) > FOLLOW_UPS_PER_POINT:
+            points[pid] = point.model_copy(
+                update={"state": "unavailable", "reason": "still vague after a follow-up"}
+            )
+    return points
+
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text or "")
+    text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    return re.sub(r"\s+", " ", text).strip().casefold()
+
+
+def check_updates(write: MemoryWrite, points: dict[str, Point], new_messages: dict[int, str]):
+    """Problems that send the writer's answer back; empty when every update is acceptable."""
+    problems = []
+    for update in write.updates:
+        if update.point not in points:
+            problems.append(
+                f"{update.point} is not a point of this case; use an `id` from `points`."
+            )
+            continue
+        if update.message not in new_messages:
+            problems.append(
+                f"{update.point}: message {update.message} is not one of the new replies; cite "
+                "only a `number` from `new_replies`."
+            )
+            continue
+        if normalize(update.quote) not in normalize(new_messages[update.message]):
+            problems.append(
+                f"{update.point}: the quote is not found word for word in message "
+                f"{update.message}; copy the words exactly."
+            )
+    return problems
+
+
+def view(points: dict[str, Point]) -> list[dict]:
+    """The decider's points table: open points in full first, finished ones short."""
+    order = sorted(points.values(), key=lambda p: (p.state in DONE, not p.core, p.id))
+    shown = []
+    for point in order:
+        if point.state in DONE:
+            shown.append(
+                {
+                    "id": point.id,
+                    "state": point.state,
+                    "label": point.label,
+                    "quote": point.quote,
+                    "message": point.message,
+                    **({"why": point.reason} if point.reason else {}),
+                }
+            )
+        else:
+            shown.append(
+                {
+                    "id": point.id,
+                    "core": point.core,
+                    "state": point.state,
+                    "label": point.label,
+                    "who_could_know": list(point.who),
+                    "asked": list(point.asked),
+                    **({"quote": point.quote, "message": point.message} if point.quote else {}),
+                }
+            )
+    return shown
+
+
+def enough_to_act(points: dict[str, Point]) -> bool:
+    """AM6: every core point is settled, unavailable or disputed."""
+    return all(point.state in DONE for point in points.values() if point.core)

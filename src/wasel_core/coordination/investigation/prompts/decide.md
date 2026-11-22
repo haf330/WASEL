@@ -78,7 +78,7 @@ Keep apart a fact not yet asked about, a pending reply, a partial or uncertain a
 
 `questions_asked` lists every question you sent, and whether a reply came. In `ledger`, give your reading of each question that got a reply, naming it by its `id` (such as Q1): whether the reply `addressed` it, whether the fact is now `known`, and what `part_unknown` remains. A reply that answers the point in substance counts as addressed and known, even in other words or with less detail than you asked for. Put in `part_unknown` only something that would change the cause or the manager's decision; it is not a list of next questions.
 
-## Your decision note
+{{memory}}## Your decision note
 
 In `thinking`, briefly state what the latest evidence changes or rules out, then the remaining fact or decision that matters most. Choose the next action for that consequence, not to fill a report topic. Before you `ask`, list in `answers` two or three replies the person could realistically give, and what each would change: the cause, the report, or the manager's decision. If every likely reply would leave all three as they are, do not ask: report, or wait for a pending reply that could change them. For a report, say which part of "When you are done" holds. Do not repeat the case history or use a plausible explanation as proof that the action follows from it.
 

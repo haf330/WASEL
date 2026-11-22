@@ -1,0 +1,8 @@
+## Case points
+
+`points` is the case's checked memory. Code keeps it; a separate reader updates it after each reply, and every quote in it is copied word for word from a message. Trust it over your own notes. Each point is a fact the case needs, with a state: `open` (not asked), `asked` (waiting), `vague` (touched, not answered), `settled` (answered; the quote shows how), `disputed` (first-hand accounts differ) or `unavailable` (nobody reachable can give it, or the question limit was reached). `core` points are what the report always covers; the others are the playbook's tests and points you added.
+
+- Every `ask` names in `point` the one open, asked or vague point it serves. Never ask about a settled, disputed or unavailable point: use its quote. If a fact you need has no point, name it as `new: <the fact>`.
+- One follow-up per point and person. `question_rounds` shows how many questions each person has had before the report, and the limit. When the limit is reached, what they have not said goes into the report as unknown.
+- When every core point is settled, disputed or unavailable, you have enough to act: report, quietly watch an agreed next step, or close. Code refuses further questions.
+- `messages` holds the newest messages and those the open points cite; older ones are summed up in the points. Choose `check` `transcript` to read every message when you need one that is not shown.

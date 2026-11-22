@@ -132,10 +132,20 @@ def live_coordinator(
         if diagnostics is not None:
             diagnostics(value)
 
+    # M156 (AM2): the memory writer only reads replies against a short point list, so it runs at
+    # low reasoning like the router.
+    low = settings.model_copy(
+        update={
+            "candidates": tuple(
+                endpoint.model_copy(update={"reasoning_effort": "low"})
+                for endpoint in settings.candidates
+            )
+        }
+    )
     calls = ModelCalls(
         {
             name: LiveCoordinationModel(
-                settings,
+                low if name == "write_memory" else settings,
                 transport=transport,
                 schema=schema.model_json_schema(),
                 schema_name=f"investigation_{name}",
