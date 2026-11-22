@@ -326,6 +326,10 @@ class WakeReason(StrEnum):
     AGREED_STEP_DUE = "agreed_step_due"
     DECIDED_STEP_DUE = "decided_step_due"  # M142
     SETBACK_AFTER_DECISION = "setback_after_decision"
+    # Staff actions (M155, staff actions plan): staff handed the case back, or recorded the
+    # manager's decision; the agent looks at the case afresh.
+    HANDED_BACK = "handed_back"
+    DECISION_RECORDED_BY_STAFF = "decision_recorded_by_staff"
 
 
 REPLY_FROM = "reply_from_"
@@ -382,7 +386,10 @@ class ProposalState(StrEnum):
 class CaseProposal(Record):
     """A solution put to the Branch Manager (M1, M22). The manager decides and applies it.
 
-    Silence is never a decision: every decided proposal cites the manager's own words.
+    Silence is never a decision: every decided proposal cites the manager's own words. Staff may
+    record the decision for the manager (M155): by picking the manager's saved message, or by typing
+    words heard another way, such as a phone call (`heard_by_phone`, with no saved message). Either
+    way `recorded_by` holds the typed staff name, a record rather than proof of who acted.
     """
 
     proposal_id: UUID = Field(default_factory=uuid4)
@@ -399,13 +406,26 @@ class CaseProposal(Record):
     decision_words: Text | None = None
     # Company steps at the decision: a later step counts as new evidence.
     decided_at_step: int | None = Field(default=None, strict=True, ge=0)
+    recorded_by: Text | None = None
+    heard_by_phone: bool = False
 
     @model_validator(mode="after")
     def check_decision(self) -> Self:
-        values = (self.decided_by, self.decided_at, self.decision_message_id, self.decision_words)
+        cited = self.decision_message_id is not None or (
+            self.heard_by_phone and self.recorded_by is not None
+        )
+        values = (self.decided_by, self.decided_at, self.decision_words)
         decided = self.state != ProposalState.PENDING
-        if decided != all(value is not None for value in values) or (
-            not decided and any(value is not None for value in values)
+        if decided:
+            if not (all(value is not None for value in values) and cited):
+                raise ValueError("a decision needs its person, time, message and words")
+            if self.heard_by_phone and self.decision_message_id is not None:
+                raise ValueError("a decision heard by phone cites no saved message")
+        elif (
+            any(value is not None for value in values)
+            or self.decision_message_id is not None
+            or self.recorded_by is not None
+            or self.heard_by_phone
         ):
             raise ValueError("a decision needs its person, time, message and words")
         return self

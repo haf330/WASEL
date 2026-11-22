@@ -65,6 +65,8 @@ MODEL_WAKE_NAMES = {
     WakeReason.AGREED_STEP_DUE: "agreed_step_due_no_company_update",
     WakeReason.DECIDED_STEP_DUE: "decided_step_due_no_company_update",
     WakeReason.SETBACK_AFTER_DECISION: "new_delay_after_decision",
+    WakeReason.HANDED_BACK: "staff_handed_the_case_back",
+    WakeReason.DECISION_RECORDED_BY_STAFF: "manager_decision_recorded_by_staff",
 }
 # Statuses that never show an agreed or decided step happened.
 NOT_COMPLETION = ("Delayed", "Delay", "Request Cancel")
@@ -461,7 +463,31 @@ class CaseTools:
                 "state": proposal.state,
                 "proposed_solution": proposal.proposed_solution,
                 "decision_words": proposal.decision_words,
+                **(
+                    {"decision_source": f"said by phone, recorded by {proposal.recorded_by}"}
+                    if proposal.heard_by_phone
+                    else {}
+                ),
             },
+            **self._staff_notes(),
+        }
+
+    def _staff_notes(self) -> dict:
+        """Staff actions plan (owner, 2026-11-22): what staff wrote when handing the case back,
+        attributed to the typed name. Their claim, not a fact. Absent when there is none."""
+        notes = [
+            {"by": e.data.get("by"), "said": e.data["note"], "at": e.recorded_at.isoformat()}
+            for e in self.store.case_trace(self.merchant_id, self.case.case_id)
+            if e.kind == "staff_handed_back" and e.data.get("note")
+        ]
+        if not notes:
+            return {}
+        return {
+            "staff_notes": {
+                "what_these_are": "What staff said when handing the case back: their account, "
+                "not a checked fact.",
+                "notes": notes,
+            }
         }
 
     async def _read(self):
@@ -1165,6 +1191,14 @@ class CaseTools:
                     "step_sequence must be a company step newer than the case opening"
                 )
             closed_by, detail = "wasel:agent", f"company step {action.step_sequence}"
+        elif action.basis == "manager" and action.message_number is None and self._phone_decision():
+            # M155: the manager decided by phone; staff typed the words they heard.
+            proposal = self._proposal()
+            closed_by = f"staff:{proposal.recorded_by}"
+            detail = (
+                f"manager said by phone, recorded by {proposal.recorded_by}: "
+                f"{proposal.decision_words}"
+            )
         elif action.basis == "manager":
             message = self._inbound(action.message_number)
             if self._participants()[
@@ -1188,6 +1222,14 @@ class CaseTools:
         )
         self.finished = "closed"
         return {"closed": True}
+
+    def _phone_decision(self) -> bool:
+        proposal = self._proposal()
+        return (
+            proposal is not None
+            and proposal.heard_by_phone
+            and proposal.state != ProposalState.PENDING
+        )
 
     def _not_yet_asked(self) -> list[str]:
         """The merchant and everyone who held the parcel, among those with no question yet."""

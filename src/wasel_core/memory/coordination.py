@@ -1390,6 +1390,28 @@ class SQLiteCoordinationStore:
                 work.append((deadline, self._decode_case(case_row)))
             return tuple(work)
 
+    def move_deadline(
+        self, merchant_id: str, deadline_id: UUID, *, due_at: datetime, at: datetime
+    ) -> CaseDeadline:
+        """Staff move one pending deadline to a new time (staff actions plan S6)."""
+        with self.database.transaction(write=True) as con:
+            row = con.execute(
+                "SELECT * FROM coordination_deadlines WHERE deadline_id=?", (str(deadline_id),)
+            ).fetchone()
+            if row is None:
+                raise MemoryNotFound("deadline absent")
+            deadline = self._decode_deadline(row)
+            case = self._case(con, merchant_id, deadline.case_id)
+            if not case.is_open or deadline.state != DeadlineState.PENDING:
+                raise MemoryConflict("that check is no longer pending")
+            moved = deadline.model_copy(update={"due_at": timestamp(due_at)})
+            con.execute(
+                "UPDATE coordination_deadlines SET due_at=?,payload=? WHERE deadline_id=?",
+                (_instant(due_at), moved.model_dump_json(), str(deadline_id)),
+            )
+            self._audit(con, merchant_id, "coordination.deadline_moved", case.case_id, moved.kind)
+        return moved
+
     def cancel_deadline(self, merchant_id: str, deadline_id: UUID, *, at: datetime) -> None:
         with self.database.transaction(write=True) as con:
             row = con.execute(
@@ -1458,12 +1480,15 @@ class SQLiteCoordinationStore:
         *,
         state: ProposalState,
         decided_by: str,
-        decision_message_id: UUID,
+        decision_message_id: UUID | None,
         decision_words: str,
         decided_at_step: int,
         at: datetime,
+        recorded_by: str | None = None,
+        heard_by_phone: bool = False,
     ) -> CaseProposal:
-        """Record the manager's decision once, citing the manager's saved message."""
+        """Record the manager's decision once, citing the manager's saved message, or (M155)
+        the words staff typed after hearing them another way, such as by phone."""
         with self.database.transaction(write=True) as con:
             row = con.execute(
                 "SELECT * FROM coordination_proposals WHERE proposal_id=?", (str(proposal_id),)
@@ -1483,6 +1508,8 @@ class SQLiteCoordinationStore:
                     "decision_message_id": decision_message_id,
                     "decision_words": decision_words,
                     "decided_at_step": decided_at_step,
+                    "recorded_by": recorded_by,
+                    "heard_by_phone": heard_by_phone,
                 }
             )
             con.execute(

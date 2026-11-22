@@ -41,7 +41,7 @@ from wasel_core.memory.topics import SQLiteTopicMemory
 from wasel_core.pickup.coordinator import PickupCoordinator
 from wasel_core.reconciliation import OrderReconciler
 from wasel_core.submission import OrderSubmitter
-from wasel_runtime import controls
+from wasel_runtime import case_actions, controls
 from wasel_runtime.confirmed_orders import ConfirmedOrders
 from wasel_runtime.front_door import FrontDoorRuntime
 from wasel_runtime.order_host import OrderHost, UnresolvedGeography
@@ -233,6 +233,10 @@ class Service:
             )
             if hasattr(self.coordinator, "may_act"):  # release plan R2: the page's switches
                 self.coordinator.may_act = lambda merchant: controls.agent_allowed(self, merchant)
+            if hasattr(self.coordinator, "case_held"):  # staff actions plan S2: take over
+                self.coordinator.case_held = lambda case_id: (
+                    case_actions.held(self, case_id) is not None
+                )
             if hasattr(self.coordinator, "configure_concurrency"):
                 self.coordinator.configure_concurrency(
                     person_locks=self.person_locks,

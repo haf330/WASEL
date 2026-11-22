@@ -106,6 +106,13 @@ ISSUE_LABEL = {
 }
 # Consecutive failed wakes before a person is asked to look, rather than retrying forever.
 MAX_WAKE_ATTEMPTS = 3
+# Wakes that always look at the case, even while it quietly watches an agreed step.
+LOOK_AFRESH = (
+    WakeReason.AGREED_STEP_DUE,
+    WakeReason.REPLY,
+    WakeReason.HANDED_BACK,
+    WakeReason.DECISION_RECORDED_BY_STAFF,
+)
 
 
 @dataclass(frozen=True)
@@ -282,6 +289,10 @@ class CaseCoordinator:
         # merchant, the agent takes no step on its cases; their wakes and deadlines stay pending
         # and run once it answers True again.
         self.may_act: Callable[[str], bool] = lambda merchant: True
+        # Staff actions plan S2 (owner, 2026-11-22): a case staff took over. While it answers
+        # True, the agent takes no step on that case only; its replies are saved and its wakes
+        # and checks stay pending until staff hand it back.
+        self.case_held: Callable[[UUID], bool] = lambda case_id: False
 
     def configure_concurrency(
         self, *, person_locks: KeyedLocks | None = None, max_workers: int | None = None
@@ -649,7 +660,7 @@ class CaseCoordinator:
 
     def _can_wake(self, case) -> bool:
         """D2a rollout: mixed cases run as cancellations; pure delay work still waits for D4."""
-        if not self.may_act(case.merchant_id):
+        if not self.may_act(case.merchant_id) or self.case_held(case.case_id):
             return False
         return (
             getattr(self.agent, "supports_delay_triggers", False)
@@ -1391,7 +1402,7 @@ class CaseCoordinator:
                     case = self._handling_case(self.store.load_case(merchant, case.case_id))
                     # The reply is already attached when the wake takes its watermark.
                     if (
-                        current_reason not in (WakeReason.AGREED_STEP_DUE, WakeReason.REPLY)
+                        current_reason not in LOOK_AFRESH
                         and not current_reason.startswith(REPLY_FROM)
                         and is_watching(self.store, case)
                         and history.current_step.sequence <= case.last_seen_step

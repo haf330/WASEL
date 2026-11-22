@@ -9,6 +9,7 @@ from datetime import datetime
 from decimal import Decimal
 from urllib.parse import urlsplit
 
+from wasel_core.coordination.timing import BEIRUT
 from wasel_core.coordination.watching import is_cancellation
 from wasel_core.domain.coordination import (
     WAITING_KINDS,
@@ -17,7 +18,7 @@ from wasel_core.domain.coordination import (
     InboundMessage,
 )
 from wasel_core.memory.coordination import SQLiteCoordinationStore
-from wasel_runtime import controls, live_checks, ratings
+from wasel_runtime import case_actions, controls, live_checks, ratings
 from wasel_runtime.tracing import LANGFUSE_EU
 
 
@@ -162,6 +163,64 @@ def _summary(
     }
 
 
+# Staff actions plan step 1: each staff action on the case, as the timeline shows it.
+STAFF_EVENTS = {
+    "staff_took_over": "Taken over by staff",
+    "staff_handed_back": "Handed back to the agent",
+    "staff_cleared_flag": "Flag cleared by staff",
+    "staff_moved_check": "Next check moved by staff",
+    "staff_closed": "Closed by staff",
+    "staff_recorded_decision": "Manager decision recorded by staff",
+}
+
+
+def _staff_text(data) -> str:
+    if data.get("note"):
+        return "Note: " + data["note"]
+    if data.get("flag"):
+        return label(data["flag"])
+    if data.get("new"):
+        old, new = (datetime.fromisoformat(data[k]).astimezone(BEIRUT) for k in ("old", "new"))
+        return f"{label(data.get('check', 'check'))}: {old:%d %b %H:%M} → {new:%d %b %H:%M} Beirut"
+    if data.get("how"):
+        how = "said by phone" if data["how"] == "phone" else "the manager's message"
+        return f"{label(data.get('state', ''))}, {how}"
+    return ""
+
+
+def _handover(row, events, hold, trace, messages, proposals):
+    """Staff actions plan S9: the handover summary, from saved records only (no model)."""
+    last_in = next((e for e in reversed(events) if e[1].endswith("→ WASEL")), None)
+    last_out = next((e for e in reversed(events) if e[1].startswith("WASEL →")), None)
+    questions = []
+    for event in trace:
+        if event.kind != "open_asked":
+            continue
+        answered = any(
+            isinstance(m, InboundMessage)
+            and str(m.thread_id) == event.data.get("thread_id")
+            and m.received_at >= event.recorded_at
+            for m in messages
+        )
+        if not answered:
+            to = label(event.data.get("to") or "someone")
+            questions.append(f"{to}: {event.data.get('about', '')}".rstrip(": "))
+    proposal = proposals[-1] if proposals else None
+    return {
+        "by": hold["by"],
+        "since": hold["since"],
+        "stage": row["stage"],
+        "waiting_since": row["waiting_since"],
+        "last_in": last_in,
+        "last_out": last_out,
+        "open_questions": questions,
+        "report": None if proposal is None else proposal.text,
+        "report_state": None if proposal is None else label(proposal.state),
+        "decision": None if proposal is None else proposal.decision_words,
+        "next_check": row["next_check"],
+    }
+
+
 def _timeline(store, case, roles, trace, proposals, deliveries):
     key = (case.merchant_id, case.case_id)
     events = []
@@ -210,9 +269,14 @@ def _timeline(store, case, roles, trace, proposals, deliveries):
     for proposal in proposals:
         add(proposal.created_at, "Manager report prepared", proposal.text)
         if proposal.decided_at:
+            how = ""
+            if proposal.heard_by_phone:
+                how = f" · said by phone, recorded by {proposal.recorded_by}"
+            elif proposal.recorded_by:
+                how = f" · recorded by {proposal.recorded_by}"
             add(
                 proposal.decided_at,
-                "Manager decision · " + label(proposal.state),
+                "Manager decision · " + label(proposal.state) + how,
                 proposal.decision_words,
             )
     for event in trace:
@@ -240,6 +304,13 @@ def _timeline(store, case, roles, trace, proposals, deliveries):
             add(at, "Send confirmed by staff", label(data.get("how", "confirmed")))
         elif kind == "open_confirmation_read":
             add(at, "Details check", label(data.get("read", {}).get("status", "recorded")))
+        elif kind in STAFF_EVENTS:
+            add(at, STAFF_EVENTS[kind] + f" · {data.get('by', 'staff')}", _staff_text(data))
+        elif kind == "check_after_hold":
+            what = "flag raised" if data.get("result") == "flagged" else "dropped"
+            add(at, "Missed check after hold", f"{label(data.get('check', 'check'))}: {what}")
+        elif kind == "staff_decision_read" and data.get("read"):
+            add(at, "Agent read the recorded decision", label(data["read"]))
     if case.flagged_at:
         add(case.flagged_at, "Flag", label(case.flag_reason or "Staff review"))
     if case.closed_at:
@@ -305,6 +376,22 @@ def _deliveries(db, case_id):
     return by_case
 
 
+def _decision_choices(store, case, pending):
+    """The decision form: whether the pending report reached the manager, and the manager's
+    messages since it was prepared."""
+    if pending is None or not case.is_open:
+        return None
+    if case_actions._report_thread(store, case, pending) is None:
+        return {"sent": False, "messages": []}
+    return {
+        "sent": True,
+        "messages": [
+            {"id": str(m.message_id), "at": m.received_at, "text": m.text}
+            for m in case_actions.manager_messages(store, case, pending)
+        ],
+    }
+
+
 def case_views(service, *, case_id=None, unsent=None):
     """Return all open summaries, or one saved case including its chronological timeline."""
     if unsent is None:
@@ -321,6 +408,7 @@ def case_views(service, *, case_id=None, unsent=None):
     rows = []
     with service.database.transaction() as db:
         store = SQLiteCoordinationStore(_Snapshot(db))
+        holds = case_actions.holds(db)
         deliveries = _deliveries(db, case_id)
         summaries = _summary_traces(db) if case_id is None else {}
         for (raw,) in db.execute("SELECT payload FROM coordination_cases WHERE " + where, args):
@@ -368,6 +456,12 @@ def case_views(service, *, case_id=None, unsent=None):
             )
             if is_cancellation(store, case):
                 summary["kind"] = "Rejected cancellation"
+            # Staff actions plan S2: a case staff took over stays in "needs you" until handed back.
+            hold = holds.get(str(case.case_id)) if case.is_open else None
+            if hold is not None:
+                summary["flags"].extend(case_actions.hold_flags(hold, service.clock()))
+                summary["needs_you"] = True
+            summary["held"] = hold
             # Release plan R2: the agent switched off (or not released) leaves the case to staff.
             off = controls.why_off(service, case.merchant_id) if service.coordinator else None
             if case.is_open and off:
@@ -381,12 +475,19 @@ def case_views(service, *, case_id=None, unsent=None):
                 summary["flags"].append(f"Message broke a rule: {reads}")
                 summary["needs_you"] = True
             if case_id is not None:
+                events = _timeline(store, case, roles, trace, proposals, deliveries[str(case_id)])
+                messages = store.case_messages(*key)
+                pending = proposals[-1] if proposals and proposals[-1].state == "pending" else None
                 return summary | {
-                    "events": _timeline(
-                        store, case, roles, trace, proposals, deliveries[str(case_id)]
-                    ),
+                    "events": events,
                     "traces": _trace_links(service, str(case_id)),
                     "rating": ratings.for_case(service, str(case_id)),
+                    "is_open": case.is_open,
+                    "flagged": case.flagged_at is not None,
+                    "handover": None
+                    if hold is None
+                    else _handover(summary, events, hold, trace, messages, proposals),
+                    "decision_choices": _decision_choices(store, case, pending),
                 }
             rows.append(summary)
     if case_id is not None:

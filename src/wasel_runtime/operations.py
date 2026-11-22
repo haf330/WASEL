@@ -42,7 +42,7 @@ from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.intake.replies import checked_outcome_notice
 from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
-from wasel_runtime import controls, live_checks, ratings, releases, targets
+from wasel_runtime import case_actions, controls, live_checks, ratings, releases, targets
 from wasel_runtime.case_views import case_views
 from wasel_runtime.confirmed_orders import UNVERIFIED
 
@@ -92,6 +92,7 @@ ACTIONS = (
     *controls.ACTIONS,  # release plan R2: the switches
     "release",  # release plan R3: the gate passes
     "release_anyway",  # release plan R3: with a written reason
+    *case_actions.ACTIONS,  # staff actions plan step 1: on one case, from its page
 )
 
 
@@ -337,7 +338,14 @@ class Operations:
         return [{key: row[key] for key in row.keys() if key != "sequence"} for row in rows]
 
     def act(
-        self, *, action_id: str, actor: str, action: str, target: str, detail: str | None = None
+        self,
+        *,
+        action_id: str,
+        actor: str,
+        action: str,
+        target: str,
+        detail: str | None = None,
+        fields: dict | None = None,
     ) -> dict:
         """Apply one action once. Returns {"result": ...}: "done", "refused: ..." or
         "failed: ...". A repeated `action_id` returns the first result."""
@@ -346,7 +354,12 @@ class Operations:
             f"operations:{action}", layer="operations", actor=actor[:80], target=target[:200]
         ) as span:
             outcome = self._act(
-                action_id=action_id, actor=actor, action=action, target=target, detail=detail
+                action_id=action_id,
+                actor=actor,
+                action=action,
+                target=target,
+                detail=detail,
+                fields=fields,
             )
             result = str(outcome.get("result", ""))
             span.set_attribute("wasel.action_result", result[:200])
@@ -359,7 +372,14 @@ class Operations:
             return outcome
 
     def _act(
-        self, *, action_id: str, actor: str, action: str, target: str, detail: str | None = None
+        self,
+        *,
+        action_id: str,
+        actor: str,
+        action: str,
+        target: str,
+        detail: str | None = None,
+        fields: dict | None = None,
     ) -> dict:
         actor = " ".join(actor.split())
         if not actor or len(actor) > 80:
@@ -369,12 +389,15 @@ class Operations:
         if not action_id or len(action_id) > 100 or not target or len(target) > 200:
             raise ValueError("Missing action id or target.")
         detail = " ".join((detail or "").split())[:500] or None
-        with self._lock:
+        # A case action is applied and recorded under the case's lock, taken first so a long
+        # wake on one case does not hold up other actions: a take-over recorded here is in force
+        # before any wake can start on the case.
+        with case_actions.lock(self.service, action, target), self._lock:
             earlier = self._recorded(action_id)
             if earlier is not None:
                 return {"result": earlier, "repeated": True}
             try:
-                result = self._apply(action, target, actor, detail)
+                result = self._apply(action, target, actor, detail, fields)
             except Refused as why:
                 result = f"refused: {why}"
             self._record(action_id, actor, action, target, result, detail)
@@ -452,7 +475,12 @@ class Operations:
                 )
         return MessageRecipient(channel=SourceChannel.WHATSAPP, recipient_reference=target)
 
-    def _apply(self, action, target, actor, detail=None) -> str:
+    def _apply(self, action, target, actor, detail=None, fields=None) -> str:
+        if action in case_actions.ACTIONS:
+            try:
+                return case_actions.apply(self.service, action, target, actor, detail, fields)
+            except case_actions.Refused as why:
+                raise Refused(str(why)) from None
         if action in controls.ACTIONS:
             try:
                 controls.check(self.service, action, target)

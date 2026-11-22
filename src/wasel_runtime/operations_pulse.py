@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from wasel_core.coordination.timing import BEIRUT
 from wasel_core.domain.coordination import CoordinationCase
 from wasel_core.memory.coordination import SQLiteCoordinationStore
-from wasel_runtime import live_checks
+from wasel_runtime import case_actions, live_checks
 from wasel_runtime.case_views import _Snapshot, case_views, label
 
 # How far back the streak looks. A longer streak is shown as "at least" this many days.
@@ -153,6 +153,17 @@ def events(service, *, limit: int = EVENTS) -> list[dict]:
                     "decision", case_id, order, _at(decided), f"Manager decided: {label(state)}"
                 )
                 found.append(event | {"id": f"decision:{proposal_id}"})
+        # Staff actions plan step 1: a staff action on a case is a real event too.
+        names = case_actions.ACTIONS
+        for sequence, target, action, actor, at in db.execute(
+            "SELECT sequence, target, action, actor, at FROM operations_actions WHERE "
+            "result='done' AND action IN (" + ",".join("?" for _ in names) + ") "
+            "ORDER BY sequence DESC LIMIT ?",
+            (*names, _SCAN),
+        ):
+            text = f"{case_actions.LABELS[action]} · {actor}"
+            event = _case_event("staff", target, orders.get(target, ""), _at(at), text)
+            found.append(event | {"id": f"staff:{sequence}"})
         for release_id, fingerprint, at, by in db.execute(
             "SELECT release_id, fingerprint, released_at, released_by FROM releases"
         ):

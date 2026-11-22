@@ -1233,6 +1233,39 @@ back" with the version replaced (commit and `WASEL_IMAGE` when the host sets it)
 alert `consider-going-back` emails. Going back is a redeploy of that version; nothing rolls back
 on its own. No sign-in exists, so names and reasons are a record, not a lock.
 
+## Staff actions on the case page
+
+Step 1 of the staff actions (owner, 2026-11-22, `wasel_runtime.case_actions`). Each action is a
+small form on `/operations/cases/<id>` with a "Your name" field, recorded once in
+`operations_actions` (a fresh action id per form; the name is a record, not a sign-in), shown on
+the case timeline and in "What is happening", and it counts as a person stepping in for the
+streak. Every action is refused on a closed case and runs under the case's lock, so it never runs
+at the same moment as an agent wake on that case. None of them sends a message itself.
+
+- **Take over:** the agent takes no step on this case only (the coordinator's `case_held` gate);
+  replies are still saved and show on the case. The case stays in "needs you" as "Held by staff
+  (name)", plus "Held too long" after 2 hours. A handover summary from saved records only (no
+  model call) heads the page: stage, who is waiting and since when, the last message each way,
+  unanswered questions, the report and decision, and the next check.
+- **Hand back** (optional note): checks that fell due during the hold are dropped and listed on
+  the timeline, except that a missed "manager has not answered" check still raises its flag.
+  Then one fresh agent wake runs at the next coordination tick: a normal **paid** wake that may
+  send messages. A reply or event that arrived during the hold is that wake, with its own reason.
+  The note reaches the agent as `staff_notes`: what staff said, not a checked fact.
+- **Clear the flag** and **Move the next check** (the earliest pending check, any future time
+  within 7 days, typed in Beirut time).
+- **Close the case:** a reason of at least 10 characters; pending checks are cancelled; nobody is
+  told (staff tell people themselves).
+- **Record the manager's decision** (M155): approve, approve with a change or decline the pending
+  report, once it reached the manager, either by picking the manager's message on the case or by
+  typing the words heard another way, such as by phone. A phone decision is saved with no message
+  and shows as "said by phone, recorded by (name)". The agent then wakes at once (at hand back
+  when held), reads the words with its usual decision reader (**paid**) and tells people as it
+  does for a decision it recorded itself. If its reading disagrees with the recorded decision,
+  nobody is told and the case is flagged `staff_decision_unclear`.
+
+Not yet built (step 2): send a message as staff, re-send the report, check now.
+
 ## Rating the agent
 
 The case page ends with **Rate the agent** (`wasel_runtime.ratings`, schema 33 `ratings`, never

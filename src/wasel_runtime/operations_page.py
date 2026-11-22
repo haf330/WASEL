@@ -8,7 +8,7 @@ Each form carries a fresh action id, so submitting the same form twice records o
 from html import escape
 from uuid import uuid4
 
-from wasel_runtime import case_pages, test_results_page
+from wasel_runtime import case_actions, case_pages, test_results_page
 
 LABELS = {
     "resend": "Resend once",
@@ -29,6 +29,7 @@ LABELS = {
     "alerts_off": "Turn alerts off",
     "release": "Release this version",
     "release_anyway": "Release anyway",
+    **case_actions.LABELS,  # staff actions on one case (case page)
 }
 
 STYLE = """

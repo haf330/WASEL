@@ -201,6 +201,12 @@ _ENTRIES = (
     _F("case.agent_stalled", "The agent could not move the case forward.", False, Who.STAFF),
     _F("case.wake_failed", "The case failed repeatedly and needs a person.", False, Who.STAFF),
     _F("case.manager_silent", "The Branch Manager has not answered the report.", False, Who.STAFF),
+    _F(
+        "case.staff_decision_unclear",
+        "The agent read the decision staff recorded differently; nobody was told.",
+        False,
+        Who.STAFF,
+    ),
     _F("case.no_merchant_contact", "There is no contact for the merchant.", False, Who.STAFF),
     _F(
         "case.no_reachable_holder",
@@ -415,6 +421,7 @@ RAW: dict[tuple[Source, str], str] = {
     (Source.CASE_FLAG, "agent_stalled"): "case.agent_stalled",
     (Source.CASE_FLAG, "wake_failed"): "case.wake_failed",
     (Source.CASE_FLAG, "manager_silent"): "case.manager_silent",
+    (Source.CASE_FLAG, "staff_decision_unclear"): "case.staff_decision_unclear",
     (Source.CASE_FLAG, "no_branch_manager"): "config.no_branch_manager",
     (Source.CASE_FLAG, "no_merchant_contact"): "case.no_merchant_contact",
     (Source.CASE_FLAG, "no_reachable_holder"): "case.no_reachable_holder",

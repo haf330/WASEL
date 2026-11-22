@@ -1,7 +1,9 @@
 """Server-rendered coordination views. The case list and timeline are read-only; the case page
-ends with the rating forms (rating plan T1–T2, owner, 2026-11-22)."""
+has the staff actions (staff actions plan step 1, owner, 2026-11-22) and ends with the rating
+forms (rating plan T1–T2, owner, 2026-11-22)."""
 
 from html import escape
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from wasel_runtime.ratings import MARK_READS, MARKS, PROBLEMS
@@ -29,6 +31,14 @@ padding:.7rem 0;border-bottom:1px solid #d9dfe1}
 .rate .given{font-size:.88rem;color:#2f3d44}.rate .fail{color:#a1301f;font-weight:600}
 .problems label{display:block;margin:.15rem 0}
 .phone-only{display:none}
+.handover{background:var(--accent-soft,#e8f0f3);border:1px solid #becbd1;border-radius:6px;
+padding:.5rem .9rem;margin:.6rem 0}.handover h2{font-size:1.05rem;margin:.3rem 0}
+.handover p,.handover li{margin:.2rem 0;white-space:pre-wrap}
+.staff-actions form{border-top:1px solid #d9dfe1;padding:.5rem 0;margin:0}
+.staff-actions label{display:inline-block;margin:.15rem .8rem .15rem 0}
+.staff-actions input[type=text],.staff-actions textarea,.staff-actions select{max-width:100%}
+.staff-actions textarea{width:100%;box-sizing:border-box}
+.staff-actions .why{color:#4e6068;font-size:.88rem;margin:.1rem 0}
 .case-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 1rem}
 .track{display:inline-flex;gap:3px;vertical-align:middle;margin-right:.3rem}
 .track i{width:9px;height:9px;border-radius:50%;border:1.5px solid #9fb3bc;background:var(--card)}
@@ -524,6 +534,159 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
     return "".join(parts)
 
 
+def _quote(event) -> str:
+    if event is None:
+        return "none yet"
+    at, who, text = event
+    text = text if len(text) <= 280 else text[:279].rstrip() + "…"
+    return f"{escape(who)}, {_time(at)}: “{escape(text)}”"
+
+
+def handover_summary(handover) -> str:
+    """Staff actions plan S9: shown at the top while staff hold the case. Saved records only."""
+    if not handover:
+        return ""
+    waits = ", ".join(
+        f"{escape(who)} since {_time(at)}" for who, at in handover["waiting_since"].items()
+    )
+    questions = "".join(f"<li>{escape(q)}</li>" for q in handover["open_questions"])
+    report = "none"
+    if handover["report"]:
+        report = f"{escape(handover['report_state'])}"
+        if handover["decision"]:
+            report += f" — “{escape(handover['decision'])}”"
+    next_check = _time(handover["next_check"]) + " Beirut" if handover["next_check"] else "none"
+    return (
+        "<section class='handover' aria-label='Handover summary'>"
+        f"<h2>Held by {escape(handover['by'])} since {_time(handover['since'])} Beirut</h2>"
+        "<p>The agent takes no step on this case until it is handed back.</p>"
+        f"<p><strong>Stage:</strong> {escape(handover['stage'])}</p>"
+        f"<p><strong>Waiting on:</strong> {waits or 'nobody'}</p>"
+        f"<p><strong>Last message in:</strong> {_quote(handover['last_in'])}</p>"
+        f"<p><strong>Last message out:</strong> {_quote(handover['last_out'])}</p>"
+        "<p><strong>Open questions:</strong></p>"
+        + (f"<ul>{questions}</ul>" if questions else "<p>none</p>")
+        + f"<p><strong>Report:</strong> {report}</p>"
+        f"<p><strong>Next check:</strong> {next_check} (it does nothing while held)</p>"
+        "</section>"
+    )
+
+
+def _form(token, case_id, action, body, button, why="") -> str:
+    return (
+        f"<form method='post' action='/operations/cases/{escape(case_id)}/act'>"
+        f"<input type='hidden' name='token' value='{escape(token)}'>"
+        f"<input type='hidden' name='action_id' value='{uuid4()}'>"
+        f"<input type='hidden' name='action' value='{escape(action)}'>"
+        + (f"<p class='why'>{why}</p>" if why else "")
+        + body
+        + " <input type='text' name='actor' placeholder='Your name' required maxlength='80'"
+        f" aria-label='Your name'> <button>{escape(button)}</button></form>"
+    )
+
+
+def staff_actions(row, token: str | None) -> str:
+    """Staff actions plan step 1: none of these sends a message itself."""
+    if not token:
+        return ""
+    case_id = row["id"]
+    parts = ["<section class='staff-actions' id='actions'><h2>Staff actions</h2>"]
+    if not row.get("is_open", True):
+        return "".join(parts) + "<p>The case is closed.</p></section>"
+    parts.append(
+        "<p class='why'>Each action is recorded with your name and the time. None of them "
+        "sends a message itself.</p>"
+    )
+    if row.get("held"):
+        parts.append(
+            _form(
+                token,
+                case_id,
+                "case_hand_back",
+                "<label>Note for the agent (optional) <input type='text' name='detail'"
+                " maxlength='500' placeholder='What you learned or did'></label>",
+                "Hand back",
+                "Missed checks are dropped, then the agent looks at the case once, right away "
+                "(a paid model call; it may send messages).",
+            )
+        )
+    else:
+        parts.append(
+            _form(
+                token,
+                case_id,
+                "case_take_over",
+                "",
+                "Take over",
+                "The agent takes no step on this case until you hand it back. Replies are "
+                "still saved here.",
+            )
+        )
+    if row.get("flagged"):
+        parts.append(_form(token, case_id, "case_clear_flag", "", "Clear the flag"))
+    if row.get("next_check"):
+        current = row["next_check"].astimezone(BEIRUT).strftime("%Y-%m-%dT%H:%M")
+        parts.append(
+            _form(
+                token,
+                case_id,
+                "case_next_check",
+                "<label>New time, Beirut <input type='datetime-local' name='detail'"
+                f" value='{current}' required></label>",
+                "Move the next check",
+                "Any future time within 7 days.",
+            )
+        )
+    choices = row.get("decision_choices")
+    if choices is not None:
+        if not choices["sent"]:
+            parts.append("<p class='why'>A report is prepared but has not reached the manager "
+                         "yet, so no decision can be recorded.</p>")  # fmt: skip
+        else:
+            options = "".join(
+                f"<option value='{escape(m['id'])}'>{_time(m['at'])}: {escape(m['text'][:90])}"
+                "</option>"
+                for m in choices["messages"]
+            )
+            pick = (
+                "<label><input type='radio' name='how' value='message' required> The manager's "
+                f"message <select name='message'>{options}</select></label>"
+                if options
+                else ""
+            )
+            parts.append(
+                _form(
+                    token,
+                    case_id,
+                    "case_decide",
+                    "<label>Decision <select name='decision' required>"
+                    "<option value='approve'>Approve</option>"
+                    "<option value='change'>Approve with a change</option>"
+                    "<option value='decline'>Decline</option></select></label><br>"
+                    + pick
+                    + "<label><input type='radio' name='how' value='phone'"
+                    + ("" if options else " required checked")
+                    + "> Said by phone: <input type='text' name='words' maxlength='500'"
+                    ' placeholder="The manager\'s words"></label>',
+                    "Record the decision",
+                    "Shown as “said by phone, recorded by (your name)” when typed. The agent then "
+                    "tells people (a paid model call), or at hand back if the case is held.",
+                )
+            )
+    parts.append(
+        _form(
+            token,
+            case_id,
+            "case_close",
+            "<label>Reason <textarea name='detail' minlength='10' maxlength='500' rows='2'"
+            " required></textarea></label>",
+            "Close the case",
+            "Nothing is sent to anyone; tell people yourself. Pending checks are cancelled.",
+        )
+    )
+    return "".join(parts) + "</section>"
+
+
 def case_page(row, base_style, *, token: str | None = None, flash: str | None = None):
     order = escape(row["order"])
     marked = " class='needs-you'" if row["needs_you"] else ""
@@ -538,6 +701,7 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
         f"{escape(row['kind'])} · {stage_track(row['stage'])}"
         f"{escape(row['stage'])}</p>",
     ]
+    parts.append(handover_summary(row.get("handover")))
     if row["waiting"]:
         waits = ", ".join(
             f"{escape(who)} since {_time(at)}" for who, at in row["waiting_since"].items()
@@ -560,6 +724,7 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
         parts.append("<p>No trace recorded.</p>")
     if flash:
         parts.append(f"<div class='flash' role='status'>{escape(flash)}</div>")
+    parts.append(staff_actions(row, token))
     parts.append(_checks(row.get("checks")))
     parts.append("<h2>Timeline</h2><p>Times in Beirut</p><ol class='timeline'>")
     for at, kind, text in row["events"]:

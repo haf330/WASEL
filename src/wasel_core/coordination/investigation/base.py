@@ -428,6 +428,8 @@ class InvestigatorBase(CaseAgentBase):
             if tools.wake.reason == reply_from(CoordinationRole.BRANCH_MANAGER):
                 return await self._after_report(case, tools)
             return await self._steps(case, tools, "report_with_manager")
+        if self._staff_decision_waiting(tools):
+            return await self._carry_out_staff_decision(case, tools)
         if proposal is not None and not self._manager_task(tools):
             if await self._follow_through(case, tools) and tools.finished is not None:
                 return WakeOutcome(tools.finished)
@@ -883,6 +885,59 @@ class InvestigatorBase(CaseAgentBase):
             )
             return await self._steps(case, tools, "investigating")
         return await self._carry_out_decision(case, tools, read, number, quote, "chain_result")
+
+    def _staff_decision_waiting(self, tools) -> bool:
+        """M155: staff recorded the manager's decision, and the agent has not carried it out."""
+        proposal = tools._proposal()
+        if proposal is None or proposal.recorded_by is None:
+            return False
+        if proposal.state == ProposalState.PENDING:
+            return False
+        return not any(
+            e.data.get("proposal_id") == str(proposal.proposal_id)
+            for e in self._events(tools, "staff_decision_read")
+        )
+
+    async def _carry_out_staff_decision(self, case, tools) -> WakeOutcome:
+        """M155: read the decision staff recorded (the manager's message they picked, or words
+        heard by phone) and carry it out like one the agent recorded. The recorded decision
+        stands; if the reading disagrees with it, nobody is told and staff are asked."""
+        proposal = tools._proposal()
+        details = [e.data["text"] for e in self._events(tools, "report_details")]
+        read = await self._call(
+            tools,
+            "read_decision",
+            {
+                "report": details[-1] if details else proposal.text,
+                "manager_reply": proposal.decision_words,
+                "role_limits": role_limits_for(tools.store, tools.case),
+                "now_local": local_now(tools.clock()),
+            },
+        )
+        self._trace(
+            case, "staff_decision_read", proposal_id=str(proposal.proposal_id), read=read.kind
+        )
+        expected = {
+            ProposalState.APPROVED: ("approve", "change"),
+            ProposalState.CHANGED: ("approve", "change"),
+            ProposalState.DECLINED: ("decline",),
+        }[proposal.state]
+        if read.kind not in expected:
+            tools.store.flag_case(
+                case.merchant_id, case.case_id, reason="staff_decision_unclear", at=tools.clock()
+            )
+            return WakeOutcome("waiting")
+        number = next(
+            (
+                index
+                for index, message in enumerate(tools._messages(), start=1)
+                if message.message_id == proposal.decision_message_id
+            ),
+            None,
+        )
+        return await self._carry_out_decision(
+            case, tools, read, number, proposal.decision_words, "chain_result"
+        )
 
     async def _carry_out_decision(self, case, tools, read, number, quote, issue) -> WakeOutcome:
         """Tell everyone a recorded decision. Close a decline at once; watch an approved step.

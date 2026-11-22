@@ -51,6 +51,7 @@ from wasel_core.memory.errors import MemoryNotFound
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_core.memory.insights import SQLiteWeeklyReports
 from wasel_runtime import (
+    case_actions,
     case_pages,
     insights,
     insights_page,
@@ -269,6 +270,38 @@ def create_app(
         if row is None:
             raise HTTPException(status_code=404, detail="Case not found.")
         return case_page(row, STYLE, token=token, flash=result)
+
+    @app.post("/operations/cases/{case_id}/act", dependencies=[Depends(local_only)])
+    async def case_action(case_id: UUID, request: Request):
+        """Staff actions plan step 1: one recorded staff action on this case."""
+        _same_origin(request)
+        body = await request.body()
+        if len(body) > 8000:
+            raise HTTPException(status_code=413, detail="Too large.")
+        form = {key: values[0] for key, values in parse_qs(body.decode()).items()}
+        if not hmac.compare_digest(form.get("token", ""), token):
+            raise HTTPException(status_code=403, detail="Reload the page.")
+        action = form.get("action", "")
+        if action not in case_actions.ACTIONS:
+            raise HTTPException(status_code=422, detail="Unknown case action.")
+        try:
+            outcome = await run_in_threadpool(
+                operations.act,
+                action_id=form.get("action_id", ""),
+                actor=form.get("actor", ""),
+                action=action,
+                target=str(case_id),
+                detail=form.get("detail"),
+                fields={k: form.get(k, "") for k in ("decision", "how", "message", "words")},
+            )
+            message = f"{case_actions.LABELS[action]}: {outcome['result']}"
+            message += " (already recorded)" if outcome["repeated"] else ""
+        except ValueError as error:
+            message = f"{case_actions.LABELS[action]}: not done: {error}"
+        return RedirectResponse(
+            f"/operations/cases/{case_id}?" + urlencode({"result": message}) + "#actions",
+            status_code=303,
+        )
 
     @app.post("/operations/rate", dependencies=[Depends(local_only)])
     async def operations_rate(request: Request):
