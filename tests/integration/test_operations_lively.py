@@ -42,7 +42,7 @@ def board(world):  # noqa: F811
         return store.open_case(case)[0]
 
     def closed(at, *, flagged=False):
-        case = opened()
+        case = opened(at=min(at - timedelta(hours=2), NOW - timedelta(days=5)))
         if flagged:
             store.flag_case(
                 "shop", case.case_id, reason="manual_review", at=at - timedelta(hours=1)
@@ -107,6 +107,37 @@ def test_empty_board_counts_zero(board):
     }
 
 
+def test_overview_uses_saved_cases_for_the_gauge_and_seven_daily_bars(board):
+    empty = board.client.get("/operations").text
+    assert "No closures" in empty
+    assert empty.count("<li class='closure-bar'") == 7
+
+    board.closed(NOW - timedelta(days=6))
+    board.closed(NOW - timedelta(minutes=30))
+    board.closed(NOW - timedelta(minutes=60), flagged=True)
+    metrics = operations_pulse.today(board.service, [], now=NOW, include_trend=True)
+    assert [entry["closed"] for entry in metrics["closure_trend"]] == [1, 0, 0, 0, 0, 0, 2]
+
+    page = board.client.get("/operations").text
+    assert "class='gauge-value'>50%" in page
+    assert "1 of 2 cases closed today" in page
+    assert "<time datetime='2026-11-21'" in page
+    assert '"#overview-metrics"' in LIVELY_SCRIPT.read_text(encoding="utf-8")
+
+
+def test_system_navigation_points_to_each_group(board):
+    system = board.client.get("/operations/system").text
+    for anchor in (
+        "service-health",
+        "staff-queues",
+        "release-controls",
+        "service-quality",
+        "spending-and-audit",
+    ):
+        assert f"href='#{anchor}'" in system
+        assert f"class='system-group' id='{anchor}'" in system
+
+
 def test_stage_track_places_every_known_stage_and_keeps_unknown_on_the_first_step():
     assert [
         case_pages.stage_step(s)
@@ -166,7 +197,8 @@ def test_header_counts_and_pipeline_show_saved_cases_only(board):
         "Handled without a person today": "1",
         "Day streak": "1",
     }
-    pipe = page[page.index("<ol class='pipeline'") : page.index("</ol>", page.index("pipeline"))]
+    start = page.index("<ol class='pipeline'")
+    pipe = page[start : page.index("</ol>", start)]
     assert pipe.count("<a class='dot") == 1 and "ORDER-OPEN" in pipe
 
 
@@ -238,7 +270,8 @@ def test_feed_and_card_latest_line_are_escaped_and_newest_first(board):
     case = board.opened("ORDER-<b>", at=NOW - timedelta(hours=3))
     board.store.trace(case, "open_step", NOW - timedelta(hours=1), stage="decided")
     page = board.client.get("/operations?view=cards").text
-    feed = page[page.index("<aside class='feed'") : page.index("</aside>")]
+    start = page.index("<aside class='feed'")
+    feed = page[start : page.index("</aside>", start)]
     assert "ORDER-&lt;b&gt;" in feed and "ORDER-<b>" not in page
     assert feed.index("Moved to Decided") < feed.index("Case opened")
     assert "aria-live='polite'" in feed

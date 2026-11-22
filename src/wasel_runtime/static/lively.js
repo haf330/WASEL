@@ -8,6 +8,24 @@
   "use strict";
   const ASK_EVERY = 10000;
   const root = document.documentElement;
+  const sidebar = document.querySelector(".admin-sidebar");
+  if (sidebar) {
+    const menu = sidebar.querySelector(".admin-menu");
+    const links = sidebar.querySelector(".admin-links");
+    sidebar.dataset.collapsible = "";
+    menu.hidden = false;
+    menu.addEventListener("click", () => {
+      menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
+    });
+    links.addEventListener("click", (event) => {
+      if (event.target.closest("a")) {
+        if (menu.getAttribute("aria-expanded") === "true" && menu.getClientRects().length) {
+          menu.focus({ preventScroll: true });
+        }
+        menu.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   const remember = {
     get(key) {
@@ -205,7 +223,7 @@
   }
 
   const PARTS = [
-    ".counts", "#case-route", "#system-status", "#system-queues", "#cases", "#activity",
+    ".counts", "#overview-metrics", "#case-route", "#system-status", "#system-queues", "#cases", "#activity",
     "ol.timeline", "#release-banner", "#part-release", "#part-targets", "#part-test-results",
   ];
   const pause = (ms) => new Promise((done) => window.setTimeout(done, ms));

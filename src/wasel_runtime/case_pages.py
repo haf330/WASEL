@@ -47,8 +47,8 @@ padding:.5rem .9rem;margin:.6rem 0}.handover h2{font-size:1.05rem;margin:.3rem 0
 .topbar .brand .icon{color:var(--accent)}
 .case-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 1rem}
 .track{display:inline-flex;gap:3px;vertical-align:middle;margin-right:.3rem}
-.track i{width:9px;height:9px;border-radius:50%;border:1.5px solid #9aa4b5;background:var(--card)}
-.track i.done{background:#9aa4b5}
+.track i{width:9px;height:9px;border-radius:50%;border:1.5px solid #92a590;background:var(--card)}
+.track i.done{background:#92a590}
 .track i.now{background:var(--accent);border-color:var(--accent);
 box-shadow:0 0 0 2px var(--accent-soft)}
 .needs-you .track i.now{background:var(--red);border-color:var(--red);
@@ -58,7 +58,7 @@ tr.needs-you td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .case-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
 padding:.7rem .9rem;box-shadow:0 1px 2px rgba(20,40,50,.06)}
-.case-card.needs-you{border-color:#e6b4b4;box-shadow:inset 5px 0 0 var(--red)}
+.case-card.needs-you{border-color:var(--red-soft);box-shadow:inset 5px 0 0 var(--red)}
 .case-card h3{font-size:1rem;margin:0;overflow-wrap:anywhere}
 .case-card p{margin:.2rem 0}.case-card .kind{color:var(--muted);font-size:.9rem}
 .case-card .needs-label{display:inline-block;color:#fff;background:var(--red);border-radius:4px;
@@ -75,25 +75,26 @@ padding:.1rem .8rem .5rem;margin-top:28px;position:sticky;top:12px}
 .feed h2{margin:.6rem 0 .4rem;font-size:15px}
 .feed ol{list-style:none;padding:0;margin:0}
 .feed li{padding:.35rem 0 .35rem .55rem;border-top:1px solid var(--line);font-size:.86rem;
-overflow-wrap:anywhere;box-shadow:inset 3px 0 0 #9aa4b5}
+overflow-wrap:anywhere;box-shadow:inset 3px 0 0 #92a590}
 .feed li:first-child{border-top:0}.feed li a{font-weight:600}
 .feed .kind-closed{box-shadow:inset 3px 0 0 var(--green)}
 .feed .kind-stage,.feed .kind-report,.feed .kind-decision{box-shadow:inset 3px 0 0 var(--accent)}
-.feed .kind-release,.feed .kind-run{box-shadow:inset 3px 0 0 #c9a227}
+.feed .kind-release,.feed .kind-run{box-shadow:inset 3px 0 0 var(--accent)}
 .feed small{color:var(--muted)}
 .counts{list-style:none;padding:0;margin:.4rem 0 .8rem;display:flex;flex-wrap:wrap;gap:8px}
 .count{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
 padding:.35rem .8rem;min-width:7rem}
 .count .n{display:block;font-size:1.35rem;font-weight:700;font-variant-numeric:tabular-nums}
 .count .what{font-size:.8rem;color:var(--muted)}
-.count.alert{border-color:#e6b4b4;background:var(--red-soft)}.count.alert .n{color:var(--red)}
+.count.alert{border-color:var(--red-soft);background:var(--red-soft)}
+.count.alert .n{color:var(--red)}
 .count.good .n{color:var(--green)}
 .pipeline{list-style:none;padding:0;margin:0 0 .6rem;display:grid;
 grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .pipeline li{background:var(--accent-soft);border-radius:var(--radius);padding:.35rem .5rem;
 min-height:3.2rem}
 .pipeline li:last-child{background:var(--green-soft)}
-.pipeline .lane{display:block;font-size:.78rem;color:#2f4b57;font-weight:600}
+.pipeline .lane{display:block;font-size:.78rem;color:var(--muted);font-weight:600}
 .pipeline .dots{display:flex;flex-wrap:wrap;gap:4px;margin-top:.3rem}
 .pipeline .dot{width:12px;height:12px;border-radius:50%;background:var(--accent)}
 .pipeline .dot.needs-you{background:var(--red)}
@@ -390,25 +391,52 @@ def pipeline(rows, pulse) -> str:
 
 
 def nav(current: str) -> str:
-    """The same top bar on every operations page."""
-    links = (
-        ("operations", "/operations", "Operations", "layout-dashboard"),
-        ("insights", "/operations/insights", "Insights", "chart-column"),
-        ("weekly", "/operations/insights/weekly", "Weekly report", "calendar-range"),
-        ("ratings", "/operations/ratings", "Ratings", "star"),
-        ("system", "/operations/system", "System", "server"),
+    """The shared admin navigation and status bar."""
+    groups = (
+        (
+            "Operations",
+            (
+                ("operations", "/operations", "Overview", "layout-dashboard"),
+                ("queue", "/operations#cases", "Open cases", "package"),
+            ),
+        ),
+        (
+            "Performance",
+            (
+                ("insights", "/operations/insights", "Insights", "chart-column"),
+                ("weekly", "/operations/insights/weekly", "Weekly report", "calendar-range"),
+                ("ratings", "/operations/ratings", "Ratings", "star"),
+            ),
+        ),
+        (
+            "Administration",
+            (
+                ("system", "/operations/system", "System", "server"),
+                ("queues", "/operations/system#staff-queues", "Staff queues", "flag"),
+                ("release", "/operations/system#release-controls", "Release controls", "route"),
+                ("tests", "/operations/system#service-quality", "Quality and tests", "activity"),
+                ("audit", "/operations/system#spending-and-audit", "Spending and audit", "clock"),
+            ),
+        ),
     )
-    here = " aria-current='page'"
     current = "operations" if current == "home" else current
-    items = "".join(
-        f"<a href='{href}'{here if key == current else ''}>{icon(glyph)}{title}</a>"
-        for key, href, title, glyph in links
-    )
-    # Lively plan L2: small scripts from the app (motion; responsive buttons, design refresh
-    # D4); every page works without them.
+    group_html = []
+    for label, links in groups:
+        items = []
+        for key, href, title, glyph in links:
+            selected = " aria-current='page'" if key == current else ""
+            items.append(f"<a href='{href}'{selected}>{icon(glyph)}{title}</a>")
+        group_html.append(
+            f"<div class='admin-group' role='group' aria-label='{label}'>"
+            f"<p aria-hidden='true'>{label}</p>{''.join(items)}</div>"
+        )
     return (
-        f"<header class='topbar'><span class='brand'>{icon('route')}WASEL</span>"
-        f"<nav aria-label='Operations pages'>{items}</nav></header>"
+        "<aside class='admin-sidebar'><div class='admin-sidebar-head'>"
+        f"<a class='admin-brand' href='/operations'>{icon('route')}WASEL</a>"
+        "<button class='admin-menu' type='button' aria-expanded='false' "
+        "aria-controls='admin-links' hidden>Menu</button></div>"
+        "<nav class='admin-links' id='admin-links' aria-label='Operations pages'>"
+        f"{''.join(group_html)}</nav></aside><header class='topbar'></header>"
         "<script src='/operations/lively.js' defer></script>"
         "<script src='/operations/assets/buttons.js' defer></script>"
     )

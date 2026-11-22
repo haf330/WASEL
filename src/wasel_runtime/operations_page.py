@@ -3,6 +3,7 @@
 Each form carries an action ID so submitting it twice records one action.
 """
 
+from datetime import date
 from html import escape
 from uuid import uuid4
 
@@ -33,228 +34,186 @@ LABELS = {
 }
 
 HOME_STYLE = """
-/* Hallmark · macrostructure: Workbench · tone: calm · anchor hue: route blue */
-body.operations-home{max-width:1240px;padding-inline:32px}
-.operations-home .topbar {
-  padding:12px 0;
-  border-radius:0;
-  box-shadow:none;
-  border-bottom:1px solid var(--line);
-  margin:0 0 32px;
-}
-.operations-home .topbar .brand{margin-right:16px}
-.operations-home .topbar nav a[aria-current]{background:var(--primary-soft);box-shadow:none}
-.operations-home .heading {
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:16px;
-  flex-wrap:wrap;
-}
 .operations-home h1,.operations-system h1 {
-  font-size:clamp(2rem,4vw,2.75rem);
-  font-weight:800;
+  font-size:clamp(2rem,4vw,2.85rem);
+  font-weight:850;
   letter-spacing:-.035em;
-  line-height:1.12;
+  line-height:1.1;
 }
 .operations-home h2,.operations-system h2 {
-  font-size:1.125rem;
+  font-size:1.15rem;
   text-transform:none;
   letter-spacing:-.01em;
   color:var(--ink);
   font-weight:800;
 }
+.operations-home .heading {
+  display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  margin-bottom:1.3rem;
+}
 .system-status {
-  display:inline-flex;
-  gap:8px;
-  align-items:center;
-  min-height:44px;
-  text-decoration:none;
-  color:var(--ink);
-  font-weight:750;
+  display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 .85rem;
+  border-radius:999px;box-shadow:var(--inset);text-decoration:none;
+  color:var(--green);font-weight:750;
 }
 .system-status:hover{text-decoration:underline}
-.system-status .icon{color:var(--green)}
-.system-status.warning,.system-status.warning .icon{color:var(--red)}
-.operations-home .counts {
+.system-status.warning{color:var(--red);background:var(--red-soft);box-shadow:none}
+
+.overview-metrics {
   display:grid;
-  grid-template-columns:repeat(5,minmax(0,1fr));
-  gap:0;
-  margin:20px 0 24px;
-  border-block:1px solid var(--line);
+  grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);
+  gap:clamp(1rem,2.5vw,1.75rem);
+}
+.metric {
+  min-width:0;
+  padding:clamp(1rem,2.4vw,1.65rem);
+  border-radius:var(--radius);
+  box-shadow:var(--raised);
+  background:var(--paper);
+}
+.metric h2{margin:0;font-size:1.15rem}
+.metric p{margin:.15rem 0 0;color:var(--muted);font-size:.9rem}
+.metric-gauge{background:var(--primary);color:var(--paper)}
+.metric-gauge h2,.metric-gauge p{color:var(--paper)}
+.metric-gauge .metric-foot{text-align:center;margin-top:.75rem}
+.gauge {
+  display:grid;
+  place-items:center;
+  width:10.5rem;
+  aspect-ratio:1;
+  margin:1rem auto 0;
+  border-radius:50%;
+  box-shadow:inset 1px 2px 4px #14291f;
+  background:conic-gradient(from 180deg,var(--accent) var(--value,0%),#466859 0);
+}
+.gauge-value {
+  display:grid;place-items:center;
+  width:calc(100% - 1.45rem);aspect-ratio:1;border-radius:50%;
+  background:var(--primary);box-shadow:3px 4px 9px #14291f,-2px -2px 6px rgb(255 255 255 / .12);
+  color:var(--paper);font-size:2.55rem;font-weight:850;letter-spacing:-.045em;
+  font-variant-numeric:tabular-nums;
+}
+.gauge-empty .gauge-value{font-size:1.05rem;letter-spacing:0}
+.closure-bars {
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(4px,1vw,12px);
+  margin:1.25rem 0 0;padding:0;list-style:none;
+}
+.closure-bar {
+  display:grid;grid-template-rows:auto 7.5rem auto;gap:6px;min-width:0;
+  text-align:center;font-size:.82rem;color:var(--muted);
+}
+.closure-bar strong{color:var(--ink);font-size:1rem;font-variant-numeric:tabular-nums}
+.bar-track {
+  display:flex;align-items:flex-end;justify-content:center;
+  padding:4px;
+  border-radius:9px;box-shadow:var(--inset);
+}
+.bar-fill {
+  width:100%;height:var(--bar);border-radius:6px;background:var(--primary);
+}
+.closure-bar:last-child .bar-fill{background:var(--accent)}
+.closure-bar:last-child time{font-weight:850;color:var(--ink)}
+
+.operations-home .counts {
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;
+  margin:1.4rem 0;border-radius:var(--radius);box-shadow:var(--inset);padding:.25rem;
 }
 .operations-home .count {
-  min-width:0;
-  box-shadow:none;
-  background:transparent;
-  border-radius:0;
-  padding:14px 16px;
-  border:0;
-  border-inline-start:1px solid var(--line);
+  min-width:0;box-shadow:none;background:transparent;border-radius:0;padding:12px 14px;
+  border:0;border-inline-start:1px solid var(--line);
 }
 .operations-home .count:first-child{border-inline-start:0}
-.operations-home .count.alert{background:var(--red-soft);box-shadow:none}
+.operations-home .count.alert{box-shadow:none;color:var(--red)}
 .operations-home .count .what {
-  display:block;
-  color:var(--muted);
-  text-transform:none;
-  letter-spacing:0;
-  font-size:.85rem;
+  display:block;color:var(--muted);text-transform:none;letter-spacing:0;font-size:.84rem;
 }
 .operations-home .count.alert .what{color:var(--red)}
-.operations-home .count .n{font-size:1.75rem;margin-bottom:3px}
-.operations-home .pipeline {
-  gap:4px;
-  margin:8px 0 0;
-  border:1px solid var(--line);
-  border-radius:12px;
-  background:var(--hi);
-  padding:8px;
-}
-.operations-home .pipeline li {
-  padding:8px 10px;
-  background:transparent;
-  min-height:3.6rem;
-  box-shadow:none;
-  border-radius:0;
-  border-inline-start:1px solid var(--line);
-}
-.operations-home .pipeline li:first-child{border:0}
-.operations-home .pipeline .lane{text-transform:none;letter-spacing:0;font-size:.8rem}
-.operations-home .pipeline .dot{width:13px;height:13px;margin:4px;position:relative;box-shadow:none}
-.operations-home .pipeline .dot::after{content:"";position:absolute;inset:-5px}
-.operations-home .pipeline .dot.needs-you{box-shadow:0 0 0 2px var(--hi),0 0 0 3px var(--red)}
-.operations-home .pipeline a[data-waiting]{background:var(--accent)}
-.operations-home .pipeline .closed-count{font-size:1.05rem}
+.operations-home .count .n{font-size:1.5rem;margin-bottom:3px}
 .operations-home .attention {
-  margin:24px 0 4px;
-  padding:8px 16px 12px;
-  background:var(--red-soft);
-  border-radius:12px;
+  margin:1rem 0;padding:.6rem 1rem .8rem;background:var(--red-soft);border-radius:12px;
 }
-.attention h2{margin:6px 0}
+.attention h2{margin:4px 0;color:var(--red)}
 .attention ul{display:flex;flex-wrap:wrap;gap:0 24px;list-style:none;margin:0;padding:0}
 .attention a{display:inline-block;padding:9px 0;color:var(--red);font-weight:800}
+
 .operations-home .board,.operations-home .board:not(:has(.view-cards)) {
-  grid-template-columns:minmax(0,1fr) 248px;
+  grid-template-columns:minmax(0,1fr) minmax(12rem,25%);
   grid-template-areas:"cases activity" "route activity";
-  gap:24px;
-  margin-top:24px;
+  gap:1.5rem;
+  margin-top:1.5rem;
 }
-.operations-home #cases{grid-area:cases}
+.operations-home #cases{grid-area:cases;min-width:0}
 .operations-home #case-route{grid-area:route;min-width:0}
-.operations-home #activity{grid-area:activity}
-.operations-home .case-section,.operations-home .feed{min-width:0}
+.operations-home #activity{grid-area:activity;min-width:0}
 .operations-home .case-section h2,.operations-home .feed h2{margin:0 0 8px}
-.operations-home .case-tools{justify-content:space-between}
-.operations-home .case-filters {
-  box-shadow:none;
-  background:var(--primary-soft);
-  border-radius:8px;
-  margin:4px 0 12px;
-}
-.operations-home .case-filters a{border-radius:5px;display:flex;align-items:center}
-.operations-home .case-filters a[aria-current]{background:var(--hi);box-shadow:none}
-.operations-home .case-list,.operations-home .case-card,.operations-home .feed {
-  box-shadow:none;
-  background:var(--hi);
-  border:1px solid var(--line);
-}
-.operations-home .case-list th:first-child{width:13%}
-.operations-home .case-list th:nth-child(3){width:21%}
-.operations-home .case-list th:nth-child(4){width:19%}
-.operations-home .case-list caption{padding:0 0 6px}
-.operations-home .case-list a,.operations-home .case-card h3 a {
-  text-decoration-thickness:1px;
-  text-underline-offset:3px;
-}
+.operations-home .case-filters a[aria-current]{background:var(--primary-soft)}
+.operations-home .case-list th:first-child{width:14%}
+.operations-home .case-list th:nth-child(3){width:20%}
+.operations-home .case-list th:nth-child(4){width:18%}
+.operations-home .case-list a,.operations-home .case-card a{text-underline-offset:3px}
 .operations-home .case-list tr.needs-you{background:var(--red-soft)}
-
-.operations-home .case-list tr.needs-you td:first-child{box-shadow:none}
 .operations-home .case-list .needs-label {
-  display:block;
-  width:max-content;
-  max-width:100%;
-  margin-top:4px;
-  color:var(--red);
-  font-size:.78rem;
-  font-weight:800;
+  display:block;margin-top:4px;color:var(--red);font-size:.78rem;font-weight:800;
 }
-
-.operations-home .case-card.needs-you{border:1px solid var(--red);box-shadow:none}
 .operations-home .feed,.operations-home .board:not(:has(.view-cards)) .feed {
-  position:static;
-  margin-top:0;
-  padding:14px 16px;
+  position:static;margin-top:0;padding:1rem;
 }
-.operations-home .feed li{padding:10px 0;box-shadow:none}
+.operations-home .feed li{padding:.55rem 0;box-shadow:none}
 .operations-home .feed li small{display:block}
 .operations-home .feed ol{max-height:24rem;overflow:auto;scrollbar-gutter:stable}
+.operations-home .pipeline .lane{text-transform:none;letter-spacing:0;font-size:.8rem}
+.operations-home .pipeline .dot{margin:4px;position:relative;box-shadow:none}
+.operations-home .pipeline .dot::after{content:"";position:absolute;inset:-5px}
+.operations-home .pipeline .dot.needs-you{box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--red)}
+.operations-home .pipeline a[data-waiting]{background:var(--accent)}
 .operations-home .agent .beat {
-  width:26px;
-  height:2px;
-  border-radius:2px;
-  position:relative;
-  box-shadow:none;
-  background:var(--line);
+  width:26px;height:2px;border-radius:2px;position:relative;box-shadow:none;background:var(--line);
 }
 .operations-home .agent:is([data-working='true'],[data-watching='true']) .beat::after {
-  content:"";
-  position:absolute;
-  left:0;
-  width:10px;
-  height:100%;
-  border-radius:inherit;
-  background:var(--accent);
+  content:"";position:absolute;left:0;width:10px;height:100%;
+  border-radius:inherit;background:var(--accent);
 }
-.operations-system [id]{scroll-margin-block:12px}
-.operations-system .system-index{display:flex;flex-wrap:wrap;gap:8px 20px;margin:16px 0 24px}
-.operations-system .system-index a {
-  display:inline-flex;
-  align-items:center;
-  min-height:44px;
-  font-weight:750;
-}
-.operations-system .system-masthead .note{max-width:65ch}
 @media(prefers-reduced-motion:no-preference){
 html:not(.calm) .operations-home .agent[data-working='true'] .beat{animation:none}
 html:not(.calm) .operations-home .agent:is([data-working='true'],[data-watching='true'])
-  .beat::after {
-  animation:route-in-use 2.4s var(--ease) infinite alternate;
-}
+  .beat::after{animation:route-in-use 2.4s var(--ease) infinite alternate}
 html:not(.calm) .operations-home .pipeline a[data-waiting] {
   animation:reply-pending 3s var(--ease) infinite alternate;
 }
 html:not(.calm) .operations-home .pipeline [data-due] {
-  translate:var(--due-offset,0px) 0;
-  transition:translate 1s var(--ease);
+  translate:var(--due-offset,0px) 0;transition:translate 1s var(--ease);
 }
 @keyframes route-in-use{to{transform:translateX(16px)}}
 @keyframes reply-pending{from{opacity:.75}to{opacity:1}}
 }
-@media(max-width:1040px){
+
+.operations-system [id]{scroll-margin-block:12px}
+.operations-system .system-index{display:flex;flex-wrap:wrap;gap:0 20px;margin:12px 0 20px}
+.operations-system .system-index a {
+  display:inline-flex;align-items:center;min-height:44px;font-weight:750;
+}
+.system-group{margin:1.5rem 0 2rem;border-top:1px solid var(--line);padding-top:1rem}
+.operations-system .system-group-title{font-size:1.5rem;margin:0 0 .8rem}
+.operations-system .system-group h2:not(.system-group-title){font-size:1rem}
+.operations-system .system-group .act input[type="text"]{max-width:100%;box-sizing:border-box}
+
+@media(max-width:1170px){
 .operations-home .board,.operations-home .board:not(:has(.view-cards)) {
-  grid-template-columns:minmax(0,1fr);
-  grid-template-areas:"cases" "route" "activity";
+  grid-template-columns:minmax(0,1fr);grid-template-areas:"cases" "route" "activity";
 }
 }
-@media(max-width:700px){
-body.operations-home{padding-inline:16px}
-.operations-home .feed ol{max-height:none}
-.operations-home .topbar{margin-bottom:20px}
-.operations-home .topbar nav{order:3;flex-basis:100%;gap:4px}
-.operations-home .topbar nav a{min-height:44px;padding:0 8px}
-.operations-home .case-filters a{min-height:44px;padding-block:0}
-.operations-home .counts{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:12px}
-.operations-home .count{grid-column:span 2;padding:10px 8px}
+@media(max-width:680px){
+.overview-metrics{grid-template-columns:minmax(0,1fr)}
+.gauge{width:8.5rem;margin-top:.7rem}
+.gauge-value{font-size:2rem}
+.closure-bars{margin-top:.85rem}
+.closure-bar{grid-template-rows:auto 5.5rem auto}
+.operations-home .counts{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:1rem}
+.operations-home .count{grid-column:span 2;padding:8px}
 .operations-home .count:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}
 .operations-home .count:nth-child(4){border-inline-start:0}
-.operations-home .count .n{font-size:1.35rem}
-.operations-home .pipeline{grid-template-columns:repeat(6,minmax(0,1fr))}
-.operations-home .pipeline li{grid-column:span 2;min-height:3.4rem}
-.operations-home .pipeline li:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}
-.operations-home .pipeline li:nth-child(4){border-inline-start:0}
-.operations-home .board,.operations-home .board:not(:has(.view-cards)){gap:20px}
+.operations-home .case-filters a{min-height:44px;padding-block:0}
+.operations-home .feed ol{max-height:none}
 }
 """
 
@@ -717,6 +676,40 @@ def _start(title, page):
     ]
 
 
+def _overview_metrics(pulse):
+    trend = pulse.get("closure_trend", [])
+    if not trend:
+        return ""
+    closed = pulse["closed_today"]
+    handled = pulse["handled_alone_today"]
+    percentage = round(100 * handled / closed) if closed else 0
+    reading = f"{percentage}%" if closed else "No closures"
+    footer = f"{handled} of {closed} cases closed today" if closed else "Today in Beirut"
+    peak = max(1, *(entry["closed"] for entry in trend))
+    bars = []
+    for entry in trend:
+        day = date.fromisoformat(entry["day"])
+        count = entry["closed"]
+        height = 100 * count / peak
+        bars.append(
+            f"<li class='closure-bar' aria-label='{day:%A %d %B}, {count} closed'>"
+            f"<strong>{count}</strong><span class='bar-track' aria-hidden='true'>"
+            f"<span class='bar-fill' style='--bar:{height:.2f}%'></span></span>"
+            f"<time datetime='{day}' title='{day:%d %B}'>"
+            f"{day:%a}</time></li>"
+        )
+    return (
+        "<div class='overview-metrics' id='overview-metrics'>"
+        "<section class='metric metric-gauge' aria-labelledby='handling-title'>"
+        "<h2 id='handling-title'>Handled without staff</h2>"
+        f"<div class='gauge{'' if closed else ' gauge-empty'}' style='--value:{percentage}%'>"
+        f"<span class='gauge-value'>{reading}</span></div><p class='metric-foot'>{footer}</p>"
+        "</section><section class='metric' aria-labelledby='closures-title'>"
+        "<h2 id='closures-title'>Case closures</h2><p>Last 7 days · Beirut time</p>"
+        f"<ol class='closure-bars'>{''.join(bars)}</ol></section></div>"
+    )
+
+
 def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None):
     rows = view.get("open_cases", [])
     events = (pulse or {}).get("events", [])
@@ -732,8 +725,8 @@ def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None)
     parts = _start("Operations", "home")
     parts.extend(
         (
-            f"<div class='heading'><h1>Operations</h1><div id='system-status'>{status}</div></div>",
-            case_pages.counts(pulse),
+            "<div class='heading'><h1>Operations overview</h1>"
+            f"<div id='system-status'>{status}</div></div>",
         )
     )
     if flash:
@@ -751,7 +744,8 @@ def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None)
             "<section class='attention' aria-labelledby='attention-title'>"
             f"<h2 id='attention-title'>Needs you · System queues</h2><ul>{links}</ul></section>"
         )
-    parts.append("</div><div class='board'>")
+    parts.extend(("</div>", _overview_metrics(pulse or {}), case_pages.counts(pulse)))
+    parts.append("<div class='board'>")
     parts.append(case_pages.case_list(rows, needs_you, cases_as, events))
     parts.append("<section id='case-route' aria-label='Case route'>")
     if rows and pulse is not None:
@@ -766,23 +760,31 @@ def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None)
     return "".join(parts)
 
 
+_SYSTEM_GROUPS = (
+    ("service-health", "Service health"),
+    ("staff-queues", "Staff queues"),
+    ("release-controls", "Release controls"),
+    ("service-quality", "Quality and tests"),
+    ("spending-and-audit", "Spending and audit"),
+)
+
+
 def render(view, *, token, flash=None):
-    parts = _start("System", "system")
-    parts.extend(
+    page = _start("System", "system")
+    links = "".join(f"<a href='#{anchor}'>{title}</a>" for anchor, title in _SYSTEM_GROUPS)
+    page.extend(
         (
             "<div class='system-masthead'><h1>System</h1>"
             "<p class='note'>Actions are recorded with your name and the time.</p></div>",
-            "<nav class='system-index' aria-label='System sections'>"
-            "<a href='#workers'>Workers and timers</a>"
-            + "".join(f"<a href='#{anchor}'>{label}</a>" for _, anchor, label in _attention(view))
-            + "<a href='#release'>Version and release</a>"
-            + ("<a href='#recent-actions'>Recent actions</a>" if view["actions"] else "")
-            + "</nav>",
+            f"<nav class='system-index' aria-label='System sections'>{links}</nav>",
         )
     )
     if flash:
-        parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
-    parts.append(_release_banner(view.get("release")))
+        page.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
+    page.append(_release_banner(view.get("release")))
+    groups = {anchor: [] for anchor, _ in _SYSTEM_GROUPS}
+
+    parts = groups["staff-queues"]
     frinzo = view.get("frinzo")
     if frinzo and (frinzo["sends"] or frinzo["left_for_staff"]):
         parts.append("<h2 id='frinzo'>Frinzo messages</h2>")
@@ -810,6 +812,7 @@ def render(view, *, token, flash=None):
             )
         )
 
+    parts = groups["service-health"]
     geography = view.get("geography")
     if geography is not None:
         parts.append("<h2>Geography</h2>")
@@ -865,6 +868,7 @@ def render(view, *, token, flash=None):
                 )
             )
 
+    parts = groups["staff-queues"]
     if view.get("stopped_jobs"):
         parts.append("<h2 id='stopped-jobs'>Stopped jobs</h2>")
         parts.append(
@@ -936,6 +940,7 @@ def render(view, *, token, flash=None):
             )
         )
 
+    parts = groups["service-health"]
     timers = view["timers"]
     parts.append("<h2 id='workers'>Workers and timers</h2>")
     parts.append(
@@ -988,6 +993,7 @@ def render(view, *, token, flash=None):
         )
     )
 
+    parts = groups["staff-queues"]
     if view.get("unsent_coordination"):
         parts.append("<h2 id='unconfirmed-messages'>Unconfirmed coordination messages</h2>")
         parts.append(
@@ -1054,13 +1060,15 @@ def render(view, *, token, flash=None):
         'maxlength="80" aria-label="Your name"> <button>Pause the agent</button></form>'
     )
 
-    parts.append(_to_rate(view.get("to_rate")))
     # Lively plan step C: these parts refresh live (a part holding typed text waits).
-    parts.append(_part("release", _release(view.get("release"), token)))
+    groups["release-controls"].append(_part("release", _release(view.get("release"), token)))
+    parts = groups["service-quality"]
+    parts.append(_to_rate(view.get("to_rate")))
     parts.append(_part("targets", _targets(view.get("targets"))))
     parts.append(_live_quality(view.get("live_quality"), token))
     parts.append(_part("test-results", test_results_page.section(view.get("test_results"))))
 
+    parts = groups["spending-and-audit"]
     if view.get("spending"):
         parts.append("<h2>Model spending</h2>")
         parts.append(
@@ -1100,5 +1108,11 @@ def render(view, *, token, flash=None):
                 ],
             )
         )
-    parts.append("</main></body></html>")
-    return "".join(parts)
+    for anchor, title in _SYSTEM_GROUPS:
+        content = "".join(groups[anchor]) or "<p class='empty'>No records yet.</p>"
+        page.append(
+            f"<section class='system-group' id='{anchor}' aria-labelledby='{anchor}-title'>"
+            f"<h2 class='system-group-title' id='{anchor}-title'>{title}</h2>{content}</section>"
+        )
+    page.append("</main></body></html>")
+    return "".join(page)

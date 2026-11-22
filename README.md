@@ -1280,7 +1280,7 @@ pass/fail marks (says what it must, clear and polite, right language, nothing in
 optional fault code from the grader's own list (shown with its meaning) and a note; and the case
 can be ticked for what went wrong (asked again, asked bluntly, wrong person, report timing, wrong
 facts, decision not carried out, something else with a note). Insights and the weekly report
-count the ticks. The operations page lists **To rate**: up to 5 agent messages a day from cases
+count the ticks. The System page lists **To rate**: up to 5 agent messages a day from cases
 closed in the last day that nobody rated, reports to the Branch Manager first, then messages that
 broke a rule check, then a steady random pick. With the Langfuse keys set, each message rating
 is also sent as four `wasel.<mark>` scores on the message's trace.
@@ -1293,17 +1293,20 @@ message must say). Commands (`uv run python -m wasel_runtime.ratings ... --setti
 0.01 a message); `import-calibration --ratings <csv> --grades <json>` loads a calibration set,
 kept apart as source `calibration`.
 
-### Operations look (lively style)
+### Operations admin panel
 
-The operations pages share the Route palette, Nunito Sans and the same navigation. `/operations`
-shows today's counts, a system status link and the open case list. **Case route** shows open cases
+The operations pages share Cream Ivory surfaces, Pine Velvet navigation and Coral Rocket
+highlights. The sidebar groups Operations, Performance and Administration. On phones, **Menu**
+opens the same groups. `/operations` shows the share of today's cases closed without staff,
+case closures over the last seven Beirut calendar days, today's counts and the open case list.
+**Case route** shows open cases
 by stage and today's closed count. **Activity** shows the most recent saved events beside the
 cases on wide screens and below them on phones. View cases as **Rows** or **Cards** (`?view=rows`
 or `?view=cards`). The browser remembers the choice. The default is rows on wide screens and
 cards on phones. "Needs you" cases come first, use red and a text label, and stay still.
 
-`/operations/system` holds workers and timers, connection and delivery checks, staff action queues,
-version and release controls, service targets, quality, test results, spending and recent actions.
+`/operations/system` groups service health, staff queues, release controls, quality and tests, and
+spending and audit. The sidebar and System section links jump to these groups.
 Urgent system queues link from the home page to the relevant System section. System forms return
 to that page with the recorded result.
 
@@ -1317,7 +1320,7 @@ One small script, `/operations/lively.js` (no libraries, nothing from outside), 
 live. Every page works without it. While the tab is visible it asks `GET /operations/pulse`
 (local-only, read-only JSON: counts, whether a reply turn or case wake is running now, the
 latest events, the service targets' states and a signature) every 10 seconds. When the signature
-changes it fetches the same page again and swaps in the server's new counts, case strip, case
+changes it fetches the same page again and swaps in the server's new metrics, counts, case strip, case
 list, event list or case timeline. Counters tick to their new value, moved cases slide to their
 new place, and new cases, events and timeline entries slide in. On the home page, the route line
 moves during active work or while a case has a scheduled check and needs no staff action. Waiting

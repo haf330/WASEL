@@ -20,6 +20,7 @@ from wasel_runtime.case_views import _Snapshot, case_views, label
 
 # How far back the streak looks. A longer streak is shown as "at least" this many days.
 STREAK_DAYS = 60
+TREND_DAYS = 7
 
 
 def _needed_a_person(db, store, case: CoordinationCase) -> bool:
@@ -41,7 +42,7 @@ def _needed_a_person(db, store, case: CoordinationCase) -> bool:
     return bool(live_checks.for_case(db, store, case)["needs_you"])
 
 
-def today(service, open_rows, *, now: datetime | None = None) -> dict:
+def today(service, open_rows, *, now: datetime | None = None, include_trend=False) -> dict:
     """Counts for the header strip: open, needs you, closed today, handled without a person
     today, and the streak in days."""
     now = now or service.clock()
@@ -69,13 +70,19 @@ def today(service, open_rows, *, now: datetime | None = None) -> dict:
             break
         streak += 1
     closed, handled = by_day.get(day, (0, 0))
-    return {
+    counts = {
         "open": len(open_rows),
         "needs_you": sum(1 for row in open_rows if row["needs_you"]),
         "closed_today": closed,
         "handled_alone_today": handled,
         "streak_days": streak,
     }
+    if include_trend:
+        days = [day - timedelta(days=offset) for offset in range(TREND_DAYS - 1, -1, -1)]
+        counts["closure_trend"] = [
+            {"day": date.isoformat(), "closed": by_day.get(date, (0, 0))[0]} for date in days
+        ]
+    return counts
 
 
 # Lively plan L5: only real changes in saved records drive motion. Each event has a stable id,
@@ -209,12 +216,13 @@ def pulse(service) -> dict:
         (r["id"], r["stage"], r["needs_you"], r["flags"], r["next_check"], list(r["waiting"]))
         for r in rows
     ]
-    counted = today(service, rows)
+    counted = today(service, rows, include_trend=True)
+    trend = counted.pop("closure_trend")
     # Target totals are shown too, so a change in them refreshes the page even when no target's
     # state changes (review 2026-11-22, finding 10).
     totals = [(line["key"], line["state"], line["events"], line["bad"]) for line in lines or []]
     signature = hashlib.sha256(
-        json.dumps([shown, counted, [e["id"] for e in found], totals], default=str).encode()
+        json.dumps([shown, counted, trend, [e["id"] for e in found], totals], default=str).encode()
     ).hexdigest()[:16]
     return {
         "counts": counted,

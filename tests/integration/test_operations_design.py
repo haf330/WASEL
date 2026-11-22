@@ -49,15 +49,17 @@ def _contrast(a, b):
     return (high + 0.05) / (low + 0.05)
 
 
-def test_route_palette_text_meets_wcag_aa():
+def test_admin_palette_text_meets_wcag_aa():
     tokens = dict(re.findall(r"--([a-z-]+):(#[0-9a-f]{6})", page_style.STYLE))
     paper = tokens["paper"]
+    assert (paper, tokens["primary"], tokens["accent"]) == ("#f5efe3", "#203c32", "#ef795f")
     for name in ("ink", "muted", "label", "primary", "accent-ink", "red", "green", "amber"):
         assert _contrast(tokens[name], paper) >= 4.5, name
     assert _contrast("#ffffff", tokens["primary"]) >= 4.5  # main buttons
     assert _contrast("#ffffff", tokens["red-fill"]) >= 4.5  # the "Needs you" label
     assert _contrast(tokens["edge"], paper) >= 3  # button and field outlines
-    # Orange is for fills and marks, never behind words.
+    assert _contrast("#c2cbbd", tokens["primary"]) >= 4.5  # sidebar group labels
+    assert _contrast(tokens["accent"], tokens["primary"]) >= 3  # sidebar focus and gauge
     assert _contrast("#ffffff", tokens["accent"]) < 4.5
 
 
@@ -100,12 +102,15 @@ def test_icons_are_inline_hidden_and_licensed():
 
 def test_pages_use_the_shared_look_with_icons_and_fewer_words(site):
     for path in (
+        "/operations",
+        "/operations/system",
         "/operations/insights",
         "/operations/ratings",
         f"/operations/cases/{site.case.case_id}",
     ):
         page = site.client.get(path).text
-        assert "--primary:#1d4ed8" in page and "Nunito Sans" in page, path
+        assert "--primary:#203c32" in page and "Nunito Sans" in page, path
+        assert "class='admin-sidebar'" in page and "aria-controls='admin-links'" in page, path
         assert "<svg class='icon'" in page, path
     ratings = site.client.get("/operations/ratings").text
     assert "<details class='explain'>" in ratings

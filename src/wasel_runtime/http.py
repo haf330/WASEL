@@ -256,9 +256,8 @@ def create_app(
             response.set_cookie("wasel_cases_as", view, samesite="strict", httponly=True)
         cases_as = view if view in case_pages.VIEWS else wasel_cases_as
         state = operations.view()
-        pulse = operations_pulse.today(service, state.get("open_cases", [])) | {
-            "events": operations_pulse.events(service)
-        }
+        pulse = operations_pulse.today(service, state.get("open_cases", []), include_trend=True)
+        pulse["events"] = operations_pulse.events(service)
         return render_home(
             state,
             flash=result,
