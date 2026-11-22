@@ -150,7 +150,8 @@ def test_detail_reads_messages_company_steps_decisions_and_reports_in_time_order
     page = saved.client.get(url).text
     assert page.index("No Answer") < page.index("Ask Merchant") < page.index("&lt;reply&gt;")
     assert "Review report" in page and "Manager report prepared" in page
-    assert "<form" not in page and "<reply>" not in page
+    # The timeline has no forms; the only forms are the rating ones after it (rating plan T1).
+    assert "<form" not in page.split("id='rating'")[0] and "<reply>" not in page
     assert saved.store.case_trace(*saved.key) == before
     assert "Merchant" not in case_views(saved.service)[0]["waiting"]
     assert case_views(saved.service)[0]["stage"] == "Report prepared"

@@ -194,6 +194,18 @@ def page(view: dict, base_style: str) -> str:
     )
     parts.append(f"<p>The manager decided against the suggestion: {against}.</p>")
 
+    parts.append("<h2>What staff marked as wrong</h2>")
+    parts.append(
+        _table(
+            ("Problem", "Cases"),
+            [
+                (_t(m["reads"]), _t(m["cases"]) + ("" if m["cases"] >= 5 else f" · {FEW}"))
+                for m in view.get("marked", [])
+            ],
+            "Nothing marked on cases in this period.",
+        )
+    )
+
     found = view["versions"]
     parts.append("<h2>Version against version</h2>")
     parts.append(
@@ -250,6 +262,9 @@ def weekly(report: dict | None, weeks: list[dict], base_style: str) -> str:
                 + (f"<p>Example traces: {examples}</p>" if examples else "")
                 + "</section>"
             )
+    if report is not None and report.get("marked"):
+        marked = ", ".join(f"{_t(m['reads'])} ({_t(m['cases'])})" for m in report["marked"])
+        parts.append(f"<p><strong>Marked by staff on cases:</strong> {marked}.</p>")
     if weeks:
         parts.append("<h2>Earlier weeks</h2><ul>")
         for week in weeks:

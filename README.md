@@ -1233,6 +1233,27 @@ back" with the version replaced (commit and `WASEL_IMAGE` when the host sets it)
 alert `consider-going-back` emails. Going back is a redeploy of that version; nothing rolls back
 on its own. No sign-in exists, so names and reasons are a record, not a lock.
 
+## Rating the agent
+
+The case page ends with **Rate the agent** (`wasel_runtime.ratings`, schema 33 `ratings`, never
+edited; each rater's latest rating counts): every agent message can get the grader's four
+pass/fail marks (says what it must, clear and polite, right language, nothing invented), an
+optional fault code from the grader's own list (shown with its meaning) and a note; and the case
+can be ticked for what went wrong (asked again, asked bluntly, wrong person, report timing, wrong
+facts, decision not carried out, something else with a note). Insights and the weekly report
+count the ticks. The operations page lists **To rate**: up to 5 agent messages a day from cases
+closed in the last day that nobody rated, reports to the Branch Manager first, then messages that
+broke a rule check, then a steady random pick. With the Langfuse keys set, each message rating
+is also sent as four `wasel.<mark>` scores on the message's trace.
+
+`/operations/ratings` shows, per mark, how often people and the grader agree and how often people
+agree with each other, with Cohen's kappa and the disagreements; under 5 pairs is too few to
+judge. On real cases `says_what_it_must` is compared only between people (no story lists what a
+message must say). Commands (`uv run python -m wasel_runtime.ratings ... --settings <file>`):
+`grade --live` grades rated real messages the current rubric has not graded (PAID, about USD
+0.01 a message); `import-calibration --ratings <csv> --grades <json>` loads a calibration set,
+kept apart as source `calibration`.
+
 ## Verification and continuous checks
 
 The offline Talabetak candidate baseline adds 96 sanitized operational/negative

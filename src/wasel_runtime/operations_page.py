@@ -98,6 +98,35 @@ GAPS = {
 }
 
 
+def _to_rate(items) -> str:
+    """Rating plan T3: today's few agent messages to rate, from cases closed in the last day."""
+    if items is None:
+        return ""
+    parts = ["<h2 id='to-rate'>To rate</h2>"]
+    if not items:
+        parts.append("<p class='empty'>Nothing to rate: no unrated message from a case closed "
+                     "in the last day.</p>")  # fmt: skip
+        return "".join(parts)
+    parts.append(
+        "<p class='note'>Up to 5 a day, reports first. Rate each on the case page; "
+        "<a href='/operations/ratings'>Ratings</a> shows how people and the grader agree.</p>"
+    )
+    parts.append(
+        _table(
+            ("Order", "To", "Message"),
+            [
+                (
+                    f"<a href='/operations/cases/{_t(i['case_id'])}#rating'>{_t(i['order'])}</a>",
+                    _t(i["role"].replace("_", " ")),
+                    f"<span dir='auto'>{_t(i['text'][:160])}</span>",
+                )
+                for i in items
+            ],
+        )
+    )
+    return "".join(parts)
+
+
 def _why_form(token, action, target, *, reason_required: bool, placeholder: str) -> str:
     """A recorded action with a written reason (switches, release anyway)."""
     required = " required minlength='10'" if reason_required else ""
@@ -439,7 +468,8 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
         "<p class='note'>This machine only. Every action is recorded with the name you type "
         "and the time; the name is a record, not a sign-in.</p>",
         "<p><a href='/operations/insights'>Insights</a> · "
-        "<a href='/operations/insights/weekly'>Weekly weakness report</a></p>",
+        "<a href='/operations/insights/weekly'>Weekly weakness report</a> · "
+        "<a href='/operations/ratings'>Ratings</a></p>",
     ]
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
@@ -708,6 +738,7 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
         'maxlength="80" aria-label="Your name"> <button>Pause the agent</button></form>'
     )
 
+    parts.append(_to_rate(view.get("to_rate")))
     parts.append(_release(view.get("release"), token))
     parts.append(_targets(view.get("targets")))
     parts.append(_live_quality(view.get("live_quality"), token))

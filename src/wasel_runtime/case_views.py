@@ -17,7 +17,7 @@ from wasel_core.domain.coordination import (
     InboundMessage,
 )
 from wasel_core.memory.coordination import SQLiteCoordinationStore
-from wasel_runtime import controls, live_checks
+from wasel_runtime import controls, live_checks, ratings
 from wasel_runtime.tracing import LANGFUSE_EU
 
 
@@ -386,6 +386,7 @@ def case_views(service, *, case_id=None, unsent=None):
                         store, case, roles, trace, proposals, deliveries[str(case_id)]
                     ),
                     "traces": _trace_links(service, str(case_id)),
+                    "rating": ratings.for_case(service, str(case_id)),
                 }
             rows.append(summary)
     if case_id is not None:

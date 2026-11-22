@@ -18,6 +18,7 @@ from statistics import median
 
 from wasel_core.domain.coordination import CoordinationCase
 from wasel_core.failures import CATALOG
+from wasel_runtime import ratings
 
 ENOUGH = 5
 REPLY_TURNS = ("burst_turn", "pickup_turn")
@@ -398,6 +399,8 @@ def build_from(span_path, database, start: datetime, end: datetime) -> dict:
         "stages": stage_rows,
         "stepped_in": people,
         "versions": versions(spans, traces),
+        # Rating plan T2: what staff marked as wrong on cases, counted by cases.
+        "marked": ratings.case_problems(database, start, end),
     }
 
 
@@ -553,6 +556,7 @@ def weekly_report(span_path, database, monday, *, made_at: datetime) -> dict:
         "steps": week["steps"],
         "cases": sum(s["cases"] for s in week["stages"]),
         "weak_spots": weak_spots(week, before),
+        "marked": week["marked"],
         "traced": week["traced"],
     }
 

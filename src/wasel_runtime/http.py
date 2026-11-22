@@ -49,7 +49,7 @@ from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.memory.errors import MemoryNotFound
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_core.memory.insights import SQLiteWeeklyReports
-from wasel_runtime import insights, insights_page, test_results_page
+from wasel_runtime import insights, insights_page, ratings, test_results_page
 from wasel_runtime.case_pages import case_page
 from wasel_runtime.case_views import case_views
 from wasel_runtime.operations import Operations
@@ -232,11 +232,70 @@ def create_app(
         dependencies=[Depends(local_only)],
         response_class=HTMLResponse,
     )
-    def coordination_case(case_id: UUID) -> str:
+    def coordination_case(case_id: UUID, result: str | None = None) -> str:
         row = case_views(service, case_id=case_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Case not found.")
-        return case_page(row, STYLE)
+        return case_page(row, STYLE, token=token, flash=result)
+
+    @app.post("/operations/rate", dependencies=[Depends(local_only)])
+    async def operations_rate(request: Request):
+        """Rating plan T1–T2: one person's marks on an agent message, or ticks on a case."""
+        _same_origin(request)
+        body = await request.body()
+        if len(body) > 8000:
+            raise HTTPException(status_code=413, detail="Too large.")
+        fields = parse_qs(body.decode())
+        form = {key: values[0] for key, values in fields.items()}
+        if not hmac.compare_digest(form.get("token", ""), token):
+            raise HTTPException(status_code=403, detail="Reload the page.")
+        try:
+            case_id = str(UUID(form.get("case", "")))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Missing case.") from None
+        try:
+            if form.get("kind") == "message":
+                marks = {}
+                for mark in ratings.MARKS:
+                    given = form.get(f"mark_{mark}")
+                    if given not in ("pass", "fail"):
+                        raise ValueError("give all four marks, pass or fail")
+                    marks[mark] = given == "pass"
+                done = await run_in_threadpool(
+                    ratings.rate_message,
+                    service,
+                    message_id=form.get("subject", ""),
+                    rater=form.get("actor", ""),
+                    marks=marks,
+                    faults={m: form.get(f"fault_{m}", "") for m in ratings.MARKS},
+                    note=form.get("note", ""),
+                )
+                message = f"Rating saved; Langfuse: {done['langfuse']}"
+            elif form.get("kind") == "case":
+                await run_in_threadpool(
+                    ratings.mark_case,
+                    service,
+                    case_id=case_id,
+                    rater=form.get("actor", ""),
+                    problems=fields.get("problem", []),
+                    note=form.get("note", ""),
+                )
+                message = "Saved what went wrong"
+            else:
+                raise ValueError("unknown rating")
+        except ValueError as error:
+            message = f"Not saved: {error}"
+        return RedirectResponse(
+            f"/operations/cases/{case_id}?" + urlencode({"result": message}) + "#rating",
+            status_code=303,
+        )
+
+    @app.get("/operations/ratings", dependencies=[Depends(local_only)],
+             response_class=HTMLResponse)  # fmt: skip
+    def ratings_overview() -> str:
+        from wasel_runtime import ratings_page
+
+        return ratings_page.page(ratings.view(service), STYLE)
 
     @app.get(
         "/operations/test-runs/{run_id}",

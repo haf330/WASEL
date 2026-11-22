@@ -13,7 +13,7 @@ from wasel_core.memory.errors import (
 )
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 32
+SCHEMA_VERSION = 33
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -323,6 +323,17 @@ MIGRATIONS = {
         "released_by TEXT NOT NULL, overridden INTEGER NOT NULL, payload TEXT NOT NULL)",
         "CREATE INDEX releases_fingerprint ON releases(fingerprint)",
         "CREATE TRIGGER releases_no_update BEFORE UPDATE ON releases "
+        "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    # Ratings (owner, 2026-11-22, rating plan T5): people's and the grader's marks on agent
+    # messages and people's ticks on cases, kept unchanged; each rater's latest one counts.
+    33: (
+        "CREATE TABLE ratings (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "rating_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK(kind IN ('message','case')), "
+        "subject TEXT NOT NULL, source TEXT NOT NULL, rater TEXT NOT NULL, at TEXT NOT NULL, "
+        "payload TEXT NOT NULL)",
+        "CREATE INDEX ratings_subject ON ratings(kind, subject)",
+        "CREATE TRIGGER ratings_no_update BEFORE UPDATE ON ratings "
         "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
     ),
 }

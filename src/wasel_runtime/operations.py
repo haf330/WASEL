@@ -42,7 +42,7 @@ from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.intake.replies import checked_outcome_notice
 from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
-from wasel_runtime import controls, live_checks, releases, targets
+from wasel_runtime import controls, live_checks, ratings, releases, targets
 from wasel_runtime.case_views import case_views
 from wasel_runtime.confirmed_orders import UNVERIFIED
 
@@ -148,6 +148,7 @@ class Operations:
             "live_quality": live_checks.quality(service),
             "targets": targets.for_service(service),
             "release": releases.view(service),
+            "to_rate": ratings.to_rate(service) if service.coordinator else None,
             "actions": self.recent_actions(),
         }
 

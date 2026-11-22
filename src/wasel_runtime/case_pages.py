@@ -1,7 +1,10 @@
-"""Server-rendered, read-only coordination views."""
+"""Server-rendered coordination views. The case list and timeline are read-only; the case page
+ends with the rating forms (rating plan T1–T2, owner, 2026-11-22)."""
 
 from html import escape
 from zoneinfo import ZoneInfo
+
+from wasel_runtime.ratings import MARK_READS, MARKS, PROBLEMS
 
 BEIRUT = ZoneInfo("Asia/Beirut")
 STYLE = """
@@ -18,6 +21,13 @@ padding:.7rem 0;border-bottom:1px solid #d9dfe1}
 .case-detail li p{grid-column:2;margin:0;white-space:pre-wrap}
 .case-section small,.case-detail time{color:#4e6068}
 .case-list a,.case-detail a{color:#18546b}
+.rate{border-top:1px solid #d9dfe1;padding:.6rem 0}.rate p{white-space:pre-wrap;margin:.3rem 0}
+.rate details{margin:.3rem 0}
+.rate fieldset{border:1px solid #d9dfe1;margin:.3rem 0;padding:.3rem .6rem;min-width:0}
+.rate legend{font-weight:600;font-size:.9rem}.rate select{max-width:100%}
+.rate label{margin-right:.8rem}
+.rate .given{font-size:.88rem;color:#2f3d44}.rate .fail{color:#a1301f;font-weight:600}
+.problems label{display:block;margin:.15rem 0}
 .phone-only{display:none}
 @media(max-width:700px){
 .case-list,.case-list tbody,.case-list tr,.case-list td{display:block}
@@ -152,7 +162,105 @@ def _checks(checked):
     return "".join(parts)
 
 
-def case_page(row, base_style):
+def _given(rating) -> str:
+    marks = " · ".join(
+        f"{escape(MARK_READS[m])}: "
+        + ("pass" if rating["marks"][m] else "<span class='fail'>fail</span>")
+        + (f" ({escape(rating['faults'][m])})" if m in rating.get("faults", {}) else "")
+        for m in MARKS
+    )
+    note = f" — {escape(rating['note'])}" if rating.get("note") else ""
+    return (
+        f"<div class='given'><strong>{escape(rating['rater'])}</strong>, "
+        f"{_time(_parse(rating['at']))}: {marks}{note}</div>"
+    )
+
+
+def _parse(value):
+    from datetime import datetime
+
+    return datetime.fromisoformat(value)
+
+
+def _hidden(token, kind, subject, case_id) -> str:
+    return (
+        f"<input type='hidden' name='token' value='{escape(token)}'>"
+        f"<input type='hidden' name='kind' value='{escape(kind)}'>"
+        f"<input type='hidden' name='subject' value='{escape(subject)}'>"
+        f"<input type='hidden' name='case' value='{escape(case_id)}'>"
+    )
+
+
+def rating_section(rating, case_id: str, token: str | None) -> str:
+    """Rating plan T1–T2 (owner, 2026-11-22): each agent message's marks and the case's ticks."""
+    from wasel_runtime.ratings import fault_codes, fault_labels
+
+    if rating is None:
+        return ""
+    codes, meanings = fault_codes(), fault_labels()
+    parts = ["<h2 id='rating'>Rate the agent</h2>",
+             "<p>Pass or fail on the grader's four marks; a fault code and a note are optional. "
+             "Rating again replaces your earlier rating in the counts.</p>"]  # fmt: skip
+    if not rating["messages"]:
+        parts.append("<p>No agent message on this case yet.</p>")
+    for message in rating["messages"]:
+        to = escape(message["role"].replace("_", " "))
+        parts.append(
+            f"<div class='rate'><strong>To {to}</strong> · <time>{_time(message['at'])}</time>"
+            f"<p dir='auto'>{escape(message['text'])}</p>"
+            + "".join(_given(r) for r in message["ratings"])
+        )
+        if token:
+            fields = []
+            for mark in MARKS:
+                options = "".join(
+                    f"<option value='{escape(c)}'>{escape(c)} — {escape(meanings.get(c, ''))}"
+                    "</option>"
+                    for c in codes[mark]
+                )
+                fields.append(
+                    f"<fieldset><legend>{escape(MARK_READS[mark])}</legend>"
+                    f"<label><input type='radio' name='mark_{mark}' value='pass' required> pass"
+                    f"</label><label><input type='radio' name='mark_{mark}' value='fail'> fail"
+                    f"</label><label>fault <select name='fault_{mark}'><option value=''>—"
+                    f"</option>{options}</select></label></fieldset>"
+                )
+            parts.append(
+                "<details><summary>Rate this message</summary>"
+                "<form method='post' action='/operations/rate'>"
+                + _hidden(token, "message", message["id"], case_id)
+                + "".join(fields)
+                + "<input type='text' name='note' placeholder='Note (optional)' maxlength='500'>"
+                " <input type='text' name='actor' placeholder='Your name' required maxlength='80'"
+                " aria-label='Your name'> <button>Save rating</button></form></details>"
+            )
+        parts.append("</div>")
+    parts.append("<h3>What went wrong on this case</h3>")
+    for given in rating["problems"]:
+        ticks = ", ".join(escape(PROBLEMS[p]) for p in given["problems"]) or "nothing"
+        note = f" — {escape(given['note'])}" if given.get("note") else ""
+        parts.append(
+            f"<div class='given'><strong>{escape(given['rater'])}</strong>, "
+            f"{_time(_parse(given['at']))}: {ticks}{note}</div>"
+        )
+    if token:
+        boxes = "".join(
+            f"<label><input type='checkbox' name='problem' value='{escape(key)}'> "
+            f"{escape(reads)}</label>"
+            for key, reads in PROBLEMS.items()
+        )
+        parts.append(
+            "<form class='problems' method='post' action='/operations/rate'>"
+            + _hidden(token, "case", case_id, case_id)
+            + boxes
+            + "<input type='text' name='note' placeholder='Note (needed for something else)'"
+            " maxlength='500'> <input type='text' name='actor' placeholder='Your name' required"
+            " maxlength='80' aria-label='Your name'> <button>Save</button></form>"
+        )
+    return "".join(parts)
+
+
+def case_page(row, base_style, *, token: str | None = None, flash: str | None = None):
     order = escape(row["order"])
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
@@ -181,6 +289,8 @@ def case_page(row, base_style):
             )
     else:
         parts.append("<p>No trace recorded.</p>")
+    if flash:
+        parts.append(f"<div class='flash' role='status'>{escape(flash)}</div>")
     parts.append(_checks(row.get("checks")))
     parts.append("<h2>Timeline</h2><p>Times in Beirut</p><ol>")
     for at, kind, text in row["events"]:
@@ -188,4 +298,6 @@ def case_page(row, base_style):
             f"<li><time datetime='{at.isoformat()}'>{_time(at)}</time>"
             f"<strong>{escape(kind)}</strong><p dir='auto'>{escape(text)}</p></li>"
         )
-    return "".join(parts) + "</ol></body></html>"
+    parts.append("</ol>")
+    parts.append(rating_section(row.get("rating"), row["id"], token))
+    return "".join(parts) + "</body></html>"
