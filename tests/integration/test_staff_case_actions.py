@@ -1,5 +1,6 @@
-"""Staff actions on the case page, step 1 (owner, 2026-11-22; M155). Invented data and scripted
-models only: these tests show the records and the agent's gate, not real model reasoning."""
+"""Staff actions on the case page, steps 1 and 2 (owner, 2026-11-22; M155, S10-S12). Invented
+data and scripted models only: these tests show the records and the agent's gate, not real model
+reasoning."""
 
 import asyncio
 from datetime import timedelta
@@ -449,6 +450,202 @@ def test_a_repeated_action_id_changes_nothing(desk):
     assert first == {"result": "done", "repeated": False}
     assert again == {"result": "done", "repeated": True}
     assert desk.kinds().count("staff_took_over") == 1
+
+
+# Step 2 (owner, 2026-11-22: S3, S4, S8, S10-S12): actions that send or wake the agent.
+
+
+def thread_of(desk, role):
+    from wasel_core.domain.coordination import CoordinationRole
+
+    return next(
+        p.thread_id
+        for p in desk.store.participants(MERCHANT, desk.case.case_id)
+        if p.role == CoordinationRole(role)
+    )
+
+
+def staff_sent(desk):
+    from wasel_core.domain.coordination import OutboundMessage
+
+    return [
+        m
+        for m in desk.store.case_messages(MERCHANT, desk.case.case_id)
+        if isinstance(m, OutboundMessage) and m.dedupe_key.startswith("staff:")
+    ]
+
+
+def test_send_as_staff_only_while_held_and_it_starts_no_reply_reminder(desk):
+    to = str(thread_of(desk, "branch_staff"))
+    text = "Is it on the shelf?\nPlease check the back room."
+    assert desk.act("case_send", to=to, text=text) == "refused: take over the case first"
+    assert desk.act("case_take_over") == "done"
+    assert desk.act("case_send", to=to, text="  ").startswith("refused: type the message")
+    assert desk.act("case_send", to=to, text="x" * 1001).startswith("refused: the message is")
+    assert desk.act("case_send", to="not-a-person", text=text) == (
+        "refused: that person is not on this case"
+    )
+    before = {(d.kind, d.due_at) for d in desk.pending()}
+    assert desk.act("case_send", to=to, text=text) == "done"
+    (sent,) = staff_sent(desk)
+    assert sent.request.text.endswith(text)  # line breaks kept, sent as typed
+    assert {(d.kind, d.due_at) for d in desk.pending()} == before  # no reply reminder (S3)
+    (record,) = [
+        e.data for e in desk.store.case_trace(MERCHANT, desk.case.case_id) if e.kind == "staff_sent"
+    ]
+    assert record["by"] == "Rana" and record["message_id"] == str(sent.message_id)
+
+
+def test_a_staff_message_is_skipped_by_checks_and_ratings_and_shown_to_the_agent(desk):
+    from wasel_core.memory.coordination import SQLiteCoordinationStore
+    from wasel_runtime import live_checks, ratings
+
+    to = str(thread_of(desk, "branch_staff"))
+    assert desk.act("case_take_over") == "done"
+    # Words that break the message rules when the agent sends them (an internal case id).
+    text = f"Case {desk.case.case_id}: please ask the manager where it is."
+    assert desk.act("case_send", to=to, text=text) == "done"
+    case = desk.store.load_case(MERCHANT, desk.case.case_id)
+    with desk.store.database.transaction() as db:
+        found = live_checks.for_case(db, SQLiteCoordinationStore(desk.store.database), case)
+    assert found["open_reasons"] == []
+    shown = ratings.case_messages(desk.service, str(case.case_id))
+    (row,) = [m for m in shown if text in m["text"]]
+    assert row["id"] is None and row["staff"] == "Rana"  # not offered for rating
+
+    desk.models.queue("decide", step("wait"))
+    assert desk.act("case_hand_back") == "done"
+    desk.due()
+    seen = desk.models.m["decide"].seen[-1]["messages"]
+    (shown,) = [m for m in seen if text in m.get("text", "")]
+    assert shown["sent_by"] == "staff"
+
+
+def test_a_staff_message_to_a_busy_merchant_waits_and_says_so(desk):
+    from wasel_core.conversation.outbox import MerchantOutbox
+    from wasel_core.conversation.topics import Topic, TopicKind
+    from wasel_core.memory.topics import SQLiteTopicMemory
+    from wasel_runtime import case_views
+
+    channel = desk.coordinator.messenger.messaging
+    memory = SQLiteTopicMemory(desk.store.database)
+    desk.coordinator.messenger.messaging = MerchantOutbox(channel, memory, desk.company.state.now)
+    merchant = desk.store.load_thread(thread_of(desk, "merchant")).recipient
+    now = desk.company.state.now()
+    memory.start(Topic(person=merchant, kind=TopicKind.ORDER, started_at=now, updated_at=now))
+    assert desk.act("case_take_over") == "done"
+    result = desk.act("case_send", to=str(thread_of(desk, "merchant")), text="Please call me.")
+    assert result == "done: waiting until the merchant finishes placing an order"
+    assert not any("Please call me." in m.text for m in channel.messages)
+    with desk.store.database.transaction() as db:
+        deliveries = case_views._deliveries(db, desk.case.case_id)[str(desk.case.case_id)]
+    roles = {str(thread_of(desk, "merchant")): "Merchant"}
+    trace = desk.store.case_trace(MERCHANT, desk.case.case_id)
+    events = case_views._timeline(desk.store, desk.case, roles, trace, [], deliveries)
+    assert any(
+        kind == "Staff (Rana) → Merchant · Waiting: the merchant is placing an order"
+        and "Please call me." in text
+        for _, kind, text in events
+    )
+
+
+def test_re_send_the_report_once_an_hour_and_only_while_it_is_current(desk, monkeypatch):
+    from types import SimpleNamespace as Item
+
+    assert desk.act("case_resend_report") == "refused: no report is waiting for the manager"
+    proposal = to_report(desk)
+    assert desk.act("case_resend_report").startswith("refused: the report was sent at ")
+    desk.company.state.advance(61 * 60)
+    original = desk.store.outbound_by_key(
+        desk.store.find_thread(DELIVERY_MANAGER).thread_id, f"proposal:{proposal.proposal_id}"
+    )
+    monkeypatch.setattr(
+        desk.store, "unsent_outbound", lambda: (Item(message=original, cases=(desk.case,)),)
+    )
+    assert desk.act("case_resend_report").startswith(
+        "refused: the report's first send is not confirmed"
+    )
+    monkeypatch.undo()
+
+    assert desk.act("case_resend_report") == "done"
+    (again,) = staff_sent(desk)
+    assert again.request.text == original.request.text
+    now = desk.company.state.now()
+    timings = desk.coordinator.policy.coordination_timings
+    manager = desk.store.find_thread(DELIVERY_MANAGER).thread_id
+    (reminder,) = [
+        d for d in desk.pending() if d.kind == DeadlineKind.REMINDER and d.thread_id == manager
+    ]
+    # The manager's reminder starts again from the re-send.
+    assert reminder.due_at == working_time(now + timedelta(hours=timings.reminder_hours), timings)
+
+    desk.company.state.advance(61 * 60)
+    desk.models.queue("decide", step("wait"))
+    desk.receive(person("synthetic:merchant"), "Any news?")
+    assert desk.act("case_resend_report") == (
+        "refused: the report is out of date (a newer reply): use Check now so the agent reports"
+        " again"
+    )
+
+
+def test_re_send_refuses_a_report_older_than_the_latest_company_step(desk):
+    to_report(desk)
+    desk.company.state.advance(61 * 60)
+    desk.company.coordination.add_step(
+        desk.case.company_order_number, "Delivered", holder=BRANCH, branch_id="delivery"
+    )
+    assert desk.act("case_resend_report") == (
+        "refused: the report is out of date (a newer company step): use Check now so the agent"
+        " reports again"
+    )
+
+
+def test_check_now_wakes_the_agent_once_and_at_most_every_ten_minutes(desk, monkeypatch):
+    from wasel_runtime import controls
+
+    assert desk.act("case_take_over") == "done"
+    assert desk.act("case_check_now") == "refused: the case is held by staff; hand it back first"
+    desk.models.queue("decide", step("wait"))
+    assert desk.act("case_hand_back") == "done"
+    desk.due()
+
+    monkeypatch.setattr(desk.service, "settings", object(), raising=False)  # switches exist
+    monkeypatch.setattr(controls, "why_off", lambda service, merchant: "Agent switched off")
+    assert desk.act("case_check_now") == "refused: Agent switched off"
+    monkeypatch.undo()
+
+    assert desk.act("case_check_now") == "done"
+    (wake,) = [d for d in desk.pending() if d.kind == DeadlineKind.WAKE]
+    assert wake.note == WakeReason.CHECK_NOW
+    assert desk.act("case_check_now") == "refused: a check is already waiting to run"
+    desk.models.queue("decide", step("wait"))
+    desk.due()
+    assert desk.models.m["decide"].seen[-1]["wake"]["reason"] == "staff_asked_for_a_check"
+    assert desk.act("case_check_now").startswith("refused: Check now ran at ")
+    desk.company.state.advance(11 * 60)
+    desk.company.coordination.add_step(
+        desk.case.company_order_number, "Picked Up", holder=BRANCH, branch_id="current"
+    )
+    assert desk.act("case_check_now") == "done"
+    desk.models.queue("decide", step("wait"))
+    desk.due()
+    # A newer company step is checked first, as for hand back.
+    assert desk.models.m["decide"].seen[-1]["wake"]["reason"] == "new_company_step"
+
+
+def test_the_step_2_forms_show_only_where_they_apply():
+    from wasel_runtime.case_pages import staff_actions
+
+    row = {"id": "c1", "is_open": True, "held": None, "flagged": False, "next_check": None}
+    people = [{"thread": "t1", "who": "Branch staff"}, {"thread": "t2", "who": "Merchant"}]
+    free = staff_actions(row | {"people": people, "report_sent": True}, "t")
+    assert "case_check_now" in free and "paid" in free and "case_send" not in free
+    assert "case_resend_report" in free
+    held = staff_actions(row | {"held": {"by": "Rana"}, "people": people}, "t")
+    assert "case_send" in held and "<option value='t1'>Branch staff</option>" in held
+    assert "case_check_now" not in held and "case_resend_report" not in held
+    off = staff_actions(row | {"people": people, "agent_off": "Agent switched off"}, "t")
+    assert "case_check_now" not in off
 
 
 # The page, through the service (scripted agent, invented data).

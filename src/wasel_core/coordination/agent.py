@@ -112,6 +112,13 @@ LOOK_AFRESH = (
     WakeReason.REPLY,
     WakeReason.HANDED_BACK,
     WakeReason.DECISION_RECORDED_BY_STAFF,
+    WakeReason.CHECK_NOW,
+)
+# Staff wakes that check a newer company step first (staff actions steps 1 and 2).
+STAFF_WAKES = (
+    WakeReason.HANDED_BACK,
+    WakeReason.DECISION_RECORDED_BY_STAFF,
+    WakeReason.CHECK_NOW,
 )
 
 
@@ -1413,8 +1420,7 @@ class CaseCoordinator:
                         return
                     case = self._handling_case(self.store.load_case(merchant, case.case_id))
                     if (
-                        current_reason
-                        in (WakeReason.HANDED_BACK, WakeReason.DECISION_RECORDED_BY_STAFF)
+                        current_reason in STAFF_WAKES
                         and history.current_step.sequence > case.last_seen_step
                     ):
                         # Staff actions step 1: check a new company step (such as Delivered) first,
@@ -1640,6 +1646,11 @@ class CaseCoordinator:
             case.case_id in {c.case_id for c in item.cases} for item in self.store.unsent_outbound()
         ):
             self.store.clear_flag(merchant, case.case_id)
+
+    async def company_history(self, case) -> CompanyOrderHistory | None:
+        """The order's company record now, as a wake reads it; None when it cannot be read."""
+        context = await self._context(case.merchant_id)
+        return await self._history(case, context) if context else None
 
     async def _history(self, case, context) -> CompanyOrderHistory | None:
         request = CompanyOrderReadRequest(

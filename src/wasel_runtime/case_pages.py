@@ -652,18 +652,61 @@ def _form(token, case_id, action, body, button, why="") -> str:
     )
 
 
+def _send_form(token, case_id, people) -> str:
+    """Step 2 (S3, S10): staff write to one person on the case while they hold it."""
+    options = "".join(
+        f"<option value='{escape(p['thread'])}'>{escape(p['who'])}</option>" for p in people
+    )
+    return _form(
+        token,
+        case_id,
+        "case_send",
+        f"<label>To <select name='to' required>{options}</select></label><br>"
+        "<label>Message <textarea name='text' maxlength='1000' rows='3' required"
+        " dir='auto'></textarea></label><br>",
+        "Send as staff",
+        "Sent as you type it and shown on the case with your name. No reply reminder starts. "
+        "A merchant placing an order gets it when they finish.",
+    )
+
+
 def staff_actions(row, token: str | None) -> str:
-    """Staff actions plan step 1: none of these sends a message itself."""
+    """Staff actions plan steps 1 and 2. Only Send as staff, Re-send the report and Check now
+    send anything or wake the agent themselves (hand back and a recorded decision wake it)."""
     if not token:
         return ""
     case_id = row["id"]
     parts = ["<section class='staff-actions' id='actions'><h2>Staff actions</h2>"]
     if not row.get("is_open", True):
         return "".join(parts) + "<p>The case is closed.</p></section>"
-    parts.append(
-        "<p class='why'>Each action is recorded with your name and the time. None of them "
-        "sends a message itself.</p>"
-    )
+    parts.append("<p class='why'>Each action is recorded with your name and the time.</p>")
+    if row.get("held") and row.get("people"):
+        parts.append(_send_form(token, case_id, row["people"]))
+    if not row.get("held") and not row.get("agent_off"):
+        parts.append(
+            _form(
+                token,
+                case_id,
+                "case_check_now",
+                "",
+                "Check now",
+                "The agent looks at the case once, right away (a paid model call; it may send "
+                "messages). At most once every 10 minutes.",
+            )
+        )
+    if not row.get("held") and row.get("report_sent"):
+        parts.append(
+            _form(
+                token,
+                case_id,
+                "case_resend_report",
+                "",
+                "Re-send the report",
+                "Sends the waiting report to the manager again, at most once an hour. Refused "
+                "if a reply or company step came after it; use Check now then. The manager's "
+                "reminder starts again.",
+            )
+        )
     if row.get("held"):
         parts.append(
             _form(

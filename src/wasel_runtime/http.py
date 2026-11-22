@@ -68,6 +68,8 @@ from wasel_runtime.service import Service
 from wasel_runtime.settings import parse_local_cidrs
 
 MAX_TEXT_BYTES = 6000
+# The form fields a staff case action may carry (staff actions steps 1 and 2).
+CASE_FIELDS = ("decision", "how", "message", "words", "to", "text")
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
@@ -302,7 +304,7 @@ def create_app(
                 action=action,
                 target=str(case_id),
                 detail=form.get("detail"),
-                fields={k: form.get(k, "") for k in ("decision", "how", "message", "words")},
+                fields={k: form.get(k, "") for k in CASE_FIELDS},
             )
             message = f"{case_actions.LABELS[action]}: {outcome['result']}"
             message += " (already recorded)" if outcome["repeated"] else ""

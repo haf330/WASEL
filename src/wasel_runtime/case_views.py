@@ -171,7 +171,10 @@ STAFF_EVENTS = {
     "staff_moved_check": "Next check moved by staff",
     "staff_closed": "Closed by staff",
     "staff_recorded_decision": "Manager decision recorded by staff",
+    "staff_check_now": "Check now asked by staff",
 }
+# Step 2 (S10): a held staff message says plainly why it waits.
+STAFF_WAITING = "Waiting: the merchant is placing an order"
 
 
 def _staff_text(data) -> str:
@@ -225,6 +228,11 @@ def _timeline(store, case, roles, trace, proposals, deliveries):
     key = (case.merchant_id, case.case_id)
     events = []
     seen_steps = set()
+    staff = {
+        e.data.get("message_id"): e.data.get("by", "staff")
+        for e in trace
+        if e.kind in ("staff_sent", "staff_resent_report")
+    }
 
     def add(at, kind, text):
         events.append((at, kind, text))
@@ -258,14 +266,15 @@ def _timeline(store, case, roles, trace, proposals, deliveries):
         else:
             at = message.send_result.recorded_at if message.send_result else message.claimed_at
             delivery = deliveries.get(str(message.message_id))
+            by = staff.get(str(message.message_id))
+            sender = f"Staff ({by})" if by else "WASEL"
             if delivery:
-                add(
-                    delivery["held_at"], f"WASEL → {role} · Held for delivery", message.request.text
-                )
+                held = STAFF_WAITING if by else "Held for delivery"
+                add(delivery["held_at"], f"{sender} → {role} · {held}", message.request.text)
                 if delivery["released_at"]:
-                    add(delivery["released_at"], "Message released", f"WASEL → {role}")
+                    add(delivery["released_at"], "Message released", f"{sender} → {role}")
             else:
-                add(at, f"WASEL → {role} · {label(message.state)}", message.request.text)
+                add(at, f"{sender} → {role} · {label(message.state)}", message.request.text)
     for proposal in proposals:
         add(proposal.created_at, "Manager report prepared", proposal.text)
         if proposal.decided_at:
@@ -488,6 +497,15 @@ def case_views(service, *, case_id=None, unsent=None):
                     if hold is None
                     else _handover(summary, events, hold, trace, messages, proposals),
                     "decision_choices": _decision_choices(store, case, pending),
+                    # Step 2: who staff can write to, whether the report can be re-sent, and
+                    # whether the agent may act (Check now).
+                    "people": [
+                        {"thread": str(p.thread_id), "who": roles[str(p.thread_id)]}
+                        for p in participants
+                    ],
+                    "report_sent": pending is not None
+                    and case_actions._report_thread(store, case, pending) is not None,
+                    "agent_off": off if case.is_open else None,
                 }
             rows.append(summary)
     if case_id is not None:

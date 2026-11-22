@@ -330,6 +330,7 @@ class WakeReason(StrEnum):
     # manager's decision; the agent looks at the case afresh.
     HANDED_BACK = "handed_back"
     DECISION_RECORDED_BY_STAFF = "decision_recorded_by_staff"
+    CHECK_NOW = "check_now"  # step 2 (S8, S12): staff asked the agent to look now
 
 
 REPLY_FROM = "reply_from_"

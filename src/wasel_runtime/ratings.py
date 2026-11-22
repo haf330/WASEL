@@ -104,12 +104,23 @@ def case_messages(service, case_id: str) -> list[dict]:
         return []
     key = (row["merchant_id"], UUID(case_id))
     roles = {str(p.thread_id): p.role for p in store.participants(*key)}
+    # Staff actions step 2: a message staff sent is shown with their name and is not rated.
+    staff = {
+        e.data.get("message_id"): e.data.get("by", "staff")
+        for e in store.case_trace(*key)
+        if e.kind in ("staff_sent", "staff_resent_report")
+    }
     found = []
     for message in store.case_messages(*key):
         role = str(roles.get(str(message.thread_id), "participant"))
         if isinstance(message, InboundMessage):
             found.append({"id": None, "role": role, "inbound": True, "text": message.text,
                           "at": message.received_at})  # fmt: skip
+        elif message.dedupe_key.startswith("staff:"):
+            text = strip_simulated_banner(message.request.text)
+            found.append({"id": None, "role": role, "inbound": False, "text": text,
+                          "at": message.claimed_at,
+                          "staff": staff.get(str(message.message_id), "staff")})  # fmt: skip
         else:
             text = strip_simulated_banner(message.request.text)
             found.append({"id": str(message.message_id), "role": role, "inbound": False,
@@ -122,7 +133,7 @@ def message_case(service, message_id: str) -> str | None:
         row = con.execute(
             "SELECT l.case_id FROM coordination_message_cases l JOIN coordination_messages m "
             "ON l.message_id=m.message_id WHERE m.message_id=? AND m.direction='outbound' "
-            "LIMIT 1",
+            "AND m.dedupe_key NOT LIKE 'staff:%' LIMIT 1",
             (message_id,),
         ).fetchone()
     return row["case_id"] if row else None
@@ -197,7 +208,7 @@ def for_case(service, case_id: str) -> dict:
     store = SQLiteRatings(service.database)
     messages = []
     for message in case_messages(service, case_id):
-        if message["inbound"]:
+        if message["inbound"] or message["id"] is None:  # a staff message is not rated
             continue
         messages.append(message | {"ratings": store.latest("message", subject=message["id"])})
     return {"messages": messages, "problems": store.latest("case", subject=case_id)}
@@ -291,7 +302,7 @@ def to_rate(service, *, limit: int = DAILY, now: datetime | None = None) -> list
             for m in b.get("messages", [])
         }
         for message in case_messages(service, case_id):
-            if message["inbound"] or message["id"] in rated:
+            if message["inbound"] or message["id"] is None or message["id"] in rated:
                 continue
             item = message | {"case_id": case_id, "order": row.get("order")}
             if message["role"] == "branch_manager":

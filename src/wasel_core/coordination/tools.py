@@ -67,7 +67,10 @@ MODEL_WAKE_NAMES = {
     WakeReason.SETBACK_AFTER_DECISION: "new_delay_after_decision",
     WakeReason.HANDED_BACK: "staff_handed_the_case_back",
     WakeReason.DECISION_RECORDED_BY_STAFF: "manager_decision_recorded_by_staff",
+    WakeReason.CHECK_NOW: "staff_asked_for_a_check",
 }
+# Staff actions step 2: a message staff sent from the case page; its key starts with this.
+STAFF_KEY = "staff:"
 # Statuses that never show an agreed or decided step happened.
 NOT_COMPLETION = ("Delayed", "Delay", "Request Cancel")
 
@@ -406,6 +409,8 @@ class CaseTools:
                     "text": message.request.text,
                     "send_state": message.state,
                 }
+                if message.dedupe_key.startswith(STAFF_KEY):
+                    entry["sent_by"] = "staff"  # staff wrote it, not WASEL's agent
             messages.append({"number": number, **entry})
         claims = [
             {

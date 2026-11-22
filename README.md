@@ -1256,7 +1256,8 @@ small form on `/operations/cases/<id>` with a "Your name" field, recorded once i
 `operations_actions` (a fresh action id per form; the name is a record, not a sign-in), shown on
 the case timeline and in "What is happening", and it counts as a person stepping in for the
 streak. Every action is refused on a closed case and runs under the case's lock, so it never runs
-at the same moment as an agent wake on that case. None of them sends a message itself.
+at the same moment as an agent wake on that case. Only the step 2 actions below send a message or
+ask the agent to look themselves.
 
 - **Take over:** the agent takes no step on this case only (the coordinator's `case_held` gate);
   replies are still saved and show on the case, and the held case still counts as waiting for that
@@ -1285,7 +1286,25 @@ at the same moment as an agent wake on that case. None of them sends a message i
   reading disagrees with the recorded decision, nobody is told and the case is flagged
   `staff_decision_unclear`.
 
-Not yet built (step 2): send a message as staff, re-send the report, check now.
+Step 2 (owner, 2026-11-22: S3, S4, S8, S10–S12), offline-tested with scripted models and the
+pretend channel; not yet run on a real channel or with a live model:
+
+- **Send as staff** (only while the case is taken over): pick a person on the case and type the
+  message; it is sent as typed (line breaks kept, at most 1,000 characters) through the same
+  sending as the agent's messages, and no reply reminder starts. To a merchant who is placing an
+  order it waits until they finish, like the agent's messages; the result and the timeline say
+  "Waiting: the merchant is placing an order". The timeline shows it as "Staff (name) → person".
+  Its key starts with `staff:`, so the message rules, "Quality on real cases", the "To rate" list
+  and ratings skip it, and the agent's case file marks it `sent_by: staff`.
+- **Re-send the report:** the waiting report again, to the manager it went to, at most once an
+  hour after its last send. Refused while its first send is still listed under unsent messages
+  (use **Resend once** there), and when it is out of date: a reply on the case, or a company step
+  after the report (the order is read again first); use **Check now** then. The manager's reminder
+  and silence check start again from the re-send.
+- **Check now:** the agent looks at the case once at the next coordination tick (a **paid** wake,
+  reason `check_now`; a newer company step is checked first). Shown only when the case is not
+  held and the agent is on; refused while a wake already waits, and within 10 minutes of the last
+  Check now on the case.
 
 ## Rating the agent
 
