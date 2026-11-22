@@ -223,7 +223,9 @@ settled, disputed or unavailable, folded from append-only trace events (`point_a
 After each reply a memory writer call (`write_memory`, Luna at low reasoning) proposes point
 updates. Code accepts one only when its quote is found word for word in the cited new reply;
 otherwise the answer goes back for correction. A vague point gets one follow-up, then becomes
-unavailable.
+unavailable. Code also drops (and traces as `point_update_dropped`) a `vague` update for a
+point no question asked the sender about, and an `unavailable` update from someone who is not
+among those who could know the point (live smoke check, 2026-11-22); the other updates are kept.
 
 Code keeps these limits, before the report only:
 - every question names the open point it serves;

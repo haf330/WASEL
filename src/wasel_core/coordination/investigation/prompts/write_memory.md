@@ -4,8 +4,8 @@ You keep the memory of one delivery case for WASEL, a coordination assistant. Yo
 
 For each point a new reply touches, return one update:
 - `settled`: the reply answers it in substance, even in other words or with less detail than asked. Take people's words at face value, including what they plainly mean.
-- `vague`: the reply touches it but leaves it open, such as a bare "ok", "soon" or "tomorrow" with no time when a time is what the point needs, or a reply that only repeats the reason the company record already shows.
-- `unavailable`: the person says they do not know, cannot find out, or will not say.
+- `vague`: a question to this person asked about the point (see `questions`), and the reply touches it but leaves it open, such as a bare "ok", "soon" or "tomorrow" with no time when a time is what the point needs, or a reply that only repeats the reason the company record already shows. A point nobody asked them about keeps its state unless the reply settles or disputes it.
+- `unavailable`: a person who could know the point (`who_could_know`) says they do not know, cannot find out, or will not say. Someone else not knowing leaves the point as it is.
 - `disputed`: the reply contradicts a first-hand account already settled in another reply about the same event.
 
 Rules:

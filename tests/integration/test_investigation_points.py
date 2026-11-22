@@ -280,6 +280,61 @@ def test_the_transcript_lookup_is_refused_without_points(tmp_path, models):
     assert "Every message is already in `messages`" in models.m["decide"].seen[1]["not_done"][0]
 
 
+def test_vague_needs_a_question_and_unavailable_needs_someone_who_could_know(tmp_path, models):
+    """Live smoke check, 2026-11-22: an unasked point was marked vague and asked about; the
+    merchant's "I don't know" made a driver-only point unavailable. Code drops both."""
+    play = opened(
+        tmp_path,
+        models,
+        on("A1", "parcel_holder", "What happened?"),
+        on("A3", "merchant", "What did the customer tell you?"),
+        WAIT,
+    )
+    models.queue(
+        "write_memory",
+        {
+            "updates": [
+                settle("A1", 3, "I called the number on my list twice"),
+                settle("K1", 3, "the number on my list", state="vague"),  # nobody asked K1
+            ]
+        },
+        {
+            "updates": [
+                settle("A3", 4, "can't take calls before 5pm"),
+                settle("E5", 4, "I don't know if delivery was tried", state="unavailable"),
+            ]
+        },
+    )
+    models.queue("decide", WAIT, STAFF)
+    asyncio.run(play.reply("holder", "I called the number on my list twice, nobody answered."))
+    asyncio.run(
+        play.reply(
+            "merchant", "I don't know if delivery was tried. She can't take calls before 5pm."
+        )
+    )
+    kept = {(u["point"], u["state"]) for u in trace(play, "point_update")}
+    assert kept == {("A1", "settled"), ("A3", "settled")}
+    dropped = {u["point"]: u["reason"] for u in trace(play, "point_update_dropped")}
+    assert "nobody asked the parcel_holder about K1" in dropped["K1"]
+    assert "merchant is not among who could know E5" in dropped["E5"]
+    last = {p["id"]: p for p in models.m["decide"].seen[-1]["points"]}
+    assert last["K1"]["state"] == "open" and last["E5"]["state"] == "open"
+
+
+def test_the_screen_keeps_vague_on_an_asked_point_and_unavailable_from_who_could_know():
+    points = case_points.catalogue("delay", {})
+    write = case_points.MemoryWrite(
+        updates=[
+            settle("A5", 3, "tomorrow", state="vague"),
+            settle("A1", 3, "I don't know", state="unavailable"),
+        ]
+    )
+    kept, dropped = case_points.screen(
+        write, points, {3: "parcel_holder"}, {("A5", "parcel_holder")}
+    )
+    assert [u.point for u in kept] == ["A5", "A1"] and dropped == []
+
+
 def test_quotes_are_checked_word_for_word_against_new_replies_only():
     points = case_points.catalogue("delay", {})
     write = case_points.MemoryWrite(

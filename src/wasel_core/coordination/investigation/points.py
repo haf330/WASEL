@@ -243,6 +243,28 @@ def check_updates(write: MemoryWrite, points: dict[str, Point], new_messages: di
     return problems
 
 
+def screen(write: MemoryWrite, points: dict[str, Point], senders: dict[int, str], asked: set):
+    """Split the writer's updates into those code accepts and those it drops, with why (live smoke
+    check, 2026-11-22). `senders` maps a new reply's number to its sender's role; `asked` holds
+    (point, role) pairs a question went out for. Two rules, each a general principle:
+    - a reply leaves a point vague only when a question asked its sender about that point;
+    - a point is unavailable only when a person who could know it says so.
+    """
+    kept, dropped = [], []
+    for update in write.updates:
+        role = senders.get(update.message)
+        point = points[update.point]
+        if update.state == "vague" and (update.point, role) not in asked:
+            dropped.append(
+                (update, f"nobody asked the {role} about {update.point}; it keeps its state")
+            )
+        elif update.state == "unavailable" and role not in point.who:
+            dropped.append((update, f"the {role} is not among who could know {update.point}"))
+        else:
+            kept.append(update)
+    return kept, dropped
+
+
 def view(points: dict[str, Point]) -> list[dict]:
     """The decider's points table: open points in full first, finished ones short."""
     order = sorted(points.values(), key=lambda p: (p.state in DONE, not p.core, p.id))

@@ -887,8 +887,19 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return "; ".join(problems) if problems else None
 
         written = await self._call(tools, "write_memory", content, check=check)
-        for update in written.updates:
+        senders = {n: who for n, (who, _) in new.items()}
+        asked = {(e.data["point"], e.data["to"]) for e in self._events(tools, "point_asked")}
+        kept, dropped = case_points.screen(written, points, senders, asked)
+        for update in kept:
             self._trace(tools.case, "point_update", by="writer", **update.model_dump(mode="json"))
+        for update, why in dropped:
+            # Kept for the record and for Insights; the point keeps its state.
+            self._trace(
+                tools.case,
+                "point_update_dropped",
+                reason=why,
+                **update.model_dump(mode="json"),
+            )
         self._trace(tools.case, "memory_read", upto=max(new))
         return None
 
