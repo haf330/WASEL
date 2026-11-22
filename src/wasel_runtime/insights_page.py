@@ -4,6 +4,8 @@ report. Read-only and local-only like the operations page; all text escaped; no 
 from datetime import datetime
 from html import escape
 
+from wasel_runtime import case_pages
+
 STYLE = """
 .in-page{max-width:1100px;overflow-wrap:break-word}.in-page th{overflow-wrap:normal}
 .in-page h1{font-size:1.3rem}.in-page h2{margin-top:1.8rem}
@@ -47,16 +49,16 @@ def _trace_link(trace_id: str) -> str:
     return f"<code>{_t(trace_id[:12])}</code>"
 
 
-def _head(title: str, base_style: str) -> list[str]:
+def _head(title: str, base_style: str, current: str = "insights") -> list[str]:
     return [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width, initial-scale=1'>",
         f"<title>{_t(title)} · WASEL</title><style>",
         base_style,
         STYLE,
-        "</style></head><body><main class='in-page'>",
-        "<p><a href='/operations'>Back to operations</a> · <a href='/operations/insights'>"
-        "Insights</a> · <a href='/operations/insights/weekly'>Weekly report</a></p>",
+        "</style></head><body>",
+        case_pages.nav(current),
+        "<main class='in-page'>",
     ]
 
 
@@ -236,7 +238,7 @@ def page(view: dict, base_style: str) -> str:
 
 def weekly(report: dict | None, weeks: list[dict], base_style: str) -> str:
     """One kept weekly report, with the earlier weeks listed."""
-    parts = _head("Weekly report", base_style)
+    parts = _head("Weekly report", base_style, "weekly")
     if report is None:
         parts.append(
             "<h1>Weekly weakness report</h1><p class='empty'>No report kept yet. The service "

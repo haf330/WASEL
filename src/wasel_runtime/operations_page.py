@@ -1,4 +1,6 @@
 """Server-rendered operations page (SV5). Plain HTML forms, no scripts; all text escaped.
+Lively plan step A (owner, 2026-11-22): a shared top bar, today's counts, the pipeline strip
+and the rows/cards switch; still no scripts and no motion.
 
 Each form carries a fresh action id, so submitting the same form twice records one action.
 """
@@ -30,25 +32,46 @@ LABELS = {
 }
 
 STYLE = """
-body{font:15px/1.45 system-ui,sans-serif;margin:24px auto;max-width:1100px;padding:0 16px;
-color:#1d232b;background:#fafaf8}
+:root{--ink:#1d232b;--muted:#5b636e;--paper:#f6f6f2;--card:#fff;--line:#dde1e6;
+--accent:#18546b;--accent-soft:#e4eff2;--red:#a1301f;--red-soft:#fbeceb;--amber:#8a5a00;
+--green:#1b6b3a;--green-soft:#e6f2ea;--radius:8px}
+body{font:15px/1.45 system-ui,sans-serif;margin:0 auto 24px;max-width:1100px;padding:0 16px;
+color:var(--ink);background:var(--paper)}
+a{color:var(--accent)}
+.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.2rem;margin:0 -16px 16px;
+padding:10px 16px;background:var(--accent);color:#fff}
+.topbar .brand{font-weight:700;letter-spacing:.08em}
+.topbar nav{display:flex;flex-wrap:wrap;gap:.2rem .9rem}
+.topbar nav a{color:#fff;text-decoration:none;opacity:.85;padding:2px 0;
+border-bottom:2px solid transparent}
+.topbar nav a[aria-current]{opacity:1;border-bottom-color:#fff}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}
-.target-missed{color:#a1301f;font-weight:600}.target-at-risk{color:#8a5a00;font-weight:600}
-.target-met{color:#1b6b3a}.target-too-few{color:#6b7280;font-style:italic}
-.banner{border:2px solid #a1301f;background:#fbeceb;color:#6d1d13;padding:8px 12px;margin:12px 0;
-border-radius:4px;font-weight:600}.banner.calm{border-color:#c9a227;background:#fdf6e0;color:#5c4705}
+.target-missed{color:var(--red);font-weight:600}.target-at-risk{color:var(--amber);font-weight:600}
+.target-met{color:var(--green)}.target-too-few{color:#6b7280;font-style:italic}
+.banner{border:2px solid var(--red);background:var(--red-soft);color:#6d1d13;padding:8px 12px;
+margin:12px 0;border-radius:var(--radius);font-weight:600}
+.banner.calm{border-color:#c9a227;background:#fdf6e0;color:#5c4705}
 form.why input[name=detail]{min-width:16em}.release-actions{margin:10px 0}
-p.note{color:#5b636e;margin:0 0 16px}
-table{border-collapse:collapse;width:100%;background:#fff}
-th,td{border:1px solid #dde1e6;padding:6px 8px;text-align:left;vertical-align:top}
+p.note{color:var(--muted);margin:0 0 16px}
+table{border-collapse:collapse;width:100%;background:var(--card)}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 th{background:#f1f3f5;font-weight:600}
-.empty{color:#5b636e;font-style:italic}
-.flash{padding:8px 12px;border:1px solid #b9c7d8;background:#eef4fb;margin:12px 0}
+.empty{color:var(--muted);font-style:italic}
+.flash{padding:8px 12px;border:1px solid #b9c7d8;background:#eef4fb;margin:12px 0;
+border-radius:var(--radius)}
 form.act{display:inline-block;margin:2px 4px 2px 0}
-button{font:inherit;padding:3px 10px;cursor:pointer}
+button{font:inherit;padding:3px 10px;cursor:pointer;border:1px solid #b7c3c9;border-radius:6px;
+background:var(--card);color:var(--ink)}
+button:hover{background:var(--accent-soft)}
 label.who{display:block;margin:8px 0 0}
 input[type=text]{font:inherit;padding:3px 6px}
 pre{white-space:pre-wrap;margin:0;font:13px/1.4 ui-monospace,monospace}
+.chip{display:inline-block;margin:1px 4px 1px 0;padding:0 .5rem;border-radius:10px;
+background:#eef1f3;border:1px solid var(--line);font-size:.85rem;line-height:1.6}
+.needs-you .chip{background:var(--red-soft);border-color:#e3b3ab;color:#6d1d13}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;
+transition:none!important;scroll-behavior:auto!important}}
 """
 
 
@@ -454,7 +477,15 @@ def _live_quality(quality, token) -> str:
     return "".join(parts)
 
 
-def render(view: dict, *, token: str, flash: str | None = None, needs_you=False) -> str:
+def render(
+    view: dict,
+    *,
+    token: str,
+    flash: str | None = None,
+    needs_you=False,
+    cases_as: str | None = None,
+    pulse: dict | None = None,
+) -> str:
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width, initial-scale=1'>",
@@ -464,18 +495,20 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
         test_results_page.STYLE,
         "@media(max-width:700px){table:not(.case-list){display:block;overflow-x:auto}"
         "body{margin:12px auto;padding:0 12px}}",
-        "</style></head><body><h1>WASEL operations</h1>",
+        "</style></head><body>",
+        case_pages.nav("operations"),
+        "<h1>WASEL operations</h1>",
         "<p class='note'>This machine only. Every action is recorded with the name you type "
         "and the time; the name is a record, not a sign-in.</p>",
-        "<p><a href='/operations/insights'>Insights</a> · "
-        "<a href='/operations/insights/weekly'>Weekly weakness report</a> · "
-        "<a href='/operations/ratings'>Ratings</a></p>",
+        case_pages.counts(pulse),
     ]
+    if pulse is not None:
+        parts.append(case_pages.pipeline(view.get("open_cases", []), pulse))
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
     parts.append(_release_banner(view.get("release")))
 
-    parts.append(case_pages.case_list(view.get("open_cases", []), needs_you))
+    parts.append(case_pages.case_list(view.get("open_cases", []), needs_you, cases_as))
     frinzo = view.get("frinzo")
     if frinzo is not None:
         parts.append("<h2>Frinzo messages</h2>")

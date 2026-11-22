@@ -5,6 +5,8 @@ is escaped; no scripts and no buttons (runs are paid and started from the comman
 from datetime import datetime
 from html import escape
 
+from wasel_runtime import case_pages
+
 STYLE = """
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .tr-section,.tr-run{overflow-wrap:break-word}
@@ -228,7 +230,9 @@ def run_page(run: dict, base_style: str) -> str:
         "<title>WASEL test run</title><style>",
         base_style,
         STYLE,
-        "</style></head><body><main class='tr-run'>",
+        "</style></head><body>",
+        case_pages.nav("operations"),
+        "<main class='tr-run'>",
         "<p><a href='/operations#test-results'>Back to operations</a></p>",
         f"<h1>Test run, {_when(run['finished_at'])}</h1>",
         "<p><span class='tr-sim'>Simulated test stories, not real cases</span></p>",

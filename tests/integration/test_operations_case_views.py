@@ -17,6 +17,11 @@ from wasel_runtime.tracing.store import SpanStore
 NOW = datetime(2026, 11, 21, 8, tzinfo=UTC)
 
 
+def cases(page: str) -> str:
+    start = page.index("<section class='case-section")
+    return page[start : page.index("</section>", start)]
+
+
 @pytest.fixture
 def saved(world):  # noqa: F811
     store = SQLiteCoordinationStore(world.service.database)
@@ -58,7 +63,8 @@ def test_all_open_and_needs_you_are_case_scoped(saved):
     assert [r["order"] for r in state] == ["ORDER-1", "ORDER-2"]
     assert state[0]["waiting"] == ["Merchant"] and state[0]["flags"] == ["No next check"]
     assert state[0]["cost_usd"] is None
-    filtered = saved.client.get("/operations?needs_you=1").text
+    # The case list only: the pipeline strip above it always shows every open case.
+    filtered = cases(saved.client.get("/operations?needs_you=1").text)
     assert "ORDER-1" in filtered and "ORDER-2" not in filtered and "ORDER-3" not in filtered
     saved.store.schedule_deadline(
         "shop",
@@ -72,7 +78,7 @@ def test_all_open_and_needs_you_are_case_scoped(saved):
     )
     assert "No open cases need you" in saved.client.get("/operations?needs_you=1").text
     saved.store.flag_case("shop", normal.case_id, reason="manual_review", at=NOW)
-    assert "ORDER-2" in saved.client.get("/operations?needs_you=1").text
+    assert "ORDER-2" in cases(saved.client.get("/operations?needs_you=1").text)
 
 
 def test_unsent_and_handoff_each_qualify_alone(saved):

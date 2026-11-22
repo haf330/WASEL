@@ -3,6 +3,7 @@ people, per mark, with the disagreements. Read-only and local-only; all text esc
 
 from html import escape
 
+from wasel_runtime import case_pages
 from wasel_runtime.ratings import MARK_READS, PROBLEMS
 
 STYLE = """
@@ -81,7 +82,9 @@ def page(view: dict, base_style: str) -> str:
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width, initial-scale=1'>",
         f"<title>Ratings · WASEL</title><style>{base_style}{STYLE}</style></head>",
-        "<body><main class='rt-page'><p><a href='/operations'>Back to operations</a></p>",
+        "<body>",
+        case_pages.nav("ratings"),
+        "<main class='rt-page'>",
         "<h1>Ratings</h1>",
         "<p class='note'>Agreement counts each person's latest rating. κ (kappa) is agreement "
         "beyond chance: 1 is perfect, 0 is no better than chance. Under 5 pairs is too few to "

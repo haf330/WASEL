@@ -38,7 +38,7 @@ from typing import Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -49,7 +49,14 @@ from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.memory.errors import MemoryNotFound
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_core.memory.insights import SQLiteWeeklyReports
-from wasel_runtime import insights, insights_page, ratings, test_results_page
+from wasel_runtime import (
+    case_pages,
+    insights,
+    insights_page,
+    operations_pulse,
+    ratings,
+    test_results_page,
+)
 from wasel_runtime.case_pages import case_page
 from wasel_runtime.case_views import case_views
 from wasel_runtime.operations import Operations
@@ -224,8 +231,27 @@ def create_app(
     token = secrets.token_urlsafe(24)
 
     @app.get("/operations", dependencies=[Depends(local_only)], response_class=HTMLResponse)
-    def operations_page(result: str | None = None, needs_you: bool = False) -> str:
-        return render(operations.view(), token=token, flash=result, needs_you=needs_you)
+    def operations_page(
+        response: Response,
+        result: str | None = None,
+        needs_you: bool = False,
+        view: str | None = None,
+        wasel_cases_as: str | None = Cookie(default=None),
+    ) -> str:
+        # Lively plan L4: rows or cards, kept in the address and remembered on this browser.
+        if view in case_pages.VIEWS:
+            response.set_cookie("wasel_cases_as", view, samesite="strict", httponly=True)
+        cases_as = view if view in case_pages.VIEWS else wasel_cases_as
+        state = operations.view()
+        pulse = operations_pulse.today(service, state.get("open_cases", []))
+        return render(
+            state,
+            token=token,
+            flash=result,
+            needs_you=needs_you,
+            cases_as=cases_as,
+            pulse=pulse,
+        )
 
     @app.get(
         "/operations/cases/{case_id}",

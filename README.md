@@ -1254,6 +1254,22 @@ message must say). Commands (`uv run python -m wasel_runtime.ratings ... --setti
 0.01 a message); `import-calibration --ratings <csv> --grades <json>` loads a calibration set,
 kept apart as source `calibration`.
 
+### Operations look (lively style, step A)
+
+Every operations page shares one top bar (Operations, Insights, Weekly report, Ratings) and one
+set of colours. `/operations` opens with today's counts (open, needs you, closed today, handled
+without a person today, and the streak) and a strip with one dot per open case on its step
+(Investigating, Report, Agreed step, Following up; then cases closed today). Each case shows a
+five-dot stage track. The case list is shown as **Rows** or **Cards** (`?view=rows` or
+`?view=cards`, remembered on that browser); with no choice made it is rows on a wide screen and
+cards on a phone. "Needs you" cases come first, carry a red edge and the words "Needs you", and
+never move. A case is "handled without a person" when it closed with no flag, no handoff to
+staff, no staff resend or "mark as sent", no operations action naming it and no broken message
+rule; the streak counts days in a row (Beirut) on which every closed case was handled so, and a
+day with none closed neither adds nor breaks it (`wasel_runtime.operations_pulse`, read-only,
+looks back 60 days). No scripts and no motion yet; motion that follows real events is the next
+step. The "reduce motion" setting of the computer is already respected.
+
 ## Verification and continuous checks
 
 The offline Talabetak candidate baseline adds 96 sanitized operational/negative

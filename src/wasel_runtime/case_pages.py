@@ -29,7 +29,53 @@ padding:.7rem 0;border-bottom:1px solid #d9dfe1}
 .rate .given{font-size:.88rem;color:#2f3d44}.rate .fail{color:#a1301f;font-weight:600}
 .problems label{display:block;margin:.15rem 0}
 .phone-only{display:none}
+.case-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 1rem}
+.track{display:inline-flex;gap:3px;vertical-align:middle;margin-right:.3rem}
+.track i{width:9px;height:9px;border-radius:50%;border:1.5px solid #9fb3bc;background:var(--card)}
+.track i.done{background:#9fb3bc}
+.track i.now{background:var(--accent);border-color:var(--accent);
+box-shadow:0 0 0 2px var(--accent-soft)}
+.needs-you .track i.now{background:var(--red);border-color:var(--red);
+box-shadow:0 0 0 2px var(--red-soft)}
+tr.needs-you td:first-child{box-shadow:inset 4px 0 0 var(--red)}
+.case-cards{list-style:none;padding:0;margin:.6rem 0;display:grid;
+grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.case-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+padding:.7rem .9rem;box-shadow:0 1px 2px rgba(20,40,50,.06)}
+.case-card.needs-you{border-color:#e3b3ab;box-shadow:inset 5px 0 0 var(--red)}
+.case-card h3{font-size:1rem;margin:0;overflow-wrap:anywhere}
+.case-card p{margin:.2rem 0}.case-card .kind{color:var(--muted);font-size:.9rem}
+.case-card .needs-label{display:inline-block;color:#fff;background:var(--red);border-radius:4px;
+padding:0 .45rem;font-size:.8rem;font-weight:700}
+.case-card dl{display:grid;grid-template-columns:auto 1fr;gap:.1rem .7rem;margin:.4rem 0;
+font-size:.88rem}
+.case-card dt{color:var(--muted)}.case-card dd{margin:0}
+.view-auto .case-cards{display:none}
+.counts{list-style:none;padding:0;margin:.4rem 0 .8rem;display:flex;flex-wrap:wrap;gap:8px}
+.count{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+padding:.35rem .8rem;min-width:7rem}
+.count .n{display:block;font-size:1.35rem;font-weight:700;font-variant-numeric:tabular-nums}
+.count .what{font-size:.8rem;color:var(--muted)}
+.count.alert{border-color:#e3b3ab;background:var(--red-soft)}.count.alert .n{color:var(--red)}
+.count.good .n{color:var(--green)}
+.pipeline{list-style:none;padding:0;margin:0 0 .6rem;display:grid;
+grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.pipeline li{background:var(--accent-soft);border-radius:var(--radius);padding:.35rem .5rem;
+min-height:3.2rem}
+.pipeline li:last-child{background:var(--green-soft)}
+.pipeline .lane{display:block;font-size:.78rem;color:#2f4b57;font-weight:600}
+.pipeline .dots{display:flex;flex-wrap:wrap;gap:4px;margin-top:.3rem}
+.pipeline .dot{width:12px;height:12px;border-radius:50%;background:var(--accent)}
+.pipeline .dot.needs-you{background:var(--red)}
+.pipeline .closed-count{font-weight:700;color:var(--green)}
+.pipeline .more{font-size:.78rem;color:var(--muted)}
 @media(max-width:700px){
+.view-auto .case-list{display:none}.view-auto .case-cards{display:grid}
+.case-cards{grid-template-columns:1fr}
+.pipeline{grid-template-columns:repeat(3,minmax(0,1fr))}
+.count{min-width:0;flex:1 1 28%;padding:.3rem .6rem}.count .n{font-size:1.15rem}
+.case-list tr.needs-you{box-shadow:inset 4px 0 0 var(--red);padding-left:.8rem}
+.case-list tr.needs-you td:first-child{box-shadow:none}
 .case-list,.case-list tbody,.case-list tr,.case-list td{display:block}
 .case-list caption{display:block;text-align:left;width:auto}
 .case-list thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -60,10 +106,122 @@ def _cost(row):
     return "USD " + row["cost_usd"] + (" (partial)" if row["partial_cost"] else "")
 
 
-def case_list(rows, needs_you):
+# Lively plan step A (owner, 2026-11-22): the stage track. Each saved stage label sits on one
+# of five steps; an unknown label stays on the first step and is still shown in words.
+TRACK = ("Investigating", "Report", "Agreed step", "Following up", "Closed")
+_ON_TRACK = {
+    "Investigating": 0,
+    "Report prepared": 1,
+    "Report with manager": 1,
+    "Decided": 2,
+    "Watching agreed step": 2,
+    "Following up": 3,
+    "Closed": 4,
+}
+VIEWS = ("rows", "cards")
+
+
+def stage_step(stage: str) -> int:
+    return _ON_TRACK.get(stage, 0)
+
+
+def stage_track(stage: str) -> str:
+    at = stage_step(stage)
+    dots = "".join(
+        f"<i class='{'done' if n < at else 'now' if n == at else ''}'></i>"
+        for n in range(len(TRACK))
+    )
+    return (
+        f"<span class='track' role='img' aria-label='Step {at + 1} of {len(TRACK)}: "
+        f"{escape(TRACK[at])}'>{dots}</span>"
+    )
+
+
+def _chips(flags):
+    if not flags:
+        return "—"
+    return "".join(f"<span class='chip'>{escape(flag)}</span>" for flag in flags)
+
+
+def _wait(row):
+    return (
+        "<br>".join(
+            f"{escape(who)} <small>· {_time(at)}</small>"
+            for who, at in row["waiting_since"].items()
+        )
+        or "—"
+    )
+
+
+def _next(row):
+    return _time(row["next_check"]) if row["next_check"] else "None scheduled"
+
+
+def _table(visible):
+    headers = ("Order", "Kind", "Stage", "Waiting on · since", "Next check", "Flags", "Model cost")
     parts = [
-        "<section class='case-section' id='cases'><h2>Open coordination cases</h2>",
-        "<nav class='case-filters' aria-label='Case filters'>",
+        "<table class='case-list'><caption>Times in Beirut</caption><thead><tr>",
+        "".join(f"<th scope='col'>{h}</th>" for h in headers),
+        "</tr></thead><tbody>",
+    ]
+    for row in visible:
+        order = escape(row["order"])
+        short = (
+            row["order"] if len(row["order"]) < 23 else row["order"][:6] + "…" + row["order"][-8:]
+        )
+        link = (
+            f"<a href='/operations/cases/{escape(row['id'])}' aria-label='{order}'>"
+            f"<span class='desktop-only'>{order}</span><span class='phone-only'>"
+            f"{escape(short)}</span></a>"
+        )
+        values = (
+            link,
+            escape(row["kind"]),
+            stage_track(row["stage"]) + " " + escape(row["stage"]),
+            _wait(row),
+            _next(row),
+            _chips(row["flags"]),
+            escape(_cost(row)),
+        )
+        marked = " class='needs-you'" if row["needs_you"] else ""
+        parts.append(
+            f"<tr{marked}>"
+            + "".join(
+                f"<td data-label='{h}'>{v}</td>" for h, v in zip(headers, values, strict=True)
+            )
+            + "</tr>"
+        )
+    return "".join(parts) + "</tbody></table>"
+
+
+def _cards(visible):
+    parts = ["<ul class='case-cards' aria-label='Open cases'>"]
+    for row in visible:
+        order = escape(row["order"])
+        needs = "<p class='needs-label'>Needs you</p>" if row["needs_you"] else ""
+        parts.append(
+            f"<li class='case-card{' needs-you' if row['needs_you'] else ''}'>"
+            f"<h3><a href='/operations/cases/{escape(row['id'])}'>{order}</a></h3>"
+            f"{needs}<p class='kind'>{escape(row['kind'])}</p>"
+            f"<p class='stage'>{stage_track(row['stage'])} {escape(row['stage'])}</p>"
+            "<dl>"
+            f"<dt>Waiting on</dt><dd>{_wait(row)}</dd>"
+            f"<dt>Next check</dt><dd>{_next(row)}</dd>"
+            f"<dt>Model cost</dt><dd>{escape(_cost(row))}</dd>"
+            "</dl>"
+            f"<p class='chips'>{_chips(row['flags']) if row['flags'] else ''}</p></li>"
+        )
+    return "".join(parts) + "</ul>"
+
+
+def case_list(rows, needs_you, view: str | None = None):
+    """The open cases as rows, cards, or (no choice made) rows on a wide screen and cards on a
+    phone. "Needs you" cases come first in every view and never move by themselves."""
+    mode = view if view in VIEWS else "auto"
+    query = "needs_you=1&" if needs_you else ""
+    parts = [
+        f"<section class='case-section view-{mode}' id='cases'><h2>Open coordination cases</h2>",
+        "<div class='case-tools'><nav class='case-filters' aria-label='Case filters'>",
     ]
     for active, title, count, href in (
         (not needs_you, "All open", len(rows), "/operations#cases"),
@@ -76,53 +234,99 @@ def case_list(rows, needs_you):
     ):
         selected = " aria-current='page'" if active else ""
         parts.append(f"<a href='{href}'{selected}>{title} ({count})</a>")
-    parts.append("</nav>")
+    parts.append("</nav><nav class='case-filters view-switch' aria-label='Show cases as'>")
+    for name, title in (("rows", "Rows"), ("cards", "Cards")):
+        selected = " aria-current='true'" if mode == name else ""
+        parts.append(f"<a href='/operations?{query}view={name}#cases'{selected}>{title}</a>")
+    parts.append("</nav></div>")
     visible = [r for r in rows if r["needs_you"] or not needs_you]
     if not visible:
         message = "No open cases need you." if needs_you else "No open coordination cases."
         return "".join(parts) + f"<p>{message}</p></section>"
-    headers = ("Order", "Kind", "Stage", "Waiting on · since", "Next check", "Flags", "Model cost")
-    parts.extend(
-        [
-            "<table class='case-list'><caption>Times in Beirut</caption><thead><tr>",
-            "".join(f"<th scope='col'>{h}</th>" for h in headers),
-            "</tr></thead><tbody>",
-        ]
+    if mode != "cards":
+        parts.append(_table(visible))
+    if mode != "rows":
+        parts.append(_cards(visible))
+    return "".join(parts) + "</section>"
+
+
+def counts(pulse) -> str:
+    """Today's counts for the header strip (plain numbers; step B makes them tick)."""
+    if pulse is None:
+        return ""
+    streak = pulse["streak_days"]
+    items = (
+        ("Open", pulse["open"], ""),
+        ("Needs you", pulse["needs_you"], " alert" if pulse["needs_you"] else ""),
+        ("Closed today", pulse["closed_today"], ""),
+        ("Handled without a person today", pulse["handled_alone_today"], " good"),
+        ("Streak", f"{streak} day{'' if streak == 1 else 's'}", " good" if streak else ""),
     )
-    for row in visible:
-        order = escape(row["order"])
-        short = (
-            row["order"] if len(row["order"]) < 23 else row["order"][:6] + "…" + row["order"][-8:]
+    return (
+        "<ul class='counts' aria-label='Today'>"
+        + "".join(
+            f"<li class='count{extra}'><span class='n'>{value}</span>"
+            f"<span class='what'>{name}</span></li>"
+            for name, value, extra in items
         )
-        link = (
-            f"<a href='/operations/cases/{escape(row['id'])}' aria-label='{order}'>"
-            f"<span class='desktop-only'>{order}</span><span class='phone-only'>"
-            f"{escape(short)}</span></a>"
-        )
-        wait = (
-            "<br>".join(
-                f"{escape(who)} <small>· {_time(at)}</small>"
-                for who, at in row["waiting_since"].items()
+        + "</ul>"
+    )
+
+
+PIPELINE_DOTS = 24
+
+
+def pipeline(rows, pulse) -> str:
+    """One dot per open case on its step, and today's closed count on the last step. Mirrors
+    saved cases only; a dot for a case that needs a person is red and still."""
+    lanes = [[] for _ in TRACK]
+    for row in rows:
+        lanes[min(stage_step(row["stage"]), len(TRACK) - 2)].append(row)
+    parts = ["<ol class='pipeline' aria-label='Open cases by step'>"]
+    for n, name in enumerate(TRACK):
+        if n == len(TRACK) - 1:
+            closed = pulse["closed_today"] if pulse else 0
+            parts.append(
+                f"<li><span class='lane'>{name} today</span>"
+                f"<span class='dots'><span class='closed-count'>{closed}</span></span></li>"
             )
-            or "—"
+            continue
+        cases = lanes[n]
+        dots = "".join(
+            f"<a class='dot{' needs-you' if r['needs_you'] else ''}' "
+            f"href='/operations/cases/{escape(r['id'])}' title='{escape(r['order'])}'>"
+            f"<span class='visually-hidden'>{escape(r['order'])}</span></a>"
+            for r in cases[:PIPELINE_DOTS]
         )
-        values = (
-            link,
-            escape(row["kind"]),
-            escape(row["stage"]),
-            wait,
-            _time(row["next_check"]) if row["next_check"] else "None scheduled",
-            escape(" · ".join(row["flags"]) or "—"),
-            escape(_cost(row)),
+        more = (
+            f"<span class='more'>+{len(cases) - PIPELINE_DOTS}</span>"
+            if len(cases) > PIPELINE_DOTS
+            else ""
         )
         parts.append(
-            "<tr>"
-            + "".join(
-                f"<td data-label='{h}'>{v}</td>" for h, v in zip(headers, values, strict=True)
-            )
-            + "</tr>"
+            f"<li><span class='lane'>{name} <small>({len(cases)})</small></span>"
+            f"<span class='dots'>{dots}{more}</span></li>"
         )
-    return "".join(parts) + "</tbody></table></section>"
+    return "".join(parts) + "</ol>"
+
+
+def nav(current: str) -> str:
+    """The same top bar on every operations page."""
+    links = (
+        ("operations", "/operations", "Operations"),
+        ("insights", "/operations/insights", "Insights"),
+        ("weekly", "/operations/insights/weekly", "Weekly report"),
+        ("ratings", "/operations/ratings", "Ratings"),
+    )
+    here = " aria-current='page'"
+    items = "".join(
+        f"<a href='{href}'{here if key == current else ''}>{title}</a>"
+        for key, href, title in links
+    )
+    return (
+        "<header class='topbar'><span class='brand'>WASEL</span>"
+        f"<nav aria-label='Operations pages'>{items}</nav></header>"
+    )
 
 
 def _checks(checked):
@@ -262,12 +466,17 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
 
 def case_page(row, base_style, *, token: str | None = None, flash: str | None = None):
     order = escape(row["order"])
+    marked = " class='needs-you'" if row["needs_you"] else ""
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width, initial-scale=1'>",
         f"<title>{order} · WASEL</title><style>{base_style}{STYLE}</style></head>",
-        "<body class='case-detail'><a href='/operations#cases'>← Open cases</a>",
-        f"<h1>{order}</h1><p>{escape(row['kind'])} · {escape(row['stage'])}</p>",
+        "<body class='case-detail'>",
+        nav("operations"),
+        "<a href='/operations#cases'>← Open cases</a>",
+        f"<h1>{order}</h1><p{marked}>"
+        f"{escape(row['kind'])} · {stage_track(row['stage'])}"
+        f"{escape(row['stage'])}</p>",
     ]
     if row["waiting"]:
         waits = ", ".join(
