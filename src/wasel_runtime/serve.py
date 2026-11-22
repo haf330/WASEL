@@ -103,6 +103,7 @@ def ensure_service_storage(
 
 
 LANGFUSE_NAMES = ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_HOST")
+GRAFANA_NAMES = ("GRAFANA_OTLP_ENDPOINT", "GRAFANA_INSTANCE_ID", "GRAFANA_OTLP_TOKEN")
 
 
 def _load_names(credentials_file, names) -> None:
@@ -118,6 +119,7 @@ def live_endpoint(settings, credentials_file=None):
     if credentials_file is not None and credentials_file.is_file():
         load_credentials_file(credentials_file)
         _load_names(credentials_file, LANGFUSE_NAMES)  # tracing 2h: optional Langfuse keys
+        _load_names(credentials_file, GRAFANA_NAMES)  # monitoring: optional Grafana keys
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         raise ValueError("missing_credentials: OPENROUTER_API_KEY required")

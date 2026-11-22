@@ -27,6 +27,8 @@ STYLE = """
 body{font:15px/1.45 system-ui,sans-serif;margin:24px auto;max-width:1100px;padding:0 16px;
 color:#1d232b;background:#fafaf8}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}
+.target-missed{color:#a1301f;font-weight:600}.target-at-risk{color:#8a5a00;font-weight:600}
+.target-met{color:#1b6b3a}.target-too-few{color:#6b7280;font-style:italic}
 p.note{color:#5b636e;margin:0 0 16px}
 table{border-collapse:collapse;width:100%;background:#fff}
 th,td{border:1px solid #dde1e6;padding:6px 8px;text-align:left;vertical-align:top}
@@ -85,6 +87,52 @@ GAPS = {
     "cursor_expired": "The company no longer kept updates from where we stopped reading.",
     "updates_too_old": "Missed updates older than the catch-up limit opened no case.",
 }
+
+
+TARGET_STATES = {
+    "met": "Met",
+    "at risk": "At risk: the last hour is using the allowance fast",
+    "missed": "Missed",
+    "too few": "Too few to judge",
+}
+
+
+def _targets(lines) -> str:
+    """Monitoring plan M3: the service targets over the last 24 hours, worked out from the same
+    records Grafana's alerts read. Starting guesses, reviewed after the first real week."""
+    if lines is None:
+        return ""
+    return (
+        "<h2 id='targets'>Service targets</h2>"
+        "<p class='note'>The last 24 hours. Starting guesses until there is real traffic; "
+        "fewer than 5 events is too few to judge. Graphs and alerts are in Grafana when its "
+        "keys are set.</p>"
+        + _table(
+            ("Target", "Allowed", "Events", "Missed", "State"),
+            [
+                (
+                    _t(line["reads"]),
+                    _t(line["allowed"]),
+                    _t(line["events"]),
+                    _t(line["bad"]),
+                    f"<span class='target-{_t(line['state']).replace(' ', '-')}'>"
+                    f"{_t(TARGET_STATES[line['state']])}</span>",
+                )
+                for line in lines
+            ],
+        )
+    )
+
+
+def _monitoring_row(found) -> tuple:
+    if not found:
+        return ("Monitoring (Grafana)", "off", "")
+    if not found["grafana"]:
+        state = "off (no keys)"
+    else:
+        state = f"sending every minute (sends not accepted: {_t(found['send_failures'])})"
+    alerts = "alerts on" if found["alerts_on"] else "alerts off until the service is hosted"
+    return ("Monitoring (Grafana)", f"{state}; {alerts}", "")
 
 
 def _live_quality(quality, token) -> str:
@@ -343,6 +391,7 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
                     ),
                     "",
                 ),
+                _monitoring_row(timers.get("monitoring")),
             ],
         )
     )
@@ -409,6 +458,7 @@ def render(view: dict, *, token: str, flash: str | None = None, needs_you=False)
         'maxlength="80" aria-label="Your name"> <button>Pause the agent</button></form>'
     )
 
+    parts.append(_targets(view.get("targets")))
     parts.append(_live_quality(view.get("live_quality"), token))
     parts.append(test_results_page.section(view.get("test_results")))
 

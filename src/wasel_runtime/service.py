@@ -153,6 +153,7 @@ class Service:
         self.settings = settings
         # Tracing 2d: recording starts with the service, before any work can arrive.
         self.tracing = None
+        self.monitoring = None
         if settings.service.tracing:
             from wasel_runtime.tracing import configure, langfuse_exporter, version_stamp
 
@@ -486,6 +487,10 @@ class Service:
             )
             self._coordination.start()
         self.runtime.start_timer()
+        if self.monitoring is None:  # monitoring plan: numbers to Grafana when its keys are set
+            from wasel_runtime import monitoring
+
+            self.monitoring = monitoring.for_service(self)
         if self._worker is None or not self._worker.is_alive():
             self._stop.clear()
             self.worker_error = None
@@ -531,6 +536,9 @@ class Service:
         self.runtime.close()
         if self.coordinator is not None and hasattr(self.coordinator, "close"):
             self.coordinator.close()
+        if self.monitoring is not None:
+            self.monitoring.stop()
+            self.monitoring = None
         if self.tracing is not None:
             self.tracing.flush()
         log.info("service threads stopped")
@@ -616,6 +624,12 @@ class Service:
                 "recording_failures": self.tracing.recording_failures if self.tracing else 0,
                 "langfuse": bool(self.tracing and self.tracing.sender),
                 "langfuse_failures": self.tracing.export_failures if self.tracing else 0,
+            },
+            # Monitoring plan: numbers sent to Grafana; never makes the service unhealthy.
+            "monitoring": {
+                "grafana": self.monitoring is not None,
+                "alerts_on": self.settings.service.monitoring_alerts,
+                "send_failures": self.monitoring.send_failures if self.monitoring else 0,
             },
         }
 

@@ -1,0 +1,162 @@
+# WASEL monitoring in Grafana Cloud (owner, 2026-11-22, monitoring plan M2–M6).
+#
+# Loaded with `python -m wasel_runtime.monitoring grafana-load` (see README, "Monitoring").
+# The loader builds the dashboard and the alert rules from this file; nothing here is secret.
+# Metric names are the Prometheus names Grafana gives WASEL's OpenTelemetry numbers
+# (`wasel.steps` → `wasel_steps_total`, `wasel.step.duration` → `wasel_step_duration_seconds`).
+#
+# Every alert is sent only while the service reports `wasel_alerts_on` = 1 (the setting
+# `service.monitoring_alerts`, plan M4): the loader adds that condition to each rule.
+# Target numbers are starting guesses (plan M3), reviewed after the first real week.
+
+[dashboard]
+uid = "wasel-monitoring"
+title = "WASEL monitoring"
+folder = "WASEL"
+
+[[panel]]
+title = "Service up"
+kind = "stat"
+unit = "short"
+queries = [{ expr = "max(wasel_up)", legend = "up" }]
+
+[[panel]]
+title = "Reply time to a person (slowest 5%, against the 7-day normal)"
+unit = "s"
+queries = [
+  { expr = 'histogram_quantile(0.95, sum by (le) (rate(wasel_step_duration_seconds_bucket{step=~"burst_turn|pickup_turn"}[5m])))', legend = "slowest 5%" },
+  { expr = 'histogram_quantile(0.5, sum by (le) (rate(wasel_step_duration_seconds_bucket{step=~"burst_turn|pickup_turn"}[5m])))', legend = "typical" },
+  { expr = 'avg_over_time((histogram_quantile(0.95, sum by (le) (rate(wasel_step_duration_seconds_bucket{step=~"burst_turn|pickup_turn"}[5m]))))[7d:1h])', legend = "7-day normal (slowest 5%)" },
+]
+
+[[panel]]
+title = "Steps per minute by result (against the 7-day normal)"
+unit = "short"
+queries = [
+  { expr = "sum by (result) (rate(wasel_steps_total[5m])) * 60", legend = "{{result}}" },
+  { expr = "avg_over_time((sum(rate(wasel_steps_total[5m])) * 60)[7d:1h])", legend = "7-day normal (all)" },
+]
+
+[[panel]]
+title = "Failures by catalog code (last hour)"
+unit = "short"
+queries = [{ expr = "sum by (code) (increase(wasel_failures_total[1h]))", legend = "{{code}}" }]
+
+[[panel]]
+title = "Slowest 5% by kind of step"
+unit = "s"
+queries = [{ expr = "histogram_quantile(0.95, sum by (le, step) (rate(wasel_step_duration_seconds_bucket[15m])))", legend = "{{step}}" }]
+
+[[panel]]
+title = "Model provider: share of tries failing"
+unit = "percentunit"
+queries = [{ expr = 'sum by (provider) (rate(wasel_steps_total{layer="model_provider",result!="ok"}[10m])) / sum by (provider) (rate(wasel_steps_total{layer="model_provider"}[10m]))', legend = "{{provider}}" }]
+
+[[panel]]
+title = "Model fallbacks (last hour)"
+unit = "short"
+queries = [{ expr = "sum by (provider) (increase(wasel_model_fallbacks_total[1h]))", legend = "to {{provider}}" }]
+
+[[panel]]
+title = "Model spend per hour (USD)"
+unit = "currencyUSD"
+queries = [{ expr = "sum by (model) (increase(wasel_model_cost_usd_total[1h]))", legend = "{{model}}" }]
+
+[[panel]]
+title = "Work waiting"
+unit = "short"
+queries = [{ expr = "wasel_queue", legend = "{{queue}}" }]
+
+[[panel]]
+title = "Workers and timers running"
+unit = "short"
+queries = [{ expr = "wasel_worker_running", legend = "{{worker}}" }]
+
+[[panel]]
+title = "Quality on real cases"
+unit = "short"
+queries = [
+  { expr = "wasel_needs_you", legend = "needs you" },
+  { expr = "wasel_rule_broken_waiting", legend = "broken rule waiting for review" },
+  { expr = "wasel_stuck_cases", legend = "stuck" },
+]
+
+[[panel]]
+title = "Targets: allowance used (1 = all of it)"
+unit = "short"
+queries = [{ expr = "wasel_target_burn", legend = "{{target}} {{window}}" }]
+
+# Alerts. `when = "now"` emails at once; `when = "daily"` waits for the 08:00 Beirut summary.
+# Each fires when its query returns a value above `above` for `for`.
+
+[[alert]]
+key = "service-stopped"
+when = "now"
+summary = "The WASEL service stopped sending its heartbeat."
+expr = "absent_over_time(wasel_up[5m])"
+above = 0
+for = "0m"
+
+[[alert]]
+key = "worker-stopped"
+when = "now"
+summary = "A WASEL worker or timer stopped, or storage failed."
+expr = "(count(wasel_worker_running == 0) or vector(0)) + (max(wasel_service_errors) or vector(0))"
+above = 0
+for = "2m"
+
+[[alert]]
+key = "provider-failing"
+when = "now"
+summary = "A model provider is failing most calls."
+expr = 'sum by (provider) (increase(wasel_steps_total{layer="model_provider",result!="ok"}[10m])) / sum by (provider) (increase(wasel_steps_total{layer="model_provider"}[10m])) and sum by (provider) (increase(wasel_steps_total{layer="model_provider"}[10m])) >= 5'
+above = 0.5
+for = "0m"
+
+[[alert]]
+key = "spend-spike"
+when = "now"
+summary = "Model spend in the last hour is over USD 2."
+expr = "sum(increase(wasel_model_cost_usd_total[1h]))"
+above = 2
+for = "0m"
+
+[[alert]]
+key = "rule-broken"
+when = "now"
+summary = "A message on a real case broke a rule and waits for review."
+expr = "max(wasel_rule_broken_waiting)"
+above = 0
+for = "0m"
+
+[[alert]]
+key = "target-fast-burn"
+when = "now"
+summary = "A service target is using its allowance fast (last hour)."
+expr = 'max by (target) (wasel_target_burn{window="1h"})'
+above = 14.4
+for = "5m"
+
+[[alert]]
+key = "target-missed"
+when = "daily"
+summary = "A service target was missed over the last 24 hours."
+expr = 'max by (target) (wasel_target_burn{window="24h"})'
+above = 1
+for = "0m"
+
+[[alert]]
+key = "cases-stuck"
+when = "daily"
+summary = "Open cases are stuck."
+expr = "max(wasel_stuck_cases)"
+above = 0
+for = "0m"
+
+[[alert]]
+key = "messages-unsent"
+when = "daily"
+summary = "Coordination messages may not have arrived."
+expr = 'max(wasel_queue{queue="unsent_messages"})'
+above = 0
+for = "0m"

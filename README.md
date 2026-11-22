@@ -1162,6 +1162,42 @@ next step from fixed rules. `/operations/insights/weekly` shows it with the earl
 not sent anywhere. On demand: `uv run python -m wasel_runtime --settings examples/simulator.toml
 insights-weekly [--week YYYY-MM-DD]` (a Monday; made once per week).
 
+## Monitoring and alerts
+
+The operations page shows **Service targets** for the last 24 hours (`wasel_runtime.targets`, the
+one definition of each target, worked out from the span store and the application database):
+replies to a person within 30 s (5% may miss), model calls that work after any fallback (2%),
+messages sent and confirmed (1%), and reports within 15 minutes of the last answer received before
+them (5%). Each reads met, at risk (the last hour is using the allowance more than 14.4 times too
+fast), missed, or too few to judge (under 5 events). These are starting guesses until there is
+real traffic.
+
+With `GRAFANA_OTLP_ENDPOINT` (the stack's OTLP gateway, ending in `/otlp`), `GRAFANA_INSTANCE_ID`
+and `GRAFANA_OTLP_TOKEN` set (in the environment or the ignored `.env` that `serve` reads), the
+service sends numbers to Grafana Cloud every minute by OpenTelemetry (`wasel_runtime.monitoring`):
+steps by name, part and result; step times; failures by catalog code; model cost and fallbacks;
+the heartbeat, workers, queues, "needs you", broken rules waiting for review, stuck cases, and each
+target's allowance used over 1 and 24 hours. Only counts and timings are sent, never message text
+or names. Without all three keys nothing is sent; `service.monitoring_grafana = false` turns
+sending off. A refused send is counted on the operations page and never stops the work.
+Scorecard runs build no service, so they never send.
+
+The Grafana dashboard and alert rules live in `deploy/grafana/monitoring.toml` and are loaded with
+
+```
+uv run python -m wasel_runtime.monitoring grafana-load [--credentials .env] [--dry-run]
+```
+
+which needs `GRAFANA_URL`, `GRAFANA_SERVICE_TOKEN` (a service account with editor rights) and
+`GRAFANA_ALERT_EMAIL` (kept out of the repository), and replaces the stack's notification policy
+tree with WASEL's. Right-away email alerts: the heartbeat stops for 5 minutes, a worker or timer
+stops, a model provider fails most calls over 10 minutes, model spend over USD 2 in an hour, a
+broken message rule waits for review, or a target burns its allowance fast. A daily summary at
+08:00 Beirut: a target missed over 24 hours, stuck cases, messages that may not have arrived.
+Every alert waits for `service.monitoring_alerts = true` (default false, set once the service is
+really hosted, so a sleeping laptop does not read as "the service stopped"). Spending is alerted
+only, never stopped. Not yet checked against a real Grafana Cloud stack.
+
 ## Verification and continuous checks
 
 The offline Talabetak candidate baseline adds 96 sanitized operational/negative

@@ -118,6 +118,12 @@ class ServiceSettings(Record):
     # 2h: also send spans to Langfuse (EU cloud) when LANGFUSE_PUBLIC_KEY and
     # LANGFUSE_SECRET_KEY are set; without the keys nothing is sent.
     tracing_langfuse: StrictBool = True
+    # Monitoring (owner, 2026-11-22, plan M1/M4): send counts and timings to Grafana Cloud when
+    # GRAFANA_OTLP_ENDPOINT, GRAFANA_INSTANCE_ID and GRAFANA_OTLP_TOKEN are set; without them
+    # nothing is sent. Alerts stay off until `monitoring_alerts` marks the service as really
+    # hosted (a laptop going to sleep would otherwise read as "the service stopped").
+    monitoring_grafana: StrictBool = True
+    monitoring_alerts: StrictBool = False
 
     @model_validator(mode="after")
     def check_operations_cidrs(self) -> Self:
