@@ -79,8 +79,6 @@ POINTS = {
     for path in sorted((HERE / "prompts" / "points").glob("*.md"))
 }
 POINTS_CARDS = json.loads((HERE / "prompts" / "points" / "cards.json").read_text(encoding="utf-8"))
-# Advice for one recorded reason, shown beside the playbook in the points design only (M158 I6).
-ADVICE = json.loads((HERE / "playbook_advice.json").read_text(encoding="utf-8"))
 STAGES = {
     "investigating": ("investigating", "investigating"),
     "report_with_manager": ("after_report", "report with the Branch Manager"),
@@ -141,7 +139,6 @@ PROMPT_VERSION = (
                 "report_memory": REPORT_MEMORY,
                 "points": POINTS,
                 "points_cards": POINTS_CARDS,
-                "advice": ADVICE,
                 # M157 (T7): a tool change is a new prompt version, and shows on its own.
                 "tools": actions.TOOLS_VERSION,
             },
@@ -278,7 +275,6 @@ def runtime_identity():
         "points_report_prompts": {
             card: prompts_for(card, "points")["write_report"] for card in CARDS
         },
-        "playbook_advice": ADVICE,
         "tools_version": actions.TOOLS_VERSION,
         "tools": actions.tool_list(),
         "delay_schemas": {
@@ -591,6 +587,15 @@ def question_id(raw: str) -> str:
 PLAYBOOK = json.loads((HERE / "playbook.json").read_text(encoding="utf-8"))
 
 
+def _with_then(causes: list, then: str) -> list:
+    """Each cause with what to do once it is established, then the card's next step (M159 P5):
+    the action is shared data; each playbook says what follows it."""
+    return [
+        {**cause, "when_established": f"{cause.get('when_established', '')} {then}".strip()}
+        for cause in causes
+    ]
+
+
 def playbook_for(reason: str | None) -> dict:
     """The cause-based playbook for the recorded reason: possible causes, the questions that test
     each and when they apply, and what to do once one is established (owner, 2026-11-13). Help,
@@ -598,48 +603,52 @@ def playbook_for(reason: str | None) -> dict:
     """
     general = PLAYBOOK["general"]
     specific = PLAYBOOK["reasons"].get(reason, {})
-    return {
+    book = {
         "recorded_reason": reason,
         "note": PLAYBOOK["note"],
         "first": general["first"],
         "checks": general["checks"],
         "customer_side": general["customer_side"],
-        "possible_causes": general["causes"] + specific.get("causes", []),
+        "possible_causes": _with_then(
+            general["causes"] + specific.get("causes", []), PLAYBOOK["then"]
+        ),
         "after_the_cause": general["after_the_cause"],
         "report_topics_only": general["report_topics_only"],
     }
+    if specific.get("advice"):
+        book["advice"] = specific["advice"]  # M159 (P6): advice for this recorded reason
+    return book
 
 
 DELAY_PLAYBOOK = json.loads((HERE / "delay_playbook.json").read_text())
 
 
 def delay_playbook_for(reason):
-    reused = playbook_for(reason)
-
-    # Reuse reason causes, with delay disposition rather than cancellation's always-report rule.
-    def adapt(value):
-        if isinstance(value, str):
-            return value.replace("then report", "then apply the delay report/quiet-wait rules")
-        if isinstance(value, list):
-            return [adapt(v) for v in value]
-        if isinstance(value, dict):
-            return {k: adapt(v) for k, v in value.items()}
-        return value
-
-    return {
+    """The same parts as the cancellation playbook, with the delay's first step, note and next
+    step, plus the delay-only causes for the reason, all as data (M159 P3)."""
+    general = PLAYBOOK["general"]
+    specific = PLAYBOOK["reasons"].get(reason, {})
+    extra = [
+        cause
+        for cause in DELAY_PLAYBOOK["additional_causes"]
+        if (reason or "no reason").casefold() in [r.casefold() for r in cause["matches"]]
+    ]
+    book = {
         "recorded_reason": reason,
         "draft_status": DELAY_PLAYBOOK["status"],
-        "first": "Ask the current holder for their own account. Branch staff give facts only.",
+        "note": DELAY_PLAYBOOK["note"],
+        "first": DELAY_PLAYBOOK["first"],
         "matching_cancellation_reasons": DELAY_PLAYBOOK["matching_cancellation_reasons"],
-        "possible_causes": adapt(reused["possible_causes"])
-        + [
-            cause
-            for cause in DELAY_PLAYBOOK["additional_causes"]
-            if (reason or "no reason").casefold() in [r.casefold() for r in cause["matches"]]
-        ],
-        "note": "Ask the merchant only when a relevant test needs their information. "
-        "Follow the selected delay card for reporting or quiet watching.",
+        "checks": general["checks"],
+        "customer_side": general["customer_side"],
+        "possible_causes": _with_then(
+            general["causes"] + specific.get("causes", []) + extra, DELAY_PLAYBOOK["then"]
+        ),
+        "after_the_cause": general["after_the_cause"],
     }
+    if specific.get("advice"):
+        book["advice"] = specific["advice"]
+    return book
 
 
 def _says_something(text) -> bool:
@@ -1239,9 +1248,6 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     def _points_view(self, tools, view) -> None:
         points = self._points(tools)
         view["points"] = case_points.view(points)
-        advice = ADVICE["reasons"].get(self._reason(tools) or "", [])
-        if advice and isinstance(view.get("playbook"), dict):
-            view["playbook"] = {**view["playbook"], "advice": advice}  # M158 (I6)
         # M157 (T6): the decision writes no notes or readings; the points hold what is known.
         view.pop("your_notes", None)
         served = {e.data["question"]: e.data["point"] for e in self._events(tools, "point_asked")}

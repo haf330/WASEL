@@ -90,7 +90,11 @@ characters, with a note of what was left out), so the retry stays under the inpu
 
 **The playbook** lists possible causes for each recorded reason, each with the questions that test it, when
 each question applies, and what to do once the cause is established. A cause such as the parcel not being
-with the driver settles the case on its own.
+with the driver settles the case on its own. Since M159 (2026-11-22) every cause has a
+`when_established` action, and each playbook adds its own next step (`then`: report for a
+cancellation; the delay report or watch rules for a delay). Test ids are unique and never a core
+point's id (the address tests are `L1`–`L3`); a reason may carry `advice` (No Answer does); the
+wording is neutral. `tests/unit/test_playbook_structure.py` checks all of this.
 
 **When to report.** Once each reachable person has given their own account and either the accounts explain
 the failure or what remains can only be settled by the Branch Manager or someone unreachable. An unexplained
@@ -273,8 +277,8 @@ to weigh accounts and times, the case points, how to decide, the shared voice an
 invented worked decisions) plus the current stage's section (investigating, after the report,
 manager task, following up), each with its goal, how to work and when to move on. Code picks the
 section from the case file's `stage` (a `manager_instruction` makes it the manager task). Per
-card text is in `prompts/points/cards.json`; advice for one recorded reason sits beside the
-playbook in `playbook_advice.json` and is shown in this design only. Rules that code enforces are
+card text is in `prompts/points/cards.json`; advice for one recorded reason is in the playbook
+(`advice`, M159), shown in both designs. Rules that code enforces are
 not repeated. The prompt runs about 1,600–2,250 words (the old one 3,160–3,620), with at most 10
 "do not"/"never". The "notes" prompts are pinned by a hash test and do not change.
 
@@ -532,9 +536,12 @@ contact is needed. Delay investigations ask the merchant only for a relevant pla
 opening/blanket confirmation is sent to them. A needed but missing contact is flagged/traced and
 reported as a gap. Company availability of this contact is unverified under T009.
 
-`delay_playbook.json` is **a draft requiring owner approval before any live use**. It reuses the
-matching cancellation reason causes without changing `playbook.json`: No Answer, Wrong Number,
-Customer refused, Address not found and Customer not at address. Additional draft aids are:
+`delay_playbook.json` is a draft for the company (T009), used in the simulated plays R150–R158 on
+the owner's go-ahead (M159). The delay view has the same parts as the cancellation view (first,
+checks, customer side, causes, after the cause), built as data: its own first step and note, the
+matching cancellation reason causes from `playbook.json` (No Answer, Wrong Number, Customer
+refused, Address not found and Customer not at address) with the delay's next step, and these
+delay-only aids (tests `D1`, `D2`):
 
 - **Postponed / will be delivered next time**, also matching Pattern D's Numerous Postpone:
   find what prevented the attempt and what next step was already agreed. Preserve volunteered

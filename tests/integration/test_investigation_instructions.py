@@ -155,12 +155,13 @@ def test_the_decider_gets_the_current_stage_section(tmp_path):
     )
 
 
-def test_reason_advice_sits_beside_the_playbook_in_the_points_design_only(tmp_path):
+def test_reason_advice_is_in_the_playbook_for_both_designs(tmp_path):
+    """M159 (P6): the M158 advice moved into playbook.json, shown in both designs."""
     models = Models()
     opened(tmp_path, models, STAFF)
     playbook = models.m["decide"].seen[0]["playbook"]
     assert playbook["recorded_reason"] == "No Answer"
-    assert playbook["advice"] == inv.ADVICE["reasons"]["No Answer"]
+    assert playbook["advice"] == inv.PLAYBOOK["reasons"]["No Answer"]["advice"]
     notes = Models()
     opened(
         tmp_path / "notes",
@@ -169,4 +170,4 @@ def test_reason_advice_sits_beside_the_playbook_in_the_points_design_only(tmp_pa
         step("wait"),
         memory="notes",
     )
-    assert "advice" not in notes.m["decide"].seen[0]["playbook"]
+    assert notes.m["decide"].seen[0]["playbook"]["advice"] == playbook["advice"]

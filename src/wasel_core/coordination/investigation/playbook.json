@@ -1,5 +1,5 @@
 {
- "status": "Open experiment only (owner, 2026-11-13, checklist cleanup). Draft investigation aids, not company rules (T009). Built from the audit in checklist_cleanup_draft_2026-11-13.md; menu/checklists.json is unchanged.",
+ "status": "Draft investigation aids, not company rules (T009); used by the coordination agent since 2026-11-14 in both designs. Fixed under M159 (owner, 2026-11-22).",
  "note": "Possible causes for this kind of failure, each with the questions that test it and what to do once it is established. Ask the person's own account first. Once a cause is established, stop asking questions that only test the other causes: do what it allows, then report. A cause marked `settles_on_its_own` explains the failure by itself: once it is established, the other causes no longer matter. When no reachable person can settle the remaining causes, report them as open. Use answers already given. The recorded reason may be wrong.",
  "general": {
   "first": [
@@ -41,21 +41,22 @@
       "id": "E5",
       "question": "Whether the driver went to the address",
       "who": "parcel_holder",
-      "only_when": "his own account does not already say"
+      "only_when": "their own account does not already say"
      },
      {
       "id": "E8",
       "question": "Whether the driver called or spoke to the customer",
       "who": "parcel_holder",
-      "only_when": "his own account does not already say"
+      "only_when": "their own account does not already say"
      },
      {
       "id": "E3",
-      "question": "Why he neither went nor called",
+      "question": "Why they neither went nor called",
       "who": "parcel_holder",
-      "only_when": "he neither went nor called"
+      "only_when": "they neither went nor called"
      }
-    ]
+    ],
+    "when_established": ""
    },
    {
     "id": "C_NO_PARCEL",
@@ -63,12 +64,12 @@
     "tests": [
      {
       "id": "E4",
-      "question": "Whether the parcel is physically with him",
+      "question": "Whether the parcel is physically with them",
       "who": "parcel_holder",
-      "only_when": "he neither went nor called, or says he cannot go, or says the parcel is not with him"
+      "only_when": "they neither went nor called, or say they cannot go, or say the parcel is not with them"
      }
     ],
-    "when_established": "This settles the case on its own: stop testing the other causes. Ask where the parcel is, as far as he knows; then report.",
+    "when_established": "Ask where the parcel is, as far as they know.",
     "settles_on_its_own": true
    }
   ],
@@ -100,16 +101,16 @@
        "id": "K1",
        "question": "Which number the driver called",
        "who": "parcel_holder",
-       "only_when": "the customer's side says nobody called, or something else suggests he dialled another number"
+       "only_when": "the customer's side says nobody called, or something else suggests they dialled another number"
       },
       {
        "id": "K2",
-       "question": "Where he took that number from: the order list or his own phone",
+       "question": "Where they took that number from: the order list or their own phone",
        "who": "parcel_holder",
-       "only_when": "the customer's side says nobody called, or something else suggests he dialled another number"
+       "only_when": "the customer's side says nobody called, or something else suggests they dialled another number"
       }
      ],
-     "when_established": "Ask him to call the number on the order and tell you the result; then report."
+     "when_established": "Ask the driver to call the number on the order and tell you the result."
     },
     {
      "id": "C_HOUR",
@@ -117,9 +118,9 @@
      "tests": [
       {
        "id": "N5",
-       "question": "At what time of day he called",
+       "question": "At what time of day they called",
        "who": "parcel_holder",
-       "only_when": "he called"
+       "only_when": "they called"
       },
       {
        "id": "C1",
@@ -128,7 +129,7 @@
        "only_when": "the customer's account is not already known"
       }
      ],
-     "when_established": "Ask the driver once whether he can come at a time the customer said they can answer or receive it, judging today from the current time; then report."
+     "when_established": "Ask the driver once whether they can come at a time the customer said they can answer or receive it, judging today from the current time."
     },
     {
      "id": "C_PHONE",
@@ -138,10 +139,15 @@
        "id": "K3",
        "question": "What happened on the call: rang with no answer, switched off, busy, or out of service",
        "who": "parcel_holder",
-       "only_when": "he called and the customer's side does not already explain the missed call"
+       "only_when": "they called and the customer's side does not already explain the missed call"
       }
-     ]
+     ],
+     "when_established": ""
     }
+   ],
+   "advice": [
+    "Calling the customer is part of trying to deliver; it does not show the driver reached the address. When failed contact already explains why they did not go, whether they went changes nothing.",
+    "A reply that only repeats \"No answer\" is tested directly: whether they called and which number, or whether the parcel is with them now."
    ]
   },
   "Wrong Number": {
@@ -154,16 +160,16 @@
        "id": "K1",
        "question": "Which number the driver called",
        "who": "parcel_holder",
-       "only_when": "he called"
+       "only_when": "they called"
       },
       {
        "id": "K2",
-       "question": "Where he took that number from: the order list or his own phone",
+       "question": "Where they took that number from: the order list or their own phone",
        "who": "parcel_holder",
-       "only_when": "he called"
+       "only_when": "they called"
       }
      ],
-     "when_established": "Ask him to call the number on the order and tell you the result; then report."
+     "when_established": "Ask the driver to call the number on the order and tell you the result."
     },
     {
      "id": "C_RECORD_WRONG",
@@ -179,21 +185,23 @@
        "id": "P5",
        "question": "Where the number on the order came from",
        "who": "merchant",
-       "only_when": "he called the number on the order and it reached a stranger or was out of service"
+       "only_when": "they called the number on the order and it reached a stranger or was out of service"
       }
-     ]
+     ],
+     "when_established": "A different number for the customer is an order change for the Branch Manager: give the number the merchant has, in their words."
     },
     {
      "id": "C_MISLABEL",
      "cause": "The number was right, nobody answered, and it was recorded as a wrong number",
      "tests": [
       {
-       "id": "K3",
+       "id": "K4",
        "question": "What happened on the call: rang with no answer, a stranger answered, switched off, busy, or out of service",
        "who": "parcel_holder",
-       "only_when": "he called the number on the order"
+       "only_when": "they called the number on the order"
       }
-     ]
+     ],
+     "when_established": "The recorded reason is wrong: give it as a record error."
     }
    ]
   },
@@ -214,7 +222,8 @@
        "who": "parcel_holder",
        "only_when": "their words do not already say"
       }
-     ]
+     ],
+     "when_established": ""
     },
     {
      "id": "C_NOT_NOW",
@@ -231,7 +240,8 @@
        "who": "parcel_holder",
        "only_when": "their words do not already say"
       }
-     ]
+     ],
+     "when_established": ""
     },
     {
      "id": "C_AMOUNT",
@@ -249,7 +259,8 @@
        "who": "merchant",
        "only_when": "the refusal mentions price or payment"
       }
-     ]
+     ],
+     "when_established": "A price difference is the Branch Manager's to settle: give each amount as each person stated it."
     },
     {
      "id": "C_SOMEONE_ELSE",
@@ -259,7 +270,7 @@
        "id": "R2",
        "question": "Whether it was at the door or by phone",
        "who": "parcel_holder",
-       "only_when": "his account does not already say"
+       "only_when": "their account does not already say"
       },
       {
        "id": "R3",
@@ -267,7 +278,8 @@
        "who": "parcel_holder",
        "only_when": "it was at the door"
       }
-     ]
+     ],
+     "when_established": ""
     }
    ]
   },
@@ -278,34 +290,37 @@
      "cause": "The address is incomplete or unclear",
      "tests": [
       {
-       "id": "A1",
+       "id": "L1",
        "question": "Which part of the address could not be found",
        "who": "parcel_holder"
       }
-     ]
+     ],
+     "when_established": "A corrected address is an order change for the Branch Manager: give the missing part as people stated it."
     },
     {
      "id": "C_LOOKED_ELSEWHERE",
      "cause": "The driver looked in the wrong place",
      "tests": [
       {
-       "id": "A2",
+       "id": "L2",
        "question": "Where the driver looked",
        "who": "parcel_holder"
       }
-     ]
+     ],
+     "when_established": ""
     },
     {
      "id": "C_NO_DIRECTIONS",
      "cause": "The customer could not be reached for directions",
      "tests": [
       {
-       "id": "A3",
-       "question": "What happened when he called the customer for directions",
+       "id": "L3",
+       "question": "What happened when they called the customer for directions",
        "who": "parcel_holder",
-       "only_when": "he called for directions"
+       "only_when": "they called for directions"
       }
-     ]
+     ],
+     "when_established": ""
     }
    ]
   },
@@ -319,9 +334,10 @@
        "id": "H5",
        "question": "Whether the place the driver went is the one in the address",
        "who": "parcel_holder",
-       "only_when": "he went"
+       "only_when": "they went"
       }
-     ]
+     ],
+     "when_established": ""
     },
     {
      "id": "C_AWAY",
@@ -331,7 +347,7 @@
        "id": "H2",
        "question": "At what time the driver was at the door",
        "who": "parcel_holder",
-       "only_when": "he went and his account does not already say"
+       "only_when": "they went and their account does not already say"
       },
       {
        "id": "C1",
@@ -339,7 +355,8 @@
        "who": "merchant",
        "only_when": "the customer's account is not already known"
       }
-     ]
+     ],
+     "when_established": ""
     },
     {
      "id": "C_NOT_HEARD",
@@ -349,18 +366,20 @@
        "id": "H1",
        "question": "What the driver did at the door: rang, knocked or called",
        "who": "parcel_holder",
-       "only_when": "he went and his account does not already say"
+       "only_when": "they went and their account does not already say"
       },
       {
        "id": "H6",
        "question": "What the person there said",
        "who": "parcel_holder",
-       "only_when": "the driver himself says someone was there"
+       "only_when": "the driver says someone was there"
       }
      ],
-     "note": "No question can settle this when the accounts conflict; keep it open in the report."
+     "note": "No question can settle this when the accounts conflict; keep it open in the report.",
+     "when_established": ""
     }
    ]
   }
- }
+ },
+ "then": "Then report it to the Branch Manager."
 }

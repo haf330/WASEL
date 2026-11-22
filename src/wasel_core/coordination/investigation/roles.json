@@ -1,5 +1,5 @@
 {
-  "status": "Open experiment task contract approved by the owner on 2026-11-13. These are test boundaries, not verified Talabetak capabilities; T009 remains open.",
+  "status": "Test boundaries approved by the owner on 2026-11-13 and used by the coordination agent; not verified Talabetak capabilities (T009).",
   "limits": {
     "merchant": {
       "can": [

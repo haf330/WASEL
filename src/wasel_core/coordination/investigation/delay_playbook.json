@@ -1,12 +1,12 @@
 {
-  "status": "DRAFT: requires owner approval before live use. Simulator assumptions; T009 open.",
+  "status": "Draft investigation aids, not company rules (T009). Used in the simulated plays R150-R158 on the owner's go-ahead; still a draft for the company. Fixed under M159 (owner, 2026-11-22).",
   "matching_cancellation_reasons": [
     "No Answer",
     "Wrong Number",
     "Customer refused",
     "Address not found",
     "Customer not at address",
-    "Numerous Postpone (Pattern D; postponed draft below)"
+    "Numerous Postpone"
   ],
   "additional_causes": [
     {
@@ -21,10 +21,11 @@
         {
           "question": "What prevented the attempt and what next step is already agreed?",
           "who": "parcel_holder",
-          "only_when": "not already explained"
+          "only_when": "not already explained",
+          "id": "D1"
         }
       ],
-      "when_established": "Preserve volunteered limits. Report if an order change or manager arrangement is needed. Watch only a voluntary agreed next step needing no order change."
+      "when_established": "Keep any limits people volunteered, in their words."
     },
     {
       "id": "D_CLOCK_ONLY",
@@ -37,11 +38,27 @@
       "tests": [
         {
           "question": "Where is the parcel and what prevented its next step?",
-          "who": "current_holder",
-          "only_when": "no account supplied"
+          "who": [
+            "parcel_holder",
+            "branch_staff"
+          ],
+          "only_when": "no account supplied",
+          "id": "D2"
         }
       ],
-      "when_established": "Record location, actions and limits as attributed accounts. Do not infer loss, blame, or permission from elapsed time. Apply the delay report/quiet-wait rules."
+      "when_established": "Record location, actions and limits as attributed accounts; elapsed time alone shows no loss, blame or permission."
     }
-  ]
+  ],
+  "first": [
+    {
+      "id": "E0",
+      "question": "The current holder's own account of what happened",
+      "who": [
+        "parcel_holder",
+        "branch_staff"
+      ]
+    }
+  ],
+  "note": "Ask the current holder first: the driver directly, or, while a branch holds the parcel, its staff and then the manager. Branch staff give facts only. Ask the merchant when a test needs their information. Once a cause is established, stop testing the others and apply the delay rules.",
+  "then": "Then apply the delay rules: report when a report situation holds; otherwise watch a next step people agreed that changes no order detail."
 }

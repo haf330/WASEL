@@ -1,9 +1,0 @@
-{
- "note": "Advice for one recorded reason, kept beside the playbook for the points design (M158). Drafts, not company rules (T009).",
- "reasons": {
-  "No Answer": [
-   "Calling the customer is part of trying to deliver; it does not show the driver reached the address. When failed contact already explains why they did not go, whether they went changes nothing.",
-   "A reply that only repeats \"No answer\" is tested directly: whether they called and which number, or whether the parcel is with them now."
-  ]
- }
-}

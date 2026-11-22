@@ -642,7 +642,7 @@ def test_closing_messages_do_not_close_while_someone_else_must_act(tmp_path, mod
     )  # R144
     [hour] = [c for c in inv.playbook_for("No Answer")["possible_causes"] if c["id"] == "C_HOUR"]
     assert (
-        "Ask the driver once whether he can come at a time the customer said"
+        "Ask the driver once whether they can come at a time the customer said"
         in hour["when_established"]
     )
     assert (
