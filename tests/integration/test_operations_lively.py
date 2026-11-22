@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_service import MERCHANT, world  # noqa: F401
 
-from wasel_core.domain.coordination import CoordinationCase
+from wasel_core.domain.coordination import CaseDeadline, CoordinationCase
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_runtime import case_pages, operations_pulse
 from wasel_runtime.http import LIVELY_SCRIPT, create_app
@@ -179,7 +179,7 @@ def test_calm_rule_motion_only_when_allowed_and_never_on_needs_you():
     assert outside.count("animation:") == outside.count("animation:none")
     assert all(
         line.startswith(("html:not(.calm)", "@keyframes", "@media", "100%"))
-        for line in block.splitlines()
+        for line in re.sub(r"\n\s+", "", block).splitlines()
         if line
     )
     assert "needs-you" not in block
@@ -218,6 +218,7 @@ def test_pulse_gives_counts_work_and_real_events_only(board):
     pulse = reply.json()
     assert pulse["counts"]["open"] == 1 and pulse["counts"]["closed_today"] == 1
     assert pulse["working"] is False
+    assert pulse["watching"] is False
     found = [(e["kind"], e.get("order"), e["text"]) for e in pulse["events"]]
     # Newest first; a repeated stage and the first "investigating" are not events.
     assert found[0] == ("closed", done.company_order_number, "Closed: done")
@@ -259,7 +260,7 @@ def test_the_script_is_served_and_never_builds_html_from_data(board):
 
 
 def test_moments_refresh_parts_and_stay_off_needs_you(board):
-    page = board.client.get("/operations").text
+    page = board.client.get("/operations/system").text
     for part in ("part-release", "part-targets", "part-test-results"):
         if f"id='{part}'" in page:
             assert page.count(f"id='{part}'") == 1
@@ -312,7 +313,72 @@ def test_soft_ui_text_colours_meet_wcag_aa_on_the_page_surface():
     # Soft UI (owner, 2026-11-22): one surface; words stay readable (4.5:1), control outlines 3:1.
     tokens = dict(re.findall(r"--([a-z-]+):(#[0-9a-f]{6})", STYLE))
     paper = tokens["paper"]
-    for name in ("ink", "muted", "label", "link", "accent-ink", "red", "green"):
+    for name in ("ink", "muted", "label", "primary", "accent-ink", "red", "green"):
         assert _contrast(tokens[name], paper) >= 4.5, name
     assert _contrast("#ffffff", tokens["red-fill"]) >= 4.5  # the "Needs you" label
     assert _contrast(tokens["edge"], paper) >= 3
+
+
+def test_home_points_to_the_release_and_action_queues_on_system(board, monkeypatch):
+    from wasel_runtime.operations import Operations
+
+    read = Operations.view
+    monkeypatch.setattr(
+        Operations,
+        "view",
+        lambda self: (
+            read(self)
+            | {
+                "held_coordination": [
+                    {
+                        "person": "Fixture sender",
+                        "since": NOW.isoformat(),
+                        "text": "Fixture message",
+                    }
+                ]
+            }
+        ),
+    )
+    home = board.client.get("/operations").text
+    assert "System needs attention" in home
+    assert "Messages waiting for review (1)" in home
+    assert "href='/operations/system#waiting-messages'" in home
+    assert "the release gate is off" not in home
+    assert "Fixture message" not in home
+    system = board.client.get("/operations/system").text
+    assert "id='waiting-messages'" in system
+    assert "Fixture message" in system
+    assert "the release gate is off" in system
+
+
+def test_home_keeps_a_blocking_release_notice(board, monkeypatch):
+    from wasel_runtime.operations import Operations
+
+    read = Operations.view
+
+    def gated(operations):
+        view = read(operations)
+        return view | {"release": view["release"] | {"gate_on": True}}
+
+    monkeypatch.setattr(Operations, "view", gated)
+    home = board.client.get("/operations").text
+    assert "the coordination agent is off" in home
+    assert "href='/operations/system#release'" in home
+
+
+def test_the_route_uses_saved_check_times_and_excludes_flagged_cases(board):
+    ready = board.opened("ORDER-CHECK")
+    flagged = board.opened("ORDER-FLAGGED-CHECK")
+    due = NOW + timedelta(minutes=12)
+    for case in (ready, flagged):
+        board.store.schedule_deadline(
+            "shop", CaseDeadline(case_id=case.case_id, kind="wake", created_at=NOW, due_at=due)
+        )
+    board.store.flag_case("shop", flagged.case_id, reason="manual_review", at=NOW)
+
+    home = board.client.get("/operations").text
+    dots = re.findall(r"<a class='dot[^']*' [^>]+>", home)
+    assert len(dots) == 2
+    assert f"data-due='{due.isoformat()}'" in next(d for d in dots if "ORDER-CHECK" in d)
+    assert "data-due" not in next(d for d in dots if "ORDER-FLAGGED-CHECK" in d)
+    assert board.client.get("/operations/pulse").json()["watching"] is True

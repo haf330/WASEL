@@ -22,6 +22,7 @@
 
   // The top bar: whether the agent is working, and the Calm switch.
   const bar = document.querySelector(".topbar");
+  const onHome = document.body.classList.contains("operations-home");
   let agent = null;
   if (bar) {
     agent = document.createElement("span");
@@ -49,10 +50,13 @@
     });
     bar.append(agent, calm);
   }
-  function setWorking(on) {
+  function setWorking(on, watching) {
     if (!agent) return;
+    watching = onHome && watching;
     agent.dataset.working = String(Boolean(on));
-    agent.querySelector(".words").textContent = on ? "Agent working" : "Agent idle";
+    agent.dataset.watching = String(Boolean(watching));
+    agent.querySelector(".words").textContent = on ? "Agent working"
+      : watching ? "Agent watching" : "Agent idle";
   }
 
   // Live times: "5 min ago" after a waiting-since time, "in 12 min" after a next check.
@@ -64,22 +68,35 @@
     if (hours < 48) return hours + " h " + (minutes % 60) + " min";
     return Math.floor(hours / 24) + " days";
   }
-  function liveTimes() {
+  function liveTimes(waitsOnly = false) {
+    if (document.hidden) return;
     const now = Date.now();
-    document.querySelectorAll("time[data-rel]").forEach((time) => {
+    document.querySelectorAll(waitsOnly ? "time[data-wait]" : "time[data-rel]").forEach((time) => {
       const at = Date.parse(time.getAttribute("datetime"));
       if (Number.isNaN(at)) return;
+      const diff = at - now;
+      if (waitsOnly && (diff > 0 || diff < -61000)) return;
       let rel = time.nextElementSibling;
       if (!rel || !rel.classList.contains("rel")) {
         rel = document.createElement("span");
         rel.className = "rel";
         time.after(rel);
       }
-      const diff = at - now;
       let text;
       if (time.dataset.rel === "until") text = diff > 0 ? "in " + ago(diff) : "due now";
+      else if (time.hasAttribute("data-wait") && diff <= 0 && diff > -60000) {
+        text = Math.floor(-diff / 1000) + " s ago";
+      }
       else text = diff < 0 ? ago(diff) + " ago" : "just now";
-      rel.textContent = " (" + text + ")";
+      const shown = " (" + text + ")";
+      if (rel.textContent !== shown) rel.textContent = shown;
+    });
+    if (waitsOnly) return;
+    document.querySelectorAll(".pipeline [data-due]").forEach((dot) => {
+      const start = Date.parse(dot.dataset.start);
+      const due = Date.parse(dot.dataset.due);
+      const progress = due <= start ? 1 : Math.min(1, Math.max(0, (now - start) / (due - start)));
+      if (Number.isFinite(progress)) dot.style.setProperty("--due-offset", (8 * progress) + "px");
     });
   }
 
@@ -188,8 +205,8 @@
   }
 
   const PARTS = [
-    ".counts", ".pipeline", "#cases", "#activity", "ol.timeline",
-    "#release-banner", "#part-release", "#part-targets", "#part-test-results",
+    ".counts", "#case-route", "#system-status", "#system-queues", "#cases", "#activity",
+    "ol.timeline", "#release-banner", "#part-release", "#part-targets", "#part-test-results",
   ];
   const pause = (ms) => new Promise((done) => window.setTimeout(done, ms));
 
@@ -299,7 +316,7 @@
       const reply = await fetch("/operations/pulse", { cache: "no-store" });
       if (!reply.ok) return;
       const pulse = await reply.json();
-      setWorking(pulse.working);
+      setWorking(pulse.working, pulse.watching);
       const target = targetMet(pulse.targets);
       const fresh = shown ? pulse.events.filter((event) => !shown.has(event.id)) : [];
       shown = new Set(pulse.events.map((event) => event.id));
@@ -315,6 +332,7 @@
   }
 
   liveTimes();
+  if (onHome) window.setInterval(() => liveTimes(true), 1000);
   window.setInterval(liveTimes, 30000);
   window.setInterval(ask, ASK_EVERY);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) ask(); });

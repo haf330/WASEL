@@ -233,13 +233,17 @@ def test_held_coordination_failed_bursts_and_spending_are_listed(world, ops):  #
 def test_page_is_for_this_machine_only_and_actions_need_its_token(world, ops):  # noqa: F811
     app = create_app(world.service, secret="invented-test-secret-0001", manage=False)
     local = TestClient(app, base_url="http://127.0.0.1:8780", client=("127.0.0.1", 50000))
-    page = local.get("/operations")
-    assert page.status_code == 200 and "Stopped jobs" in page.text
+    home = local.get("/operations")
+    assert home.status_code == 200 and "Stopped jobs" not in home.text
+    page = local.get("/operations/system")
+    assert page.status_code == 200 and "Workers and timers" in page.text
+    assert "Stopped jobs" not in page.text
     token = page.text.split('name="token" value="', 1)[1].split('"', 1)[0]
     assert local.get("/operations/state").json()["stopped_jobs"] == []
 
     remote = TestClient(app, base_url="http://127.0.0.1:8780", client=("192.0.2.7", 50000))
     assert remote.get("/operations").status_code == 403
+    assert remote.get("/operations/system").status_code == 403
     rebound = TestClient(app, base_url="http://wasel.example", client=("127.0.0.1", 50000))
     assert rebound.get("/operations").status_code == 403
 
@@ -258,6 +262,7 @@ def test_page_is_for_this_machine_only_and_actions_need_its_token(world, ops):  
     assert foreign.status_code == 403 and world.service.memory.staff_holds() == ()
     done = local.post("/operations/actions", data=form | {"token": token}, follow_redirects=False)
     assert done.status_code == 303
+    assert done.headers["location"].startswith("/operations/system?")
     assert "Pause+the+agent%3A+done" in done.headers["location"]
     assert len(world.service.memory.staff_holds()) == 1
     again = local.post("/operations/actions", data=form | {"token": token})

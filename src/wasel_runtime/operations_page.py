@@ -1,14 +1,14 @@
-"""Server-rendered operations page (SV5). Plain HTML forms, no scripts; all text escaped.
-Lively plan step A (owner, 2026-11-22): a shared top bar, today's counts, the pipeline strip
-and the rows/cards switch; still no scripts and no motion.
+"""Server-rendered operations home and System page.
 
-Each form carries a fresh action id, so submitting the same form twice records one action.
+Each form carries an action ID so submitting it twice records one action.
 """
 
 from html import escape
 from uuid import uuid4
 
 from wasel_runtime import case_actions, case_pages, test_results_page
+from wasel_runtime.icons import icon
+from wasel_runtime.page_style import STYLE
 
 LABELS = {
     "resend": "Resend once",
@@ -32,157 +32,230 @@ LABELS = {
     **case_actions.LABELS,  # staff actions on one case (case page)
 }
 
-STYLE = """
-:root{--ink:#232a3b;--muted:#555d70;--label:#5f6779;--paper:#e8ecf2;--card:#e8ecf2;
---line:#d3d9e3;--hi:#ffffff;--lo:#c5ccd8;--edge:#7d8699;--link:#1f5f78;
---accent:#f26a2e;--accent-ink:#b04716;--accent-soft:#fbe3d6;--red:#ac2a1f;--red-fill:#c0321f;
---red-soft:#f7dcd8;--amber:#8a5a00;--green:#1d6a3c;--green-soft:#d9ecdf;--radius:18px;
---raised:6px 6px 14px var(--lo),-6px -6px 14px var(--hi);
---raised-sm:3px 3px 7px var(--lo),-3px -3px 7px var(--hi);
---inset:inset 3px 3px 7px var(--lo),inset -3px -3px 7px var(--hi)}
-body{font:15px/1.45 system-ui,sans-serif;margin:0 auto 32px;max-width:1120px;padding:0 20px;
-color:var(--ink);background:var(--paper)}
-a{color:var(--link)}
-:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
-.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.2rem;margin:16px 0 22px;
-padding:10px 18px;background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised)}
-.topbar .brand{font-weight:800;letter-spacing:.14em;font-size:13px;color:var(--ink)}
-.topbar nav{display:flex;flex-wrap:wrap;gap:.3rem}
-.topbar nav a{color:var(--ink);text-decoration:none;padding:4px 12px;border-radius:999px;
-font-size:.92rem}
-.topbar nav a:hover{box-shadow:var(--raised-sm)}
-.topbar nav a[aria-current]{box-shadow:var(--inset);color:var(--accent-ink);font-weight:600}
-h1{font-size:24px;margin:0 0 4px;font-weight:700}
-h2{font-size:12.5px;margin:30px 0 10px;text-transform:uppercase;letter-spacing:.09em;
-color:var(--label);font-weight:700}
-.target-missed{color:var(--red);font-weight:600}.target-at-risk{color:var(--amber);font-weight:600}
-.target-met{color:var(--green)}.target-too-few{color:var(--muted);font-style:italic}
-.banner{border:2px solid var(--red);background:var(--red-soft);color:#6d1d13;padding:10px 14px;
-margin:14px 0;border-radius:14px;font-weight:600}
-.banner.calm{border-color:#c9a227;background:#f6ecc9;color:#5c4705}
-form.why input[name=detail]{min-width:16em}.release-actions{margin:10px 0}
-p.note{color:var(--muted);margin:0 0 16px}
-table{border-collapse:separate;border-spacing:0;width:100%;background:var(--paper);
-border-radius:14px;box-shadow:var(--raised);overflow:hidden}
-th,td{border:0;border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;
-vertical-align:top}
-tr:last-child td{border-bottom:0}
-th{font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--label);
-font-weight:700}
-caption{font-size:.82rem;color:var(--muted);padding:0 0 6px;text-align:left}
-.empty{color:var(--muted);font-style:italic}
-.flash{padding:10px 14px;background:var(--paper);box-shadow:var(--inset);margin:12px 0;
-border-radius:14px}
-form.act{display:inline-block;margin:3px 6px 3px 0}
-button{font:inherit;padding:5px 14px;cursor:pointer;border:1px solid var(--edge);
-border-radius:999px;background:var(--paper);color:var(--ink);box-shadow:var(--raised-sm)}
-button:hover{color:var(--accent-ink)}
-button:active,button[aria-pressed='true']{box-shadow:var(--inset);color:var(--accent-ink)}
-label.who{display:block;margin:8px 0 0}
-input[type=text],input:not([type]),textarea,select{font:inherit;padding:5px 10px;
-border:1px solid var(--edge);border-radius:10px;background:var(--paper);box-shadow:var(--inset);
-color:var(--ink)}
-pre,code{font:13px/1.4 ui-monospace,monospace}pre{white-space:pre-wrap;margin:0}
-.chip{display:inline-block;margin:2px 5px 2px 0;padding:0 .6rem;border-radius:999px;
-background:var(--paper);box-shadow:var(--raised-sm);font-size:.83rem;line-height:1.7}
-.needs-you .chip{background:var(--red-soft);box-shadow:none;color:#6d1d13}
-.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.agent{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;margin-left:auto}
-.agent .beat{width:10px;height:10px;border-radius:50%;background:#aab3c2;box-shadow:var(--inset)}
-.agent[data-working='true'] .beat{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-.agent .words{color:var(--muted)}
-.calm-switch{font-size:.8rem;padding:2px 12px}
-.rel{color:var(--muted);font-size:.85em}
-.changed{background-color:var(--accent-soft)!important}
-.updated-note{margin:.4rem 0;font-size:.9rem}
-.closing{background-color:var(--green-soft)!important}
-.case-card.closing{position:relative}
-.case-card.closing::after{content:"✓ Closed";position:absolute;top:.5rem;right:.6rem;
-background:var(--green);color:#fff;border-radius:10px;padding:0 .5rem;font-size:.8rem;
-font-weight:700}
-tr.closing td:first-child::after{content:" ✓ Closed";color:var(--green);font-weight:700}
-.moment{box-shadow:0 0 0 3px var(--green-soft);border-radius:var(--radius)}
-.count .reset{display:block;font-size:.75rem;color:var(--muted)}
-/* Soft UI (owner, 2026-11-22; experiments/design/wasel-soft-ui). The case-list parts are drawn
-   in case_pages.STYLE; "body" lifts these rules over it so every page shares one look. */
-body .case-filters{gap:.3rem;padding:4px;border-radius:999px;box-shadow:var(--inset);
-width:max-content;max-width:100%;flex-wrap:wrap}
-body .case-filters a{border:0;border-radius:999px;color:var(--ink);padding:.35rem .9rem}
-body .case-filters a[aria-current]{background:var(--paper);color:var(--accent-ink);
-font-weight:600;box-shadow:var(--raised-sm)}
-body .case-tools{align-items:center;gap:.6rem 1rem}
-body .count{background:var(--paper);border:0;border-radius:var(--radius);box-shadow:var(--raised);
-padding:.7rem 1rem;min-width:8rem}
-body .count .n{font-size:1.9rem;line-height:1.15;letter-spacing:-.01em}
-body .count .what{font-size:11px;text-transform:uppercase;letter-spacing:.08em;
-color:var(--label);font-weight:700}
-body .count.alert{background:var(--red-soft);box-shadow:var(--raised),inset 0 0 0 2px var(--red)}
-body .count.good .n{color:var(--green)}
-body .counts{gap:14px;margin:.6rem 0 1rem}
-body .pipeline{gap:12px}
-body .pipeline li{background:var(--paper);border-radius:14px;box-shadow:var(--inset);
-padding:.55rem .7rem;min-height:3.6rem}
-body .pipeline li:last-child{background:var(--paper)}
-body .pipeline .lane{font-size:11px;text-transform:uppercase;letter-spacing:.07em;
-color:var(--label)}
-body .pipeline .dot{width:13px;height:13px;background:#56657f;box-shadow:var(--raised-sm)}
-body .pipeline .dot.needs-you{background:var(--red-fill);
-box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--red-fill)}
-body .pipeline .closed-count{font-size:1.4rem;color:var(--green)}
-body .track{gap:4px;padding:3px 5px;border-radius:999px;box-shadow:var(--inset)}
-body .track i{border:0;background:#cfd6e1;width:8px;height:8px}
-body .track i.done{background:#9aa4b5}
-body .track i.now{background:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
-body .needs-you .track i.now{background:var(--red-fill);box-shadow:0 0 0 2px var(--red-soft)}
-body .case-list{box-shadow:var(--raised)}
-body tr.needs-you td:first-child{box-shadow:inset 4px 0 0 var(--red-fill)}
-body .case-cards{gap:18px}
-body .case-card{background:var(--paper);border:0;border-radius:var(--radius);
-box-shadow:var(--raised);padding:.9rem 1.1rem}
-body .case-card.needs-you{box-shadow:var(--raised),inset 5px 0 0 var(--red-fill)}
-body .case-card .needs-label{background:var(--red-fill);border-radius:999px;padding:0 .6rem}
-body .case-card .latest{border-top:1px solid var(--line)}
-body .case-card dt{font-size:11px;text-transform:uppercase;letter-spacing:.06em;
-color:var(--label);font-weight:700;padding-top:.1rem}
-body .feed{background:var(--paper);border:0;border-radius:var(--radius);box-shadow:var(--raised);
-padding:.3rem 1rem .7rem}
-body .feed h2{margin:.7rem 0 .5rem}
-body .feed li{border-top:1px solid var(--line);box-shadow:inset 3px 0 0 #b9c1ce}
-body .feed li:first-child{border-top:0}
-body .feed .kind-closed{box-shadow:inset 3px 0 0 var(--green)}
-body .feed .kind-stage,body .feed .kind-report,body .feed .kind-decision{
-box-shadow:inset 3px 0 0 var(--accent)}
-body .case-detail ol,body .case-detail li{border-color:var(--line)}
-body .board:not(:has(.view-cards)){grid-template-columns:minmax(0,1fr)}
-body .board:not(:has(.view-cards)) .feed{position:static;margin-top:18px}
-body .case-list .chip{overflow-wrap:normal;word-break:normal}
-body .closing{background-color:var(--green-soft)!important}
-body .changed{background-color:var(--accent-soft)!important}
-/* Lively plan L7: motion only when the computer allows it and Calm is off. Nothing that needs
-   a person is ever given a motion class. */
-@media(prefers-reduced-motion:no-preference){
-html:not(.calm) .agent[data-working='true'] .beat{animation:beat 2.4s ease-in-out infinite}
-html:not(.calm) .arrived{animation:arrive .6s ease-out both}
-html:not(.calm) .advanced .track i.now{animation:pop .7s ease-out}
-html:not(.calm) .changed{transition:background-color 1.6s ease}
-html:not(.calm) .closing{animation:closing .9s ease-in forwards}
-html:not(.calm) .bump{animation:pop .7s ease-out}
-html:not(.calm) .moment{animation:moment 2.4s ease-out}
-@keyframes closing{0%{box-shadow:0 0 0 0 #1b6b3a80}40%{box-shadow:0 0 0 6px #1b6b3a40}
-100%{box-shadow:0 0 0 0 #1b6b3a00;opacity:.35;transform:scale(.97)}}
-@keyframes moment{0%{box-shadow:0 0 0 0 #1b6b3a73}30%{box-shadow:0 0 0 8px #1b6b3a2e}
-100%{box-shadow:0 0 0 3px #e6f2ea}}
-@keyframes beat{0%,100%{transform:scale(1);opacity:.7}50%{transform:scale(1.35);opacity:1}}
-@keyframes arrive{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
-@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.6)}100%{transform:scale(1)}}
+HOME_STYLE = """
+/* Hallmark · macrostructure: Workbench · tone: calm · anchor hue: route blue */
+body.operations-home{max-width:1240px;padding-inline:32px}
+.operations-home .topbar {
+  padding:12px 0;
+  border-radius:0;
+  box-shadow:none;
+  border-bottom:1px solid var(--line);
+  margin:0 0 32px;
 }
-.calm *,.calm *::before,.calm *::after{animation:none!important;transition:none!important}
-@media(max-width:700px){body{padding:0 14px}
-body .count,body .case-card,body .feed,.topbar,table{box-shadow:var(--raised-sm)}
-body .count{min-width:0;padding:.5rem .7rem}body .count .n{font-size:1.4rem}
-body .pipeline{gap:8px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;
-transition:none!important;scroll-behavior:auto!important}}
+.operations-home .topbar .brand{margin-right:16px}
+.operations-home .topbar nav a[aria-current]{background:var(--primary-soft);box-shadow:none}
+.operations-home .heading {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:16px;
+  flex-wrap:wrap;
+}
+.operations-home h1,.operations-system h1 {
+  font-size:clamp(2rem,4vw,2.75rem);
+  font-weight:800;
+  letter-spacing:-.035em;
+  line-height:1.12;
+}
+.operations-home h2,.operations-system h2 {
+  font-size:1.125rem;
+  text-transform:none;
+  letter-spacing:-.01em;
+  color:var(--ink);
+  font-weight:800;
+}
+.system-status {
+  display:inline-flex;
+  gap:8px;
+  align-items:center;
+  min-height:44px;
+  text-decoration:none;
+  color:var(--ink);
+  font-weight:750;
+}
+.system-status:hover{text-decoration:underline}
+.system-status .icon{color:var(--green)}
+.system-status.warning,.system-status.warning .icon{color:var(--red)}
+.operations-home .counts {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:0;
+  margin:20px 0 24px;
+  border-block:1px solid var(--line);
+}
+.operations-home .count {
+  min-width:0;
+  box-shadow:none;
+  background:transparent;
+  border-radius:0;
+  padding:14px 16px;
+  border:0;
+  border-inline-start:1px solid var(--line);
+}
+.operations-home .count:first-child{border-inline-start:0}
+.operations-home .count.alert{background:var(--red-soft);box-shadow:none}
+.operations-home .count .what {
+  display:block;
+  color:var(--muted);
+  text-transform:none;
+  letter-spacing:0;
+  font-size:.85rem;
+}
+.operations-home .count.alert .what{color:var(--red)}
+.operations-home .count .n{font-size:1.75rem;margin-bottom:3px}
+.operations-home .pipeline {
+  gap:4px;
+  margin:8px 0 0;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--hi);
+  padding:8px;
+}
+.operations-home .pipeline li {
+  padding:8px 10px;
+  background:transparent;
+  min-height:3.6rem;
+  box-shadow:none;
+  border-radius:0;
+  border-inline-start:1px solid var(--line);
+}
+.operations-home .pipeline li:first-child{border:0}
+.operations-home .pipeline .lane{text-transform:none;letter-spacing:0;font-size:.8rem}
+.operations-home .pipeline .dot{width:13px;height:13px;margin:4px;position:relative;box-shadow:none}
+.operations-home .pipeline .dot::after{content:"";position:absolute;inset:-5px}
+.operations-home .pipeline .dot.needs-you{box-shadow:0 0 0 2px var(--hi),0 0 0 3px var(--red)}
+.operations-home .pipeline a[data-waiting]{background:var(--accent)}
+.operations-home .pipeline .closed-count{font-size:1.05rem}
+.operations-home .attention {
+  margin:24px 0 4px;
+  padding:8px 16px 12px;
+  background:var(--red-soft);
+  border-radius:12px;
+}
+.attention h2{margin:6px 0}
+.attention ul{display:flex;flex-wrap:wrap;gap:0 24px;list-style:none;margin:0;padding:0}
+.attention a{display:inline-block;padding:9px 0;color:var(--red);font-weight:800}
+.operations-home .board,.operations-home .board:not(:has(.view-cards)) {
+  grid-template-columns:minmax(0,1fr) 248px;
+  grid-template-areas:"cases activity" "route activity";
+  gap:24px;
+  margin-top:24px;
+}
+.operations-home #cases{grid-area:cases}
+.operations-home #case-route{grid-area:route;min-width:0}
+.operations-home #activity{grid-area:activity}
+.operations-home .case-section,.operations-home .feed{min-width:0}
+.operations-home .case-section h2,.operations-home .feed h2{margin:0 0 8px}
+.operations-home .case-tools{justify-content:space-between}
+.operations-home .case-filters {
+  box-shadow:none;
+  background:var(--primary-soft);
+  border-radius:8px;
+  margin:4px 0 12px;
+}
+.operations-home .case-filters a{border-radius:5px;display:flex;align-items:center}
+.operations-home .case-filters a[aria-current]{background:var(--hi);box-shadow:none}
+.operations-home .case-list,.operations-home .case-card,.operations-home .feed {
+  box-shadow:none;
+  background:var(--hi);
+  border:1px solid var(--line);
+}
+.operations-home .case-list th:first-child{width:13%}
+.operations-home .case-list th:nth-child(3){width:21%}
+.operations-home .case-list th:nth-child(4){width:19%}
+.operations-home .case-list caption{padding:0 0 6px}
+.operations-home .case-list a,.operations-home .case-card h3 a {
+  text-decoration-thickness:1px;
+  text-underline-offset:3px;
+}
+.operations-home .case-list tr.needs-you{background:var(--red-soft)}
+
+.operations-home .case-list tr.needs-you td:first-child{box-shadow:none}
+.operations-home .case-list .needs-label {
+  display:block;
+  width:max-content;
+  max-width:100%;
+  margin-top:4px;
+  color:var(--red);
+  font-size:.78rem;
+  font-weight:800;
+}
+
+.operations-home .case-card.needs-you{border:1px solid var(--red);box-shadow:none}
+.operations-home .feed,.operations-home .board:not(:has(.view-cards)) .feed {
+  position:static;
+  margin-top:0;
+  padding:14px 16px;
+}
+.operations-home .feed li{padding:10px 0;box-shadow:none}
+.operations-home .feed li small{display:block}
+.operations-home .feed ol{max-height:24rem;overflow:auto;scrollbar-gutter:stable}
+.operations-home .agent .beat {
+  width:26px;
+  height:2px;
+  border-radius:2px;
+  position:relative;
+  box-shadow:none;
+  background:var(--line);
+}
+.operations-home .agent:is([data-working='true'],[data-watching='true']) .beat::after {
+  content:"";
+  position:absolute;
+  left:0;
+  width:10px;
+  height:100%;
+  border-radius:inherit;
+  background:var(--accent);
+}
+.operations-system [id]{scroll-margin-block:12px}
+.operations-system .system-index{display:flex;flex-wrap:wrap;gap:8px 20px;margin:16px 0 24px}
+.operations-system .system-index a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  font-weight:750;
+}
+.operations-system .system-masthead .note{max-width:65ch}
+@media(prefers-reduced-motion:no-preference){
+html:not(.calm) .operations-home .agent[data-working='true'] .beat{animation:none}
+html:not(.calm) .operations-home .agent:is([data-working='true'],[data-watching='true'])
+  .beat::after {
+  animation:route-in-use 2.4s var(--ease) infinite alternate;
+}
+html:not(.calm) .operations-home .pipeline a[data-waiting] {
+  animation:reply-pending 3s var(--ease) infinite alternate;
+}
+html:not(.calm) .operations-home .pipeline [data-due] {
+  translate:var(--due-offset,0px) 0;
+  transition:translate 1s var(--ease);
+}
+@keyframes route-in-use{to{transform:translateX(16px)}}
+@keyframes reply-pending{from{opacity:.75}to{opacity:1}}
+}
+@media(max-width:1040px){
+.operations-home .board,.operations-home .board:not(:has(.view-cards)) {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"cases" "route" "activity";
+}
+}
+@media(max-width:700px){
+body.operations-home{padding-inline:16px}
+.operations-home .feed ol{max-height:none}
+.operations-home .topbar{margin-bottom:20px}
+.operations-home .topbar nav{order:3;flex-basis:100%;gap:4px}
+.operations-home .topbar nav a{min-height:44px;padding:0 8px}
+.operations-home .case-filters a{min-height:44px;padding-block:0}
+.operations-home .counts{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:12px}
+.operations-home .count{grid-column:span 2;padding:10px 8px}
+.operations-home .count:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}
+.operations-home .count:nth-child(4){border-inline-start:0}
+.operations-home .count .n{font-size:1.35rem}
+.operations-home .pipeline{grid-template-columns:repeat(6,minmax(0,1fr))}
+.operations-home .pipeline li{grid-column:span 2;min-height:3.4rem}
+.operations-home .pipeline li:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}
+.operations-home .pipeline li:nth-child(4){border-inline-start:0}
+.operations-home .board,.operations-home .board:not(:has(.view-cards)){gap:20px}
+}
 """
 
 
@@ -286,13 +359,12 @@ GATE_STATES = {
 }
 
 
-def _release_banner(release) -> str:
-    """The release warnings, always in one wrapper (empty when there is none), so the live
-    script replaces them with the release section (review 2026-11-22, finding 9)."""
-    return f"<div id='release-banner'>{_release_warnings(release)}</div>"
+def _release_banner(release, *, href="#release", show_inactive=True) -> str:
+    warnings = _release_warnings(release, href=href, show_inactive=show_inactive)
+    return f"<div id='release-banner'>{warnings}</div>"
 
 
-def _release_warnings(release) -> str:
+def _release_warnings(release, *, href, show_inactive) -> str:
     if not release:
         return ""
     parts = []
@@ -300,19 +372,19 @@ def _release_warnings(release) -> str:
         if release["gate_on"]:
             parts.append(
                 "<div class='banner' role='alert'>This version is not released: the coordination "
-                "agent is off until it is. See <a href='#release'>Version and release</a>.</div>"
+                f"agent is off until it is. See <a href='{href}'>Version and release</a>.</div>"
             )
-        else:
+        elif show_inactive:
             parts.append(
                 "<div class='banner calm'>This version is not released (the release gate is off "
-                "on this service). See <a href='#release'>Version and release</a>.</div>"
+                f"on this service). See <a href='{href}'>Version and release</a>.</div>"
             )
     watch = release.get("watch")
     if watch and watch["reasons"]:
         parts.append(
             "<div class='banner' role='alert'>Consider going back to the previous version: "
             + _t("; ".join(watch["reasons"]))
-            + ". See <a href='#release'>Version and release</a>.</div>"
+            + f". See <a href='{href}'>Version and release</a>.</div>"
         )
     return "".join(parts)
 
@@ -598,46 +670,122 @@ def _part(name: str, html: str) -> str:
     return f"<div class='live-part' id='part-{name}'>{html}</div>" if html else ""
 
 
-def render(
-    view: dict,
-    *,
-    token: str,
-    flash: str | None = None,
-    needs_you=False,
-    cases_as: str | None = None,
-    pulse: dict | None = None,
-) -> str:
-    parts = [
+_QUEUES = (
+    ("stopped_jobs", "stopped-jobs", "Stopped jobs"),
+    ("waiting_for_team", "retries", "Turns to retry"),
+    ("unsent_coordination", "unconfirmed-messages", "Unconfirmed coordination messages"),
+    ("held_coordination", "waiting-messages", "Messages waiting for review"),
+)
+
+
+def _attention(view):
+    items = [
+        (len(view.get(key, [])), anchor, label) for key, anchor, label in _QUEUES if view.get(key)
+    ]
+    frinzo = view.get("frinzo") or {}
+    frinzo_items = len(frinzo.get("sends", [])) + len(frinzo.get("left_for_staff", []))
+    if frinzo_items:
+        items.append((frinzo_items, "frinzo", "Frinzo messages"))
+    return items
+
+
+def _system_problem(view, attention):
+    connection = view.get("company_connection") or {}
+    timers = view.get("timers", {})
+    release = view.get("release") or {}
+    watch = release.get("watch") or {}
+    return (
+        bool(attention or view.get("failed_bursts"))
+        or bool(connection.get("failing_since") or connection.get("alert_error"))
+        or any(timers.get(key) for key in ("worker_error", "timer_error", "coordination_error"))
+        or bool(release.get("gate_on") and release.get("released") is None)
+        or bool(watch.get("reasons"))
+    )
+
+
+def _start(title, page):
+    return [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width, initial-scale=1'>",
-        "<title>WASEL operations</title><style>",
+        f"<title>{title} · WASEL</title><style>",
         STYLE,
         case_pages.STYLE,
         test_results_page.STYLE,
-        "@media(max-width:700px){table:not(.case-list){display:block;overflow-x:auto}"
-        "body{margin:12px auto;padding:0 12px}}",
-        "</style></head><body>",
-        case_pages.nav("operations"),
-        "<h1>WASEL operations</h1>",
-        "<p class='note'>This machine only. Every action is recorded with the name you type "
-        "and the time; the name is a record, not a sign-in.</p>",
-        case_pages.counts(pulse),
+        HOME_STYLE,
+        "@media(max-width:700px){.operations-system table{display:block;overflow-x:auto}}",
+        f"</style></head><body class='operations-{page}'>{case_pages.nav(page)}<main>",
     ]
-    if pulse is not None:
-        parts.append(case_pages.pipeline(view.get("open_cases", []), pulse))
+
+
+def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None):
+    rows = view.get("open_cases", [])
+    events = (pulse or {}).get("events", [])
+    attention = _attention(view)
+    problem = _system_problem(view, attention)
+    status = (
+        f"<a class='system-status warning' href='/operations/system'>"
+        f"{icon('triangle-alert')} System needs attention</a>"
+        if problem
+        else f"<a class='system-status' href='/operations/system'>"
+        f"{icon('circle-check')} No system issues reported</a>"
+    )
+    parts = _start("Operations", "home")
+    parts.extend(
+        (
+            f"<div class='heading'><h1>Operations</h1><div id='system-status'>{status}</div></div>",
+            case_pages.counts(pulse),
+        )
+    )
+    if flash:
+        parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
+    parts.append(
+        _release_banner(view.get("release"), href="/operations/system#release", show_inactive=False)
+    )
+    parts.append("<div id='system-queues'>")
+    if attention:
+        links = "".join(
+            f"<li><a href='/operations/system#{anchor}'>{label} ({count})</a></li>"
+            for count, anchor, label in attention
+        )
+        parts.append(
+            "<section class='attention' aria-labelledby='attention-title'>"
+            f"<h2 id='attention-title'>Needs you · System queues</h2><ul>{links}</ul></section>"
+        )
+    parts.append("</div><div class='board'>")
+    parts.append(case_pages.case_list(rows, needs_you, cases_as, events))
+    parts.append("<section id='case-route' aria-label='Case route'>")
+    if rows and pulse is not None:
+        parts.append("<h2>Case route</h2>" + case_pages.pipeline(rows, pulse))
+    parts.append("</section>")
+    parts.extend(
+        (
+            case_pages.feed(events) if pulse is not None else "",
+            "</div></main></body></html>",
+        )
+    )
+    return "".join(parts)
+
+
+def render(view, *, token, flash=None):
+    parts = _start("System", "system")
+    parts.extend(
+        (
+            "<div class='system-masthead'><h1>System</h1>"
+            "<p class='note'>Actions are recorded with your name and the time.</p></div>",
+            "<nav class='system-index' aria-label='System sections'>"
+            "<a href='#workers'>Workers and timers</a>"
+            + "".join(f"<a href='#{anchor}'>{label}</a>" for _, anchor, label in _attention(view))
+            + "<a href='#release'>Version and release</a>"
+            + ("<a href='#recent-actions'>Recent actions</a>" if view["actions"] else "")
+            + "</nav>",
+        )
+    )
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
     parts.append(_release_banner(view.get("release")))
-
-    events = (pulse or {}).get("events", [])
-    parts.append("<div class='board'>")
-    parts.append(case_pages.case_list(view.get("open_cases", []), needs_you, cases_as, events))
-    if pulse is not None:
-        parts.append(case_pages.feed(events))
-    parts.append("</div>")
     frinzo = view.get("frinzo")
-    if frinzo is not None:
-        parts.append("<h2>Frinzo messages</h2>")
+    if frinzo and (frinzo["sends"] or frinzo["left_for_staff"]):
+        parts.append("<h2 id='frinzo'>Frinzo messages</h2>")
         parts.append(
             "<p class='note'>Sends whose result is unknown or failed. Unknown sends are never "
             "resent automatically: check in Frinzo whether the person got it.</p>"
@@ -717,74 +865,79 @@ def render(
                 )
             )
 
-    parts.append("<h2>Stopped jobs</h2>")
-    parts.append(
-        _table(
-            ("Order", "Merchant", "Why it stopped", "Message", "Since", "Actions"),
-            [
-                (
-                    f"<code>{_t(job['id'])}</code>",
-                    _t(job["merchant"]),
-                    _t(job["explanation"])
-                    + (
-                        f"<br><small>{_t(job['error'])}</small>"
-                        if job["reason"] == "unexpected" and job.get("error")
-                        else ""
-                    ),
-                    f"<pre dir='auto'>{_t(job['message'])}</pre>" if job["message"] else "",
-                    _when(job["since"]),
-                    _forms(token, job["id"], job["actions"]),
-                )
-                for job in view["stopped_jobs"]
-            ],
+    if view.get("stopped_jobs"):
+        parts.append("<h2 id='stopped-jobs'>Stopped jobs</h2>")
+        parts.append(
+            _table(
+                ("Order", "Merchant", "Why it stopped", "Message", "Since", "Actions"),
+                [
+                    (
+                        f"<code>{_t(job['id'])}</code>",
+                        _t(job["merchant"]),
+                        _t(job["explanation"])
+                        + (
+                            f"<br><small>{_t(job['error'])}</small>"
+                            if job["reason"] == "unexpected" and job.get("error")
+                            else ""
+                        ),
+                        f"<pre dir='auto'>{_t(job['message'])}</pre>" if job["message"] else "",
+                        _when(job["since"]),
+                        _forms(token, job["id"], job["actions"]),
+                    )
+                    for job in view["stopped_jobs"]
+                ],
+            )
         )
-    )
 
-    parts.append("<h2>Waiting for the team (automatic retries used up)</h2>")
-    parts.append(
-        _table(
-            ("Person", "Since", "Messages waiting", "Last failure", "Actions"),
-            [
-                (
-                    _t(w["person"]),
-                    _when(w["since"]),
-                    _t(w["messages"]),
-                    f"<small>{_t(w['last_reason'])}</small>",
-                    _forms(token, w["person"], ["retry_now"]),
-                )
-                for w in view["waiting_for_team"]
-            ],
+    if view.get("waiting_for_team"):
+        parts.append("<h2 id='retries'>Turns to retry</h2>")
+        parts.append(
+            _table(
+                ("Person", "Since", "Messages waiting", "Last failure", "Actions"),
+                [
+                    (
+                        _t(w["person"]),
+                        _when(w["since"]),
+                        _t(w["messages"]),
+                        f"<small>{_t(w['last_reason'])}</small>",
+                        _forms(token, w["person"], ["retry_now"]),
+                    )
+                    for w in view["waiting_for_team"]
+                ],
+            )
         )
-    )
-    parts.append("<h2>Recent failed turns (kept for accountability)</h2>")
-    parts.append(
-        _table(
-            ("When", "Person", "Try", "Reason"),
-            [
-                (
-                    _when(f["at"]),
-                    _t(f["person"]),
-                    _t(f["attempt"]),
-                    f"<small>{_t(f['reason'])}</small>",
-                )
-                for f in view["turn_failures"]
-            ],
-        )
-    )
 
-    parts.append("<h2>Failed bursts</h2>")
-    parts.append(
-        _table(
-            ("Person", "Error", "Messages waiting"),
-            [
-                (_t(b["person"]), _t(b["error"]), _t(b["waiting_messages"]))
-                for b in view["failed_bursts"]
-            ],
+    if view.get("turn_failures"):
+        parts.append("<h2>Recent failed turns</h2>")
+        parts.append(
+            _table(
+                ("When", "Person", "Try", "Reason"),
+                [
+                    (
+                        _when(f["at"]),
+                        _t(f["person"]),
+                        _t(f["attempt"]),
+                        f"<small>{_t(f['reason'])}</small>",
+                    )
+                    for f in view["turn_failures"]
+                ],
+            )
         )
-    )
+
+    if view.get("failed_bursts"):
+        parts.append("<h2>Failed bursts</h2>")
+        parts.append(
+            _table(
+                ("Person", "Error", "Messages waiting"),
+                [
+                    (_t(b["person"]), _t(b["error"]), _t(b["waiting_messages"]))
+                    for b in view["failed_bursts"]
+                ],
+            )
+        )
 
     timers = view["timers"]
-    parts.append("<h2>Workers and timers</h2>")
+    parts.append("<h2 id='workers'>Workers and timers</h2>")
     parts.append(
         _table(
             ("Part", "Running", "Last error"),
@@ -835,57 +988,61 @@ def render(
         )
     )
 
-    parts.append("<h2>Coordination messages that may not have arrived</h2>")
-    parts.append(
-        "<p class='note'>Messages to drivers, branches and managers whose delivery is not "
-        "confirmed. They are never resent automatically. Check with the person if you can, "
-        "then resend once or mark as sent. Marking sends nothing.</p>"
-    )
-    parts.append(
-        _table(
-            ("To", "Order", "Why it is here", "Message", "Since", "Actions"),
-            [
-                (
-                    _t(u["person"]) + (f"<br><small>{_t(u['role'])}</small>" if u["role"] else ""),
-                    _t(", ".join(u["orders"])),
-                    _t(u["explanation"])
-                    + (f"<br><small>{_t(u['detail'])}</small>" if u["detail"] else ""),
-                    f"<pre dir='auto'>{_t(u['message'])}</pre>",
-                    _when(u["since"]),
-                    _forms(token, u["id"], u["actions"]),
-                )
-                for u in view.get("unsent_coordination", [])
-            ],
+    if view.get("unsent_coordination"):
+        parts.append("<h2 id='unconfirmed-messages'>Unconfirmed coordination messages</h2>")
+        parts.append(
+            "<details class='explain'><summary aria-label='About delivery confirmation'>?"
+            "</summary><p>Check with the recipient, then resend once or mark as sent. "
+            "Marking sends nothing.</p></details>"
         )
-    )
+        parts.append(
+            _table(
+                ("To", "Order", "Why it is here", "Message", "Since", "Actions"),
+                [
+                    (
+                        _t(u["person"])
+                        + (f"<br><small>{_t(u['role'])}</small>" if u["role"] else ""),
+                        _t(", ".join(u["orders"])),
+                        _t(u["explanation"])
+                        + (f"<br><small>{_t(u['detail'])}</small>" if u["detail"] else ""),
+                        f"<pre dir='auto'>{_t(u['message'])}</pre>",
+                        _when(u["since"]),
+                        _forms(token, u["id"], u["actions"]),
+                    )
+                    for u in view.get("unsent_coordination", [])
+                ],
+            )
+        )
 
-    parts.append("<h2>Coordination messages waiting</h2>")
-    parts.append(
-        _table(
-            ("Person", "Waiting since", "Message"),
-            [
-                (_t(h["person"]), _when(h["since"]), f"<pre dir='auto'>{_t(h['text'])}</pre>")
-                for h in view["held_coordination"]
-            ],
+    if view.get("held_coordination"):
+        parts.append("<h2 id='waiting-messages'>Coordination messages waiting</h2>")
+        parts.append(
+            _table(
+                ("Person", "Waiting since", "Message"),
+                [
+                    (_t(h["person"]), _when(h["since"]), f"<pre dir='auto'>{_t(h['text'])}</pre>")
+                    for h in view["held_coordination"]
+                ],
+            )
         )
-    )
 
-    parts.append("<h2>Conversations held by staff</h2>")
-    held = view["held_by_staff"]
-    parts.append(
-        _table(
-            ("Person", "Agent returns at the latest", "Messages kept for staff", "Actions"),
-            [
-                (
-                    _t(h["person"]),
-                    _when(h["until"]),
-                    _t(h["kept_messages"]),
-                    _forms(token, h["person"], ["hand_back"]),
-                )
-                for h in held
-            ],
+    if view.get("held_by_staff"):
+        parts.append("<h2>Conversations held by staff</h2>")
+        held = view["held_by_staff"]
+        parts.append(
+            _table(
+                ("Person", "Agent returns at the latest", "Messages kept for staff", "Actions"),
+                [
+                    (
+                        _t(h["person"]),
+                        _when(h["until"]),
+                        _t(h["kept_messages"]),
+                        _forms(token, h["person"], ["hand_back"]),
+                    )
+                    for h in held
+                ],
+            )
         )
-    )
     parts.append(
         '<form class="act" method="post" action="/operations/actions">'
         f'<input type="hidden" name="token" value="{_t(token)}">'
@@ -904,42 +1061,44 @@ def render(
     parts.append(_live_quality(view.get("live_quality"), token))
     parts.append(_part("test-results", test_results_page.section(view.get("test_results"))))
 
-    parts.append("<h2>Model spending</h2>")
-    parts.append(
-        "<p class='note'>Reported cost comes from the provider. Reserved is the upper bound "
-        "set aside before each call, not the cost.</p>"
-    )
-    parts.append(
-        _table(
-            ("Model", "Calls", "Reported USD", "Calls without a cost", "Reserved USD"),
-            [
-                (
-                    _t(s["model"]),
-                    _t(s["calls"] if s["calls"] is not None else "not recorded here"),
-                    _t(s["reported_usd"] if s["reported_usd"] is not None else "—"),
-                    _t(s["unknown_cost_calls"] if s["unknown_cost_calls"] is not None else "—"),
-                    _t(s["reserved_usd"] if s["reserved_usd"] is not None else "no records"),
-                )
-                for s in view["spending"]
-            ],
+    if view.get("spending"):
+        parts.append("<h2>Model spending</h2>")
+        parts.append(
+            "<p class='note'>Reported cost comes from the provider. Reserved is the upper bound "
+            "set aside before each call, not the cost.</p>"
         )
-    )
+        parts.append(
+            _table(
+                ("Model", "Calls", "Reported USD", "Calls without a cost", "Reserved USD"),
+                [
+                    (
+                        _t(s["model"]),
+                        _t(s["calls"] if s["calls"] is not None else "not recorded here"),
+                        _t(s["reported_usd"]),
+                        _t(s["unknown_cost_calls"]),
+                        _t(s["reserved_usd"] if s["reserved_usd"] is not None else "no records"),
+                    )
+                    for s in view["spending"]
+                ],
+            )
+        )
 
-    parts.append("<h2>Recent actions</h2>")
-    parts.append(
-        _table(
-            ("When", "Who", "Action", "Target", "Result"),
-            [
-                (
-                    _when(a["at"]),
-                    _t(a["actor"]),
-                    _t(LABELS.get(a["action"], a["action"])),
-                    _t(a["target"]),
-                    _t(a["result"]),
-                )
-                for a in view["actions"]
-            ],
+    if view.get("actions"):
+        parts.append("<h2 id='recent-actions'>Recent actions</h2>")
+        parts.append(
+            _table(
+                ("When", "Who", "Action", "Target", "Result"),
+                [
+                    (
+                        _when(a["at"]),
+                        _t(a["actor"]),
+                        _t(LABELS.get(a["action"], a["action"])),
+                        _t(a["target"]),
+                        _t(a["result"]),
+                    )
+                    for a in view["actions"]
+                ],
+            )
         )
-    )
-    parts.append("</body></html>")
+    parts.append("</main></body></html>")
     return "".join(parts)

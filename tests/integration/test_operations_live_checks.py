@@ -63,8 +63,8 @@ def test_a_broken_rule_needs_you_until_reviewed_and_again_after_a_new_break(save
     operations = Operations(saved.service)
     quality = operations.view()["live_quality"]
     assert quality["rule_broken"] == 1 and quality["waiting"][0]["order"] == "ORDER-1"
-    home = saved.client.get("/operations").text
-    assert "Quality on real cases" in home and "Mark as reviewed" in home
+    system = saved.client.get("/operations/system").text
+    assert "Quality on real cases" in system and "Mark as reviewed" in system
 
     done = operations.act(
         action_id="r-1",

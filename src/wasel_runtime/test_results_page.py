@@ -233,7 +233,7 @@ def run_page(run: dict, base_style: str) -> str:
         "</style></head><body>",
         case_pages.nav("operations"),
         "<main class='tr-run'>",
-        "<p><a href='/operations#test-results'>Back to operations</a></p>",
+        "<p><a href='/operations/system#test-results'>Back to System</a></p>",
         f"<h1>Test run, {_when(run['finished_at'])}</h1>",
         "<p><span class='tr-sim'>Simulated test stories, not real cases</span></p>",
         "<ul class='tr-facts'>"

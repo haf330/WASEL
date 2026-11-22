@@ -270,7 +270,7 @@ def test_the_service_sends_nothing_without_keys_and_counts_failed_sends(saved, m
     for name in monitoring.KEY_NAMES:
         monkeypatch.delenv(name, raising=False)
     assert monitoring.for_service(saved.service) is None
-    page = saved.client.get("/operations").text
+    page = saved.client.get("/operations/system").text
     assert "Service targets" in page and "Monitoring (Grafana)" in page
     assert "off (no keys)" in page and "alerts off until the service is hosted" in page
 

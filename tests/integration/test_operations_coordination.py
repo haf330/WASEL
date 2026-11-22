@@ -176,6 +176,6 @@ def test_a_message_being_sent_right_now_is_not_listed(world, ops):  # noqa: F811
 def test_the_page_shows_the_message_and_its_two_buttons(world, ops):  # noqa: F811
     ask_the_driver(world, Crash())
     page = render(ops.view(), token="t")
-    assert "Coordination messages that may not have arrived" in page
+    assert "Unconfirmed coordination messages" in page
     assert FIRST in page and "Resend once" in page and "Mark as sent" in page
     assert 'value="resend_message"' in page and 'value="mark_sent"' in page

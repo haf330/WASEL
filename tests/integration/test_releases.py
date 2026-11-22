@@ -310,7 +310,7 @@ def test_the_page_shows_the_version_gate_and_switches_and_keeps_the_reason(world
         base_url="http://localhost",
         client=("127.0.0.1", 1),
     )
-    page = client.get("/operations").text
+    page = client.get("/operations/system").text
     assert "Version and release" in page and service.version["fingerprint"] in page
     assert "Gate: Not tested yet" in page and "Release anyway" in page
     assert "Coordination agent (everyone)" in page and "Grafana alerts" in page
@@ -333,7 +333,7 @@ def test_the_page_shows_the_version_gate_and_switches_and_keeps_the_reason(world
     )
     assert posted.status_code in (200, 303)
     assert controls.state(service)["history"][0]["detail"] == "Checking a complaint"
-    assert "Checking a complaint" in client.get("/operations").text
+    assert "Checking a complaint" in client.get("/operations/system").text
 
 
 def test_switches_are_refused_without_a_coordination_agent():

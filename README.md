@@ -156,7 +156,7 @@ Local synthetic workflow, not production. Details live in `docs/`:
   (`LEVEL_POLL -> LEVEL_CASE -> LEVEL_PERSON`). `Service` enables
   SQLite `WAL` mode + `5 s` busy wait (`BEGIN IMMEDIATE` on direct writers) and exposes
   worker/timer liveness (`draft_timer_running`, `burst_timer_running`), queue/lock-wait
-  counts, and self-clearing transient reply-wake errors on `/health` and `/operations`,
+  counts, and self-clearing transient reply-wake errors on `/health` and `/operations/system`,
   clears thread handles on `Service.stop()`, closes the SN2 takeover vs. burst race atomically
   in SQLite and under person locks, holds the person's lock in `retry_now` while preserving
   stored channels across operations actions, cleans up per-job `.lock` files on owned release,
@@ -1122,7 +1122,7 @@ whether graded, total cost, and the app commit, the agent's prompt version and t
 marks). `wasel_core.memory.evaluation.SQLiteEvaluationResults` saves and reads them; story results
 are worked out from the saved tries with `wasel_core.evaluation.scoring`, the same definition the
 run report uses. Saved runs are never edited; `db-upgrade` adds the tables; backups include them.
-The run checks the database before any paid call. The operations page (`/operations`) has a
+The run checks the database before any paid call. The System page (`/operations/system`) has a
 read-only "Test results" section, marked as simulated: the latest run (when, story set and tries,
 stories passing every try and at least once, cost, version, wording), each story's result, and
 the earlier runs one line each. `/operations/test-runs/<run>` shows one run: each story's tries,
@@ -1295,16 +1295,17 @@ kept apart as source `calibration`.
 
 ### Operations look (lively style)
 
-Every operations page shares one top bar (Operations, Insights, Weekly report, Ratings) and one
-set of colours. `/operations` opens with today's counts (open, needs you, closed today, handled
-without a person today, and the day streak) and a strip with one dot per open case on its step
-(Investigating, Report, Agreed step, Following up; then cases closed today). Each case shows a
-five-dot stage track. The case list is shown as **Rows** or **Cards** (`?view=rows` or
-`?view=cards`, remembered on that browser); with no choice made it is rows on a wide screen and
-cards on a phone. Cards end with the case's latest event. "Needs you" cases come first, carry a
-red edge and the words "Needs you", and never move. Beside the list, **What is happening** lists
-the latest real events, newest first: a case opened, moved to another stage, had its report
-prepared or decided, or closed; a version released; a test run saved.
+The operations pages share the Route palette, Nunito Sans and the same navigation. `/operations`
+shows today's counts, a system status link and the open case list. **Case route** shows open cases
+by stage and today's closed count. **Activity** shows the most recent saved events beside the
+cases on wide screens and below them on phones. View cases as **Rows** or **Cards** (`?view=rows`
+or `?view=cards`). The browser remembers the choice. The default is rows on wide screens and
+cards on phones. "Needs you" cases come first, use red and a text label, and stay still.
+
+`/operations/system` holds workers and timers, connection and delivery checks, staff action queues,
+version and release controls, service targets, quality, test results, spending and recent actions.
+Urgent system queues link from the home page to the relevant System section. System forms return
+to that page with the recorded result.
 
 A case is "handled without a person" when it closed with no flag, no handoff to staff, no staff
 resend or "mark as sent", no operations action naming it and no broken message rule; the streak
@@ -1318,9 +1319,10 @@ live. Every page works without it. While the tab is visible it asks `GET /operat
 latest events, the service targets' states and a signature) every 10 seconds. When the signature
 changes it fetches the same page again and swaps in the server's new counts, case strip, case
 list, event list or case timeline. Counters tick to their new value, moved cases slide to their
-new place, and new cases, events and timeline entries slide in. The top bar shows "Agent working"
-with a slow pulse while the agent really works. Waiting and next-check times read live ("5 min
-ago", "in 12 min"). A Service target turning met is highlighted. A part someone is using is not
+new place, and new cases, events and timeline entries slide in. On the home page, the route line
+moves during active work or while a case has a scheduled check and needs no staff action. Waiting
+dots pulse and scheduled check dots shift as their checks approach. Waiting times show seconds for
+the first minute. A service target turning met is highlighted. A part someone is using is not
 swapped; an "Updated — show" button appears instead. The script never builds HTML from data.
 Nothing marked "needs you" is ever given motion. The computer's "reduce motion" setting and the
 **Calm** switch in the top bar (remembered on that browser) stop all motion; changes are then

@@ -63,7 +63,7 @@ from wasel_runtime import (
 from wasel_runtime.case_pages import case_page
 from wasel_runtime.case_views import case_views
 from wasel_runtime.operations import Operations
-from wasel_runtime.operations_page import LABELS, render
+from wasel_runtime.operations_page import LABELS, render, render_home
 from wasel_runtime.service import Service
 from wasel_runtime.settings import parse_local_cidrs
 
@@ -259,14 +259,17 @@ def create_app(
         pulse = operations_pulse.today(service, state.get("open_cases", [])) | {
             "events": operations_pulse.events(service)
         }
-        return render(
+        return render_home(
             state,
-            token=token,
             flash=result,
             needs_you=needs_you,
             cases_as=cases_as,
             pulse=pulse,
         )
+
+    @app.get("/operations/system", dependencies=[Depends(local_only)], response_class=HTMLResponse)
+    def system_page(result: str | None = None) -> str:
+        return render(operations.view(), token=token, flash=result)
 
     @app.get(
         "/operations/cases/{case_id}",
@@ -458,7 +461,9 @@ def create_app(
         label = LABELS.get(form.get("action", ""), "Action")
         message = f"{label}: {outcome['result']}"
         message += " (already recorded)" if outcome["repeated"] else ""
-        return RedirectResponse("/operations?" + urlencode({"result": message}), status_code=303)
+        return RedirectResponse(
+            "/operations/system?" + urlencode({"result": message}), status_code=303
+        )
 
     if test_chat:
         _add_test_chat(app, service, channel, token, test_sender, local_only)

@@ -180,17 +180,19 @@ def _chips(flags):
     return "".join(f"<span class='chip'>{escape(flag)}</span>" for flag in flags)
 
 
-def _stamp(at, rel):
+def _stamp(at, rel, *, waiting=False):
     """A time the script can keep live ("5 min ago", "in 12 min"); plain text without it."""
+    marker = " data-wait" if waiting else ""
     return (
-        f"<time datetime='{at.isoformat()}' data-rel='{rel}' title='{_full(at)}'>{_time(at)}</time>"
+        f"<time datetime='{at.isoformat()}' data-rel='{rel}'{marker} "
+        f"title='{_full(at)}'>{_time(at)}</time>"
     )
 
 
 def _wait(row):
     return (
         "<br>".join(
-            f"{escape(who)} <small>· {_stamp(at, 'since')}</small>"
+            f"{escape(who)} <small>· {_stamp(at, 'since', waiting=True)}</small>"
             for who, at in row["waiting_since"].items()
         )
         or ""
@@ -222,6 +224,8 @@ def _table(visible):
             f"<span class='desktop-only'>{order}</span><span class='phone-only'>"
             f"{escape(short)}</span></a>"
         )
+        if row["needs_you"]:
+            link += "<span class='needs-label'>Needs you</span>"
         values = (
             link,
             escape(row["kind"]),
@@ -247,17 +251,20 @@ def _cards(visible, latest):
     for row in visible:
         order = escape(row["order"])
         needs = "<p class='needs-label'>Needs you</p>" if row["needs_you"] else ""
+        details = (
+            (f"{icon('user-round')}Waiting on", _wait(row)),
+            (f"{icon('clock')}Next check", _next(row)),
+            ("Model cost", escape(_cost(row))),
+        )
+        facts = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in details if value)
+        flags = _chips(row["flags"])
         parts.append(
             f"<li class='case-card{' needs-you' if row['needs_you'] else ''}'{_ids(row)}>"
             f"<h3><a href='/operations/cases/{escape(row['id'])}'>{order}</a></h3>"
             f"{needs}<p class='kind'>{escape(row['kind'])}</p>"
             f"<p class='stage'>{stage_track(row['stage'])} {escape(row['stage'])}</p>"
-            "<dl>"
-            f"<dt>{icon('user-round')}Waiting on</dt><dd>{_wait(row)}</dd>"
-            f"<dt>{icon('clock')}Next check</dt><dd>{_next(row)}</dd>"
-            f"<dt>Model cost</dt><dd>{escape(_cost(row))}</dd>"
-            "</dl>"
-            f"<p class='chips'>{_chips(row['flags']) if row['flags'] else ''}</p>"
+            + (f"<dl>{facts}</dl>" if facts else "")
+            + (f"<p class='chips'>{flags}</p>" if flags else "")
             + (
                 f"<p class='latest'>Latest: {escape(latest[row['id']]['text'])} · "
                 f"{_stamp(latest[row['id']]['at'], 'since')}</p>"
@@ -275,7 +282,7 @@ def case_list(rows, needs_you, view: str | None = None, events=()):
     mode = view if view in VIEWS else "auto"
     query = "needs_you=1&" if needs_you else ""
     parts = [
-        f"<section class='case-section view-{mode}' id='cases'><h2>Open coordination cases</h2>",
+        f"<section class='case-section view-{mode}' id='cases'><h2>Open cases</h2>",
         "<div class='case-tools'><nav class='case-filters' aria-label='Case filters'>",
     ]
     for active, title, count, href in (
@@ -335,6 +342,24 @@ def counts(pulse) -> str:
 PIPELINE_DOTS = 24
 
 
+def _route_dot(row):
+    order = escape(row["order"])
+    case_id = escape(row["id"])
+    flagged = row["needs_you"]
+    classes = "dot needs-you" if flagged else "dot"
+    waiting = " data-waiting" if row.get("waiting_since") and not flagged else ""
+    now_to_check = ""
+    if not flagged and row.get("next_check"):
+        start = row.get("since") or row["opened_at"]
+        now_to_check = (
+            f" data-start='{start.isoformat()}' data-due='{row['next_check'].isoformat()}'"
+        )
+    return (
+        f"<a class='{classes}' data-case='{case_id}' href='/operations/cases/{case_id}' "
+        f"title='{order}'{waiting}{now_to_check}><span class='visually-hidden'>{order}</span></a>"
+    )
+
+
 def pipeline(rows, pulse) -> str:
     """One dot per open case on its step, and today's closed count on the last step. Mirrors
     saved cases only; a dot for a case that needs a person is red and still."""
@@ -351,12 +376,7 @@ def pipeline(rows, pulse) -> str:
             )
             continue
         cases = lanes[n]
-        dots = "".join(
-            f"<a class='dot{' needs-you' if r['needs_you'] else ''}' data-case='{escape(r['id'])}' "
-            f"href='/operations/cases/{escape(r['id'])}' title='{escape(r['order'])}'>"
-            f"<span class='visually-hidden'>{escape(r['order'])}</span></a>"
-            for r in cases[:PIPELINE_DOTS]
-        )
+        dots = "".join(_route_dot(row) for row in cases[:PIPELINE_DOTS])
         more = (
             f"<span class='more'>+{len(cases) - PIPELINE_DOTS}</span>"
             if len(cases) > PIPELINE_DOTS
@@ -376,8 +396,10 @@ def nav(current: str) -> str:
         ("insights", "/operations/insights", "Insights", "chart-column"),
         ("weekly", "/operations/insights/weekly", "Weekly report", "calendar-range"),
         ("ratings", "/operations/ratings", "Ratings", "star"),
+        ("system", "/operations/system", "System", "server"),
     )
     here = " aria-current='page'"
+    current = "operations" if current == "home" else current
     items = "".join(
         f"<a href='{href}'{here if key == current else ''}>{icon(glyph)}{title}</a>"
         for key, href, title, glyph in links
@@ -396,10 +418,10 @@ def feed(events) -> str:
     """What is happening: the latest real events, newest first, apart from "needs you"."""
     parts = [
         "<aside class='feed' id='activity' aria-labelledby='activity-title'>",
-        "<h2 id='activity-title'>What is happening</h2>",
+        "<h2 id='activity-title'>Activity</h2>",
     ]
     if not events:
-        return "".join(parts) + "<p class='empty'>Nothing yet.</p></aside>"
+        return "".join(parts) + "<p class='empty'>No recent activity.</p></aside>"
     parts.append("<ol aria-live='polite'>")
     for event in events:
         order = event.get("order")

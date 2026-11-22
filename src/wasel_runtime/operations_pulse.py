@@ -219,6 +219,7 @@ def pulse(service) -> dict:
     return {
         "counts": counted,
         "working": working(service),
+        "watching": any(row["next_check"] and not row["needs_you"] for row in rows),
         "events": [event | {"at": event["at"].isoformat()} for event in found],
         "targets": None if lines is None else {line["key"]: line["state"] for line in lines},
         "target_reads": None if lines is None else {line["key"]: line["reads"] for line in lines},
