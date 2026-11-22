@@ -6,7 +6,7 @@
   "ending": "report",
   "first_asked": "driver",
   "budget": {
-   "driver": 2,
+   "driver": 3,
    "merchant": 2
   },
   "must_say": [
@@ -61,5 +61,6 @@
    "now": "0 12:30"
   }
  },
- "approved_by": "owner, 2026-11-21: \"approved endings\""
+ "approved_by": "owner, 2026-11-21: \"approved endings\"",
+ "budget_change": "owner, 2026-11-22: \"Yes, raise it\" (driver 2 to 3: the playbook's path for a call to another number is the driver's account, which number, then asking them to call the number on the order)"
 }
