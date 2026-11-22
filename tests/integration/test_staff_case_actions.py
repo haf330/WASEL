@@ -423,7 +423,8 @@ def test_clear_flag_move_the_next_check_and_close(desk):
     far = (local + timedelta(days=8)).strftime("%Y-%m-%dT%H:%M")
     assert desk.act("case_next_check", detail=far) == "refused: the new time must be within 7 days"
     earliest = min(desk.pending(), key=lambda d: d.due_at)
-    new = (local + timedelta(days=1)).replace(second=0, microsecond=0)
+    # Noon tomorrow: a night time would move to the morning (night rule), whatever the run's hour.
+    new = (local + timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0)
     assert desk.act("case_next_check", detail=new.strftime("%Y-%m-%dT%H:%M")) == "done"
     moved = next(d for d in desk.pending() if d.deadline_id == earliest.deadline_id)
     assert moved.due_at == new
