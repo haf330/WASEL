@@ -178,7 +178,7 @@ def test_calm_rule_motion_only_when_allowed_and_never_on_needs_you():
     assert "@keyframes" not in outside
     assert outside.count("animation:") == outside.count("animation:none")
     assert all(
-        line.startswith(("html:not(.calm)", "@keyframes", "@media"))
+        line.startswith(("html:not(.calm)", "@keyframes", "@media", "100%"))
         for line in block.splitlines()
         if line
     )
@@ -254,3 +254,22 @@ def test_the_script_is_served_and_never_builds_html_from_data(board):
     node = shutil.which("node")
     if node:
         assert subprocess.run([node, "--check", str(LIVELY_SCRIPT)]).returncode == 0
+
+
+def test_moments_refresh_parts_and_stay_off_needs_you(board):
+    page = board.client.get("/operations").text
+    for part in ("part-release", "part-targets", "part-test-results"):
+        if f"id='{part}'" in page:
+            assert page.count(f"id='{part}'") == 1
+    assert "<div class='live-part' id='part-release'>" in page
+    code = LIVELY_SCRIPT.read_text(encoding="utf-8")
+    # A closing case, a release, a test run and a target met each have their moment; a part
+    # with typed text is never replaced; a closing case that needs a person stays still.
+    for piece in ('"#part-release"', '"#part-targets"', '"#part-test-results"', "defaultValue"):
+        assert piece in code
+    closing = code[code.index("async function closing") : code.index("function moments")]
+    assert 'classList.contains("needs-you")' in closing and "if (still()) return;" in closing
+    styles = STYLE + case_pages.STYLE
+    motion = styles[styles.index("@media(prefers-reduced-motion:no-preference){") :]
+    for name in ("closing", "bump", "moment"):
+        assert f"html:not(.calm) .{name}{{animation:" in motion

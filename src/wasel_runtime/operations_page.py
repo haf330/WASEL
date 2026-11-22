@@ -80,6 +80,14 @@ border-color:rgba(255,255,255,.6)}
 .rel{color:var(--muted);font-size:.85em}
 .changed{background-color:var(--accent-soft)!important}
 .updated-note{margin:.4rem 0;font-size:.9rem}
+.closing{background-color:var(--green-soft)!important}
+.case-card.closing{position:relative}
+.case-card.closing::after{content:"✓ Closed";position:absolute;top:.5rem;right:.6rem;
+background:var(--green);color:#fff;border-radius:10px;padding:0 .5rem;font-size:.8rem;
+font-weight:700}
+tr.closing td:first-child::after{content:" ✓ Closed";color:var(--green);font-weight:700}
+.moment{box-shadow:0 0 0 3px var(--green-soft);border-radius:var(--radius)}
+.count .reset{display:block;font-size:.75rem;color:var(--muted)}
 /* Lively plan L7: motion only when the computer allows it and Calm is off. Nothing that needs
    a person is ever given a motion class. */
 @media(prefers-reduced-motion:no-preference){
@@ -87,6 +95,13 @@ html:not(.calm) .agent[data-working='true'] .beat{animation:beat 2.4s ease-in-ou
 html:not(.calm) .arrived{animation:arrive .6s ease-out both}
 html:not(.calm) .advanced .track i.now{animation:pop .7s ease-out}
 html:not(.calm) .changed{transition:background-color 1.6s ease}
+html:not(.calm) .closing{animation:closing .9s ease-in forwards}
+html:not(.calm) .bump{animation:pop .7s ease-out}
+html:not(.calm) .moment{animation:moment 2.4s ease-out}
+@keyframes closing{0%{box-shadow:0 0 0 0 #1b6b3a80}40%{box-shadow:0 0 0 6px #1b6b3a40}
+100%{box-shadow:0 0 0 0 #1b6b3a00;opacity:.35;transform:scale(.97)}}
+@keyframes moment{0%{box-shadow:0 0 0 0 #1b6b3a73}30%{box-shadow:0 0 0 8px #1b6b3a2e}
+100%{box-shadow:0 0 0 3px #e6f2ea}}
 @keyframes beat{0%,100%{transform:scale(1);opacity:.7}50%{transform:scale(1.35);opacity:1}}
 @keyframes arrive{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.6)}100%{transform:scale(1)}}
@@ -499,6 +514,10 @@ def _live_quality(quality, token) -> str:
     return "".join(parts)
 
 
+def _part(name: str, html: str) -> str:
+    return f"<div class='live-part' id='part-{name}'>{html}</div>" if html else ""
+
+
 def render(
     view: dict,
     *,
@@ -799,10 +818,11 @@ def render(
     )
 
     parts.append(_to_rate(view.get("to_rate")))
-    parts.append(_release(view.get("release"), token))
-    parts.append(_targets(view.get("targets")))
+    # Lively plan step C: these parts refresh live (a part holding typed text waits).
+    parts.append(_part("release", _release(view.get("release"), token)))
+    parts.append(_part("targets", _targets(view.get("targets"))))
     parts.append(_live_quality(view.get("live_quality"), token))
-    parts.append(test_results_page.section(view.get("test_results")))
+    parts.append(_part("test-results", test_results_page.section(view.get("test_results"))))
 
     parts.append("<h2>Model spending</h2>")
     parts.append(

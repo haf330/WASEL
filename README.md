@@ -1254,7 +1254,7 @@ message must say). Commands (`uv run python -m wasel_runtime.ratings ... --setti
 0.01 a message); `import-calibration --ratings <csv> --grades <json>` loads a calibration set,
 kept apart as source `calibration`.
 
-### Operations look (lively style, steps A and B)
+### Operations look (lively style)
 
 Every operations page shares one top bar (Operations, Insights, Weekly report, Ratings) and one
 set of colours. `/operations` opens with today's counts (open, needs you, closed today, handled
@@ -1286,6 +1286,14 @@ swapped; an "Updated — show" button appears instead. The script never builds H
 Nothing marked "needs you" is ever given motion. The computer's "reduce motion" setting and the
 **Calm** switch in the top bar (remembered on that browser) stop all motion; changes are then
 shown by a still highlight. One ask takes about 0.12 s with 100 open and 200 closed cases.
+
+Moments, on real events only: a closing case glows with "✓ Closed" for about a second, its dot
+glides to "Closed today", and then it leaves the list (never a case marked "needs you"). The day
+streak gives a small bump when it grows and shows "Streak reset" when it drops to zero. A
+release, a saved test run or a service target turning met gives its section a short highlight.
+"Version and release", "Service targets" and "Test results" also refresh live. A part with
+typed or changed form fields is never replaced by itself; "Updated — show" replaces it and then
+plays its moment.
 
 ## Verification and continuous checks
 

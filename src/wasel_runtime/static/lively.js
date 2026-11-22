@@ -1,4 +1,4 @@
-// WASEL operations pages: the lively style, step B (lively plan L2, L3, L5, L7).
+// WASEL operations pages: the lively style, steps B and C (lively plan L2, L3, L5, L7).
 // Every page works without this script. It asks /operations/pulse every 10 seconds while the
 // tab is visible and moves only what really changed. It never builds HTML from data: it sets
 // text, or swaps in parts of the page the server made and escaped. Anything that needs a
@@ -96,10 +96,10 @@
     window.requestAnimationFrame(step);
   }
 
-  function mark(element, name) {
+  function mark(element, name, ms) {
     if (!element || element.closest(".needs-you")) return; // needs you stays still
     element.classList.add(name);
-    window.setTimeout(() => element.classList.remove(name), still() ? 6000 : 1800);
+    window.setTimeout(() => element.classList.remove(name), ms || (still() ? 6000 : 1800));
   }
 
   function places(part) {
@@ -114,17 +114,28 @@
   }
 
   let waiting = null;
+  // A part someone is using: focus inside it, or typed or changed form fields.
   function busy(part) {
     const active = document.activeElement;
-    return active && active !== document.body && part.contains(active);
+    if (active && active !== document.body && part.contains(active)) return true;
+    return Array.from(part.querySelectorAll("input, textarea, select")).some((field) => {
+      if (field.type === "hidden") return false;
+      if (field.tagName === "SELECT") {
+        return Array.from(field.options).some((o) => o.selected !== o.defaultSelected);
+      }
+      if (field.type === "checkbox" || field.type === "radio") {
+        return field.checked !== field.defaultChecked;
+      }
+      return field.value !== field.defaultValue;
+    });
   }
 
   // Swap one part for the server's new copy, then move what changed.
-  function swap(selector, fresh) {
+  function swap(selector, fresh, force) {
     const old = document.querySelector(selector);
     const next = fresh.querySelector(selector);
     if (!old || !next) return false;
-    if (busy(old)) return true; // someone is using it; offer "show" instead
+    if (!force && busy(old)) return true; // someone is using it; offer "show" instead
     const before = places(old);
     const counts = new Map();
     old.querySelectorAll("[data-count] .n").forEach((n) => {
@@ -139,8 +150,16 @@
       const name = n.parentElement.dataset.count;
       const to = Number(n.dataset.value);
       if (counts.has(name) && counts.get(name) !== to) {
-        tick(n, counts.get(name), to);
+        const from = counts.get(name);
+        tick(n, from, to);
         mark(n.parentElement, "changed");
+        if (name === "Day streak" && to > from) mark(n, "bump", 900);
+        if (name === "Day streak" && to === 0 && from > 0) {
+          const note = document.createElement("span");
+          note.className = "reset";
+          note.textContent = "Streak reset";
+          n.parentElement.append(note);
+        }
       }
     });
     next.querySelectorAll("[data-case]").forEach((el) => {
@@ -168,8 +187,64 @@
     return false;
   }
 
-  const PARTS = [".counts", ".pipeline", "#cases", "#activity", "ol.timeline"];
-  async function refresh() {
+  const PARTS = [
+    ".counts", ".pipeline", "#cases", "#activity", "ol.timeline",
+    "#part-release", "#part-targets", "#part-test-results",
+  ];
+  const pause = (ms) => new Promise((done) => window.setTimeout(done, ms));
+
+  // Step C: a closing case glows with a check mark, its dot glides to "Closed today", and then
+  // it leaves the list. About one second; it never covers anything else.
+  async function closing(fresh) {
+    if (still()) return;
+    const lane = document.querySelector(".pipeline li:last-child");
+    let any = false;
+    fresh.forEach((event) => {
+      if (event.kind !== "closed" || !event.case_id) return;
+      document.querySelectorAll("[data-case]").forEach((el) => {
+        if (el.dataset.case !== event.case_id) return;
+        if (el.classList.contains("needs-you") || el.closest(".needs-you")) return;
+        any = true;
+        if (el.classList.contains("dot") && lane && el.animate) {
+          const from = el.getBoundingClientRect();
+          const to = lane.getBoundingClientRect();
+          el.animate(
+            [
+              { transform: "none", opacity: 1 },
+              {
+                transform: `translate(${to.left + 16 - from.left}px, ${to.top + 30 - from.top}px)`,
+                opacity: 0.2,
+              },
+            ],
+            { duration: 850, easing: "ease-in", fill: "forwards" },
+          );
+        } else {
+          el.classList.add("closing");
+        }
+      });
+    });
+    if (any) await pause(900);
+  }
+
+  // Step C: a release, a saved test run or a target turning met gets a short highlight.
+  // A part left as it was (someone is using it) gets its moment when "show" is pressed.
+  function moments(fresh, targetMet, held) {
+    const moment = (id) => {
+      if (held.has("#" + id)) return false;
+      mark(document.getElementById(id), "moment", 2600);
+      return true;
+    };
+    const later = fresh.filter((event) => {
+      if (event.kind === "release") return !moment("part-release");
+      if (event.kind === "run") return !moment("part-test-results");
+      return false;
+    });
+    return { news: later, targetMet: Boolean(targetMet) && !moment("part-targets") };
+  }
+
+  let owed = { news: [], targetMet: false };
+  async function refresh(news, targetMet, force) {
+    await closing(news || []);
     let html;
     try {
       const reply = await fetch(window.location.href, { cache: "no-store" });
@@ -177,10 +252,11 @@
       html = await reply.text();
     } catch (e) { return; }
     const fresh = new DOMParser().parseFromString(html, "text/html");
-    let held = false;
-    PARTS.forEach((selector) => { held = swap(selector, fresh) || held; });
+    const held = new Set(PARTS.filter((selector) => swap(selector, fresh, force)));
     liveTimes();
-    if (held) offer();
+    const left = moments((news || []).concat(owed.news), targetMet || owed.targetMet, held);
+    owed = left;
+    if (held.size) offer();
     else if (waiting) { waiting.remove(); waiting = null; }
   }
   function offer() {
@@ -193,7 +269,7 @@
     show.textContent = "Updated — show";
     show.addEventListener("click", () => {
       if (document.activeElement) document.activeElement.blur();
-      refresh();
+      refresh([], false, true);
     });
     waiting.append(show);
     const heading = document.querySelector("h1");
@@ -201,21 +277,20 @@
   }
 
   // Service targets: a target turning from missed or at risk to met is a real change seen
-  // between two asks; its section gets a short highlight.
+  // between two asks; its section is refreshed and gets a short highlight.
   let targets = null;
-  function targetsChanged(now) {
-    if (!now) return;
-    if (targets) {
-      Object.keys(now).forEach((key) => {
-        if (now[key] === "met" && targets[key] && targets[key] !== "met") {
-          mark(document.getElementById("targets"), "changed");
-        }
-      });
-    }
+  function targetMet(now) {
+    if (!now) return false;
+    const met = Boolean(targets) && Object.keys(now).some(
+      (key) => now[key] === "met" && targets[key] && targets[key] !== "met",
+    );
+    const changed = Boolean(targets) && JSON.stringify(now) !== JSON.stringify(targets);
     targets = now;
+    return met ? "met" : changed;
   }
 
   let signature = null;
+  let shown = null;
   let asking = false;
   async function ask() {
     if (document.hidden || asking) return;
@@ -225,8 +300,12 @@
       if (!reply.ok) return;
       const pulse = await reply.json();
       setWorking(pulse.working);
-      targetsChanged(pulse.targets);
-      if (signature !== null && pulse.signature !== signature) await refresh();
+      const target = targetMet(pulse.targets);
+      const fresh = shown ? pulse.events.filter((event) => !shown.has(event.id)) : [];
+      shown = new Set(pulse.events.map((event) => event.id));
+      if ((signature !== null && pulse.signature !== signature) || target) {
+        await refresh(fresh, target === "met");
+      }
       signature = pulse.signature;
     } catch (e) {
       /* the next ask tries again */
