@@ -1,6 +1,7 @@
 """Order changes step 3: the change conversation after a New Order pick (AM3, AM4, AM6, AM11,
 AM12; assumed against the simulator, T003). Scripted model answers, the local simulator and
-real SQLite; no model calls. Sending the change is step 4."""
+real SQLite; no model calls. Sending the change (step 4) is in
+`test_service_order_change_send.py`."""
 
 import asyncio
 import json
@@ -16,7 +17,7 @@ from wasel_core.conversation.front_door import Incoming
 from wasel_core.conversation.topics import TopicKind
 from wasel_core.intake.state import Intake, Proposal
 from wasel_core.memory.database import SQLiteDatabase
-from wasel_runtime.change_task import CANCEL_TO_STAFF, NOT_SENT_YET, NOTHING_CHANGED
+from wasel_runtime.change_task import CANCEL_PASSED, NOTHING_CHANGED
 from wasel_runtime.service import Service
 
 
@@ -108,7 +109,7 @@ def world(simulator_settings, company, creation_request):
     w = SimpleNamespace(n=0, company=company, model=ChangeModel())
 
     def build():
-        w.service = Service(simulator_settings, endpoint=w.model, company=company)
+        w.service = Service(simulator_settings, endpoint=w.model, company=w.company)
         return w.service
 
     def send(text="", **fields):
@@ -148,6 +149,13 @@ def world(simulator_settings, company, creation_request):
     return w
 
 
+def staff_requests(world):
+    """The operations page's Change requests (step 5): status and her exact words."""
+    with world.service.database.transaction() as con:
+        rows = con.execute("SELECT status, merchant_words FROM change_requests ORDER BY rowid")
+        return [tuple(row) for row in rows]
+
+
 def picked(world, **order):
     world.order(**order)
     world.send(menu=TopicKind.CHANGE)
@@ -178,10 +186,11 @@ def test_an_address_change_shows_what_changed_then_the_full_summary(world):
     assert "Original address: Achrafieh, Sassine street" in said[summary]
     assert "Order price (excluding delivery charge): 25 USD" in said[summary]
     world.send("Yes")
-    final = world.texts()[-1]
-    assert first_line(NOT_SENT_YET) in final
-    assert "Address: Achrafieh, Sassine street (was: Hamra)" in final
     assert world.active() is None
+    world.service.work_once()  # step 4 sends it and reports the company's answer
+    final = world.texts()[-1]
+    assert "Done. Ahmad's order was changed:" in final
+    assert "Address: Achrafieh, Sassine street (was: Hamra)" in final
 
 
 def test_words_typed_before_the_pick_are_read_as_the_change(world):
@@ -206,9 +215,10 @@ def test_a_second_change_before_yes_joins_the_first_and_only_the_newest_summary_
     world.send("Yes to the first one")  # AM3: the older summary can no longer be confirmed
     assert world.active() is not None
     world.send("Yes")
+    assert world.active() is None
+    world.service.work_once()
     final = world.texts()[-1]
     assert "Price: 30 USD (was: 25 USD)" in final and "+96171123456" in final
-    assert world.active() is None
 
 
 def test_an_arabic_change_gets_arabic_change_lines_and_summary(world):
@@ -243,7 +253,8 @@ def test_never_mind_closes_with_nothing_changed(world):
 def test_cancel_the_whole_order_ends_for_staff_not_as_a_change(world):
     picked(world)
     world.send("cancel the whole order")
-    assert first_line(CANCEL_TO_STAFF) in world.texts()[-1]
+    assert first_line(CANCEL_PASSED) in world.texts()[-1]
+    assert staff_requests(world) == [("New Order", "cancel the whole order")]
     assert world.active() is None
 
 
@@ -252,6 +263,7 @@ def test_a_restart_in_the_middle_continues_the_change(world):
     world.send("price 30 USD")
     world.build()
     world.send("Yes")
+    world.service.work_once()
     assert "Price: 30 USD (was: 25 USD)" in world.texts()[-1]
 
 

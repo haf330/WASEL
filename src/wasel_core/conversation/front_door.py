@@ -132,9 +132,8 @@ BEING_SENT = (
     "يتم إرسال طلبك الآن. سنخبرك بالنتيجة أولاً.",
 )
 CHANGE_UNAVAILABLE = (
-    "This order was already sent. Changing an order after it is sent is not available yet. "
-    "Please choose what you need from the menu.",
-    "تم إرسال هذا الطلب. تعديل الطلب بعد إرساله غير متاح حالياً. يرجى اختيار ما تحتاجه من القائمة.",
+    "This order was already sent. To change it, choose Change an order from the menu.",
+    "تم إرسال هذا الطلب. لتعديله، اختر تعديل طلب من القائمة.",
 )
 
 

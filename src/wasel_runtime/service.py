@@ -31,6 +31,7 @@ from wasel_core.conversation.outbox import MerchantOutbox
 from wasel_core.conversation.topics import TopicKind, person_key
 from wasel_core.coordination.entry import CoordinationFrontEntry
 from wasel_core.domain.accounts import AccountContextRequest
+from wasel_core.memory.change_requests import record_change_request
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import SQLiteDatabase, enable_wal_mode
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
@@ -42,6 +43,7 @@ from wasel_core.pickup.coordinator import PickupCoordinator
 from wasel_core.reconciliation import OrderReconciler
 from wasel_core.submission import OrderSubmitter
 from wasel_runtime import case_actions, controls
+from wasel_runtime.change_jobs import ChangeJobs
 from wasel_runtime.change_task import ChangeHost, ChangeTask
 from wasel_runtime.confirmed_orders import ConfirmedOrders
 from wasel_runtime.front_door import FrontDoorRuntime
@@ -204,11 +206,29 @@ class Service:
             self._account_context,
             self.memory,
         )
+
+        # Order changes step 4: confirmed changes are sent by the background worker.
+        # Step 5 (AM8): what WASEL cannot do goes to the operations page's Change requests.
+        def to_staff(**request):
+            return record_change_request(self.database, **request)
+
+        self.change_jobs = ChangeJobs(
+            settings.application_database,
+            company,
+            staff=to_staff,
+            lookup_wait_seconds=options.lookup_wait_seconds,
+            clock=self.clock,
+        )
         handlers = {
             TopicKind.ORDER: OrderTask(self._order_host, self.memory),
             TopicKind.PICKUP: pickup,
             TopicKind.CHANGE: ChangeTask(
-                company, self._account_context, self.memory, host_for=self._change_host
+                company,
+                self._account_context,
+                self.memory,
+                host_for=self._change_host,
+                jobs=self.change_jobs,
+                staff=to_staff,
             ),
         }
         # SV4: `coordinator(store, messaging, company, policy, clock)` returns the case
@@ -272,6 +292,7 @@ class Service:
         )
         pickup.newer = self.door.newer
         self.runtime = FrontDoorRuntime(self.door, max_turn_workers=options.max_turn_workers)
+        self.change_jobs.results = self.runtime
         self.jobs = ConfirmedOrders(
             settings.application_database,
             OrderReviewer(SQLiteOrderReviews(self.database), RecordingMessagingAdapter()),
@@ -390,8 +411,9 @@ class Service:
         return self.runtime.receive(event)
 
     def work_once(self) -> None:
-        """One pass of the background order worker."""
+        """One pass of the background order worker, then confirmed order changes."""
         asyncio.run(self.jobs.run_pending())
+        asyncio.run(self.change_jobs.run_pending())
 
     def _connection_settings(self):
         from wasel_runtime.settings import CompanyConnectionSettings

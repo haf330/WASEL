@@ -136,7 +136,7 @@ def test_created_order_is_reported_under_its_label_with_a_next_step(world, compa
     sent = len(world.channel.messages)
     routed = world.send("make it 20 dollars", reply_to=world.channel.references[-1])
     assert routed.route == "change_unavailable" and routed.topic_id == topic
-    assert "Changing an order after it is sent is not available yet." in world.last()
+    assert "To change it, choose Change an order from the menu." in world.last()
     world.work()
     assert len(world.channel.messages) == sent + 1 and len(orders(company)) == 1
 

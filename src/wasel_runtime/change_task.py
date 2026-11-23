@@ -21,13 +21,19 @@ order chat's own saved state sits inside it.
 """
 
 import json
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
 from wasel_core import intake as intake_package
 from wasel_core.conversation.topics import SAY, TaskReply, Topic
 from wasel_core.domain.messaging import MessageChoice
-from wasel_core.domain.order_change import OpenOrdersRequest
+from wasel_core.domain.order_change import (
+    CompanyOrderChangeRequest,
+    OpenOrdersRequest,
+    OrderChange,
+)
 from wasel_core.intake.state import Intake
 from wasel_core.memory.topics import SQLiteTopicMemory
 from wasel_runtime.intake_turn import COLLECTION_PROMPT, REVIEW_PROMPT
@@ -71,17 +77,27 @@ NOT_CHANGEABLE = (
     "{name}'s order is already {status}, so it can't be changed here.\n\n"
     "طلب {name} أصبح بحالة {status}، لذا لا يمكن تعديله هنا."
 )
+NOT_CHANGEABLE_PASSED = (
+    "{name}'s order is already {status}, so it can't be changed here. I've passed your "
+    "request to our team.\n\n"
+    "طلب {name} أصبح بحالة {status}، لذا لا يمكن تعديله هنا. لقد أرسلت طلبك إلى فريقنا."
+)
 NOTHING_CHANGED = "OK, nothing was changed.\n\nحسناً، لم يتغير شيء."
 CANCEL_TO_STAFF = (
     "I can't cancel the whole order here. Cancelling is handled by our team; nothing was "
     "changed.\n\n"
     "لا يمكنني إلغاء الطلب بالكامل هنا. فريقنا يتولى الإلغاء؛ لم يتغير شيء."
 )
-# Until step 4 sends confirmed changes to the company.
+# Only when no sending job is wired (a host without step 4).
 NOT_SENT_YET = (
     "Your change is confirmed, but sending changes to the company is not available yet, so "
     "nothing was changed in the order.\n\n"
     "تم تأكيد التعديل، لكن إرسال التعديلات إلى الشركة غير متاح بعد، لذا لم يتغير شيء في الطلب."
+)
+CANCEL_PASSED = (
+    "I can't cancel the whole order here, so I've passed your request to our team. Nothing "
+    "was changed.\n\n"
+    "لا يمكنني إلغاء الطلب بالكامل هنا، لذا أرسلت طلبك إلى فريقنا. لم يتغير شيء."
 )
 CHOOSE_AGAIN = (
     "Please choose Change an order again from the menu.\n\n"
@@ -190,6 +206,26 @@ def current_order_text(values: dict) -> str:
     return "\n\n".join(parts)
 
 
+def _order_change(before: dict, after: dict) -> OrderChange | None:
+    """The confirmed differences as one company change; None when nothing differs."""
+    values = {}
+    for field in _differences(before, after):
+        if field == "order_price":
+            values["order_price"] = after["order_price"]
+            values["currency"] = after["currency"]
+        elif field == "original_address":
+            values["address"] = after["original_address"]
+        else:
+            values[field] = after[field]
+    values = {k: v for k, v in values.items() if v is not None}
+    return OrderChange(**values) if values else None
+
+
+def _merchant_words(session) -> str:
+    """Her exact messages in the change chat, for the team."""
+    return "\n".join(m["text"] for m in session.transcript if m["role"] == "merchant")
+
+
 class _HeldHistory:
     """The confirmation record the order chat requires before its handoff. Nothing is sent
     in step 3, so it is kept only for this turn."""
@@ -266,17 +302,27 @@ class _InnerMemory:
         self._task._save(self._topic, self._saved)
 
     def await_result(self, draft_id, topic_id):
-        pass  # step 4 links a sent change to its topic
+        pass  # the order chat's own link; the change task links the change itself
 
 
 class ChangeTask:
-    def __init__(self, company, account_for, memory: SQLiteTopicMemory, host_for=None):
+    def __init__(
+        self,
+        company,
+        account_for,
+        memory: SQLiteTopicMemory,
+        host_for=None,
+        jobs=None,
+        staff=None,
+    ):
         """`company` offers `list_open_orders` (CompanyOrderChangePort) or the task is
         unavailable. `account_for(person)` is async and returns the current account or None.
         `host_for(account, person, current=, holder=)` builds the change chat's `ChangeHost`;
-        without it a New Order pick says changing is not available."""
+        without it a New Order pick says changing is not available. `jobs` (ChangeJobs) sends
+        a confirmed change in the background (step 4). `staff(**)` records a request for the
+        team (step 5's list), or None."""
         self.company, self.account_for, self.memory = company, account_for, memory
-        self.host_for = host_for
+        self.host_for, self.jobs, self.staff = host_for, jobs, staff
 
     async def _account(self, topic: Topic):
         account = await self.account_for(topic.person)
@@ -368,7 +414,7 @@ class ChangeTask:
                 reply = await inner.receive_many(topic, messages)
             else:
                 reply = await inner.receive(topic, texts[-1])
-            return self._after_chat(saved, holder, reply)
+            return self._after_chat(topic, saved, account, holder, reply)
         choice = None
         words = []
         for text in texts:
@@ -398,8 +444,18 @@ class ChangeTask:
         if current is None:
             return TaskReply(texts=(GONE,), finished=True)
         if current.original_status != CHANGEABLE_STATUS:
-            # Step 5 will pass her request to staff (AM1, AM8); until then, say it plainly.
-            text = NOT_CHANGEABLE.format(name=chosen["name"], status=current.original_status)
+            # AM1, AM8: her words typed before the pick go to the team's Change requests.
+            status = current.original_status
+            text = NOT_CHANGEABLE.format(name=chosen["name"], status=status)
+            if self.staff is not None and saved["words"]:
+                self.staff(
+                    order_number=chosen["number"],
+                    status=status,
+                    merchant_words="\n".join(saved["words"]),
+                    merchant_id=account.merchant_id,
+                    requested_at=datetime.now(UTC),
+                )
+                text = NOT_CHANGEABLE_PASSED.format(name=chosen["name"], status=status)
             return TaskReply(texts=(text,), finished=True)
         if self.host_for is None:
             return TaskReply(texts=(UNAVAILABLE,), finished=True)
@@ -414,7 +470,7 @@ class ChangeTask:
         if not words:
             return TaskReply(texts=(shown,))
         reply = await inner.receive_texts(topic, words)
-        after = self._after_chat(saved, inner.holder, reply)
+        after = self._after_chat(topic, saved, account, inner.holder, reply)
         return after.model_copy(update={"texts": (shown, *after.texts)})
 
     def _inner(self, topic: Topic, saved: dict, account) -> OrderTask:
@@ -428,17 +484,24 @@ class ChangeTask:
         inner.holder = holder
         return inner
 
-    def _after_chat(self, saved: dict, holder: dict, reply: TaskReply) -> TaskReply:
+    def _after_chat(self, topic, saved, account, holder: dict, reply: TaskReply) -> TaskReply:
         before = _values(saved["picked"]["details"])
         session = holder.get("session")
         if "confirmed" in holder:
-            confirmed = holder["confirmed"]
-            after = _values(confirmed["order"].model_dump(mode="json"))
-            lines = change_lines(before, after, confirmed["language"])
-            text = NOT_SENT_YET + "\n\n" + lines if lines else NOTHING_CHANGED
-            return TaskReply(texts=(text,), finished=True, language=reply.language)
+            return self._confirmed(topic, saved, account, holder, reply)
         if session is not None and session.cancelled:
-            text = CANCEL_TO_STAFF if session.cancel_order else NOTHING_CHANGED
+            if not session.cancel_order:
+                return TaskReply(texts=(NOTHING_CHANGED,), finished=True, language=reply.language)
+            text = CANCEL_TO_STAFF
+            if self.staff is not None:  # AM4, AM11: the team handles a whole cancellation
+                self.staff(
+                    order_number=saved["picked"]["number"],
+                    status=CHANGEABLE_STATUS,
+                    merchant_words=_merchant_words(session),
+                    merchant_id=account.merchant_id,
+                    requested_at=datetime.now(UTC),
+                )
+                text = CANCEL_PASSED
             return TaskReply(texts=(text,), finished=True, language=reply.language)
         texts = []
         for text in reply.texts:
@@ -449,6 +512,40 @@ class ChangeTask:
                     texts.append(lines)
             texts.append(text)
         return reply.model_copy(update={"texts": tuple(texts)})
+
+    def _confirmed(self, topic, saved, account, holder, reply) -> TaskReply:
+        """Step 4: queue the confirmed change; the worker sends it and reports the result."""
+        confirmed = holder["confirmed"]
+        before = _values(saved["picked"]["details"])
+        after = _values(confirmed["order"].model_dump(mode="json"))
+        change = _order_change(before, after)
+        language = confirmed["language"]
+        if change is None:
+            return TaskReply(texts=(NOTHING_CHANGED,), finished=True, language=reply.language)
+        if self.jobs is None:
+            lines = change_lines(before, after, language)
+            return TaskReply(
+                texts=(NOT_SENT_YET + "\n\n" + lines,), finished=True, language=reply.language
+            )
+        request = CompanyOrderChangeRequest(
+            company_order_number=saved["picked"]["number"],
+            account_context=account,
+            change=change,
+            change_reference=uuid4(),
+            confirmed_by=account.actor_id,
+            confirmed_at=datetime.now(UTC),
+        )
+        # Linked before it is queued, so the result always finds this topic (as OL1).
+        self.memory.await_result(str(request.change_reference), topic.topic_id)
+        self.jobs.enqueue(
+            topic_id=topic.topic_id,
+            request=request,
+            before=saved["picked"]["details"],
+            words=_merchant_words(holder["session"]),
+            language=language,
+        )
+        # NC8: no "saved" acknowledgment; the merchant hears once, with the company's answer.
+        return TaskReply(finished=True, language=reply.language)
 
     async def save_draft(self, topic: Topic) -> str:
         return "{}"  # the front door closes an unfinished change instead (AM10)
