@@ -67,7 +67,10 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   but no currency, and the draft has none yet, code takes the currency written with the
   cited price ("17 dollar", a "$" or "LBP" next to the quoted number) and records it in the
   draft with the price's evidence. Only when the merchant names no currency does the
-  account's default apply; the summary shows it, so the merchant can correct it. A
+  account's default apply; the summary shows it, so the merchant can correct it. A price
+  quoted with a collection label and no currency ("collect 40", "الحساب 30", "el 7sab 35")
+  is accepted and takes that default; the order prompt says not to ask for a currency when
+  a default is supplied (OC10, fresh chats en-f3, ar-f3, az-f3). A
   currency already in the draft still conflicts with a different cited one. Code also drops
   a plain label the merchant put before the address ("el 3enwen", "العنوان:",
   "Address:"); with no colon, a following definite word ("el 3enwen el jdid") keeps the

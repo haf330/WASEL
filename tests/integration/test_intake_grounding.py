@@ -591,6 +591,68 @@ def test_price_without_a_stated_currency_keeps_the_account_default(flow):
     assert " LBP" in state.summary.text
 
 
+@pytest.mark.parametrize("default", ["USD", "LBP"])
+@pytest.mark.parametrize(
+    "text,excerpt",
+    [
+        # OC10 (owner, 2026-11-23, fresh chats en-f3, ar-f3, az-f3): an amount written with a
+        # collection label and no currency is the price; the account default supplies the
+        # currency and the summary shows it.
+        ("Customer Tony Bou Saab, 70 432 100, Broummana, collect 40", "collect 40"),
+        ("to collect 40", "to collect 40"),
+        ("collection 40", "collection 40"),
+        ("cod 40", "cod 40"),
+        ("amount: 40", "amount: 40"),
+        ("زبون اسمو كريم عيتاني، صيدا، الحساب 40", "الحساب 40"),
+        ("المبلغ 40", "المبلغ 40"),
+        ("talab la Sami Khoury, Dekwaneh, el 7sab 40", "el 7sab 40"),
+        ("talab la Sami Khoury, Dekwaneh, el 7sab 40", "7sab 40"),
+        ("l7sab 40", "l7sab 40"),
+        ("el 7seb 40", "el 7seb 40"),
+        ("el se3r 40", "el se3r 40"),
+    ],
+)
+def test_labelled_amount_without_currency_uses_the_account_default(flow, default, text, excerpt):
+    with_default_currency(flow.intake, default)
+    result = change(flow.intake, "order_price", "40", text, excerpt=excerpt)
+    assert result["accepted"] == ["order_price"], result["rejected"]
+    assert flow.intake.details["order_price"] == "40"
+    assert "currency" not in flow.intake.details
+
+
+@pytest.mark.parametrize(
+    "text,excerpt,value,currency",
+    [
+        ("collect 40$", "collect 40$", "40", "USD"),
+        ("الحساب 400000 ليرة", "الحساب 400000 ليرة", "400000", "LBP"),
+        ("el 7sab 400000 lira", "el 7sab 400000 lira", "400000", "LBP"),
+    ],
+)
+def test_labelled_amount_with_a_written_currency_records_it(flow, text, excerpt, value, currency):
+    with_default_currency(flow.intake, "USD")
+    result = change(flow.intake, "order_price", value, text, excerpt=excerpt)
+    assert result["accepted"] == ["order_price"], result["rejected"]
+    assert flow.intake.details["currency"] == currency
+
+
+@pytest.mark.parametrize(
+    "excerpt", ["collect about 40", "collect 2 parcels 40", "collect 40 or 50"]
+)
+def test_collection_label_keeps_the_wording_guards(flow, excerpt):
+    result = change(flow.intake, "order_price", "40", excerpt)
+    assert not result["accepted"]
+    assert "order_price" in flow.intake.invalid
+
+
+def test_collection_wording_elsewhere_is_not_a_price_statement(flow):
+    """Guard: only the strict price labels make a clause a price statement, so a pickup-style
+    line with several numbers does not hold a cited price."""
+    flow.intake.transcript.append(
+        dict(id="note", role="merchant", text="collect 2 parcels at 5\namount 2 or 3 boxes")
+    )
+    assert change(flow.intake, "order_price", "25", "25$")["accepted"]
+
+
 def test_recorded_currency_still_conflicts_with_a_different_cited_currency(flow):
     flow.intake.details["currency"] = "LBP"
     result = change(flow.intake, "order_price", "20", "price 20 USD", excerpt="20 USD")

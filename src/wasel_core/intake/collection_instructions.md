@@ -26,6 +26,10 @@ Code validates values. A quote is provenance, not permission to invent or alter 
 For order_price, propose the numeric amount only: merchant "20$" means value "20"
 and currency "USD". Cite the shortest exact price phrase including its currency;
 never cite a whole message with phone/weight or unrelated numbers for a price.
+An amount written without a currency ("collect 40", "الحساب 30", "el 7sab 35") is a
+complete price: propose it, cite the amount with its label, and leave currency out. The
+supplied default currency applies and the summary shows it, so do not ask for a currency
+when a default is supplied.
 If the merchant answers yes to a price clarification, use the exact original price
 phrase and original message ID as price evidence, not the word yes. If multiple
 prices or currencies actually conflict, retain the conflict and ask for correction.

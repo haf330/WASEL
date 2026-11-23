@@ -80,6 +80,16 @@ _CURRENCY = re.compile(
 _LABEL = re.compile(
     r"^(?:order price|price|السعر النهائي(?!\w)|السعر|سعر الطلب|تصحيح السعر)\s*:?\s*", re.I
 )
+# OC10 (owner, 2026-11-23, fresh chats en-f3, ar-f3, az-f3): a cited quote may also start with
+# a collection-amount label ("collect 40", "الحساب 30", "el 7sab 35"). Only a quote is read this
+# way; finding price statements in other messages keeps the strict labels above, because
+# "collect" also starts pickup wording ("collect 2 parcels at 5").
+_QUOTE_LABEL = re.compile(
+    r"^(?:(?:order price|price|السعر النهائي|السعر|سعر الطلب|تصحيح السعر|(?:cash\s+)?to collect"
+    r"|collection|collect|cod|amount|الحساب|المبلغ|(?:el|al|l)?\s*-?\s*(?:7s[ae]b|se3r|si3r))"
+    r"(?!\w))\s*:?\s*",
+    re.I,
+)
 
 
 def price_correction(evidence, transcript):
@@ -210,7 +220,7 @@ def _price(excerpt, *, cited=False):
     }
     if len(currencies) > 1:
         raise ValueError("Ambiguity: conflicting currencies in price evidence.")
-    text = _LABEL.sub("", _CURRENCY.sub("", text)).strip()
+    text = (_QUOTE_LABEL if cited else _LABEL).sub("", _CURRENCY.sub("", text)).strip()
     if text in _WORDS:
         return Decimal(_WORDS[text]), currencies
     if "٬" in text:

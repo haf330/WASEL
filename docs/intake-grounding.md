@@ -66,7 +66,12 @@ The complete bounded word vocabulary is:
 
 Interpretation folds case, whitespace and Arabic alef variants on a copy only.
 Optional leading labels are `order price`, `price`, `السعر النهائي`, `السعر`, `سعر الطلب` or
-`تصحيح السعر`, with an optional colon. Supported explicit currency tokens are
+`تصحيح السعر`, with an optional colon. A cited price quote may also start with a
+collection-amount label: `collect`, `to collect`, `cash to collect`, `collection`, `cod`,
+`amount`, `الحساب`, `المبلغ`, or Arabizi `el 7sab`/`7seb`/`se3r`/`si3r` (with or without
+`el`/`al`/`l`) (OC10, owner 2026-11-23). Only the quote is read this way: finding price
+statements elsewhere in the conversation keeps the strict labels, because "collect" also
+starts pickup wording. Supported explicit currency tokens are
 `USD`, `$`, `dollar`, `dollars`, `دولار`, `LBP`, `ليرة`, `ل.ل`, and the Arabizi `lira`,
 `liras`, `leira`, `lera` (OC9, owner 2026-11-23). `alf`/`الف` alone
 does not infer currency. A cited currency must agree with the effective explicit
