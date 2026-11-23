@@ -303,6 +303,64 @@ def check_price_context(value, messages, *, currency=None, correction=None):
         )
 
 
+def _cited_price(text, excerpt, quote, record):
+    """Amount and currencies of one cited price quote."""
+    if isinstance(quote, bool) or not isinstance(quote, (str, int, Decimal)):
+        raise ValueError("Invalid evidence: unsupported cited price.")
+    amount, units = _price(str(quote), cited=record is None)
+    # A numeric-only quote must not select a convenient occurrence when
+    # adjacent explicit units disagree. Do not scan unrelated numbers.
+    if record is None:
+        for match in re.finditer(re.escape(excerpt), text):
+            before = list(_CURRENCY.finditer(text[: match.start()]))
+            before = before[-1] if before else None
+            if before and not text[before.end() : match.start()].strip():
+                units.update(_price("0 " + before.group())[1])
+            after = _CURRENCY.match(text[match.end() :].lstrip())
+            if after:
+                units.update(_price("0 " + after.group())[1])
+    if record is not None and record.get("currency") is not None:
+        if record["currency"] not in ("USD", "LBP"):
+            raise ValueError("Invalid evidence: unsupported cited currency.")
+        units.add(record["currency"])
+    return amount, units
+
+
+def cited_currency(sources):
+    """OC7 (owner, 2026-11-23): the one currency written with the cited price, else None.
+
+    Invalid or conflicting evidence returns None; `grounded_value` reports it."""
+    units = set()
+    for text, excerpt in sources:
+        try:
+            record = _structured(excerpt)
+            if record is not None and "order_price" not in record:
+                continue
+            quote = record["order_price"] if record is not None else excerpt
+            units |= _cited_price(text, excerpt, quote, record)[1]
+        except ValueError:
+            return None
+    return next(iter(units)) if len(units) == 1 else None
+
+
+# A label the merchant put before the address ("el 3enwen", "العنوان:", "Address:") is not
+# part of it (az-2, az-4, 2026-11-22). Without a colon, a following definite word may still
+# belong to the label ("el 3enwen el jdid", "the new address"), so it stays as written.
+_ADDRESS_LABEL = re.compile(
+    r"^\s*(?:(?:el|al|l)\s*-?\s*3[ae]nw[ae]n|العنوان|(?:the\s+)?(?:delivery\s+)?address)"
+    r"(?:\s+(?:huwe|hwe|howe|هو|is)(?!\w))?+"
+    r"(?:\s*:\s*|\s+(?!(?:el|al|l)[\s-]|ال))",
+    re.I,
+)
+
+
+def address_text(value):
+    """The address without a plain leading label; unchanged when nothing would remain."""
+    match = _ADDRESS_LABEL.match(value) if isinstance(value, str) else None
+    rest = value[match.end() :].strip() if match else ""
+    return rest or value
+
+
 def grounded_value(field, value, sources, *, currency=None, parcel_answer_contexts=()):
     """Return an attributed value or an existing reducer-compatible ValueError."""
     if field not in {"order_price", "fragile", "parcel_service", "weight_kg", *_INSTRUCTION_FIELDS}:
@@ -319,24 +377,7 @@ def grounded_value(field, value, sources, *, currency=None, parcel_answer_contex
                 )
             quote = record[field]
         if field == "order_price":
-            if isinstance(quote, bool) or not isinstance(quote, (str, int, Decimal)):
-                raise ValueError("Invalid evidence: unsupported cited price.")
-            amount, units = _price(str(quote), cited=record is None)
-            # A numeric-only quote must not select a convenient occurrence when
-            # adjacent explicit units disagree. Do not scan unrelated numbers.
-            if record is None:
-                for match in re.finditer(re.escape(excerpt), text):
-                    before = list(_CURRENCY.finditer(text[: match.start()]))
-                    before = before[-1] if before else None
-                    if before and not text[before.end() : match.start()].strip():
-                        units.update(_price("0 " + before.group())[1])
-                    after = _CURRENCY.match(text[match.end() :].lstrip())
-                    if after:
-                        units.update(_price("0 " + after.group())[1])
-            if record is not None and record.get("currency") is not None:
-                if record["currency"] not in ("USD", "LBP"):
-                    raise ValueError("Invalid evidence: unsupported cited currency.")
-                units.add(record["currency"])
+            amount, units = _cited_price(text, excerpt, quote, record)
             amounts.append(amount)
             currencies.update(units)
         elif field == "parcel_service":

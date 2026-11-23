@@ -541,6 +541,92 @@ def test_currency_clear_cannot_hide_conflicting_price_evidence_behind_default(fl
     assert "order_price" in flow.intake.invalid and result["rejected"]
 
 
+def with_default_currency(intake, currency):
+    defaults = intake.account.defaults.model_dump(mode="json")
+    defaults.update(currency=currency, currency_source="company" if currency else None)
+    intake.account = type(intake.account).model_validate(
+        intake.account.model_dump(mode="json") | {"defaults": defaults}
+    )
+
+
+@pytest.mark.parametrize("default", [None, "USD", "LBP"])
+@pytest.mark.parametrize(
+    "text,excerpt,currency",
+    [
+        ("el 7seb 17 dollar", "17 dollar", "USD"),
+        ("el 7seb 17 dollar", "17", "USD"),
+        ("الحساب 23 دولار", "23 دولار", "USD"),
+        ("el 7seb 17000 lbp", "17000 lbp", "LBP"),
+    ],
+)
+def test_currency_stated_with_the_cited_price_is_recorded_when_the_model_omits_it(
+    flow, default, text, excerpt, currency
+):
+    """OC7 (owner, 2026-11-23): a currency the merchant wrote next to the cited price is the
+    order's currency even when the proposal leaves the currency field out."""
+    with_default_currency(flow.intake, default)
+    value = excerpt.split()[0]
+    result = change(flow.intake, "order_price", value, text, excerpt=excerpt)
+    assert not result["rejected"]
+    assert flow.intake.details["currency"] == currency
+    assert flow.intake.details["order_price"] == value
+
+
+def test_price_without_a_stated_currency_keeps_the_account_default(flow):
+    """Guard (OC7): silence about currency still uses the account default, shown in the
+    summary so the merchant can correct it."""
+    with_default_currency(flow.intake, "LBP")
+    flow.raw["order"]["currency"] = None
+    state = ready(flow)
+    assert "currency" not in flow.intake.details
+    assert flow.intake.draft.currency.value == "LBP"
+    assert " LBP" in state.summary.text
+
+
+def test_recorded_currency_still_conflicts_with_a_different_cited_currency(flow):
+    flow.intake.details["currency"] = "LBP"
+    result = change(flow.intake, "order_price", "20", "price 20 USD", excerpt="20 USD")
+    assert "Ambiguity" in result["rejected"][0]["reason"]
+    assert flow.intake.details["currency"] == "LBP"
+
+
+@pytest.mark.parametrize(
+    "text,address",
+    [
+        ("el 3enwen share3 el ward, bineyet amar", "share3 el ward, bineyet amar"),
+        ("l3enwen: share3 el ward, bineyet amar", "share3 el ward, bineyet amar"),
+        ("el 3enwan huwe share3 el ward", "share3 el ward"),
+        ("العنوان شارع الورد، بناية قمر", "شارع الورد، بناية قمر"),
+        ("العنوان: شارع الورد، بناية قمر", "شارع الورد، بناية قمر"),
+        ("Address: Rose Street, Moon Building", "Rose Street, Moon Building"),
+        ("the address is Rose Street", "Rose Street"),
+    ],
+)
+@pytest.mark.parametrize("field", ["original_address", "clarified_address"])
+def test_leading_address_label_is_not_part_of_the_address(flow, field, text, address):
+    """az-2, az-4 (2026-11-22): the summary showed "el 3enwen" ("the address") as part of
+    the address the merchant sent."""
+    flow.intake.details.pop(field, None)
+    result = change(flow.intake, field, text, text)
+    assert not result["rejected"] and flow.intake.details[field] == address
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "share3 el ward, bineyet amar",
+        "el 3enwen el jdid share3 el ward",
+        "العنوان الجديد شارع الورد",
+        "3enwen el ma7al share3 el ward",
+        "Addressee building, Rose Street",
+    ],
+)
+def test_address_without_a_plain_leading_label_is_kept_as_written(flow, text):
+    flow.intake.details.pop("original_address", None)
+    result = change(flow.intake, "original_address", text, text)
+    assert not result["rejected"] and flow.intake.details["original_address"] == text
+
+
 def test_full_negative_instruction_cannot_be_rewritten_as_positive(flow):
     result = change(flow.intake, "clarified_address", "ring the bell", "don't ring the bell")
     assert "Invalid evidence" in result["rejected"][0]["reason"]

@@ -63,6 +63,15 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   merchant said more is coming). The model still decides, and its second answer may change
   only the intent; an unusable answer keeps the first reading. One extra call on that turn;
   the turn's trace records `completion_check` with the answer. Found in live replay az-2.
+- **Currency and address text (OC7, owner 2026-11-23).** When the reading proposes a price
+  but no currency, and the draft has none yet, code takes the currency written with the
+  cited price ("17 dollar", a "$" or "LBP" next to the quoted number) and records it in the
+  draft with the price's evidence. Only when the merchant names no currency does the
+  account's default apply; the summary shows it, so the merchant can correct it. A
+  currency already in the draft still conflicts with a different cited one. Code also drops
+  a plain label the merchant put before the address ("el 3enwen", "العنوان:",
+  "Address:"); with no colon, a following definite word ("el 3enwen el jdid") keeps the
+  text as written. Found in live replays az-2, az-3, az-4, ar-8, az-8.
 - **Four details (TM1–TM2, owner 2026-11-18; supersedes SV24).** An order needs only the
   customer's name, phone, address and amount. WASEL never asks about the parcel: Talabetak
   staff decide its size on receipt. The merchant may add special instructions (call before

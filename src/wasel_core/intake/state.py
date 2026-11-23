@@ -29,7 +29,9 @@ from wasel_core.domain.models import CanonicalOrderDraft
 from wasel_core.domain.order_checking import OrderCheckRequest
 from wasel_core.intake.grounding import (
     PARCEL_QUESTIONS,
+    address_text,
     check_price_context,
+    cited_currency,
     grounded_value,
     normalize_currency_price,
     price_correction,
@@ -589,7 +591,16 @@ class Intake:
                         raise ValueError("Merchant intent for this field remains unresolved.")
                     previous = self.details.get(change.field)
                     sources = self.check_evidence(change.evidence)
-                    proposed_currency = next(
+                    # OC7 (owner, 2026-11-23): a currency written with the cited price is the
+                    # order's currency when neither the proposal nor the draft names one.
+                    stated_currency = (
+                        cited_currency(sources)
+                        if change.field == "order_price"
+                        and not any(c.field == "currency" for c in proposal.changes)
+                        and self.details.get("currency") is None
+                        else None
+                    )
+                    proposed_currency = stated_currency or next(
                         (c.value for c in proposal.changes if c.field == "currency"),
                         self.details.get("currency", self.account.defaults.currency),
                     )
@@ -612,6 +623,8 @@ class Intake:
                         if change.field == "parcel_service"
                         else (),
                     )
+                    if change.field in ("original_address", "clarified_address"):
+                        normalized = address_text(normalized)
                     if change.field == "order_price":
                         corrected = self.price_correction
                         if change.kind == "correction":
@@ -659,6 +672,10 @@ class Intake:
                         self.details[change.field] = normalized
                     if change.field == "order_price":
                         self.price_correction = corrected
+                        if stated_currency is not None:
+                            self.details["currency"] = stated_currency
+                            self.evidence["currency"] = [e.model_dump() for e in change.evidence]
+                            self.invalid.pop("currency", None)
                     # Repeated values keep their accepted provenance; the proposal's
                     # fresh evidence remains available in the conversation trace.
                     if normalized != previous:
