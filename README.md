@@ -245,10 +245,11 @@ Local synthetic workflow, not production. Details live in `docs/`:
   (`coordination_timings` working-day settings). Every manager report starts with a code-written
   line of earlier delays and cancellations on the order.
   A second memory design, case points (M156), with the tools redesign (M157: one action per
-  decision from the tools the stage offers, each returning its result) and its own shorter
-  instructions by stage (M158), is built and tested
-  offline only, behind `coordination_memory = "points"` in the settings file (default `"notes"`,
-  the design in use); see [Delivery coordination](docs/coordination.md#case-points-m156-off-by-default).
+  decision from the tools the stage offers, each returning its result) and instructions by stage
+  (M158, revised by M170–M177), is available behind `coordination_memory = "points"` in the settings
+  file (default `"notes"`). The Decider prioritizes feasible same-trip recovery and asks only for
+  facts that could change the next action or manager decision. See
+  [Delivery coordination](docs/coordination.md#case-points-m156-off-by-default).
   Live-checked in plays R179–R183. It replaced the earlier tool-loop and reviewed agents on
   2026-11-14. Reply routing between open orders uses taps, reply-to and the one waiting case before
   Luna, which sees each case's own conversation, attaches a reply to the case whose question it

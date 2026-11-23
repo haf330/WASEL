@@ -2,7 +2,7 @@
 
 A shared part plus the current stage's section, chosen by code; no rules that code enforces;
 the three M156 contradictions gone; positive wording with one hard-limits list; reason-specific
-advice beside the playbook; three worked examples; a word limit. "Notes" stays frozen.
+advice beside the playbook; one worked example; a word limit. "Notes" stays frozen.
 Scripted models only.
 """
 
@@ -25,7 +25,7 @@ NOTES_HASHES = {
 }
 STAGES = tuple(inv.STAGES)
 HARD_LIMITS = (
-    "The customer is reached only through them",
+    "Reach the customer through the merchant or driver",
     # M166 (owner, 2026-11-23): the driver may be asked once to try again on this trip.
     "You promise nothing, offer no concession and change no order",
     "You propose and promise no delivery day or time",
@@ -111,14 +111,13 @@ def test_the_contradictions_and_enforced_rules_are_gone():
 def test_the_examples_are_valid_decisions(card):
     text = points_prompt(card, "investigating").split("## Examples")[1].split("## Your stage")[0]
     found = [json.loads(line.strip("`")) for line in text.splitlines() if line.startswith("`{")]
-    assert len(found) == 3
+    assert len(found) == 1
     ask_to, answer_to, custody_gap = actions.people_for(card, False)
     model = actions.decision_model(
         actions.ALL_TOOLS, card=card, ask_to=ask_to, answer_to=answer_to, custody_gap=custody_gap
     )
     tools = [model.model_validate(example).action.tool for example in found]
-    assert tools[:2] == ["ask", "report_to_manager"]
-    assert tools[2] == ("watch_agreed_step" if card == "delay" else "close_on_company_step")
+    assert tools == ["ask"]
 
 
 def test_the_decider_gets_the_current_stage_section(tmp_path):
@@ -178,6 +177,21 @@ def test_reason_advice_is_in_the_playbook_for_both_designs(tmp_path):
     assert notes.m["decide"].seen[0]["playbook"]["advice"] == playbook["advice"]
 
 
+@pytest.mark.parametrize("playbook", [inv.playbook_for, inv.delay_playbook_for])
+def test_points_address_advice_distinguishes_a_detail_from_a_record_change(playbook):
+    def missing_address_action(book):
+        return next(
+            cause["when_established"]
+            for cause in book["possible_causes"]
+            if cause["id"] == "C_ADDRESS_INCOMPLETE"
+        )
+
+    assert "same address" in missing_address_action(playbook("Address not found", points=True))
+    assert "A corrected address is an order change" in missing_address_action(
+        playbook("Address not found")
+    )
+
+
 def test_asking_when_the_customer_can_receive_needs_a_reason_in_points_only(tmp_path):
     """M161 (owner, 2026-11-22): not bad in itself, bad when asked for no reason."""
     text = points_prompt("cancellation", "investigating")
@@ -206,9 +220,9 @@ def test_i_dont_know_is_an_answer():
     """M164 (owner, 2026-11-23): restores what the M158 rewrite dropped."""
     for card in inv.CARDS:
         text = points_prompt(card, "investigating")
-        assert "\"I don't know\" is an answer: ask nobody why they don't know" in text
+        assert "I don't know” is an answer" in text
         assert "only with new information that could let them answer" in text
-        assert "says they cannot do something without saying why, ask why" in text
+        assert "may need a reason if that reason would change the options" in text
 
 
 def test_questions_rest_on_judgment_not_a_checklist():
@@ -216,9 +230,12 @@ def test_questions_rest_on_judgment_not_a_checklist():
     for card in inv.CARDS:
         text = points_prompt(card, "investigating")
         assert "Ask only what the next step needs" in text
-        assert "When an account already explains what happened, use it." in text
+        assert (
+            "If an account already explains the obstacle, focus on the next feasible action."
+            in text
+        )
         assert "Ask each person about a point once" in text
-        assert "the playbook's tests stay in `playbook`" in text
+        assert "Keep the playbook's tests in `playbook` until touched." in text
         assert "test one possible cause" not in text
     assert "needs their information" not in points_prompt("delay", "investigating")
 
@@ -230,6 +247,8 @@ def test_the_driver_may_be_asked_to_try_again_on_this_trip():
         assert "ask the driver once to try again (`request_call`)" in text
         assert "give no delivery instruction" not in text
         assert "(floor, flat, entrance)" in text
+        assert "name the action its answer could make possible" in text
+        assert "If the evidence rules out that action, move on" in text
     assert "instruct delivery" in inv.prompts_for("delay")["decide"]  # notes frozen
 
 

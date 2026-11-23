@@ -2,8 +2,7 @@
 
 Case points from code, a memory writer whose quotes code checks, question limits (a named open
 point, one question per point and person (M167), 3 rounds per person before the report, a case
-limit),
-"enough to act", and the decider's working view. Since M157 the points design decides with the
+limit), and the decider's working view. Since M157 the points design decides with the
 tools redesign (`test_investigation_tools.py`): thinking plus one action. Scripted models check
 mechanics, not reasoning quality; the old "notes" design stays the default.
 """
@@ -12,7 +11,7 @@ import asyncio
 
 import investigation_support as tool
 import pytest
-from test_investigation_agent import Models, ask, step
+from test_investigation_agent import REPORT, Models, ask, step
 
 from wasel_core.coordination.investigation import agent as inv
 from wasel_core.coordination.investigation import points as case_points
@@ -95,9 +94,9 @@ def test_the_case_starts_with_code_drawn_points_and_the_points_prompt(tmp_path, 
     assert "K1" in case_points.catalogue("cancellation", first["playbook"])
     assert all(p["state"] == "open" for p in first["points"])
     assert first["question_rounds"]["limit_per_person"] == 3
-    assert first["enough_to_act"] is False
-    assert "## Case points" in inv.prompts_for("cancellation", "points")["decide"]
-    assert "## Case points" not in inv.prompts_for("cancellation")["decide"]
+    assert "enough_to_act" not in first
+    assert "## Evidence and case context" in inv.prompts_for("cancellation", "points")["decide"]
+    assert "## Evidence and case context" not in inv.prompts_for("cancellation")["decide"]
 
 
 def test_a_question_must_name_an_open_point_and_is_recorded_against_it(tmp_path, models):
@@ -296,7 +295,7 @@ def test_the_rounds_guard_stays_as_a_backstop(tmp_path, models, monkeypatch):
     assert e5["state"] == "unavailable" and "question limit" in e5["why"]
 
 
-def test_enough_to_act_takes_asking_off_the_list(tmp_path, models):
+def test_completed_points_do_not_block_an_allowed_question(tmp_path, models):
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
     reply = "I called at 10, no answer. She works till 5. I pass there only mornings."
     models.queue(
@@ -310,12 +309,34 @@ def test_enough_to_act_takes_asking_off_the_list(tmp_path, models):
             ]
         },
     )
-    models.queue("decide", STAFF)
+    models.queue(
+        "decide",
+        on(
+            "new: whether this number is still current",
+            "merchant",
+            "Is their number still current?",
+        ),
+        WAIT,
+    )
     asyncio.run(play.reply("holder", reply))
     seen = models.m["decide"].seen
-    assert seen[-1]["enough_to_act"] is True
-    assert "ask" not in tools_of(seen[-1]) and "request_call" not in tools_of(seen[-1])
+    assert "ask" in tools_of(seen[-2]) and "request_call" in tools_of(seen[-2])
+    assert seen[-1]["last_action"]["outcome"] == "done"
     assert "report_to_manager" in tools_of(seen[-1])
+
+
+def test_cancellation_can_wait_then_report_without_contacting_an_unneeded_holder(tmp_path, models):
+    play = opened(
+        tmp_path, models, on("A3", "merchant", "What amount did you agree to collect?"), WAIT
+    )
+    assert trace(play, "action_result")[-1]["outcome"] == "waiting"
+    models.queue("write_memory", {"updates": []})
+    models.queue("decide", act("report_to_manager"))
+    models.queue("write_report", REPORT)
+    asyncio.run(play.reply("merchant", "30. The customer refused when asked to pay 40."))
+    recipients = {message["who"] for message in play.transcript()}
+    assert "To Branch Manager" in recipients
+    assert "To Parcel holder" not in recipients
 
 
 def test_the_case_question_limit_takes_asking_off_the_list(tmp_path, models, monkeypatch):
@@ -462,4 +483,3 @@ def test_points_fold_from_events_in_order():
     )
     # A follow-up that is still waiting is "asked", not yet unavailable.
     assert points["A5"].state == "asked" and points["A5"].asked == ("Q1", "Q2")
-    assert not case_points.enough_to_act(points)

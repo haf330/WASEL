@@ -19,8 +19,9 @@ only on a newer message (AM3). Code also keeps the question limits: an ask names
 one question per point and person (M167 replaced AM7's one follow-up), 3 question rounds per
 person before the report (a 4th was
 tried on 2026-11-22 and removed on 2026-11-23), and a safety stop at 8 for the whole case
-(AM4). Once every core point is settled, unavailable or disputed, no more questions are asked
-(AM6). The decider's view lists the playbook's tests only once touched (M167): untouched, they
+(AM4). Core points record evidence for the report. Completing them does not restrict questions
+(M176).
+The decider's view lists the playbook's tests only once touched (M167): untouched, they
 read as a to-do list and drew checklist questions after a full first answer.
 """
 
@@ -324,8 +325,3 @@ def view(points: dict[str, Point]) -> list[dict]:
                 }
             )
     return shown
-
-
-def enough_to_act(points: dict[str, Point]) -> bool:
-    """AM6: every core point is settled, unavailable or disputed."""
-    return all(point.state in DONE for point in points.values() if point.core)

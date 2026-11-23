@@ -236,17 +236,18 @@ Code keeps these limits, before the report only:
 - one request to the driver to try again on this trip (`call_requested`, M166), and another
   once someone other than the driver has replied since the last one (M168); such a request stays
   open past the driver's 3 rounds while someone else replied after WASEL last wrote to the driver
-  (M169), still within "enough to act" and the case stop;
+  (M169), within the case stop;
 - 3 question rounds per person (reminders, the details check and the manager do not count; a 4th
   was tried on 2026-11-22, used by the agent, and removed on 2026-11-23);
 - the rounds and the safety stop count only questions since the latest watched agreed step
   (M163): following up that step starts a new count;
 - a safety stop at 8 questions for the case, which flags it `question_limit` for staff.
 
-Once every core point is settled, disputed or unavailable, there is enough to act: asking leaves
-the decider's tools, so it reports, watches quietly or closes.
+Core points describe what the report covers. Completing them leaves questions and otherwise
+allowed retries available (M176). The Decider uses the evidence and the next decision to judge
+whether an action would help.
 
-The decider sees the points, the question rounds and "enough to act". Since M167 (2026-11-23) a
+The decider sees the points and the question rounds. Since M167 (2026-11-23) a
 playbook test is listed in its points only once asked or answered; untouched tests stay in
 `playbook`, so they are not read as a to-do list, and a question may still name one. It also gets the newest
 six messages plus those the open points cite; `read_transcript` shows every message for the
@@ -266,8 +267,8 @@ Each tool has its own description and only its own fields:
 
 Code builds the list for each decision, so a tool not offered is not in the schema; an answer
 that names one is sent back with a short reason. Before the report, a person leaves `ask` once
-they used their 3 rounds, and `ask` and `request_call` leave the list once there is enough to
-act or the case reached 8 questions (the hand to staff on an ask past 8 stays as a backstop).
+they used their 3 rounds, and `ask` and `request_call` leave the list at 8 questions for the
+case (the hand to staff on an ask past 8 stays as a backstop).
 `wait_for_reply` is offered only while someone owes a reply, or the manager's decision or the
 decided step is awaited. A delay that must report loses watch and close.
 
@@ -287,32 +288,24 @@ and every message. The tool list (each tool's schema and description, and the st
 its own version, `coordination-tools:<hash>`, part of the prompt version and the release
 fingerprint (`coordination_tools`) and recorded on each traced decision.
 
-**Instructions (M158).** The points design has its own decide prompt
-(`investigation/prompts/points/`): a shared part (who WASEL is, the people, the hard limits, how
-to weigh accounts and times, the case points, how to decide, the shared voice and three short
-invented worked decisions) plus the current stage's section (investigating, after the report,
-manager task, following up), each with its goal, how to work and when to move on. Code picks the
-section from the case file's `stage` (a `manager_instruction` makes it the manager task). Per
-card text is in `prompts/points/cards.json`; advice for one recorded reason is in the playbook
-(`advice`, M159), shown in both designs. Rules that code enforces are
-not repeated. Since M161 (2026-11-22) the points design may ask when the customer can receive
-the parcel when the answer would change what happens (this trip, or what the manager must
-arrange and nobody has said), and its view of the playbook says so for the customer's receiving
-limit; it proposes and promises no time. "Notes" keeps "never ask". Since M165 (2026-11-23), when
-first-hand accounts disagree on whether something happened at all, the points decider asks
-nothing more about that event and reports both accounts: WASEL cannot establish the truth between
-people's accounts (conflicting accounts, mistakes or lies); the Branch Manager judges. Since
-M167 (2026-11-23) the cause-testing rules ("test one possible cause from `playbook`", "ask the
-merchant when a playbook test needs their information") give way to judgment: ask only what the
-next step needs; when an account already explains what happened, use it; ask the merchant when
-they may know something that changes the next step. The prompt runs about
-1,600–2,300 words (the old one 3,160–3,620), with at most 10
-"do not"/"never". The "notes" prompts are pinned by a hash test and do not change.
+**Instructions (M158, revised by M170–M177).** The points prompt shares a goal, evidence
+guidance, role limits, output instructions and one worked decision. Code adds the current
+stage and the delay or cancellation card. The case is supplied as background with the
+relevant playbook, conversation messages, and current state followed by the decision request.
+The playbook suggests explanations, checks and actions. A detail for the same address can help
+a retry. A change to the order record goes to the Branch Manager.
 
-Tested offline with scripted models only (`tests/integration/test_investigation_points.py`,
-`tests/integration/test_investigation_tools.py`, `tests/integration/test_investigation_instructions.py`).
-Neither the points memory, the tools nor the instructions have run on a live model yet (owner,
-2026-11-22).
+The Decider prioritizes a feasible same-trip recovery, asks for facts that could change the
+next action or manager decision, and leaves other uncertainties visible. It reports a rejected
+cancellation once further reachable holders are unlikely to change the manager's decision.
+Points mode can wait on a relevant reply without contacting every reachable holder. It skips
+standalone detail checks to holders who have not been contacted. Existing limits on who can be
+asked, report and watch rules, the structured output, and the notes prompts still apply.
+
+Offline checks cover the points memory, tool limits, prompt assembly and cancellation handoff
+(`test_investigation_points.py`, `test_investigation_tools.py`, and
+`test_investigation_instructions.py`). Single-decision live comparisons use the configured Luna
+model with fixed case inputs. Full-story acceptance of this prompt revision is pending.
 
 ### Live model
 

@@ -186,7 +186,7 @@ def _part(content: dict, *, mark: bool) -> dict:
     return {"role": "user", "content": [block]}
 
 
-def case_file_messages(content: dict) -> list[dict]:
+def case_file_messages(content: dict, *, decide: bool = False) -> list[dict]:
     """The case file as user messages: background, each message, then the current state."""
     background = {"case_file": CASE_FILE_PARTS} | {
         key: content[key] for key in BACKGROUND if key in content
@@ -200,7 +200,10 @@ def case_file_messages(content: dict) -> list[dict]:
         _part({"messages_part": message}, mark=n == len(messages) - 1)
         for n, message in enumerate(messages)
     ]
-    parts.append(_part({"current_state": rest}, mark=False))
+    final = {"current_state": rest}
+    if decide:
+        final["decision_request"] = "Choose one allowed action for the current case."
+    parts.append(_part(final, mark=False))
     return parts
 
 
@@ -521,7 +524,7 @@ class ModelCalls:
         stage = decision_stage(content) if memory == "points" else "investigating"
         messages = [{"role": "system", "content": prompts_for(card, memory, stage)[name]}]
         if name in SPLIT_CALLS and isinstance(content, dict):
-            messages += case_file_messages(content)
+            messages += case_file_messages(content, decide=name == "decide" and memory == "points")
         else:
             messages.append(
                 {"role": "user", "content": json.dumps(content, ensure_ascii=False, default=str)}
@@ -638,16 +641,39 @@ def question_id(raw: str) -> str:
 PLAYBOOK = json.loads((HERE / "playbook.json").read_text(encoding="utf-8"))
 
 
-def _with_then(causes: list, then: str) -> list:
+def _with_then(causes: list, then: str, *, points: bool) -> list:
     """Each cause with what to do once it is established, then the card's next step (M159 P5):
     the action is shared data; each playbook says what follows it."""
+    if points:
+        return [
+            {
+                **cause,
+                "when_established": (
+                    "A missing detail for the same address may help the driver finish this trip. "
+                    "A change to the address on the order goes to the Branch Manager."
+                ),
+            }
+            if cause["id"] == "C_ADDRESS_INCOMPLETE"
+            else cause
+            for cause in causes
+        ]
     return [
         {**cause, "when_established": f"{cause.get('when_established', '')} {then}".strip()}
         for cause in causes
     ]
 
 
-def playbook_for(reason: str | None) -> dict:
+POINTS_PLAYBOOK_NOTE = (
+    "Possible explanations and checks for this recorded reason. Use the ones that could change "
+    "the next feasible action or manager decision. Use accounts already given and follow the "
+    "evidence when it points to a different obstacle."
+)
+
+
+POINTS_TRIP_NOTE = "Check a remaining condition only if it could change a feasible next action."
+
+
+def playbook_for(reason: str | None, *, points: bool = False) -> dict:
     """The cause-based playbook for the recorded reason: possible causes, the questions that test
     each and when they apply, and what to do once one is established (owner, 2026-11-13). Help,
     not a script; drafts, not company rules (T009). Built from playbook.json.
@@ -656,14 +682,18 @@ def playbook_for(reason: str | None) -> dict:
     specific = PLAYBOOK["reasons"].get(reason, {})
     book = {
         "recorded_reason": reason,
-        "note": PLAYBOOK["note"],
+        "note": POINTS_PLAYBOOK_NOTE if points else PLAYBOOK["note"],
         "first": general["first"],
         "checks": general["checks"],
         "customer_side": general["customer_side"],
         "possible_causes": _with_then(
-            general["causes"] + specific.get("causes", []), PLAYBOOK["then"]
+            general["causes"] + specific.get("causes", []), PLAYBOOK["then"], points=points
         ),
-        "after_the_cause": general["after_the_cause"],
+        "after_the_cause": (
+            {**general["after_the_cause"], "note": POINTS_TRIP_NOTE}
+            if points
+            else general["after_the_cause"]
+        ),
         "report_topics_only": general["report_topics_only"],
     }
     if specific.get("advice"):
@@ -674,7 +704,7 @@ def playbook_for(reason: str | None) -> dict:
 DELAY_PLAYBOOK = json.loads((HERE / "delay_playbook.json").read_text())
 
 
-def delay_playbook_for(reason):
+def delay_playbook_for(reason, *, points: bool = False):
     """The same parts as the cancellation playbook, with the delay's first step, note and next
     step, plus the delay-only causes for the reason, all as data (M159 P3)."""
     general = PLAYBOOK["general"]
@@ -687,15 +717,21 @@ def delay_playbook_for(reason):
     book = {
         "recorded_reason": reason,
         "draft_status": DELAY_PLAYBOOK["status"],
-        "note": DELAY_PLAYBOOK["note"],
+        "note": POINTS_PLAYBOOK_NOTE if points else DELAY_PLAYBOOK["note"],
         "first": DELAY_PLAYBOOK["first"],
         "matching_cancellation_reasons": DELAY_PLAYBOOK["matching_cancellation_reasons"],
         "checks": general["checks"],
         "customer_side": general["customer_side"],
         "possible_causes": _with_then(
-            general["causes"] + specific.get("causes", []) + extra, DELAY_PLAYBOOK["then"]
+            general["causes"] + specific.get("causes", []) + extra,
+            DELAY_PLAYBOOK["then"],
+            points=points,
         ),
-        "after_the_cause": general["after_the_cause"],
+        "after_the_cause": (
+            {**general["after_the_cause"], "note": POINTS_TRIP_NOTE}
+            if points
+            else general["after_the_cause"]
+        ),
     }
     if specific.get("advice"):
         book["advice"] = specific["advice"]
@@ -997,19 +1033,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         )
 
     async def _ask_with_points(self, case, tools, stage, asks) -> list[str] | None:
-        """M156 guards before any question goes out (AM4, AM6). Returns problems, or None to go on
+        """Question limits before a question goes out (AM4). Returns problems, or None to go on
         with the asks (each then names a point the caller records)."""
         if not self._limits_apply(tools, stage):
             return None
         points = self._points(tools)
-        if case_points.enough_to_act(points):
-            return [
-                refuse(
-                    "enough_to_act",
-                    "Every core point is settled, disputed or unavailable: you have enough to act. "
-                    "Report, quietly watch an agreed next step, or close; no more questions.",
-                )
-            ]
         if sum(self._rounds(tools).values()) >= case_points.ROUNDS_PER_CASE:
             issue = (
                 f"The case reached {case_points.ROUNDS_PER_CASE} questions before a report "
@@ -1125,10 +1153,8 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     def _retry_past_rounds(self, tools, stage) -> bool:
         """M169 (owner, 2026-11-23): once the driver used their rounds, a try-again request stays
         open while someone else replied after WASEL's last question or request to the driver; it
-        asks them to act, not another question. "Enough to act" and the case stop still apply."""
+        asks them to act, not another question. The case stop still applies."""
         if not self._limits_apply(tools, stage):
-            return False
-        if case_points.enough_to_act(self._points(tools)):
             return False
         if sum(self._rounds(tools).values()) >= case_points.ROUNDS_PER_CASE:
             return False
@@ -1323,10 +1349,10 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 "explain the failure, consider whether a recorded fact behind your next step "
                 "needs checking.",
             }
-        view["playbook"] = playbook_for(self._reason(tools))
+        view["playbook"] = playbook_for(self._reason(tools), points=self._points_mode())
         if not is_cancellation(tools.store, tools.case):
             view["rules_card"] = "delay"
-            view["playbook"] = delay_playbook_for(self._reason(tools))
+            view["playbook"] = delay_playbook_for(self._reason(tools), points=self._points_mode())
             current = tools.store.load_case(tools.merchant_id, tools.case.case_id)
             view["agreed_next_step"] = (
                 current.delay_watch.model_dump(mode="json") if current.delay_watch else None
@@ -1405,7 +1431,6 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             "used": used,
             "applies": tools._proposal() is None and not self._manager_task(tools),
         }
-        view["enough_to_act"] = case_points.enough_to_act(points)
         if getattr(tools, "show_all_messages", False):
             return
         cited = {
@@ -1432,7 +1457,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         for key in ("stage", "your_last_thinking", "playbook"):
             view.pop(key, None)
         if self._points_mode():
-            for key in ("question_rounds", "enough_to_act", "messages_left_out"):
+            for key in ("question_rounds", "messages_left_out"):
                 view.pop(key, None)
         view["handoff_issues"] = [e.data["issue"] for e in self._events(tools, "open_handoff")]
         view["decision_basis"] = self._last(tools, "thinking")
@@ -1650,11 +1675,9 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
 
     def _askable(self, tools, stage, ask_to) -> tuple:
         """T2 with points: a person leaves `ask` once they used their rounds, and everyone does
-        once there is enough to act or the case reached its question limit."""
+        once the case reached its question limit."""
         if not self._limits_apply(tools, stage):
             return ask_to
-        if case_points.enough_to_act(self._points(tools)):
-            return ()
         used = self._rounds(tools)
         if sum(used.values()) >= case_points.ROUNDS_PER_CASE:
             return ()
@@ -1695,6 +1718,8 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         return results[-1].data if results else None
 
     async def _tool_steps(self, case, tools, stage) -> WakeOutcome:
+        # M177: waiting for a relevant reply does not require contacting every earlier holder.
+        tools.checked_everyone_asked = True
         refused_in_a_row = 0
         for _ in range(base.MAX_STEPS_PER_WAKE):
             view = self._open_file(tools, stage, [])
@@ -1887,7 +1912,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 tools.store.require_delay_report(
                     tools.merchant_id, case.case_id, action.report_reason
                 )
-            await self._send_confirmations(case, tools)
+            await self._send_confirmations(case, tools, contacted_holders_only=True)
             _, refused = await self._report(case, tools)
             return refused
         if tool == "hand_to_staff":
@@ -1929,7 +1954,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             )
             return refused
         if not is_watching(tools.store, case):
-            await self._send_confirmations(case, tools)
+            await self._send_confirmations(case, tools, contacted_holders_only=True)
         _, refused = await self._run(
             tools,
             AgentAction(thought="open", tool="wait", reason=(decision_reason(tools) or "wait")),

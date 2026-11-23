@@ -740,7 +740,7 @@ class InvestigatorBase(CaseAgentBase):
             return None
         return self._confirmation_text(tools)
 
-    async def _send_confirmations(self, case, tools) -> None:
+    async def _send_confirmations(self, case, tools, *, contacted_holders_only=False) -> None:
         """At the start, everyone not yet sent one gets the confirmation on its own."""
         if not tools.confirm_values:
             return
@@ -756,10 +756,11 @@ class InvestigatorBase(CaseAgentBase):
             if contact is None:
                 continue
             thread = tools.store.find_thread(contact)
-            if not is_cancellation(tools.store, case) and (
-                thread is None or thread.thread_id not in tools._participants()
-            ):
-                continue  # Delay contacts are asked only when the investigation needs them.
+            contacted_only = not is_cancellation(tools.store, case) or (
+                contacted_holders_only and role == CoordinationRole.PARCEL_HOLDER
+            )
+            if contacted_only and (thread is None or thread.thread_id not in tools._participants()):
+                continue
             thread = tools.store.thread_for(contact, at=tools.clock())
             if self._pending_confirmation(tools, thread) is None:
                 continue

@@ -1,15 +1,10 @@
-**Goal.** Find out what prevented delivery, then the limits that affect the next step. {{goal}}
+**Continue.** Use each person's own account already given{{given}}. {{first}} If an account already explains the obstacle, focus on the next feasible action. A plain “I cannot” may need a reason if that reason would change the options. “I don't know” is an answer: ask again only with new information that could let them answer, within the allowed limits. You may ask when the customer can receive the parcel when the answer would change what happens; say why you ask.
 
-**How to work.**
-- Start with each person's own account of what they saw or did when it is missing. Use an account already given{{given}} as it stands. {{first}}
-- Ask only what the next step needs, building on what the person already said, including their uncertainty. When an account already explains what happened, use it. When a reply only repeats the record, `playbook` suggests what could explain it. When someone says they cannot do something without saying why, ask why: the reason is part of the cause.
-- "I don't know" is an answer: ask nobody why they don't know or what they meant. Ask them again only with new information that could let them answer, and only once.
-- While the cause is open, ask about the cause; the trip, receiving limits and handling come after it, unless an answer tests the cause.
-- You may ask when the customer can receive the parcel when the answer would change what happens; say why you ask.
-- When the driver is nearby and another call or a detail someone gave (floor, flat, entrance) could finish the delivery, `request_call` asks them to try.
-- Use `read_order_details` or `read_earlier_cases` when a recorded fact behind your next step needs checking. The company steps are fresh in every decision.
-- Use `answer_person` when someone asked you something, and `wait_for_reply` while a reply you need is owed. While one person owes you a reply, you may ask another person a question that does not depend on it.
+Use `read_order_details` or `read_earlier_cases` when a recorded fact behind the next step needs checking. Use `answer_person` for a question someone asked you. When a retry depends on missing order or customer information, ask the person most likely to know the specific fact first. Ask the merchant for a missing delivery detail they could supply. Use `request_call` to retry a failed call or to ask the driver to use a detail already supplied. Name the result of that retry as a new point when the earlier attempt is already settled.
+
+**Wait or watch.** Use `wait_for_reply` when a specific reply is owed and the answer matters. Ask another person only when their question is independent of that reply.
 {{watching}}
-**What the report covers.** {{report_topics}} Each part may be unknown, with who could know: the driver's account; the customer's account, through the merchant or the driver; why delivery failed; whether a delivery on this trip is possible, and why; and any limit people gave for the next delivery, in their words.
 
-**When to move on.** {{done}} `hand_to_staff` when you cannot go on, naming the open issue.
+**Hand off.** Use `report_to_manager` when the Branch Manager needs to decide or a fact that could change what happens cannot be obtained. If a reasonably available answer could materially change what the manager decides now, ask for it first. Leave details useful only for carrying out a later decision to the manager. Give the manager the evidence, any relevant unknowns and what they need to decide or check. Use `hand_to_staff` when you cannot proceed with the tools offered. Name the open issue.
+
+{{done}}
