@@ -394,6 +394,8 @@ def test_supported_prices_are_exact_and_quotes_unchanged(flow, quote, value):
         ("18,45", "18.45", "Ambiguity"),
         ("20 or 30", "20", "Ambiguity"),
         ("20 USD LBP", "20", "Ambiguity"),
+        ("20 dollar lira", "20", "Ambiguity"),
+        ("20 liraat", "20", "Invalid evidence"),
     ],
 )
 def test_unsupported_mismatched_and_ambiguous_prices_hold(flow, quote, value, reason):
@@ -557,6 +559,12 @@ def with_default_currency(intake, currency):
         ("el 7seb 17 dollar", "17", "USD"),
         ("الحساب 23 دولار", "23 دولار", "USD"),
         ("el 7seb 17000 lbp", "17000 lbp", "LBP"),
+        # OC9 (owner, 2026-11-23, fresh chat az-f2): Arabizi writes the pound in Latin letters.
+        ("el se3r 1500000 lira", "1500000 lira", "LBP"),
+        ("el 7sab 900000 Lira", "900000 Lira", "LBP"),
+        ("el 7sab 250000 liras", "250000 liras", "LBP"),
+        ("el 7sab 750000 leira", "750000 leira", "LBP"),
+        ("el 7sab 600000 lera", "600000 lera", "LBP"),
     ],
 )
 def test_currency_stated_with_the_cited_price_is_recorded_when_the_model_omits_it(

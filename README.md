@@ -155,7 +155,7 @@ Local synthetic workflow, not production. Details live in `docs/`:
   or leaves the order's one reply language is replaced by a fixed reply (OC1–OC4,
   `docs/service.md`). A currency written with the cited price is recorded even when the
   reading leaves it out, and a leading "the address" label is not kept in the address
-  (OC7). Bounded concurrency
+  (OC7). Arabizi `lira` (also `liras`, `leira`, `lera`) is read as LBP (OC9). Bounded concurrency
   (M139): front-door bursts (`max_turn_workers`, default `8`) and coordination wakes
   (`max_coordination_workers`, default `4`) run across distinct people and cases. Reply-triggered
   and scheduled wakes share the coordination pool. The running service releases intake workers

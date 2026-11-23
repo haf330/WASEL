@@ -73,7 +73,10 @@ _PARCEL_SERVICE = {
     "ما بعرف": "unknown",
     "غير معروف": "unknown",
 }
-_CURRENCY = re.compile(r"(?<!\w)(?:usd|dollars?|دولار|lbp|ليرة|ل\.ل)(?!\w)|\$", re.I)
+# OC9 (owner, 2026-11-23): Arabizi writes the Lebanese pound in Latin letters ("lira").
+_CURRENCY = re.compile(
+    r"(?<!\w)(?:usd|dollars?|دولار|lbp|ليرة|ل\.ل|liras?|leira|lera)(?!\w)|\$", re.I
+)
 _LABEL = re.compile(
     r"^(?:order price|price|السعر النهائي(?!\w)|السعر|سعر الطلب|تصحيح السعر)\s*:?\s*", re.I
 )

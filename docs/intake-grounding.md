@@ -67,7 +67,8 @@ The complete bounded word vocabulary is:
 Interpretation folds case, whitespace and Arabic alef variants on a copy only.
 Optional leading labels are `order price`, `price`, `السعر النهائي`, `السعر`, `سعر الطلب` or
 `تصحيح السعر`, with an optional colon. Supported explicit currency tokens are
-`USD`, `$`, `dollar`, `dollars`, `دولار`, `LBP`, `ليرة`, `ل.ل`. `alf`/`الف` alone
+`USD`, `$`, `dollar`, `dollars`, `دولار`, `LBP`, `ليرة`, `ل.ل`, and the Arabizi `lira`,
+`liras`, `leira`, `lera` (OC9, owner 2026-11-23). `alf`/`الف` alone
 does not infer currency. A cited currency must agree with the effective explicit
 or trusted default currency. Conflicting quoted/adjacent currencies hold the price;
 removing an explicit currency cannot bypass a conflicting trusted default.
