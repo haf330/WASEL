@@ -98,8 +98,9 @@ class Ask(Record):
 
 
 class RequestCall(Record):
-    """Ask the driver to call the number on the order now and tell you the result: only when the
-    number they called was not that one, or after the number was corrected."""
+    """Ask the driver, once in a case, to try again on this trip and tell you what happened: call
+    the customer again on the number on the order (or the corrected one), or use a delivery detail
+    someone gave, such as the floor, flat or entrance. Changes no order record."""
 
     tool: Literal["request_call"]
     holder_step: int | None = None

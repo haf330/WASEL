@@ -222,15 +222,18 @@ settled, disputed or unavailable, folded from append-only trace events (`point_a
 
 After each reply a memory writer call (`write_memory`, Luna at low reasoning) proposes point
 updates. Code accepts one only when its quote is found word for word in the cited new reply;
-otherwise the answer goes back for correction. A vague point gets one follow-up, then becomes
-unavailable. Code also drops (and traces as `point_update_dropped`) a `vague` update for a
+otherwise the answer goes back for correction. A point still vague after two questions (to two
+people, M167) becomes unavailable. Code also drops (and traces as `point_update_dropped`) a `vague` update for a
 point no question asked the sender about, and an `unavailable` update from someone who is not
 among those who could know the point (live smoke check, 2026-11-22); the other updates are kept.
 
 Code keeps these limits, before the report only:
 - every question names the open point it serves;
 - a settled, disputed or unavailable point is not asked again;
-- one follow-up per point and person;
+- one question per point and person: a reply, however unclear, is that person's answer; they
+  are asked about it again only with new information, named as `new: …` (M167, replacing one
+  follow-up);
+- one request to the driver per case to try again on this trip (`call_requested`, M166);
 - 3 question rounds per person (reminders, the details check and the manager do not count; a 4th
   was tried on 2026-11-22, used by the agent, and removed on 2026-11-23);
 - the rounds and the safety stop count only questions since the latest watched agreed step
@@ -240,7 +243,9 @@ Code keeps these limits, before the report only:
 Once every core point is settled, disputed or unavailable, there is enough to act: asking leaves
 the decider's tools, so it reports, watches quietly or closes.
 
-The decider sees the points, the question rounds and "enough to act". It also gets the newest
+The decider sees the points, the question rounds and "enough to act". Since M167 (2026-11-23) a
+playbook test is listed in its points only once asked or answered; untouched tests stay in
+`playbook`, so they are not read as a to-do list, and a question may still name one. It also gets the newest
 six messages plus those the open points cite; `read_transcript` shows every message for the
 rest of the wake. The settings value is part of the version fingerprint.
 
@@ -266,7 +271,10 @@ decided step is awaited. A delay that must report loses watch and close.
 `ask` carries `to`, `point`, `question` (at most 160 characters) and two likely answers with
 what each changes (cause, report, manager decision or nothing); `holder_step` stays optional for
 an order with several holders, and a branch-staff question on a cancellation still names its
-custody gap (M94). There is no `check order_steps`: the company steps are read at every wake.
+custody gap (M94). `request_call` (M166, 2026-11-23) asks the driver, once in a case, to try
+again on this trip: call the customer again, or use a detail someone gave (floor, flat,
+entrance); no order record changes. The points decider's role limits say so; `roles.json` keeps
+the 2026-11-13 call-request limit for "notes". There is no `check order_steps`: the company steps are read at every wake.
 
 Every action returns `last_action` to the next decision: `tool`, `outcome` (done, refused or
 waiting), `code`, `detail` and the `message` number it sent. Refusal codes are fixed names in
@@ -290,7 +298,11 @@ arrange and nobody has said), and its view of the playbook says so for the custo
 limit; it proposes and promises no time. "Notes" keeps "never ask". Since M165 (2026-11-23), when
 first-hand accounts disagree on whether something happened at all, the points decider asks
 nothing more about that event and reports both accounts: WASEL cannot establish the truth between
-people's accounts (conflicting accounts, mistakes or lies); the Branch Manager judges. The prompt runs about
+people's accounts (conflicting accounts, mistakes or lies); the Branch Manager judges. Since
+M167 (2026-11-23) the cause-testing rules ("test one possible cause from `playbook`", "ask the
+merchant when a playbook test needs their information") give way to judgment: ask only what the
+next step needs; when an account already explains what happened, use it; ask the merchant when
+they may know something that changes the next step. The prompt runs about
 1,600–2,300 words (the old one 3,160–3,620), with at most 10
 "do not"/"never". The "notes" prompts are pinned by a hash test and do not change.
 

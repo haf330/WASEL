@@ -563,6 +563,50 @@ class ModelCalls:
         raise DependencyFailure("invalid_model_output")
 
 
+# M166 (owner, 2026-11-23: "Yes"): in the points design the driver may be asked once in a case to
+# try again on this trip, with another call or a detail someone gave; no order record changes.
+# The 2026-11-13 limits in roles.json stay as they are for the "notes" design.
+RETRY_ON_THIS_TRIP = (
+    "try again once on this trip when asked: call the customer again, or use a delivery detail "
+    "someone gave (floor, flat, entrance), and say what happened"
+)
+WASEL_RETRY = (
+    "ask the driver once in a case to try again on this trip: call the customer again, or use a "
+    "detail someone gave (floor, flat, entrance) that changes no order record"
+)
+OLD_HOLDER_CALL = (
+    "call the number on the order and report the result, when the number they called was not "
+    "that one or after the number was corrected"
+)
+OLD_WASEL_CALL = (
+    "request only a call to the number on the order before the manager decides, when the driver "
+    "called another number or after the number was corrected"
+)
+
+
+def points_role_limits(limits: dict) -> dict:
+    """The role limits the points decider reads: as roles.json, with M166's retry on this trip."""
+    changed = dict(limits)
+    for role, old, new in (
+        ("parcel_holder", OLD_HOLDER_CALL, RETRY_ON_THIS_TRIP),
+        ("wasel", OLD_WASEL_CALL, WASEL_RETRY),
+    ):
+        if role in changed:
+            can = [new if item == old else item for item in changed[role]["can"]]
+            changed[role] = {**changed[role], "can": can}
+    if "wasel" in changed:
+        changed["wasel"] = {
+            **changed["wasel"],
+            "cannot": [
+                "treat a person's proposal or agreement as permission to change records"
+                if item.startswith("treat a person's proposal or agreement")
+                else item
+                for item in changed["wasel"]["cannot"]
+            ],
+        }
+    return changed
+
+
 @dataclass(frozen=True)
 class _Question:
     """A question or call request from the points design's tools, as `_ask` reads one."""
@@ -979,6 +1023,17 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return []
         problems = []
         for ask in asks:
+            if ask.kind == "request" and any(
+                e.data.get("question_kind") == "request" for e in self._events(tools, "open_asked")
+            ):
+                problems.append(
+                    refuse(
+                        "call_requested",
+                        "The driver was already asked to try again in this case (M166): wait for "
+                        "the result, or report what they said.",
+                    )
+                )
+                continue
             named = (ask.point or "").strip()
             if not named:
                 problems.append(
@@ -1001,7 +1056,8 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 problems.append(
                     refuse(
                         "point_unknown",
-                        f"{named} is not a point of this case; use an `id` from `points`.",
+                        f"{named} is not a point of this case; use an `id` from `points` or "
+                        "a test `id` from `playbook`, or `new: <the fact>`.",
                     )
                 )
                 continue
@@ -1021,12 +1077,16 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 for e in self._events(tools, "point_asked")
                 if e.data["point"] == named and e.data["to"] == role
             ]
-            if len(asked_this) > case_points.FOLLOW_UPS_PER_POINT:
+            # M167: one question per point and person; their reply is their answer. A call
+            # request is another act, kept to one per case (M166).
+            if ask.kind != "request" and len(asked_this) >= case_points.ASKS_PER_POINT_AND_PERSON:
                 problems.append(
                     refuse(
-                        "point_followed_up",
-                        f"Point {named} was already asked of the {role} with one follow-up: put "
-                        "what is still missing in the report as unknown.",
+                        "point_asked_before",
+                        f"The {role} was already asked about {named}: their reply is their "
+                        "answer, and what it leaves open goes in the report as they said it. "
+                        "Ask them again only with new information that could let them answer, "
+                        "naming it in `new:`.",
                     )
                 )
                 continue
@@ -1210,6 +1270,8 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             view.pop(key, None)
         holder = view.pop("holder_on_record", None)
         view["role_limits"] = base.role_limits_for(tools.store, tools.case)
+        if self._points_mode():
+            view["role_limits"] = points_role_limits(view["role_limits"])
         if holder:
             view["record_shows"] = {
                 "parcel_with": holder,
@@ -1724,13 +1786,25 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             tools.show_all_messages = True
             return []
         if tool in ("ask", "request_call"):
+            point = action.point
+            known = self._points(tools) if self._points_mode() else {}
+            # A point written as "A4: what it is" or "A4 — …" names A4 (live runs, 2026-11-23).
+            lead = re.match(r"\s*([A-Z]\d{1,2})\s*[:—–-]\s", point or "")
+            if lead and lead.group(1) in known:
+                point = lead.group(1)
+            if tool == "request_call" and point.strip() not in known:
+                # M166: a try again is its own act; a free description becomes a new point rather
+                # than a refusal (live replay, 2026-11-23: "C_PHONE: whether …").
+                text = point.strip()
+                if not text.lower().startswith("new:"):
+                    point = f"new: {text or 'the result of trying again on this trip'}"
             question = _Question(
                 to="parcel_holder" if tool == "request_call" else action.to,
                 holder_step=action.holder_step,
                 kind="request" if tool == "request_call" else "question",
-                about=action.point,
+                about=point,
                 question=action.request if tool == "request_call" else action.question,
-                point=action.point,
+                point=point,
                 custody_gap=getattr(action, "custody_gap", None),
             )
             guarded = await self._ask_with_points(case, tools, stage, [question])

@@ -7,19 +7,21 @@ the decider adds with a reason. Each point has one state, folded from append-onl
 
 - open: not yet asked;
 - asked: a question naming it went out and no reply has settled it;
-- vague: a reply touched it without answering it (one follow-up allowed, AM7);
+- vague: a reply touched it without answering it (someone else who could know may be asked);
 - settled: a reply answered it; an exact quote and its message number are kept;
 - disputed: two first-hand accounts differ;
-- unavailable: the person who could know said they do not, the question limit was reached, or a
-  follow-up was still vague.
+- unavailable: the person who could know said they do not, the question limit was reached, or
+  two people were asked and it is still vague.
 
 A small model call (the memory writer) proposes updates after each reply; code accepts an update
 only when its quote is found word for word in the cited new message (AM2). A settled point changes
 only on a newer message (AM3). Code also keeps the question limits: an ask names an open point,
-one follow-up per point and person, 3 question rounds per person before the report (a 4th was
+one question per point and person (M167 replaced AM7's one follow-up), 3 question rounds per
+person before the report (a 4th was
 tried on 2026-11-22 and removed on 2026-11-23), and a safety stop at 8 for the whole case
 (AM4). Once every core point is settled, unavailable or disputed, no more questions are asked
-(AM6).
+(AM6). The decider's view lists the playbook's tests only once touched (M167): untouched, they
+read as a to-do list and drew checklist questions after a full first answer.
 """
 
 import re
@@ -39,7 +41,11 @@ WRITER_STATES = ("settled", "vague", "disputed", "unavailable")
 # points design failed more question limits, so back to 3 (owner, 2026-11-23: "Yes, fix both").
 ROUNDS_PER_PERSON = 3
 ROUNDS_PER_CASE = 8
-FOLLOW_UPS_PER_POINT = 1  # after the first question, per person
+# M167 (owner, 2026-11-23: "Yes, build 1, 2, 3, 5"): one question per point and person; a reply
+# is their answer. A re-ask in other words read as odd interrogation. Still vague once two people
+# were asked: unavailable.
+ASKS_PER_POINT_AND_PERSON = 1
+VAGUE_ASKS_BEFORE_UNAVAILABLE = 2
 
 # Core points: what every report for this kind of case covers (the decide prompt's report topics).
 # Each asks for one fact, so a clear answer settles it (owner, 2026-11-23: "and why" left clear
@@ -124,6 +130,9 @@ class Point(Record):
     message: int | None = None
     reason: str | None = None
     asked: tuple[str, ...] = ()  # question ids
+    asked_of: tuple[str, ...] = ()  # roles asked about it, in order
+    added: bool = False  # by the decider (`new:`)
+    test: bool = False  # one of the playbook's tests
 
 
 class MemoryUpdate(Record):
@@ -180,15 +189,16 @@ def catalogue(kind: str, playbook: dict, added=()) -> dict[str, Point]:
     for pid, label, who in OPTIONAL[kind]:
         points.setdefault(pid, Point(id=pid, label=label, core=False, who=who))
     for pid, label, who in _tests(playbook):
-        points.setdefault(pid, Point(id=pid, label=label, core=False, who=who))
+        points.setdefault(pid, Point(id=pid, label=label, core=False, who=who, test=True))
     for pid, label, who in added:
-        points.setdefault(pid, Point(id=pid, label=label, core=False, who=who))
+        points.setdefault(pid, Point(id=pid, label=label, core=False, who=who, added=True))
     return points
 
 
 def fold(points: dict[str, Point], events) -> dict[str, Point]:
     """Apply `point_asked` and `point_update` trace events in order (append-only memory)."""
     asks_by_point: dict[str, list[str]] = {}
+    roles_by_point: dict[str, list[str]] = {}
     for event in events:
         data = event.data
         pid = data.get("point")
@@ -197,7 +207,12 @@ def fold(points: dict[str, Point], events) -> dict[str, Point]:
         point = points[pid]
         if event.kind == "point_asked":
             asks_by_point.setdefault(pid, []).append(data["question"])
-            update = {"asked": tuple(asks_by_point[pid])}
+            if data.get("to"):
+                roles_by_point.setdefault(pid, []).append(data["to"])
+            update = {
+                "asked": tuple(asks_by_point[pid]),
+                "asked_of": tuple(roles_by_point.get(pid, ())),
+            }
             if point.state in ("open", "vague"):
                 update["state"] = "asked"
             points[pid] = point.model_copy(update=update)
@@ -210,11 +225,11 @@ def fold(points: dict[str, Point], events) -> dict[str, Point]:
                     "reason": data.get("why"),
                 }
             )
-    # AM7: still vague after its one follow-up is unavailable.
+    # Still vague after two people were asked: unavailable (M167; was AM7's one follow-up).
     for pid, point in points.items():
-        if point.state == "vague" and len(point.asked) > FOLLOW_UPS_PER_POINT:
+        if point.state == "vague" and len(point.asked) >= VAGUE_ASKS_BEFORE_UNAVAILABLE:
             points[pid] = point.model_copy(
-                update={"state": "unavailable", "reason": "still vague after a follow-up"}
+                update={"state": "unavailable", "reason": "still vague after two questions"}
             )
     return points
 
@@ -270,9 +285,18 @@ def screen(write: MemoryWrite, points: dict[str, Point], senders: dict[int, str]
     return kept, dropped
 
 
+def shown_to_decider(point: Point) -> bool:
+    """M167: an untouched playbook test stays in `playbook`, not in the list of things to find
+    out; every other point, and a test once asked or answered, is listed."""
+    return not point.test or point.state != "open" or bool(point.asked)
+
+
 def view(points: dict[str, Point]) -> list[dict]:
     """The decider's points table: open points in full first, finished ones short."""
-    order = sorted(points.values(), key=lambda p: (p.state in DONE, not p.core, p.id))
+    order = sorted(
+        (p for p in points.values() if shown_to_decider(p)),
+        key=lambda p: (p.state in DONE, not p.core, p.id),
+    )
     shown = []
     for point in order:
         if point.state in DONE:
@@ -295,6 +319,7 @@ def view(points: dict[str, Point]) -> list[dict]:
                     "label": point.label,
                     "who_could_know": list(point.who),
                     "asked": list(point.asked),
+                    "asked_of": list(point.asked_of),
                     **({"quote": point.quote, "message": point.message} if point.quote else {}),
                 }
             )

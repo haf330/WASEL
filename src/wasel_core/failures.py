@@ -360,6 +360,8 @@ REFUSAL_CODES = {
     "point_unknown": "A question named a point the case does not have.",
     "point_settled": "A question asked about a point already settled, disputed or unavailable.",
     "point_followed_up": "A point already had its one follow-up for that person.",
+    "point_asked_before": "The person was already asked about that point.",
+    "call_requested": "The driver was already asked to try again in this case.",
     "rounds_used": "The person already had their questions before the report.",
     "enough_to_act": "The case already had enough to act; no more questions.",
     "case_question_limit": "The case reached its question limit and went to staff.",

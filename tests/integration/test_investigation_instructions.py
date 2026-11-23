@@ -26,7 +26,8 @@ NOTES_HASHES = {
 STAGES = tuple(inv.STAGES)
 HARD_LIMITS = (
     "The customer is reached only through them",
-    "You promise nothing, offer no concession, change no order and give no delivery instruction",
+    # M166 (owner, 2026-11-23): the driver may be asked once to try again on this trip.
+    "You promise nothing, offer no concession and change no order",
     "You propose and promise no delivery day or time",
     "You record each account as given",
 )
@@ -92,6 +93,8 @@ def test_the_contradictions_and_enforced_rules_are_gone():
             text = points_prompt(card, stage)
             for gone in (
                 "one follow-up in total, to anyone",  # code: one per point and person
+                "one follow-up per point and person",  # M167: one question per point and person
+                "test one possible cause",  # M167: judgment, not testing
                 "Rejection message 0",  # a notes citation rule
                 "Speed and few messages",  # against the question limits
                 "160 characters",  # the schema enforces it
@@ -101,7 +104,7 @@ def test_the_contradictions_and_enforced_rules_are_gone():
                 "`ledger`",
             ):
                 assert gone not in text, (card, stage, gone)
-            assert "one follow-up per point and person" in text
+            assert "Ask each person about a point once" in text
 
 
 @pytest.mark.parametrize("card", list(inv.CARDS))
@@ -178,7 +181,10 @@ def test_reason_advice_is_in_the_playbook_for_both_designs(tmp_path):
 def test_asking_when_the_customer_can_receive_needs_a_reason_in_points_only(tmp_path):
     """M161 (owner, 2026-11-22): not bad in itself, bad when asked for no reason."""
     text = points_prompt("cancellation", "investigating")
-    assert "Ask when the customer can receive the parcel when the answer would change" in text
+    assert (
+        "You may ask when the customer can receive the parcel when the answer would change" in text
+    )
+    assert "say why you ask" in text
     models = Models()
     opened(tmp_path, models, STAFF)
     (c2,) = models.m["decide"].seen[0]["playbook"]["report_topics_only"]
@@ -202,7 +208,29 @@ def test_i_dont_know_is_an_answer():
         text = points_prompt(card, "investigating")
         assert "\"I don't know\" is an answer: ask nobody why they don't know" in text
         assert "only with new information that could let them answer" in text
-        assert "plainly says they cannot do something" in text
+        assert "says they cannot do something without saying why, ask why" in text
+
+
+def test_questions_rest_on_judgment_not_a_checklist():
+    """M167 (owner, 2026-11-23): fewer odd questions; ask only what the next step needs."""
+    for card in inv.CARDS:
+        text = points_prompt(card, "investigating")
+        assert "Ask only what the next step needs" in text
+        assert "When an account already explains what happened, use it." in text
+        assert "Ask each person about a point once" in text
+        assert "the playbook's tests stay in `playbook`" in text
+        assert "test one possible cause" not in text
+    assert "needs their information" not in points_prompt("delay", "investigating")
+
+
+def test_the_driver_may_be_asked_to_try_again_on_this_trip():
+    """M166 (owner, 2026-11-23): pass a detail someone gave or ask for another call, once."""
+    for card in inv.CARDS:
+        text = points_prompt(card, "investigating")
+        assert "ask the driver once to try again (`request_call`)" in text
+        assert "give no delivery instruction" not in text
+        assert "(floor, flat, entrance)" in text
+    assert "instruct delivery" in inv.prompts_for("delay")["decide"]  # notes frozen
 
 
 def test_a_disputed_event_is_not_asked_about():

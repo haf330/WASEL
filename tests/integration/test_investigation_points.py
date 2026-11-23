@@ -1,7 +1,8 @@
 """M156 (owner, 2026-11-22): the coordination agent's checked memory, offline with scripted models.
 
 Case points from code, a memory writer whose quotes code checks, question limits (a named open
-point, one follow-up per point and person, 3 rounds per person before the report, a case limit),
+point, one question per point and person (M167), 3 rounds per person before the report, a case
+limit),
 "enough to act", and the decider's working view. Since M157 the points design decides with the
 tools redesign (`test_investigation_tools.py`): thinking plus one action. Scripted models check
 mechanics, not reasoning quality; the old "notes" design stays the default.
@@ -88,8 +89,10 @@ def test_the_case_starts_with_code_drawn_points_and_the_points_prompt(tmp_path, 
     opened(tmp_path, models, STAFF)
     first = models.m["decide"].seen[0]
     ids = [p["id"] for p in first["points"]]
-    # Core points for a rejected cancellation, then the playbook's tests for "No Answer".
-    assert ids[:4] == ["A1", "A2", "A3", "A4"] and "K1" in ids and "E8" in ids
+    # Core points for a rejected cancellation, then the optional next-delivery limit. M167: the
+    # playbook's tests for "No Answer" stay in `playbook` until one is touched.
+    assert ids == ["A1", "A2", "A3", "A4", "A6"]
+    assert "K1" in case_points.catalogue("cancellation", first["playbook"])
     assert all(p["state"] == "open" for p in first["points"])
     assert first["question_rounds"]["limit_per_person"] == 3
     assert first["enough_to_act"] is False
@@ -103,7 +106,7 @@ def test_a_question_must_name_an_open_point_and_is_recorded_against_it(tmp_path,
         models,
         on("", "parcel_holder", "What happened?"),
         on("Z9", "parcel_holder", "What happened?"),
-        on("A1", "parcel_holder", "What happened when you tried to deliver?"),
+        on("A1: the holder's account", "parcel_holder", "What happened when you tried to deliver?"),
         on("new: whether the gate code works", "merchant", "Does the gate code work?"),
         WAIT,
     )
@@ -150,31 +153,62 @@ def test_the_memory_writer_settles_a_point_only_with_an_exact_quote(tmp_path, mo
     assert "called twice around 10am" in refused["detail"]
 
 
-def test_a_vague_point_gets_one_follow_up_then_is_unavailable(tmp_path, models):
+def test_a_vague_point_can_go_to_someone_else_then_is_unavailable(tmp_path, models):
+    """M167: a person is asked about a point once; still vague after two people, unavailable."""
     play = opened(tmp_path, models, on("A4", "parcel_holder", "Can you deliver today?"), WAIT)
     models.queue("write_memory", {"updates": [settle("A4", 3, "maybe later", state="vague")]})
-    models.queue("decide", on("A4", "parcel_holder", "By what time today?"), WAIT)
+    models.queue("decide", on("A4", "merchant", "Can the customer receive it today?"), WAIT)
     asyncio.run(play.reply("holder", "maybe later"))
     models.queue("write_memory", {"updates": [settle("A4", 5, "we will see", state="vague")]})
     models.queue("decide", on("A4", "parcel_holder", "Today or not?"), STAFF)
-    asyncio.run(play.reply("holder", "we will see"))
+    asyncio.run(play.reply("merchant", "we will see"))
     seen = models.m["decide"].seen
     a4 = next(p for p in seen[-2]["points"] if p["id"] == "A4")
-    assert a4["state"] == "unavailable" and a4["why"] == "still vague after a follow-up"
+    assert a4["state"] == "unavailable" and a4["why"] == "still vague after two questions"
     assert "Point A4 is unavailable" in seen[-1]["last_action"]["detail"]
 
 
-def test_one_follow_up_per_point_and_person(tmp_path, models):
+def test_one_question_per_point_and_person(tmp_path, models):
+    """M167 (owner, 2026-11-23): a re-ask in other words read as odd interrogation."""
     play = opened(tmp_path, models, on("K1", "parcel_holder", "Which number did you call?"), WAIT)
     models.queue("write_memory", {"updates": []}, {"updates": []})
-    models.queue("decide", on("K1", "parcel_holder", "Was it 03 000111?"), WAIT)
+    models.queue(
+        "decide",
+        on("K1", "parcel_holder", "Was it 03 000111?"),
+        on("new: the number now the merchant gave one", "parcel_holder", "Was it 03 000222?"),
+        WAIT,
+    )
     asyncio.run(play.reply("holder", "Thanks."))
-    models.queue("decide", on("K1", "parcel_holder", "Which one exactly?"), STAFF)
-    asyncio.run(play.reply("holder", "OK."))
-    last = models.m["decide"].seen[-1]["last_action"]
-    assert last["code"] == "point_followed_up"
-    assert "already asked of the parcel_holder with one follow-up" in last["detail"]
-    assert [a["question"] for a in trace(play, "point_asked")] == ["Q1", "Q2"]
+    seen = models.m["decide"].seen
+    refused = seen[-2]["last_action"]
+    assert refused["code"] == "point_asked_before"
+    assert "already asked about K1: their reply is their answer" in refused["detail"]
+    assert [a["point"] for a in trace(play, "point_asked")] == ["K1", "X1"]
+    k1 = next(p for p in seen[-1]["points"] if p["id"] == "K1")
+    assert k1["asked_of"] == ["parcel_holder"]  # shown once touched
+
+
+def test_the_driver_is_asked_to_try_again_once_in_a_case(tmp_path, models):
+    """M166 (owner, 2026-11-23): another call or a detail someone gave, for this trip, once."""
+    retry = act(
+        "request_call", point="C_PHONE: reach", request="Please call the customer again now."
+    )
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.queue("write_memory", {"updates": []}, {"updates": []})
+    models.queue("decide", retry, WAIT)
+    asyncio.run(play.reply("holder", "No answer at 10."))
+    models.queue("decide", retry, STAFF)
+    asyncio.run(play.reply("holder", "Still no answer."))
+    seen = models.m["decide"].seen
+    assert seen[-1]["last_action"]["code"] == "call_requested"
+    kinds = [a["question_kind"] for a in trace(play, "open_asked")]
+    assert kinds == ["question", "request"]
+    # A free description is not refused: it becomes a new point.
+    assert trace(play, "point_added")[0]["label"] == "C_PHONE: reach"
+    limits = seen[0]["role_limits"]
+    assert inv.RETRY_ON_THIS_TRIP in limits["parcel_holder"]["can"]
+    assert inv.WASEL_RETRY in limits["wasel"]["can"]
+    assert inv.OLD_WASEL_CALL not in limits["wasel"]["can"]
 
 
 def test_three_rounds_per_person_before_the_report(tmp_path, models):
@@ -329,7 +363,7 @@ def test_vague_needs_a_question_and_unavailable_needs_someone_who_could_know(tmp
     assert "nobody asked the parcel_holder about K1" in dropped["K1"]
     assert "merchant is not among who could know E5" in dropped["E5"]
     last = {p["id"]: p for p in models.m["decide"].seen[-1]["points"]}
-    assert last["K1"]["state"] == "open" and last["E5"]["state"] == "open"
+    assert "K1" not in last and "E5" not in last  # still untouched tests: not listed (M167)
 
 
 def test_the_screen_keeps_vague_on_an_asked_point_and_unavailable_from_who_could_know():
