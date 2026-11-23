@@ -28,6 +28,14 @@ from wasel_core.domain.logistics import (
     CompanyOrderReadRequest,
 )
 from wasel_core.domain.lookup import CompanyOrderLookupRequest, CompanyOrderLookupResult
+from wasel_core.domain.order_change import (
+    CompanyOrderChangeLookupRequest,
+    CompanyOrderChangeLookupResult,
+    CompanyOrderChangeRequest,
+    CompanyOrderChangeResult,
+    OpenOrdersRequest,
+    OpenOrdersResult,
+)
 from wasel_core.domain.pickup import (
     AwaitingPickupOrdersResult,
     MerchantPickupProfileResult,
@@ -290,3 +298,51 @@ class SimulatorHTTPClient:
             "active coordination orders",
             {"merchant_id": request.account_context.merchant_id},
         )
+
+    async def list_open_orders(self, request):
+        request = OpenOrdersRequest.model_validate_json(request.model_dump_json())
+        identity = {"merchant_id": request.account_context.merchant_id}
+        return await self._read(
+            "/v1/orders/open", request, OpenOrdersResult, "open orders", identity
+        )
+
+    async def change_order(self, request):
+        """One send; an unclear transport outcome is unknown and must be looked up (AM7)."""
+        request = CompanyOrderChangeRequest.model_validate_json(request.model_dump_json())
+        try:
+            return await asyncio.to_thread(
+                self._call, "/v1/orders/change", request, CompanyOrderChangeResult
+            )
+        except (InvalidSimulatorResponse, URLError, OSError, HTTPException):
+            return CompanyOrderChangeResult(
+                change_reference=request.change_reference,
+                company_order_number=request.company_order_number,
+                input_fingerprint=request.fingerprint(),
+                status="unknown",
+                recorded_at=self.clock(),
+                reason="Synthetic change transport did not establish the outcome",
+            )
+
+    async def lookup_change(self, request):
+        request = CompanyOrderChangeLookupRequest.model_validate_json(request.model_dump_json())
+        fields = dict(
+            change_reference=request.change_request.change_reference,
+            input_fingerprint=request.fingerprint(),
+            evaluated_at=self.clock(),
+        )
+        try:
+            return await asyncio.to_thread(
+                self._call, "/v1/orders/change-lookup", request, CompanyOrderChangeLookupResult
+            )
+        except InvalidSimulatorResponse:
+            return CompanyOrderChangeLookupResult(
+                **fields,
+                status="invalid_company_data",
+                reason="Unusable synthetic change lookup response",
+            )
+        except (URLError, OSError, HTTPException):
+            return CompanyOrderChangeLookupResult(
+                **fields,
+                status="temporarily_unavailable",
+                reason="Synthetic change lookup transport unavailable",
+            )

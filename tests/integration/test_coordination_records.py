@@ -330,11 +330,12 @@ def test_v2_simulator_upgrades_and_keeps_orders(tmp_path):
         con.execute("DROP TABLE order_details")
         con.execute("DROP TABLE order_steps")
         con.execute("DROP TABLE cancellation_rejections")
+        con.execute("DROP TABLE order_changes")
         con.execute("ALTER TABLE orders DROP COLUMN delivery_branch")
         con.execute("PRAGMA user_version=2")
     SimulatorState(path)
     with sqlite3.connect(path) as con:
-        assert con.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert con.execute("PRAGMA user_version").fetchone()[0] == 5
         assert con.execute("SELECT number,delivery_branch FROM orders").fetchone() == (number, None)
 
 

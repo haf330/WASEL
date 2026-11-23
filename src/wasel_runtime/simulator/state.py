@@ -12,10 +12,11 @@ from wasel_core.memory.database import enable_wal_mode
 from wasel_core.memory.errors import InvalidMemory, MemoryUnavailable
 
 SIMULATOR_ID = 0x5753494D
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 # Version 2 adds synthetic entry source and pickup status. Not company statuses.
 # Version 3 adds synthetic order steps, delivery branch and CRM rejection events.
 # Version 4 adds synthetic current and first-submitted order details.
+# Version 5 adds synthetic order changes (AM1-AM9, assumed; T003).
 UPGRADES = {
     2: (
         "ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'wasel'",
@@ -33,6 +34,12 @@ UPGRADES = {
     4: (
         "CREATE TABLE order_details (number TEXT PRIMARY KEY,current TEXT NOT NULL, "
         "submitted TEXT)",
+    ),
+    5: (
+        "CREATE TABLE order_changes (sequence INTEGER PRIMARY KEY,reference TEXT UNIQUE NOT NULL, "
+        "number TEXT NOT NULL,fingerprint TEXT NOT NULL,change TEXT NOT NULL, "
+        "applied INTEGER NOT NULL,payload TEXT NOT NULL)",
+        "CREATE INDEX order_change_numbers ON order_changes(number,applied)",
     ),
 }
 PICKUP_STATUSES = ("awaiting_pickup", "collected")
@@ -158,6 +165,7 @@ class SimulatorState:
                 "order_steps",
                 "cancellation_rejections",
                 "order_details",
+                "order_changes",
             ):
                 con.execute(f"DELETE FROM {table}")
             con.execute("UPDATE meta SET value=? WHERE key='epoch'", (uuid4().hex,))

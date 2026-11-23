@@ -11,10 +11,17 @@ from wasel_core.domain.coordination_reads import (
 from wasel_core.domain.creation import CompanyOrderCreationRequest
 from wasel_core.domain.logistics import CompanyOrderReadRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
+from wasel_core.domain.order_change import (
+    CompanyOrderChangeLookupRequest,
+    CompanyOrderChangeRequest,
+    OpenOrdersRequest,
+)
 from wasel_core.domain.pickup import PickupReadRequest
+from wasel_core.domain.records import utc_now
 from wasel_core.domain.validation import CompanyOrderValidationRequest
 from wasel_core.memory.errors import MemoryFailure
 from wasel_runtime.simulator.accounts import SimulatedAccounts
+from wasel_runtime.simulator.change import SimulatedOrderChange
 from wasel_runtime.simulator.coordination import SimulatedCoordination
 from wasel_runtime.simulator.creation import SimulatedCreation
 from wasel_runtime.simulator.fixtures import load_catalogs
@@ -38,6 +45,7 @@ class SimulatedCompany:
         self.lookup = SimulatedLookup(self.accounts, self.state)
         self.pickup = SimulatedPickup(self.accounts, self.state)
         self.coordination = SimulatedCoordination(self.accounts, self.state)
+        self.changes = SimulatedOrderChange(self.accounts, self.state)
 
     def for_scenario(self, name=None):
         return SimulatedCompany(self.settings, scenario=name, catalogs=self.catalogs)
@@ -90,3 +98,20 @@ class SimulatedCompany:
     async def list_active_coordination_orders(self, request):
         request = ActiveCoordinationOrdersRequest.model_validate_json(request.model_dump_json())
         return await asyncio.to_thread(self.coordination.active_orders, request, self.scenario)
+
+    async def list_open_orders(self, request):
+        request = OpenOrdersRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.changes.open_orders, request, self.scenario)
+
+    async def change_order(self, request):
+        request = CompanyOrderChangeRequest.model_validate_json(request.model_dump_json())
+        try:
+            return await asyncio.to_thread(self.changes.change, request, self.scenario)
+        except MemoryFailure:
+            return self.changes.report(
+                request, "unknown", utc_now(), reason="Synthetic state commitment uncertain"
+            )
+
+    async def lookup_change(self, request):
+        request = CompanyOrderChangeLookupRequest.model_validate_json(request.model_dump_json())
+        return await asyncio.to_thread(self.changes.lookup, request, self.scenario)

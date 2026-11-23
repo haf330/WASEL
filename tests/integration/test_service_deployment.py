@@ -21,6 +21,7 @@ from wasel_runtime.intake_turn import IntakeUsage
 from wasel_runtime.serve import ensure_service_storage
 from wasel_runtime.service import Service
 from wasel_runtime.settings import ServiceSettings, load_settings
+from wasel_runtime.simulator.state import SCHEMA_VERSION as SIMULATOR_SCHEMA
 
 
 def _copy_settings(tmp_path: Path, *, with_models: bool = False) -> Path:
@@ -404,7 +405,7 @@ def test_db_backup_writes_manifest_and_verify_detects_tampering(tmp_path, compan
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["manifest_version"] == 1
     assert manifest["application_schema_version"] == SCHEMA_VERSION
-    assert manifest["simulator_schema_version"] == 4
+    assert manifest["simulator_schema_version"] == SIMULATOR_SCHEMA
     assert manifest["app_package_version"]
     assert "online_snapshot_note" in manifest
 

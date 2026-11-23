@@ -59,6 +59,8 @@ class Scenario(Record):
     description: Text
     duplicate_protection: StrictBool
     creation: Literal["accepted", "lost_reply", "rejected", "failed"] = "accepted"
+    # Order changes (AM1-AM9); synthetic outcomes, not company rules.
+    change: Literal["changed", "lost_reply", "rejected", "failed"] = "changed"
     availability: Literal["available", "unavailable", "invalid_data"] = "available"
     validation: Literal["valid", "errors", "partial"] = "valid"
     visibility_delay_seconds: Annotated[int, Field(strict=True, ge=0, le=86400)] = 0

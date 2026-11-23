@@ -16,6 +16,11 @@ from wasel_core.domain.coordination_reads import (
 from wasel_core.domain.creation import CompanyOrderCreationRequest
 from wasel_core.domain.logistics import CompanyOrderReadRequest
 from wasel_core.domain.lookup import CompanyOrderLookupRequest
+from wasel_core.domain.order_change import (
+    CompanyOrderChangeLookupRequest,
+    CompanyOrderChangeRequest,
+    OpenOrdersRequest,
+)
 from wasel_core.domain.pickup import PickupReadRequest
 from wasel_core.domain.validation import CompanyOrderValidationRequest
 from wasel_core.memory.errors import MemoryFailure
@@ -26,6 +31,9 @@ ROUTES = {
     "/v1/orders/validate": (CompanyOrderValidationRequest, "validate_order"),
     "/v1/orders/create": (CompanyOrderCreationRequest, "create_order"),
     "/v1/orders/lookup": (CompanyOrderLookupRequest, "lookup_order"),
+    "/v1/orders/open": (OpenOrdersRequest, "list_open_orders"),
+    "/v1/orders/change": (CompanyOrderChangeRequest, "change_order"),
+    "/v1/orders/change-lookup": (CompanyOrderChangeLookupRequest, "lookup_change"),
     "/v1/pickup/profile": (PickupReadRequest, "read_pickup_profile"),
     "/v1/pickup/orders": (PickupReadRequest, "list_orders_awaiting_pickup"),
     "/v1/orders/history": (CompanyOrderReadRequest, "read_order_history"),
@@ -82,7 +90,9 @@ def make_server(settings):
                 request = route[0].model_validate_json(self.rfile.read(length))
                 selected = company.for_scenario(self.headers.get("X-Wasel-Scenario"))
                 result = asyncio.run(getattr(selected, route[1])(request))
-                if route[1] == "create_order" and selected.scenario.creation == "lost_reply":
+                if (route[1] == "create_order" and selected.scenario.creation == "lost_reply") or (
+                    route[1] == "change_order" and selected.scenario.change == "lost_reply"
+                ):
                     # The fake company committed first. Really drop the transport acknowledgment.
                     self.close_connection = True
                     try:

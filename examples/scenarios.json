@@ -59,6 +59,24 @@
       "description": "Synthetic blocking check",
       "duplicate_protection": true,
       "validation": "errors"
+    },
+    {
+      "name": "change_lost_reply",
+      "description": "Apply an order change, lose reply",
+      "duplicate_protection": true,
+      "change": "lost_reply"
+    },
+    {
+      "name": "change_rejected",
+      "description": "Synthetic change restriction, not a company rule",
+      "duplicate_protection": true,
+      "change": "rejected"
+    },
+    {
+      "name": "change_failed",
+      "description": "Definite nonchange",
+      "duplicate_protection": true,
+      "change": "failed"
     }
   ]
 }
