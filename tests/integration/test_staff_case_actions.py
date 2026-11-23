@@ -3,7 +3,7 @@ data and scripted models only: these tests show the records and the agent's gate
 reasoning."""
 
 import asyncio
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -39,61 +39,72 @@ APPROVE = {
     "task": None,
     "question_to_manager": None,
 }
+NOW = datetime(2026, 11, 22, 10, tzinfo=UTC)
 
 
 @pytest.fixture
 def desk(staff_case):  # noqa: F811
     """A rejection held by a branch: the agent asks branch staff, then waits."""
     company, store, policy = staff_case
-    seed(company, BRANCH, "rejection")
-    models, messaging = Models(), RecordingMessagingAdapter()
-    coordinator = models.factory(store, messaging, company, policy, company.state.now)
-    service = SimpleNamespace(
-        coordinator=coordinator, database=store.database, clock=company.state.now
-    )
-    coordinator.case_held = lambda case_id: case_actions.held(service, case_id) is not None
-    models.queue("decide", step("ask", ask=[staff_ask("Where is the parcel?")]), step("wait"))
-    (case,) = asyncio.run(coordinator.poll_rejections(MERCHANT))
-    counter = [0]
 
-    def act(action, actor="Rana", detail=None, **fields):
-        counter[0] += 1
-        return Operations(service).act(
-            action_id=f"a-{counter[0]}",
-            actor=actor,
-            action=action,
-            target=str(case.case_id),
-            detail=detail,
-            fields=fields,
-        )["result"]
+    def now(con=None):
+        if con is None:
+            with company.state.transaction() as connection:
+                return now(connection)
+        offset = int(con.execute("SELECT value FROM meta WHERE key='offset'").fetchone()[0])
+        return NOW + timedelta(seconds=offset)
 
-    def receive(who, text):
-        counter[0] += 1
-        asyncio.run(coordinator.receive(who, text, dedupe_key=f"in-{counter[0]}"))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(company.state, "now", now)
+        seed(company, BRANCH, "rejection")
+        models, messaging = Models(), RecordingMessagingAdapter()
+        coordinator = models.factory(store, messaging, company, policy, company.state.now)
+        service = SimpleNamespace(
+            coordinator=coordinator, database=store.database, clock=company.state.now
+        )
+        coordinator.case_held = lambda case_id: case_actions.held(service, case_id) is not None
+        models.queue("decide", step("ask", ask=[staff_ask("Where is the parcel?")]), step("wait"))
+        (case,) = asyncio.run(coordinator.poll_rejections(MERCHANT))
+        counter = [0]
 
-    def kinds():
-        return [e.kind for e in store.case_trace(MERCHANT, case.case_id)]
+        def act(action, actor="Rana", detail=None, **fields):
+            counter[0] += 1
+            return Operations(service).act(
+                action_id=f"a-{counter[0]}",
+                actor=actor,
+                action=action,
+                target=str(case.case_id),
+                detail=detail,
+                fields=fields,
+            )["result"]
 
-    def pending():
-        return [
-            d
-            for d in store.case_deadlines(MERCHANT, case.case_id)
-            if d.state == DeadlineState.PENDING
-        ]
+        def receive(who, text):
+            counter[0] += 1
+            asyncio.run(coordinator.receive(who, text, dedupe_key=f"in-{counter[0]}"))
 
-    return SimpleNamespace(
-        company=company,
-        store=store,
-        models=models,
-        coordinator=coordinator,
-        service=service,
-        case=case,
-        act=act,
-        receive=receive,
-        kinds=kinds,
-        pending=pending,
-        due=lambda: asyncio.run(coordinator.run_due()),
-    )
+        def kinds():
+            return [e.kind for e in store.case_trace(MERCHANT, case.case_id)]
+
+        def pending():
+            return [
+                d
+                for d in store.case_deadlines(MERCHANT, case.case_id)
+                if d.state == DeadlineState.PENDING
+            ]
+
+        yield SimpleNamespace(
+            company=company,
+            store=store,
+            models=models,
+            coordinator=coordinator,
+            service=service,
+            case=case,
+            act=act,
+            receive=receive,
+            kinds=kinds,
+            pending=pending,
+            due=lambda: asyncio.run(coordinator.run_due()),
+        )
 
 
 def to_report(desk):
@@ -691,12 +702,10 @@ def test_the_case_page_takes_over_shows_the_handover_and_hands_back(world):  # n
 
 
 def test_the_decision_form_offers_the_managers_messages_or_words_heard_by_phone():
-    from datetime import UTC, datetime
-
     from wasel_runtime.case_pages import staff_actions
 
     row = {"id": "c1", "is_open": True, "held": None, "flagged": False, "next_check": None}
-    at = datetime(2026, 11, 22, 10, tzinfo=UTC)
+    at = NOW
     waiting = staff_actions(row | {"decision_choices": {"sent": False, "messages": []}}, "t")
     assert "has not reached the manager yet" in waiting and "case_decide" not in waiting
     phone_only = staff_actions(row | {"decision_choices": {"sent": True, "messages": []}}, "t")
