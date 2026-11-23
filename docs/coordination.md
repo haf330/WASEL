@@ -287,7 +287,10 @@ card text is in `prompts/points/cards.json`; advice for one recorded reason is i
 not repeated. Since M161 (2026-11-22) the points design may ask when the customer can receive
 the parcel when the answer would change what happens (this trip, or what the manager must
 arrange and nobody has said), and its view of the playbook says so for the customer's receiving
-limit; it proposes and promises no time. "Notes" keeps "never ask". The prompt runs about
+limit; it proposes and promises no time. "Notes" keeps "never ask". Since M165 (2026-11-23), when
+first-hand accounts disagree on whether something happened at all, the points decider asks
+nothing more about that event and reports both accounts: WASEL cannot establish the truth between
+people's accounts (conflicting accounts, mistakes or lies); the Branch Manager judges. The prompt runs about
 1,600–2,300 words (the old one 3,160–3,620), with at most 10
 "do not"/"never". The "notes" prompts are pinned by a hash test and do not change.
 

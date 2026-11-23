@@ -203,3 +203,13 @@ def test_i_dont_know_is_an_answer():
         assert "\"I don't know\" is an answer: ask nobody why they don't know" in text
         assert "only with new information that could let them answer" in text
         assert "plainly says they cannot do something" in text
+
+
+def test_a_disputed_event_is_not_asked_about():
+    """M165 (owner, 2026-11-23): conflicting accounts are a limit of the system, not a puzzle."""
+    for card in inv.CARDS:
+        for stage in STAGES:
+            text = points_prompt(card, stage)
+            assert "disagree on whether something happened at all" in text
+            assert "ask nothing more about that event" in text
+            assert "who is right is the Branch Manager's to judge" in text
