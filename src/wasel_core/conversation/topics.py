@@ -18,6 +18,7 @@ class TopicKind(StrEnum):
 
     ORDER = "order"
     PICKUP = "pickup"
+    CHANGE = "change"  # changing an order already sent (AM1-AM10)
 
 
 class TopicState(StrEnum):
@@ -113,6 +114,7 @@ SAY = "topic:say:"
 LABELS = {
     TopicKind.ORDER: ("New order", "طلب جديد"),
     TopicKind.PICKUP: ("Pickup request", "طلب استلام"),
+    TopicKind.CHANGE: ("Order change", "تعديل طلب"),
 }
 
 

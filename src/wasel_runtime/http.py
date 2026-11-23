@@ -516,6 +516,7 @@ def _add_whatsapp(app, service, channel) -> None:
     menu = (
         MessageChoice(choice_id="wasel-menu:order", title="New order"),
         MessageChoice(choice_id="wasel-menu:pickup", title="Pickup"),
+        MessageChoice(choice_id="wasel-menu:change", title="Change order"),
     )
 
     @app.get("/whatsapp/webhook", response_class=PlainTextResponse)

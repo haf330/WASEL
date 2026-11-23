@@ -51,6 +51,7 @@ dt{color:var(--muted)}dd{margin:0}
     <span class="note">Company menu:</span>
     <button id="menu-order">New order</button>
     <button id="menu-pickup">Request pickup</button>
+    <button id="menu-change">Change an order</button>
   </header>
   <div id="chat" aria-live="polite"></div>
   <footer>
@@ -206,6 +207,7 @@ $("text").addEventListener("keydown", (e) => {
 });
 $("menu-order").onclick = () => event("menu", {menu: "order"});
 $("menu-pickup").onclick = () => event("menu", {menu: "pickup"});
+$("menu-change").onclick = () => event("menu", {menu: "change"});
 $("run-now").onclick = () => act("/test-chat/control", {action: "run_now"}, true);
 for (const b of document.querySelectorAll("[data-hours]"))
   b.onclick = () => act("/test-chat/control",

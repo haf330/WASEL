@@ -7,8 +7,9 @@ connection, and nothing here describes how Talabetak's own WhatsApp tool behaves
 - Incoming: Meta posts to `/whatsapp/webhook`. The body must carry a valid
   `X-Hub-Signature-256` made with the app secret. Text, button taps, list choices and
   replies to a message become the service's own channel events. Typing `menu` sends the
-  company menu as two buttons (standing in for the company's WhatsApp menu); `/order` and
-  `/pickup` choose from it directly. Other message kinds (photos, voice) get a short note.
+  company menu as three buttons (standing in for the company's WhatsApp menu); `/order`,
+  `/pickup` and `/change` choose from it directly. Other message kinds (photos, voice) get a
+  short note.
 - People: a private list (`WHATSAPP_TEST_PHONES`) maps simulator people to real phones, for
   example `fixture-merchant-sender=9613000000`. A phone not on the list writes as
   `wa-unmapped:<digits>`, which the simulator does not know, so it gets the service's usual
@@ -249,7 +250,7 @@ def _one(message: dict, common: dict) -> Inbound:
         lowered = text.lower()
         if lowered == "menu":
             return Inbound(**common, kind="ask_menu")
-        if lowered in ("/order", "/pickup"):
+        if lowered in ("/order", "/pickup", "/change"):
             return Inbound(**common, kind="menu", menu=lowered[1:])
         if not text:
             return Inbound(**common, kind="unsupported")

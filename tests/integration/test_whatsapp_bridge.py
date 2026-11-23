@@ -102,14 +102,24 @@ def test_a_mapped_phone_starts_an_order_and_gets_the_reply_on_whatsapp(bridge):
     assert len(sent) == 1
 
 
-def test_menu_sends_two_buttons_and_a_tap_chooses_from_it(bridge):
+def test_menu_sends_three_buttons_and_a_tap_chooses_from_it(bridge):
     client, _, _, sent = bridge
     post(client, webhook(MERCHANT_PHONE, "wamid.in-1", type="text", text={"body": "Menu"}))
     buttons = sent[0]["interactive"]["action"]["buttons"]
-    assert [b["reply"]["id"] for b in buttons] == ["wasel-menu:order", "wasel-menu:pickup"]
+    assert [b["reply"]["id"] for b in buttons] == [
+        "wasel-menu:order",
+        "wasel-menu:pickup",
+        "wasel-menu:change",
+    ]
     tap = {"type": "button_reply", "button_reply": {"id": "wasel-menu:order", "title": "x"}}
     post(client, webhook(MERCHANT_PHONE, "wamid.in-2", type="interactive", interactive=tap))
     assert "Please send the order details" in sent[1]["text"]["body"]
+
+
+def test_change_shortcut_starts_the_order_change_task(bridge):
+    client, _, _, sent = bridge
+    post(client, webhook(MERCHANT_PHONE, "wamid.in-1", type="text", text={"body": "/change"}))
+    assert "You have no orders that can be changed here" in sent[0]["text"]["body"]
 
 
 def test_an_unknown_phone_gets_the_unknown_sender_reply(bridge):

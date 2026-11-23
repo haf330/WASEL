@@ -103,6 +103,12 @@ PICKUP_CLOSED = (
     "Your pickup request was closed because it was not finished. Nothing was sent.",
     "تم إغلاق طلب الاستلام لأنه لم يكتمل. لم يُرسل شيء.",
 )
+CHANGE_CLOSED = (
+    "Your order change was closed because it was not finished. Nothing was changed.",
+    "تم إغلاق تعديل الطلب لأنه لم يكتمل. لم يتغير شيء.",
+)
+# Tasks that are closed rather than kept as drafts: nothing was sent (CR7, AM10).
+CLOSED_NOT_KEPT = (TopicKind.PICKUP, TopicKind.CHANGE)
 REMINDER = (
     "You have a draft order from {date}. Finish it or it will be deleted on {until}.",
     "لديك مسودة طلب من {date}. أكملها وإلا ستُحذف في {until}.",
@@ -771,9 +777,10 @@ class FrontDoor:
     # CR-3: drafts.
 
     async def _save(self, topic: Topic) -> None:
-        """An order is kept as a draft with its data; a pickup is closed (CR7: nothing sent)."""
+        """An order is kept as a draft with its data; a pickup or an order change is closed
+        (CR7, AM10: nothing sent)."""
         now = self.clock()
-        if topic.kind == TopicKind.PICKUP:
+        if topic.kind in CLOSED_NOT_KEPT:
             self.memory.set_state(topic.topic_id, TopicState.CLOSED, now)
             return
         payload = await self.handlers[topic.kind].save_draft(topic)
@@ -862,8 +869,9 @@ class FrontDoor:
                     continue
                 language = self.memory.language(current.person)
                 await self._save(current)
-                if current.kind == TopicKind.PICKUP:
-                    await self._say(current.person, None, _bilingual(PICKUP_CLOSED, language))
+                if current.kind in CLOSED_NOT_KEPT:
+                    closed = PICKUP_CLOSED if current.kind == TopicKind.PICKUP else CHANGE_CLOSED
+                    await self._say(current.person, None, _bilingual(closed, language))
                 else:
                     draft = self.memory.draft(current.topic_id)
                     changed_at = datetime.fromisoformat(draft["last_change_at"])

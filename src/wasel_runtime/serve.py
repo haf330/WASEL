@@ -36,7 +36,7 @@ from wasel_runtime.simulator.state import SimulatorState
 log = logging.getLogger("wasel.serve")
 
 HELP = (
-    "Type a message and press Enter. /order and /pickup = choose from the menu, "
+    "Type a message and press Enter. /order, /pickup and /change = choose from the menu, "
     "/tap ID = press a button, /now = handle waiting messages and background work now, "
     "/health, /quit."
 )
@@ -215,6 +215,10 @@ def console(service: Service, lines, out, sender: str) -> None:
         elif line == "/pickup":
             service.receive(
                 Incoming(person=person, text="", dedupe_key=str(uuid4()), menu=TopicKind.PICKUP)
+            )
+        elif line == "/change":
+            service.receive(
+                Incoming(person=person, text="", dedupe_key=str(uuid4()), menu=TopicKind.CHANGE)
             )
         elif line == "/order":
             service.receive(

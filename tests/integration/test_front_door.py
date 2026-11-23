@@ -94,6 +94,7 @@ def world(tmp_path):
     memory = SQLiteTopicMemory(SQLiteDatabase(path, dataset="synthetic"))
     messaging, clock = RecordingMessagingAdapter(), Clock()
     order, pickup, coordination = Task("Order"), Task("Pickup"), Coordination()
+    change = Task("Change")
     outbox = MerchantOutbox(messaging, memory, clock, count_cases=lambda person: 2)
     state = {"n": 0}
 
@@ -101,7 +102,7 @@ def world(tmp_path):
         return FrontDoor(
             memory,
             messaging,
-            {TopicKind.ORDER: order, TopicKind.PICKUP: pickup},
+            {TopicKind.ORDER: order, TopicKind.PICKUP: pickup, TopicKind.CHANGE: change},
             coordination,
             clock,
             outbox=outbox,
@@ -368,6 +369,36 @@ def test_a_pickup_is_closed_not_kept_as_a_draft(world):
     world["send"](choice=ANSWER_NOW)
     assert world["memory"].topic(pickup.topic_id).state == TopicState.CLOSED
     assert world["memory"].saved_drafts(MERCHANT) == ()
+
+
+def test_an_order_change_is_closed_not_kept_as_a_draft(world):
+    # AM10 (owner, 2026-11-23): an unfinished change closes like a pickup.
+    world["send"](menu=TopicKind.CHANGE)
+    change = world["memory"].active(MERCHANT)
+    assert change.kind == TopicKind.CHANGE
+    world["send"](choice=ANSWER_NOW)
+    assert world["memory"].topic(change.topic_id).state == TopicState.CLOSED
+    assert world["memory"].saved_drafts(MERCHANT) == ()
+
+
+def test_save_and_start_new_closes_an_order_change(world):
+    world["send"](menu=TopicKind.CHANGE)
+    change = world["memory"].active(MERCHANT)
+    assert world["send"](menu=TopicKind.ORDER).route == "asked_continue_or_new"
+    assert world["send"](choice=SAVE_AND_START).route == "started"
+    assert world["memory"].topic(change.topic_id).state == TopicState.CLOSED
+    assert world["memory"].active(MERCHANT).kind == TopicKind.ORDER
+    assert world["memory"].saved_drafts(MERCHANT) == ()
+
+
+def test_an_idle_order_change_is_closed(world):
+    world["send"](menu=TopicKind.CHANGE)
+    world["clock"].advance(hours=25)
+    due(world)
+    assert world["memory"].active(MERCHANT) is None
+    assert "order change was closed because it was not finished. Nothing was changed" in (
+        last(world).text
+    )
 
 
 def test_an_idle_order_becomes_a_draft_and_held_messages_go_out(world):

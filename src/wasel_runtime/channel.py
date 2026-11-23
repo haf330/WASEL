@@ -13,8 +13,12 @@ from wasel_core.domain.messaging import MessageSendResult, MessageStatus, TextMe
 from wasel_core.domain.records import utc_now
 from wasel_core.memory.database import SQLiteDatabase
 
-# The two menu buttons every channel offers, by choice id.
-MENU_CHOICES = {"wasel-menu:order": "order", "wasel-menu:pickup": "pickup"}
+# The menu buttons every channel offers, by choice id.
+MENU_CHOICES = {
+    "wasel-menu:order": "order",
+    "wasel-menu:pickup": "pickup",
+    "wasel-menu:change": "change",
+}
 
 
 def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
