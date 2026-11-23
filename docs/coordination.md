@@ -215,7 +215,7 @@ temporarily unavailable after its retries, the next one is used, and a `model_fa
 investigator a checked memory (`wasel_core.coordination.investigation.points`). Code draws up
 the case's points: the facts every report covers (cancellation: the holder's own account, why
 delivery failed, what the customer said, whether this trip is possible; delay: the holder's
-account, why, and what the holder will do next and by when), plus the playbook's tests for the
+account, why, and what the holder will do next; each core point asks one fact), plus the playbook's tests for the
 recorded reason, plus points the decider adds as `new: …`. Points are open, asked, vague,
 settled, disputed or unavailable, folded from append-only trace events (`point_asked`,
 `point_update`, `point_added`).
@@ -231,8 +231,8 @@ Code keeps these limits, before the report only:
 - every question names the open point it serves;
 - a settled, disputed or unavailable point is not asked again;
 - one follow-up per point and person;
-- 4 question rounds per person (reminders, the details check and the manager do not count; 3 until
-  the owner allowed a 4th on 2026-11-22, to see whether the agent uses it);
+- 3 question rounds per person (reminders, the details check and the manager do not count; a 4th
+  was tried on 2026-11-22, used by the agent, and removed on 2026-11-23);
 - a safety stop at 8 questions for the case, which flags it `question_limit` for staff.
 
 Once every core point is settled, disputed or unavailable, there is enough to act: asking leaves
@@ -256,7 +256,7 @@ Each tool has its own description and only its own fields:
 
 Code builds the list for each decision, so a tool not offered is not in the schema; an answer
 that names one is sent back with a short reason. Before the report, a person leaves `ask` once
-they used their 4 rounds, and `ask` and `request_call` leave the list once there is enough to
+they used their 3 rounds, and `ask` and `request_call` leave the list once there is enough to
 act or the case reached 8 questions (the hand to staff on an ask past 8 stays as a backstop).
 `wait_for_reply` is offered only while someone owes a reply, or the manager's decision or the
 decided step is awaited. A delay that must report loses watch and close.

@@ -16,10 +16,10 @@ the decider adds with a reason. Each point has one state, folded from append-onl
 A small model call (the memory writer) proposes updates after each reply; code accepts an update
 only when its quote is found word for word in the cited new message (AM2). A settled point changes
 only on a newer message (AM3). Code also keeps the question limits: an ask names an open point,
-one follow-up per point and person, 4 question rounds per person before the report (AM4 said 3;
-owner, 2026-11-22: a 4th, to see whether the agent uses it), and a safety stop at 8 for the whole
-case (AM4). Once every core point is settled, unavailable or disputed,
-no more questions are asked (AM6).
+one follow-up per point and person, 3 question rounds per person before the report (a 4th was
+tried on 2026-11-22 and removed on 2026-11-23), and a safety stop at 8 for the whole case
+(AM4). Once every core point is settled, unavailable or disputed, no more questions are asked
+(AM6).
 """
 
 import re
@@ -35,12 +35,15 @@ WRITER_STATES = ("settled", "vague", "disputed", "unavailable")
 
 # AM4 (owner, 2026-11-22): rounds, not questions in one message. Reminders, the details check and
 # plain updates are not questions; the Branch Manager is not counted.
-# Owner, 2026-11-22: a 4th round per person, to see whether the agent uses it (revises AM4's 3).
-ROUNDS_PER_PERSON = 4
+# AM4: 3 rounds per person. Owner, 2026-11-22 (M160), tried a 4th; the agent used it and the
+# points design failed more question limits, so back to 3 (owner, 2026-11-23: "Yes, fix both").
+ROUNDS_PER_PERSON = 3
 ROUNDS_PER_CASE = 8
 FOLLOW_UPS_PER_POINT = 1  # after the first question, per person
 
 # Core points: what every report for this kind of case covers (the decide prompt's report topics).
+# Each asks for one fact, so a clear answer settles it (owner, 2026-11-23: "and why" left clear
+# answers vague and opened follow-ups).
 # `who` names the roles that could know; a relay keeps its source in the quote.
 CORE = {
     "cancellation": (
@@ -61,7 +64,7 @@ CORE = {
         ),
         (
             "A4",
-            "Whether delivery on this trip is still possible, and why",
+            "Whether delivery on this trip is still possible",
             ("parcel_holder", "merchant"),
         ),
     ),
@@ -78,7 +81,7 @@ CORE = {
         ),
         (
             "A5",
-            "What the holder will do next and by when, or why they cannot",
+            "What the holder will do next",
             ("parcel_holder", "branch_staff"),
         ),
     ),
@@ -99,7 +102,7 @@ OPTIONAL = {
         ),
         (
             "A4",
-            "Whether delivery on this trip is still possible, and why",
+            "Whether delivery on this trip is still possible",
             ("parcel_holder", "merchant"),
         ),
         (

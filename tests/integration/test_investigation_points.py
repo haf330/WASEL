@@ -91,7 +91,7 @@ def test_the_case_starts_with_code_drawn_points_and_the_points_prompt(tmp_path, 
     # Core points for a rejected cancellation, then the playbook's tests for "No Answer".
     assert ids[:4] == ["A1", "A2", "A3", "A4"] and "K1" in ids and "E8" in ids
     assert all(p["state"] == "open" for p in first["points"])
-    assert first["question_rounds"]["limit_per_person"] == 4
+    assert first["question_rounds"]["limit_per_person"] == 3
     assert first["enough_to_act"] is False
     assert "## Case points" in inv.prompts_for("cancellation", "points")["decide"]
     assert "## Case points" not in inv.prompts_for("cancellation")["decide"]
@@ -177,14 +177,10 @@ def test_one_follow_up_per_point_and_person(tmp_path, models):
     assert [a["question"] for a in trace(play, "point_asked")] == ["Q1", "Q2"]
 
 
-def test_four_rounds_per_person_before_the_report(tmp_path, models):
-    """AM4 said 3; owner, 2026-11-22: a 4th per person, to see whether the agent uses it."""
+def test_three_rounds_per_person_before_the_report(tmp_path, models):
+    """AM4: 3 per person. A 4th (M160) was used and cost question limits; back to 3 (2026-11-23)."""
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
-    for question, point in (
-        ("Which number did you call?", "K1"),
-        ("At what time?", "N5"),
-        ("What happened on the call?", "K3"),
-    ):
+    for question, point in (("Which number did you call?", "K1"), ("At what time?", "N5")):
         models.queue("write_memory", {"updates": []})
         models.queue("decide", on(point, "parcel_holder", question), WAIT)
         asyncio.run(play.reply("holder", "Hmm."))
@@ -192,13 +188,21 @@ def test_four_rounds_per_person_before_the_report(tmp_path, models):
     models.queue("decide", STAFF)
     asyncio.run(play.reply("holder", "Hmm."))
     seen = models.m["decide"].seen
-    assert seen[-3]["question_rounds"]["used"] == {"parcel_holder": 3}
-    assert "request_call" in tools_of(seen[-3])  # a 4th round is still open after three
-    assert seen[-1]["question_rounds"]["used"] == {"parcel_holder": 4}
+    assert seen[-1]["question_rounds"]["used"] == {"parcel_holder": 3}
     # T2: the driver used their rounds, so `ask` offers only the merchant, and no call request.
     tools = tools_of(seen[-1])
     assert "ask" in tools and "request_call" not in tools
-    assert len([t for t in tool.CasePlay.transcript(play) if t["who"] == "To Parcel holder"]) == 4
+    assert len([t for t in tool.CasePlay.transcript(play) if t["who"] == "To Parcel holder"]) == 3
+
+
+def test_each_core_point_asks_for_one_fact():
+    """2026-11-23: "whether, and why" left clear answers vague and opened follow-ups."""
+    for kind in case_points.CORE:
+        for _, label, _ in case_points.CORE[kind] + case_points.OPTIONAL[kind]:
+            assert ", and why" not in label and "and by when" not in label, label
+    prompt = (inv.HERE / "prompts" / "write_memory.md").read_text(encoding="utf-8")
+    assert 'A clear "yes", "no", "I can" or "I can\'t" settles it' in prompt
+    assert "have not yet done a step WASEL asked them to do" in prompt
 
 
 def test_the_rounds_guard_stays_as_a_backstop(tmp_path, models, monkeypatch):
