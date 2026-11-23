@@ -13,7 +13,12 @@ from wasel_core.domain.order_review import ReviewKey, SummaryReply
 from wasel_core.domain.records import Timestamp, utc_now
 from wasel_core.intake.history import confirmed_history, remember_summary
 from wasel_core.intake.replies import submission_reply
-from wasel_core.intake.semantic import DEFERRED_WITH_GEOGRAPHY, ReviewUnavailable, audit_request
+from wasel_core.intake.semantic import (
+    DEFERRED_WITH_GEOGRAPHY,
+    ReviewUnavailable,
+    audit_request,
+    holds,
+)
 from wasel_core.intake.state import Intake, Proposal
 
 
@@ -424,10 +429,11 @@ class SingleOrderConversation:
                         resolved.add("review_decision")
                     self.semantic_findings.difference_update(resolved)
                     # SV15: a judgment this profile leaves to later work (the address, when
-                    # geography is deferred) is recorded in the report but never holds the order.
+                    # geography is deferred) is recorded in the report but never holds the order;
+                    # OC5: nor does the bare absence of optional address detail.
                     deferred = DEFERRED_WITH_GEOGRAPHY if self.intake.defer_geography else ()
                     self.semantic_findings.update(
-                        item.field for item in report.findings if item.field not in deferred
+                        item.field for item in report.findings if holds(item, deferred)
                     )
                     self.semantic_hold = bool(self.semantic_findings)
                     self.semantic_audits.append(

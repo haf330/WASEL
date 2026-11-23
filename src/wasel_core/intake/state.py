@@ -269,6 +269,8 @@ class Intake:
         self.trace = []
         self.last_error = None
         self.history = []
+        # OC4 (owner, 2026-11-23): the order's reply language, fixed at its first turn.
+        self.reply_language = None
         self.draft = None
         self.check_request = None
 
@@ -856,6 +858,7 @@ class Intake:
         "trace",
         "last_error",
         "history",
+        "reply_language",
     )
 
     def save(self) -> dict:

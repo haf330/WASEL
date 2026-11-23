@@ -1,5 +1,7 @@
 """Code-owned collection/update replies: acknowledge only actual stored changes."""
 
+import re
+
 LABELS = {
     "customer_name": ("customer name", "اسم الزبون"),
     "customer_phone": ("phone number", "رقم الهاتف"),
@@ -18,6 +20,113 @@ LABELS = {
     "preferred_time_window": ("preferred delivery time", "وقت التسليم المفضل"),
     "special_instructions": ("special instructions", "تعليمات خاصة"),
 }
+
+
+# OC1–OC3 (owner, 2026-11-23): what an order-chat reply may not say before a confirmation is
+# recorded. These catch the wordings seen in the multilingual replays; they are a safety net
+# behind the instructions, not a full reading of the reply.
+CLAIMS = {
+    "confirmation": re.compile(
+        r"وصل(?:ني|تني|نا)\s+(?:ال)?تأكيد|(?<!لم ي)تم\s+(?:ال)?تأكيد|"
+        r"\b(?:order|it)\s+(?:is|has\s+been)\s+(?:now\s+)?confirmed\b|"
+        r"\b(?:got|received|have)\s+your\s+(?:confirmation|approval)\b|"
+        r"\bthanks?\s+(?:you\s+)?for\s+(?:confirming|approving|your\s+confirmation)\b",
+        re.IGNORECASE,
+    ),
+    "saved": re.compile(
+        r"(?<!لم ي)تم\s+(?:ال)?(?:تسجيل|حفظ)|سجّ?ل(?:ت|نا)|حفظ(?:ت|نا)|محفوظ|"
+        r"\b(?:saved|recorded|stored)\b",
+        re.IGNORECASE,
+    ),
+    "summary": re.compile(
+        r"(?:الملخص|ملخص\s+الطلب)\s+جاهز|جاهز\s+للمراجعة|"
+        r"\bsummary\s+(?:is|'s)\s+ready\b|\bready\s+for\s+(?:your\s+)?review\b",
+        re.IGNORECASE,
+    ),
+}
+# A claim word right after one of these is a condition or a denial ("not saved until …").
+NEGATION = re.compile(
+    r"\b(?:not|nothing|never|until|once|after|when|will)\b|n't|\bلم\b|\bلن\b|\bما\b|\bمش\b|\bرح\b",
+    re.IGNORECASE,
+)
+
+
+def _arabic_share(text):
+    letters = [c for c in text if c.isalpha()]
+    return sum("؀" <= c <= "ۿ" for c in letters) / len(letters) if letters else None
+
+
+def merchant_language(texts):
+    """OC4: "ar" when the merchant writes mostly Arabic script, else None (the reading decides
+    between English and Arabic for English or Arabizi)."""
+    share = _arabic_share(" ".join(texts))
+    return "ar" if share is not None and share >= 0.5 else None
+
+
+def reply_problem(text, *, language, summary_shown, values=()):
+    """Why this free reply may not be sent before confirmation, or None.
+
+    "confirmation", "saved" or "summary" (a summary is announced while none is shown), then
+    "language" when the reply is not in the order's language. `values` (the order's own
+    values, such as an Arabic customer name) do not count towards the language."""
+    for reason, pattern in CLAIMS.items():
+        if reason == "summary" and summary_shown:
+            continue
+        for match in pattern.finditer(text):
+            if not NEGATION.search(text[max(0, match.start() - 25) : match.start()]):
+                return reason
+    rest = text
+    for value in values:
+        if isinstance(value, str) and value:
+            rest = rest.replace(value, " ")
+    share = _arabic_share(rest)
+    if language and share is not None and (share >= 0.5) != (language == "ar"):
+        return "language"
+    return None
+
+
+def safe_reply(state, *, language="en"):
+    """A fixed reply that claims nothing, sent instead of a free reply that `reply_problem`
+    refused. It asks for what is missing, points to a shown summary, or asks whether the
+    merchant has finished."""
+    ar = language == "ar"
+
+    def label(field):
+        if field == "original_address":
+            return "عنوان التوصيل" if ar else "delivery address"
+        return LABELS.get(field, ("additional details", "تفاصيل إضافية"))[int(ar)]
+
+    missing = [f for f in state.get("missing", ()) if f in LABELS]
+    review = state.get("review") or {}
+    outstanding = (state.get("semantic_review") or {}).get("outstanding_fields", ())
+    if missing:
+        return (
+            ("ابعتلي " if ar else "Please send the ")
+            + (" و" if ar else " and ").join(label(f) for f in missing[:2])
+            + "."
+        )
+    if review.get("summary") and review.get("status") == "awaiting_approval":
+        return (
+            "راجع ملخص الطلب الكامل فوق. التفاصيل صحيحة؟"
+            if ar
+            else "Please review the full summary above. Is it correct?"
+        )
+    if outstanding:
+        fields = ", ".join(label(f) for f in outstanding if f in LABELS)
+        return (
+            (
+                "وضّحلي التفاصيل اللي بعدها مش واضحة"
+                if ar
+                else "Please clarify the outstanding details"
+            )
+            + (": " + fields if fields else "")
+            + "."
+        )
+    return (
+        "في شي تاني بدك تضيفه، أو هيدي كل تفاصيل الطلب؟"
+        if ar
+        else "Anything else to add, or are these all the order details?"
+    )
 
 
 def collection_reply(state, outcome, *, language="en"):

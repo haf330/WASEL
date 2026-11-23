@@ -11,6 +11,23 @@ from wasel_core.intake.state import FIELDS, Evidence, Record
 AUDIT_FIELDS = (*FIELDS, "intent", "address_quality", "review_decision")
 # SV15: judgments the chat does not make when geography is deferred to later work.
 DEFERRED_WITH_GEOGRAPHY = ("address_quality",)
+# OC5 (owner, 2026-11-23; extends SV15): optional address detail the merchant simply did not
+# give. With geography deferred, a finding that only notes its absence is kept, never held on.
+OPTIONAL_ADDRESS_DETAIL = ("clarified_address", "map_link")
+
+
+def holds(item, deferred) -> bool:
+    """Does this finding hold the order? Not a deferred judgment, and not the bare absence
+    of optional address detail when the address is checked later. A finding that quotes the
+    merchant (a missed correction, two addresses) still holds."""
+    if item.field in deferred:
+        return False
+    return not (
+        deferred
+        and item.field in OPTIONAL_ADDRESS_DETAIL
+        and item.source == "absent"
+        and not item.evidence
+    )
 
 
 class ReviewUnavailable(Exception):

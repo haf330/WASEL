@@ -150,7 +150,10 @@ Local synthetic workflow, not production. Details live in `docs/`:
   model tries OpenAI, then Azure regions (K1), with Claude Haiku 5.5 as an
   optional last route (K2, off by default). Every order-model call and every handled
   Every handled message or burst is timed beside the usage records (SV38). On plain turns the
-  reading call's drafted reply is sent without a second call (SV44). Bounded concurrency
+  reading call's drafted reply is sent without a second call (SV44). Before confirmation, a
+  reply that claims a confirmation or saved details, announces a summary that is not shown,
+  or leaves the order's one reply language is replaced by a fixed reply (OC1–OC4,
+  `docs/service.md`). Bounded concurrency
   (M139): front-door bursts (`max_turn_workers`, default `8`) and coordination wakes
   (`max_coordination_workers`, default `4`) run across distinct people and cases. Reply-triggered
   and scheduled wakes share the coordination pool. The running service releases intake workers

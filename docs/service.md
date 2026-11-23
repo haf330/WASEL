@@ -42,6 +42,21 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
 - **Review scope (SV15, 2026-11-17).** With geography deferred, the review is told the
   address is checked later; its view on address quality is kept in the record but never
   holds the order, so a deferred judgment cannot block the summary (found in paid S2).
+  OC5 (owner, 2026-11-23) extends this: a finding that only says optional address detail
+  is absent (`clarified_address` or `map_link`, source `absent`, no quote) is kept in the
+  record but never holds the summary or the approval. A finding that quotes the merchant,
+  such as a missed correction, still holds.
+- **Reply claims and language (OC1–OC4, owner 2026-11-23).** Before a confirmation is
+  recorded, every free reply (the reading's draft or the reply call) is checked in code
+  (`replies.reply_problem`). A reply that acknowledges a confirmation, says details are
+  saved or recorded, announces a summary while none is shown, or is not in the order's
+  language is not sent; a fixed reply (`replies.safe_reply`) asks for what is missing,
+  points to the shown summary, or asks whether the merchant has finished. The trace marks
+  `draft_refused` or `reply_replaced`. One language per order: Arabic script gets Arabic;
+  for English or Arabizi the first turn's reading chooses English or Arabic, and the order
+  keeps it, summary and confirmation included (`reply_language`, saved with the draft).
+  This revises NC4 for order chat (Arabizi may now get English). The check matches the
+  wordings seen in the replays; it is a safety net behind the instructions.
 - **Four details (TM1–TM2, owner 2026-11-18; supersedes SV24).** An order needs only the
   customer's name, phone, address and amount. WASEL never asks about the parcel: Talabetak
   staff decide its size on receipt. The merchant may add special instructions (call before

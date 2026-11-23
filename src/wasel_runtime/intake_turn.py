@@ -29,6 +29,7 @@ from pydantic import ValidationError
 import wasel_core.intake as intake_package
 from wasel_core import tracing
 from wasel_core.conversation.topics import NewerMessage
+from wasel_core.intake.replies import merchant_language, reply_problem, safe_reply
 from wasel_core.intake.semantic import AuditReport, ReviewUnavailable, audit_schema
 from wasel_core.intake.state import TOOL, Proposal
 from wasel_core.intake.tools import decode_proposal
@@ -908,6 +909,9 @@ def run_turn(host, session, text, earlier=()):
     }
     if earlier:
         context["current_turn_messages"] = [identity for identity, _ in earlier] + [message_id]
+    if getattr(session, "reply_language", None):
+        # OC4: an order keeps the language of its first reply.
+        context["reply_language"] = session.reply_language
     messages = [
         {"role": "system", "content": prompt},
         {
@@ -975,6 +979,15 @@ def run_turn(host, session, text, earlier=()):
                 )
                 continue
             break
+        # OC4 (owner, 2026-11-23): one reply language per order, fixed at its first turn. Arabic
+        # script gets Arabic; for English or Arabizi the first reading's choice is kept.
+        if not getattr(session, "reply_language", None):
+            session.reply_language = (
+                merchant_language(m["text"] for m in session.transcript if m["role"] == "merchant")
+                or proposal.response_language
+            )
+        if proposal.response_language != session.reply_language:
+            proposal = proposal.model_copy(update={"response_language": session.reply_language})
         session.submission_language = proposal.response_language
         audits_before = len(flow.semantic_audits)
         if (
@@ -1027,7 +1040,25 @@ def run_turn(host, session, text, earlier=()):
             # B5: the merchant wrote again; the next turn's reply covers this one too.
             session.trace[-1]["reply_skipped"] = True
             return host.view(session)
-        if plain_turn(proposal, result, flow, audits_before, correction):
+
+        def problem(text):
+            # OC1–OC4: a free reply before confirmation may not claim what is not recorded,
+            # announce a summary that is not shown, or leave the order's language.
+            state = flow.snapshot()
+            review = state.get("review") or {}
+            return reply_problem(
+                text,
+                language=session.reply_language,
+                summary_shown=bool(review.get("summary"))
+                and review.get("status") == "awaiting_approval",
+                values=state.get("details", {}).values(),
+            )
+
+        drafted = plain_turn(proposal, result, flow, audits_before, correction)
+        if drafted and (refused := problem(proposal.draft_reply)):
+            session.trace[-1]["draft_refused"] = refused
+            drafted = False
+        if drafted:
             # SV44 (step 3, option A): the reading already wrote the reply, and the code
             # saved exactly what that reading proposed, so the draft still fits the result.
             session.transcript.append(
@@ -1041,7 +1072,8 @@ def run_turn(host, session, text, earlier=()):
         # not duplicate planning exchanges and derived company-check request payloads.
         # No merchant/source message is removed; the same byte ceiling still applies.
         reply_result = {k: v for k, v in result.items() if k not in ("state", "repair")} | {
-            "state": conversational_state(result["state"])
+            "state": conversational_state(result["state"]),
+            "reply_language": session.reply_language,
         }
         messages = [
             {"role": "system", "content": prompt},
@@ -1070,6 +1102,9 @@ def run_turn(host, session, text, earlier=()):
             raise ValueError(
                 "No usable natural reply returned; see the applied state and tool log."
             )
+        if refused := problem(reply):
+            session.trace[-1]["reply_replaced"] = {"reason": refused, "text": reply[:500]}
+            reply = safe_reply(flow.snapshot(), language=session.reply_language)
         session.transcript.append({"id": "a" + message_id[1:], "role": "agent", "text": reply})
         session.trace[-1]["reply_usage"] = reply_usage
         if session.address_quality == "needs_detail":
