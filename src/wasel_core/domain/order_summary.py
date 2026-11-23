@@ -3,6 +3,10 @@
 SV17 (owner, 2026-11-17): the summary is written in the merchant's language. The labels,
 headings and closing line are fixed text in English or Arabic; the values are exactly what
 was recorded, in both. Checks accept the summary in either supported language.
+
+AM13 (owner, 2026-11-23): a single address is labelled "Address"; "Original address" is kept
+only beside a clarified delivery address. Summaries saved before then used "Original address"
+alone and stay valid (`is_order_summary` accepts both wordings).
 """
 
 from wasel_core.domain.models import CanonicalOrderDraft
@@ -16,6 +20,7 @@ _TEXT = {
         "customer": "Customer",
         "phone": "Phone",
         "alternative_phone": "Alternative phone",
+        "address": "Address",
         "original_address": "Original address",
         "clarified_address": "Clarified delivery address",
         "map_link": "Map link",
@@ -40,6 +45,7 @@ _TEXT = {
         "customer": "الزبون",
         "phone": "الهاتف",
         "alternative_phone": "هاتف بديل",
+        "address": "العنوان",
         "original_address": "العنوان كما أُرسل",
         "clarified_address": "عنوان التوصيل الموضّح",
         "map_link": "رابط الخريطة",
@@ -72,11 +78,18 @@ def order_summary(request: OrderCheckRequest, language: str = "en") -> str:
 
 
 def is_order_summary(text: str, order: CanonicalOrderDraft) -> bool:
-    """True when `text` is this order's exact summary in a supported language."""
-    return any(text == order_summary_for_order(order, lang) for lang in SUMMARY_LANGUAGES)
+    """True when `text` is this order's exact summary in a supported language, in the current
+    wording or the one used before AM13."""
+    return any(
+        text == order_summary_for_order(order, lang, before_am13=old)
+        for lang in SUMMARY_LANGUAGES
+        for old in (False, True)
+    )
 
 
-def order_summary_for_order(order: CanonicalOrderDraft, language: str = "en") -> str:
+def order_summary_for_order(
+    order: CanonicalOrderDraft, language: str = "en", *, before_am13: bool = False
+) -> str:
     """The same exact summary from a compact order snapshot."""
     t = _TEXT[summary_language(language)]
     currency = order.currency.value if order.currency else t["no_currency"]
@@ -87,7 +100,8 @@ def order_summary_for_order(order: CanonicalOrderDraft, language: str = "en") ->
     ]
     if order.alternative_phone is not None:
         lines.append(f"{t['alternative_phone']}: {order.alternative_phone}")
-    lines.append(f"{t['original_address']}: {order.original_address}")
+    single = order.clarified_address is None and not before_am13
+    lines.append(f"{t['address' if single else 'original_address']}: {order.original_address}")
     if order.clarified_address is not None:
         lines.append(f"{t['clarified_address']}: {order.clarified_address}")
     if order.map_link is not None:

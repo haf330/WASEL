@@ -167,10 +167,17 @@ def picked(world, **order):
 def test_a_pick_shows_the_order_as_it_is_and_asks_what_to_change(world):
     said = picked(world)
     assert len(said) == 1
-    assert "Here is Ahmad's order as it is now" in said[0]
+    assert "Here is the order for Ahmad as it is now" in said[0]
     assert "Address: Hamra" in said[0] and "Price: 25 USD" in said[0]
     assert "What would you like to change?" in said[0]
     assert world.active().kind == TopicKind.CHANGE
+
+
+def test_the_shown_order_uses_the_known_language_and_no_english_possessive(world):
+    world.service.memory.set_language(MERCHANT, "ar")
+    said = picked(world, name="سامي نصر")
+    assert "هذا طلب سامي نصر كما هو الآن" in said[0]
+    assert "Here is" not in said[0] and "'s" not in said[0]
 
 
 def test_an_address_change_shows_what_changed_then_the_full_summary(world):
@@ -178,18 +185,18 @@ def test_an_address_change_shows_what_changed_then_the_full_summary(world):
     before = len(world.texts())
     world.send("Ahmad moved, deliver to Achrafieh, Sassine street")
     said = world.texts()[before:]
-    changes = next(i for i, t in enumerate(said) if "Changes to Ahmad's order" in t)
+    changes = next(i for i, t in enumerate(said) if "Changes to the order for Ahmad" in t)
     summary = next(i for i, t in enumerate(said) if "Full order summary" in t)
     assert changes == summary - 1  # AM12: the short message comes just before the summary
     assert "Address: Achrafieh, Sassine street (was: Hamra)" in said[changes]
     assert "Price" not in said[changes]  # only what changed
-    assert "Original address: Achrafieh, Sassine street" in said[summary]
+    assert "\nAddress: Achrafieh, Sassine street" in said[summary]  # AM13
     assert "Order price (excluding delivery charge): 25 USD" in said[summary]
     world.send("Yes")
     assert world.active() is None
     world.service.work_once()  # step 4 sends it and reports the company's answer
     final = world.texts()[-1]
-    assert "Done. Ahmad's order was changed:" in final
+    assert "Done. The order for Ahmad was changed:" in final
     assert "Address: Achrafieh, Sassine street (was: Hamra)" in final
 
 
@@ -200,7 +207,7 @@ def test_words_typed_before_the_pick_are_read_as_the_change(world):
     before = len(world.texts())
     world.send("1")
     said = world.texts()[before:]
-    assert "Here is Ahmad's order as it is now" in said[0]
+    assert "Here is the order for Ahmad as it is now" in said[0]
     assert any("Address: Achrafieh, Sassine street (was: Hamra)" in t for t in said)
     assert any("Full order summary" in t for t in said)
 
@@ -209,7 +216,7 @@ def test_a_second_change_before_yes_joins_the_first_and_only_the_newest_summary_
     picked(world)
     world.send("price 30 USD")
     world.send("and his number is +96171123456")
-    combined = [t for t in world.texts() if "Changes to Ahmad's order" in t][-1]
+    combined = [t for t in world.texts() if "Changes to the order for Ahmad" in t][-1]
     assert "Price: 30 USD (was: 25 USD)" in combined
     assert "Phone: +96171123456 (was: +12025550123)" in combined
     world.send("Yes to the first one")  # AM3: the older summary can no longer be confirmed

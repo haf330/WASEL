@@ -40,14 +40,15 @@ from wasel_runtime.confirmed_orders import exclusive
 CHANGEABLE_STATUS = "New Order"  # AM1; the company's own words, assumed (T003)
 RUNNABLE = ("queued", "sending", "checking")
 
-DONE = "Done. {name}'s order was changed:\n\nتم. تم تعديل طلب {name}:"
+DONE = "Done. The order for {name} was changed:\n\nتم تعديل طلب {name}:"
 NOT_SENT = (
-    "{name}'s order is already {status}, so the change was not sent. Nothing was changed.\n\n"
+    "The order for {name} is already {status}, so the change was not sent. Nothing was "
+    "changed.\n\n"
     "طلب {name} أصبح بحالة {status}، لذا لم يُرسل التعديل. لم يتغير شيء."
 )
 TO_STAFF = "I've passed your request to our team.\n\nلقد أرسلت طلبك إلى فريقنا."
 CHANGED_MEANWHILE = (
-    "{name}'s order was changed by someone else meanwhile, so your change was not sent. "
+    "The order for {name} was changed by someone else meanwhile, so your change was not sent. "
     "Please choose Change an order again to see it as it is now.\n\n"
     "تم تعديل طلب {name} من جهة أخرى في هذه الأثناء، لذا لم يُرسل تعديلك. يرجى اختيار تعديل طلب "
     "مرة أخرى لرؤيته كما هو الآن."

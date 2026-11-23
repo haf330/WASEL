@@ -219,4 +219,5 @@ def test_an_arabic_change_gets_an_arabic_result(world):
     world.send("نعم")
     world.service.work_once()
     said = world.texts()[-1]
-    assert "تم" in said and "(كان: Hamra)" in said
+    assert "تم تعديل طلب Ahmad:" in said and "(كان: Hamra)" in said
+    assert "تم. تم" not in said  # the live check showed it twice

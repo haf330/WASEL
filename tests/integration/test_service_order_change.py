@@ -133,7 +133,7 @@ def test_picking_a_new_order_reads_its_status_first(world, answer):
     world.order()
     world.send(menu=TopicKind.CHANGE)
     world.send(answer)
-    assert "Here is Ahmad's order as it is now" in world.last().text
+    assert "Here is the order for Ahmad as it is now" in world.last().text
     assert world.service.memory.active(MERCHANT).kind == TopicKind.CHANGE  # the change chat
 
 
@@ -141,7 +141,7 @@ def test_a_tap_picks_like_typing_the_number(world):
     world.order()
     world.send(menu=TopicKind.CHANGE)
     world.send(choice=world.last().choices[0].choice_id)
-    assert "Here is Ahmad's order as it is now" in world.last().text
+    assert "Here is the order for Ahmad as it is now" in world.last().text
 
 
 def test_an_order_that_moved_on_after_listing_is_not_changed_here(world):
@@ -198,4 +198,4 @@ def test_a_restart_keeps_the_list_question(world):
     world.send(menu=TopicKind.CHANGE)
     world.build()
     world.send("1")
-    assert "Here is Ahmad's order as it is now" in world.last().text
+    assert "Here is the order for Ahmad as it is now" in world.last().text

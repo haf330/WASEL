@@ -74,11 +74,11 @@ READ_FAILED = (
 )
 GONE = "That order can no longer be changed here.\n\nلم يعد بالإمكان تعديل هذا الطلب هنا."
 NOT_CHANGEABLE = (
-    "{name}'s order is already {status}, so it can't be changed here.\n\n"
+    "The order for {name} is already {status}, so it can't be changed here.\n\n"
     "طلب {name} أصبح بحالة {status}، لذا لا يمكن تعديله هنا."
 )
 NOT_CHANGEABLE_PASSED = (
-    "{name}'s order is already {status}, so it can't be changed here. I've passed your "
+    "The order for {name} is already {status}, so it can't be changed here. I've passed your "
     "request to our team.\n\n"
     "طلب {name} أصبح بحالة {status}، لذا لا يمكن تعديله هنا. لقد أرسلت طلبك إلى فريقنا."
 )
@@ -106,9 +106,9 @@ CHOOSE_AGAIN = (
 SUMMARY_TITLES = {"en": "Full order summary", "ar": "ملخص الطلب الكامل"}
 LABELS = {
     "en": {
-        "shown": "Here is {name}'s order as it is now:",
+        "shown": "Here is the order for {name} as it is now:",
         "ask": "What would you like to change?",
-        "changes": "Changes to {name}'s order:",
+        "changes": "Changes to the order for {name}:",
         "was": "was",
         "customer_name": "Customer",
         "customer_phone": "Phone",
@@ -179,7 +179,7 @@ def _differences(before: dict, after: dict) -> tuple[str, ...]:
 
 
 def change_lines(before: dict, after: dict, language: str) -> str | None:
-    """AM12: "Changes to Ahmad's order:" with one "(was: …)" line per changed detail."""
+    """AM12: "Changes to the order for Ahmad:" with one "(was: …)" line per change."""
     labels = LABELS["ar" if language == "ar" else "en"]
     changed = _differences(before, after)
     if not changed:
@@ -193,11 +193,12 @@ def change_lines(before: dict, after: dict, language: str) -> str | None:
     return "\n".join(lines)
 
 
-def current_order_text(values: dict) -> str:
-    """The first WASEL message of a change chat: the order as the company holds it now."""
+def current_order_text(values: dict, language: str | None = None) -> str:
+    """The first WASEL message of a change chat: the order as the company holds it now, in
+    the person's language once known, in English and Arabic until then (CR8)."""
     parts = []
-    for language in ("en", "ar"):
-        labels = LABELS[language]
+    for shown_in in (language,) if language in ("en", "ar") else ("en", "ar"):
+        labels = LABELS[shown_in]
         lines = [labels["shown"].format(name=values["customer_name"])]
         lines += [f"{labels[f]}: {_show(values, f, labels)}" for f in SHOWN]
         if values["parcel_description"]:
@@ -466,7 +467,9 @@ class ChangeTask:
         words, saved["words"] = saved["words"], []
         inner = self._inner(topic, saved, account)
         await inner.start(topic)  # saves the chat's first state; its prompt is not shown
-        shown = current_order_text(_values(saved["picked"]["details"]))
+        shown = current_order_text(
+            _values(saved["picked"]["details"]), self.memory.language(topic.person)
+        )
         if not words:
             return TaskReply(texts=(shown,))
         reply = await inner.receive_texts(topic, words)
