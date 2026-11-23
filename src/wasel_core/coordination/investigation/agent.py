@@ -1023,14 +1023,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return []
         problems = []
         for ask in asks:
-            if ask.kind == "request" and any(
-                e.data.get("question_kind") == "request" for e in self._events(tools, "open_asked")
-            ):
+            if ask.kind == "request" and not self._may_request_again(tools):
                 problems.append(
                     refuse(
                         "call_requested",
-                        "The driver was already asked to try again in this case (M166): wait for "
-                        "the result, or report what they said.",
+                        "The driver was already asked to try again, and nobody else has given "
+                        "anything new since: wait for the result, or report what they said.",
                     )
                 )
                 continue
@@ -1108,6 +1106,25 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     )
                 )
         return problems or None
+
+    def _may_request_again(self, tools) -> bool:
+        """M166: one try-again request per case. M168 (owner, 2026-11-23): another one once
+        someone other than the driver has replied since the last request, as their reply may
+        hold a new detail (a floor, an entrance) the driver can use."""
+        requests = [
+            e for e in self._events(tools, "open_asked") if e.data.get("question_kind") == "request"
+        ]
+        if not requests:
+            return True
+        since = requests[-1].recorded_at
+        participants = tools._participants()
+        return any(
+            isinstance(message, InboundMessage)
+            and message.received_at > since
+            and message.text.strip()
+            and participants[message.thread_id].role != CoordinationRole.PARCEL_HOLDER
+            for message in tools._messages()
+        )
 
     def _facts(self, tools) -> list[dict]:
         participants = tools._participants()

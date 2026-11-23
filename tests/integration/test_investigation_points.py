@@ -211,6 +211,27 @@ def test_the_driver_is_asked_to_try_again_once_in_a_case(tmp_path, models):
     assert inv.OLD_WASEL_CALL not in limits["wasel"]["can"]
 
 
+def test_someone_elses_new_detail_allows_another_try_again(tmp_path, models):
+    """M168 (owner, 2026-11-23): the one try-again was spent before the merchant gave the floor."""
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.queue("write_memory", {"updates": []}, {"updates": []}, {"updates": []})
+    models.queue("decide", act("request_call", point="A4", request="Please call again."), WAIT)
+    asyncio.run(play.reply("holder", "No floor on the order."))
+    models.queue("decide", on("A3", "merchant", "Do you know the floor?"), WAIT)
+    asyncio.run(play.reply("holder", "I haven't called yet."))
+    models.queue(
+        "decide", act("request_call", point="A4", request="Please try the 3rd floor now."), WAIT
+    )
+    asyncio.run(play.reply("merchant", "3rd floor, flat on the left."))
+    assert [a["question_kind"] for a in trace(play, "open_asked")] == [
+        "question",
+        "request",
+        "question",
+        "request",
+    ]
+    assert models.m["decide"].seen[-1]["last_action"]["outcome"] != "refused"
+
+
 def test_three_rounds_per_person_before_the_report(tmp_path, models):
     """AM4: 3 per person. A 4th (M160) was used and cost question limits; back to 3 (2026-11-23)."""
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
