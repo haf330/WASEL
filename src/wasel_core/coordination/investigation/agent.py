@@ -930,9 +930,15 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         return case_points.fold(points, [e for e in trace if e.kind.startswith("point_")])
 
     def _rounds(self, tools) -> dict:
-        """Questions each person had before the report (AM4); the Branch Manager is not counted."""
+        """Questions each person had before the report (AM4); the Branch Manager is not counted.
+        M163 (owner, 2026-11-23): only questions since the latest watched agreed step count, as
+        following up that step is a new conversation."""
+        trace = tools.store.case_trace(tools.merchant_id, tools.case.case_id)
+        watched = max((i for i, e in enumerate(trace) if e.kind == "delay_agreed"), default=-1)
         used: dict = {}
-        for event in self._events(tools, "open_asked"):
+        for event in trace[watched + 1 :]:
+            if event.kind != "open_asked":
+                continue
             role = event.data["to"]
             if role != CoordinationRole.BRANCH_MANAGER.value:
                 used[role] = used.get(role, 0) + 1

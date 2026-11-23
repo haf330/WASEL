@@ -359,6 +359,11 @@ def test_watch_an_agreed_step_on_a_delay(staff_case):
         e.data for e in store.case_trace(MERCHANT, case.case_id) if e.kind == "action_result"
     ]
     assert results[-1]["tool"] == "watch_agreed_step" and results[-1]["outcome"] == "waiting"
+    # M163: following up the watched step starts a new question count.
+    assert models.m["decide"].seen[-1]["question_rounds"]["used"] == {"parcel_holder": 1}
+    models.m["decide"].default = WAIT
+    asyncio.run(coord.receive(person("synthetic:driver-7"), "On my way now.", dedupe_key="later"))
+    assert models.m["decide"].seen[-1]["question_rounds"]["used"] == {}
 
 
 # T5: every action returns its result, with fixed refusal codes.

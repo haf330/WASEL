@@ -233,6 +233,8 @@ Code keeps these limits, before the report only:
 - one follow-up per point and person;
 - 3 question rounds per person (reminders, the details check and the manager do not count; a 4th
   was tried on 2026-11-22, used by the agent, and removed on 2026-11-23);
+- the rounds and the safety stop count only questions since the latest watched agreed step
+  (M163): following up that step starts a new count;
 - a safety stop at 8 questions for the case, which flags it `question_limit` for staff.
 
 Once every core point is settled, disputed or unavailable, there is enough to act: asking leaves
