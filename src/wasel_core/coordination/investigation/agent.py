@@ -1088,7 +1088,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     )
                 )
                 continue
-            if self._rounds(tools).get(role, 0) >= case_points.ROUNDS_PER_PERSON:
+            past_rounds_retry = ask.kind == "request" and self._retry_past_rounds(tools, stage)
+            if (
+                self._rounds(tools).get(role, 0) >= case_points.ROUNDS_PER_PERSON
+                and not past_rounds_retry
+            ):
                 self._trace(
                     case,
                     "point_update",
@@ -1107,6 +1111,36 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 )
         return problems or None
 
+    def _new_from_others_since(self, tools, since) -> bool:
+        """Someone other than the driver replied after `since` (M168, M169)."""
+        participants = tools._participants()
+        return any(
+            isinstance(message, InboundMessage)
+            and message.received_at > since
+            and message.text.strip()
+            and participants[message.thread_id].role != CoordinationRole.PARCEL_HOLDER
+            for message in tools._messages()
+        )
+
+    def _retry_past_rounds(self, tools, stage) -> bool:
+        """M169 (owner, 2026-11-23): once the driver used their rounds, a try-again request stays
+        open while someone else replied after WASEL's last question or request to the driver; it
+        asks them to act, not another question. "Enough to act" and the case stop still apply."""
+        if not self._limits_apply(tools, stage):
+            return False
+        if case_points.enough_to_act(self._points(tools)):
+            return False
+        if sum(self._rounds(tools).values()) >= case_points.ROUNDS_PER_CASE:
+            return False
+        to_driver = [
+            e
+            for e in self._events(tools, "open_asked")
+            if e.data.get("to") == CoordinationRole.PARCEL_HOLDER.value
+        ]
+        if not to_driver or not self._may_request_again(tools):
+            return False
+        return self._new_from_others_since(tools, to_driver[-1].recorded_at)
+
     def _may_request_again(self, tools) -> bool:
         """M166: one try-again request per case. M168 (owner, 2026-11-23): another one once
         someone other than the driver has replied since the last request, as their reply may
@@ -1116,15 +1150,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         ]
         if not requests:
             return True
-        since = requests[-1].recorded_at
-        participants = tools._participants()
-        return any(
-            isinstance(message, InboundMessage)
-            and message.received_at > since
-            and message.text.strip()
-            and participants[message.thread_id].role != CoordinationRole.PARCEL_HOLDER
-            for message in tools._messages()
-        )
+        return self._new_from_others_since(tools, requests[-1].recorded_at)
 
     def _facts(self, tools) -> list[dict]:
         participants = tools._participants()
@@ -1641,6 +1667,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
 
     def _offered(self, tools, stage, view, early_reply) -> tuple[tuple, dict]:
         card, ask_to, answer_to, custody_gap = self._people_for(tools, view)
+        retry_open = "parcel_holder" in ask_to and self._retry_past_rounds(tools, stage)
         ask_to = self._askable(tools, stage, ask_to)
         current = tools.store.load_case(tools.merchant_id, tools.case.case_id)
         names = actions.offered(
@@ -1653,6 +1680,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             and tools._proposal() is None,
             ask_to=ask_to,
             early_reply=early_reply is not None,
+            retry_open=retry_open,
         )
         variant = {
             "card": card,

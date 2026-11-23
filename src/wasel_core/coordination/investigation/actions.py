@@ -231,6 +231,7 @@ def offered(
     report_required: bool,
     ask_to: tuple[str, ...],
     early_reply: bool = False,
+    retry_open: bool = False,
 ) -> tuple[str, ...]:
     """The tools this decision may choose, in a fixed order. Hand to staff is always offered."""
     key = "manager_task" if stage == "investigating" and manager_task else stage
@@ -246,8 +247,9 @@ def offered(
     if report_required:
         drop |= {"watch_agreed_step", "close_on_company_step"}
     if not ask_to:
-        drop |= {"ask", "request_call"}
-    if "parcel_holder" not in ask_to:
+        drop.add("ask")
+    # M169: a try-again with someone else's new detail stays open past the driver's rounds.
+    if "parcel_holder" not in ask_to and not retry_open:
         drop.add("request_call")
     return tuple(name for name in ALL_TOOLS if name in names and name not in drop)
 

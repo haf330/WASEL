@@ -232,6 +232,28 @@ def test_someone_elses_new_detail_allows_another_try_again(tmp_path, models):
     assert models.m["decide"].seen[-1]["last_action"]["outcome"] != "refused"
 
 
+def test_a_try_again_with_a_new_detail_goes_past_the_drivers_rounds(tmp_path, models):
+    """M169 (owner, 2026-11-23): the decider wrote the driver's try-again to the merchant once
+    the driver's 3 rounds were used and `request_call` was gone."""
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.queue("write_memory", *({"updates": []} for _ in range(4)))
+    models.queue("decide", on("K1", "parcel_holder", "Which number did you call?"), WAIT)
+    asyncio.run(play.reply("holder", "Hmm."))
+    models.queue("decide", on("N5", "parcel_holder", "At what time?"), WAIT)
+    asyncio.run(play.reply("holder", "Hmm."))
+    models.queue("decide", on("A3", "merchant", "Do you know how to get in?"), WAIT)
+    asyncio.run(play.reply("holder", "Hmm."))
+    retry = act("request_call", point="A4", request="The main gate is at the front; try it now.")
+    models.queue("decide", retry, WAIT)
+    asyncio.run(play.reply("merchant", "The main gate is at the front."))
+    seen = models.m["decide"].seen
+    assert seen[-3]["question_rounds"]["used"]["parcel_holder"] == 3
+    assert "request_call" not in tools_of(seen[-3])  # only the driver replied since
+    assert "request_call" in tools_of(seen[-2])  # the merchant's new detail
+    assert seen[-1]["last_action"]["outcome"] != "refused"
+    assert [a["question_kind"] for a in trace(play, "open_asked")][-1] == "request"
+
+
 def test_three_rounds_per_person_before_the_report(tmp_path, models):
     """AM4: 3 per person. A 4th (M160) was used and cost question limits; back to 3 (2026-11-23)."""
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)

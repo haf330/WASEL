@@ -234,7 +234,9 @@ Code keeps these limits, before the report only:
   are asked about it again only with new information, named as `new: …` (M167, replacing one
   follow-up);
 - one request to the driver to try again on this trip (`call_requested`, M166), and another
-  once someone other than the driver has replied since the last one (M168);
+  once someone other than the driver has replied since the last one (M168); such a request stays
+  open past the driver's 3 rounds while someone else replied after WASEL last wrote to the driver
+  (M169), still within "enough to act" and the case stop;
 - 3 question rounds per person (reminders, the details check and the manager do not count; a 4th
   was tried on 2026-11-22, used by the agent, and removed on 2026-11-23);
 - the rounds and the safety stop count only questions since the latest watched agreed step
