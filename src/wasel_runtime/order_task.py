@@ -90,6 +90,11 @@ class OrderTask:
     async def receive(self, topic: Topic, text: str) -> TaskReply:
         return await self._turn(topic, (text,), None)
 
+    async def receive_texts(self, topic: Topic, texts) -> TaskReply:
+        """Several messages already received, read as one turn (order changes: the words a
+        merchant typed before picking the order)."""
+        return await self._turn(topic, tuple(texts), None)
+
     async def receive_many(self, topic: Topic, messages) -> TaskReply:
         """B4: one turn for a burst; each message stays its own source message."""
         payload = self.memory.order_state(topic.topic_id)

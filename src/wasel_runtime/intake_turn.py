@@ -733,7 +733,8 @@ def run_turn(host, session, text, earlier=()):
     with it as one turn. A host may set `session.newer_message` (stop before confirming when
     the merchant wrote again) and `session.skip_reply` (do not write a reply that is already
     out of date)."""
-    prompt = COLLECTION_PROMPT if host.intake_only else PROMPT
+    # Order changes (step 3): a host may add its own instructions to the shared ones.
+    prompt = getattr(host, "prompt", None) or (COLLECTION_PROMPT if host.intake_only else PROMPT)
     flow = host.conversation(session)
     if flow.submission_started or flow.confirmed_saved:
         # The existing gate refuses further intake; viewing evidence never resends.
@@ -806,7 +807,7 @@ def run_turn(host, session, text, earlier=()):
         messages = [
             {
                 "role": "system",
-                "content": REVIEW_PROMPT.replace(
+                "content": (getattr(host, "review_prompt", None) or REVIEW_PROMPT).replace(
                     "{{completion_rule}}",
                     COLLECTION_INTENT if host.intake_only else FULL_INTAKE_INTENT,
                 ),

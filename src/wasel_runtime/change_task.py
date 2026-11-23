@@ -1,26 +1,57 @@
-"""Application "Change an order" task for FrontDoor (order changes, step 2).
+"""Application "Change an order" task for FrontDoor (order changes, steps 2 and 3).
 
 Owner decisions in the workspace `order_amendments_discussion.md`, all assumed against the
 simulated company (T003): WASEL always asks which order, listing only the merchant's own
 unfinished orders, even when one fits (AM5); only orders whose six details the company
 returns, that is orders WASEL sent, are listed (AM9); the status is read again when she picks
 and only New Order can change (AM1); an unfinished change is closed, never kept as a draft
-(AM10, the front door does this). The change conversation (step 3), sending (step 4) and
-the staff list (step 5) are not built yet: after a pick the task says so and closes.
+(AM10, the front door does this).
 
-The list question is saved per topic in the task-state table, so a restart continues it.
+Step 3: after a New Order pick, the order chat runs on a copy of the current order. Its first
+WASEL message shows the order as it is; the merchant's words change only the six details a
+new order has (AM6), with the same checks, full summary and fresh confirmation. A short
+"Changes to …" message with "(was: …)" lines goes just before each summary (AM12). A further
+change before her yes joins the same change; only the newest summary can be confirmed (AM3,
+the order chat's own rule). "Never mind" closes with nothing changed; "cancel the whole
+order" ends for staff (AM4, AM11). Sending the confirmed change is step 4 and the staff list
+step 5; until then the task says nothing was changed.
+
+The task's state is saved per topic in the task-state table, so a restart continues it; the
+order chat's own saved state sits inside it.
 """
 
 import json
+from decimal import Decimal
+from pathlib import Path
 
+from wasel_core import intake as intake_package
 from wasel_core.conversation.topics import SAY, TaskReply, Topic
 from wasel_core.domain.messaging import MessageChoice
 from wasel_core.domain.order_change import OpenOrdersRequest
+from wasel_core.intake.state import Intake
 from wasel_core.memory.topics import SQLiteTopicMemory
+from wasel_runtime.intake_turn import COLLECTION_PROMPT, REVIEW_PROMPT
+from wasel_runtime.order_host import OrderHost
+from wasel_runtime.order_task import OrderTask
 
 CHANGEABLE_STATUS = "New Order"  # AM1; the company's own words, assumed (T003)
 MAX_LISTED = 10  # one WhatsApp list holds at most ten rows
 MAX_KEPT_WORDS = 5
+# AM6: the six details a merchant gives for a new order (price and currency count as one).
+CHANGE_FIELDS = (
+    "customer_name",
+    "customer_phone",
+    "original_address",
+    "order_price",
+    "currency",
+    "parcel_count",
+    "parcel_description",
+)
+INTAKE = Path(intake_package.__file__).parent
+CHANGE_PROMPT = COLLECTION_PROMPT + (INTAKE / "change_instructions.md").read_text(encoding="utf-8")
+CHANGE_REVIEW_PROMPT = REVIEW_PROMPT + (INTAKE / "change_review_instructions.md").read_text(
+    encoding="utf-8"
+)
 
 UNAVAILABLE = "Changing an order is not available right now.\n\nتعديل الطلبات غير متاح حالياً."
 CHOOSE = "Which order do you want to change?\n\nأي طلب تريد تعديله؟"
@@ -40,14 +71,52 @@ NOT_CHANGEABLE = (
     "{name}'s order is already {status}, so it can't be changed here.\n\n"
     "طلب {name} أصبح بحالة {status}، لذا لا يمكن تعديله هنا."
 )
-NOT_YET = (
-    "Changing the details of a sent order is not available yet. Nothing was changed.\n\n"
-    "تعديل تفاصيل طلب مُرسل غير متاح بعد. لم يتغير شيء."
+NOTHING_CHANGED = "OK, nothing was changed.\n\nحسناً، لم يتغير شيء."
+CANCEL_TO_STAFF = (
+    "I can't cancel the whole order here. Cancelling is handled by our team; nothing was "
+    "changed.\n\n"
+    "لا يمكنني إلغاء الطلب بالكامل هنا. فريقنا يتولى الإلغاء؛ لم يتغير شيء."
+)
+# Until step 4 sends confirmed changes to the company.
+NOT_SENT_YET = (
+    "Your change is confirmed, but sending changes to the company is not available yet, so "
+    "nothing was changed in the order.\n\n"
+    "تم تأكيد التعديل، لكن إرسال التعديلات إلى الشركة غير متاح بعد، لذا لم يتغير شيء في الطلب."
 )
 CHOOSE_AGAIN = (
     "Please choose Change an order again from the menu.\n\n"
     "يرجى اختيار تعديل طلب من القائمة مرة أخرى."
 )
+SUMMARY_TITLES = {"en": "Full order summary", "ar": "ملخص الطلب الكامل"}
+LABELS = {
+    "en": {
+        "shown": "Here is {name}'s order as it is now:",
+        "ask": "What would you like to change?",
+        "changes": "Changes to {name}'s order:",
+        "was": "was",
+        "customer_name": "Customer",
+        "customer_phone": "Phone",
+        "original_address": "Address",
+        "order_price": "Price",
+        "parcel_count": "Parcels",
+        "parcel_description": "Parcel description",
+        "none": "none",
+    },
+    "ar": {
+        "shown": "هذا طلب {name} كما هو الآن:",
+        "ask": "ما الذي تريد تعديله؟",
+        "changes": "التعديلات على طلب {name}:",
+        "was": "كان",
+        "customer_name": "الزبون",
+        "customer_phone": "الهاتف",
+        "original_address": "العنوان",
+        "order_price": "السعر",
+        "parcel_count": "عدد الطرود",
+        "parcel_description": "وصف الطرد",
+        "none": "لا يوجد",
+    },
+}
+SHOWN = ("customer_name", "customer_phone", "original_address", "order_price", "parcel_count")
 
 
 def _line(order: dict) -> str:
@@ -58,11 +127,156 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _values(details: dict) -> dict:
+    """The six details in one shape, from the company's order or the chat's saved details."""
+    price = details.get("order_price")
+    return {
+        "customer_name": details.get("customer_name"),
+        "customer_phone": details.get("customer_phone"),
+        "original_address": details.get("original_address") or details.get("address"),
+        "order_price": Decimal(str(price)) if price is not None else None,
+        "currency": details.get("currency"),
+        "parcel_count": int(details.get("parcel_count") or 1),
+        "parcel_description": details.get("parcel_description"),
+    }
+
+
+def _show(values: dict, field: str, labels: dict) -> str:
+    if field == "order_price":
+        return " ".join(p for p in (format(values["order_price"], "f"), values["currency"]) if p)
+    value = values[field]
+    return labels["none"] if value is None else str(value)
+
+
+def _differences(before: dict, after: dict) -> tuple[str, ...]:
+    """The fields that changed, price and currency together."""
+    fields = []
+    for field in ("customer_name", "customer_phone", "original_address"):
+        if before[field] != after[field]:
+            fields.append(field)
+    if (before["order_price"], before["currency"]) != (after["order_price"], after["currency"]):
+        fields.append("order_price")
+    for field in ("parcel_count", "parcel_description"):
+        if before[field] != after[field]:
+            fields.append(field)
+    return tuple(fields)
+
+
+def change_lines(before: dict, after: dict, language: str) -> str | None:
+    """AM12: "Changes to Ahmad's order:" with one "(was: …)" line per changed detail."""
+    labels = LABELS["ar" if language == "ar" else "en"]
+    changed = _differences(before, after)
+    if not changed:
+        return None
+    lines = [labels["changes"].format(name=before["customer_name"])]
+    for field in changed:
+        lines.append(
+            f"{labels[field]}: {_show(after, field, labels)} "
+            f"({labels['was']}: {_show(before, field, labels)})"
+        )
+    return "\n".join(lines)
+
+
+def current_order_text(values: dict) -> str:
+    """The first WASEL message of a change chat: the order as the company holds it now."""
+    parts = []
+    for language in ("en", "ar"):
+        labels = LABELS[language]
+        lines = [labels["shown"].format(name=values["customer_name"])]
+        lines += [f"{labels[f]}: {_show(values, f, labels)}" for f in SHOWN]
+        if values["parcel_description"]:
+            lines.append(f"{labels['parcel_description']}: {values['parcel_description']}")
+        parts.append("\n".join(lines) + "\n\n" + labels["ask"])
+    return "\n\n".join(parts)
+
+
+class _HeldHistory:
+    """The confirmation record the order chat requires before its handoff. Nothing is sent
+    in step 3, so it is kept only for this turn."""
+
+    def __init__(self, holder: dict):
+        self.holder = holder
+
+    def save(self, record) -> None:
+        self.holder["history"] = record
+
+
+class ChangeHost(OrderHost):
+    """The order chat's host for changing a sent order: the chat starts from the current
+    order, edits only the six details and reads its own added instructions."""
+
+    prompt = CHANGE_PROMPT
+    review_prompt = CHANGE_REVIEW_PROMPT
+
+    def __init__(self, account, person, *, current: dict, holder: dict, **kwargs):
+        super().__init__(account, person, enqueue=None, **kwargs)
+        self.current, self.holder = current, holder
+
+    def new_session(self):
+        session = Intake(
+            self.account,
+            defer_geography=True,
+            require_parcel_service=False,
+            editable_fields=CHANGE_FIELDS,
+            allow_cancel_order=True,
+            replace_address=True,
+        )
+        values = _values(self.current)
+        shown = current_order_text(values)
+        session.transcript.append(
+            {"id": "c0", "role": "agent", "text": shown, "source": "company_order"}
+        )
+        for field in CHANGE_FIELDS:
+            value = values[field]
+            if value is None:
+                continue
+            session.details[field] = session.normalize(field, value)
+            excerpt = _show(values, field, LABELS["en"]) if field != "currency" else value
+            session.evidence[field] = [{"message_id": "c0", "excerpt": str(excerpt)}]
+        self.sessions[session.id] = session
+        self.holder["session"] = session
+        return session
+
+    def conversation(self, session):
+        if not hasattr(session, "flow"):
+            flow = super().conversation(session)
+            flow.history_store = _HeldHistory(self.holder)
+            flow.confirmed_handler = self._confirmed
+        return session.flow
+
+    def _confirmed(self, key, language):
+        review = self.holder["session"].flow.review()
+        self.holder["confirmed"] = {"order": review.request.order, "language": language}
+
+
+class _InnerMemory:
+    """The order chat's saved state lives inside the change task's own state."""
+
+    def __init__(self, memory: SQLiteTopicMemory, task: "ChangeTask", topic: Topic, saved: dict):
+        self._memory, self._task, self._topic, self._saved = memory, task, topic, saved
+
+    def __getattr__(self, name):
+        return getattr(self._memory, name)
+
+    def order_state(self, topic_id):
+        return self._saved.get("chat")
+
+    def save_order_state(self, topic_id, payload):
+        self._saved["chat"] = payload
+        self._task._save(self._topic, self._saved)
+
+    def await_result(self, draft_id, topic_id):
+        pass  # step 4 links a sent change to its topic
+
+
 class ChangeTask:
-    def __init__(self, company, account_for, memory: SQLiteTopicMemory):
+    def __init__(self, company, account_for, memory: SQLiteTopicMemory, host_for=None):
         """`company` offers `list_open_orders` (CompanyOrderChangePort) or the task is
-        unavailable. `account_for(person)` is async and returns the current account or None."""
+        unavailable. `account_for(person)` is async and returns the current account or None.
+        `host_for(account, person, current=, holder=)` builds the change chat's `ChangeHost`;
+        without it a New Order pick says changing is not available."""
         self.company, self.account_for, self.memory = company, account_for, memory
+        self.host_for = host_for
 
     async def _account(self, topic: Topic):
         account = await self.account_for(topic.person)
@@ -93,6 +307,17 @@ class ChangeTask:
     def _save(self, topic: Topic, saved: dict) -> None:
         self.memory.save_order_state(topic.topic_id, json.dumps(saved))
 
+    async def _load(self, topic: Topic):
+        payload = self.memory.order_state(topic.topic_id)
+        if payload is None:
+            return None, None
+        saved = json.loads(payload)
+        account = await self._account(topic)
+        # A changed account must never see or change another merchant's orders.
+        if (saved["merchant_id"], saved["actor_id"]) != (account.merchant_id, account.actor_id):
+            raise ValueError("Order change state does not belong to the current account.")
+        return saved, account
+
     async def start(self, topic: Topic) -> TaskReply:
         if not hasattr(self.company, "list_open_orders"):
             return TaskReply(texts=(UNAVAILABLE,), finished=True)
@@ -118,31 +343,53 @@ class ChangeTask:
                 }
                 for order in orders[:MAX_LISTED]
             ],
-            # Her words before picking; the change conversation (step 3) will read them.
+            # Her words before picking; the change chat reads them as its first message.
             "words": [],
         }
         self._save(topic, saved)
         return self._ask(saved, CHOOSE)
 
     async def receive(self, topic: Topic, text: str) -> TaskReply:
-        payload = self.memory.order_state(topic.topic_id)
-        if payload is None:
+        return await self._receive(topic, (text,), None)
+
+    async def receive_many(self, topic: Topic, messages) -> TaskReply:
+        """MB1: a burst. While choosing, a number picks and the words around it are kept;
+        in the change chat each message stays its own source message."""
+        return await self._receive(topic, tuple(m.text for m in messages), messages)
+
+    async def _receive(self, topic: Topic, texts, messages) -> TaskReply:
+        saved, account = await self._load(topic)
+        if saved is None:
             return TaskReply(texts=(CHOOSE_AGAIN,), finished=True)
-        saved = json.loads(payload)
-        account = await self._account(topic)
-        # A changed account must never see or change another merchant's orders.
-        if (saved["merchant_id"], saved["actor_id"]) != (account.merchant_id, account.actor_id):
-            raise ValueError("Order change state does not belong to the current account.")
-        try:
-            picked = int(text.strip())
-        except ValueError:
-            picked = 0
-        if not 1 <= picked <= len(saved["orders"]):
-            if text.strip() and not text.strip().isdigit():
-                saved["words"] = (saved["words"] + [text])[-MAX_KEPT_WORDS:]
+        if "picked" in saved:
+            inner = self._inner(topic, saved, account)
+            holder = inner.holder
+            if messages is not None:
+                reply = await inner.receive_many(topic, messages)
+            else:
+                reply = await inner.receive(topic, texts[-1])
+            return self._after_chat(saved, holder, reply)
+        choice = None
+        words = []
+        for text in texts:
+            value = text.strip()
+            try:
+                number = int(value)
+            except ValueError:
+                number = 0
+            if 1 <= number <= len(saved["orders"]):
+                choice, words = number, []
+            elif value and not value.isdigit():
+                words.append(text)
+        if choice is None:
+            if words:
+                saved["words"] = (saved["words"] + words)[-MAX_KEPT_WORDS:]
                 self._save(topic, saved)
             return self._ask(saved, PICK_FIRST)
-        chosen = saved["orders"][picked - 1]
+        saved["words"] = (saved["words"] + words)[-MAX_KEPT_WORDS:]
+        return await self._pick(topic, saved, account, saved["orders"][choice - 1])
+
+    async def _pick(self, topic: Topic, saved: dict, account, chosen: dict) -> TaskReply:
         # AM1: read the status again when she picks; the list may be minutes old.
         orders = await self._open_orders(account)
         if orders is None:
@@ -154,7 +401,54 @@ class ChangeTask:
             # Step 5 will pass her request to staff (AM1, AM8); until then, say it plainly.
             text = NOT_CHANGEABLE.format(name=chosen["name"], status=current.original_status)
             return TaskReply(texts=(text,), finished=True)
-        return TaskReply(texts=(NOT_YET,), finished=True)
+        if self.host_for is None:
+            return TaskReply(texts=(UNAVAILABLE,), finished=True)
+        saved["picked"] = {
+            "number": current.company_order_number,
+            "details": current.details.model_dump(mode="json"),
+        }
+        words, saved["words"] = saved["words"], []
+        inner = self._inner(topic, saved, account)
+        await inner.start(topic)  # saves the chat's first state; its prompt is not shown
+        shown = current_order_text(_values(saved["picked"]["details"]))
+        if not words:
+            return TaskReply(texts=(shown,))
+        reply = await inner.receive_texts(topic, words)
+        after = self._after_chat(saved, inner.holder, reply)
+        return after.model_copy(update={"texts": (shown, *after.texts)})
+
+    def _inner(self, topic: Topic, saved: dict, account) -> OrderTask:
+        holder: dict = {}
+        current = saved["picked"]["details"]
+
+        def host(_topic):
+            return self.host_for(account, topic.person, current=current, holder=holder)
+
+        inner = OrderTask(host, _InnerMemory(self.memory, self, topic, saved))
+        inner.holder = holder
+        return inner
+
+    def _after_chat(self, saved: dict, holder: dict, reply: TaskReply) -> TaskReply:
+        before = _values(saved["picked"]["details"])
+        session = holder.get("session")
+        if "confirmed" in holder:
+            confirmed = holder["confirmed"]
+            after = _values(confirmed["order"].model_dump(mode="json"))
+            lines = change_lines(before, after, confirmed["language"])
+            text = NOT_SENT_YET + "\n\n" + lines if lines else NOTHING_CHANGED
+            return TaskReply(texts=(text,), finished=True, language=reply.language)
+        if session is not None and session.cancelled:
+            text = CANCEL_TO_STAFF if session.cancel_order else NOTHING_CHANGED
+            return TaskReply(texts=(text,), finished=True, language=reply.language)
+        texts = []
+        for text in reply.texts:
+            language = next((k for k, v in SUMMARY_TITLES.items() if v in text), None)
+            if language is not None and session is not None:
+                lines = change_lines(before, _values(session.details), language)
+                if lines:
+                    texts.append(lines)
+            texts.append(text)
+        return reply.model_copy(update={"texts": tuple(texts)})
 
     async def save_draft(self, topic: Topic) -> str:
         return "{}"  # the front door closes an unfinished change instead (AM10)

@@ -49,7 +49,9 @@ def confirmed_history(flow):
             "received_at": message.get("occurred_at"),
         }
         for message in flow.intake.transcript
-        if message["role"] == "merchant" and message["id"] in needed
+        # Order changes: the shown company order is the source of the details not changed.
+        if (message["role"] == "merchant" or message.get("source") == "company_order")
+        and message["id"] in needed
     ]
     return ConfirmedOrderHistory(
         key=review.key,

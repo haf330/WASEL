@@ -82,14 +82,18 @@ class Proposal(Record):
     issues: list[Issue] = Field(default_factory=list, max_length=20)
     unresolved_fields: list[str] = Field(default_factory=list, max_length=20)
     resolutions: list[Issue] = Field(default_factory=list, max_length=20)
-    intent: Literal["continue", "finished", "cancel", "unclear", "no_change"] = Field(
-        default="no_change",
-        description=(
-            "Entry progress, not whether this message was understood. finished requires an "
-            "explicit current merchant statement that order entry is done. An initial order "
-            "request, place question or candidate selection does not finish entry. Omit "
-            "unchanged progress, including answers to previously requested missing fields."
-        ),
+    intent: Literal["continue", "finished", "cancel", "cancel_order", "unclear", "no_change"] = (
+        Field(
+            default="no_change",
+            description=(
+                "Entry progress, not whether this message was understood. finished requires an "
+                "explicit current merchant statement that order entry is done. An initial order "
+                "request, place question or candidate selection does not finish entry. Omit "
+                "unchanged progress, including answers to previously requested missing fields. "
+                "cancel_order only when changing an order already sent and the merchant asks to "
+                "cancel the whole order; never for a new order."
+            ),
+        )
     )
     intent_evidence: list[Evidence] = Field(
         default_factory=list,
@@ -229,8 +233,19 @@ class Intake:
         defer_geography: bool = False,
         geography_context: Callable[[CanonicalOrderDraft], CompanyGeoSnapshot] | None = None,
         require_parcel_service: bool = False,
+        editable_fields: tuple[str, ...] | None = None,
+        allow_cancel_order: bool = False,
+        replace_address: bool = False,
     ):
         # Trusted operation context comes from the integration, never model output.
+        # Order changes (AM6, AM11): a change chat edits only the six details a merchant gives
+        # for a new order, and only it may read a request to cancel the whole order.
+        self.editable_fields = tuple(editable_fields) if editable_fields is not None else FIELDS
+        self.allow_cancel_order = allow_cancel_order
+        self.cancel_order = False
+        # A change chat moves the delivery: the new address replaces the company's one, and
+        # the old one is shown beside it ("was: ...") instead of being preserved here.
+        self.replace_address = replace_address
         self.defer_geography = defer_geography
         self.account = AccountContext.model_validate_json(account.model_dump_json())
         # Retain the old caller keyword; mandatory weight is superseded. Supplied
@@ -457,6 +472,8 @@ class Intake:
     def normalize(self, field, value):
         if field not in FIELDS:
             raise ValueError("Field is not editable by the agent.")
+        if field not in self.editable_fields:
+            raise ValueError("This detail cannot be changed here.")
         if value is None:
             if field in self.required_fields:
                 raise ValueError("A required detail cannot be empty.")
@@ -581,8 +598,11 @@ class Intake:
         accepted, rejected = [], []
         self.address_dialogue_kind = proposal.address_dialogue_kind
         new_detail_issue = False
-        if proposal.intent == "cancel":
+        if proposal.intent == "cancel_order" and not self.allow_cancel_order:
+            raise ValueError("cancel_order is used only when changing an order already sent.")
+        if proposal.intent in ("cancel", "cancel_order"):
             self.cancelled = True
+            self.cancel_order = proposal.intent == "cancel_order"
             self.complete = False
         else:
             for change in proposal.changes:
@@ -658,7 +678,8 @@ class Intake:
                         raise ValueError(self.semantic[change.field])
                     # Never replace the preserved original destination once established.
                     if (
-                        change.field == "original_address"
+                        not self.replace_address
+                        and change.field == "original_address"
                         and previous is not None
                         and normalized != previous
                     ):
@@ -859,6 +880,7 @@ class Intake:
         "semantic",
         "complete",
         "cancelled",
+        "cancel_order",
         "intent_unclear",
         "address_quality",
         "address_challenged",

@@ -1,6 +1,6 @@
 """Order changes step 2: the "Change an order" menu task in the single service (AM1, AM5, AM9,
 AM10; assumed against the simulator, T003). The local simulator and real SQLite; no model
-calls. The change conversation itself is step 3."""
+calls. The change conversation itself is tested in `test_service_order_change_chat.py`."""
 
 import asyncio
 from decimal import Decimal
@@ -19,7 +19,6 @@ from wasel_runtime.change_task import (
     MAX_LISTED,
     NO_ORDERS,
     NOT_CHANGEABLE,
-    NOT_YET,
     READ_FAILED,
     UNAVAILABLE,
 )
@@ -134,15 +133,15 @@ def test_picking_a_new_order_reads_its_status_first(world, answer):
     world.order()
     world.send(menu=TopicKind.CHANGE)
     world.send(answer)
-    assert first_line(NOT_YET) in world.last().text
-    assert world.service.memory.active(MERCHANT) is None
+    assert "Here is Ahmad's order as it is now" in world.last().text
+    assert world.service.memory.active(MERCHANT).kind == TopicKind.CHANGE  # the change chat
 
 
 def test_a_tap_picks_like_typing_the_number(world):
     world.order()
     world.send(menu=TopicKind.CHANGE)
     world.send(choice=world.last().choices[0].choice_id)
-    assert first_line(NOT_YET) in world.last().text
+    assert "Here is Ahmad's order as it is now" in world.last().text
 
 
 def test_an_order_that_moved_on_after_listing_is_not_changed_here(world):
@@ -199,4 +198,4 @@ def test_a_restart_keeps_the_list_question(world):
     world.send(menu=TopicKind.CHANGE)
     world.build()
     world.send("1")
-    assert first_line(NOT_YET) in world.last().text
+    assert "Here is Ahmad's order as it is now" in world.last().text

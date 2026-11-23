@@ -42,7 +42,7 @@ from wasel_core.pickup.coordinator import PickupCoordinator
 from wasel_core.reconciliation import OrderReconciler
 from wasel_core.submission import OrderSubmitter
 from wasel_runtime import case_actions, controls
-from wasel_runtime.change_task import ChangeTask
+from wasel_runtime.change_task import ChangeHost, ChangeTask
 from wasel_runtime.confirmed_orders import ConfirmedOrders
 from wasel_runtime.front_door import FrontDoorRuntime
 from wasel_runtime.order_host import OrderHost, UnresolvedGeography
@@ -207,7 +207,9 @@ class Service:
         handlers = {
             TopicKind.ORDER: OrderTask(self._order_host, self.memory),
             TopicKind.PICKUP: pickup,
-            TopicKind.CHANGE: ChangeTask(company, self._account_context, self.memory),
+            TopicKind.CHANGE: ChangeTask(
+                company, self._account_context, self.memory, host_for=self._change_host
+            ),
         }
         # SV4: `coordinator(store, messaging, company, policy, clock)` returns the case
         # coordinator on the host's models. Its messages go through the merchant outbox.
@@ -354,6 +356,19 @@ class Service:
             database=self.database,
             company=self.company,
             enqueue=self.jobs.enqueue,
+            review=self.settings.service.semantic_review,
+        )
+
+    def _change_host(self, account, person, *, current, holder):
+        """Order changes step 3: the order chat on a copy of the current order."""
+        return ChangeHost(
+            account,
+            person,
+            current=current,
+            holder=holder,
+            endpoint=self.endpoint,
+            database=self.database,
+            company=self.company,
             review=self.settings.service.semantic_review,
         )
 
