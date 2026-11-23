@@ -63,6 +63,11 @@ class Model:
             self.replies += 1
             return {"content": "Noted. Anything else?"}, {}
         self.proposals += 1
+        # OC6: asked to apply the completion rule, this scripted merchant is still adding
+        # (it finishes with "That is all.").
+        checked = "completion_check" in raw
+        if checked:
+            raw = json.loads(messages[1]["content"])
         context = expand(raw["request"], raw["shared_values"], raw["reference_key"])
         talk = context["conversation"]
         merchant = [m for m in talk if m["role"] == "merchant"]
@@ -89,6 +94,8 @@ class Model:
                 for field, value, text, excerpt in DETAILS
                 if text in by_text
             ]
+        if checked:
+            answer |= {"intent": "continue", "intent_evidence": cite}
         call = {"id": "p", "function": {"name": "propose_order_changes"}}
         call["function"]["arguments"] = json.dumps(answer)
         return {"tool_calls": [call]}, {}
@@ -128,7 +135,9 @@ def world(simulator_settings, company):
 def test_an_order_goes_from_first_message_to_company_result(world):
     assert world.send(menu=TopicKind.ORDER).route == "started"
     world.say(*(text for _, _, text, _ in DETAILS))
-    assert world.model.proposals == 1 and world.sent()[-1] == "Noted. Anything else?"
+    # OC6: the details complete the order, so the reading is asked once to apply the
+    # completion rule; this scripted merchant answers that more is coming.
+    assert world.model.proposals == 2 and world.sent()[-1] == "Noted. Anything else?"
     world.say("That is all.")
     summary = world.sent()[-1]  # SV35: the summary is the last message; it asks itself
     assert "Customer: Rana Khoury" in summary and "20 USD" in summary
@@ -295,7 +304,7 @@ def test_console_drives_an_order_to_its_result(world):
     shown = out.getvalue()
     assert "Please send the order details" in shown and "WASEL: New order" in shown
     assert "Order number: " in shown and '"jobs": {"done": 1}' in shown
-    assert world.model.proposals == 3  # nothing after /quit was sent
+    assert world.model.proposals == 4  # one is OC6's completion check; nothing after /quit
 
 
 def test_real_geography_is_an_option_the_worker_uses(world):

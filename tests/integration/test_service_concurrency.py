@@ -69,8 +69,9 @@ class _ConcurrentOrderModel(Model):
         self.on_proposal = on_proposal
 
     def generate(self, messages, *, proposal, audit=False, **kwargs):
-        if proposal and not audit and self.on_proposal is not None:
-            raw = json.loads(messages[-1]["content"])
+        raw = json.loads(messages[-1]["content"]) if proposal and not audit else {}
+        # OC6: a completion check is the same turn's second reading, not a new turn.
+        if proposal and not audit and self.on_proposal is not None and "request" in raw:
             context = expand(raw["request"], raw["shared_values"], raw["reference_key"])
             self.on_proposal(context)
         with self._lock:

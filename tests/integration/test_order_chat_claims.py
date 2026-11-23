@@ -193,7 +193,8 @@ def test_absent_optional_address_detail_does_not_hold_the_summary(world, monkeyp
             return {
                 "content": absent_clarified_address(raw.get("request", raw)).model_dump_json()
             }, {}
-        if proposal and "request" not in json.loads(messages[-1]["content"]):
+        last = json.loads(messages[-1]["content"])
+        if proposal and "request" not in last and "completion_check" not in last:
             return no_repair(messages)
         return generate(messages, proposal=proposal, audit=audit, **kwargs)
 
@@ -221,7 +222,8 @@ def test_a_quoted_address_finding_still_holds_the_summary(world, monkeypatch):
                 "evidence": [{"message_id": merchant["id"], "excerpt": merchant["text"][:10]}],
             }
             return {"content": AuditReport.model_validate(item).model_dump_json()}, {}
-        if proposal and "request" not in json.loads(messages[-1]["content"]):
+        last = json.loads(messages[-1]["content"])
+        if proposal and "request" not in last and "completion_check" not in last:
             return no_repair(messages)
         return generate(messages, proposal=proposal, audit=audit, **kwargs)
 
@@ -230,3 +232,48 @@ def test_a_quoted_address_finding_still_holds_the_summary(world, monkeypatch):
     world.say(*ANSWERS)
     world.say("That is all.")
     assert not any("Customer: Rana Khoury" in text for text in world.sent())
+
+
+def completion_answer(messages, intent):
+    """Answer the completion check: the first reading again, with the given intent."""
+    from test_service import expand
+
+    first = json.loads(messages[1]["content"])
+    talk = expand(first["request"], first["shared_values"], first["reference_key"])
+    latest = [m for m in talk["conversation"] if m["role"] == "merchant"][-1]
+    answer = json.loads(messages[-2]["tool_calls"][0]["function"]["arguments"])
+    answer |= {
+        "intent": intent,
+        "intent_evidence": [{"message_id": latest["id"], "excerpt": latest["text"]}],
+    }
+    call = {"id": "c", "function": {"name": "propose_order_changes"}}
+    call["function"]["arguments"] = json.dumps(answer)
+    return {"tool_calls": [call]}, {}
+
+
+@pytest.mark.parametrize("intent", ["finished", "continue"])
+def test_a_reading_that_completes_the_order_but_says_no_change_is_asked_once(
+    world, monkeypatch, intent
+):
+    """az-2: the address arrived as the fourth detail; the reading said no_change and no summary
+    was shown. Code asks that reading once to mark the order finished, or continue if the
+    merchant said more is coming. The model still decides."""
+    generate, checks = world.model.generate, []
+
+    def wrapped(messages, *, proposal, audit=False, **kwargs):
+        if proposal and "completion_check" in json.loads(messages[-1]["content"]):
+            checks.append(1)
+            return completion_answer(messages, intent)
+        return generate(messages, proposal=proposal, audit=audit, **kwargs)
+
+    monkeypatch.setattr(world.model, "generate", wrapped)
+    world.send(menu=TopicKind.ORDER)
+    world.say(*ANSWERS[:2])
+    assert checks == []  # not complete yet: no check
+    world.say(*ANSWERS[2:])
+    assert checks == [1]
+    shown = any("Customer: Rana Khoury" in text for text in world.sent())
+    assert shown == (intent == "finished")
+    topic = world.service.memory.active(MERCHANT)
+    trace = json.loads(world.service.memory.order_state(topic.topic_id))["conversation"]
+    assert trace["intake"]["state"]["trace"][-1]["completion_check"] == intent

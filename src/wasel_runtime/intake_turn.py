@@ -671,6 +671,27 @@ class Endpoint:
         }
 
 
+COMPLETION_CHECK = (
+    "Nothing has been saved yet. With these changes the name, phone, address and amount are "
+    "all present. Apply the completion rule: return the same changes with intent finished "
+    "and the current merchant message as intent_evidence, or intent continue with that "
+    "evidence if the merchant said more is coming."
+)
+
+
+def missed_completion(proposal, preview) -> bool:
+    """OC6 (az-2): the reading adds details that complete the order, yet says no_change."""
+    state = preview.get("state", {})
+    return bool(
+        proposal.intent == "no_change"
+        and proposal.changes
+        and proposal.review_decision == "none"
+        and not state.get("missing")
+        and not state.get("complete")
+        and not state.get("cancelled")
+    )
+
+
 def plain_turn(proposal, result, flow, audits_before, corrections) -> bool:
     """SV44: may the reading's drafted reply be sent? Only when nothing happened after the
     reading that the draft could not know: every proposed change saved as proposed (a listed
@@ -922,6 +943,7 @@ def run_turn(host, session, text, earlier=()):
         },
     ]
     applied = False
+    checked_reading = None
     session.model_calls_this_turn = 0
     try:
         for correction in (False, True):
@@ -936,10 +958,22 @@ def run_turn(host, session, text, earlier=()):
             failure = None
             try:
                 proposal = decode_proposal(function["arguments"], on_repeated=repeated_proposal)
+                if checked_reading is not None:
+                    # OC6: the completion check may change only the intent.
+                    proposal = checked_reading.model_copy(
+                        update={
+                            "intent": proposal.intent,
+                            "intent_evidence": proposal.intent_evidence,
+                        }
+                    )
                 preview = session.preview(proposal)
                 if preview["rejected"]:
                     failure = preview["rejected"]
             except (ValueError, ValidationError, KeyError, TypeError) as error:
+                if correction and checked_reading is not None:
+                    # OC6: the check's answer was unusable; keep the valid first reading.
+                    proposal = checked_reading
+                    break
                 if correction:
                     raise
                 failure = (
@@ -950,6 +984,9 @@ def run_turn(host, session, text, earlier=()):
                     if isinstance(error, ValidationError)
                     else [{"reason": str(error).split("\n")[0][:350]}]
                 )
+            if failure and correction and checked_reading is not None:
+                proposal = checked_reading
+                break
             if failure and not correction:
                 session.model_normalizations.append(
                     {"kind": "local_proposal_validation_feedback", "count": 1}
@@ -977,6 +1014,29 @@ def run_turn(host, session, text, earlier=()):
                         ),
                     }
                 )
+                continue
+            if (
+                not failure
+                and not correction
+                and host.intake_only
+                and missed_completion(proposal, preview)
+            ):
+                # OC6 (2026-11-23): this reading completes the four details but says
+                # no_change. Ask it once to apply the completion rule; it still decides.
+                checked_reading = proposal
+                session.model_normalizations.append({"kind": "completion_check", "count": 1})
+                messages += [
+                    {"role": "assistant", "content": message.get("content"), "tool_calls": calls},
+                    {
+                        "role": "tool",
+                        "tool_call_id": toolcall["id"],
+                        "content": json.dumps(
+                            {"changes_applied": False, "completion_check": COMPLETION_CHECK},
+                            ensure_ascii=False,
+                            separators=(",", ":"),
+                        ),
+                    },
+                ]
                 continue
             break
         # OC4 (owner, 2026-11-23): one reply language per order, fixed at its first turn. Arabic
@@ -1019,6 +1079,9 @@ def run_turn(host, session, text, earlier=()):
                 )
                 summary_added = True
         session.trace[-1]["proposal_usage"] = usage
+        if checked_reading is not None:
+            # OC6: the completion check ran on this turn; keep what the reading answered.
+            session.trace[-1]["completion_check"] = proposal.intent
         if refusals:
             session.trace[-1]["refused_readings"] = refusals
         if summary_added and flow.snapshot()["review"]["status"] == "awaiting_approval":

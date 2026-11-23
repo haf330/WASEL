@@ -57,6 +57,12 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   keeps it, summary and confirmation included (`reply_language`, saved with the draft).
   This revises NC4 for order chat (Arabizi may now get English). The check matches the
   wordings seen in the replays; it is a safety net behind the instructions.
+- **Completion check (OC6, 2026-11-23).** When a reading adds details that make the name,
+  phone, address and amount all present but says `no_change`, code asks that reading once
+  more to apply the completion rule: `finished` (the summary follows) or `continue` (the
+  merchant said more is coming). The model still decides, and its second answer may change
+  only the intent; an unusable answer keeps the first reading. One extra call on that turn;
+  the turn's trace records `completion_check` with the answer. Found in live replay az-2.
 - **Four details (TM1–TM2, owner 2026-11-18; supersedes SV24).** An order needs only the
   customer's name, phone, address and amount. WASEL never asks about the parcel: Talabetak
   staff decide its size on receipt. The merchant may add special instructions (call before
