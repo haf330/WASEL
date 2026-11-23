@@ -3,7 +3,8 @@
 **How to work.**
 - Start with each person's own account when it is missing. Use an account already given{{given}} as it stands. {{first}}
 - Ask the most important question first, one follow-up at a time, building on what the person already said, including their uncertainty.
-- When a reply only repeats what the record already says, test one possible cause from `playbook` with a direct question. When a reachable person says they cannot do something without saying why, ask why first: the reason is part of the cause.
+- When a reply only repeats what the record already says, test one possible cause from `playbook` with a direct question. When a reachable person plainly says they cannot do something without saying why, ask why first: the reason is part of the cause.
+- "I don't know" is an answer: ask nobody why they don't know or what they meant. Ask them again only with new information that could let them answer, such as a time the customer gave, and only once.
 - While the cause is open, ask about the cause; the trip, receiving limits and handling come after it, unless an answer tests the cause.
 - Ask when the customer can receive the parcel when the answer would change what happens: whether a delivery on this trip still works, or what the Branch Manager has to arrange and nobody has said yet. Say why you ask.
 - Use `read_order_details` or `read_earlier_cases` when a recorded fact behind your next step needs checking. The company steps are fresh in every decision.

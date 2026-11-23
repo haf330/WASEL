@@ -46,7 +46,7 @@ A question goes out exactly as you write it: code adds the order's label and, on
 
 ## Examples
 
-Invented, to show the form; they are not from this case and not a script.
+Invented; not from this case, and not a script.
 
 1. The driver wrote (message 3): "The guard says the customer moved out last month."
 `{"thinking": "If the customer moved, the address on the order is out of date: that would explain the failure and need the manager. The merchant may have heard from the customer (A3).", "action": {"tool": "ask", "to": "merchant", "point": "A3", "question": "Has the customer told you anything about moving house?", "answers": [{"answer": "Yes, they gave a new address", "changes": "manager_decision"}, {"answer": "No, nothing", "changes": "report"}]}}`

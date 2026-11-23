@@ -62,7 +62,9 @@ def test_each_stage_prompt_is_whole_short_and_positive(card, stage):
     assert f"## Your stage: {inv.STAGES[stage][1]}" in text
     assert all(limit in text for limit in HARD_LIMITS)
     assert len(text.split()) <= MAX_WORDS
-    negatives = re.findall(r"\b(do not|don't|never|not to|no more)\b", text, re.IGNORECASE)
+    # Words people say, in quotes ("I don't know"), are not instructions.
+    unquoted = re.sub(r'"[^"\n]*"', "", text)
+    negatives = re.findall(r"\b(do not|don't|never|not to|no more)\b", unquoted, re.IGNORECASE)
     assert len(negatives) <= MAX_NEGATIVES, negatives
     # Only this stage's section is sent.
     for other, (section, _) in inv.STAGES.items():
@@ -192,3 +194,12 @@ def test_asking_when_the_customer_can_receive_needs_a_reason_in_points_only(tmp_
     (kept,) = notes.m["decide"].seen[0]["playbook"]["report_topics_only"]
     assert "do not ask for it during the investigation" in kept["note"]
     assert "preferred delivery time" in inv.prompts_for("cancellation")["decide"]
+
+
+def test_i_dont_know_is_an_answer():
+    """M164 (owner, 2026-11-23): restores what the M158 rewrite dropped."""
+    for card in inv.CARDS:
+        text = points_prompt(card, "investigating")
+        assert "\"I don't know\" is an answer: ask nobody why they don't know" in text
+        assert "only with new information that could let them answer" in text
+        assert "plainly says they cannot do something" in text
