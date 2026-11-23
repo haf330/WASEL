@@ -42,14 +42,24 @@ def _needed_a_person(db, store, case: CoordinationCase) -> bool:
     return bool(live_checks.for_case(db, store, case)["needs_you"])
 
 
-def today(service, open_rows, *, now: datetime | None = None, include_trend=False) -> dict:
-    """Counts for the header strip: open, needs you, closed today, handled without a person
-    today, and the streak in days."""
+def today(
+    service,
+    open_rows,
+    *,
+    now: datetime | None = None,
+    include_trend=False,
+    change_request_count: int | None = None,
+) -> dict:
+    """Counts for the header strip. Needs you also counts open merchant change requests."""
     now = now or service.clock()
     day = now.astimezone(BEIRUT).date()
     since = datetime.combine(day - timedelta(days=STREAK_DAYS), datetime.min.time(), BEIRUT)
     by_day: dict = {}
     with service.database.transaction() as db:
+        if change_request_count is None:
+            (change_request_count,) = db.execute(
+                "SELECT COUNT(*) FROM change_requests WHERE closed_at IS NULL"
+            ).fetchone()
         store = SQLiteCoordinationStore(_Snapshot(db))
         for (raw,) in db.execute(
             "SELECT payload FROM coordination_cases WHERE closed_at IS NOT NULL"
@@ -72,7 +82,7 @@ def today(service, open_rows, *, now: datetime | None = None, include_trend=Fals
     closed, handled = by_day.get(day, (0, 0))
     counts = {
         "open": len(open_rows),
-        "needs_you": sum(1 for row in open_rows if row["needs_you"]),
+        "needs_you": sum(1 for row in open_rows if row["needs_you"]) + change_request_count,
         "closed_today": closed,
         "handled_alone_today": handled,
         "streak_days": streak,

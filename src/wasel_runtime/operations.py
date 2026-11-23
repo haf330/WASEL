@@ -11,6 +11,7 @@ recorded with the typed name and the time:
   the final message;
 - pause and hand back a conversation (the staff takeover of SN2);
 - retry now (K3): messages whose automatic retries are used up are tried again;
+- done (AM8): close a merchant change request;
 - resend message / mark as sent: a coordination message (to a driver, branch or manager)
   that may not have arrived, because the service stopped while sending it or the channel
   answered unknown or failed. It is resent once, or marked as sent with nothing sent; a
@@ -40,6 +41,7 @@ from wasel_core.conversation.topics import person_from_key, person_key
 from wasel_core.domain.enums import SourceChannel
 from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.intake.replies import checked_outcome_notice
+from wasel_core.memory.change_requests import close_change_request, open_change_requests
 from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_runtime import case_actions, controls, live_checks, ratings, releases, targets
@@ -86,6 +88,7 @@ ACTIONS = (
     "pause",
     "hand_back",
     "retry_now",
+    "close_change_request",
     "geography_on",
     "geography_off",
     "mark_reviewed",
@@ -142,6 +145,7 @@ class Operations:
                 for person, until in held_people
             ],
             "waiting_for_team": self.waiting_for_team(),
+            "change_requests": open_change_requests(service.database),
             "turn_failures": memory.turn_failures(20),
             "company_connection": self.company_connection(),
             "spending": self.spending(),
@@ -389,42 +393,52 @@ class Operations:
         if not action_id or len(action_id) > 100 or not target or len(target) > 200:
             raise ValueError("Missing action id or target.")
         detail = " ".join((detail or "").split())[:500] or None
+        if action == "close_change_request":
+            return self._close_change_request(action_id, actor, action, target)
         # A case action is applied and recorded under the case's lock, taken first so a long
         # wake on one case does not hold up other actions: a take-over recorded here is in force
         # before any wake can start on the case.
         with case_actions.lock(self.service, action, target), self._lock:
-            earlier = self._recorded(action_id)
+            with self.service.database.transaction() as con:
+                earlier = self._recorded(con, action_id)
             if earlier is not None:
                 return {"result": earlier, "repeated": True}
             try:
                 result = self._apply(action, target, actor, detail, fields)
             except Refused as why:
                 result = f"refused: {why}"
-            self._record(action_id, actor, action, target, result, detail)
+            with self.service.database.transaction(write=True) as con:
+                self._record(
+                    con, action_id, actor, action, target, result, detail, self.service.clock()
+                )
         return {"result": result, "repeated": False}
 
-    def _recorded(self, action_id):
-        with self.service.database.transaction() as con:
-            row = con.execute(
-                "SELECT result FROM operations_actions WHERE action_id=?", (action_id,)
-            ).fetchone()
+    def _close_change_request(self, action_id, actor, action, target) -> dict:
+        # Holding the operations lock keeps action IDs serialized with the other staff forms.
+        with self._lock, self.service.database.transaction(write=True) as con:
+            earlier = self._recorded(con, action_id)
+            if earlier is not None:
+                return {"result": earlier, "repeated": True}
+            now = self.service.clock()
+            closed = close_change_request(con, target, actor, now)
+            result = "done" if closed else "refused: request is missing or already closed"
+            self._record(con, action_id, actor, action, target, result, None, now)
+        return {"result": result, "repeated": False}
+
+    @staticmethod
+    def _recorded(con, action_id):
+        row = con.execute(
+            "SELECT result FROM operations_actions WHERE action_id=?", (action_id,)
+        ).fetchone()
         return row["result"] if row else None
 
-    def _record(self, action_id, actor, action, target, result, detail=None):
-        with self.service.database.transaction(write=True) as con:
-            con.execute(
-                "INSERT INTO operations_actions (action_id,actor,action,target,detail,result,at) "
-                "VALUES (?,?,?,?,?,?,?)",
-                (
-                    action_id,
-                    actor,
-                    action,
-                    target,
-                    detail,
-                    result,
-                    self.service.clock().isoformat(),
-                ),
-            )
+    @staticmethod
+    def _record(con, action_id, actor, action, target, result, detail, at):
+        con.execute(
+            "INSERT INTO operations_actions (action_id,actor,action,target,detail,result,at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (action_id, actor, action, target, detail, result, at.isoformat()),
+        )
 
     def _mark_reviewed(self, target: str) -> str:
         """Step 5: staff looked at a case's broken message rules. Recorded with the name and

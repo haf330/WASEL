@@ -21,6 +21,7 @@ LABELS = {
     "pause": "Pause the agent",
     "hand_back": "Hand back",
     "retry_now": "Retry now",
+    "close_change_request": "Done",
     "geography_on": "Turn geography on",
     "geography_off": "Turn geography off",
     "mark_reviewed": "Mark as reviewed",
@@ -196,6 +197,16 @@ html:not(.calm) .operations-home .pipeline [data-due] {
 .operations-system .system-group-title{font-size:1.5rem;margin:0 0 .8rem}
 .operations-system .system-group h2:not(.system-group-title){font-size:1rem}
 .operations-system .system-group .act input[type="text"]{max-width:100%;box-sizing:border-box}
+.change-requests{list-style:none;margin:0 0 1.25rem;padding:0;display:grid;gap:.75rem}
+.change-requests li {
+  padding:.9rem 1rem;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere;
+}
+.change-requests dl{display:flex;flex-wrap:wrap;gap:.45rem 1.25rem;margin:0}
+.change-requests dt{font-size:.8rem;color:var(--muted)}
+.change-requests dd{margin:0}
+.change-requests .merchant-words{white-space:pre-wrap;margin:.7rem 0;text-align:start}
+.change-requests form.act{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:0}
+.change-requests .act :is(input,button){min-height:44px}
 
 @media(max-width:1170px){
 .operations-home .board,.operations-home .board:not(:has(.view-cards)) {
@@ -255,6 +266,30 @@ def _forms(token, target, actions) -> str:
         'aria-label="Your name">'
         f"<button>{_t(LABELS[action])}</button></form>"
         for action in actions
+    )
+
+
+def _change_requests(requests, token) -> str:
+    title = "<h2 id='change-requests'>Change requests</h2>"
+    if not requests:
+        return title + "<p class='empty'>No open change requests.</p>"
+    items = []
+    for request in requests:
+        fields = (
+            ("Order", _t(request["order_number"])),
+            ("Status when asked", _t(request["status"] or "Unknown")),
+            ("Merchant", _t(request["merchant_id"])),
+            ("Requested", _when(request["requested_at"])),
+        )
+        details = "".join(f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in fields)
+        items.append(
+            f"<li><dl>{details}</dl>"
+            f"<p class='merchant-words' dir='auto'>{_t(request['merchant_words'])}</p>"
+            f"{_forms(token, request['id'], ['close_change_request'])}</li>"
+        )
+    return (
+        title
+        + f"<ul class='change-requests' aria-labelledby='change-requests'>{''.join(items)}</ul>"
     )
 
 
@@ -630,6 +665,7 @@ def _part(name: str, html: str) -> str:
 
 
 _QUEUES = (
+    ("change_requests", "change-requests", "Change requests"),
     ("stopped_jobs", "stopped-jobs", "Stopped jobs"),
     ("waiting_for_team", "retries", "Turns to retry"),
     ("unsent_coordination", "unconfirmed-messages", "Unconfirmed coordination messages"),
@@ -869,6 +905,7 @@ def render(view, *, token, flash=None):
             )
 
     parts = groups["staff-queues"]
+    parts.append(_change_requests(view.get("change_requests", []), token))
     if view.get("stopped_jobs"):
         parts.append("<h2 id='stopped-jobs'>Stopped jobs</h2>")
         parts.append(

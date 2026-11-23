@@ -1355,6 +1355,11 @@ spending and audit. The sidebar and System section links jump to these groups.
 Urgent system queues link from the home page to the relevant System section. System forms return
 to that page with the recorded result.
 
+**Change requests** in Staff queues shows the order number, status when asked, merchant,
+request time and the merchant's exact words. Open requests count toward **Needs you**.
+Staff type their name and choose **Done** to close a request. WASEL keeps the name and closure
+time with the request. The change conversation will populate this queue once it is wired in.
+
 A case is "handled without a person" when it closed with no flag, no handoff to staff, no staff
 resend or "mark as sent", no operations action naming it and no broken message rule; the streak
 counts days in a row (Beirut) on which every closed case was handled so, and a day with none

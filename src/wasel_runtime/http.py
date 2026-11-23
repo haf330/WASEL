@@ -258,7 +258,12 @@ def create_app(
             response.set_cookie("wasel_cases_as", view, samesite="strict", httponly=True)
         cases_as = view if view in case_pages.VIEWS else wasel_cases_as
         state = operations.view()
-        pulse = operations_pulse.today(service, state.get("open_cases", []), include_trend=True)
+        pulse = operations_pulse.today(
+            service,
+            state["open_cases"],
+            include_trend=True,
+            change_request_count=len(state["change_requests"]),
+        )
         pulse["events"] = operations_pulse.events(service)
         return render_home(
             state,
@@ -459,8 +464,11 @@ def create_app(
             )
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
-        label = LABELS.get(form.get("action", ""), "Action")
+        action = form.get("action", "")
+        label = LABELS.get(action, "Action")
         message = f"{label}: {outcome['result']}"
+        if action == "close_change_request" and outcome["result"] == "done":
+            message = "Change request closed."
         message += " (already recorded)" if outcome["repeated"] else ""
         return RedirectResponse(
             "/operations/system?" + urlencode({"result": message}), status_code=303

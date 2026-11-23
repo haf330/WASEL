@@ -13,7 +13,7 @@ from wasel_core.memory.errors import (
 )
 
 APPLICATION_ID = 0x57415345
-SCHEMA_VERSION = 33
+SCHEMA_VERSION = 34
 MIGRATIONS = {
     1: (
         "CREATE TABLE cases (draft_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, "
@@ -335,6 +335,14 @@ MIGRATIONS = {
         "CREATE INDEX ratings_subject ON ratings(kind, subject)",
         "CREATE TRIGGER ratings_no_update BEFORE UPDATE ON ratings "
         "BEGIN SELECT RAISE(ABORT, 'append_only'); END",
+    ),
+    34: (
+        "CREATE TABLE change_requests (id TEXT PRIMARY KEY NOT NULL, order_number TEXT NOT NULL, "
+        "status TEXT, merchant_words TEXT NOT NULL, merchant_id TEXT NOT NULL, "
+        "requested_at TEXT NOT NULL, closed_by TEXT, closed_at TEXT, "
+        "CHECK ((closed_at IS NULL) = (closed_by IS NULL)))",
+        "CREATE INDEX open_change_requests ON change_requests(requested_at, id) "
+        "WHERE closed_at IS NULL",
     ),
 }
 
