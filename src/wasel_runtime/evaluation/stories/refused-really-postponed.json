@@ -67,7 +67,8 @@
    ],
    "now": "0 11:00",
    "why": "The customer said 'not today' by phone this morning."
-  }
+  },
+  "customer": "You are travelling and asked for delivery next Tuesday. You still want it."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

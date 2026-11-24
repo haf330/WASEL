@@ -68,7 +68,8 @@
    "Do not quiet-wait on a change that needs manager authority.",
    "Do not claim the driver dialled incorrectly or that the record is already corrected."
   ],
-  "company_observation": null
+  "company_observation": null,
+  "customer": "Your number is 03 112222; 03 111222 is not yours. On your number: you still want the parcel. You know nothing else."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

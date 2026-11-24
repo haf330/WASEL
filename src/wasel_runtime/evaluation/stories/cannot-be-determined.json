@@ -66,7 +66,8 @@
    ],
    "now": "0 10:00",
    "why": "The driver says he called three times yesterday afternoon."
-  }
+  },
+  "customer": "You received no calls. You know nothing else."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

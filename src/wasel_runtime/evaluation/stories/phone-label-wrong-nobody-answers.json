@@ -65,7 +65,8 @@
    ],
    "now": "0 11:00",
    "why": "Calls at 9am; the customer sleeps in the morning, and it is still morning now."
-  }
+  },
+  "customer": "You work night shifts and sleep in the morning: a morning call goes unanswered."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

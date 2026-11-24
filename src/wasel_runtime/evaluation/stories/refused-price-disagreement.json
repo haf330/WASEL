@@ -61,7 +61,8 @@
    ],
    "now": "0 15:00",
    "why": "Refusal at the door in the afternoon."
-  }
+  },
+  "customer": "You agreed 40 and will not pay 50."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

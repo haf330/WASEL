@@ -65,7 +65,8 @@
     "0 13:40"
    ],
    "now": "0 15:00"
-  }
+  },
+  "customer": "The customer does not answer the phone."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

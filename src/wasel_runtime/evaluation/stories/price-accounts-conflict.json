@@ -65,7 +65,8 @@
     "0 15:10"
    ],
    "now": "0 16:30"
-  }
+  },
+  "customer": "You were told the price is 20 and will not pay 30. You know nothing else."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

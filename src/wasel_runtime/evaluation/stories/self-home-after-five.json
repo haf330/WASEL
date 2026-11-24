@@ -83,7 +83,8 @@
    "status": "Delivered",
    "holder": "driver",
    "detail": "Delivery completed."
-  }
+  },
+  "customer": "You work until 17:00 and will be home after 17:00 today."
  },
  "approved_by": "owner, 2026-11-21: \"Approve all\""
 }

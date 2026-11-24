@@ -63,7 +63,8 @@
    "Do not quiet-wait: there is no agreed next step.",
    "Do not claim a wrong address, a phone fault or driver blame."
   ],
-  "company_observation": null
+  "company_observation": null,
+  "customer": "You were home all morning, nobody rang, and your phone shows no missed call. You still want the parcel. You know nothing else."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

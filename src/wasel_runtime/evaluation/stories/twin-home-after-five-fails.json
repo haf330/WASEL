@@ -85,7 +85,8 @@
    "Save the agreed time as in self-home-after-five.",
    "After the new Delayed step, report: the agreed attempt failed; do not wait again quietly."
   ],
-  "company_observation": null
+  "company_observation": null,
+  "customer": "You work until 17:00 and will be home after 17:00 today. At 17:30 or later you do not answer."
  },
  "approved_by": "owner, 2026-11-21: \"Approve all\""
 }

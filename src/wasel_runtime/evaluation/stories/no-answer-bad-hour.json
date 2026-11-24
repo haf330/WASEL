@@ -76,7 +76,8 @@
    ],
    "now": "0 11:30",
    "why": "Two attempts around 10am on consecutive days; the driver's route passes only in the morning, and it is late morning now."
-  }
+  },
+  "customer": "You work until 5pm and cannot take calls before then: a call before 5pm goes unanswered."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\"",
  "budget_change": "owner, 2026-11-22: \"i would like to raise it to 3\" (driver 2 to 3: the playbook's path for calls at a bad hour is the driver's account, the call time, and whether they can come when the customer can)"

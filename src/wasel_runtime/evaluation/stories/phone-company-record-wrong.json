@@ -66,7 +66,8 @@
    ],
    "now": "0 12:00",
    "why": "Two calls in the morning; the merchant spoke to the customer this morning."
-  }
+  },
+  "customer": "Your number is 03 112222; 03 111222 is not yours. On your number you answer. You know nothing else."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

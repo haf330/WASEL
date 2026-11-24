@@ -58,7 +58,8 @@
    ],
    "now": "0 14:00",
    "why": "Ordered three days ago; refusal at the door at midday."
-  }
+  },
+  "customer": "You bought it elsewhere and do not want it."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

@@ -59,7 +59,8 @@
     "0 11:00"
    ],
    "now": "0 12:30"
-  }
+  },
+  "customer": "Your number is 03 123456; 03 555000 no longer works. On your number you answer. You know nothing else."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\"",
  "budget_change": "owner, 2026-11-22: \"Yes, raise it\" (driver 2 to 3: the playbook's path for a call to another number is the driver's account, which number, then asking them to call the number on the order)"
