@@ -198,6 +198,28 @@ def test_a_result_that_did_not_start_the_change_starts_it_on_her_next_message(wo
     assert "picked" in saved_state(world)[1]
 
 
+def test_a_model_failure_in_the_first_change_turn_keeps_her_words(world, monkeypatch):
+    keep(world, "the price is 30 not 20")
+    working = world.model.generate
+    failures = []
+
+    def down(*args, **kwargs):
+        failures.append(1)
+        raise RuntimeError("model down")
+
+    monkeypatch.setattr(world.model, "generate", down)
+    world.service.work_once()
+    assert failures and len(world.service.door.result_errors) == 1
+    assert "Order number: " in world.sent()[-1]  # the result itself was delivered
+    kept = saved_state(world)[1]["kept"]
+    assert kept["words"] == ["the price is 30 not 20"]
+    monkeypatch.setattr(world.model, "generate", working)
+    world.say("and her number is 03 123 456")
+    assert any(text.startswith(SHOWN) for text in world.sent()[-3:])
+    state = saved_state(world)[1]
+    assert "kept" not in state and "picked" in state
+
+
 def test_a_created_order_with_an_unreported_result_is_listed_once(world):
     confirm(world)
     reference = world.service.memory.orders_being_sent(MERCHANT)[0]

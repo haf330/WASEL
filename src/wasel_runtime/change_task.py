@@ -604,8 +604,7 @@ class ChangeTask:
         return await self._after_kept(topic, saved, account, state)
 
     async def _after_kept(self, topic: Topic, saved: dict, account, state: str) -> TaskReply:
-        kept = saved.pop("kept")
-        self._save(topic, saved)
+        kept = saved["kept"]
         name = kept["name"]
         if state == "not_created":
             return TaskReply(texts=(NOT_CREATED.format(name=name),), finished=True)
@@ -615,8 +614,13 @@ class ChangeTask:
         if number is None:
             return TaskReply(texts=(NO_NUMBER.format(name=name),), finished=True)
         # The normal pick: the status is read again, and her kept words are its first message.
-        saved["words"] = kept["words"]
-        return await self._pick(topic, saved, account, {"number": number, "name": name})
+        # The kept change is removed only once the change chat has answered, so a failure
+        # here (a model call, say) keeps her words for her next message.
+        saved["words"] = list(kept["words"])
+        reply = await self._pick(topic, saved, account, {"number": number, "name": name})
+        saved.pop("kept", None)
+        self._save(topic, saved)
+        return reply
 
     def _inner(self, topic: Topic, saved: dict, account) -> OrderTask:
         holder: dict = {}
