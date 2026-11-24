@@ -44,14 +44,25 @@ def working_time(moment: datetime, timings) -> datetime:
     return moment.astimezone(UTC)
 
 
-def read_local(text: str | None, now: datetime) -> datetime | None:
-    """A model's local "YYYY-MM-DD HH:MM", or None if it is missing, unreadable, past or far."""
+# Owner, 2026-11-24 ("Yes, fix it"): "I'll go there now" gives the current minute, which is not
+# after `now` by the time code reads it. A time this close before now, read as the words are
+# given, means now; the usual record check after the step still follows.
+NOW_TOLERANCE = timedelta(minutes=5)
+
+
+def read_local(
+    text: str | None, now: datetime, past_tolerance: timedelta = timedelta(0)
+) -> datetime | None:
+    """A model's local "YYYY-MM-DD HH:MM", or None if it is missing, unreadable, past or far.
+    With `past_tolerance`, a time at most that long before now reads as now."""
     if not text:
         return None
     try:
         moment = datetime.strptime(text.strip(), LOCAL_FORMAT).replace(tzinfo=BEIRUT)
     except ValueError:
         return None
+    if moment <= now and now - moment <= past_tolerance:
+        return now.astimezone(UTC)
     if moment <= now or moment > now + timedelta(days=MAX_WINDOW_DAYS):
         return None
     return moment.astimezone(UTC)

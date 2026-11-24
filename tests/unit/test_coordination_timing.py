@@ -4,7 +4,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from wasel_core.coordination.timing import BEIRUT, check_time, read_local, working_time
+from wasel_core.coordination.timing import (
+    BEIRUT,
+    NOW_TOLERANCE,
+    check_time,
+    read_local,
+    working_time,
+)
 from wasel_core.domain.policy import CoordinationTimings
 
 TIMINGS = CoordinationTimings()
@@ -73,3 +79,15 @@ def test_model_times_are_read_strictly(text, valid):
 def test_the_working_day_must_make_sense():
     with pytest.raises(ValueError):
         CoordinationTimings(working_day_start_hour=21, working_day_end_hour=8)
+
+
+def test_a_now_time_reads_as_now_only_with_the_tolerance():
+    """Owner, 2026-11-24: "I'll go there now" gave the current minute and was refused as past,
+    which stalled a case."""
+    now = datetime(2026, 11, 26, 8, 17, 15, tzinfo=UTC)  # 10:17:15 in Beirut
+    assert read_local("2026-11-26 10:17", now) is None
+    assert read_local("2026-11-26 10:17", now, NOW_TOLERANCE) == now
+    assert read_local("2026-11-26 10:13", now, NOW_TOLERANCE) == now
+    assert read_local("2026-11-26 10:05", now, NOW_TOLERANCE) is None  # really past
+    later = read_local("2026-11-26 10:45", now, NOW_TOLERANCE)
+    assert later == datetime(2026, 11, 26, 8, 45, tzinfo=UTC)

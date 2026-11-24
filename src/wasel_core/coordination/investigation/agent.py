@@ -36,7 +36,13 @@ from wasel_core.coordination.investigation.base import ROLE_LIMITS
 from wasel_core.coordination.investigation.evidence import EvidenceMixin
 from wasel_core.coordination.investigation.progress import ProgressMixin
 from wasel_core.coordination.messages import BANNER
-from wasel_core.coordination.timing import BEIRUT, check_time, local_now, read_local
+from wasel_core.coordination.timing import (
+    BEIRUT,
+    NOW_TOLERANCE,
+    check_time,
+    local_now,
+    read_local,
+)
 from wasel_core.coordination.tools import ARABIC_LETTER, NOT_COMPLETION, AgentAction, ToolRefused
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation, is_watching
 from wasel_core.domain.coordination import (
@@ -2250,7 +2256,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     )
                 )
             now = tools.clock()
-            latest = read_local(agreement.latest, now)
+            latest = read_local(agreement.latest, now, NOW_TOLERANCE)
             if agreement.latest and latest is None:
                 return [
                     refuse(

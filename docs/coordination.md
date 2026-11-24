@@ -322,7 +322,8 @@ reads the cited words with WASEL's question just before each and returns `commit
 ahead and `commitment_check_failed` is traced (M183). Manager-approved plans are not checked. The
 watch deadline is the time in that commitment, so "I'll come at 17:30" gives 17:30 and, with
 the 30-minute grace period, an 18:00 record check. The end-of-day fallback applies only when
-the commitment itself is open-ended (M179). A next step the current holder reports as already scheduled counts as agreed and is
+the commitment itself is open-ended (M179). A time at most 5 minutes before now, as "now" gives, reads as now
+(owner, 2026-11-24); older past times are still refused (`bad_time`). A next step the current holder reports as already scheduled counts as agreed and is
 watched without asking the person who will carry it out to promise it (M182).
 
 Offline checks cover the points memory, tool limits, prompt assembly and cancellation handoff

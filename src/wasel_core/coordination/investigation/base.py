@@ -20,7 +20,13 @@ from wasel_core import tracing
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
 from wasel_core.coordination.messages import BANNER, SEPARATOR
-from wasel_core.coordination.timing import BEIRUT, check_time, local_now, read_local
+from wasel_core.coordination.timing import (
+    BEIRUT,
+    NOW_TOLERANCE,
+    check_time,
+    local_now,
+    read_local,
+)
 from wasel_core.coordination.tools import (
     NOT_COMPLETION,
     AgentAction,
@@ -1007,7 +1013,7 @@ class InvestigatorBase(CaseAgentBase):
             # M147: an approved step stays planned until the company record shows it, even when
             # nobody was asked to act. The manager's own words give the check time.
             tools.history = await tools._read()
-            latest = read_local(read.latest, tools.clock())
+            latest = read_local(read.latest, tools.clock(), NOW_TOLERANCE)
             self._start_decision_watch(
                 case, tools, tools._proposal(), latest, read.time_words if latest else None
             )
