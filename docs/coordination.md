@@ -319,7 +319,8 @@ this trip if they can, or say why not (M183). Another try-again request (M168, M
 when someone other than the driver gave a fact after the last request that the memory writer
 settled as a point; an "ok" or "I don't know" does not reopen it (owner, 2026-11-24). In delay cases it
 watches a step only after the person who must act accepted or volunteered it; availability or an
-offer is not enough (M178). Before a points-design delay watch, a separate `read_commitment` call
+offer is not enough (M178). When WASEL asks someone to take a step, it asks whether they will take it, not
+whether they can, so a yes is their commitment (M188, owner 2026-11-24). Before a points-design delay watch, a separate `read_commitment` call
 reads the cited words with WASEL's question just before each and returns `commitment`,
 `scheduled`, `availability_or_offer` or `unclear`; the last two refuse the watch
 (`not_committed`) and point to one confirmation question. If that call fails, the watch goes
