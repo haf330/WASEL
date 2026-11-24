@@ -230,9 +230,10 @@ among those who could know the point (live smoke check, 2026-11-22); the other u
 Code keeps these limits, before the report only:
 - every question names the open point it serves;
 - a settled, disputed or unavailable point is not asked again;
-- one question per point and person: a reply, however unclear, is that person's answer; they
-  are asked about it again only with new information, named as `new: …` (M167, replacing one
-  follow-up);
+- one question per point and person: a reply is that person's answer; they are asked about it
+  again only with new information, named as `new: …` (M167, replacing one follow-up). A reply that
+  does not address the question, which leaves the point `vague` from that person, gets one clear
+  re-ask (M187, owner 2026-11-24); "I don't know" stays an answer;
 - one request to the driver to try again on this trip (`call_requested`, M166), and another
   once someone other than the driver has replied since the last one (M168); such a request stays
   open past the driver's 3 rounds while someone else replied after WASEL last wrote to the driver

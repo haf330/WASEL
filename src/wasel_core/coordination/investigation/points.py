@@ -49,6 +49,9 @@ TASK_ROUNDS_PER_PERSON = 2
 # is their answer. A re-ask in other words read as odd interrogation. Still vague once two people
 # were asked: unavailable.
 ASKS_PER_POINT_AND_PERSON = 1
+# M187 (owner, 2026-11-24: "Yes, allow one re-ask"): a reply that did not address the question
+# (the point is `vague`) gets one clear re-ask from the same person.
+ASKS_AFTER_A_NON_ANSWER = 2
 VAGUE_ASKS_BEFORE_UNAVAILABLE = 2
 
 # Core points: what every report for this kind of case covers (the decide prompt's report topics).

@@ -1159,7 +1159,17 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             ]
             # M167: one question per point and person; their reply is their answer. A call
             # request is another act, kept to one per case (M166).
-            if ask.kind != "request" and len(asked_this) >= case_points.ASKS_PER_POINT_AND_PERSON:
+            # M187: their own reply left the point vague (it did not answer): one clear re-ask.
+            vague_from_them = (
+                point.state == "vague"
+                and self._senders(tools).get(point.message, {}).get("from") == role
+            )
+            allowed = (
+                case_points.ASKS_AFTER_A_NON_ANSWER
+                if vague_from_them
+                else case_points.ASKS_PER_POINT_AND_PERSON
+            )
+            if ask.kind != "request" and len(asked_this) >= allowed:
                 problems.append(
                     refuse(
                         "point_asked_before",

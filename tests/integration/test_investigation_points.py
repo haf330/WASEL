@@ -595,3 +595,45 @@ def test_a_question_with_stray_letters_is_refused_not_a_crash(tmp_path, models):
     assert seen[-1]["last_action"]["code"] == "bad_text"
     assert "Rewrite the message" in seen[-1]["last_action"]["detail"]
     assert trace(play, "open_asked") == []
+
+
+def merchant_reply_marks(point, state, models):
+    """A scripted memory writer giving `point` the `state` from any merchant reply."""
+
+    def reply(_):
+        new = models.m["write_memory"].seen[-1]["new_replies"]
+        return {
+            "updates": [
+                settle(point, r["number"], r["text"], state=state)
+                for r in new
+                if r["from"] == "merchant"
+            ]
+        }
+
+    return reply
+
+
+def test_a_reply_that_does_not_answer_gets_one_clear_re_ask(tmp_path, models):
+    """M187 (owner, 2026-11-24: "Yes, allow one re-ask"): the merchant's bare "ok" left the
+    point vague and the agent reported instead of asking once more."""
+    play = opened(tmp_path, models, on("A3", "merchant", "When can the customer receive it?"), WAIT)
+    models.m["write_memory"].default = merchant_reply_marks("A3", "vague", models)
+    again = on("A3", "merchant", "Sorry, to be clear: what time can the customer receive it?")
+    models.queue("decide", again, WAIT)
+    asyncio.run(play.reply("merchant", "ok"))
+    assert models.m["decide"].seen[-1]["last_action"]["outcome"] != "refused"
+    third = on("A3", "merchant", "And what time exactly?")
+    models.queue("decide", third, STAFF)
+    asyncio.run(play.reply("merchant", "ok"))
+    codes = [(s.get("last_action") or {}).get("code") for s in models.m["decide"].seen]
+    assert codes[-1] in ("point_asked_before", "point_settled")
+    assert [a["to"] for a in trace(play, "open_asked")].count("merchant") == 2
+
+
+def test_i_dont_know_still_finishes_the_point(tmp_path, models):
+    play = opened(tmp_path, models, on("A3", "merchant", "When can the customer receive it?"), WAIT)
+    models.m["write_memory"].default = merchant_reply_marks("A3", "unavailable", models)
+    models.queue("decide", on("A3", "merchant", "Do you know the time?"), STAFF)
+    asyncio.run(play.reply("merchant", "I don't know."))
+    assert models.m["decide"].seen[-1]["last_action"]["outcome"] == "refused"
+    assert [a["to"] for a in trace(play, "open_asked")].count("merchant") == 1
