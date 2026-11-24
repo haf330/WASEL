@@ -560,3 +560,17 @@ def test_the_tool_list_has_its_own_version_in_the_prompt_and_the_fingerprint(tmp
     (step,) = trace(play, "open_step")
     assert step["tools_version"] == actions.TOOLS_VERSION
     assert "hand_to_staff" in step["tools"] and "wait_for_reply" not in step["tools"]
+
+
+def test_ask_offers_only_people_the_case_can_reach():
+    """2026-11-24 run: branch staff with no contact were offered and the case stalled."""
+    every = ("merchant", "parcel_holder", "branch_staff", "branch_manager")
+    reachable = {
+        "merchant": {"can_be_contacted": True},
+        "branch_manager": {"can_be_contacted": True},
+    }
+    assert inv.contactable(every, reachable) == ("merchant", "parcel_holder", "branch_manager")
+    with_staff = reachable | {"branch_staff": {"can_be_contacted": True}}
+    assert inv.contactable(every, with_staff) == every
+    silent = {"merchant": {"can_be_contacted": False}}
+    assert inv.contactable(("merchant", "parcel_holder"), silent) == ("parcel_holder",)

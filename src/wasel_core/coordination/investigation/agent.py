@@ -891,6 +891,18 @@ class InvestigationReportTools(base.InvestigationTools):
         return "\n".join(lines)
 
 
+def contactable(ask_to: tuple, people: dict) -> tuple:
+    """Who an `ask` may go to among the people the case can reach. 2026-11-24 run (owner: "Yes,
+    fix those two"): branch staff with no contact were offered, each ask came back `no_contact`
+    and the case stalled. The driver stays: `ask` routes to the right holder."""
+    return tuple(
+        role
+        for role in ask_to
+        if role == CoordinationRole.PARCEL_HOLDER.value
+        or people.get(role, {}).get("can_be_contacted")
+    )
+
+
 class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     prompt_version = PROMPT_VERSION
     supports_delay_triggers = True
@@ -1781,6 +1793,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         card, ask_to, answer_to, custody_gap = self._people_for(tools, view)
         retry_open = "parcel_holder" in ask_to and self._retry_past_rounds(tools, stage)
         ask_to = self._askable(tools, stage, ask_to)
+        ask_to = contactable(ask_to, view.get("people", {}))
         current = tools.store.load_case(tools.merchant_id, tools.case.case_id)
         names = actions.offered(
             stage,

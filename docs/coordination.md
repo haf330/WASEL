@@ -266,6 +266,7 @@ Each tool has its own description and only its own fields:
 | manager task | ask, update the manager, wait for a reply, hand to staff |
 | following up | read order details, ask, answer a person, report to the manager, wait for a reply, hand to staff, close on a company step |
 
+`ask` offers only people the case can contact; the driver is always offered (2026-11-24).
 Code builds the list for each decision, so a tool not offered is not in the schema; an answer
 that names one is sent back with a short reason. Before the report, a person leaves `ask` once
 they used their 3 rounds, and `ask` and `request_call` leave the list at 8 questions for the

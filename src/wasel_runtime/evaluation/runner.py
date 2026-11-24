@@ -112,6 +112,17 @@ def hours_until(now: datetime, started: datetime, *, day: int, time: str) -> flo
     return max((target - now).total_seconds() / 3600, 0.0)
 
 
+# 2026-11-24 runs (owner: "Yes, fix those two"): stories script the company step at the agreed
+# time plus 30 minutes, the same moment WASEL's record check falls due, and which ran first varied
+# between runs. A scripted wait now stops this much earlier, so the step comes first.
+SCRIPT_MARGIN_HOURS = 1 / 60
+
+
+def scripted_wait_hours(now: datetime, started: datetime, *, day: int, time: str) -> float:
+    """Hours to wait for a story's `wait_until`, ending just before the named moment."""
+    return max(hours_until(now, started, day=day, time=time) - SCRIPT_MARGIN_HOURS, 0.0)
+
+
 async def wait_out(session, hours: float) -> None:
     """A story's wait runs its full length: `wait` stops early when the agent sends something,
     and a company event scripted after the wait must not come before its time."""
@@ -137,7 +148,7 @@ async def _apply(session: StorySession, sheet: dict, action: dict) -> None:
         await wait_out(session, action["wait_hours"])
     elif "wait_until" in action:
         now = session.company.state.now()
-        await wait_out(session, hours_until(now, session.started, **action["wait_until"]))
+        await wait_out(session, scripted_wait_hours(now, session.started, **action["wait_until"]))
     elif action.get("poll"):
         await session.poll()
 

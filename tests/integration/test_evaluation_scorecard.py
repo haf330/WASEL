@@ -378,3 +378,14 @@ def test_the_question_budget_ends_at_the_first_watch():
     report = SimpleNamespace(created_at=datetime(2026, 11, 26, 8, 2, tzinfo=UTC))
     assert runner.asked_before_budget_ends(trace, (report,)) == ["driver"]
     assert len(runner.asked_before_budget_ends(trace[:2] + trace[3:], ())) == 3
+
+
+def test_a_scripted_wait_ends_just_before_the_record_check():
+    """2026-11-24: the scripted step at 15:30 tied with the 30-minute check at 15:30."""
+    from datetime import UTC, datetime
+
+    started = datetime(2026, 12, 3, 8, 5, tzinfo=UTC)  # 10:05 Beirut
+    hours = runner.scripted_wait_hours(started, started, day=0, time="15:30")
+    assert abs(hours - (5 + 25 / 60 - 1 / 60)) < 1e-9
+    late = datetime(2026, 12, 3, 13, 31, tzinfo=UTC)
+    assert runner.scripted_wait_hours(late, started, day=0, time="15:30") == 0.0

@@ -1137,7 +1137,8 @@ and traces in its output folder (default `data/evaluation/<time>`, with `results
 `report.md`), and needs `OPENROUTER_API_KEY` (from `--env-file`, default `.env`). Test data only:
 the stories never touch a real service's cases. A story may add an optional `customer` line, what the customer says
 when the played driver is asked to call them; without it the driver says they have not called
-(2026-11-24).
+(2026-11-24). A story's `wait_until` ends one minute before the named time, so a
+scripted company step comes before a record check due at that moment.
 
 Each finished run is saved (schema 30) in the application database of `--settings` (default
 `examples/simulator.toml`): `evaluation_runs` (when, story set, tries, stories passing every try,
