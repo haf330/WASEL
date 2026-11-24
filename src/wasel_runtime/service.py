@@ -22,6 +22,7 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import UUID
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.checking import OrderChecker, OrderReviewer
@@ -31,9 +32,11 @@ from wasel_core.conversation.outbox import MerchantOutbox
 from wasel_core.conversation.topics import TopicKind, person_key
 from wasel_core.coordination.entry import CoordinationFrontEntry
 from wasel_core.domain.accounts import AccountContextRequest
+from wasel_core.domain.order_review import ReviewKey
 from wasel_core.memory.change_requests import record_change_request
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import SQLiteDatabase, enable_wal_mode
+from wasel_core.memory.errors import MemoryNotFound
 from wasel_core.memory.order_reviews import SQLiteOrderReviews
 from wasel_core.memory.pickups import SQLitePickupRequests
 from wasel_core.memory.reconciliations import SQLiteReconciliations
@@ -229,6 +232,7 @@ class Service:
                 host_for=self._change_host,
                 jobs=self.change_jobs,
                 staff=to_staff,
+                sending=self._orders_being_sent,
             ),
         }
         # SV4: `coordinator(store, messaging, company, policy, clock)` returns the case
@@ -392,6 +396,27 @@ class Service:
             company=self.company,
             review=self.settings.service.semantic_review,
         )
+
+    def _orders_being_sent(self, account, person) -> list[dict]:
+        """AM18: her confirmed new orders without a known company result, from WASEL's own
+        saved summary. Only the current merchant's reviews are read."""
+        reviews, found = SQLiteOrderReviews(self.database), []
+        for reference in self.memory.orders_being_sent(person):
+            key = ReviewKey(merchant_id=account.merchant_id, draft_id=UUID(reference))
+            try:
+                order = reviews.load(key).request.order
+            except MemoryNotFound:
+                continue  # another merchant's order, after an account change
+            price = format(order.order_price, "f")
+            found.append(
+                {
+                    "reference": reference,
+                    "name": order.customer_name,
+                    "address": order.original_address,
+                    "price": " ".join(p for p in (order.currency, price) if p),
+                }
+            )
+        return found
 
     async def _reconcile(self, key):
         """The single saved lookup after an unknown creation result (OL1, C1)."""

@@ -1,0 +1,121 @@
+# ruff: noqa: F811  (the `world` fixture is imported from test_service)
+"""Order being sent, step 1 (AM17, AM18; assumed against the simulator, T003): the Change an
+order list also shows her confirmed new orders still being sent, from WASEL's own record, and
+picking one keeps her words without a model call. Starting the change once the company has
+the order is step 2. The local simulator and real SQLite; scripted model only."""
+
+import json
+from datetime import timedelta
+
+from test_service import DETAILS, MERCHANT, world  # noqa: F401  (pytest fixture)
+
+from wasel_core.conversation.topics import SAY, TopicKind
+from wasel_core.memory.submissions import SQLiteSubmissions
+from wasel_core.submission import OrderSubmitter
+from wasel_runtime.change_task import (
+    BEING_SENT,
+    CHOOSE,
+    JUST_SENT,
+    KEPT,
+    KEPT_ASK,
+    KEPT_MORE,
+    NO_ORDERS,
+)
+from wasel_runtime.simulator.submission import PreparedSimulatorCreation
+
+NAME, LINE = "Rana Khoury", "Rana Khoury · Synthetic Area Alpha, building A · USD 20"
+
+
+def first(text):
+    return text.split("\n\n")[0]
+
+
+def confirm(world):
+    """A confirmed new order whose send job has not run: its result is pending."""
+    world.send(menu=TopicKind.ORDER)
+    world.say(*(text for _, _, text, _ in DETAILS))
+    world.say("That is all.")
+    world.say("Yes")
+    assert world.service.health()["jobs"] == {"queued": 1}
+
+
+def open_change(world):
+    assert world.send(menu=TopicKind.CHANGE).route == "started"
+    return world.service.messaging.messages[-1]
+
+
+def test_an_order_being_sent_is_listed_instead_of_no_orders(world):
+    confirm(world)
+    asked = open_change(world)
+    assert first(CHOOSE) in asked.text and first(NO_ORDERS) not in asked.text
+    assert f"1. {LINE} · {BEING_SENT}" in asked.text  # one order still asks which (AM5)
+    assert [(c.choice_id, c.title) for c in asked.choices] == [(f"{SAY}1", f"1. {NAME}")]
+    assert asked.choices[0].description.endswith(BEING_SENT)
+
+
+def test_picking_it_keeps_her_words_without_a_model_call(world):
+    confirm(world)
+    open_change(world)
+    calls = (world.model.proposals, world.model.replies, world.model.audits)
+    world.say("the price is 30 not 20")  # typed before the pick
+    world.say("1")
+    assert first(KEPT).format(name=NAME) in world.sent()[-1]
+    world.say("and her number is 03 123 456")
+    assert first(KEPT_MORE) in world.sent()[-1]
+    assert (world.model.proposals, world.model.replies, world.model.audits) == calls
+    topic = world.service.memory.active(MERCHANT)
+    assert topic.kind == TopicKind.CHANGE
+    kept = json.loads(world.service.memory.order_state(topic.topic_id))["kept"]
+    assert kept["words"] == ["the price is 30 not 20", "and her number is 03 123 456"]
+    assert kept["name"] == NAME
+    assert world.service.health()["jobs"] == {"queued": 1}  # sending is untouched
+
+
+def test_a_pick_with_no_words_asks_what_to_change(world):
+    confirm(world)
+    open_change(world)
+    world.say("1")
+    assert first(KEPT_ASK).format(name=NAME) in world.sent()[-1]
+
+
+def test_a_kept_change_survives_a_restart(world):
+    confirm(world)
+    open_change(world)
+    world.say("1")
+    world.build()
+    world.say("price 30")
+    assert first(KEPT_MORE) in world.sent()[-1]
+
+
+def test_a_result_after_the_list_lists_again_with_the_company_order(world):
+    confirm(world)
+    open_change(world)
+    world.service.work_once()  # created while the list was shown
+    world.say("1")
+    again = world.sent()[-1]
+    assert first(JUST_SENT) in again
+    assert f"1. {LINE}" in again and BEING_SENT not in again  # listed once, from the company
+
+
+def test_an_unknown_result_is_still_being_sent(world):
+    service = world.service
+    lost = PreparedSimulatorCreation(world.company.for_scenario("lost_reply"))
+    service.jobs.submitter = OrderSubmitter(SQLiteSubmissions(service.database), lost)
+    confirm(world)
+    service.work_once()
+    assert "We are checking and will message you." in world.sent()[-1]
+    assert f"{LINE} · {BEING_SENT}" in open_change(world).text
+    world.say("1")
+    assert first(KEPT_ASK).format(name=NAME) in world.sent()[-1]
+    world.now += timedelta(seconds=61)
+    service.work_once()  # the single lookup finds it created
+    assert "Order number: " in world.sent()[-1]
+
+
+def test_another_merchants_order_being_sent_is_never_listed(world):
+    confirm(world)
+    world.company.accounts.set_permissions(
+        "fixture-merchant-actor", ("fixture-merchant-beta",), True
+    )
+    text = open_change(world).text
+    assert NAME not in text and first(NO_ORDERS) in text

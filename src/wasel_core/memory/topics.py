@@ -135,6 +135,18 @@ class SQLiteTopicMemory:
             ).fetchone()
         return (_topic(row), row["result"]) if row else None
 
+    def orders_being_sent(self, person) -> list[str]:
+        """AM18: this person's confirmed new orders whose company result is not known yet
+        (pending or unknown), newest first. Change references are left out."""
+        with self.database.transaction() as con:
+            rows = con.execute(
+                "SELECT r.reference FROM topic_results r JOIN topics t ON t.topic_id=r.topic_id "
+                "WHERE t.person=? AND t.kind=? AND r.state IN ('pending','unknown') "
+                "ORDER BY t.started_at DESC, r.rowid DESC",
+                (person_key(person), TopicKind.ORDER.value),
+            ).fetchall()
+        return [row["reference"] for row in rows]
+
     def set_result(self, reference: str, state: str) -> None:
         with self.database.transaction(write=True) as con:
             con.execute("UPDATE topic_results SET state=? WHERE reference=?", (state, reference))

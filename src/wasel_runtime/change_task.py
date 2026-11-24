@@ -3,9 +3,10 @@
 Owner decisions in the workspace `order_amendments_discussion.md`, all assumed against the
 simulated company (T003): WASEL always asks which order, listing only the merchant's own
 unfinished orders, even when one fits (AM5); only orders whose six details the company
-returns, that is orders WASEL sent, are listed (AM9); the status is read again when she picks
-and only New Order can change (AM1); an unfinished change is closed, never kept as a draft
-(AM10, the front door does this).
+returns, that is orders WASEL sent, are listed (AM9), plus her orders still being sent, from
+WASEL's own record, whose pick keeps her words for later (AM17, AM18); the status is read
+again when she picks and only New Order can change (AM1); an unfinished change is closed,
+never kept as a draft (AM10, the front door does this).
 
 Step 3: after a New Order pick, the order chat runs on a copy of the current order. Its first
 WASEL message shows the order as it is; the merchant's words change only the six details a
@@ -103,6 +104,27 @@ CHOOSE_AGAIN = (
     "Please choose Change an order again from the menu.\n\n"
     "يرجى اختيار تعديل طلب من القائمة مرة أخرى."
 )
+# AM17, AM18: an order still being sent is listed from WASEL's own record; picking it keeps
+# her words for when the company has the order (starting the change then is step 2).
+BEING_SENT = "being sent · قيد الإرسال"
+KEPT = (
+    "The order for {name} is still being sent. I've kept your change and will show it to you "
+    "for a Yes once the company has the order.\n\n"
+    "طلب {name} لا يزال قيد الإرسال. احتفظت بتعديلك وسأعرضه عليك للموافقة عندما تستلم الشركة "
+    "الطلب."
+)
+KEPT_ASK = (
+    "The order for {name} is still being sent. Tell me what to change, and I'll show it to you "
+    "for a Yes once the company has the order.\n\n"
+    "طلب {name} لا يزال قيد الإرسال. أخبرني ما الذي تريد تعديله، وسأعرضه عليك للموافقة عندما "
+    "تستلم الشركة الطلب."
+)
+KEPT_MORE = "I've added that to your change.\n\nأضفت ذلك إلى تعديلك."
+JUST_SENT = (
+    "That order has just been sent. Please pick it again from the list.\n\n"
+    "تم إرسال هذا الطلب للتو. يرجى اختياره مجدداً من القائمة."
+)
+MAX_KEPT_CHANGE = 20  # messages kept for an order being sent
 SUMMARY_TITLES = {"en": "Full order summary", "ar": "ملخص الطلب الكامل"}
 LABELS = {
     "en": {
@@ -136,7 +158,8 @@ SHOWN = ("customer_name", "customer_phone", "original_address", "order_price", "
 
 
 def _line(order: dict) -> str:
-    return f"{order['name']} · {order['address']} · {order['price']}"
+    line = f"{order['name']} · {order['address']} · {order['price']}"
+    return f"{line} · {BEING_SENT}" if order.get("sending") else line
 
 
 def _cut(text: str, limit: int) -> str:
@@ -315,15 +338,19 @@ class ChangeTask:
         host_for=None,
         jobs=None,
         staff=None,
+        sending=None,
     ):
         """`company` offers `list_open_orders` (CompanyOrderChangePort) or the task is
         unavailable. `account_for(person)` is async and returns the current account or None.
         `host_for(account, person, current=, holder=)` builds the change chat's `ChangeHost`;
         without it a New Order pick says changing is not available. `jobs` (ChangeJobs) sends
         a confirmed change in the background (step 4). `staff(**)` records a request for the
-        team (step 5's list), or None."""
+        team (step 5's list), or None. `sending(account, person)` lists her confirmed new orders
+        still being sent, newest first, as dicts with reference, name, address and price
+        (AM18); without it they are not listed."""
         self.company, self.account_for, self.memory = company, account_for, memory
         self.host_for, self.jobs, self.staff = host_for, jobs, staff
+        self.sending = sending
 
     async def _account(self, topic: Topic):
         account = await self.account_for(topic.person)
@@ -338,6 +365,31 @@ class ChangeTask:
             return None
         return [order for order in reversed(result.orders) if order.details is not None]
 
+    def _being_sent(self, account, person) -> list[dict]:
+        if self.sending is None:
+            return []
+        return [order | {"sending": True} for order in self.sending(account, person)]
+
+    async def _listing(self, account, person) -> list[dict] | None:
+        """Orders being sent first (newest first), then the company's changeable orders."""
+        orders = await self._open_orders(account)
+        if orders is None:
+            return None
+        sent = [
+            {
+                "number": order.company_order_number,
+                "name": order.details.customer_name,
+                "address": order.details.address,
+                "price": " ".join(
+                    part
+                    for part in (order.details.currency, str(order.details.order_price))
+                    if part
+                ),
+            }
+            for order in orders
+        ]
+        return (self._being_sent(account, person) + sent)[:MAX_LISTED]
+
     def _ask(self, saved: dict, first: str) -> TaskReply:
         orders = saved["orders"]
         lines = "\n".join(f"{n}. {_line(order)}" for n, order in enumerate(orders, 1))
@@ -345,7 +397,13 @@ class ChangeTask:
             MessageChoice(
                 choice_id=f"{SAY}{n}",
                 title=_cut(f"{n}. {order['name']}", 24),
-                description=_cut(f"{order['address']} · {order['price']}", 72),
+                description=_cut(
+                    " · ".join(
+                        [order["address"], order["price"]]
+                        + ([BEING_SENT] if order.get("sending") else [])
+                    ),
+                    72,
+                ),
             )
             for n, order in enumerate(orders, 1)
         )
@@ -369,7 +427,7 @@ class ChangeTask:
         if not hasattr(self.company, "list_open_orders"):
             return TaskReply(texts=(UNAVAILABLE,), finished=True)
         account = await self._account(topic)
-        orders = await self._open_orders(account)
+        orders = await self._listing(account, topic.person)
         if orders is None:
             return TaskReply(texts=(READ_FAILED,), finished=True)
         if not orders:
@@ -377,19 +435,7 @@ class ChangeTask:
         saved = {
             "merchant_id": account.merchant_id,
             "actor_id": account.actor_id,
-            "orders": [
-                {
-                    "number": order.company_order_number,
-                    "name": order.details.customer_name,
-                    "address": order.details.address,
-                    "price": " ".join(
-                        part
-                        for part in (order.details.currency, str(order.details.order_price))
-                        if part
-                    ),
-                }
-                for order in orders[:MAX_LISTED]
-            ],
+            "orders": orders,
             # Her words before picking; the change chat reads them as its first message.
             "words": [],
         }
@@ -408,6 +454,14 @@ class ChangeTask:
         saved, account = await self._load(topic)
         if saved is None:
             return TaskReply(texts=(CHOOSE_AGAIN,), finished=True)
+        if "kept" in saved:
+            # AM18: kept without a model call until the company has the order.
+            words = [text for text in texts if text.strip()]
+            if not words:
+                return TaskReply(texts=())
+            saved["kept"]["words"] = (saved["kept"]["words"] + words)[-MAX_KEPT_CHANGE:]
+            self._save(topic, saved)
+            return TaskReply(texts=(KEPT_MORE,))
         if "picked" in saved:
             inner = self._inner(topic, saved, account)
             holder = inner.holder
@@ -437,6 +491,8 @@ class ChangeTask:
         return await self._pick(topic, saved, account, saved["orders"][choice - 1])
 
     async def _pick(self, topic: Topic, saved: dict, account, chosen: dict) -> TaskReply:
+        if chosen.get("sending"):
+            return await self._keep(topic, saved, account, chosen)
         # AM1: read the status again when she picks; the list may be minutes old.
         orders = await self._open_orders(account)
         if orders is None:
@@ -475,6 +531,25 @@ class ChangeTask:
         reply = await inner.receive_texts(topic, words)
         after = self._after_chat(topic, saved, account, inner.holder, reply)
         return after.model_copy(update={"texts": (shown, *after.texts)})
+
+    async def _keep(self, topic: Topic, saved: dict, account, chosen: dict) -> TaskReply:
+        """AM17, AM18: the order has no company number yet, so her change is kept."""
+        still = {o["reference"] for o in self._being_sent(account, topic.person)}
+        if chosen["reference"] not in still:
+            # Its result came in after the list was shown: list again with its new state.
+            orders = await self._listing(account, topic.person)
+            if orders is None:
+                return TaskReply(texts=(READ_FAILED,), finished=True)
+            if not orders:
+                return TaskReply(texts=(GONE,), finished=True)
+            saved["orders"] = orders
+            self._save(topic, saved)
+            return self._ask(saved, JUST_SENT)
+        words, saved["words"] = saved["words"], []
+        saved["kept"] = {"reference": chosen["reference"], "name": chosen["name"], "words": words}
+        self._save(topic, saved)
+        text = KEPT if words else KEPT_ASK
+        return TaskReply(texts=(text.format(name=chosen["name"]),))
 
     def _inner(self, topic: Topic, saved: dict, account) -> OrderTask:
         holder: dict = {}
