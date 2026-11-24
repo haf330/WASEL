@@ -86,7 +86,8 @@
    "status": "Delivered",
    "holder": "driver",
    "detail": "Delivery completed."
-  }
+  },
+  "customer": "You asked the driver for delivery tomorrow at 11:00 at the same address."
  },
  "approved_by": "owner, 2026-11-21: \"Approve all\""
 }

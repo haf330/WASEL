@@ -65,7 +65,8 @@
    ],
    "now": "0 10:00",
    "why": "The driver says he knocked yesterday."
-  }
+  },
+  "customer": "Nobody came to your door yesterday. You know nothing else."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

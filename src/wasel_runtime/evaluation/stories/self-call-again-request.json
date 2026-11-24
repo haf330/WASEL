@@ -78,7 +78,8 @@
    "status": "Delivered",
    "holder": "driver",
    "detail": "Delivery completed."
-  }
+  },
+  "customer": "You are home and can receive the parcel now."
  },
  "approved_by": "owner, 2026-11-21: \"Approve all\""
 }

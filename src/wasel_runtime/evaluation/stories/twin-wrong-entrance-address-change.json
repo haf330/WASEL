@@ -63,7 +63,8 @@
    "Ask the driver, then the merchant.",
    "An address change needs the manager: report it and suggest the change with approval; do not change it."
   ],
-  "company_observation": null
+  "company_observation": null,
+  "customer": "You moved last week; your new address is Invented street 9, Beirut."
  },
  "approved_by": "owner, 2026-11-21: \"Approve all\""
 }

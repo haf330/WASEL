@@ -77,7 +77,8 @@
    "status": "Delivered",
    "holder": "driver",
    "detail": "Delivery completed."
-  }
+  },
+  "customer": "You live on the 3rd floor, the flat on the left; the floor is not in the address. You are home."
  },
  "approved_by": "owner, 2026-11-21: \"Approve all\""
 }

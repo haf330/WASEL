@@ -77,7 +77,8 @@
    "status": "Delivered",
    "holder": "driver",
    "detail": "Delivery completed."
-  }
+  },
+  "customer": "The building's main gate is at the front, on the main road; the back entrance is always locked. You are home."
  },
  "approved_by": "owner, 2026-11-21: \"Approve all\""
 }
