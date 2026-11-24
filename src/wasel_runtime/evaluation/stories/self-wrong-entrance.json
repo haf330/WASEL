@@ -57,7 +57,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told that the entrance is the front gate on the main road, say you will go there now.",
+    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told where the building's main entrance or gate is (at the front, on the main road or street side), in any words, say you will go there now.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
