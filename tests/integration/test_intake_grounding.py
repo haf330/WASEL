@@ -216,7 +216,7 @@ def test_price_context_duplicate_source_cannot_authorize_correction(flow):
     assert result["rejected"] and "order_price" in flow.intake.invalid
 
 
-@pytest.mark.parametrize("note", ["price 25 USD LBP", "price 21 or 25 USD", "السعر 1,000 USD"])
+@pytest.mark.parametrize("note", ["price 25 USD LBP", "السعر 1,000 USD"])
 def test_price_context_ambiguous_clause_can_be_repaired_by_complete_correction(flow, note):
     intake = flow.intake
     intake.transcript.append(dict(id="note", role="merchant", text=note))
@@ -944,11 +944,11 @@ def test_whole_message_with_words_is_asked_for_a_tighter_quote_not_called_ambigu
     assert intake.details["order_price"] == "20"
 
 
+# PE2 (2026-11-24) superseded the "two prices in the correcting message" case.
 @pytest.mark.parametrize(
     "text,excerpt",
     [
         ("make it 1,500 LBP", "1,500 LBP"),  # a comma next to digits is still a separator
-        ("price 21 or 25 USD", "25 USD"),  # two prices in the correcting message
         ("make it about 25 USD", "about 25 USD"),  # hedged wording
     ],
 )
@@ -978,3 +978,42 @@ def test_a_new_price_after_the_correction_conflicts_until_corrected_again(flow):
     assert "order_price" in intake.invalid
     result = change(intake, "order_price", "30", "yes 30 USD", excerpt="30 USD", kind="correction")
     assert result["accepted"] == ["order_price"] and "order_price" not in intake.invalid
+
+
+# PE2 (owner, 2026-11-24): several amounts in one price clause are the model's to read.
+
+
+@pytest.mark.parametrize(
+    "text, excerpt",
+    [
+        ("السعر صار 35 دولار مش 20", "35 دولار"),
+        ("price 35 dollars, not 20", "35 dollars"),
+        ("price: 35 dollars not 20", "35 dollars"),
+        ("l se3er sar 35 dollar mish 20", "35 dollar"),
+        ("price 21 or 35 USD", "35 USD"),
+    ],
+)
+def test_two_amounts_in_one_price_clause_leave_the_choice_to_the_model(flow, text, excerpt):
+    result = change(flow.intake, "order_price", "35", text, excerpt=excerpt)
+    assert result["accepted"] == ["order_price"] and "order_price" not in flow.intake.invalid
+    assert flow.intake.details["order_price"] == "35"
+
+
+@pytest.mark.parametrize(
+    "text, excerpt, value",
+    [
+        ("السعر صار 35 دولار مش 20", "السعر صار 35 دولار مش 20", "35"),  # quote with two numbers
+        ("السعر صار 35 دولار مش 20", "35 دولار", "20"),  # not the quoted number
+        ("price 35 USD not 20 LBP", "35 USD", "35"),  # currencies conflict in the clause
+        ("السعر 1,500 دولار", "1,500 دولار", "1500"),  # a number separator
+    ],
+)
+def test_two_amounts_keep_the_quote_and_currency_checks(flow, text, excerpt, value):
+    result = change(flow.intake, "order_price", value, text, excerpt=excerpt)
+    assert result["rejected"] and "order_price" in flow.intake.invalid
+
+
+def test_two_price_clauses_in_one_message_still_conflict(flow):
+    text = "price 35 USD; price 20 USD"
+    result = change(flow.intake, "order_price", "35", text, excerpt="35 USD")
+    assert result["rejected"] and "order_price" in flow.intake.invalid

@@ -84,6 +84,10 @@ _LABEL = re.compile(
 # a collection-amount label ("collect 40", "الحساب 30", "el 7sab 35"). Only a quote is read this
 # way; finding price statements in other messages keeps the strict labels above, because
 # "collect" also starts pickup wording ("collect 2 parcels at 5").
+# PE2 (owner, 2026-11-24): several amounts inside one price clause ("السعر صار 35 دولار مش 20")
+# no longer make the price unclear; the model decides what she meant. A cited quote with
+# several amounts is still refused, so the quoted number stays her own.
+MULTIPLE_AMOUNTS = "Ambiguity: multiple candidate amounts need clarification."
 _QUOTE_LABEL = re.compile(
     r"^(?:(?:order price|price|السعر النهائي|السعر|سعر الطلب|تصحيح السعر|(?:cash\s+)?to collect"
     r"|collection|collect|cod|amount|الحساب|المبلغ|(?:el|al|l)?\s*-?\s*(?:7s[ae]b|se3r|si3r))"
@@ -227,9 +231,13 @@ def _price(excerpt, *, cited=False):
         if not re.fullmatch(r"\d{1,3}(?:٬\d{3})+(?:\.\d+)?", text):
             raise ValueError("Ambiguity: invalid thousands grouping in price evidence.")
         text = text.replace("٬", "")
-    separator = re.search(r"\d\s*,|,\s*\d", text) if cited else "," in text
-    if separator or len(re.findall(r"(?<!\w)\d+(?:\.\d+)?(?!\w)", text)) > 1:
-        raise ValueError("Ambiguity: separators or multiple candidate amounts need clarification.")
+    # PE2: outside a quote only a comma between digits ("1,500") is a number separator; a
+    # comma between words ("35 dollars, not 20") is punctuation.
+    separator = re.search(r"\d\s*,|,\s*\d" if cited else r"\d\s*,\s*\d", text)
+    if separator:
+        raise ValueError("Ambiguity: number separators need clarification.")
+    if len(re.findall(r"(?<!\w)\d+(?:\.\d+)?(?!\w)", text)) > 1:
+        raise ValueError(MULTIPLE_AMOUNTS)
     if not re.fullmatch(r"-?\d+(?:\.\d+)?", text):
         raise ValueError("Invalid evidence: unsupported price wording.")
     return Decimal(text), currencies
@@ -249,7 +257,8 @@ def check_price_context(value, messages, *, currency=None, correction=None):
     """Compare supported complete merchant price clauses, never arbitrary numbers.
 
     `correction` (PE1, from `price_correction`): an accepted cited correction supersedes
-    prices from earlier messages. Different prices within one message still conflict.
+    prices from earlier messages. Different prices in separate clauses of one message still
+    conflict; several amounts inside one clause are left to the model (PE2).
 
     Structured canonical price changes remain governed by cited evidence. Only
     their address carriers supply additional context; JSON key order cannot
@@ -294,7 +303,13 @@ def check_price_context(value, messages, *, currency=None, correction=None):
                 try:
                     amount, units = _price(clause)
                 except ValueError as error:
-                    if label and str(error).startswith("Ambiguity:"):
+                    # PE2: several amounts in one clause are the model's to read; a currency
+                    # conflict or a number separator in a labelled clause still holds.
+                    if (
+                        label
+                        and str(error).startswith("Ambiguity:")
+                        and str(error) != MULTIPLE_AMOUNTS
+                    ):
                         ambiguous = True
                     # Unsupported surrounding prose stays a semantic-review concern.
                     continue
