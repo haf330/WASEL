@@ -264,6 +264,9 @@ class FrontDoor:
         self._state_lock = threading.Lock()
         self._bursts: dict[str, tuple[HeldMessage, ...]] = {}
         self.burst_errors: dict[MessageRecipient, Exception] = {}
+        # AM18: a failure while starting a kept change after a result; the result itself
+        # was delivered, and the change starts on her next message instead.
+        self.result_errors: list[Exception] = []
 
     def _set_burst(self, person, group: tuple[HeldMessage, ...]) -> None:
         key = person_key(person)
@@ -975,7 +978,23 @@ class FrontDoor:
             result = await self._say(topic.person, topic, text, reference=message_reference)
             if result.status == "accepted":
                 self.memory.set_result(reference, state)
+                await self._after_result(topic.person, reference, state)
             return result
+
+    async def _after_result(self, person, reference: str, state: str) -> None:
+        """AM18, AM19: after the result message, the person's active task may be waiting
+        for it (a change kept while the order was being sent). Called under the person's
+        lock. A failure is kept and never undoes the delivered result."""
+        active = self.memory.active(person)
+        handler = self.handlers.get(active.kind) if active is not None else None
+        if handler is None or not hasattr(handler, "result_arrived"):
+            return
+        try:
+            reply = await handler.result_arrived(active, reference, state)
+            if reply is not None:
+                await self._reply(active, reply)
+        except Exception as error:  # the task's own state still holds the kept change
+            self.result_errors.append(error)
 
     def mark_result(
         self,

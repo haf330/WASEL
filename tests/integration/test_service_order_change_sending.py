@@ -4,6 +4,7 @@ order list also shows her confirmed new orders still being sent, from WASEL's ow
 picking one keeps her words without a model call. Starting the change once the company has
 the order is step 2. The local simulator and real SQLite; scripted model only."""
 
+import asyncio
 import json
 from datetime import timedelta
 
@@ -20,9 +21,11 @@ from wasel_runtime.change_task import (
     KEPT_ASK,
     KEPT_MORE,
     NO_ORDERS,
+    NOT_CREATED,
 )
 from wasel_runtime.simulator.submission import PreparedSimulatorCreation
 
+SHOWN = "Here is the order for Rana Khoury as it is now:"
 NAME, LINE = "Rana Khoury", "Rana Khoury · Synthetic Area Alpha, building A · USD 20"
 
 
@@ -108,8 +111,9 @@ def test_an_unknown_result_is_still_being_sent(world):
     world.say("1")
     assert first(KEPT_ASK).format(name=NAME) in world.sent()[-1]
     world.now += timedelta(seconds=61)
-    service.work_once()  # the single lookup finds it created
-    assert "Order number: " in world.sent()[-1]
+    service.work_once()  # the single lookup finds it created; the kept change starts (AM18)
+    assert "Order number: " in world.sent()[-2]
+    assert SHOWN in world.sent()[-1]
 
 
 def test_another_merchants_order_being_sent_is_never_listed(world):
@@ -119,3 +123,84 @@ def test_another_merchants_order_being_sent_is_never_listed(world):
     )
     text = open_change(world).text
     assert NAME not in text and first(NO_ORDERS) in text
+
+
+# Step 2 (AM18, AM19): the kept change starts once the creation result is reported.
+
+
+def keep(world, *words):
+    confirm(world)
+    reference = world.service.memory.orders_being_sent(MERCHANT)[0]
+    open_change(world)
+    if words:
+        world.say(*words)
+    world.say("1")
+    return reference
+
+
+def saved_state(world):
+    topic = world.service.memory.active(MERCHANT)
+    return topic, json.loads(world.service.memory.order_state(topic.topic_id))
+
+
+def test_created_starts_the_change_chat_with_her_kept_words(world):
+    keep(world, "the price is 30 not 20")
+    proposals = world.model.proposals
+    shown = len(world.sent())
+    world.service.work_once()
+    after = world.sent()[shown:]
+    assert after[0].startswith("New order\n\nYour order is confirmed. Order number: ")
+    assert after[1].startswith(SHOWN)  # the change chat, right after the result
+    assert world.model.proposals > proposals  # her kept words were read as her message
+    topic, state = saved_state(world)
+    assert topic.kind == TopicKind.CHANGE and "kept" not in state and "picked" in state
+    assert state["picked"]["number"] in after[0]
+
+
+def test_a_kept_change_acts_on_its_result_only_once(world):
+    reference = keep(world)
+    world.service.work_once()
+    topic, state = saved_state(world)
+    task = world.service.door.handlers[TopicKind.CHANGE]
+    assert asyncio.run(task.result_arrived(topic, reference, "created")) is None
+    assert saved_state(world)[1] == state
+
+
+def test_not_created_adds_one_line_and_closes(world):
+    service = world.service
+    rejected = PreparedSimulatorCreation(world.company.for_scenario("rejected"))
+    service.jobs.submitter = OrderSubmitter(SQLiteSubmissions(service.database), rejected)
+    keep(world, "the price is 30 not 20")
+    proposals = world.model.proposals
+    shown = len(world.sent())
+    service.work_once()
+    after = world.sent()[shown:]
+    assert len(after) == 2 and first(NOT_CREATED).format(name=NAME) in after[1]
+    assert world.model.proposals == proposals  # nothing read, nothing changed
+    assert service.memory.active(MERCHANT) is None
+
+
+def test_a_result_that_did_not_start_the_change_starts_it_on_her_next_message(world, monkeypatch):
+    task = world.service.door.handlers[TopicKind.CHANGE]
+
+    async def broken(*args):
+        raise RuntimeError("model down")
+
+    keep(world, "the price is 30 not 20")
+    monkeypatch.setattr(task, "result_arrived", broken)
+    world.service.work_once()
+    assert "Order number: " in world.sent()[-1]  # the result itself was delivered
+    assert len(world.service.door.result_errors) == 1
+    assert "kept" in saved_state(world)[1]
+    world.say("and her number is 03 123 456")
+    assert any(text.startswith(SHOWN) for text in world.sent()[-3:])
+    assert "picked" in saved_state(world)[1]
+
+
+def test_a_created_order_with_an_unreported_result_is_listed_once(world):
+    confirm(world)
+    reference = world.service.memory.orders_being_sent(MERCHANT)[0]
+    world.service.work_once()
+    world.service.memory.set_result(reference, "pending")  # created, report not yet saved
+    text = open_change(world).text
+    assert text.count(NAME) == 1 and BEING_SENT not in text

@@ -125,6 +125,15 @@ JUST_SENT = (
     "تم إرسال هذا الطلب للتو. يرجى اختياره مجدداً من القائمة."
 )
 MAX_KEPT_CHANGE = 20  # messages kept for an order being sent
+NOT_CREATED = (
+    "Your change wasn't used because the order for {name} wasn't created.\n\n"
+    "لم يُستخدم تعديلك لأن طلب {name} لم يُنشأ."
+)
+NO_NUMBER = (
+    "The order for {name} was created. To change it, please choose Change an order again from "
+    "the menu.\n\n"
+    "تم إنشاء طلب {name}. لتعديله، يرجى اختيار تعديل طلب من القائمة مرة أخرى."
+)
 SUMMARY_TITLES = {"en": "Full order summary", "ar": "ملخص الطلب الكامل"}
 LABELS = {
     "en": {
@@ -339,6 +348,7 @@ class ChangeTask:
         jobs=None,
         staff=None,
         sending=None,
+        order_number=None,
     ):
         """`company` offers `list_open_orders` (CompanyOrderChangePort) or the task is
         unavailable. `account_for(person)` is async and returns the current account or None.
@@ -347,10 +357,11 @@ class ChangeTask:
         a confirmed change in the background (step 4). `staff(**)` records a request for the
         team (step 5's list), or None. `sending(account, person)` lists her confirmed new orders
         still being sent, newest first, as dicts with reference, name, address and price
-        (AM18); without it they are not listed."""
+        (AM18); without it they are not listed. Async `order_number(account, reference)` gives
+        the company number of a created order from WASEL's case file, or None."""
         self.company, self.account_for, self.memory = company, account_for, memory
         self.host_for, self.jobs, self.staff = host_for, jobs, staff
-        self.sending = sending
+        self.sending, self.order_number = sending, order_number
 
     async def _account(self, topic: Topic):
         account = await self.account_for(topic.person)
@@ -365,10 +376,18 @@ class ChangeTask:
             return None
         return [order for order in reversed(result.orders) if order.details is not None]
 
-    def _being_sent(self, account, person) -> list[dict]:
+    async def _being_sent(self, account, person, listed=()) -> list[dict]:
+        """Her orders being sent, leaving out any whose company number is already saved and
+        in the company's list (created a moment ago, result not yet reported)."""
         if self.sending is None:
             return []
-        return [order | {"sending": True} for order in self.sending(account, person)]
+        found = []
+        for order in self.sending(account, person):
+            if listed and self.order_number is not None:
+                if await self.order_number(account, order["reference"]) in listed:
+                    continue
+            found.append(order | {"sending": True})
+        return found
 
     async def _listing(self, account, person) -> list[dict] | None:
         """Orders being sent first (newest first), then the company's changeable orders."""
@@ -388,7 +407,8 @@ class ChangeTask:
             }
             for order in orders
         ]
-        return (self._being_sent(account, person) + sent)[:MAX_LISTED]
+        numbers = {order["number"] for order in sent}
+        return (await self._being_sent(account, person, numbers) + sent)[:MAX_LISTED]
 
     def _ask(self, saved: dict, first: str) -> TaskReply:
         orders = saved["orders"]
@@ -457,11 +477,15 @@ class ChangeTask:
         if "kept" in saved:
             # AM18: kept without a model call until the company has the order.
             words = [text for text in texts if text.strip()]
-            if not words:
-                return TaskReply(texts=())
             saved["kept"]["words"] = (saved["kept"]["words"] + words)[-MAX_KEPT_CHANGE:]
             self._save(topic, saved)
-            return TaskReply(texts=(KEPT_MORE,))
+            # A result that came in without starting the change (a restart or a failure
+            # right after it, or a result marked as told) is handled now.
+            found = self.memory.awaited(saved["kept"]["reference"])
+            state = found[1] if found is not None else None
+            if state in ("created", "not_created"):
+                return await self._after_kept(topic, saved, account, state)
+            return TaskReply(texts=(KEPT_MORE,) if words else ())
         if "picked" in saved:
             inner = self._inner(topic, saved, account)
             holder = inner.holder
@@ -534,7 +558,7 @@ class ChangeTask:
 
     async def _keep(self, topic: Topic, saved: dict, account, chosen: dict) -> TaskReply:
         """AM17, AM18: the order has no company number yet, so her change is kept."""
-        still = {o["reference"] for o in self._being_sent(account, topic.person)}
+        still = {o["reference"] for o in await self._being_sent(account, topic.person)}
         if chosen["reference"] not in still:
             # Its result came in after the list was shown: list again with its new state.
             orders = await self._listing(account, topic.person)
@@ -550,6 +574,31 @@ class ChangeTask:
         self._save(topic, saved)
         text = KEPT if words else KEPT_ASK
         return TaskReply(texts=(text.format(name=chosen["name"]),))
+
+    async def result_arrived(self, topic: Topic, reference: str, state: str) -> TaskReply | None:
+        """AM18, AM19: the front door reports a confirmed order's result. Only a change kept
+        for that order acts on it, once: the kept change is removed before anything else."""
+        saved, account = await self._load(topic)
+        if saved is None or saved.get("kept", {}).get("reference") != reference:
+            return None
+        if state not in ("created", "not_created"):
+            return None  # unknown: it stays kept (AM20)
+        return await self._after_kept(topic, saved, account, state)
+
+    async def _after_kept(self, topic: Topic, saved: dict, account, state: str) -> TaskReply:
+        kept = saved.pop("kept")
+        self._save(topic, saved)
+        name = kept["name"]
+        if state == "not_created":
+            return TaskReply(texts=(NOT_CREATED.format(name=name),), finished=True)
+        number = None
+        if self.order_number is not None:
+            number = await self.order_number(account, kept["reference"])
+        if number is None:
+            return TaskReply(texts=(NO_NUMBER.format(name=name),), finished=True)
+        # The normal pick: the status is read again, and her kept words are its first message.
+        saved["words"] = kept["words"]
+        return await self._pick(topic, saved, account, {"number": number, "name": name})
 
     def _inner(self, topic: Topic, saved: dict, account) -> OrderTask:
         holder: dict = {}

@@ -32,7 +32,9 @@ from wasel_core.conversation.outbox import MerchantOutbox
 from wasel_core.conversation.topics import TopicKind, person_key
 from wasel_core.coordination.entry import CoordinationFrontEntry
 from wasel_core.domain.accounts import AccountContextRequest
+from wasel_core.domain.case_storage import OrderCaseKey
 from wasel_core.domain.order_review import ReviewKey
+from wasel_core.memory.cases import SQLiteCaseStorage
 from wasel_core.memory.change_requests import record_change_request
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import SQLiteDatabase, enable_wal_mode
@@ -233,6 +235,7 @@ class Service:
                 jobs=self.change_jobs,
                 staff=to_staff,
                 sending=self._orders_being_sent,
+                order_number=self._created_order_number,
             ),
         }
         # SV4: `coordinator(store, messaging, company, policy, clock)` returns the case
@@ -417,6 +420,14 @@ class Service:
                 }
             )
         return found
+
+    async def _created_order_number(self, account, reference: str) -> str | None:
+        """AM18: the company number saved on the case file of a created order (by the send
+        or the later lookup), within the current merchant only."""
+        found = await SQLiteCaseStorage(self.database).load_case(
+            OrderCaseKey(draft_id=UUID(reference), merchant_id=account.merchant_id)
+        )
+        return found.stored.case.company_order_number if found.status == "found" else None
 
     async def _reconcile(self, key):
         """The single saved lookup after an unknown creation result (OL1, C1)."""
