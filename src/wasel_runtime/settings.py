@@ -101,9 +101,9 @@ class ServiceSettings(Record):
     # SV8 (J1): the real geographic resolver's routing settings file (for example
     # `routing-intake.toml`). Without it the worker treats geography as unresolved.
     geography_settings: Path | None = None
-    # K2 (owner, 2026-11-17): add Claude Haiku 5.5 as the order model's last route. Off until
-    # a paid check run shows it handles the order chat.
-    order_model_last_resort: StrictBool = False
+    # K2 (owner, 2026-11-17): Claude Haiku 5.5 as the order model's last route. On by default
+    # since 2026-11-24 (owner: OpenAI, then Azure, then Claude Haiku everywhere).
+    order_model_last_resort: StrictBool = True
     bursts: BurstTimings = BurstTimings()
     takeover: TakeoverTimings = TakeoverTimings()  # SN2: staff on the same number
     retries: RetryTimings = RetryTimings()  # K3: automatic retries of failed turns

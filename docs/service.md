@@ -112,8 +112,9 @@ Coordination joins when the host supplies a coordinator (see below); otherwise i
   seconds first. By the owner's direction privacy does not restrict the choice of route, so
   the service does not require zero-data-retention routes or refuse data collection
   (`Endpoint(zero_retention_only=False)`); other hosts keep the older rule by default.
-  `service.order_model_last_resort = true` adds Claude Haiku 5.5 on Google Vertex (Europe) as
-  the last route; it is off until a paid check run shows it handles the order chat. Each
+  `service.order_model_last_resort` (on by default since 2026-11-24) adds Claude Haiku 5.5
+  through Anthropic as the last route (its Google Vertex Europe route is no longer listed). An
+  access refusal (HTTP 401/403) on one route moves to the next one. Each
   call records which route answered and which failed. At startup the service needs one route in
   the chain to pass its checks, not one fixed route (SV42). A rejected answer from the review's
   repair step gets one correction with the reason (K4), like the main proposal already did.

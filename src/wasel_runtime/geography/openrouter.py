@@ -6,9 +6,58 @@ import time
 from decimal import Decimal, InvalidOperation
 
 from wasel_core import tracing
-from wasel_core.geography.execution import DependencyFailure, EvaluationContext
+from wasel_core.geography.execution import DependencyFailure, EvaluationContext, LimitReached
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.settings import ModelEndpoint
+
+# Failures another provider route cannot fix: our own keys, ledger and input size.
+LOCAL_FAILURES = frozenset({"missing_credentials", "usage_ledger_unavailable", "model_input_limit"})
+
+
+def next_route_may_help(failure: DependencyFailure) -> bool:
+    """Owner, 2026-11-24: any provider-side failure, an access refusal included, moves to the
+    next route (OpenAI, then Azure, then Claude Haiku); our own limits and setup do not."""
+    return not isinstance(failure, LimitReached) and failure.code not in LOCAL_FAILURES
+
+
+class RouteChain:
+    """One structured call tried on each provider route in order, as `OpenRouterModel`."""
+
+    def __init__(
+        self,
+        http: JsonHTTP,
+        api_key: str,
+        endpoints,
+        *,
+        schema: dict,
+        schema_name: str = "geographic_action",
+    ) -> None:
+        self.endpoints = tuple(endpoints)
+        self.models = tuple(
+            OpenRouterModel(http, api_key, endpoint, schema=schema, schema_name=schema_name)
+            for endpoint in self.endpoints
+        )
+
+    async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
+        for number, model in enumerate(self.models):
+            if number:
+                context.start_model()
+                context.record(
+                    "model_fallback", model=model.endpoint.model, provider=model.endpoint.provider
+                )
+            try:
+                with tracing.step(
+                    "model_route",
+                    layer="model_provider",
+                    provider=model.endpoint.provider,
+                    fallback_from=self.endpoints[number - 1].provider if number else None,
+                ) as route:
+                    tracing.attempt(route, number + 1, of=len(self.models))
+                    return await model.complete(messages, context)
+            except DependencyFailure as failure:
+                if number == len(self.models) - 1 or not next_route_may_help(failure):
+                    raise
+        raise DependencyFailure("temporarily_unavailable", temporary=True)
 
 
 def strict_schema(value):

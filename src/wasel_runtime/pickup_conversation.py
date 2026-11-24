@@ -17,14 +17,14 @@ from wasel_core.geography.execution import DependencyFailure, EvaluationContext
 from wasel_core.pickup.conversation import PickupConversation, PickupTurn
 from wasel_core.pickup.coordinator import PickupCoordinator
 from wasel_runtime.geography.http import JsonHTTP
-from wasel_runtime.geography.openrouter import OpenRouterModel
+from wasel_runtime.geography.openrouter import OpenRouterModel, next_route_may_help
 from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
 
 
 class LivePickupModel:
-    """SV35: the first candidate is used; later ones are fallbacks while it stays temporarily
-    unavailable, like the coordination model (owner direction: OpenAI first, then Azure)."""
+    """SV35: the first candidate is used; later ones are fallbacks when it fails on the
+    provider's side, like the coordination model (owner, 2026-11-24: OpenAI, Azure, Haiku)."""
 
     def __init__(self, settings: GeoSettings, *, transport: httpx.AsyncBaseTransport | None = None):
         self.settings = settings
@@ -64,7 +64,7 @@ class LivePickupModel:
                             tracing.attempt(route, number + 1, of=len(self.endpoints))
                             return await model.complete(messages, context)
                     except DependencyFailure as failure:
-                        if not failure.temporary or number == len(self.endpoints) - 1:
+                        if number == len(self.endpoints) - 1 or not next_route_may_help(failure):
                             raise
                 raise DependencyFailure("temporarily_unavailable", temporary=True)
 

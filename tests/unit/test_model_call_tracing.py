@@ -70,7 +70,7 @@ def spans_of(handle):
 def test_a_retry_then_a_fallback_reads_as_routes_calls_and_tries(recorded):
     def handler(request):
         provider = json.loads(request.content)["provider"]["only"][0]
-        return httpx.Response(200, json=RATE_LIMITED if provider == "azure" else answer("OpenAI"))
+        return httpx.Response(200, json=RATE_LIMITED if provider == "openai" else answer("Azure"))
 
     assert call(handler) == '{"ok": true}'
     [root] = recorded.store.recent()
@@ -78,22 +78,22 @@ def test_a_retry_then_a_fallback_reads_as_routes_calls_and_tries(recorded):
     names = [s["name"] for s in spans]
     assert names[0] == "model_request:decide" and spans[0]["result"] == "ok"
     assert names.count("model_route") == 2 and names.count("model_call:decide") == 2
-    assert names.count("model_try") == 3  # two on Azure (one retry), one on OpenAI
-    azure, openai = [s for s in spans if s["name"] == "model_route"]
-    assert azure["result"] == "failed" and azure["failure_code"] == "model_provider.unavailable"
-    assert openai["result"] == "ok" and openai["attributes"]["wasel.fallback_from"] == "azure"
+    assert names.count("model_try") == 3  # two on OpenAI (one retry), one on Azure
+    openai, azure = [s for s in spans if s["name"] == "model_route"]
+    assert openai["result"] == "failed" and openai["failure_code"] == "model_provider.unavailable"
+    assert azure["result"] == "ok" and azure["attributes"]["wasel.fallback_from"] == "openai"
     last_try = [s for s in spans if s["name"] == "model_try"][-1]
     a = last_try["attributes"]
     assert a["gen_ai.usage.input_tokens"] == 120 and a["gen_ai.usage.output_tokens"] == 8
     assert a["wasel.cached_tokens"] == 100 and a["wasel.cost_usd"] == "0.000031"
     # The cost is on the try alone, so spend sums count it once (review 2026-11-22, finding 4).
     assert [s["name"] for s in spans if "wasel.cost_usd" in s["attributes"]] == ["model_try"]
-    ok_call = next(s for s in spans if s["parent_id"] == openai["span_id"])
+    ok_call = next(s for s in spans if s["parent_id"] == azure["span_id"])
     assert ok_call["attributes"]["gen_ai.usage.input_tokens"] == 120
-    assert a["gen_ai.response.finish_reasons"] == ["stop"] and a["wasel.provider"] == "OpenAI"
-    azure_call = next(s for s in spans if s["parent_id"] == azure["span_id"])
-    assert azure_call["attributes"]["wasel.tries"] == 2
-    assert any(e["name"] == "retry_wait" for e in azure_call["events"])
+    assert a["gen_ai.response.finish_reasons"] == ["stop"] and a["wasel.provider"] == "Azure"
+    openai_call = next(s for s in spans if s["parent_id"] == openai["span_id"])
+    assert openai_call["attributes"]["wasel.tries"] == 2
+    assert any(e["name"] == "retry_wait" for e in openai_call["events"])
     text = tree_text(spans)
     assert text.splitlines()[0].startswith("Trace ")
     assert "Recovered after 4 failed step(s); first: model_try" in text
@@ -101,7 +101,7 @@ def test_a_retry_then_a_fallback_reads_as_routes_calls_and_tries(recorded):
 
 
 def test_inputs_and_outputs_are_kept_only_with_the_switch(recorded):
-    call(lambda request: httpx.Response(200, json=answer("Azure")))
+    call(lambda request: httpx.Response(200, json=answer("OpenAI")))
     model_call = next(s for s in spans_of(recorded).values() if s["name"] == "model_call:decide")
     assert "What happened?" in model_call["attributes"]["wasel.content.input"]
     assert model_call["attributes"]["wasel.content.output"] == '{"ok": true}'
@@ -220,8 +220,22 @@ def test_order_chat_retries_and_fallback_are_traced_with_the_http_reason(recorde
     assert any(e["name"] == "retry_wait" for e in root["events"])
 
 
+def test_order_chat_access_denied_moves_to_the_next_route(recorded, monkeypatch):
+    """Owner, 2026-11-24: an access refusal on one route moves to the next one."""
+    import wasel_runtime.intake_turn as intake
+
+    _, (m2, p2) = intake.ROUTES[:2]
+    endpoint = order_chat(
+        monkeypatch, [(403, {"error": {"message": "denied"}}), (200, order_answer(m2, p2))]
+    )
+    message, _ = endpoint.generate([{"role": "system", "content": "x"}], proposal=False, timeout=5)
+    assert message["content"] == "Thanks!"
+
+
 def test_order_chat_access_denied_is_named_for_us_to_fix(recorded, monkeypatch):
-    endpoint = order_chat(monkeypatch, [(401, {"error": {"message": "bad key"}})])
+    endpoint = order_chat(
+        monkeypatch, [(401, {"error": {"message": "bad key"}}), (401, {"error": {}})]
+    )
     with pytest.raises(ValueError):
         endpoint.generate([{"role": "system", "content": "x"}], proposal=False, timeout=5)
     cause = first_cause(list(spans_of(recorded).values()))

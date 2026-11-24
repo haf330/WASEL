@@ -12,6 +12,19 @@ pricing_checked_at = "2026-11-18T00:00:00Z"
 # cache reads 0.01), so the upper bound uses 0.125.
 dataset = "synthetic"
 
+# Owner, 2026-11-24: OpenAI first, then Azure, then Claude Haiku. A route that fails on
+# the provider's side (an access refusal included) moves to the next one.
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "openai"
+response_provider = "OpenAI"
+input_usd_per_million = "0.125"
+output_usd_per_million = "0.5"
+max_output_tokens = 2048
+token_parameter = "max_completion_tokens"
+reasoning_effort = "none"
+zero_data_retention = false  # owner direction 2026-11-17
+
 [[candidates]]
 model = "openai/gpt-6-luna"
 provider = "azure"
@@ -21,6 +34,19 @@ output_usd_per_million = "0.5"
 max_output_tokens = 2048
 token_parameter = "max_completion_tokens"
 reasoning_effort = "none"
+
+# Last route, a different model family (owner, 2026-11-24). Listed prices $0.10/M input
+# ($0.125/M cache write, used as the upper bound) and $0.50/M output, up to 100K tokens.
+[[candidates]]
+model = "anthropic/claude-haiku-5.5"
+provider = "anthropic"
+response_provider = "Anthropic"
+input_usd_per_million = "0.125"
+output_usd_per_million = "0.5"
+max_output_tokens = 2048
+token_parameter = "max_tokens"
+reasoning_effort = "none"
+zero_data_retention = false
 
 # Sized for the tool-loop resolver: up to 10 short steps plus retries, and at
 # most 3 Google searches per address. Address assessment shares these limits.

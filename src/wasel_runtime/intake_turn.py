@@ -65,7 +65,8 @@ ROUTES = (
     ("openai/gpt-6-luna", "azure/eu"),
     ("openai/gpt-6-luna", "azure/us"),
 )
-LAST_RESORT = ("anthropic/claude-haiku-5.5", "google-vertex/europe")
+# Owner, 2026-11-24: Haiku through Anthropic (its Google Vertex Europe route is no longer listed).
+LAST_RESORT = ("anthropic/claude-haiku-5.5", "anthropic")
 RATE_LIMIT_PAUSE = 3  # seconds before the one retry on the same route after HTTP 429
 REVIEW_PROMPT = (INTAKE / "semantic_instructions.md").read_text(encoding="utf-8")
 FULL_INTAKE_INTENT = (
@@ -555,6 +556,10 @@ class Endpoint:
         if proposal and model == "openai/gpt-6-luna":
             # Luna Chat Completions function calling requires reasoning none.
             body["reasoning"] = {"effort": "none"}
+        elif proposal and not reasoning_mandatory:
+            # A forced tool call is refused with thinking on (Claude); the order reading runs
+            # without it on every route.
+            body["reasoning"] = {"enabled": False}
         if not proposal and not audit:
             body.pop("tools")
             body.pop("tool_choice")
@@ -608,7 +613,9 @@ class Endpoint:
                         detail += " " + str((parsed.get("error") or {}).get("message", ""))[:500]
                 except (ValueError, AttributeError, TypeError):
                     detail = ""
-                failure = ValueError if response.status_code in (401, 403) else TechnicalFailure
+                # Owner, 2026-11-24: an access refusal (401/403) is a failure of this route, so
+                # the route chain moves to the next one (OpenAI, then Azure, then Claude Haiku).
+                failure = TechnicalFailure
                 tracing.current().set_attribute("http.response.status_code", response.status_code)
                 tracing.mark_current(
                     "dependency",
@@ -619,7 +626,7 @@ class Endpoint:
                     else "model_refused_or_invalid_response",
                 )
                 raise failure(
-                    f"Model request failed (HTTP {response.status_code}). {detail} No automatic retry or fallback. Reserved cost remains held."
+                    f"Model request failed (HTTP {response.status_code}). {detail} Reserved cost remains held."
                 )
             reply = response.json()
             seconds = time.perf_counter() - sent

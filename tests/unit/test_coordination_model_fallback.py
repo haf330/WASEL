@@ -1,5 +1,6 @@
-"""The coordination model falls back to the next configured provider while the first stays
-temporarily unavailable (owner, 2026-11-12), against mocked HTTP."""
+"""The coordination model falls back to the next configured provider (owner, 2026-11-12;
+since 2026-11-24 OpenAI, then Azure, then Claude Haiku, and on any provider-side failure),
+against mocked HTTP."""
 
 import asyncio
 import json
@@ -27,9 +28,9 @@ RATE_LIMITED = {
 }
 
 
-def answer(provider):
+def answer(provider, model="openai/gpt-6-luna"):
     return {
-        "model": "openai/gpt-6-luna",
+        "model": model,
         "provider": provider,
         "choices": [{"message": {"content": '{"ok": true}'}}],
         "usage": {"prompt_tokens": 10, "completion_tokens": 2, "cost": "0.000002"},
@@ -60,27 +61,59 @@ def test_a_rate_limited_first_provider_falls_back_to_the_next(monkeypatch):
     def handler(request):
         provider = json.loads(request.content)["provider"]["only"][0]
         providers.append(provider)
-        return httpx.Response(200, json=RATE_LIMITED if provider == "azure" else answer("OpenAI"))
+        return httpx.Response(200, json=RATE_LIMITED if provider == "openai" else answer("Azure"))
 
     result, context = run(handler, monkeypatch)
     assert result == '{"ok": true}'
-    assert providers == ["azure", "azure", "openai"]  # one retry on Azure, then the fallback
+    assert providers == ["openai", "openai", "azure"]  # one retry on OpenAI, then the fallback
     assert any(
-        e.get("kind") == "model_fallback" and e.get("provider") == "openai" for e in context.events
+        e.get("kind") == "model_fallback" and e.get("provider") == "azure" for e in context.events
     )
     assert "SECRET" not in json.dumps(context.events)
 
 
-def test_a_permanent_failure_does_not_fall_back(monkeypatch):
+def test_access_refusals_move_on_until_claude_haiku_answers(monkeypatch):
+    """2026-11-24: Azure answered HTTP 403 and the agent stopped instead of trying another route."""
+    providers = []
+
+    def handler(request):
+        provider = json.loads(request.content)["provider"]["only"][0]
+        providers.append(provider)
+        if provider == "anthropic":
+            return httpx.Response(200, json=answer("Anthropic", "anthropic/claude-haiku-5.5"))
+        return httpx.Response(403, json={"error": {"code": 403, "message": "access denied"}})
+
+    result, context = run(handler, monkeypatch)
+    assert result == '{"ok": true}'
+    assert providers == ["openai", "azure", "anthropic"]
+    assert [e["provider"] for e in context.events if e.get("kind") == "model_fallback"] == [
+        "azure",
+        "anthropic",
+    ]
+
+
+def test_a_failure_on_our_side_does_not_try_another_route(monkeypatch):
     providers = []
 
     def handler(request):
         providers.append(json.loads(request.content)["provider"]["only"][0])
-        return httpx.Response(200, json={"error": {"code": 400, "message": "invalid request"}})
+        return httpx.Response(200, json=answer("OpenAI"))
 
-    with pytest.raises(DependencyFailure, match="model_refused_or_invalid_response"):
-        run(handler, monkeypatch)
-    assert providers == ["azure"]
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    settings = load_geo_settings(SETTINGS)
+    model = LiveCoordinationModel(
+        settings, transport=httpx.MockTransport(handler), schema={"type": "object"}, schema_name="x"
+    )
+
+    async def scenario():
+        context = EvaluationContext(GeographicLimits(), UsageAllowance())
+        context.start_model()
+        return await model.complete([{"role": "user", "content": "x" * 200_000}], context)
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "SECRET-ROUTER-KEY")
+    with pytest.raises(DependencyFailure, match="model_input_limit"):
+        asyncio.run(scenario())
+    assert providers == []
 
 
 def test_when_every_provider_is_rate_limited_the_failure_stays_temporary(monkeypatch):

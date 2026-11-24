@@ -227,10 +227,10 @@ Destination-detail questions remain the intake's separate responsibility.
 
 ## Local configuration
 
-The active intake, reply, semantic audit and geographic flows use
-`openai/gpt-6-luna` through the fixed `azure` route. Geographic endpoint settings
-select `max_completion_tokens` and reasoning effort `none`. No Gemini fallback is
-selected.
+The geographic flows use `openai/gpt-6-luna` through OpenAI, then Azure, then
+`anthropic/claude-haiku-5.5` through Anthropic (owner, 2026-11-24); `geographic_candidate`
+picks the first route and later candidates are fallbacks. Luna routes select
+`max_completion_tokens` and reasoning effort `none`.
 
 
 Use `examples/routing-intake.toml`. Paths resolve relative to that file. It points

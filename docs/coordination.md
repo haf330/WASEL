@@ -206,8 +206,11 @@ wake in the diagnostics file.
 
 **Model service errors.** OpenRouter can answer with an error body instead of a reply. One with a temporary
 code (408, 429, 500, 502, 503, 504, or a `rate_limit_exceeded` type) is retried like the same HTTP statuses,
-with the configured pauses. The model tries the settings' candidates in order: when the first stays
-temporarily unavailable after its retries, the next one is used, and a `model_fallback` event is recorded.
+with the configured pauses. The model tries the settings' candidates in order (owner, 2026-11-24: OpenAI,
+then Azure, then Claude Haiku 5.5): when one fails on the provider's side after its retries, an access
+refusal (HTTP 401/403) included, the next one is used, and a `model_fallback` event is recorded. A missing
+key, our usage ledger, the input size limit or a reached limit stops without trying another route. The pickup
+conversation and the address resolver use the same rule (`next_route_may_help`).
 
 ### Case points (M156, off by default)
 
@@ -347,8 +350,8 @@ uv run python -m wasel_runtime.geography --settings examples/coordination-decisi
 ```
 
 `wasel_runtime/coordination_agent.py` provides `live_coordinator`, using `openai/gpt-6-luna` (medium reasoning)
-through `examples/coordination-decision.toml`: Azure first, then the same model and prices through OpenAI
-(owner, 2026-11-12; OpenAI's data terms are not checked in the project records, unlike Azure's). It has its
+through `examples/coordination-decision.toml`: OpenAI first, then the same model and prices through Azure,
+then `anthropic/claude-haiku-5.5` through Anthropic (owner, 2026-11-24; earlier Azure first, 2026-11-12). It has its
 own ledger and diagnostics and no spending limit, and refuses unverified settings or a missing key. The
 simulator's `fixture-coordination-sender` account reads for it. The reply router uses
 `wasel_core/coordination/routing_instructions.md` and the same settings and ledger.

@@ -17,7 +17,7 @@ from wasel_core.geography.execution import configuration_fingerprint
 from wasel_core.geography.tool_loop import LoopAction, ToolLoopResolver
 from wasel_runtime.geography.grounding import GroundedGoogleEvidenceProvider
 from wasel_runtime.geography.http import JsonHTTP
-from wasel_runtime.geography.openrouter import OpenRouterModel
+from wasel_runtime.geography.openrouter import RouteChain
 from wasel_runtime.geography.places import GooglePlaceSearch
 from wasel_runtime.geography.settings import credentials, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
@@ -66,6 +66,8 @@ class IntakeGeography:
         if settings.geographic_candidate >= len(self.geography_settings.candidates):
             raise ValueError("Selected geographic model is unavailable in settings")
         self.endpoint = self.geography_settings.candidates[settings.geographic_candidate]
+        # Owner, 2026-11-24: the selected model first, then the later candidates as fallbacks.
+        self.routes = self.geography_settings.candidates[settings.geographic_candidate :]
         self.ledger = UsageLedger(
             self.geography_settings.usage_ledger, self.geography_settings.total_usage_usd
         )
@@ -154,10 +156,10 @@ class IntakeGeography:
             http = JsonHTTP(client, before_request=before_http)
             if _address_only:
                 return await AddressAssessor(
-                    OpenRouterModel(
+                    RouteChain(
                         http,
                         openrouter_key,
-                        self.endpoint,
+                        self.routes,
                         schema=AddressAssessmentTurn.model_json_schema(),
                     ),
                     GroundedGoogleEvidenceProvider(
@@ -173,8 +175,8 @@ class IntakeGeography:
                     attribution=attribution,
                 ).assess_address(request)
             resolver = ToolLoopResolver(
-                OpenRouterModel(
-                    http, openrouter_key, self.endpoint, schema=LoopAction.model_json_schema()
+                RouteChain(
+                    http, openrouter_key, self.routes, schema=LoopAction.model_json_schema()
                 ),
                 GooglePlaceSearch(
                     http,

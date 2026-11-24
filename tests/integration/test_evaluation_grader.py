@@ -275,8 +275,8 @@ def test_an_empty_reply_from_a_played_person_is_retried(monkeypatch):
 
 
 def test_a_played_person_falls_back_to_the_next_candidate_provider(tmp_path, monkeypatch):
-    """2026-11-24 run: Azure returned temporarily_unavailable while the OpenAI fallback worked,
-    and ModelPeople used only candidates[0]."""
+    """2026-11-24 run: the first route was unavailable while the next one worked, and
+    ModelPeople used only candidates[0]. Since 2026-11-24 OpenAI is first, then Azure."""
     from decimal import Decimal
 
     from wasel_runtime.geography.usage import UsageLedger
@@ -297,7 +297,7 @@ def test_a_played_person_falls_back_to_the_next_candidate_provider(tmp_path, mon
             200,
             json={
                 "model": "openai/gpt-6-luna",
-                "provider": "OpenAI",
+                "provider": "Azure",
                 "choices": [{"finish_reason": "stop", "message": {"content": '{"reply": "ok"}'}}],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 5, "cost": 0.0001},
             },
@@ -308,5 +308,5 @@ def test_a_played_person_falls_back_to_the_next_candidate_provider(tmp_path, mon
         update={"limits": people.settings.limits.model_copy(update={"model_retries": 0})}
     )
     assert asyncio.run(people._call_once("s", "u")) == {"reply": "ok"}
-    assert seen == [["azure"], ["openai"]]
+    assert seen == [["openai"], ["azure"]]
     assert people.cost == Decimal("0.0001")

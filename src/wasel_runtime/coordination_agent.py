@@ -24,7 +24,7 @@ from wasel_core.coordination.investigation.agent import (
 from wasel_core.coordination.routing import ReplyRouter, RoutingDecision
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
 from wasel_runtime.geography.http import JsonHTTP
-from wasel_runtime.geography.openrouter import OpenRouterModel
+from wasel_runtime.geography.openrouter import OpenRouterModel, next_route_may_help
 from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
 
@@ -42,9 +42,9 @@ class LiveCoordinationModel:
         schema: dict,
         schema_name: str,
     ):
-        # The first candidate is used; later ones are fallbacks while it stays temporarily
-        # unavailable (owner, 2026-11-12: the same model through another provider, for
-        # upstream rate limits).
+        # The first candidate is used; later ones are fallbacks when it fails on the provider's
+        # side (owner, 2026-11-24: OpenAI, then Azure, then Claude Haiku; see
+        # `next_route_may_help`).
         self.endpoints = settings.candidates
         self.endpoint = settings.candidates[0]
         self.transport = transport
@@ -89,7 +89,7 @@ class LiveCoordinationModel:
                             tracing.attempt(route, number + 1, of=len(self.endpoints))
                             return await model.complete(messages, context)
                     except DependencyFailure as failure:
-                        if not failure.temporary or number == len(self.endpoints) - 1:
+                        if number == len(self.endpoints) - 1 or not next_route_may_help(failure):
                             raise
                 raise DependencyFailure("temporarily_unavailable", temporary=True)
 

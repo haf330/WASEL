@@ -228,8 +228,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   geography switch is on (TM3, off by default) the worker resolves each confirmed order's
   address with the real resolver (paid calls). Failed turns
   (K3, schema 24) are retried automatically and never ask the person to resend; the order
-  model tries OpenAI, then Azure regions (K1), with Claude Haiku 5.5 as an
-  optional last route (K2, off by default). Every order-model call and every handled
+  model tries OpenAI, then Azure regions (K1), then Claude Haiku 5.5 through Anthropic (K2,
+  on by default since 2026-11-24). Every order-model call and every handled
   Every handled message or burst is timed beside the usage records (SV38). On plain turns the
   reading call's drafted reply is sent without a second call (SV44). Before confirmation, a
   reply that claims a confirmation or saved details, announces a summary that is not shown,
