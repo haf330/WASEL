@@ -310,7 +310,8 @@ receive, obstacle fixable) rule a retry out when the evidence fails one; they ar
 confirm by asking before acting. When delivery on this trip is ruled out, a next attempt people may already have agreed
 is found out before handing off, and watched under the rules below (M180). Before a retry the Decider needs current evidence that the driver can still act on this trip;
 parcel possession alone does not show that. If ability is unknown and could make a retry
-feasible, it asks the driver first. In delay cases it watches a step only after the person
+feasible, it first asks whether the driver will take that step if it is possible, so a yes is
+their commitment. In delay cases it watches a step only after the person
 who must act accepted or volunteered it; availability or an offer is not enough (M178). The
 watch deadline is the time in that commitment, so "I'll come at 17:30" gives 17:30 and, with
 the 30-minute grace period, an 18:00 record check. The end-of-day fallback applies only when
