@@ -248,12 +248,7 @@ def test_a_manual_check_is_listed_on_the_operations_page(world):
 
 def test_an_unconfirmed_result_message_is_listed_with_its_text_and_never_resent(world):
     confirmed(world)
-
-    class Unconfirmed:
-        def report_result(self, *args, **kwargs):
-            raise ConnectionError("channel did not answer")
-
-    world.service.change_jobs.results = Unconfirmed()
+    world.service.change_jobs.results = Unconfirmed(world.service.change_jobs.results)
     world.service.work_once()
     assert jobs(world)[0]["phase"] == "blocked"
     [row] = stopped_changes(world)
@@ -267,3 +262,116 @@ def test_a_finished_change_is_not_listed(world):
     confirmed(world)
     world.service.work_once()
     assert stopped_changes(world) == []
+
+
+# AM14-AM16: staff actions on a stopped change, through the operations action log.
+
+
+def act(world, action, target, detail=None):
+    from uuid import uuid4
+
+    from wasel_runtime.operations import Operations
+
+    return Operations(world.service).act(
+        action_id=str(uuid4()), actor="Rima", action=action, target=target, detail=detail
+    )["result"]
+
+
+def manual_check(world):
+    test_still_unclear_after_the_lookup_stops_for_a_manual_check(world)
+    [row] = stopped_changes(world)
+    assert row["actions"] == ["change_applied", "change_not_applied"]
+    return row["id"]
+
+
+def test_staff_record_a_checked_change_and_the_merchant_hears_done_once(world):
+    job = manual_check(world)
+    assert act(world, "change_applied", job) == "done"
+    assert first_line(DONE).format(name="Ahmad") in world.texts()[-1]
+    assert "Address: Achrafieh, Sassine street (was: Hamra)" in world.texts()[-1]
+    assert stopped_changes(world) == [] and jobs(world)[0]["phase"] == "done"
+    assert act(world, "change_not_applied", job).startswith("refused")
+    with world.service.database.transaction() as con:
+        logged = con.execute(
+            "SELECT actor, action, result FROM operations_actions WHERE target=?", (job,)
+        ).fetchall()
+    assert [tuple(r) for r in logged][0] == ("Rima", "change_applied", "done")
+
+
+def test_staff_record_a_change_not_applied_and_the_merchant_hears_nothing_changed(world):
+    job = manual_check(world)
+    assert act(world, "change_not_applied", job) == "done"
+    assert "did not go through, so nothing was changed" in world.texts()[-1]
+    assert stopped_changes(world) == []
+
+
+class Unconfirmed:
+    def __init__(self, real):
+        self.real = real
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def report_result(self, *args, **kwargs):
+        raise ConnectionError("channel did not answer")
+
+
+def unconfirmed_done(world):
+    confirmed(world)
+    real = world.service.change_jobs.results
+    world.service.change_jobs.results = Unconfirmed(real)
+    world.service.work_once()
+    world.service.change_jobs.results = real
+    [row] = stopped_changes(world)
+    assert row["actions"] == ["resend_change", "mark_change_told"]
+    return row["id"]
+
+
+def test_an_unconfirmed_result_is_resent_once_by_staff(world):
+    job = unconfirmed_done(world)
+    before = len(world.texts())
+    assert act(world, "resend_change", job) == "done"
+    assert first_line(DONE).format(name="Ahmad") in world.texts()[before]
+    assert stopped_changes(world) == [] and jobs(world)[0]["phase"] == "done"
+
+
+def test_a_failed_resend_leaves_only_mark_as_told(world):
+    job = unconfirmed_done(world)
+    real = world.service.change_jobs.results
+    world.service.change_jobs.results = Unconfirmed(real)
+    assert act(world, "resend_change", job).startswith("failed")
+    world.service.change_jobs.results = real
+    [row] = stopped_changes(world)
+    assert row["actions"] == ["mark_change_told"]
+    assert act(world, "resend_change", job).startswith("refused")
+    assert act(world, "mark_change_told", job) == "done"
+    assert stopped_changes(world) == []
+    assert world.service.runtime.result_state(job) == "created"
+
+
+def test_an_unexpected_error_closes_only_with_a_reason_and_sends_nothing(world):
+    from wasel_runtime.operations import Operations
+    from wasel_runtime.operations_page import render
+
+    confirmed(world)
+    real = world.company
+
+    class Broken:
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        async def list_open_orders(self, request):
+            raise ValueError("unreadable company answer")
+
+    world.company = Broken()
+    world.build()
+    world.service.work_once()
+    [row] = stopped_changes(world)
+    assert row["reason"] == "unexpected" and row["error"] == "ValueError"
+    assert row["actions"] == ["close_change"]
+    page = render(Operations(world.service).view(), token="t")
+    assert "What you checked or did" in page and ">Close</button>" in page
+    sent = len(world.texts())
+    assert act(world, "close_change", row["id"]).startswith("refused")
+    assert act(world, "close_change", row["id"], "Called the company: not changed") == "done"
+    assert stopped_changes(world) == [] and len(world.texts()) == sent

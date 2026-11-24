@@ -298,13 +298,86 @@ class ChangeJobs:
             await self._notify(job, UNCONFIRMED, "pending", "checking")
 
     async def _done(self, job, request, before) -> None:
+        await self._notify(job, self._done_text(job), "created", "done", single=True)
+
+    @staticmethod
+    def _done_text(job) -> str:
         from wasel_runtime.change_task import _values, change_lines
 
+        request = CompanyOrderChangeRequest.model_validate_json(job["request"])
+        before = json.loads(job["before"])
         after = _values(before | request.change.model_dump(exclude_none=True, mode="json"))
         lines = change_lines(_values(before), after, job["language"]) or ""
         heading = _pick(DONE, job["language"]).format(name=before["customer_name"])
         lines = "\n".join(lines.splitlines()[1:])  # the heading replaces "Changes to …"
-        await self._notify(job, f"{heading}\n{lines}", "created", "done", single=True)
+        return f"{heading}\n{lines}"
+
+    # Staff actions from the operations page (AM14-AM16). The caller holds `lock(job id)`.
+
+    def staff_reason(self, job) -> str | None:
+        if job["phase"] == "blocked":
+            return job["reason"] or "unexpected"
+        return "stopped_while_sending" if job["phase"] == "message_claimed" else None
+
+    def staff_actions(self, job) -> list[str]:
+        reason = self.staff_reason(job)
+        state = self.results.result_state(job["id"]) if self.results is not None else None
+        if reason == "unverified":
+            return ["change_applied", "change_not_applied"] if state == "unknown" else []
+        if reason in ("message_unconfirmed", "stopped_while_sending"):
+            claim = json.loads(job["claim"]) if job.get("claim") else None
+            if claim is None:
+                return []
+            allowed = ["mark_change_told"]
+            if not claim.get("resent") and state == claim.get("from", "pending"):
+                allowed.insert(0, "resend_change")
+            return allowed
+        return [] if reason is None else ["close_change"]
+
+    def staff_act(self, job, action: str) -> str:
+        """AM14: record the checked outcome and tell the merchant once; AM15: resend the
+        claimed message once or mark it as told; AM16: close (the reason is in the action
+        log). Returns "done" or "failed: ..."; the caller checks `staff_actions` first."""
+        claim = json.loads(job["claim"]) if job.get("claim") else None
+        if action == "close_change":
+            self._phase(job, "closed", reason=job["reason"])
+            return "done"
+        if action == "mark_change_told":
+            self.results.mark_result(
+                job["id"], state=claim["state"], expect=(claim.get("from", "pending"),)
+            )
+            self._advance(job, claim)
+            return "done"
+        if action == "resend_change":
+            claim = claim | {"resent": True}
+        else:
+            applied = action == "change_applied"
+            text = self._done_text(job) if applied else _pick(NOT_APPLIED, job["language"])
+            state = "created" if applied else "not_created"
+            claim = {"text": text, "state": state, "next": "done", "from": "unknown"}
+        self._phase(job, "message_claimed", claim=claim)  # claimed before sending
+        reference = uuid4()
+        try:
+            result = self.results.report_result(
+                job["id"],
+                claim["text"],
+                state=claim["state"],
+                message_reference=reference,
+                expect=(claim.get("from", "pending"),),
+            )
+        except Exception as error:  # noqa: BLE001  the row stays for staff
+            self._phase(job, "blocked", reason="message_unconfirmed")
+            return f"failed: {type(error).__name__}"
+        if result.message_reference != reference or result.status != "accepted":
+            self._phase(job, "blocked", reason="message_unconfirmed")
+            return "failed: the channel did not confirm the message"
+        self._advance(job, claim)
+        return "done"
+
+    def _advance(self, job, claim) -> None:
+        """Where a delivered message leads; a manual check stays listed (AM14)."""
+        after = claim.get("next", "done")
+        self._phase(job, after, reason="unverified" if after == "blocked" else None)
 
     async def _not_sent(self, job, request, before, status) -> None:
         text = NOT_SENT.format(name=before["customer_name"], status=status)
@@ -325,7 +398,8 @@ class ChangeJobs:
         if not single and "\n\n" in text and job["language"] in ("en", "ar"):
             text = _pick(text, job["language"])
         reference = uuid4()
-        self._phase(job, "message_claimed", claim={"text": text, "state": state, "next": after})
+        claim = {"text": text, "state": state, "next": after, "from": "pending"}
+        self._phase(job, "message_claimed", claim=claim)
         if self.results is None:
             raise RuntimeError("no front door to report the change result")
         result = await asyncio.to_thread(

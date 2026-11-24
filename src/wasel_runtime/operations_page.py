@@ -22,6 +22,11 @@ LABELS = {
     "hand_back": "Hand back",
     "retry_now": "Retry now",
     "close_change_request": "Done",
+    "change_applied": "Checked: change applied",
+    "change_not_applied": "Checked: not applied",
+    "resend_change": "Resend once",
+    "mark_change_told": "Mark as told",
+    "close_change": "Close",
     "geography_on": "Turn geography on",
     "geography_off": "Turn geography off",
     "mark_reviewed": "Mark as reviewed",
@@ -267,6 +272,19 @@ def _forms(token, target, actions) -> str:
         f"<button>{_t(LABELS[action])}</button></form>"
         for action in actions
     )
+
+
+def _change_forms(token, job) -> str:
+    """AM14-AM16: closing an unexpected error needs a written reason."""
+    if job["actions"] == ["close_change"]:
+        return _why_form(
+            token,
+            "close_change",
+            job["id"],
+            reason_required=True,
+            placeholder="What you checked or did",
+        )
+    return _forms(token, job["id"], job["actions"])
 
 
 def _change_requests(requests, token) -> str:
@@ -934,11 +952,20 @@ def render(view, *, token, flash=None):
     if view.get("stopped_changes"):
         parts.append("<h2 id='stopped-changes'>Stopped order changes</h2>")
         parts.append(
-            "<p class='note'>Check these with the company. There is no action here yet.</p>"
+            "<p class='note'>Check these with the company first. A checked outcome or a "
+            "resend messages the merchant once; Close sends nothing.</p>"
         )
         parts.append(
             _table(
-                ("Order", "Merchant", "Change asked", "Why it stopped", "Message", "Since"),
+                (
+                    "Order",
+                    "Merchant",
+                    "Change asked",
+                    "Why it stopped",
+                    "Message",
+                    "Since",
+                    "Actions",
+                ),
                 [
                     (
                         _t(job["order_number"])
@@ -950,6 +977,7 @@ def render(view, *, token, flash=None):
                         + (f"<br><small>{_t(job['error'])}</small>" if job["error"] else ""),
                         f"<pre dir='auto'>{_t(job['message'])}</pre>" if job["message"] else "",
                         _when(job["since"]),
+                        _change_forms(token, job),
                     )
                     for job in view["stopped_changes"]
                 ],

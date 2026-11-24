@@ -74,6 +74,13 @@ CHANGE_EXPLAIN = {
     "stopped_while_sending": "The service stopped while sending the result message. "
     "We do not know whether it arrived.",
 }
+CHANGE_ACTIONS = (
+    "change_applied",
+    "change_not_applied",
+    "resend_change",
+    "mark_change_told",
+    "close_change",
+)
 CHANGE_UNEXPECTED = "An unexpected error stopped the change. Check with the company."
 
 UNSENT = {
@@ -99,6 +106,7 @@ ACTIONS = (
     "hand_back",
     "retry_now",
     "close_change_request",
+    *CHANGE_ACTIONS,  # AM14-AM16: on a stopped order change
     "geography_on",
     "geography_off",
     "mark_reviewed",
@@ -313,6 +321,7 @@ class Operations:
                     if claim and reason in ("message_unconfirmed", "stopped_while_sending")
                     else None,
                     "since": job["changed_at"],
+                    "actions": changes.staff_actions(job),
                 }
             )
         return stopped
@@ -584,6 +593,8 @@ class Operations:
             if routed.route == "not_held":
                 raise Refused("this conversation is not held by staff")
             return "done"
+        if action in CHANGE_ACTIONS:
+            return self._change_action(action, target, detail)
         jobs = self.service.jobs
         if jobs.job(target) is None:
             raise Refused("no such job")
@@ -616,6 +627,20 @@ class Operations:
             jobs.reset_resends(job["id"])
             jobs.set_phase(job, "notification_claimed", claim=claim)
             return self._send(job, claim)
+
+    def _change_action(self, action, target, detail) -> str:
+        changes = self.service.change_jobs
+        if action == "close_change" and (detail is None or len(detail) < 10):
+            raise Refused("write what you checked or did (at least 10 characters)")
+        with changes.lock(target) as owned:
+            if not owned:
+                raise Refused("the worker is using this change; try again")
+            job = next((j for j in changes.jobs() if j["id"] == target), None)
+            if job is None:
+                raise Refused("no such change")
+            if action not in changes.staff_actions(job):
+                raise Refused("not available for this change now")
+            return changes.staff_act(job, action)
 
     def _message_action(self, action, target, actor) -> str:
         """Resend once or mark as sent one listed coordination message. The list is read
