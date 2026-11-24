@@ -226,11 +226,22 @@ def _run(stories, args) -> int:
             json.dumps(graded, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
         )
         (output / "wording_report.md").write_text(wording.render_report(graded), encoding="utf-8")
+    run_stamp = stamp(
+        args.agent_settings,
+        args.grader_settings if args.grade else None,
+        args.settings,
+    )
     (output / "results.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=1, default=str), encoding="utf-8"
     )
     (output / "report.md").write_text(
-        runner.report(results, draft=bool(drafts), wording_summary=graded), encoding="utf-8"
+        runner.report(
+            results,
+            draft=bool(drafts),
+            wording_summary=graded,
+            coordination_memory=run_stamp.get("coordination_memory"),
+        ),
+        encoding="utf-8",
     )
     run_id = store.save_run(
         {
@@ -239,11 +250,7 @@ def _run(stories, args) -> int:
             "finished_at": datetime.now(UTC).isoformat(),
             "story_set": args.stories,
             "tries": args.tries,
-            "stamp": stamp(
-                args.agent_settings,
-                args.grader_settings if args.grade else None,
-                args.settings,
-            ),
+            "stamp": run_stamp,
             "output": str(output),
         },
         results,

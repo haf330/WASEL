@@ -389,3 +389,37 @@ def test_a_scripted_wait_ends_just_before_the_record_check():
     assert abs(hours - (5 + 25 / 60 - 1 / 60)) < 1e-9
     late = datetime(2026, 12, 3, 13, 31, tzinfo=UTC)
     assert runner.scripted_wait_hours(late, started, day=0, time="15:30") == 0.0
+
+
+def test_report_records_coordination_memory_when_given():
+    """Safeguard so notes and points scorecard reports cannot be confused."""
+    row = {
+        "story": "self-call-again-request",
+        "pass_all": True,
+        "pass_any": True,
+        "consistency": 1.0,
+        "questions": [2],
+        "usd": ["0.01"],
+        "failed_checks": [],
+    }
+    assert "Coordination memory: `points`." in runner.report(
+        [row], draft=False, coordination_memory="points"
+    )
+    assert "Coordination memory: `notes`." in runner.report(
+        [row], draft=False, coordination_memory="notes"
+    )
+    assert "Coordination memory:" not in runner.report([row], draft=False)
+
+
+def test_simulator_points_example_matches_simulator_except_coordination_memory():
+    """examples/simulator-points.toml runs the points design with the same simulator settings."""
+    from wasel_runtime.settings import load_settings
+
+    notes = tomllib.loads((APP / "examples/simulator.toml").read_text(encoding="utf-8"))
+    points = tomllib.loads((APP / "examples/simulator-points.toml").read_text(encoding="utf-8"))
+
+    assert points.pop("coordination_memory") == "points"
+    assert "coordination_memory" not in notes
+    assert points == notes
+    assert load_settings(APP / "examples/simulator-points.toml").coordination_memory == "points"
+    assert load_settings(APP / "examples/simulator.toml").coordination_memory == "notes"

@@ -358,13 +358,21 @@ def _wording_lines(results: list[dict], summary: dict) -> list[str]:
     return lines
 
 
-def report(results: list[dict], *, draft: bool, wording_summary: dict | None = None) -> str:
+def report(
+    results: list[dict],
+    *,
+    draft: bool,
+    wording_summary: dict | None = None,
+    coordination_memory: str | None = None,
+) -> str:
     lines = ["# Coordination scorecard", ""]
     if draft:
         lines += [
             "**Draft endings (not approved): this run checks the runner, not the agent.**",
             "",
         ]
+    if coordination_memory is not None:
+        lines += [f"Coordination memory: `{coordination_memory}`.", ""]
     passed = sum(r["pass_all"] for r in results)
     lines += [
         f"Stories passing every try: {passed} of {len(results)}; passing at least once: "
