@@ -138,6 +138,16 @@ a later message: whether its wording really is a correction is now the model's a
 semantic reviewer's judgement, and the merchant must confirm the new summary. Offline tests
 only; not yet rerun with a real model.
 
+**Revised 2026-11-24 (PE2, owner).** Several amounts inside one merchant price clause
+("السعر صار 35 دولار مش 20", "price 35 dollars, not 20", "price 21 or 35 USD") no longer
+hold the price: the model reads which one she meant and asks when unsure. Outside a quote,
+only a comma between digits ("1,500") is a number separator. Unchanged: the cited quote must
+still be a bare price in her words (a quote with two numbers is refused, so the model quotes
+tighter); a currency conflict or a number separator inside a labelled clause still holds;
+different amounts in separate price clauses or messages without a cited correction still
+conflict (PE1). This supersedes PE1's "two prices inside the correcting message" refusal.
+Live check: 8 change chats, `experiments/price-two-amounts/` in the workspace.
+
 The guard never writes a price, changes raw evidence or clears an invalid hold by
 itself. A valid cited price change is still required for repair, followed by fresh
 checks, a new summary and later confirmation. For example, citing `25$` while a
