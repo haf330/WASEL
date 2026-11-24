@@ -637,3 +637,48 @@ def test_i_dont_know_still_finishes_the_point(tmp_path, models):
     asyncio.run(play.reply("merchant", "I don't know."))
     assert models.m["decide"].seen[-1]["last_action"]["outcome"] == "refused"
     assert [a["to"] for a in trace(play, "open_asked")].count("merchant") == 1
+
+
+def test_not_yet_after_a_try_again_waits_once_for_the_result(tmp_path, models):
+    """Owner, 2026-11-24 ("Yes, build that"): the driver's "not yet" ended the no-reply timer, so
+    WASEL could only ask again ("Will you call now?") or report. The result is still owed: WASEL
+    may wait for it once on a fresh timer, then the timer leads to the report."""
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.m["write_memory"].default = {"updates": []}
+    models.queue("decide", act("request_call", point="A4", request="Please call again."), WAIT)
+    asyncio.run(play.reply("holder", "Nobody was home."))
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("holder", "I haven't called yet."))
+    seen = models.m["decide"].seen
+    assert "wait_for_reply" in tools_of(seen[-1])
+    assert seen[-1]["last_action"]["outcome"] == "waiting"
+    assert len(trace(play, "step_result_wait")) == 1
+    holder = trace(play, "step_result_wait")[0]["thread_id"]
+    pending = [
+        d
+        for d in play.store.case_deadlines(tool.MERCHANT, play.case_id)
+        if str(d.thread_id) == holder and d.state.value == "pending"
+    ]
+    assert pending
+    # A second reply without the result does not start another wait (the merchant's pending
+    # reply in this case still offers waiting).
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("holder", "Still haven't."))
+    assert len(trace(play, "step_result_wait")) == 1
+
+
+def test_a_try_again_answered_with_its_result_is_not_waited_on(tmp_path, models):
+    """The reply settled the request's point: nothing is owed, so no extra wait is offered."""
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.m["write_memory"].default = {"updates": []}
+    models.queue("decide", act("request_call", point="A4", request="Please call again."), WAIT)
+    asyncio.run(play.reply("holder", "Nobody was home."))
+
+    def settles(_):
+        new = models.m["write_memory"].seen[-1]["new_replies"]
+        return {"updates": [settle("A4", new[-1]["number"], new[-1]["text"])]}
+
+    models.m["write_memory"].default = settles
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("holder", "I called, no answer again."))
+    assert trace(play, "step_result_wait") == []

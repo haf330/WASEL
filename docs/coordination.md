@@ -317,7 +317,11 @@ parcel possession alone does not show that. Once the driver's own account shows 
 retry could fix and their ability is unknown, the request itself is conditional: take the step on
 this trip if they can, or say why not (M183). Another try-again request (M168, M169) reopens only
 when someone other than the driver gave a fact after the last request that the memory writer
-settled as a point; an "ok" or "I don't know" does not reopen it (owner, 2026-11-24). In delay cases it
+settled as a point; an "ok" or "I don't know" does not reopen it (owner, 2026-11-24). When the driver
+answers a try-again request without its result ("not yet"), that reply ends the no-reply timer, but
+the result is still owed: WASEL may wait for it once on a fresh timer (`step_result_wait` in the
+trace), and when that runs out it reports what the driver said. It does not ask them to promise
+the step (owner, 2026-11-24). In delay cases it
 watches a step only after the person who must act accepted or volunteered it; availability or an
 offer is not enough (M178). When WASEL asks someone to take a step, it asks whether they will take it, not
 whether they can, so a yes is their commitment (M188, owner 2026-11-24). Before a points-design delay watch, a separate `read_commitment` call

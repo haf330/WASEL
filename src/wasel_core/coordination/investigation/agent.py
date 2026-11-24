@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+from uuid import UUID
 
 from pydantic import Field, ValidationError, create_model, model_validator
 
@@ -1266,6 +1267,44 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return True
         return self._new_from_others_since(tools, requests[-1].recorded_at)
 
+    def _step_result_owed(self, tools):
+        """Owner, 2026-11-24 ("Yes, build that"): the driver was asked to try again and replied
+        without its result (such as "not yet"). Their reply ended the no-reply timer, yet the
+        result is still owed, so WASEL may wait for it once on a fresh timer instead of asking
+        for a promise. Returns the driver's thread, or None."""
+        requests = [
+            e for e in self._events(tools, "open_asked") if e.data.get("question_kind") == "request"
+        ]
+        if not requests:
+            return None
+        request = requests[-1]
+        thread = request.data.get("thread_id")
+        if any(
+            e.data.get("question") == request.data["id"]
+            for e in self._events(tools, "step_result_wait")
+        ):
+            return None  # one wait per request; then the timer leads to the report
+        if any(str(t) == thread for t in tools._waiting_threads()):
+            return None  # the ordinary timer still runs
+        replied = any(
+            isinstance(m, InboundMessage)
+            and str(m.thread_id) == thread
+            and m.received_at > request.recorded_at
+            and m.text.strip()
+            for m in tools._messages()
+        )
+        if not replied:
+            return None
+        served = [
+            e.data["point"]
+            for e in self._events(tools, "point_asked")
+            if e.data.get("question") == request.data["id"]
+        ]
+        points = self._points(tools)
+        if any(points[p].state in case_points.DONE for p in served if p in points):
+            return None  # their reply gave the result
+        return thread
+
     def _facts(self, tools) -> list[dict]:
         participants = tools._participants()
         steps = self._thread_steps(tools)
@@ -1757,6 +1796,8 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return True
         if tools._proposal() is not None or is_watching(tools.store, tools.case):
             return True
+        if self._step_result_owed(tools) is not None:
+            return True
         return bool(tools.store.load_case(tools.merchant_id, tools.case.case_id).flagged_at)
 
     def _people_for(self, tools, view) -> tuple[str, tuple, tuple, bool]:
@@ -2058,6 +2099,17 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return refused
         if not is_watching(tools.store, case):
             await self._send_confirmations(case, tools, contacted_holders_only=True)
+        owed = self._step_result_owed(tools) if tool == "wait_for_reply" else None
+        if owed is not None:
+            request = [
+                e
+                for e in self._events(tools, "open_asked")
+                if e.data.get("question_kind") == "request"
+            ][-1]
+            tools._schedule_silence(
+                CoordinationRole.PARCEL_HOLDER, tools.store.load_thread(UUID(owed))
+            )
+            self._trace(case, "step_result_wait", question=request.data["id"], thread_id=owed)
         _, refused = await self._run(
             tools,
             AgentAction(thought="open", tool="wait", reason=(decision_reason(tools) or "wait")),
