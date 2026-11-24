@@ -42,6 +42,9 @@ WRITER_STATES = ("settled", "vague", "disputed", "unavailable")
 # points design failed more question limits, so back to 3 (owner, 2026-11-23: "Yes, fix both").
 ROUNDS_PER_PERSON = 3
 ROUNDS_PER_CASE = 8
+# Manager task (owner, 2026-11-24: "Yes, enforce it"): the question the manager asked plus one
+# follow-up per person, counted from the latest task; a new task starts a fresh count.
+TASK_ROUNDS_PER_PERSON = 2
 # M167 (owner, 2026-11-23: "Yes, build 1, 2, 3, 5"): one question per point and person; a reply
 # is their answer. A re-ask in other words read as odd interrogation. Still vague once two people
 # were asked: unavailable.

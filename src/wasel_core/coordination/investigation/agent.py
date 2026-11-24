@@ -1024,6 +1024,36 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 used[role] = used.get(role, 0) + 1
         return used
 
+    def _task_rounds(self, tools) -> dict:
+        """Questions each person had since the current manager task began (owner, 2026-11-24:
+        the asked question plus one follow-up). The Branch Manager is not counted."""
+        proposal = tools._proposal()
+        if proposal is None:
+            return {}
+        trace = tools.store.case_trace(tools.merchant_id, tools.case.case_id)
+        start = max(
+            (
+                i
+                for i, e in enumerate(trace)
+                if e.kind == "manager_task"
+                and e.data.get("proposal_id") == str(proposal.proposal_id)
+            ),
+            default=None,
+        )
+        if start is None:
+            return {}
+        used: dict = {}
+        for event in trace[start + 1 :]:
+            if event.kind != "open_asked":
+                continue
+            role = event.data["to"]
+            if role != CoordinationRole.BRANCH_MANAGER.value:
+                used[role] = used.get(role, 0) + 1
+        return used
+
+    def _task_limits_apply(self, tools, stage) -> bool:
+        return self._points_mode() and stage == "investigating" and bool(self._manager_task(tools))
+
     def _limits_apply(self, tools, stage) -> bool:
         return (
             self._points_mode()
@@ -1035,6 +1065,23 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     async def _ask_with_points(self, case, tools, stage, asks) -> list[str] | None:
         """Question limits before a question goes out (AM4). Returns problems, or None to go on
         with the asks (each then names a point the caller records)."""
+        if self._task_limits_apply(tools, stage):
+            used = self._task_rounds(tools)
+            over = [
+                ask.to
+                for ask in asks
+                if ask.to != CoordinationRole.BRANCH_MANAGER.value
+                and used.get(ask.to, 0) >= case_points.TASK_ROUNDS_PER_PERSON
+            ]
+            if over:
+                return [
+                    refuse(
+                        "task_question_limit",
+                        f"{over[0]} already had the manager's question and one follow-up in this "
+                        "task: tell the manager what you have (`update_manager`).",
+                    )
+                ]
+            return None
         if not self._limits_apply(tools, stage):
             return None
         points = self._points(tools)
@@ -1431,6 +1478,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             "used": used,
             "applies": tools._proposal() is None and not self._manager_task(tools),
         }
+        if self._manager_task(tools):
+            # Owner, 2026-11-24: in a manager task, the asked question plus one follow-up.
+            view["question_rounds"]["manager_task"] = {
+                "limit_per_person": case_points.TASK_ROUNDS_PER_PERSON,
+                "used": self._task_rounds(tools),
+            }
         if getattr(tools, "show_all_messages", False):
             return
         cited = {
@@ -1676,6 +1729,14 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     def _askable(self, tools, stage, ask_to) -> tuple:
         """T2 with points: a person leaves `ask` once they used their rounds, and everyone does
         once the case reached its question limit."""
+        if self._task_limits_apply(tools, stage):
+            used = self._task_rounds(tools)
+            return tuple(
+                role
+                for role in ask_to
+                if role == CoordinationRole.BRANCH_MANAGER.value
+                or used.get(role, 0) < case_points.TASK_ROUNDS_PER_PERSON
+            )
         if not self._limits_apply(tools, stage):
             return ask_to
         used = self._rounds(tools)

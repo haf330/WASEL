@@ -268,7 +268,10 @@ Each tool has its own description and only its own fields:
 Code builds the list for each decision, so a tool not offered is not in the schema; an answer
 that names one is sent back with a short reason. Before the report, a person leaves `ask` once
 they used their 3 rounds, and `ask` and `request_call` leave the list at 8 questions for the
-case (the hand to staff on an ask past 8 stays as a backstop).
+case (the hand to staff on an ask past 8 stays as a backstop). In a manager task (owner,
+2026-11-24) each person gets the manager's question and one follow-up, counted from the latest
+task; then they leave `ask` (code `task_question_limit` as a backstop), and a new task starts a
+fresh count. The decider sees the count under `question_rounds.manager_task`.
 `wait_for_reply` is offered only while someone owes a reply, or the manager's decision or the
 decided step is awaited. A delay that must report loses watch and close.
 

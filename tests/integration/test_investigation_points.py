@@ -483,3 +483,73 @@ def test_points_fold_from_events_in_order():
     )
     # A follow-up that is still waiting is "asked", not yet unavailable.
     assert points["A5"].state == "asked" and points["A5"].asked == ("Q1", "Q2")
+
+
+def task(text):
+    return {
+        "kind": "task",
+        "quote": text,
+        "what_happens": None,
+        "who_must_act": ["parcel_holder"],
+        "task": text,
+        "question_to_manager": None,
+    }
+
+
+def reported_with_a_task(tmp_path, models, text="Ask the driver if he can go back today."):
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.queue("write_memory", *({"updates": []} for _ in range(12)))
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("merchant", "Details are right."))
+    models.queue("decide", act("report_to_manager"))
+    models.queue("write_report", REPORT)
+    asyncio.run(play.reply("holder", "I called at 10, no answer."))
+    models.queue("read_decision", task(text))
+    models.queue(
+        "decide", on("new: whether he can go back", "parcel_holder", "Can you go back?"), WAIT
+    )
+    asyncio.run(play.reply("manager", text))
+    return play
+
+
+def driver_asks(play):
+    return [a["to"] for a in trace(play, "open_asked")].count("parcel_holder")
+
+
+def test_a_manager_task_allows_its_question_and_one_follow_up_per_person(tmp_path, models):
+    """Owner, 2026-11-24 ("Yes, enforce it"): in a task the driver was asked about the route three
+    times after "I haven't checked yet". The asked question plus one follow-up, then answer."""
+    play = reported_with_a_task(tmp_path, models)
+    models.queue("decide", on("new: the route", "parcel_holder", "Is a route available?"), WAIT)
+    asyncio.run(play.reply("holder", "I don't know when the customer is home."))
+    models.queue("decide", STAFF)
+    asyncio.run(play.reply("holder", "I haven't checked yet."))
+    seen = models.m["decide"].seen
+    task_view = seen[-4]["question_rounds"]["manager_task"]
+    assert task_view == {"limit_per_person": 2, "used": {"parcel_holder": 1}}
+    assert seen[-1]["question_rounds"]["manager_task"]["used"] == {"parcel_holder": 2}
+    ask_tool = next((t for t in seen[-1]["your_tools"] if t["tool"] == "ask"), None)
+    assert ask_tool is None or "parcel_holder" not in ask_tool.get("to", [])
+    assert driver_asks(play) == 3  # the first question, then the task's question and follow-up
+
+
+def test_the_task_limit_refuses_a_third_question_and_a_new_task_starts_afresh(
+    tmp_path, models, monkeypatch
+):
+    play = reported_with_a_task(tmp_path, models)
+    models.queue("decide", on("new: the route", "parcel_holder", "Is a route available?"), WAIT)
+    asyncio.run(play.reply("holder", "Maybe."))
+    monkeypatch.setattr(inv.CaseInvestigator, "_askable", lambda self, tools, stage, to: to)
+    models.queue("decide", on("new: the route now", "parcel_holder", "Could you check now?"), WAIT)
+    asyncio.run(play.reply("holder", "I haven't checked yet."))
+    codes = [(x.get("last_action") or {}).get("code") for x in models.m["decide"].seen]
+    assert "task_question_limit" in codes, codes
+    assert driver_asks(play) == 3
+    monkeypatch.undo()
+    models.queue("read_decision", task("Ask the driver what time he can come."))
+    models.queue("decide", on("new: his time", "parcel_holder", "What time can you come?"), WAIT)
+    asyncio.run(play.reply("manager", "Ask the driver what time he can come."))
+    seen = models.m["decide"].seen
+    assert seen[-2]["question_rounds"]["manager_task"]["used"] == {}
+    assert seen[-1]["last_action"]["outcome"] != "refused"
+    assert driver_asks(play) == 4
