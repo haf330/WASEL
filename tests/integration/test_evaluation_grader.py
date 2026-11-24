@@ -272,3 +272,41 @@ def test_an_empty_reply_from_a_played_person_is_retried(monkeypatch):
     monkeypatch.setattr(played.asyncio, "sleep", no_pause)
     assert asyncio.run(people._call("s", "u")) == {"reply": "ok"}
     assert len(calls) == 2
+
+
+def test_a_played_person_falls_back_to_the_next_candidate_provider(tmp_path, monkeypatch):
+    """2026-11-24 run: Azure returned temporarily_unavailable while the OpenAI fallback worked,
+    and ModelPeople used only candidates[0]."""
+    from decimal import Decimal
+
+    from wasel_runtime.geography.usage import UsageLedger
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    path = runner.settings_copy(
+        APP / "examples/coordination-decision.toml", tmp_path, "coordination-decision.toml"
+    )
+    loaded = load_geo_settings(path)
+    UsageLedger.initialize(loaded.usage_ledger, loaded.total_usage_usd)
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content)["provider"]["only"])
+        if len(seen) == 1:
+            return httpx.Response(503, json={"error": {"code": 503, "message": "unavailable"}})
+        return httpx.Response(
+            200,
+            json={
+                "model": "openai/gpt-6-luna",
+                "provider": "OpenAI",
+                "choices": [{"finish_reason": "stop", "message": {"content": '{"reply": "ok"}'}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "cost": 0.0001},
+            },
+        )
+
+    people = played.ModelPeople(path, transport=httpx.MockTransport(handler))
+    people.settings = people.settings.model_copy(
+        update={"limits": people.settings.limits.model_copy(update={"model_retries": 0})}
+    )
+    assert asyncio.run(people._call_once("s", "u")) == {"reply": "ok"}
+    assert seen == [["azure"], ["openai"]]
+    assert people.cost == Decimal("0.0001")

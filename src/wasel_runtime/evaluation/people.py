@@ -10,15 +10,11 @@ apart from the agent's cost; a run stops after `MAX_REPLIES` replies.
 
 import asyncio
 import json
-import os
 from decimal import Decimal
 from pathlib import Path
 
-import httpx
-
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
-from wasel_runtime.geography.http import JsonHTTP
-from wasel_runtime.geography.openrouter import OpenRouterModel
+from wasel_runtime.coordination_agent import LiveCoordinationModel
 from wasel_runtime.geography.settings import load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
 
@@ -146,25 +142,18 @@ class ModelPeople:
             await asyncio.sleep(pause)
 
     async def _call_once(self, system, user):
-        key = os.environ.get("OPENROUTER_API_KEY")
-        if not key:
-            raise DependencyFailure("missing_credentials")
         context = EvaluationContext(self.settings.limits, self.ledger)
         context.start_model()
-        async with httpx.AsyncClient(
-            trust_env=False, follow_redirects=False, transport=self.transport
-        ) as client:
-            model = OpenRouterModel(
-                JsonHTTP(client),
-                key,
-                self.settings.candidates[0],
-                schema=SCHEMA,
-                schema_name="played_person",
-            )
-            raw = await model.complete(
-                [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                context,
-            )
+        model = LiveCoordinationModel(
+            self.settings,
+            transport=self.transport,
+            schema=SCHEMA,
+            schema_name="played_person",
+        )
+        raw = await model.complete(
+            [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            context,
+        )
         for event in context.events:
             if event.get("kind") == "model" and event.get("reported_cost_usd"):
                 self.cost += Decimal(event["reported_cost_usd"])
