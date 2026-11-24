@@ -531,6 +531,10 @@ class Endpoint:
             "tools": [TOOL],
             "tool_choice": (
                 {"type": "function", "function": {"name": "propose_order_changes"}}
+                if proposal and model.startswith("openai/")
+                # Claude 5.5 models refuse a forced tool call; the instructions name the tool,
+                # and a reply without exactly one call fails the turn as before.
+                else "auto"
                 if proposal
                 else "none"
             ),
@@ -557,8 +561,7 @@ class Endpoint:
             # Luna Chat Completions function calling requires reasoning none.
             body["reasoning"] = {"effort": "none"}
         elif proposal and not reasoning_mandatory:
-            # A forced tool call is refused with thinking on (Claude); the order reading runs
-            # without it on every route.
+            # The order reading runs without thinking on every route, as it does on Luna.
             body["reasoning"] = {"enabled": False}
         if not proposal and not audit:
             body.pop("tools")
