@@ -73,8 +73,8 @@ def _customer_on_call(sheet: dict) -> str:
     if not customer:
         return ""
     return (
-        " If WASEL asks you to call the customer, you call them now; when you reach them, this "
-        f"is what they tell you: {customer} Say in your reply what they told you."
+        " If WASEL asks you to call the customer, you call them now. The customer's side of "
+        f"that call: {customer} Say in your reply what happened on the call."
     )
 
 
