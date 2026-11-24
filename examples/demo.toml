@@ -75,7 +75,7 @@ delivery_country_source = "company"
 
 [service]
 usage_directory = "../data/demo/usage"
-pickup_model_settings = "pickup-luna.toml"
-coordination_model_settings = "coordination-decision.toml"
+pickup_model_settings = "demo-pickup.toml"
+coordination_model_settings = "demo-coordination.toml"
 coordination_actor = "fixture-coordination-sender"
 coordination_merchants = ["fixture-merchant"]

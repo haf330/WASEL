@@ -1,0 +1,47 @@
+# Demo copy of coordination-decision.toml for examples/demo.toml: the same models and limits,
+# with the coordination agent's usage record and diagnostics kept under data/demo/ so the demo's
+# spending shows only the demo. Keep everything below the two paths identical to the
+# original; tests/integration/test_demo_settings.py checks this.
+usage_ledger = "../data/demo/usage/coordination-usage.sqlite3"
+diagnostics_file = "../data/demo/logs/coordination-diagnostics.jsonl"
+# Required by the shared settings format; the agent makes no Google calls.
+google_request_upper_usd = "0"
+provider_terms_checked = true
+pricing_checked_at = "2026-11-18T00:00:00Z"
+# SV62: uncached input is billed at the cache-write price (0.125 per million; listed input 0.1,
+# cache reads 0.01), so the upper bound uses 0.125.
+dataset = "synthetic"
+
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "azure"
+response_provider = "Azure"
+input_usd_per_million = "0.125"
+output_usd_per_million = "0.5"
+max_output_tokens = 16000
+# The reviewer reads the agent's whole path, which can be long.
+max_input_bytes = 150000
+token_parameter = "max_completion_tokens"
+reasoning_effort = "medium"
+
+# Fallback while the first stays rate-limited: the same model and prices through OpenAI (owner, 2026-11-12).
+# Its data terms are not checked in our records, unlike Azure's.
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "openai"
+response_provider = "OpenAI"
+zero_data_retention = false  # owner direction 2026-11-17; without it this fallback is refused
+input_usd_per_million = "0.125"
+output_usd_per_million = "0.5"
+max_output_tokens = 16000
+max_input_bytes = 150000
+token_parameter = "max_completion_tokens"
+reasoning_effort = "medium"
+
+# One wake: one decision plus room for corrections and reviews, and the step loop after a proposal.
+[limits]
+total_seconds = 600
+model_seconds = 120
+model_attempts = 24
+output_corrections = 2
+model_retries = 2

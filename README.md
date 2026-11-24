@@ -53,7 +53,8 @@ pretend company:
 3. Open <http://127.0.0.1:8780/operations> to follow the case, step in, or rate messages.
 
 Checked on 2026-11-24: the order above and a three-message delay case cost about USD 0.01.
-Data stays in `data/demo/`; delete that folder to start fresh.
+Data, usage records and logs stay in `data/demo/`, so the test chat's spending line shows only
+the demo; delete that folder to start fresh.
 
 ### 3. Evaluate the coordination agent
 

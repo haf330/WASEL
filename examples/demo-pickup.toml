@@ -1,0 +1,43 @@
+# Demo copy of pickup-luna.toml for examples/demo.toml: the same models and limits,
+# with the pickup conversation's usage record and diagnostics kept under data/demo/ so the demo's
+# spending shows only the demo. Keep everything below the two paths identical to the
+# original; tests/integration/test_demo_settings.py checks this.
+usage_ledger = "../data/demo/usage/pickup-usage.sqlite3"
+diagnostics_file = "../data/demo/logs/pickup-diagnostics.jsonl"
+# Required by the shared settings format; the pickup conversation makes no Google calls.
+google_request_upper_usd = "0"
+provider_terms_checked = true
+pricing_checked_at = "2026-11-18T00:00:00Z"
+# SV62: uncached input is billed at the cache-write price (0.125 per million; listed input 0.1,
+# cache reads 0.01), so the upper bound uses 0.125.
+dataset = "synthetic"
+
+# Owner direction 2026-11-17: OpenAI first (not zero-data-retention), Azure as fallback.
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "openai"
+response_provider = "OpenAI"
+input_usd_per_million = "0.125"
+output_usd_per_million = "0.5"
+max_output_tokens = 1024
+token_parameter = "max_completion_tokens"
+reasoning_effort = "none"
+zero_data_retention = false
+
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "azure"
+response_provider = "Azure"
+input_usd_per_million = "0.125"
+output_usd_per_million = "0.5"
+max_output_tokens = 1024
+token_parameter = "max_completion_tokens"
+reasoning_effort = "none"
+
+# One merchant message: one proposal plus up to two corrections and two retries.
+[limits]
+total_seconds = 60
+model_seconds = 30
+model_attempts = 5
+output_corrections = 2
+model_retries = 2
