@@ -214,3 +214,39 @@ def test_played_people_read_sheet_times_from_the_day_the_facts_describe():
     assert "true at Thursday 2026-11-26 10:15" in prompts[0] and "not from now" in prompts[0]
     assert "has happened once that time is" in prompts[0]
     assert "situation when the conversation starts" in prompts[1]
+
+
+def test_a_driver_with_a_customer_part_can_report_a_requested_call():
+    """Owner, 2026-11-24: played drivers answered "I haven't called yet" to every requested call
+    because no story said what the customer would answer."""
+    people = played.ModelPeople.__new__(played.ModelPeople)
+    people.replies = 0
+    prompts = []
+
+    async def call(system, user):
+        prompts.append(system)
+        return {"reply": "ok"}
+
+    people._call = call
+    sheet = {"language": "English", "facts": "Nobody was home.", "behaviour": "Short."}
+    asyncio.run(people.answer("Driver", sheet, [], "Thursday 2026-11-26 12:30"))
+    with_customer = sheet | {"customer": "I will be home after 17:00 today."}
+    asyncio.run(people.answer("Driver", with_customer, [], "Thursday 2026-11-26 12:30"))
+    assert "call the customer" not in prompts[0]
+    assert "If WASEL asks you to call the customer, you call them now" in prompts[1]
+    assert "I will be home after 17:00 today." in prompts[1]
+
+
+def test_only_the_driver_sheet_gets_the_stories_customer_part():
+    from wasel_runtime.evaluation.session import StorySession
+
+    session = StorySession.__new__(StorySession)
+    session.sheet = {
+        "people": {"driver": {"facts": "a"}, "merchant": {"facts": "b"}},
+        "customer": "Home after 17:00.",
+    }
+    sheets = session.sheets()
+    assert sheets["driver"]["customer"] == "Home after 17:00."
+    assert "customer" not in sheets["merchant"] and "customer" not in sheets
+    session.sheet = {"people": {"driver": {"facts": "a"}}}
+    assert "customer" not in session.sheets()["driver"]

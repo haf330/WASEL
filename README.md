@@ -1135,7 +1135,9 @@ uv run python -m wasel_runtime.evaluation run --stories quick --tries 3 --live [
 `--grade`, the grader), refuses unapproved endings unless `--allow-draft`, keeps its usage ledgers
 and traces in its output folder (default `data/evaluation/<time>`, with `results.json` and
 `report.md`), and needs `OPENROUTER_API_KEY` (from `--env-file`, default `.env`). Test data only:
-the stories never touch a real service's cases.
+the stories never touch a real service's cases. A story may add an optional `customer` line, what the customer says
+when the played driver is asked to call them; without it the driver says they have not called
+(2026-11-24).
 
 Each finished run is saved (schema 30) in the application database of `--settings` (default
 `examples/simulator.toml`): `evaluation_runs` (when, story set, tries, stories passing every try,

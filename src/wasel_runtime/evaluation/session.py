@@ -280,7 +280,12 @@ class StorySession:
 
     def sheets(self) -> dict:
         """Each person's private sheet, by role."""
-        return {"branch_manager": MANAGER_SHEET} | self.sheet["people"]
+        people = dict(self.sheet["people"])
+        # Owner, 2026-11-24: the story's optional customer part is known to the driver only as
+        # what the customer says when the driver calls; the customer is never a contact.
+        if self.sheet.get("customer") and "driver" in people:
+            people["driver"] = people["driver"] | {"customer": self.sheet["customer"]}
+        return {"branch_manager": MANAGER_SHEET} | people
 
     def waiting_for(self):
         """(role, messages) for each person whose latest thread message is WASEL's and not yet

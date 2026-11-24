@@ -66,6 +66,18 @@ SCHEMA = {
 }
 
 
+def _customer_on_call(sheet: dict) -> str:
+    """Owner, 2026-11-24 ("Yes, draft them"): a story may say what the customer says when the
+    driver calls them. Without it the driver still says they have not called (rule below)."""
+    customer = (sheet.get("customer") or "").strip()
+    if not customer:
+        return ""
+    return (
+        " If WASEL asks you to call the customer, you call them now; when you reach them, this "
+        f"is what they tell you: {customer} Say in your reply what they told you."
+    )
+
+
 class ModelPeople:
     """Plays people on the agent's own model settings, at low reasoning, with its own count."""
 
@@ -102,7 +114,7 @@ class ModelPeople:
         system = PROMPT.format(
             role=role,
             language=sheet["language"],
-            facts=sheet["facts"],
+            facts=sheet["facts"] + _customer_on_call(sheet),
             behaviour=sheet["behaviour"],
             now=now,
             known=(
