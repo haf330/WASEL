@@ -287,6 +287,12 @@ _ENTRIES = (
         Who.STAFF,
     ),
     _F("order_job.unexpected", "An unexpected error stopped the job.", False, Who.US),
+    _F(
+        "order_job.change_unverified",
+        "We could not confirm whether the company applied the order change.",
+        False,
+        Who.STAFF,
+    ),
     # A person's chat turn.
     _F(
         "conversation.turn_failed",
@@ -501,6 +507,9 @@ RAW: dict[tuple[Source, str], str] = {
             "unexpected",
         )
     },
+    # Order change job stops (operations "Stopped order changes").
+    (Source.JOB_STOP, "unverified"): "order_job.change_unverified",
+    (Source.JOB_STOP, "message_unconfirmed"): "order_job.delivery_unconfirmed",
     # Outgoing message states.
     (Source.SEND, "failed"): "channel.send_failed",
     (Source.SEND, "unknown"): "channel.delivery_unknown",
