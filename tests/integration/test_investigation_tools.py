@@ -574,3 +574,22 @@ def test_ask_offers_only_people_the_case_can_reach():
     assert inv.contactable(every, with_staff) == every
     silent = {"merchant": {"can_be_contacted": False}}
     assert inv.contactable(("merchant", "parcel_holder"), silent) == ("parcel_holder",)
+
+
+def test_a_points_cancellation_with_a_branch_holder_uses_the_tools_schema(staff_case):
+    """2026-11-24 run: d5-cancellation-branch-holder crashed because the notes-era staff schema
+    replaced the points tools schema for a cancellation with branch staff."""
+    from test_coordination_staff import BRANCH
+
+    company, store, policy = staff_case
+    policy = policy.model_copy(update={"coordination_memory": "points"})
+    seed(company, BRANCH, "rejection")
+    models, messaging = Models(), RecordingMessagingAdapter()
+    models.m["write_memory"].default = {"updates": []}
+    coord = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue("decide", STAFF)
+    (case,) = asyncio.run(coord.poll_rejections(MERCHANT))
+    results = [
+        e.data for e in store.case_trace(MERCHANT, case.case_id) if e.kind == "action_result"
+    ]
+    assert results and results[-1]["tool"] == "hand_to_staff"

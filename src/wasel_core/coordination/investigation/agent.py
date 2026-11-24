@@ -511,7 +511,8 @@ class ModelCalls:
         elif card == "delay" and name == "write_report":
             schema = DelayReport
         if (
-            card == "cancellation"
+            tools_schema is None  # 2026-11-24 run: it replaced the points tools schema
+            and card == "cancellation"
             and name == "decide"
             and (
                 "branch_holder_contact" in content.get("people", {})
