@@ -168,6 +168,24 @@ class ChangeJobs:
         with self._connect() as con:
             return [dict(r) for r in con.execute("SELECT * FROM change_jobs ORDER BY rowid")]
 
+    def stopped(self) -> list[dict]:
+        """Jobs a person must look at (the operations page): stopped for a manual check, a
+        result message not confirmed sent, or an unexpected error. A claimed message whose
+        job is not locked was interrupted while sending."""
+        stopped = []
+        for job in self.jobs():
+            if job["phase"] == "blocked":
+                reason = job["reason"] or "unexpected"
+            elif job["phase"] == "message_claimed":
+                with self.lock(job["id"]) as owned:
+                    if not owned:
+                        continue  # being sent right now
+                reason = "stopped_while_sending"
+            else:
+                continue
+            stopped.append(job | {"reason": reason})
+        return stopped
+
     def _job(self, job_id: str) -> dict:
         return next(job for job in self.jobs() if job["id"] == job_id)
 
@@ -213,7 +231,9 @@ class ChangeJobs:
                     stored = self._job(job["id"])["phase"]
                     if stored == "sending":
                         continue  # the send may have reached the company: look it up next pass
-                    self._phase(current, "blocked", reason=type(error).__name__)
+                    # A claimed result message that was not confirmed: never resent.
+                    why = "message_unconfirmed" if stored == "message_claimed" else None
+                    self._phase(current, "blocked", reason=why or type(error).__name__)
 
     async def _run(self, job: dict) -> None:
         request = CompanyOrderChangeRequest.model_validate_json(job["request"])

@@ -221,3 +221,49 @@ def test_an_arabic_change_gets_an_arabic_result(world):
     said = world.texts()[-1]
     assert "تم تعديل طلب Ahmad:" in said and "(كان: Hamra)" in said
     assert "تم. تم" not in said  # the live check showed it twice
+
+
+def stopped_changes(world):
+    from wasel_runtime.operations import Operations
+
+    return Operations(world.service).view()["stopped_changes"]
+
+
+def test_a_manual_check_is_listed_on_the_operations_page(world):
+    from wasel_runtime.operations import Operations
+    from wasel_runtime.operations_page import render, render_home
+
+    test_still_unclear_after_the_lookup_stops_for_a_manual_check(world)
+    [row] = stopped_changes(world)
+    assert row["reason"] == "unverified" and "manual check" in row["explanation"]
+    assert row["customer"] == "Ahmad" and MOVE in row["words"]
+    assert row["changes"] == ["Address: Achrafieh, Sassine street (was: Hamra)"]
+    assert row["message"] is None
+    page = render(Operations(world.service).view(), token="t")
+    assert "<h2 id='stopped-changes'>Stopped order changes</h2>" in page
+    assert "Achrafieh, Sassine street (was: Hamra)" in page
+    home = render_home(Operations(world.service).view())
+    assert "#stopped-changes'>Stopped order changes (1)" in home
+
+
+def test_an_unconfirmed_result_message_is_listed_with_its_text_and_never_resent(world):
+    confirmed(world)
+
+    class Unconfirmed:
+        def report_result(self, *args, **kwargs):
+            raise ConnectionError("channel did not answer")
+
+    world.service.change_jobs.results = Unconfirmed()
+    world.service.work_once()
+    assert jobs(world)[0]["phase"] == "blocked"
+    [row] = stopped_changes(world)
+    assert row["reason"] == "message_unconfirmed" and row["error"] is None
+    assert first_line(DONE).format(name="Ahmad") in row["message"]
+    world.service.work_once()  # a blocked job stays put: no resend
+    assert len(stopped_changes(world)) == 1
+
+
+def test_a_finished_change_is_not_listed(world):
+    confirmed(world)
+    world.service.work_once()
+    assert stopped_changes(world) == []

@@ -66,6 +66,16 @@ EXPLAIN = {
     "unexpected": "An unexpected error stopped the job. No action here yet.",
 }
 
+CHANGE_EXPLAIN = {
+    "unverified": "The single lookup could not confirm whether the company applied the "
+    "change. The merchant was told it needs a manual check.",
+    "message_unconfirmed": "The result message was sent, but the channel did not confirm it. "
+    "We do not know whether the merchant got it.",
+    "stopped_while_sending": "The service stopped while sending the result message. "
+    "We do not know whether it arrived.",
+}
+CHANGE_UNEXPECTED = "An unexpected error stopped the change. Check with the company."
+
 UNSENT = {
     "claimed": (
         "stopped_while_sending",
@@ -120,6 +130,7 @@ class Operations:
                 "on": service.geography_on(),
             },
             "stopped_jobs": self.stopped_jobs(),
+            "stopped_changes": self.stopped_changes(),
             "failed_bursts": [
                 {
                     "person": person_key(person),
@@ -267,6 +278,41 @@ class Operations:
                     "since": job.get("changed_at"),
                     "message": claim["text"] if claim and self._delivery(reason) else None,
                     "actions": self._allowed(job, reason, claim),
+                }
+            )
+        return stopped
+
+    def stopped_changes(self) -> list[dict]:
+        """Order change jobs that stopped (display only: no staff action yet)."""
+        changes = getattr(self.service, "change_jobs", None)
+        if changes is None:
+            return []
+        from wasel_runtime.change_task import _values, change_lines
+
+        stopped = []
+        for job in changes.stopped():
+            reason = job["reason"]
+            before = json.loads(job["before"])
+            change = json.loads(job["request"])["change"]
+            after = _values(before | {k: v for k, v in change.items() if v is not None})
+            lines = (change_lines(_values(before), after, "en") or "").splitlines()[1:]
+            claim = json.loads(job["claim"]) if job.get("claim") else None
+            known = reason in CHANGE_EXPLAIN
+            stopped.append(
+                {
+                    "id": job["id"],
+                    "order_number": job["order_number"],
+                    "merchant": job["merchant"],
+                    "customer": before.get("customer_name"),
+                    "changes": lines,
+                    "words": job["words"],
+                    "reason": reason if known else "unexpected",
+                    "explanation": CHANGE_EXPLAIN.get(reason, CHANGE_UNEXPECTED),
+                    "error": None if known else reason,
+                    "message": claim["text"]
+                    if claim and reason in ("message_unconfirmed", "stopped_while_sending")
+                    else None,
+                    "since": job["changed_at"],
                 }
             )
         return stopped

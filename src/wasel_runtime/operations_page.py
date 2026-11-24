@@ -667,6 +667,7 @@ def _part(name: str, html: str) -> str:
 _QUEUES = (
     ("change_requests", "change-requests", "Change requests"),
     ("stopped_jobs", "stopped-jobs", "Stopped jobs"),
+    ("stopped_changes", "stopped-changes", "Stopped order changes"),
     ("waiting_for_team", "retries", "Turns to retry"),
     ("unsent_coordination", "unconfirmed-messages", "Unconfirmed coordination messages"),
     ("held_coordination", "waiting-messages", "Messages waiting for review"),
@@ -926,6 +927,31 @@ def render(view, *, token, flash=None):
                         _forms(token, job["id"], job["actions"]),
                     )
                     for job in view["stopped_jobs"]
+                ],
+            )
+        )
+
+    if view.get("stopped_changes"):
+        parts.append("<h2 id='stopped-changes'>Stopped order changes</h2>")
+        parts.append(
+            "<p class='note'>Check these with the company. There is no action here yet.</p>"
+        )
+        parts.append(
+            _table(
+                ("Order", "Merchant", "Change asked", "Why it stopped", "Message", "Since"),
+                [
+                    (
+                        _t(job["order_number"])
+                        + (f"<br><small>{_t(job['customer'])}</small>" if job["customer"] else ""),
+                        _t(job["merchant"]),
+                        f"<pre dir='auto'>{_t(chr(10).join(job['changes']))}</pre>"
+                        f"<p class='merchant-words' dir='auto'>{_t(job['words'])}</p>",
+                        _t(job["explanation"])
+                        + (f"<br><small>{_t(job['error'])}</small>" if job["error"] else ""),
+                        f"<pre dir='auto'>{_t(job['message'])}</pre>" if job["message"] else "",
+                        _when(job["since"]),
+                    )
+                    for job in view["stopped_changes"]
                 ],
             )
         )
