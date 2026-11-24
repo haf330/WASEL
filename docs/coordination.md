@@ -288,7 +288,7 @@ and every message. The tool list (each tool's schema and description, and the st
 its own version, `coordination-tools:<hash>`, part of the prompt version and the release
 fingerprint (`coordination_tools`) and recorded on each traced decision.
 
-**Instructions (M158, revised by M170–M177).** The points prompt shares a goal, evidence
+**Instructions (M158, revised by M170–M179).** The points prompt shares a goal, evidence
 guidance, role limits, output instructions and one worked decision. Code adds the current
 stage and the delay or cancellation card. The case is supplied as background with the
 relevant playbook, conversation messages, and current state followed by the decision request.
@@ -301,6 +301,14 @@ cancellation once further reachable holders are unlikely to change the manager's
 Points mode can wait on a relevant reply without contacting every reachable holder. It skips
 standalone detail checks to holders who have not been contacted. Existing limits on who can be
 asked, report and watch rules, the structured output, and the notes prompts still apply.
+
+Before a retry the Decider needs current evidence that the driver can still act on this trip;
+parcel possession alone does not show that. If ability is unknown and could make a retry
+feasible, it asks the driver first. In delay cases it watches a step only after the person
+who must act accepted or volunteered it; availability or an offer is not enough (M178). The
+watch deadline is the time in that commitment, so "I'll come at 17:30" gives 17:30 and, with
+the 30-minute grace period, an 18:00 record check. The end-of-day fallback applies only when
+the commitment itself is open-ended (M179).
 
 Offline checks cover the points memory, tool limits, prompt assembly and cancellation handoff
 (`test_investigation_points.py`, `test_investigation_tools.py`, and
