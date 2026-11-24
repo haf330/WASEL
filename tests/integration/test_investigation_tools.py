@@ -366,6 +366,75 @@ def test_watch_an_agreed_step_on_a_delay(staff_case):
     assert models.m["decide"].seen[-1]["question_rounds"]["used"] == {}
 
 
+def watch_attempt(staff_case, read):
+    """A points delay where the decider watches the driver's reply; `read` is the scripted
+    M183 commitment check (a dict, or an exception class to fail the call)."""
+    company, store, policy = staff_case
+    policy = policy.model_copy(update={"coordination_memory": "points"})
+    seed(company, DRIVER, "delay")
+    models, messaging = Models(), RecordingMessagingAdapter()
+    models.m["write_memory"].default = {"updates": []}
+    if isinstance(read, dict):
+        models.m["read_commitment"].default = read
+    else:
+        models.m["read_commitment"].default = None  # no scripted answer: the call fails
+    coord = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue("decide", on("A1", "parcel_holder", "Could you make 17:30 today?"), WAIT)
+    (case,) = asyncio.run(coord.poll_delays(MERCHANT))
+    quote = "Yes, 17:30 works."
+
+    def agree(_):
+        seen = models.m["decide"].seen[-1]
+        if seen.get("last_action", {}).get("tool") == "watch_agreed_step":
+            return WAIT
+        number = next(m["number"] for m in seen["messages"] if m.get("text") == quote)
+        return act(
+            "watch_agreed_step",
+            agreement={
+                "next_step": "Delivery at 17:30 today",
+                "sources": [{"message": number, "quote": quote}],
+            },
+        )
+
+    models.m["decide"].default = agree
+    asyncio.run(coord.receive(person("synthetic:driver-7"), quote, dedupe_key="reply"))
+    results = [
+        e.data for e in store.case_trace(MERCHANT, case.case_id) if e.kind == "action_result"
+    ]
+    events = [e.kind for e in store.case_trace(MERCHANT, case.case_id)]
+    return store.load_case(MERCHANT, case.case_id), models, results, events
+
+
+def test_a_commitment_check_lets_a_committed_step_be_watched(staff_case):
+    """M183 (owner, 2026-11-24): the check reads the reply with WASEL's question before it."""
+    case, models, results, events = watch_attempt(
+        staff_case, {"kind": "commitment", "why": "They said they will."}
+    )
+    assert case.delay_watch is not None
+    (seen,) = models.m["read_commitment"].seen
+    assert seen["cited"][0]["from"] == "parcel_holder"
+    assert seen["cited"][0]["reply"] == "Yes, 17:30 works."
+    assert "Could you make 17:30 today?" in seen["cited"][0]["wasel_asked_before"]
+    assert "commitment_checked" in events
+
+
+def test_availability_or_an_offer_refuses_the_watch(staff_case):
+    case, _, results, _ = watch_attempt(
+        staff_case, {"kind": "availability_or_offer", "why": "A yes to could you."}
+    )
+    assert case.delay_watch is None
+    refused = [r for r in results if r["tool"] == "watch_agreed_step"][0]
+    assert refused["outcome"] == "refused" and refused["code"] == "not_committed"
+    assert "Ask the person who will act once" in refused["detail"]
+
+
+def test_a_failed_commitment_check_still_watches(staff_case):
+    """Owner, 2026-11-24: "Yes, still watch"; the failure is traced."""
+    case, _, _, events = watch_attempt(staff_case, None)
+    assert case.delay_watch is not None
+    assert "commitment_check_failed" in events
+
+
 # T5: every action returns its result, with fixed refusal codes.
 
 

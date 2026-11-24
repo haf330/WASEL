@@ -37,6 +37,7 @@ class Models:
     def __init__(self):
         self.m = {name: Script() for name in inv.SCHEMAS}
         self.m["read_confirmation"].default = {"status": "confirmed", "corrections": []}
+        self.m["read_commitment"].default = {"kind": "commitment", "why": "Scripted."}
         self.m["write_message"].default = lambda n: {
             "text": f"A message {n}.",
             "arabic_text": f"رسالة {n}.",

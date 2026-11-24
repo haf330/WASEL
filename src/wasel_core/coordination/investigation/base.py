@@ -337,6 +337,14 @@ class FollowThroughRead(Record):
     time_words: str | None = Field(default=None, max_length=300)
 
 
+class CommitmentRead(Record):
+    """M183 (owner, 2026-11-24): before a delay watch, whether the cited words commit the person
+    who will act, or report a step already scheduled, or only show availability or an offer."""
+
+    kind: Literal["commitment", "scheduled", "availability_or_offer", "unclear"]
+    why: str = Field(min_length=1, max_length=300)
+
+
 class DecisionStepRead(Record):
     """M131: whether newer company steps show the manager's decision was carried out."""
 

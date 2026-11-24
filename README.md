@@ -249,8 +249,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
   (M158, revised by M170–M179), is available behind `coordination_memory = "points"` in the settings
   file (default `"notes"`). The Decider prioritizes feasible same-trip recovery and asks only for
   facts that could change the next action or manager decision. It retries only with current
-  evidence the driver can still act, watches only an accepted or volunteered commitment, and uses
-  that commitment's time as the watch deadline (M178–M179). See
+  evidence the driver can still act (a conditional request when ability is unknown), watches only
+  an accepted or volunteered commitment, checked by a separate model call before the watch, and
+  uses that commitment's time as the watch deadline (M178–M179, M183). See
   [Delivery coordination](docs/coordination.md#case-points-m156-off-by-default).
   Live-checked in plays R179–R183. It replaced the earlier tool-loop and reviewed agents on
   2026-11-14. Reply routing between open orders uses taps, reply-to and the one waiting case before

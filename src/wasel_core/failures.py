@@ -368,6 +368,7 @@ REFUSAL_CODES = {
     "point_followed_up": "A point already had its one follow-up for that person.",
     "point_asked_before": "The person was already asked about that point.",
     "call_requested": "The driver was already asked to try again, with nothing new since.",
+    "not_committed": "The cited words showed availability or an offer, not a commitment.",
     "task_question_limit": "The person already had the task's question and one follow-up.",
     "rounds_used": "The person already had their questions before the report.",
     "enough_to_act": "The case already had enough to act; no more questions.",

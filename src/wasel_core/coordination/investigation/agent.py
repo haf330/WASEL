@@ -478,6 +478,7 @@ SCHEMAS = {
     "read_decision": base.DecisionRead,
     "read_follow_through": base.FollowThroughRead,
     "read_decision_step": base.DecisionStepRead,
+    "read_commitment": base.CommitmentRead,
     "decide": DecideStep,
     "translate": Translation,
     "write_report": Report,
@@ -2247,6 +2248,9 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                         "YYYY-MM-DD HH:MM, or null when the words give no time.",
                     )
                 ]
+            refused = await self._commitment_refused(tools, agreement, incoming, numbers)
+            if refused:
+                return refused
             watch = DelayWatch(
                 next_step=agreement.next_step,
                 sources=tuple(sources),
@@ -2266,6 +2270,60 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return []
         except (ToolRefused, MemoryConflict) as refusal:
             return [refuse("watch_refused", str(refusal))]
+
+    async def _commitment_refused(self, tools, agreement, incoming, numbers) -> list[str]:
+        """M183 (owner, 2026-11-24): in the points design a delay watch needs a commitment by the
+        person who will act, or a step the holder reports as scheduled (M182). A separate call
+        reads the cited words with WASEL's question just before each. If that call fails, the
+        watch goes ahead and the failure is traced ("Yes, still watch"); the M179 follow-up
+        remains the safety net."""
+        if not self._points_mode():
+            return []
+        participants = tools._participants()
+        messages = list(tools._messages())
+        cited = []
+        for ref in agreement.sources:
+            message = incoming[ref.message]
+            asked = None
+            for earlier in messages:
+                if getattr(earlier, "message_id", None) == message.message_id:
+                    break
+                if isinstance(earlier, OutboundMessage) and earlier.thread_id == message.thread_id:
+                    asked = earlier.request.text
+            participant = participants.get(message.thread_id)
+            cited.append(
+                {
+                    "from": participant.role.value if participant else None,
+                    "wasel_asked_before": asked,
+                    "reply": message.text,
+                    "quote": ref.quote,
+                }
+            )
+        content = {
+            "next_step": agreement.next_step,
+            "time_words": agreement.time_words,
+            "cited": cited,
+        }
+        try:
+            read = await self._call(tools, "read_commitment", content)
+        except Exception as error:  # noqa: BLE001 - owner: a failed check still watches
+            self._trace(
+                tools.case,
+                "commitment_check_failed",
+                error=f"{type(error).__name__}: {error}"[:300],
+            )
+            return []
+        self._trace(tools.case, "commitment_checked", read=read.model_dump(mode="json"))
+        if read.kind in ("commitment", "scheduled"):
+            return []
+        return [
+            refuse(
+                "not_committed",
+                "The cited words show availability or an offer, not agreement to this step ("
+                + read.why
+                + "). Ask the person who will act once whether they will take it (M178).",
+            )
+        ]
 
     def _has_spoken(self, tools, role) -> bool:
         participants = tools._participants()
