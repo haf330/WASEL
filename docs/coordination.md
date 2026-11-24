@@ -308,7 +308,9 @@ asked, report and watch rules, the structured output, and the notes prompts stil
 The four same-trip conditions (parcel with the driver, driver able to go, customer able to
 receive, obstacle fixable) rule a retry out when the evidence fails one; they are not a list to
 confirm by asking before acting. When delivery on this trip is ruled out, a next attempt people may already have agreed
-is found out before handing off, and watched under the rules below (M180). Before a retry the Decider needs current evidence that the driver can still act on this trip;
+is found out before handing off, and watched under the rules below (M180). A report that the customer asked for a
+later time counts as a sign of one, so WASEL asks whether a time was agreed; the Branch Manager
+arranges later delivery only when no next attempt was agreed (owner, 2026-11-24). Before a retry the Decider needs current evidence that the driver can still act on this trip;
 parcel possession alone does not show that. Once the driver's own account shows an obstacle a
 retry could fix and their ability is unknown, the request itself is conditional: take the step on
 this trip if they can, or say why not (M183). Another try-again request (M168, M169) reopens only
