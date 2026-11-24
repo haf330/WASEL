@@ -292,7 +292,9 @@ Every action returns `last_action` to the next decision: `tool`, `outcome` (done
 waiting), `code`, `detail` and the `message` number it sent. Refusal codes are fixed names in
 `wasel_core.failures.REFUSAL_CODES` (catalogued as `action.<code>`, traced as refusals). The
 decision writes no notes or question readings; the report writer reads the points, their quotes
-and every message. The tool list (each tool's schema and description, and the stage lists) has
+and every message. A point nobody answered directly is not reported as unknown when settled
+accounts together explain it, and a details check that matched counts as that person's account of
+each detail (owner, 2026-11-24). The tool list (each tool's schema and description, and the stage lists) has
 its own version, `coordination-tools:<hash>`, part of the prompt version and the release
 fingerprint (`coordination_tools`) and recorded on each traced decision.
 
