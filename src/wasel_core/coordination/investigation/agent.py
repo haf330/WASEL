@@ -2491,6 +2491,13 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         }
         # G7: if this send is not confirmed, staff confirming it later records the question
         # (its id and person then).
+        # 2026-11-24 run: a stray letter in the decider's own text failed this check outside the
+        # refusal path and ended the wake; now it is refused so the decider can rewrite it.
+        try:
+            written = base.Written(text=text, arabic_text=arabic)
+        except ValidationError as error:
+            reason = "; ".join(e["msg"] for e in error.errors())[:300]
+            return [refuse("bad_text", f"Rewrite the message: {reason}.")]
         tools.after_send_records = ({"kind": "open_asked", "data": asked},)
         try:
             problems = await self._send(
@@ -2498,7 +2505,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 tools,
                 role,
                 holder_step,
-                base.Written(text=text, arabic_text=arabic),
+                written,
                 ask.kind,
             )
         except (ToolRefused, MemoryConflict) as refusal:

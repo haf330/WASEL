@@ -584,3 +584,14 @@ def test_an_ok_from_someone_else_does_not_reopen_a_try_again(tmp_path, models):
     asyncio.run(play.reply("merchant", "ok"))
     assert models.m["decide"].seen[-1]["last_action"]["code"] == "call_requested"
     assert [a["question_kind"] for a in trace(play, "open_asked")].count("request") == 1
+
+
+def test_a_question_with_stray_letters_is_refused_not_a_crash(tmp_path, models):
+    """2026-11-24 run: a request with a stray "或" failed the message check outside the refusal
+    path and ended the whole scorecard run."""
+    stray = act("request_call", point="A4", request="If you can, call the customer或 now.")
+    play = opened(tmp_path, models, stray, STAFF)
+    seen = models.m["decide"].seen
+    assert seen[-1]["last_action"]["code"] == "bad_text"
+    assert "Rewrite the message" in seen[-1]["last_action"]["detail"]
+    assert trace(play, "open_asked") == []
