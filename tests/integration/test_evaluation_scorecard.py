@@ -356,3 +356,25 @@ def test_the_command_lists_for_free_and_refuses_unconfirmed_or_draft_runs(tmp_pa
         command.main(["run", "--stories", "quick"])
     with pytest.raises(SystemExit, match="Unknown stories"):
         command.main(["list", "--stories", "no-such-story"])
+
+
+def test_the_question_budget_ends_at_the_first_watch():
+    """M186 (owner, 2026-11-24): "tomorrow" asked once more after the watched 11:00 had passed,
+    and the story budget counted it although M163 restarts the agent's own count there."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    def event(kind, minute, **data):
+        at = datetime(2026, 11, 26, 8, minute, tzinfo=UTC)
+        return SimpleNamespace(kind=kind, recorded_at=at, data=data)
+
+    trace = [
+        event("open_asked", 1, to="parcel_holder"),
+        event("open_asked", 2, to="parcel_holder"),
+        event("delay_agreed", 3),
+        event("open_asked", 9, to="parcel_holder"),
+    ]
+    assert runner.asked_before_budget_ends(trace, ()) == ["driver", "driver"]
+    report = SimpleNamespace(created_at=datetime(2026, 11, 26, 8, 2, tzinfo=UTC))
+    assert runner.asked_before_budget_ends(trace, (report,)) == ["driver"]
+    assert len(runner.asked_before_budget_ends(trace[:2] + trace[3:], ())) == 3

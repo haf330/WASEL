@@ -1119,7 +1119,7 @@ sheets only (`people.py`), applies the story's scripted company steps and moves 
 next deadline, stopping at the story's ending. `wasel_core.evaluation.checks` scores each try:
 how the case ended (report, quiet watch then close on a company step, report after a watch,
 manager decision then close), the first person asked, people who must not be contacted, the
-question budget before the first report, words never sent to a person (`must_not_send`), a
+question budget before the first report or the first watched step (M186), words never sent to a person (`must_not_send`), a
 follow-up after a vague reply (`min_questions`), not stuck, and rules on every message. A story
 passes only if every try passes; pass at least once and consistency are shown beside it. With
 `--grade`, the wording grader (`grader.py`, closed checklist in `grader_prompt.md`, settings in

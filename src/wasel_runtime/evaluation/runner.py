@@ -191,6 +191,21 @@ async def _play(session: StorySession, story: dict, people) -> None:
         await session.wait(max(hours, 0) + 0.02)
 
 
+def asked_before_budget_ends(trace, proposals) -> list[str]:
+    """Who was asked before the question budget ends: at the first report or, since M186 (owner,
+    2026-11-24), at the first watched agreed step, as the follow-up after a watch is a new
+    conversation (M163)."""
+    ends = [p.created_at for p in proposals] + [
+        e.recorded_at for e in trace if e.kind == "delay_agreed"
+    ]
+    cutoff = min(ends, default=None)
+    return [
+        ASKED.get(e.data.get("to"), e.data.get("to"))
+        for e in trace
+        if e.kind == "open_asked" and (cutoff is None or e.recorded_at < cutoff)
+    ]
+
+
 def summarise(session: StorySession) -> dict:
     """A plain summary of one try: what the code checks read."""
     merchant = session.merchant
@@ -205,13 +220,7 @@ def summarise(session: StorySession) -> dict:
         if e["who"].startswith("To ")
     ]
     asked = [ASKED.get(e.data.get("to"), e.data.get("to")) for e in trace if e.kind == "open_asked"]
-    # The question budget is for questions before the first report.
-    first_report = min((p.created_at for p in proposals), default=None)
-    asked_before_report = [
-        ASKED.get(e.data.get("to"), e.data.get("to"))
-        for e in trace
-        if e.kind == "open_asked" and (first_report is None or e.recorded_at < first_report)
-    ]
+    asked_before_report = asked_before_budget_ends(trace, proposals)
     return {
         "phase": phase(session),
         "reports": len(proposals),
