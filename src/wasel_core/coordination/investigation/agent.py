@@ -1188,14 +1188,25 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         return problems or None
 
     def _new_from_others_since(self, tools, since) -> bool:
-        """Someone other than the driver replied after `since` (M168, M169)."""
+        """Someone other than the driver gave a new fact after `since` (M168, M169). Owner,
+        2026-11-24 ("Yes, do both"): a reply counts only when the memory writer settled a case
+        point from it; an "ok" or "I don't know" no longer reopens a try-again request."""
         participants = tools._participants()
-        return any(
-            isinstance(message, InboundMessage)
+        numbers = self._message_numbers(tools)
+        replies = {
+            numbers[str(message.message_id)]
+            for message in tools._messages()
+            if isinstance(message, InboundMessage)
             and message.received_at > since
             and message.text.strip()
             and participants[message.thread_id].role != CoordinationRole.PARCEL_HOLDER
-            for message in tools._messages()
+            and str(message.message_id) in numbers
+        }
+        return any(
+            event.data.get("by") != "code"
+            and event.data.get("state") == "settled"
+            and event.data.get("message") in replies
+            for event in self._events(tools, "point_update")
         )
 
     def _retry_past_rounds(self, tools, stage) -> bool:

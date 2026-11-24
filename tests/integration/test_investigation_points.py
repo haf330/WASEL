@@ -210,10 +210,25 @@ def test_the_driver_is_asked_to_try_again_once_in_a_case(tmp_path, models):
     assert inv.OLD_WASEL_CALL not in limits["wasel"]["can"]
 
 
+def merchant_settles(point, models):
+    """A scripted memory writer that settles `point` from any merchant reply (M168 needs a
+    settled fact from someone else, owner 2026-11-24), and nothing from anyone else."""
+
+    def reply(_):
+        new = models.m["write_memory"].seen[-1]["new_replies"]
+        return {
+            "updates": [
+                settle(point, r["number"], r["text"]) for r in new if r["from"] == "merchant"
+            ]
+        }
+
+    return reply
+
+
 def test_someone_elses_new_detail_allows_another_try_again(tmp_path, models):
     """M168 (owner, 2026-11-23): the one try-again was spent before the merchant gave the floor."""
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
-    models.queue("write_memory", {"updates": []}, {"updates": []}, {"updates": []})
+    models.m["write_memory"].default = merchant_settles("A3", models)
     models.queue("decide", act("request_call", point="A4", request="Please call again."), WAIT)
     asyncio.run(play.reply("holder", "No floor on the order."))
     models.queue("decide", on("A3", "merchant", "Do you know the floor?"), WAIT)
@@ -235,7 +250,7 @@ def test_a_try_again_with_a_new_detail_goes_past_the_drivers_rounds(tmp_path, mo
     """M169 (owner, 2026-11-23): the decider wrote the driver's try-again to the merchant once
     the driver's 3 rounds were used and `request_call` was gone."""
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
-    models.queue("write_memory", *({"updates": []} for _ in range(4)))
+    models.m["write_memory"].default = merchant_settles("A3", models)
     models.queue("decide", on("K1", "parcel_holder", "Which number did you call?"), WAIT)
     asyncio.run(play.reply("holder", "Hmm."))
     models.queue("decide", on("N5", "parcel_holder", "At what time?"), WAIT)
@@ -553,3 +568,19 @@ def test_the_task_limit_refuses_a_third_question_and_a_new_task_starts_afresh(
     assert seen[-2]["question_rounds"]["manager_task"]["used"] == {}
     assert seen[-1]["last_action"]["outcome"] != "refused"
     assert driver_asks(play) == 4
+
+
+def test_an_ok_from_someone_else_does_not_reopen_a_try_again(tmp_path, models):
+    """Owner, 2026-11-24 ("Yes, do both"): in a run the merchant's "ok" and "I haven't checked"
+    each reopened the driver's try-again request."""
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.m["write_memory"].default = {"updates": []}
+    models.queue("decide", act("request_call", point="A4", request="Please call again."), WAIT)
+    asyncio.run(play.reply("holder", "Nobody was home."))
+    models.queue("decide", on("A3", "merchant", "When can the customer receive it?"), WAIT)
+    asyncio.run(play.reply("holder", "I haven't called yet."))
+    again = act("request_call", point="new: another try", request="Please call again now.")
+    models.queue("decide", again, STAFF)
+    asyncio.run(play.reply("merchant", "ok"))
+    assert models.m["decide"].seen[-1]["last_action"]["code"] == "call_requested"
+    assert [a["question_kind"] for a in trace(play, "open_asked")].count("request") == 1

@@ -309,8 +309,11 @@ The four same-trip conditions (parcel with the driver, driver able to go, custom
 receive, obstacle fixable) rule a retry out when the evidence fails one; they are not a list to
 confirm by asking before acting. When delivery on this trip is ruled out, a next attempt people may already have agreed
 is found out before handing off, and watched under the rules below (M180). Before a retry the Decider needs current evidence that the driver can still act on this trip;
-parcel possession alone does not show that. If ability is unknown, the request itself is
-conditional: take the step on this trip if they can, or say why not (M183). In delay cases it
+parcel possession alone does not show that. Once the driver's own account shows an obstacle a
+retry could fix and their ability is unknown, the request itself is conditional: take the step on
+this trip if they can, or say why not (M183). Another try-again request (M168, M169) reopens only
+when someone other than the driver gave a fact after the last request that the memory writer
+settled as a point; an "ok" or "I don't know" does not reopen it (owner, 2026-11-24). In delay cases it
 watches a step only after the person who must act accepted or volunteered it; availability or an
 offer is not enough (M178). Before a points-design delay watch, a separate `read_commitment` call
 reads the cited words with WASEL's question just before each and returns `commitment`,
