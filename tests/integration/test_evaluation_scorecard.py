@@ -423,3 +423,19 @@ def test_simulator_points_example_matches_simulator_except_coordination_memory()
     assert points == notes
     assert load_settings(APP / "examples/simulator-points.toml").coordination_memory == "points"
     assert load_settings(APP / "examples/simulator.toml").coordination_memory == "notes"
+
+
+def test_a_try_again_request_is_not_counted_in_the_question_budget():
+    """Owner, 2026-11-24 ("Yes, stop counting it"): stories set their budgets before WASEL could
+    ask the driver to call, so the request used up a question in five stories."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    def asked(minute, kind):
+        at = datetime(2026, 11, 26, 8, minute, tzinfo=UTC)
+        return SimpleNamespace(
+            kind="open_asked", recorded_at=at, data={"to": "parcel_holder", "question_kind": kind}
+        )
+
+    trace = [asked(1, "question"), asked(2, "request"), asked(3, "question")]
+    assert runner.asked_before_budget_ends(trace, ()) == ["driver", "driver"]

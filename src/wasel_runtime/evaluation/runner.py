@@ -205,7 +205,8 @@ async def _play(session: StorySession, story: dict, people) -> None:
 def asked_before_budget_ends(trace, proposals) -> list[str]:
     """Who was asked before the question budget ends: at the first report or, since M186 (owner,
     2026-11-24), at the first watched agreed step, as the follow-up after a watch is a new
-    conversation (M163)."""
+    conversation (M163). A try-again request is not counted (owner, 2026-11-24: "Yes, stop
+    counting it"): it asks the driver to act, not for a fact, as the agent's own limits treat it."""
     ends = [p.created_at for p in proposals] + [
         e.recorded_at for e in trace if e.kind == "delay_agreed"
     ]
@@ -213,7 +214,9 @@ def asked_before_budget_ends(trace, proposals) -> list[str]:
     return [
         ASKED.get(e.data.get("to"), e.data.get("to"))
         for e in trace
-        if e.kind == "open_asked" and (cutoff is None or e.recorded_at < cutoff)
+        if e.kind == "open_asked"
+        and e.data.get("question_kind") != "request"
+        and (cutoff is None or e.recorded_at < cutoff)
     ]
 
 
