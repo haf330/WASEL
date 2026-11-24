@@ -870,9 +870,14 @@ class FrontDoor:
                 ):
                     continue
                 language = self.memory.language(current.person)
+                # AM20: a task may have its own closing notice (a change kept for an order
+                # still being sent); read before closing, from the task's saved state.
+                notice = getattr(self.handlers.get(current.kind), "closing_notice", None)
+                special = notice(current) if notice is not None else None
                 await self._save(current)
                 if current.kind in CLOSED_NOT_KEPT:
                     closed = PICKUP_CLOSED if current.kind == TopicKind.PICKUP else CHANGE_CLOSED
+                    closed = special or closed
                     await self._say(current.person, None, _bilingual(closed, language))
                 else:
                     draft = self.memory.draft(current.topic_id)

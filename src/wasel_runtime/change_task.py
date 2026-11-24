@@ -129,6 +129,13 @@ NOT_CREATED = (
     "Your change wasn't used because the order for {name} wasn't created.\n\n"
     "لم يُستخدم تعديلك لأن طلب {name} لم يُنشأ."
 )
+# AM20: the idle close of a change kept for an order whose result is still not known.
+KEPT_CLOSED = (
+    "The order for {name} is still being checked, so I closed your change. Nothing was changed. "
+    "Once you have the order's result, choose Change an order to change it.",
+    "طلب {name} لا يزال قيد التحقق، لذا أغلقت تعديلك. لم يتغير شيء. عندما تصلك نتيجة الطلب، "
+    "اختر تعديل طلب لتعديله.",
+)
 NO_NUMBER = (
     "The order for {name} was created. To change it, please choose Change an order again from "
     "the menu.\n\n"
@@ -574,6 +581,17 @@ class ChangeTask:
         self._save(topic, saved)
         text = KEPT if words else KEPT_ASK
         return TaskReply(texts=(text.format(name=chosen["name"]),))
+
+    def closing_notice(self, topic: Topic) -> tuple[str, str] | None:
+        """AM20: the front door's idle close (AM10, 24 hours) of a kept change says the order
+        is still being checked; any other change keeps the usual notice."""
+        payload = self.memory.order_state(topic.topic_id)
+        kept = json.loads(payload).get("kept") if payload else None
+        if kept is None:
+            return None
+        # The front door fills the notice once more; braces in a name must stay text.
+        name = kept["name"].replace("{", "{{").replace("}", "}}")
+        return tuple(text.format(name=name) for text in KEPT_CLOSED)
 
     async def result_arrived(self, topic: Topic, reference: str, state: str) -> TaskReply | None:
         """AM18, AM19: the front door reports a confirmed order's result. Only a change kept

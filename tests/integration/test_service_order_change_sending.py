@@ -19,6 +19,7 @@ from wasel_runtime.change_task import (
     JUST_SENT,
     KEPT,
     KEPT_ASK,
+    KEPT_CLOSED,
     KEPT_MORE,
     NO_ORDERS,
     NOT_CREATED,
@@ -204,3 +205,46 @@ def test_a_created_order_with_an_unreported_result_is_listed_once(world):
     world.service.memory.set_result(reference, "pending")  # created, report not yet saved
     text = open_change(world).text
     assert text.count(NAME) == 1 and BEING_SENT not in text
+
+
+# Step 3 (AM20): a change kept for an order whose result stays unknown closes after 24 idle
+# hours with its own notice, and a later result starts nothing.
+
+
+def test_a_kept_change_closes_after_a_day_and_a_later_result_starts_nothing(world):
+    service = world.service
+    lost = PreparedSimulatorCreation(world.company.for_scenario("lost_reply"))
+    service.jobs.submitter = OrderSubmitter(SQLiteSubmissions(service.database), lost)
+    keep(world, "the price is 30 not 20")
+    service.work_once()  # unknown: the order is still being checked
+    world.now += timedelta(hours=23)
+    assert service.runtime.run_due() == 0  # still waiting
+    world.now += timedelta(hours=1, seconds=1)
+    assert service.runtime.run_due() == 1
+    closed = world.sent()[-1]
+    assert first(KEPT_CLOSED[0]).format(name=NAME) in closed
+    assert "Nothing was changed." in closed
+    assert service.memory.active(MERCHANT) is None
+    proposals = world.model.proposals
+    service.work_once()  # the single lookup now finds it created
+    assert "Order number: " in world.sent()[-1]
+    assert world.model.proposals == proposals and service.memory.active(MERCHANT) is None
+
+
+def test_an_idle_change_that_kept_nothing_keeps_the_usual_notice(world):
+    confirm(world)
+    world.service.work_once()  # created: listed from the company, nothing kept
+    open_change(world)
+    world.now += timedelta(hours=24, seconds=1)
+    assert world.service.runtime.run_due() == 1
+    assert "closed because it was not finished" in world.sent()[-1]
+
+
+def test_a_brace_in_the_customer_name_does_not_break_the_notice(world):
+    task = world.service.door.handlers[TopicKind.CHANGE]
+    keep(world)
+    topic, state = saved_state(world)
+    state["kept"]["name"] = "Rana {VIP}"
+    world.service.memory.save_order_state(topic.topic_id, json.dumps(state))
+    english, _ = task.closing_notice(topic)
+    assert english.format().startswith("The order for Rana {VIP} is still being checked")
