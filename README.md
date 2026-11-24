@@ -44,12 +44,15 @@ pretend company:
 1. As `fixture-merchant-sender`, tap **New order** and type an order, e.g. "Order for Rana
    Khoury, 70 123 456, Fixture Area Alpha building 3, 20 USD" (the pretend company covers
    only invented areas). Answer the summary with "yes"; the company's result follows.
-2. Tap **Add website order**, then **Mark delayed** and **Handle waiting now**. The
-   coordination agent opens a case and messages people. Switch "Writing as" to the invented
-   driver `synthetic:driver-7` (or the merchant) and answer as them.
+2. Tap **Add website order**, pick that new order (the last one) in the order list, then tap
+   **Mark delayed** and **Handle waiting now**. The coordination agent opens a case and
+   messages the invented driver. Change "Writing as" to `synthetic:driver-7` to see the
+   message and answer as the driver, e.g. "I called the customer twice, no answer. I can try
+   again tomorrow morning." Replies take up to a minute. The state panel counts only the
+   cases of the person you are writing as.
 3. Open <http://127.0.0.1:8780/operations> to follow the case, step in, or rate messages.
 
-Each merchant message costs a fraction of a US cent; a coordination case costs a few cents.
+Checked on 2026-11-24: the order above and a three-message delay case cost about USD 0.01.
 Data stays in `data/demo/`; delete that folder to start fresh.
 
 ### 3. Evaluate the coordination agent
