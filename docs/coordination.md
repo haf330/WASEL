@@ -314,7 +314,8 @@ feasible, it asks the driver first. In delay cases it watches a step only after 
 who must act accepted or volunteered it; availability or an offer is not enough (M178). The
 watch deadline is the time in that commitment, so "I'll come at 17:30" gives 17:30 and, with
 the 30-minute grace period, an 18:00 record check. The end-of-day fallback applies only when
-the commitment itself is open-ended (M179).
+the commitment itself is open-ended (M179). A next step the current holder reports as already scheduled counts as agreed and is
+watched without asking the person who will carry it out to promise it (M182).
 
 Offline checks cover the points memory, tool limits, prompt assembly and cancellation handoff
 (`test_investigation_points.py`, `test_investigation_tools.py`, and
