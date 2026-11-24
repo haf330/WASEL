@@ -294,7 +294,8 @@ waiting), `code`, `detail` and the `message` number it sent. Refusal codes are f
 decision writes no notes or question readings; the report writer reads the points, their quotes
 and every message. A point nobody answered directly is not reported as unknown when settled
 accounts together explain it, and a details check that matched counts as that person's account of
-each detail (owner, 2026-11-24). The tool list (each tool's schema and description, and the stage lists) has
+each detail (owner, 2026-11-24). When it combines people's limits for the next attempt, it uses what
+each limit plainly means and says it is its reading (owner, 2026-11-24). The tool list (each tool's schema and description, and the stage lists) has
 its own version, `coordination-tools:<hash>`, part of the prompt version and the release
 fingerprint (`coordination_tools`) and recorded on each traced decision.
 
