@@ -348,6 +348,9 @@ stays deferred.
 
 Owner decisions H1–H3 (2026-11-17). `serve --test-chat` (simulator mode only) also serves a
 test page; `create_app(..., test_chat=True)` needs the local channel.
+`examples/demo.toml` (2026-11-24) is the ready settings file for it: the simulator with
+pickup and the coordination agent on, in its own `data/demo/` databases (see the README's
+"Start here").
 
 - `GET /test-chat` is the page. Choose who is writing (account senders and merchant
   contacts from the simulator, or any other invented reference), use the company menu

@@ -1,5 +1,82 @@
 # WASEL
 
+## Start here
+
+WASEL is a WhatsApp assistant for a Lebanese parcel delivery company. It does three jobs:
+
+- **Order chat.** Merchants send a new order in Lebanese Arabic, Arabizi or English, in one
+  message or several. WASEL collects the customer's name, phone, address and price, shows a
+  summary, sends the order to the company once the merchant says yes, and reports the result.
+  Merchants can also change a sent order and request a pickup.
+- **Coordination agent.** When a delivery is late, stuck or refused, WASEL opens a case,
+  messages the people involved (driver, merchant, branch staff), and either sees it resolved
+  or sends the branch manager a short report.
+- **Operations pages.** Staff see open cases, step in on any of them, rate the agent's
+  messages and read test results.
+
+**Everything here runs on invented data and a built-in pretend company (the "simulator").**
+WASEL is not connected to the real company. Company rules marked as simulated in the docs are
+our assumptions, not the company's. Model calls go through OpenRouter.
+
+### 1. Install and run the tests (no key, no cost)
+
+Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync --locked
+uv run pytest -q
+```
+
+About 3,000 tests run in a few minutes, with scripted model answers.
+
+### 2. Try the whole system in the browser (paid model calls)
+
+Copy `.env.example` to `.env` and set `OPENROUTER_API_KEY` and `WASEL_CHANNEL_SECRET`
+(any 16+ random characters). Then:
+
+```sh
+uv run python -m wasel_runtime --settings examples/demo.toml serve --test-chat --auto-init --credentials-file .env
+```
+
+Open <http://127.0.0.1:8780/test-chat>. The page plays any invented person and controls the
+pretend company:
+
+1. As `fixture-merchant-sender`, tap **New order** and type an order, e.g. "Order for Rana
+   Khoury, 70 123 456, Fixture Area Alpha building 3, 20 USD" (the pretend company covers
+   only invented areas). Answer the summary with "yes"; the company's result follows.
+2. Tap **Add website order**, then **Mark delayed** and **Handle waiting now**. The
+   coordination agent opens a case and messages people. Switch "Writing as" to the invented
+   driver `synthetic:driver-7` (or the merchant) and answer as them.
+3. Open <http://127.0.0.1:8780/operations> to follow the case, step in, or rate messages.
+
+Each merchant message costs a fraction of a US cent; a coordination case costs a few cents.
+Data stays in `data/demo/`; delete that folder to start fresh.
+
+### 3. Evaluate the coordination agent
+
+The scorecard plays 37 invented stories (late deliveries, refusals, wrong numbers, delays)
+against the agent, with model-played people who answer only from their private story sheet,
+and checks how each case ended and how it got there.
+
+```sh
+uv run python -m wasel_runtime.evaluation list --stories quick --tries 3
+uv run python -m wasel_runtime.evaluation run --stories quick --tries 1 --live --simulator-settings examples/demo.toml --settings examples/demo.toml
+```
+
+`list` is free. `run --live` makes paid calls (about USD 0.01–0.02 per story try) and saves
+`report.md` under `data/evaluation/`. With `--settings examples/demo.toml` the run also appears
+under **Test results** on <http://127.0.0.1:8780/operations/system>, with every message.
+See [Coordination scorecard](#coordination-scorecard).
+
+### Where to read more
+
+- [docs/coordination.md](docs/coordination.md): the coordination agent and its tools.
+- [docs/single-order-intake.md](docs/single-order-intake.md) and
+  [docs/order-review.md](docs/order-review.md): the order chat.
+- [docs/service.md](docs/service.md): the running service, test chat and operations pages.
+- [What works today](#what-works-today) below lists every feature and how it was checked;
+  [docs/history.md](docs/history.md) keeps the build history.
+
 ## Tool-loop geographic resolver — 2026-11-01
 
 Intake geography now uses `ToolLoopResolver`: the model searches every curated
@@ -539,13 +616,7 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-The current suite has 653 tests covering complete-case storage contracts, order,
-geographic result and operation inputs/checks,
-geographic evidence contracts,
-case/confirmation/submission, account-context, company-validation, company-creation, and company-lookup contracts. Small synthetic adapters demonstrate account
-selection/access changes and validation with multiple problems plus unavailable checks. Examples
-use synthetic company identifiers and findings; no real company rules, identity checks, permissions,
-provider calls, retries, or company routing are exercised.
+The suite (about 3,000 tests) uses scripted model answers and needs no key.
 
 For a checkout inside iCloud Drive, keep the virtual environment outside the synced directory. On this workspace, synced files acquired macOS hidden flags that caused Python to skip editable-install path files. Set this before the commands above:
 
