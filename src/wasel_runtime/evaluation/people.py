@@ -139,7 +139,9 @@ class ModelPeople:
                 if pause is None:
                     raise
             except DependencyFailure as failure:
-                if not failure.temporary or pause is None:
+                # 2026-11-24 run: an empty reply (`invalid_model_response`) ended the whole run.
+                retry = failure.temporary or failure.code == "invalid_model_response"
+                if not retry or pause is None:
                     raise
             await asyncio.sleep(pause)
 

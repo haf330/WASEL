@@ -250,3 +250,25 @@ def test_only_the_driver_sheet_gets_the_stories_customer_part():
     assert "customer" not in sheets["merchant"] and "customer" not in sheets
     session.sheet = {"people": {"driver": {"facts": "a"}}}
     assert "customer" not in session.sheets()["driver"]
+
+
+def test_an_empty_reply_from_a_played_person_is_retried(monkeypatch):
+    """2026-11-24 run: one empty provider reply for a played driver ended the whole run."""
+    from wasel_core.geography.execution import DependencyFailure
+
+    people = played.ModelPeople.__new__(played.ModelPeople)
+    calls = []
+
+    async def once(system, user):
+        calls.append(1)
+        if len(calls) == 1:
+            raise DependencyFailure("invalid_model_response")
+        return {"reply": "ok"}
+
+    async def no_pause(_):
+        return None
+
+    people._call_once = once
+    monkeypatch.setattr(played.asyncio, "sleep", no_pause)
+    assert asyncio.run(people._call("s", "u")) == {"reply": "ok"}
+    assert len(calls) == 2
