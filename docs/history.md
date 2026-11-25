@@ -2,6 +2,40 @@
 
 These sections were moved unchanged from `README.md` on 2026-11-01, newest first. They record what each increment added and its evidence at the time; some describe behavior since replaced (for example the first geographic resolver, removed 2026-11-01). The README and the other `docs/` files describe current behavior.
 
+
+## Tool-loop geographic resolver — 2026-11-01 (moved from the README on 2026-11-25)
+
+Intake geography now uses `ToolLoopResolver`: the model searches every curated
+company area label (spelling-, article- and transliteration-tolerant), asks Lebanon-restricted Google
+Places where landmarks are, and finishes only on an area a search returned; branch
+and route come from the reference. On the 50-address answer key it scored 138/150
+through the application runtime (held-out 81/90), against 24/150 for the previous
+resolver. The previous `GeographicResolver`, its prompt and its
+resolve/screen/pilot/evaluate commands are removed (last in commit `25ccb09`);
+sections below about them are historical. `python -m wasel_runtime.geography` keeps
+the offline setup and ledger commands. See [routing setup](routing-intake.md)
+and [geographic resolution](geography.md).
+
+Search preserves Latin vowel positions, excludes standalone digits and fuzzy or
+short-consonant embedded fragments in address context, keeps specific address clues
+within a searched company group, and reports truncated candidate lists explicitly. A
+resolver-only Google-off switch supports paired evaluation; production defaults remain
+enabled. Multiword searches expose exact name mentions separately from whole-name
+matches, with no fuzzy fragment matching. Google lookups accept explicit locality
+context chosen by the model. Road-name ambiguity is verified through address clues
+and Google; an in-town public place takes precedence over its broader town using the
+parcel service's applicable assignment. On the 2026-11-14/15 150-run answer-key
+comparison (`tool-loop:57765a8f57ad`), the resolver scored 148/150 with 0 wrong routes
+(82/84 resolvable held-out) with Google enabled and 146/150 with 0 wrong routes
+with Google disabled (`--no-google`); the 2026-11-01 scores above remain historical
+(note: 33 of 50 answer-key cases remain pending owner review).
+
+Coordination replies can identify an open order by its unique customer name as well as
+its order number. Replies to a released combined message also carry its original
+`(1)`, `(2)` positions into routing and validation. Duplicate names and unmapped
+positions are held; exact excerpts and cross-case checks still apply. Offline checks
+cover the wiring; real-model acceptance of these new anchors remains pending.
+
 ## Optional exact weight and explicit parcel service
 
 Exact kilograms are optional. Preserve and validate positive weight when supplied;

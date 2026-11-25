@@ -1,0 +1,438 @@
+# WASEL: operations, testing and releases
+
+Moved unchanged from the README on 2026-11-25 (owner, AV7), so the README can stay short. Storage and administration, the simulator, failures, tracing, the coordination scorecard, insights, monitoring, versions and releases, staff actions, ratings and continuous checks.
+
+## Synthetic SQLite memory and administration
+
+Use only invented data. Stage 0 commands reject real mode and real-data saving. The dataset label is supplied by the operator; it cannot prove that arbitrary text is synthetic. T001 and real retention durations remain unresolved. Local admin commands require filesystem access; they are not a remote authentication system.
+
+```bash
+python -m wasel_runtime --settings examples/simulator.toml config-check
+python -m wasel_runtime --settings examples/simulator.toml db-init
+python -m wasel_runtime --settings examples/simulator.toml db-upgrade
+python -m wasel_runtime --settings examples/simulator.toml db-backup
+python -m wasel_runtime --settings examples/simulator.toml db-backup-verify --backup-dir data/backups/STAMP
+python -m wasel_runtime --settings examples/simulator.toml db-restore --backup-dir data/backups/STAMP --confirm-stopped
+python -m wasel_runtime --settings examples/simulator.toml history-delete --merchant MERCHANT --conversation CONVERSATION_UUID --actor ADMIN_REFERENCE
+python -m wasel_runtime --settings examples/simulator.toml journal-inspect --merchant MERCHANT --reference SUBMISSION_UUID
+```
+
+`db-init` explicitly creates a new application database and refuses to overwrite an existing file. Normal opening uses SQLite read/write-existing mode. `db-upgrade` upgrades a recognized application database in a transaction, retaining existing cases. `db-backup` copies all existing configured SQLite databases (application, simulator, usage ledgers/timings/calls) online via `sqlite3.Connection.backup()` and `PRAGMA quick_check` into `--output-dir` (or `<data>/backups/<UTC timestamp>`) and writes `manifest.json` (with SHA-256 checksums and schema metadata) once complete, without overwriting existing backup files. `db-backup-verify` checks a backup directory offline against `manifest.json` (path safety, sizes, checksums, and `PRAGMA integrity_check`). `db-restore` requires `--confirm-stopped`, verifies the backup set and runtime/SQLite locks first, stages copies, moves replaced files (and `-wal`/`-shm`/`-journal` sidecars) into `<data>/recovery/<UTC timestamp>/`, and swaps atomically with rollback on partial failure. Database identities prevent treating a simulator file as an application file. `SQLiteDatabase(path, dataset="synthetic")` opens the file; `SQLiteCaseStorage(database)` provides the existing async case port. `SQLiteOperationMemory(database)` implements the operation-memory port synchronously for local trusted callers; future async workflows can offload these local operations. The one-second default lock wait is a local bound, not company retry guidance.
+
+Case identity is globally unique, reads/replacements are merchant-scoped, and revisions are compared under a SQLite write transaction. A write and its audit entry commit together. An uncertain commit acknowledgment returns `unknown`; callers must not blindly repeat writes. Stored input is revalidated on load. There is no business-transition or authorization enforcement in storage.
+
+Operation memory retains exact caller-selected messages associated with an open conversation. It does not classify unrelated messages or execute intake. Call `append_message` and use its Boolean receipt result, or use `claim_message` for a body-free receipt path; do not preclaim an ID and then expect `append_message` to store it. Identity scope includes channel, integration, sender and message ID. Receipt claims alone are not exactly-once execution of an external action. Deleting message bodies keeps receipt tombstones, order records and metadata audit entries.
+
+Save `SubmissionJournal` before recording `SubmissionAttempt` events. Original request/translated parameter JSON remain immutable; never supply credentials. Journals preserve claims and inputs, not proof that bytes reached a company. The separate submission workflow above atomically adds dispatch ownership and executes one initial call; these general journal methods alone grant no execution authority. Creation retry and automatic deletion scheduling remain unimplemented; bounded reconciliation is implemented separately above. Individual order deletion and delivery-problem persistence are outside Stage 0.
+
+## Local synthetic company simulator
+
+The simulator implements account lookup, validation, creation, specific-submission lookup, [pickup reads](pickup-coordination.md) and [order step history and simulated CRM cancellation rejections](coordination.md) through WASEL's ports. It is a local development fixture, not Talabetak's API. Fake accounts have no real login credentials. Actor references and permission controls are synthetic claims, not production authentication.
+
+```bash
+python -m wasel_runtime --settings examples/simulator.toml sim-init
+python -m wasel_runtime --settings examples/simulator.toml sim-scenarios
+python -m wasel_runtime --settings examples/simulator.toml sim-serve
+```
+
+The server binds only the configured literal loopback address (`127.0.0.1` by default, port 8765). Run these commands in another terminal while it serves:
+
+```bash
+python -m wasel_runtime --settings examples/simulator.toml sim-advance --seconds 60
+python -m wasel_runtime --settings examples/simulator.toml sim-permissions --actor fixture-merchant-actor --merchants --no-enabled
+python -m wasel_runtime --settings examples/simulator.toml sim-permissions --actor fixture-merchant-actor --merchants fixture-merchant --enabled
+python -m wasel_runtime --settings examples/simulator.toml sim-portal-order --merchant fixture-merchant
+python -m wasel_runtime --settings examples/simulator.toml sim-pickup-status --number SIM-NAMESPACE-000001 --status collected
+python -m wasel_runtime --settings examples/simulator.toml sim-order-step --number SIM-NAMESPACE-000001 --status "Request Cancel" --holder-kind person --holder-reference driver-1
+python -m wasel_runtime --settings examples/simulator.toml sim-delivery-branch --number SIM-NAMESPACE-000001 --branch fixture-branch
+python -m wasel_runtime --settings examples/simulator.toml sim-order-details --number SIM-NAMESPACE-000001 --name "Invented Customer" --phone "03 111222" --address "Invented street"
+python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --number SIM-NAMESPACE-000001 --reply "Keep it" --contact fixture-merchant-sender
+python -m wasel_runtime --settings examples/simulator.toml sim-reset
+```
+
+Reset clears fake company orders/permission overrides/finality and resets simulated time; it changes the `SIM-<namespace>-<sequence>` order-number namespace. It never touches WASEL's application database. Reset is not a way to resolve a real uncertain submission. Both database files are ignored by Git. Accounts/scenarios are startup snapshots; edit the separate JSON resources and restart to load changes. Permission overrides and forward clock changes can be applied while running and survive restart. No browser control page, live-company connector or channel webhook exists. Geographic reasoning is available separately through the Stage 1 tools.
+
+Use `SimulatorHTTPClient("http://127.0.0.1:8765", scenario="normal")` from `wasel_runtime.simulator.client`. Await its existing `resolve_account_context`, `validate_order`, `create_order` and `lookup_order` methods with the corresponding existing domain requests. HTTP paths are `/v1/accounts/resolve`, `/v1/orders/validate`, `/v1/orders/create`, `/v1/orders/lookup`, `/v1/orders/open`, `/v1/orders/change`, `/v1/orders/change-lookup`, `/v1/pickup/profile`, `/v1/pickup/orders`, `/v1/orders/history`, `/v1/orders/details` and `/v1/coordination/rejections`; requests use JSON, and responses explicitly contain `simulated: true` plus `data` or an error with stable `code`/`message`. `/health` reports readiness. Non-loopback origins, proxies and redirects are excluded. Request/response bodies are limited to one MiB; this is a local implementation limit, not a company rule.
+
+Choose profiles from `examples/scenarios.json`: normal, lost reply, delayed visibility, unprotected duplicates, rejection, unavailable/invalid data, definite failure, partial validation and validation errors, plus change lost reply, change rejection and change failure. `X-Wasel-Scenario` selects a configured profile per HTTP call. A lost-reply profile commits the fake order and actually closes the connection without a result. The client reports `unknown`, never retries creation, and leaves reconciliation to its caller. Empty/hidden/mismatched/multiple lookup results stay inconclusive. Only recorded final synthetic noncreation permits the simulator's `not_created` report; it grants no real retry authority.
+
+**Changing a sent order (simulator only, step 1 of the amendments plan).** `CompanyOrderChangePort` (`wasel_core/ports/order_change.py`, records in `domain/order_change.py`) has three operations, implemented only by the simulator and its client: `list_open_orders` (the merchant's unfinished orders with the company's status words and, for orders WASEL created, the six changeable details), `change_order` (one merchant-confirmed change under its own reference) and `lookup_change`. A change answers `changed` (with the updated order), `rejected`, `not_allowed` (with the status), `failed` or `unknown`; the same reference is applied once, and a reference reused for different values is refused. The lookup answers `applied`, `not_applied` (a final outcome without the change) or `inconclusive`. Simulator choices, assumed and not Talabetak rules (T003): an order with no steps yet counts as New Order and is the only changeable status; Canceled, Returned, Delivered and Paid are finished; at least one parcel stays; website orders carry no details and cannot be changed; an applied change also updates the order details coordination reads, keeping the first-submitted values. The **Change an order** menu task (`wasel_runtime/change_task.py`, step 2) uses the open-order list: it always asks which order (numbered lines plus up to ten choices, newest first, only orders with all six details), keeps words typed before a pick, reads the status again when she picks, and says plainly when the order is past New Order or no longer listed. Her confirmed new orders still being sent (result pending or unknown) are listed first, marked "being sent", from WASEL's own saved summary (AM17, AM18); picking one keeps her words without a model call and says the change will be shown for a yes once the company has the order. If the result came in after the list was shown, she is asked to pick again from a fresh list. Right after the creation result message (from the send, the later lookup or a staff action through `FrontDoor.report_result`), a kept change for that order acts once: created reads the company number from WASEL's case file and runs the normal pick with her kept words as the first message (status read again, "(was: …)" lines, full summary, Yes/No); not created adds "Your change wasn't used because the order for … wasn't created" and closes (AM19); unknown keeps waiting (AM20). If that start fails, or the result was only marked as told, it starts on her next message. An order the company already lists is not also shown as being sent. A kept change closes after 24 idle hours like any unfinished change (AM10), with its own notice (AM20): the order is still being checked, nothing was changed, choose Change an order once the result is known. A result arriving after that starts nothing. The kept change is removed only once the change chat has answered, so a failed first turn keeps her words for her next message. Live check of three invented chats (English and Arabic created, English not created), real order model, simulated company: the mechanism worked in all three; USD 0.0032 (workspace `experiments/order-being-sent/`). An unfinished change is closed after 24 idle hours or on "Save and start new", never kept as a draft (AM10). The menu has a third button (`wasel-menu:change`; `/change` in the console and WhatsApp test bridge; a button in the test chat). Step 3, the change conversation: after a New Order pick, the order chat runs on a copy of the current order (`ChangeHost`). Its first WASEL message shows the order as it is and asks what to change; words typed before the pick are read as the first message. The chat can edit only the six details (customer name, phone, address, price and currency, parcel count, parcel description); a new address replaces the old one. It reads the shared collection instructions plus `intake/change_instructions.md` (and the reviewer `change_review_instructions.md`). A short "Changes to the order for …" message with "(was: …)" lines goes just before each full summary, which is unchanged (AM12); every summary labels a single address "Address" and keeps "Original address" only beside a clarified delivery address (AM13; summaries saved in the older wording still match); a further change before the yes makes a new summary and only the newest one can be confirmed (AM3). "Never mind" closes with nothing changed; the reading `cancel_order` ("cancel the whole order", AM11) ends it for staff and is refused in a new-order chat. Step 4, sending: on the yes the change is queued as a job in its own `change_jobs` table (`wasel_runtime/change_jobs.py`); the background worker (`Service.work_once`) reads the order again, sends only while it is New Order and only if none of the six details changed meanwhile, claims the send and sends once under the change's reference, then reports under the change's topic: "Done. The order for Ahmad was changed:" with the "(was: …)" lines, the company's refusal reasons (nothing changed, start again from the menu), a failed send, a past-New-Order status, or an unknown result. Unknown promises a check; one saved lookup runs on a later pass after `lookup_wait_seconds`, never a resend; still unclear stops the job (`blocked`) for a manual check. A stopped change job (manual check, a result message the channel did not confirm, or an unexpected error) is listed under the operations System page's **Stopped order changes** with the order, merchant, the "(was: …)" lines, her words, why it stopped and any claimed message; staff act there (AM14-AM16, workspace `order_amendments_discussion.md`): after a manual check, "Checked: change applied" or "Checked: not applied" tells the merchant once; an unconfirmed result message can be resent once or marked as told; an unexpected error closes only with a written reason and sends nothing. Each action is saved in the operations action log with the staff name and time. A crash after the send was claimed leaves the job `sending`, and the next pass looks the change up. Like a new order, there is no acknowledgment at the yes; the merchant hears once, with the company's answer. What WASEL cannot do goes to the operations page's Change requests with her exact words (step 5's `record_change_request`): a change the company no longer accepts at sending time, "cancel the whole order", and a pick past New Order when she typed her change first. Offline tests, plus one live run of seven invented change chats with the real order model and the simulated company (English, Lebanese Arabic, Arabizi; address and combined price + phone changes, and a picked-up order): all clean, USD 0.015 (workspace `experiments/order-changes/`). The simulated company's rules are assumed, not Talabetak's (T003).
+
+In the protected profile identical requests reuse a fake order number; changing the full request under the same reference is rejected. The unprotected profile deliberately allows duplicates. These are alternative fake behaviors, not company guarantees. Lookup and creation have no hidden retries. Only account/validation reads use the caller-configured bounded retry limit (default zero); the configured timeout applies per transport attempt, not as a verified end-to-end workflow budget. When testing failures with an advanced synthetic clock, pass `clock=company.state.now` to a local client so fallback report times use the same test clock.
+
+Extension points: add scenario data without changing transport, add capabilities in separate `wasel_runtime/simulator/` modules, and add a route/client method for a new port. Keep source-backed real-company adapters separate. Large-traffic throughput, PostgreSQL support and production hosting are not tested or implemented.
+
+## Failure catalog
+
+Every failure code the app raises is named once as `layer.reason` in `wasel_core.failures`, with a
+plain sentence, whether it is temporary and who acts; a test fails when a new code has no name.
+See `docs/failures.md`. Not yet used at run time (tracing step 2).
+
+## Tracing
+
+`wasel_core.tracing` records each step of work as an OpenTelemetry span in a timed tree, with
+failures named from the catalog, retries and fallbacks, links to later work and a version stamp;
+`wasel_runtime.tracing` keeps the spans in a local SQLite store and
+`python -m wasel_runtime.tracing show TRACE_ID --store PATH` prints one trace with its first cause.
+The service records by default (`usage/spans.sqlite3`): incoming messages, turns, case wakes,
+deadlines (linked to what scheduled them), order jobs, operations actions, model calls (each
+try, fallback, tokens, cost, finish reason), company reads, map-service calls and message sends.
+Schema 28 adds the job link. Inside the coordination agent, each answer, action and tool use is
+a step. With `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` set, spans also go to Langfuse's EU cloud.
+See `docs/tracing.md`.
+
+## Coordination scorecard
+
+The scorecard plays invented coordination stories against the case investigator and scores them.
+`wasel_runtime/evaluation/stories/` holds the 37 owner-approved stories (one JSON file each: the
+order, the company steps, each person's private sheet and the expected ending) and
+`quick_set.json`. For each try, `wasel_runtime.evaluation` builds the story's order on its own
+simulated company and databases, opens the case, lets model-played people answer from their
+sheets only (`people.py`), applies the story's scripted company steps and moves the clock to the
+next deadline, stopping at the story's ending. `wasel_core.evaluation.checks` scores each try:
+how the case ended (report, quiet watch then close on a company step, report after a watch,
+manager decision then close), the first person asked, people who must not be contacted, the
+question budget before the first report or the first watched step (M186; a try-again request is
+not counted), words never sent to a person (`must_not_send`), a
+follow-up after a vague reply (`min_questions`), not stuck, and rules on every message. A story
+passes only if every try passes; pass at least once and consistency are shown beside it. With
+`--grade`, the wording grader (`grader.py`, closed checklist in `grader_prompt.md`, settings in
+`examples/scorecard-grader.toml`) marks every message on four pass/fail marks; informational,
+never part of pass/fail.
+
+```bash
+uv run python -m wasel_runtime.evaluation list --stories quick --tries 3
+uv run python -m wasel_runtime.evaluation run --stories quick --tries 3 --live [--grade]
+```
+
+`list` makes no calls. Tries play side by side, each in its own process (`--parallel`, default 4;
+`1` plays them one by one; AV4), and the invented people play on their own model file
+(`--people-settings`, default `examples/scorecard-people.toml`; AV5), so changing the agent's
+model never changes who it talks to. `run --live` makes paid model calls (agent, played people
+and, with `--grade`, the grader), refuses unapproved endings unless `--allow-draft`, keeps its usage ledgers
+and traces in its output folder (default `data/evaluation/<time>`, with `results.json` and
+`report.md`), and needs `OPENROUTER_API_KEY` (from `--env-file`, default `.env`). Test data only:
+the stories never touch a real service's cases. A story may add an optional `customer` line, what the customer says
+when the played driver is asked to call them; without it the driver says they have not called
+(2026-11-24). A story's `wait_until` ends one minute before the named time, so a
+scripted company step comes before a record check due at that moment.
+
+Each finished run is saved (schema 30) in the application database of `--settings` (default
+`examples/demo.toml`, also the default `--simulator-settings`, AV1): `evaluation_runs` (when, story set, tries, stories passing every try,
+whether graded, total cost, and the app commit, the agent's prompt version, the models, the
+version fingerprint and the coordination design played, `notes` or `points`),
+`evaluation_tries` (each try's checks and summary) and `evaluation_messages` (each graded message's
+marks). `wasel_core.memory.evaluation.SQLiteEvaluationResults` saves and reads them; story results
+are worked out from the saved tries with `wasel_core.evaluation.scoring`, the same definition the
+run report uses. Saved runs are never edited; `db-upgrade` adds the tables; backups include them.
+The run checks the database before any paid call. The System page (`/operations/system`) has a
+read-only "Test results" section, marked as simulated: the latest run (when, story set and tries,
+stories passing every try and at least once, cost, design, version, wording), each story's
+result, and the earlier runs one line each. The design line says whether the stories played the
+"notes" or the "points" coordination design; runs saved before it was recorded say "not
+recorded". `/operations/test-runs/<run>` shows one run: each story's tries,
+every message with its wording marks, and the failed checks. Local-only like the rest of the
+page; runs are started from the command line, never from the page.
+
+The same checks run on real coordination cases (`wasel_core.evaluation.live`,
+`wasel_runtime.live_checks`), worked out from the saved messages when the page is read: no model
+call, no new table, no change to the agent. Only messages that may have reached the person are
+checked (sent, delivery unknown, or marked sent by staff; not one only claimed or whose send
+failed). A message that broke a rule a real person would see
+(customer contacted, an internal id, letters from another alphabet, a system label such as
+"parcel holder") adds "Message broke a rule: …" to the case's "needs you" reasons; the manager
+not addressed as "you" and questions over the limit before the first report are shown and counted
+only. Question limits by case kind live in `wasel_core.evaluation.limits` (cancellations 2 to each
+person; delays and clocks 2 to the driver, 1 to the merchant, 2 to branch staff), shared with the
+stories. The case page lists each broken check with its messages and the question counts; the
+operations page's "Quality on real cases" counts open cases and cases closed in the last 7 days
+(broken rule, over a limit, stuck) and lists broken rules waiting for review with a recorded
+"Mark as reviewed" action, which clears the reason until a later message breaks a rule.
+
+## Insights and the weekly weakness report
+
+`/operations/insights` (local-only, read-only, linked from the operations page) shows where
+failures, slowness, cost and staff effort pile up over the last 7 or 30 days
+(`wasel_runtime.insights`, worked out when read from the span store and the application database;
+no model call): top problems (failure codes by cases touched, with who acts and example traces),
+where time goes (each kind of step's typical, slowest 5% and slowest 1% time, and which steps make
+up the slowest replies), where money goes (model cost by model and per kind of case), where cases
+get stuck (per kind of case: reported, agreed, closed, open, stuck, hours to report and to close),
+why people stepped in (staff actions; how often the manager decided against the suggestion) and
+version against version (a change of more than a fifth is flagged). Each figure shows what it rests
+on; fewer than 5 is "too few to judge". Scorecard runs keep their own span stores and databases
+and are never counted. The service makes the weekly weakness report every Monday at 08:00 Beirut
+for the week before (`Service.weekly_once` in the order-worker loop; a failure is logged and never
+stops the worker) and keeps one per week (schema 31, `insights_weekly`, never edited): the top five
+weak spots with their numbers, the change against the week before, example traces and a suggested
+next step from fixed rules. `/operations/insights/weekly` shows it with the earlier weeks; it is
+not sent anywhere. On demand: `uv run python -m wasel_runtime --settings examples/simulator.toml
+insights-weekly [--week YYYY-MM-DD]` (a Monday; made once per week).
+
+## Monitoring and alerts
+
+The operations page shows **Service targets** for the last 24 hours (`wasel_runtime.targets`, the
+one definition of each target, worked out from the span store and the application database):
+replies to a person within 30 s (5% may miss), model calls that work after any fallback (2%; one
+request counts once, however many routes and retries it took), messages sent and confirmed (1%),
+and reports within 15 minutes of the last answer attached to that case before them (5%). Each reads met, at risk (the last hour is using the allowance more than 14.4 times too
+fast), missed, or too few to judge (under 5 events). These are starting guesses until there is
+real traffic.
+
+With `GRAFANA_OTLP_ENDPOINT` (the stack's OTLP gateway, ending in `/otlp`), `GRAFANA_INSTANCE_ID`
+and `GRAFANA_OTLP_TOKEN` set (in the environment or the ignored `.env` that `serve` reads), the
+service sends numbers to Grafana Cloud every minute by OpenTelemetry (`wasel_runtime.monitoring`):
+steps by name, part and result; step times; failures by catalog code; model cost (counted once,
+on each try); calls per model provider and result; fallbacks;
+the heartbeat, workers, queues, "needs you", broken rules waiting for review, stuck cases, and each
+target's allowance used over 1 and 24 hours. Only counts and timings are sent, never message text
+or names. Without all three keys nothing is sent; `service.monitoring_grafana = false` turns
+sending off. A refused send is counted on the operations page and never stops the work.
+Scorecard runs build no service, so they never send.
+
+The Grafana dashboard and alert rules live in `deploy/grafana/monitoring.toml` and are loaded with
+
+```
+uv run python -m wasel_runtime.monitoring grafana-load [--credentials .env] [--dry-run]
+```
+
+which needs `GRAFANA_URL`, `GRAFANA_SERVICE_TOKEN` (a service account with editor rights) and
+`GRAFANA_ALERT_EMAIL` (kept out of the repository), and replaces the stack's notification policy
+tree with WASEL's. Right-away email alerts: the heartbeat stops for 5 minutes, a worker or timer
+stops, a model provider fails most of its own calls over 10 minutes, model spend over USD 2 in an hour, a
+broken message rule waits for review, or a target burns its allowance fast. A daily summary at
+08:00 Beirut: a target missed over 24 hours, stuck cases, messages that may not have arrived.
+Every alert waits for `service.monitoring_alerts = true` (default false, set once the service is
+really hosted, so a sleeping laptop does not read as "the service stopped"). Spending is alerted
+only, never stopped. Checked against a real Grafana Cloud stack on 2026-11-22 (numbers stored
+under these names, rules healthy, two alerts set off on purpose and both emails received).
+The alerts switch on the operations page overrides `service.monitoring_alerts` once used; rules
+read the latest value sent, so switching off stops alerts at the next send (within a minute).
+
+## Version, switches and the release gate
+
+**One version** (`wasel_runtime.version`): a fingerprint of the commit (plus a hash of uncommitted
+changes under `src/`), every prompt's version, each model settings file without its file paths,
+and the behaviour settings (coordination limits and timings; the service's order-chat timings,
+retries, review and model choices). Paths, addresses, people, tracing, monitoring and switches
+are left out. The service, its traces (`wasel.version.fingerprint`), scorecard runs (their stamp)
+and releases all carry it; a test run counts for a version when it was run with that service's
+settings file (`--settings`) and the same agent model file. A run is refused before any paid call
+when `--simulator-settings` (what the stories play) has other coordination limits or timings than
+`--settings`. The gate reads every saved run of a version, however many other runs came since.
+
+**Switches** on the operations page ("Version and release"), each recorded with the typed name,
+time and an optional reason, the latest deciding (`wasel_runtime.controls`): the coordination
+agent for everyone or per merchant (off: the agent takes no step and sends nothing; company
+events are still read and cases still opened, shown in "needs you" as switched off, and their
+waiting work runs once it is on again), and Grafana alerts. Geography keeps its own switch.
+
+**Release gate** (`wasel_runtime.releases`, schema 32 `releases`, never edited): the running
+version is released with "Release this version" when the gate passes, or "Release anyway" with a
+written reason. The gate needs the quick set run on this version
+(`uv run python -m wasel_runtime.evaluation run --live --tries 1 --settings <the service's
+settings>`, paid). It passes when no try broke a "needs you" message rule and every quick story
+that passes for the latest release also passes here; a newly failing story is re-played to 3
+tries (the page shows the command) and counts as failed if 2 of 3 fail. With no release yet,
+failing stories are listed but not counted. With `service.release_gate = true` (for the hosted
+service; default false) an unreleased version starts with the coordination agent off; otherwise
+the page only shows a notice.
+
+**Rollback watch:** for 24 hours after a release, a service target over its allowance since the
+release, a broken message rule waiting for review, or a stopped worker shows "consider going
+back" with the version replaced (commit and `WASEL_IMAGE` when the host sets it), and the Grafana
+alert `consider-going-back` emails. Going back is a redeploy of that version; nothing rolls back
+on its own. No sign-in exists, so names and reasons are a record, not a lock.
+
+## Staff actions on the case page
+
+Step 1 of the staff actions (owner, 2026-11-22, `wasel_runtime.case_actions`). Each action is a
+small form on `/operations/cases/<id>` with a "Your name" field, recorded once in
+`operations_actions` (a fresh action id per form; the name is a record, not a sign-in), shown on
+the case timeline and in "What is happening", and it counts as a person stepping in for the
+streak. Every action is refused on a closed case and runs under the case's lock, so it never runs
+at the same moment as an agent wake on that case. Only the step 2 actions below send a message or
+ask the agent to look themselves.
+
+- **Take over:** the agent takes no step on this case only (the coordinator's `case_held` gate);
+  replies are still saved and show on the case, and the held case still counts as waiting for that
+  person's reply so a second plain reply is not filed under another open case. The case stays in
+  "needs you" as "Held by staff (name)", plus "Held too long" after 2 hours. A handover summary
+  from saved records only (no model call) heads the page: stage, who is waiting and since when,
+  the last message each way, unanswered questions, the report and decision, and the next check.
+- **Hand back** (optional note): reminders that fell due during the hold are dropped and listed
+  on the timeline; every other missed check (no answer, follow-through silence, decided step not
+  seen, manager silent, company-record check) runs as usual. Then one fresh agent wake runs at the
+  next coordination tick: a normal **paid** wake that may send messages. A reply or event that
+  arrived during the hold is that wake, with its own reason; if a new company step (such as
+  Delivered) arrived during the hold, the wake checks it first. The note reaches the agent as
+  `staff_notes`: what staff said, not a checked fact.
+- **Clear the flag** and **Move the next check** (the earliest pending check, any future time
+  within 7 days, typed in Beirut time; a reminder moves together with that person's final check,
+  and no moved check lands outside working hours).
+- **Close the case:** a reason of at least 10 characters; pending checks are cancelled; nobody is
+  told (staff tell people themselves).
+- **Record the manager's decision** (M155): approve, approve with a change or decline the pending
+  report, once it reached the manager, either by picking the manager's message on the case or by
+  typing the words heard another way, such as by phone. A phone decision is saved with no message
+  and shows as "said by phone, recorded by (name)". The agent then wakes at once (at hand back
+  when held), checks any new company step first, and otherwise reads the words with its usual
+  decision reader (**paid**) and tells people as it does for a decision it recorded itself. If its
+  reading disagrees with the recorded decision, nobody is told and the case is flagged
+  `staff_decision_unclear`.
+
+Step 2 (owner, 2026-11-22: S3, S4, S8, S10–S12), offline-tested with scripted models and the
+pretend channel; not yet run on a real channel or with a live model:
+
+- **Send as staff** (only while the case is taken over): pick a person on the case and type the
+  message; it is sent as typed (line breaks kept, at most 1,000 characters) through the same
+  sending as the agent's messages, and no reply reminder starts. To a merchant who is placing an
+  order it waits until they finish, like the agent's messages; the result and the timeline say
+  "Waiting: the merchant is placing an order". The timeline shows it as "Staff (name) → person".
+  Its key starts with `staff:`, so the message rules, "Quality on real cases", the "To rate" list
+  and ratings skip it, and the agent's case file marks it `sent_by: staff`.
+- **Re-send the report:** the waiting report again, to the manager it went to, at most once an
+  hour after its last send. Refused while its first send is still listed under unsent messages
+  (use **Resend once** there), and when it is out of date: a reply on the case, or a company step
+  after the report (the order is read again first); use **Check now** then. The manager's reminder
+  and silence check start again from the re-send.
+- **Check now:** the agent looks at the case once at the next coordination tick (a **paid** wake,
+  reason `check_now`; a newer company step is checked first). Shown only when the case is not
+  held and the agent is on; refused while a wake already waits, and within 10 minutes of the last
+  Check now on the case.
+
+## Rating the agent
+
+The case page ends with **Rate the agent** (`wasel_runtime.ratings`, schema 33 `ratings`, never
+edited; each rater's latest rating counts): every agent message can get the grader's four
+pass/fail marks (says what it must, clear and polite, right language, nothing invented), an
+optional fault code from the grader's own list (shown with its meaning) and a note; and the case
+can be ticked for what went wrong (asked again, asked bluntly, wrong person, report timing, wrong
+facts, decision not carried out, something else with a note). Insights and the weekly report
+count the ticks. The System page lists **To rate**: up to 5 agent messages a day from cases
+closed in the last day that nobody rated, reports to the Branch Manager first, then messages that
+broke a rule check, then a steady random pick. With the Langfuse keys set, each message rating
+is also sent as four `wasel.<mark>` scores on the message's trace.
+
+`/operations/ratings` shows, per mark, how often people and the grader agree and how often people
+agree with each other, with Cohen's kappa and the disagreements; under 5 pairs is too few to
+judge. On real cases `says_what_it_must` is compared only between people (no story lists what a
+message must say). Commands (`uv run python -m wasel_runtime.ratings ... --settings <file>`):
+`grade --live` grades rated real messages the current rubric has not graded (PAID, about USD
+0.01 a message); `import-calibration --ratings <csv> --grades <json>` loads a calibration set,
+kept apart as source `calibration`.
+
+### Operations admin panel
+
+The operations pages share Cream Ivory surfaces, Pine Velvet navigation and Coral Rocket
+highlights. The sidebar groups Operations, Performance and Administration. On phones, **Menu**
+opens the same groups. `/operations` shows the share of today's cases closed without staff,
+case closures over the last seven Beirut calendar days, today's counts and the open case list.
+**Case route** shows open cases
+by stage and today's closed count. **Activity** shows the most recent saved events beside the
+cases on wide screens and below them on phones. View cases as **Rows** or **Cards** (`?view=rows`
+or `?view=cards`). The browser remembers the choice. The default is rows on wide screens and
+cards on phones. "Needs you" cases come first, use red and a text label, and stay still.
+
+`/operations/system` groups service health, staff queues, release controls, quality and tests, and
+spending and audit. The sidebar and System section links jump to these groups.
+Urgent system queues link from the home page to the relevant System section. System forms return
+to that page with the recorded result.
+
+**Change requests** in Staff queues shows the order number, status when asked, merchant,
+request time and the merchant's exact words. Open requests count toward **Needs you**.
+Staff type their name and choose **Done** to close a request. WASEL keeps the name and closure
+time with the request. The change conversation will populate this queue once it is wired in.
+
+A case is "handled without a person" when it closed with no flag, no handoff to staff, no staff
+resend or "mark as sent", no operations action naming it and no broken message rule; the streak
+counts days in a row (Beirut) on which every closed case was handled so, and a day with none
+closed neither adds nor breaks it (`wasel_runtime.operations_pulse`, read-only, looks back 60
+days).
+
+One small script, `/operations/lively.js` (no libraries, nothing from outside), makes the pages
+live. Every page works without it. While the tab is visible it asks `GET /operations/pulse`
+(local-only, read-only JSON: counts, whether a reply turn or case wake is running now, the
+latest events, the service targets' states and a signature) every 10 seconds. When the signature
+changes it fetches the same page again and swaps in the server's new metrics, counts, case strip, case
+list, event list or case timeline. Counters tick to their new value, moved cases slide to their
+new place, and new cases, events and timeline entries slide in. On the home page, the route line
+moves during active work or while a case has a scheduled check and needs no staff action. Waiting
+dots pulse and scheduled check dots shift as their checks approach. Waiting times show seconds for
+the first minute. A service target turning met is highlighted. A part someone is using is not
+swapped; an "Updated — show" button appears instead. The script never builds HTML from data.
+Nothing marked "needs you" is ever given motion. The computer's "reduce motion" setting and the
+**Calm** switch in the top bar (remembered on that browser) stop all motion; changes are then
+shown by a still highlight. One ask takes about 0.12 s with 100 open and 200 closed cases.
+
+Moments, on real events only: a closing case glows with "✓ Closed" for about a second, its dot
+glides to "Closed today", and then it leaves the list (never a case marked "needs you"). The day
+streak gives a small bump when it grows and shows "Streak reset" when it drops to zero. A
+release, a saved test run or a service target turning met gives its section a short highlight.
+"Version and release", "Service targets" and "Test results" also refresh live. A part with
+typed or changed form fields is never replaced by itself; "Updated — show" replaces it and then
+plays its moment.
+
+## Verification and continuous checks
+
+The offline Talabetak candidate baseline adds 96 sanitized operational/negative
+cases in `tests/fixtures/talabetak_candidate_baseline.json`. Standard pytest uses
+only its 11-area / 14-assignment slice and asserts explicit current expectations
+plus contract invariants. Historical `observed_baseline` values stay unchanged;
+explicit reviewed `current_baseline` entries retain subsequent corrections and
+policy/retrieval revisions. Desired outcomes remain separate from observations.
+The bounded Latin `aou`/`ou` vowel fold retrieves Daoura from Dora Highway while
+preserving exact-area precedence and the general five-character fuzzy floor.
+R2 advances from 3/4 to 4/4: all 13 historical gaps in this sanitized slice are
+resolved, with no unexpected differences. Unknown dual service still retains
+locality without an eligible assignment, regardless of historical weight.
+This is partial local name search, not geographic resolution or verified
+production mapping authority (T006), and does not establish Stage 1 live acceptance.
+From this application directory, run
+`uv run --offline python scripts/talabetak_candidate_baseline.py`
+to print disaggregated JSON measurements, including historical gaps, resolved
+historical gaps, remaining gaps and any unexpected baseline differences.
+An explicit `--full-reference PATH` opts into a separately reported local
+2,525-area catalog; CI never reads it automatically. Evaluation blocks sockets
+and DNS and calls no model/provider. Sources are labelled owner-curated v7 draft
+test reference, never verified production authority. Bounded grounding now accepts
+`الطرد قابل للكسر` and `السعر النهائي 21$`, and rejects `ممنوع`/`عدم` clips or
+positive rewrites of fully cited prohibitions. F2 progresses from 1/2 to 2/2,
+F3 from 4/8 to 8/8, and M3 from 1/3 to 2/3. The bounded phone follow-up improves
+P2 from 5/10 to 10/10 using five reviewed bare-digit expectations. The bounded
+price-context check improves M3 from 2/3 to 3/3: intake blocks a selected price
+when another supported merchant price clause conflicts, even without a price
+proposal. The report labels SYN-ORD-064 as citation validation plus supplied price
+context; its historical citation-only acceptance remains unchanged. A supported
+plain-text `تصحيح السعر ...` can supersede earlier context; a model correction
+flag alone cannot. (Revised 2026-11-16, PE1: a correction the model cites from a later
+merchant message now supersedes earlier stated prices. Revised 2026-11-24, PE2: several amounts inside one price clause, such as "35 dollars, not 20", are left to the model, which asks when unsure; see `docs/intake-grounding.md`.) Raw evidence and independent valid changes are preserved.
+General price-language/correction interpretation and partial/extra routing remain
+open. No price is inferred from unrelated numbers; see
+[supported forms and guards](intake-grounding.md). No private source workbook is required.
+The phone follow-up passes 1,630 offline tests, including 45 new model/intake cases,
+Ruff lint/format and all eleven README Python examples. Validation uses no external
+network, LLM or Google calls; existing synthetic HTTP tests use local loopback.
+The price-context increment passes 1,673 tests, including 43 focused additions
+(33 fail against pre-increment code), Ruff lint/format and all eleven examples.
+Complete supported corrections with explicit units can repair earlier ambiguous clauses.
+
+On Windows, set `$env:PYTHONUTF8 = "1"` before verification so existing Arabic
+fixtures and source files are read as UTF-8. The consolidated checkpoint passes
+1,364 offline tests, including 27 intake-to-submission integration cases; eleven
+README Python examples and Ruff lint/format checks pass.
+
+The GitHub workflow in `.github/workflows/checks.yml` runs on pushes and pull requests, with read-only repository permissions, Python 3.12/3.13, pinned action revisions, uv 0.11.24 and locked dependencies. It runs lint, formatting, tests, README examples and a package build. It uses invented data and loopback HTTP, with no company, WhatsApp or LLM credentials. Workflow configuration does not prove a successful run; inspect the actual GitHub check result.
+
+```bash
+uv sync --locked --all-groups
+uv run --no-sync ruff check src tests scripts
+uv run --no-sync ruff format --check src tests scripts
+uv run --no-sync pytest -q
+uv run --no-sync python scripts/check_readme_examples.py
+uv build --offline
+```
+
+For iCloud checkouts, use the external environment setup described earlier rather than relying on an in-tree environment. Local verification passed 710 tests, eleven README examples, lint/format checks, an offline locked clean install, an sdist/wheel build and imports/tests from the installed wheel. Local socket tests require loopback socket permission. Do not skip these tests and claim HTTP compatibility.
+
+Pass a trusted `actor_reference` when constructing either SQLite storage adapter to attribute storage audit actions. If omitted, the explicit value is `storage:unattributed`; the order creator is not assumed to be the person writing memory. Supplied actor references are audit claims, not authentication. A real deployment still needs verified integrations, permission enforcement, retention/T001 decisions and actual workflow/LLM evaluation.
