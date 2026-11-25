@@ -1,11 +1,11 @@
 """Model-played people for scorecard stories and owner plays (moved into the app, 2026-11-21).
 
-A cheap model (the coordination model at low reasoning) plays one person from that person's sheet
-only: what they know and how they behave, plus the current time and the day the facts describe.
-It answers the matter asked with every relevant sheet fact in its own words, says it does not
-know only what the sheet does not cover, never decides for the company unless the sheet gives the
-decision (the Branch Manager's), and never sees the hidden answer. Each call is paid and counted
-apart from the agent's cost; a run stops after `MAX_REPLIES` replies.
+A cheap model (`examples/scorecard-people.toml`, low reasoning; AV5) plays one person from their
+sheet only: what they know and how they behave, plus the current time and the day the facts
+describe. It answers the matter asked with every relevant sheet fact in its own words, says it
+does not know only what the sheet does not cover, never decides for the company unless the sheet
+gives the decision (the Branch Manager's), and never sees the hidden answer. Each call is paid
+and counted apart from the agent's cost; a run stops after `MAX_REPLIES` replies.
 """
 
 import asyncio
@@ -75,7 +75,8 @@ def _customer_on_call(sheet: dict) -> str:
 
 
 class ModelPeople:
-    """Plays people on the agent's own model settings, at low reasoning, with its own count."""
+    """Plays people on the given model settings (the scorecard's own file since AV5, 2026-11-25),
+    at low reasoning, with its own count."""
 
     max_replies = MAX_REPLIES
 

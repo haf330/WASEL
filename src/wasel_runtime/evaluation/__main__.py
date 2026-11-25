@@ -24,13 +24,9 @@ from wasel_core.coordination.investigation.agent import PROMPT_VERSION
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_core.memory.errors import MemoryFailure
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
-from wasel_runtime.coordination_agent import live_coordinator
 from wasel_runtime.evaluation import grader as wording
-from wasel_runtime.evaluation import runner
-from wasel_runtime.evaluation.people import ModelPeople
-from wasel_runtime.evaluation.session import ACTOR
+from wasel_runtime.evaluation import play, runner
 from wasel_runtime.geography.settings import load_credentials_file, load_geo_settings
-from wasel_runtime.geography.usage import UsageLedger
 
 GRADE_ESTIMATE_USD = "0.01"
 
@@ -51,6 +47,10 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--agent-settings", type=Path, default=Path("examples/coordination-decision.toml")
     )
+    # AV5: the invented people play on their own model settings, not the agent's.
+    run.add_argument("--people-settings", type=Path, default=Path("examples/scorecard-people.toml"))
+    # AV4: tries played side by side, each in its own process; 1 plays them one by one.
+    run.add_argument("--parallel", type=int, default=4, help="tries played at once (default 4)")
     run.add_argument("--grader-settings", type=Path, default=Path("examples/scorecard-grader.toml"))
     run.add_argument("--env-file", type=Path, default=Path(".env"))
     run.add_argument(
@@ -82,16 +82,7 @@ def _credentials(env_file: Path) -> None:
         raise SystemExit("Missing OPENROUTER_API_KEY (set it or pass --env-file).")
 
 
-def _tracer(folder: Path, story: str):
-    """Each live try is traced in its folder and, with the Langfuse keys, in Langfuse."""
-    from wasel_runtime.tracing import configure, langfuse_exporter, version_stamp
-
-    return configure(
-        folder / "spans.sqlite3",
-        record_content=True,
-        stamp=version_stamp() | {"scorecard": story},
-        export=langfuse_exporter(),
-    )
+_tracer = play.tracer  # kept under its old name for callers
 
 
 def _results_store(settings_path: Path) -> SQLiteEvaluationResults:
@@ -125,7 +116,12 @@ def commit() -> str | None:
     return found.stdout.strip() or None
 
 
-def stamp(agent_settings: Path, grader_settings: Path | None, settings: Path | None = None) -> dict:
+def stamp(
+    agent_settings: Path,
+    grader_settings: Path | None,
+    settings: Path | None = None,
+    people_settings: Path | None = None,
+) -> dict:
     """What a run was produced by: app commit, the agent's prompt version, the models and the
     version fingerprint (release plan R1) of the service in `settings` played with this agent
     file, so the release gate can tell which version the run tested."""
@@ -139,6 +135,7 @@ def stamp(agent_settings: Path, grader_settings: Path | None, settings: Path | N
         "prompt_version": PROMPT_VERSION,
         "agent_model": model(agent_settings),
         "grader_model": model(grader_settings) if grader_settings else None,
+        "people_model": model(people_settings) if people_settings else None,  # AV5
     } | (_fingerprint(settings, agent_settings) if settings is not None else {})
 
 
@@ -189,36 +186,28 @@ def _run(stories, args) -> int:
     output = args.output or Path("data/evaluation") / datetime.now().strftime("%Y%m%dT%H%M%S")
     output.mkdir(parents=True)
 
-    def agent_settings(folder: Path) -> Path:
-        path = runner.settings_copy(args.agent_settings, folder, "coordination-decision.toml")
-        settings = load_geo_settings(path)
-        if not settings.usage_ledger.is_file():
-            UsageLedger.initialize(settings.usage_ledger, settings.total_usage_usd)
-        return path
+    if args.parallel < 1:
+        raise SystemExit("--parallel must be 1 or more")
+    jobs = [play.job(story, n, output, args) for story in stories for n in range(1, args.tries + 1)]
+    summaries = {}
+    if args.parallel == 1:
+        for work in jobs:
+            summaries[(work["story"]["story"], work["number"])] = play.one(work)
+    else:
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor, as_completed
 
-    def factory(store, messaging, company, policy, clock):
-        folder = company.settings.application_database.parent
-        return live_coordinator(
-            store,
-            messaging,
-            company,
-            policy,
-            agent_settings(folder),
-            actor_reference=ACTOR,
-            clock=clock,
-        )
-
-    results = asyncio.run(
-        runner.run(
-            stories,
-            args.tries,
-            output,
-            factory=factory,
-            people_for=lambda folder: ModelPeople(agent_settings(folder)),
-            base_settings=args.simulator_settings,
-            traced=_tracer,
-        )
-    )
+        context = multiprocessing.get_context("spawn")  # a clean process for every worker
+        with ProcessPoolExecutor(max_workers=args.parallel, mp_context=context) as pool:
+            running = {pool.submit(play.one, work): work for work in jobs}
+            for done in as_completed(running):
+                work = running[done]
+                summaries[(work["story"]["story"], work["number"])] = done.result()
+                print(
+                    f"{len(summaries)}/{len(jobs)} {work['story']['story']} try-{work['number']}",
+                    flush=True,
+                )
+    results = play.results(stories, args.tries, summaries)
     graded = None
     if args.grade:
         grader_settings = load_geo_settings(
@@ -233,6 +222,7 @@ def _run(stories, args) -> int:
         args.agent_settings,
         args.grader_settings if args.grade else None,
         args.settings,
+        args.people_settings,
     )
     (output / "results.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=1, default=str), encoding="utf-8"

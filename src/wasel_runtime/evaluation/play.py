@@ -1,0 +1,97 @@
+"""One live scorecard try, in a process of its own (owner, 2026-11-25, AV4 and AV5).
+
+Tries run side by side in separate processes: each try already has its own simulated company,
+databases, usage ledgers and trace store, and a process keeps tracing and caches apart too. A
+job is plain data, so it crosses into a fresh (`spawn`) process.
+
+The agent plays from `agent_settings`; the invented people from `people_settings` (AV5), so a
+change to the agent's model never changes who it talks to.
+"""
+
+import asyncio
+from pathlib import Path
+
+from wasel_runtime.evaluation import runner
+
+
+def tracer(folder: Path, story: str):
+    """Each live try is traced in its folder and, with the Langfuse keys, in Langfuse."""
+    from wasel_runtime.tracing import configure, langfuse_exporter, version_stamp
+
+    return configure(
+        folder / "spans.sqlite3",
+        record_content=True,
+        stamp=version_stamp() | {"scorecard": story},
+        export=langfuse_exporter(),
+    )
+
+
+def agent_copy(agent_settings: Path, folder: Path) -> Path:
+    return _copy(agent_settings, folder, "coordination-decision.toml")
+
+
+def people_copy(people_settings: Path, folder: Path) -> Path:
+    return _copy(people_settings, folder, "scorecard-people.toml")
+
+
+def _copy(base: Path, folder: Path, name: str) -> Path:
+    from wasel_runtime.geography.settings import load_geo_settings
+    from wasel_runtime.geography.usage import UsageLedger
+
+    path = runner.settings_copy(Path(base), folder, name)
+    settings = load_geo_settings(path)
+    if not settings.usage_ledger.is_file():
+        UsageLedger.initialize(settings.usage_ledger, settings.total_usage_usd)
+    return path
+
+
+def job(story: dict, number: int, output: Path, args) -> dict:
+    """The plain-data description of try `number` (1-based) of `story`."""
+    return {
+        "story": story,
+        "number": number,
+        "folder": str(output / story["story"] / f"try-{number}"),
+        "agent_settings": str(Path(args.agent_settings).resolve()),
+        "people_settings": str(Path(args.people_settings).resolve()),
+        "simulator_settings": str(Path(args.simulator_settings).resolve()),
+    }
+
+
+def one(work: dict) -> dict:
+    """Play one try to its stopping point and return its summary (`runner.summarise`)."""
+    from wasel_runtime.coordination_agent import live_coordinator
+    from wasel_runtime.evaluation.people import ModelPeople
+    from wasel_runtime.evaluation.session import ACTOR
+
+    agent, people = Path(work["agent_settings"]), Path(work["people_settings"])
+
+    def factory(store, messaging, company, policy, clock):
+        folder = company.settings.application_database.parent
+        return live_coordinator(
+            store,
+            messaging,
+            company,
+            policy,
+            agent_copy(agent, folder),
+            actor_reference=ACTOR,
+            clock=clock,
+        )
+
+    return asyncio.run(
+        runner.play_story(
+            work["story"],
+            Path(work["folder"]),
+            factory=factory,
+            people_for=lambda folder: ModelPeople(people_copy(people, folder)),
+            base_settings=Path(work["simulator_settings"]),
+            traced=tracer,
+        )
+    )
+
+
+def results(stories: list[dict], tries: int, summaries: dict[tuple[str, int], dict]) -> list[dict]:
+    """Scored results in story order from summaries keyed by (story, try number)."""
+    return [
+        runner.score(story, [summaries[(story["story"], n)] for n in range(1, tries + 1)])
+        for story in stories
+    ]

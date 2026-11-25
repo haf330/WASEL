@@ -1208,8 +1208,11 @@ uv run python -m wasel_runtime.evaluation list --stories quick --tries 3
 uv run python -m wasel_runtime.evaluation run --stories quick --tries 3 --live [--grade]
 ```
 
-`list` makes no calls. `run --live` makes paid model calls (agent, played people and, with
-`--grade`, the grader), refuses unapproved endings unless `--allow-draft`, keeps its usage ledgers
+`list` makes no calls. Tries play side by side, each in its own process (`--parallel`, default 4;
+`1` plays them one by one; AV4), and the invented people play on their own model file
+(`--people-settings`, default `examples/scorecard-people.toml`; AV5), so changing the agent's
+model never changes who it talks to. `run --live` makes paid model calls (agent, played people
+and, with `--grade`, the grader), refuses unapproved endings unless `--allow-draft`, keeps its usage ledgers
 and traces in its output folder (default `data/evaluation/<time>`, with `results.json` and
 `report.md`), and needs `OPENROUTER_API_KEY` (from `--env-file`, default `.env`). Test data only:
 the stories never touch a real service's cases. A story may add an optional `customer` line, what the customer says

@@ -1,0 +1,57 @@
+# Model settings for the invented people the scorecard plays (owner, 2026-11-25, AV5). They are
+# kept apart from the agent's settings (examples/coordination-decision.toml) so a change to the
+# agent's model never changes who it talks to. `ModelPeople` plays at low reasoning with short
+# replies whatever is written here. Own usage ledger; no spending limit (owner, 2026-11-02).
+usage_ledger = "../data/scorecard-people-usage.sqlite3"
+diagnostics_file = "../logs/scorecard-people-diagnostics.jsonl"
+google_request_upper_usd = "0"
+provider_terms_checked = true
+pricing_checked_at = "2026-11-24T00:00:00Z"
+dataset = "synthetic"
+
+# Owner, 2026-11-24: OpenAI first, then Azure, then Claude Haiku. A route that fails on
+# the provider's side (an access refusal included) moves to the next one.
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "openai"
+response_provider = "OpenAI"
+zero_data_retention = false  # owner direction 2026-11-17; without it this route is refused
+input_usd_per_million = "0.125"
+output_usd_per_million = "0.5"
+max_output_tokens = 2000
+max_input_bytes = 150000
+token_parameter = "max_completion_tokens"
+reasoning_effort = "low"
+
+[[candidates]]
+model = "openai/gpt-6-luna"
+provider = "azure"
+response_provider = "Azure"
+input_usd_per_million = "0.125"
+output_usd_per_million = "0.5"
+max_output_tokens = 2000
+max_input_bytes = 150000
+token_parameter = "max_completion_tokens"
+reasoning_effort = "low"
+
+# Last route, a different model family (owner, 2026-11-24). Listed prices $0.10/M input
+# ($0.125/M cache write, used as the upper bound) and $0.50/M output, up to 100K tokens.
+[[candidates]]
+model = "anthropic/claude-haiku-5.5"
+provider = "anthropic"
+response_provider = "Anthropic"
+input_usd_per_million = "0.125"
+output_usd_per_million = "0.5"
+max_output_tokens = 2000
+max_input_bytes = 150000
+token_parameter = "max_tokens"
+reasoning_effort = "low"
+zero_data_retention = false
+
+# The same limits the people had when they played on the agent's file, so runs stay comparable.
+[limits]
+total_seconds = 600
+model_seconds = 120
+model_attempts = 24
+output_corrections = 2
+model_retries = 2
