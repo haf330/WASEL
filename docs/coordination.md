@@ -300,8 +300,13 @@ or pin they followed. It asks the agent to acknowledge the known obstacle and co
 destination before a retry. The driver gets a missing or unclear location, floor, flat or
 entrance from the customer, by calling them on this trip or using a location they already
 sent. The merchant is asked only if the driver cannot get it. A different address from the
-customer goes to the Branch Manager as an address change. Whether Talabetak drivers see the customer's number is
-unverified. The points decider's role limits say so; `roles.json` keeps
+customer goes to the Branch Manager as an address change. M193 (owner, 2026-11-25): on a
+rejected cancellation with the parcel back at the branch, when the customer's limits for the
+next attempt (such as when they can receive) are vague, the points cancellation card asks the
+driver who last tried (`ask` with that driver's `holder_step`) to call the customer and say what
+they said; the merchant is asked only if that driver cannot reach the customer or does not
+answer. While a driver still holds the parcel, the card keeps asking the merchant first.
+Whether Talabetak drivers see the customer's number is unverified. The points decider's role limits say so; `roles.json` keeps
 the 2026-11-13 call-request limit for "notes". There is no `check order_steps`: the company steps are read at every wake.
 
 For M191 pin relay, the points agent can include `confirmed_pin` on
