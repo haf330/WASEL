@@ -280,6 +280,12 @@ case (the hand to staff on an ask past 8 stays as a backstop). In a manager task
 2026-11-24) each person gets the manager's question and one follow-up, counted from the latest
 task; then they leave `ask` (code `task_question_limit` as a backstop), and a new task starts a
 fresh count. The decider sees the count under `question_rounds.manager_task`.
+The points agent also checks delivered requests to check with the customer across renewals.
+After two recognized non-answers to the same request for that person and point, it returns
+`task_check_repeated` and suggests updating the manager or pursuing another question.
+The comparison recognizes explicit check requests in supported wording and uses Beirut dates
+for relative days such as “today.” A different question on the point stays available under
+the usual caps, and new settled case evidence reopens the check.
 `wait_for_reply` is offered only while someone owes a reply, or the manager's decision or the
 decided step is awaited. A delay that must report loses watch and close.
 

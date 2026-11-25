@@ -247,6 +247,42 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().casefold()
 
 
+_CUSTOMER_CHECK = re.compile(
+    r"(?:^|[.!?] )(?:(?:will|would|could|can) you check|please check|have you (?:now )?checked)"
+    r" with the customer(?: now)?(?: and confirm)? whether (.+)$"
+)
+_AGREED_ATTEMPT = re.compile(r"^(?:you|they|we) agreed (?:on|to) (?:an|a delivery) attempt\b")
+_CHECK_NON_ANSWER = re.compile(
+    r"(?:ok|okay|not yet|i don't know|"
+    r"i (?:haven't|have not) checked(?: with (?:them|the customer))?(?: yet)?"
+    r"(?:,? so i don't know(?: if (?:we|they) agreed)?)?|"
+    r"بعد ما سألت الزبون|بعد ما تأكدت|ما بعرف|تمام)"
+)
+
+
+def customer_check(question: str) -> str | None:
+    """Compare explicit requests to check, keeping the fact and time they ask to confirm."""
+    match = _CUSTOMER_CHECK.search(normalize(question).rstrip("?"))
+    if match is None:
+        return None
+    return _AGREED_ATTEMPT.sub("agreed attempt", match[1])
+
+
+def check_non_answer(reply: str, earlier_replies: list[str]) -> bool:
+    """Recognize an unperformed check without discarding additional information."""
+    first, *rest = normalize(reply).rstrip(".!?؟").split(". ")
+    if _CHECK_NON_ANSWER.fullmatch(first) is None:
+        return False
+    if not rest:
+        return True
+    known = {
+        sentence
+        for text in earlier_replies
+        for sentence in normalize(text).rstrip(".!?؟").split(". ")
+    }
+    return all(sentence in known for sentence in rest)
+
+
 def check_updates(write: MemoryWrite, points: dict[str, Point], new_messages: dict[int, str]):
     """Problems that send the writer's answer back; empty when every update is acceptable."""
     problems = []

@@ -570,6 +570,127 @@ def test_the_task_limit_refuses_a_third_question_and_a_new_task_starts_afresh(
     assert driver_asks(play) == 4
 
 
+_KNOWS_THE_TIME = "Thanks. Did you and the customer agree on a time for the next delivery?"
+_CHECKS_THE_TIME = (
+    "Will you check with the customer and confirm whether they agreed to a delivery attempt"
+    " after 5 today?",
+    "Could you check with the customer now and confirm whether you agreed on a delivery attempt"
+    " after 5 today?",
+    "Have you now checked with the customer whether you agreed on an attempt after 5 today?",
+    "Thanks for letting me know. Could you check with the customer now and confirm whether you"
+    " agreed on an attempt after 5 today?",
+)
+_UNCHECKED = "I haven’t checked with them yet, so I don’t know."
+
+
+def renew_task(play, models, *decisions):
+    instruction = "I don’t know what to arrange. Please check and confirm the next step."
+    models.queue("read_decision", task("Check and confirm the next step."))
+    models.queue("decide", *decisions, WAIT)
+    asyncio.run(play.reply("manager", instruction))
+
+
+@pytest.fixture
+def repeated_task_check(tmp_path, models):
+    """Replay the merchant's wording from saved try 2 through the normal action loop."""
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.m["write_memory"].default = {"updates": []}
+    models.queue(
+        "decide",
+        on("new: whether a next delivery time was agreed", "merchant", _KNOWS_THE_TIME),
+        WAIT,
+    )
+    asyncio.run(play.reply("holder", "I called at 10, no answer."))
+    models.queue("decide", act("report_to_manager"))
+    models.queue("write_report", REPORT)
+    asyncio.run(play.reply("merchant", "I don’t know if we agreed. They’ll be home after 5 today."))
+    renew_task(play, models, on("X1", "merchant", _CHECKS_THE_TIME[0]))
+    # The manager renews the task while the merchant's first check is still pending.
+    renew_task(play, models)
+    models.queue("decide", on("X1", "merchant", _CHECKS_THE_TIME[1]), WAIT)
+    asyncio.run(
+        play.reply(
+            "merchant",
+            "I haven’t checked with them yet, so I don’t know if they agreed. "
+            "They’ll be home after 5 today.",
+        )
+    )
+    return play
+
+
+@pytest.mark.parametrize("second_reply", [_UNCHECKED, "بعد ما سألت الزبون."])
+def test_repeated_customer_check_refuses_saved_asks_and_moves_on_after_restart(
+    repeated_task_check, models, second_reply
+):
+    play = repeated_task_check
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("merchant", second_reply))
+    play.store = tool.SQLiteCoordinationStore(
+        tool.SQLiteDatabase(play.store.database.path, dataset="synthetic")
+    )
+
+    renew_task(
+        play,
+        models,
+        on("X1", "merchant", _CHECKS_THE_TIME[2]),
+        act("update_manager", note="The merchant hasn't confirmed an agreed attempt."),
+    )
+    assert trace(play, "action_result")[-3]["code"] == "task_check_repeated"
+    update = trace(play, "action_result")[-2]
+    assert (update["tool"], update["outcome"]) == ("update_manager", "done")
+    assert update["message"] is not None
+    renew_task(play, models, on("X1", "merchant", _CHECKS_THE_TIME[3]))
+    assert trace(play, "action_result")[-2]["code"] == "task_check_repeated"
+    merchant_asks = [a["question"] for a in trace(play, "open_asked") if a["to"] == "merchant"]
+    assert merchant_asks == [_KNOWS_THE_TIME, *_CHECKS_THE_TIME[:2]]
+
+
+def test_repeated_customer_check_allows_distinct_question_and_recipient(
+    repeated_task_check, models
+):
+    play = repeated_task_check
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("merchant", _UNCHECKED))
+
+    different = "Could you check with the customer whether they prefer tomorrow instead?"
+    renew_task(
+        play,
+        models,
+        on("X1", "merchant", different),
+        on("X1", "parcel_holder", _CHECKS_THE_TIME[2]),
+    )
+    assert [a["question"] for a in trace(play, "open_asked")[-2:]] == [
+        different,
+        _CHECKS_THE_TIME[2],
+    ]
+
+
+def test_new_settled_evidence_reopens_customer_check(repeated_task_check, models):
+    play = repeated_task_check
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("merchant", _UNCHECKED))
+    quote = "The customer texted me that 17:30 works today."
+
+    def new_evidence(_):
+        (message,) = models.m["write_memory"].seen[-1]["new_replies"]
+        return {"updates": [settle("A3", message["number"], quote)]}
+
+    models.m["write_memory"].default = new_evidence
+    models.queue("decide", on("X1", "merchant", _CHECKS_THE_TIME[2]), WAIT)
+    asyncio.run(play.reply("holder", quote))
+    assert trace(play, "open_asked")[-1]["question"] == _CHECKS_THE_TIME[2]
+
+
+def test_customer_check_about_today_can_be_asked_on_a_new_day(repeated_task_check, models):
+    play = repeated_task_check
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("merchant", _UNCHECKED))
+
+    play.company.state.advance(24 * 3600)
+    renew_task(play, models, on("X1", "merchant", _CHECKS_THE_TIME[2]))
+    assert trace(play, "open_asked")[-1]["question"] == _CHECKS_THE_TIME[2]
+
+
 def test_an_ok_from_someone_else_does_not_reopen_a_try_again(tmp_path, models):
     """Owner, 2026-11-24 ("Yes, do both"): in a run the merchant's "ok" and "I haven't checked"
     each reopened the driver's try-again request."""

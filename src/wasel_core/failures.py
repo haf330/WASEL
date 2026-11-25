@@ -371,6 +371,7 @@ REFUSAL_CODES = {
     "bad_text": "The message text failed the message check, for example stray letters.",
     "not_committed": "The cited words showed availability or an offer, not a commitment.",
     "task_question_limit": "The person already had the task's question and one follow-up.",
+    "task_check_repeated": "The person already had two requests to make the same customer check.",
     "rounds_used": "The person already had their questions before the report.",
     "enough_to_act": "The case already had enough to act; no more questions.",
     "case_question_limit": "The case reached its question limit and went to staff.",

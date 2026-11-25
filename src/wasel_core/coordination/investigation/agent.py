@@ -1075,6 +1075,93 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     def _task_limits_apply(self, tools, stage) -> bool:
         return self._points_mode() and stage == "investigating" and bool(self._manager_task(tools))
 
+    def _repeated_customer_check(self, tools, thread, ask) -> bool:
+        """M189: carry delivered checks across renewals of the manager's task."""
+        requested = case_points.customer_check(ask.question)
+        if requested is None or ask.kind != "question":
+            return False
+        point = self._points(tools).get((ask.point or "").strip())
+        if point is None:
+            return False
+        trace = tools.store.case_trace(tools.merchant_id, tools.case.case_id)
+        labels = {point.id}
+        added = [e.data["label"] for e in trace if e.kind == "point_added"]
+        if point.added and added.count(point.label) == 1:
+            labels.add(f"new: {point.label}")
+        started = next(e.recorded_at for e in trace if e.kind == "manager_task")
+        # A new fact may make it worth checking again. Count only evidence backed by a new
+        # incoming message. Repeated quotes and task renewals leave the count in place.
+        messages = tools._messages()
+        incoming_at = {
+            str(m.message_id): m.received_at for m in messages if isinstance(m, InboundMessage)
+        }
+        received = {
+            e.data["number"]: incoming_at[e.data["message_id"]]
+            for e in trace
+            if e.kind == "open_message_identity" and e.data["message_id"] in incoming_at
+        }
+        settled = set()
+        for event in trace:
+            if event.kind != "point_update" or event.data.get("state") != "settled":
+                continue
+            evidence = (event.data["point"], case_points.normalize(event.data.get("quote") or ""))
+            at = received.get(event.data.get("message"))
+            if evidence[1] and at is not None and evidence not in settled:
+                started = max(started, at)
+                settled.add(evidence)
+
+        # The saved send plan ties the point and exact question to its delivered message.
+        # Include staff-confirmed sends once, from when staff confirmed delivery.
+        confirmed = {
+            e.data["message_id"]: e.recorded_at
+            for e in trace
+            if e.kind == "send_confirmed_by_staff"
+        }
+        deliveries, replies = [], []
+        for message in messages:
+            if message.thread_id != thread.thread_id:
+                continue
+            if isinstance(message, InboundMessage):
+                replies.append(message)
+                continue
+            at = (
+                message.claimed_at
+                if message.state == OutboundState.SENT
+                else confirmed.get(str(message.message_id))
+            )
+            if at is None or at < started or not message.follow_up:
+                continue
+            for record in json.loads(message.follow_up).get("records", ()):
+                if record["kind"] == "open_asked":
+                    deliveries.append((at, record["data"]))
+
+        unanswered = 0
+        next_ask = None
+        relative_day = re.search(r"\b(?:today|tomorrow|tonight)\b", requested)
+        local_day = tools.clock().astimezone(BEIRUT).date()
+        for at, question in sorted(deliveries, key=lambda item: item[0], reverse=True):
+            end, next_ask = next_ask, at
+            if relative_day and at.astimezone(BEIRUT).date() != local_day:
+                break
+            about = question["about"].strip()
+            if about.lower().startswith("new:"):
+                about = f"new: {about[4:].strip()}"
+            if about not in labels or (
+                case_points.customer_check(question["question"]) != requested
+            ):
+                continue
+            answers = [
+                r for r in replies if at <= r.received_at and (end is None or r.received_at < end)
+            ]
+            if not answers or not case_points.check_non_answer(
+                answers[-1].text, [r.text for r in replies if r.received_at < at]
+            ):
+                break
+            unanswered += 1
+            if unanswered >= case_points.ASKS_AFTER_A_NON_ANSWER:
+                return True
+        return False
+
     def _limits_apply(self, tools, stage) -> bool:
         return (
             self._points_mode()
@@ -2024,7 +2111,9 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             guarded = await self._ask_with_points(case, tools, stage, [question])
             if guarded is not None:
                 return guarded
-            problems = await self._ask(case, tools, question)
+            problems = await self._ask(
+                case, tools, question, manager_task=self._task_limits_apply(tools, stage)
+            )
             if not problems:
                 self._record_point_asked(case, tools, question.point.strip())
             return problems
@@ -2473,7 +2562,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             ]
         return []
 
-    async def _ask(self, case, tools, ask) -> list[str]:
+    async def _ask(self, case, tools, ask, *, manager_task=False) -> list[str]:
         """The question goes out as the decider wrote it. Code adds the order number and fixed
         parts; a translate call gives the Arabic when the person's language is not known yet
         (owner, 2026-11-12).
@@ -2535,6 +2624,19 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     "reply_pending",
                     f"The {ask.to} has not answered your last question yet: one open question per "
                     f"person.",
+                )
+            ]
+        if (
+            manager_task
+            and thread is not None
+            and self._repeated_customer_check(tools, thread, ask)
+        ):
+            return [
+                refuse(
+                    "task_check_repeated",
+                    f"The {role.value} has already been asked twice to make this customer check "
+                    "and has given no result. Tell the manager what remains unconfirmed "
+                    "(`update_manager`), or pursue a different useful question.",
                 )
             ]
         text = ask.question.strip()
