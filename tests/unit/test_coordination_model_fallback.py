@@ -123,3 +123,36 @@ def test_when_every_provider_is_rate_limited_the_failure_stays_temporary(monkeyp
     with pytest.raises(DependencyFailure) as failure:
         run(handler, monkeypatch)
     assert failure.value.temporary
+
+
+def test_text_limits_reach_the_provider_as_a_rule_not_a_cap(monkeypatch):
+    """2026-11-25: a strict provider stopped two driver requests at exactly 160 characters,
+    mid-sentence. The limit goes as words in the description; our validation keeps it."""
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content)["response_format"]["json_schema"]["schema"])
+        return httpx.Response(200, json=answer("OpenAI"))
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "SECRET-ROUTER-KEY")
+    schema = {
+        "type": "object",
+        "properties": {"request": {"type": "string", "maxLength": 160, "description": "Ask."}},
+    }
+    model = LiveCoordinationModel(
+        load_geo_settings(SETTINGS),
+        transport=httpx.MockTransport(handler),
+        schema={"type": "object"},
+        schema_name="length_check",
+    ).with_schema(schema, "length_check")
+
+    async def scenario():
+        context = EvaluationContext(GeographicLimits(model_retries=1), UsageAllowance())
+        context.start_model()
+        return await model.complete([{"role": "user", "content": "x"}], context)
+
+    asyncio.run(scenario())
+    (request,) = [p["properties"]["request"] for p in sent]
+    assert "maxLength" not in request
+    assert request["description"] == "Ask. At most 160 characters; end with a complete sentence."
+    assert schema["properties"]["request"]["maxLength"] == 160  # the caller's schema is unchanged

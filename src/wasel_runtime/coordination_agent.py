@@ -33,6 +33,27 @@ ROUTER_MAX_OUTPUT_TOKENS = 900
 ROUTER_AGREEING_TRIES = 3
 
 
+def without_length_caps(value):
+    """The schema sent to the provider, with each text's `maxLength` moved into its description.
+
+    Strict providers enforce `maxLength` by stopping the text at the limit, mid-sentence: two
+    driver requests ended "…tell us what you" and "…otherwise, let me." at exactly 160
+    characters (2026-11-25). The limit stays in our own validation, which sends an over-long
+    answer back to be shortened, so a person never gets a cut-off sentence."""
+    if isinstance(value, list):
+        return [without_length_caps(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    value = {k: without_length_caps(v) for k, v in value.items()}
+    limit = value.pop("maxLength", None)
+    if limit is not None:
+        rule = f"At most {limit} characters; end with a complete sentence."
+        value["description"] = (
+            f"{value['description']} {rule}" if value.get("description") else rule
+        )
+    return value
+
+
 class LiveCoordinationModel:
     def __init__(
         self,
@@ -48,13 +69,13 @@ class LiveCoordinationModel:
         self.endpoints = settings.candidates
         self.endpoint = settings.candidates[0]
         self.transport = transport
-        self.schema = schema
+        self.schema = without_length_caps(schema)
         self.schema_name = schema_name
 
     def with_schema(self, schema: dict, schema_name: str):
         """Per-call schema selection without changing another case's shared model instance."""
         selected = copy(self)
-        selected.schema, selected.schema_name = schema, schema_name
+        selected.schema, selected.schema_name = without_length_caps(schema), schema_name
         return selected
 
     async def complete(self, messages: list[dict], context: EvaluationContext) -> str:

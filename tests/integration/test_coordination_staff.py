@@ -392,7 +392,7 @@ def test_live_adapter_uses_staff_schema_for_one_call_only(monkeypatch):
     import httpx
 
     from wasel_core.geography.execution import EvaluationContext, GeographicLimits
-    from wasel_runtime.coordination_agent import LiveCoordinationModel
+    from wasel_runtime.coordination_agent import LiveCoordinationModel, without_length_caps
     from wasel_runtime.geography.openrouter import strict_schema
     from wasel_runtime.geography.settings import load_geo_settings
 
@@ -438,8 +438,11 @@ def test_live_adapter_uses_staff_schema_for_one_call_only(monkeypatch):
             )
         )
     assert "branch_staff" in str(bodies[0]["response_format"]["json_schema"]["schema"])
-    assert bodies[1]["response_format"]["json_schema"]["schema"] == strict_schema(original)
-    assert live.schema == original and live.schema_name == "investigation_decide"
+    assert bodies[1]["response_format"]["json_schema"]["schema"] == strict_schema(
+        without_length_caps(original)
+    )
+    assert live.schema == without_length_caps(original)
+    assert live.schema_name == "investigation_decide"
     assert len(reserved) == 2
 
 
