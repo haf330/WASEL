@@ -247,6 +247,14 @@ settings file (`--settings`) and the same agent model file. A run is refused bef
 when `--simulator-settings` (what the stories play) has other coordination limits or timings than
 `--settings`. The gate reads every saved run of a version, however many other runs came since.
 
+**Version on coordination cases** (EV17, 2026-11-25): every wake of the service's coordination
+agent records the service's fingerprint in the case trace (`wake_started`, `version`).
+`releases.case_version(trace, releases.released_as(database))` says which version a case belongs
+to: the version of its last wake (the one that reported or closed it, or the latest one on an open
+case), whether it is `mixed` (its wakes ran on different versions, e.g. a redeploy mid-case), and
+whether it is `production` (a numbered release). Cases from an unreleased development version, or
+from before this change, are not production. No page reads it yet.
+
 **Switches** on the operations page ("Version and release"), each recorded with the typed name,
 time and an optional reason, the latest deciding (`wasel_runtime.controls`): the coordination
 agent for everyone or per merchant (off: the agent takes no step and sends nothing; company

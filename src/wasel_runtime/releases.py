@@ -77,6 +77,28 @@ def released_as(database) -> dict[str, str]:
     }
 
 
+def case_version(trace, released: dict[str, str]) -> dict:
+    """EV17 (owner, 2026-11-25): which agent version a coordination case belongs to.
+
+    Each wake of the service's agent records the service's version. A case belongs to the
+    version of its last wake: the one that reported or closed it, or, while it is open, the
+    latest one that worked on it. It is `mixed` when its wakes ran on different versions (a
+    redeploy in the middle of a case). Only a numbered release (`released_as`) is production;
+    a case of an unreleased development version, or with no recorded version, is not."""
+    stamped = [
+        event.data["version"]
+        for event in trace
+        if event.kind == "wake_started" and event.data.get("version")
+    ]
+    last = stamped[-1] if stamped else None
+    return {
+        "fingerprint": last,
+        "agent_version": released.get(last) if last else None,
+        "mixed": len(set(stamped)) > 1,
+        "production": last in released,
+    }
+
+
 def mark_released(database, runs: list[dict]) -> list[dict]:
     """Add `released_as` to each run whose version was later released with a number."""
     found = released_as(database)

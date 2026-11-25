@@ -4,6 +4,8 @@ the page. No paid call."""
 
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -85,6 +87,54 @@ def test_a_test_run_and_the_service_carry_the_same_fingerprint(world):  # noqa: 
         service.tracing.flush()
         (first,) = service.tracing.store.recent(1)
         assert first["attributes"]["wasel.version.fingerprint"] == service.version["fingerprint"]
+
+
+def test_each_agent_wake_records_the_service_version(world):  # noqa: F811
+    """EV17 (owner, 2026-11-25): a real case can be counted under the version that worked it."""
+    service = world.service
+    seed(world.company, DRIVER, "delay")
+    service.coordinate_once()
+    with service.database.transaction() as db:
+        merchant, case_id = db.execute(
+            "SELECT merchant_id, case_id FROM coordination_cases"
+        ).fetchone()
+    trace = service.coordinator.store.case_trace(merchant, UUID(case_id))
+    wakes = [e for e in trace if e.kind == "wake_started"]
+    assert wakes and all(e.data["version"] == service.version["fingerprint"] for e in wakes)
+    # Not released yet: a development version's case is not production.
+    found = releases.case_version(trace, releases.released_as(service.database))
+    assert found == {
+        "fingerprint": service.version["fingerprint"],
+        "agent_version": None,
+        "mixed": False,
+        "production": False,
+    }
+
+
+def test_a_case_belongs_to_its_last_wake_and_a_redeploy_makes_it_mixed():
+    def wake(version=None):
+        data = {"reason": "reply"} | ({"version": version} if version else {})
+        return SimpleNamespace(kind="wake_started", data=data)
+
+    other = SimpleNamespace(kind="asked", data={"version": "ignored"})
+    released = {"v1": "0.1", "v2": "0.2"}
+    assert releases.case_version([wake("v1"), other, wake("v1")], released) == {
+        "fingerprint": "v1",
+        "agent_version": "0.1",
+        "mixed": False,
+        "production": True,
+    }
+    mixed = releases.case_version([wake("v1"), wake("v2")], released)
+    assert mixed["agent_version"] == "0.2" and mixed["mixed"] and mixed["production"]
+    dev = releases.case_version([wake("v1"), wake("dev")], released)
+    assert dev["agent_version"] is None and dev["mixed"] and not dev["production"]
+    # Cases from before EV17 have no recorded version.
+    assert releases.case_version([wake()], released) == {
+        "fingerprint": None,
+        "agent_version": None,
+        "mixed": False,
+        "production": False,
+    }
 
 
 # R2: switches

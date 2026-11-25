@@ -268,6 +268,9 @@ class Service:
                 self.coordinator.case_held = lambda case_id: (
                     case_actions.held(self, case_id) is not None
                 )
+            agent = getattr(self.coordinator, "agent", None)
+            if hasattr(agent, "version"):  # EV17: each wake records the version that ran it
+                agent.version = self.version["fingerprint"]
             if hasattr(self.coordinator, "configure_concurrency"):
                 self.coordinator.configure_concurrency(
                     person_locks=self.person_locks,

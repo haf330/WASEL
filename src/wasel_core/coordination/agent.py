@@ -150,6 +150,9 @@ class CaseAgentBase:
 
     prompt_version = "coordination-agent"
     supports_delay_triggers = False
+    # EV17 (owner, 2026-11-25): the service sets its version fingerprint here, and every wake
+    # records it, so a case can be counted under the agent version that worked on it.
+    version: str | None = None
 
     def __init__(
         self,
@@ -183,7 +186,8 @@ class CaseAgentBase:
             trace=lambda kind, **data: self._trace(case, kind, **data),
         )
         context = EvaluationContext(self.limits, self.allowance)
-        self._trace(case, "wake_started", reason=wake.reason, reference=wake.reference)
+        stamp = {"version": self.version} if self.version else {}
+        self._trace(case, "wake_started", reason=wake.reason, reference=wake.reference, **stamp)
         outcome = WakeOutcome("failed", "evaluation_timeout")
         try:
             async with asyncio.timeout(context.remaining()):
