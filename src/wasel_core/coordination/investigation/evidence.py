@@ -2,9 +2,48 @@
 
 import hashlib
 import json
+import re
+from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation
-from wasel_core.domain.coordination import InboundMessage, OutboundState
+from wasel_core.domain.coordination import CoordinationRole, InboundMessage, OutboundState
+
+URL = re.compile(r"""https?://[^\s<>"']+""", re.IGNORECASE)
+
+
+def _is_maps_url(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    host = parts.netloc.lower()
+    if host in {"maps.app.goo.gl", "maps.google.com"}:
+        return bool(parts.path.strip("/") or parts.query)
+    if host == "goo.gl":
+        return parts.path.startswith("/maps/")
+    return host in {"google.com", "www.google.com"} and (
+        parts.path == "/maps" or parts.path.startswith("/maps/")
+    )
+
+
+def without_map_links(text: str) -> str:
+    return URL.sub(lambda match: "" if _is_maps_url(match[0]) else match[0], text).strip()
+
+
+def _address_key(value: str) -> str:
+    return " ".join(value.casefold().replace(",", " ").split())
+
+
+@dataclass(frozen=True)
+class AttributedPin:
+    address: str
+    entrance: str | None
+    url: str
+    relay: str
+
+    def lines(self) -> str:
+        return "\n".join(part for part in (self.address, self.entrance, self.url) if part)
 
 
 def version(values):
@@ -12,6 +51,59 @@ def version(values):
 
 
 class EvidenceMixin:
+    def _confirmed_pin(self, tools, pin, *, changed_address: bool) -> AttributedPin | str:
+        participants = tools._participants()
+        numbers = self._message_numbers(tools)
+        for message in tools._messages():
+            if (
+                isinstance(message, InboundMessage)
+                and numbers[str(message.message_id)] == pin.source.message
+            ):
+                break
+        else:
+            return (
+                "The pin needs an attributed reply in this case. "
+                "Ask the driver to confirm what the customer supplied."
+            )
+        role = participants[message.thread_id].role
+        if role not in (CoordinationRole.PARCEL_HOLDER, CoordinationRole.MERCHANT):
+            return (
+                "The pin needs the driver's or merchant's account of what the customer confirmed."
+            )
+        relay = "driver" if role == CoordinationRole.PARCEL_HOLDER else "merchant"
+        quote = URL.sub("", pin.source.quote)
+        # The model identifies what the words mean. Code checks that they come from this
+        # attributed reply and that the reply identifies a single link to carry verbatim.
+        urls = set(URL.findall(message.text))
+        url = next(iter(urls)) if len(urls) == 1 else None
+        if (
+            pin.source.quote not in message.text
+            or pin.address not in quote
+            or (pin.entrance and pin.entrance not in quote)
+            or url is None
+            or not _is_maps_url(url)
+        ):
+            return (
+                f"Ask the {relay} to clarify which pin the customer confirmed "
+                "and its street address."
+            )
+        record = (getattr(tools, "open_detail_values", None) or {}).get("current") or {}
+        recorded_address = record.get("address")
+        if not recorded_address:
+            return (
+                "The recorded street address is unavailable. Establish it before "
+                "directing delivery or reporting an address change."
+            )
+        same_address = _address_key(pin.address) == _address_key(recorded_address)
+        if same_address and changed_address:
+            return "This is the recorded address. Use the confirmed detail with the driver."
+        if not same_address and not changed_address:
+            return (
+                "This differs from the recorded address. If the customer confirmed a change, "
+                "report it to the Branch Manager for approval. If unclear, ask the source."
+            )
+        return AttributedPin(pin.address, pin.entrance, url, relay)
+
     async def _load_confirm_values(self, tools):
         details = await tools._details()
         tools.open_detail_values = (

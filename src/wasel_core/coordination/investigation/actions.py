@@ -18,7 +18,7 @@ from typing import Literal, Union
 
 from pydantic import Field, ValidationError, create_model
 
-from wasel_core.domain.records import Record
+from wasel_core.domain.records import Record, Text
 from wasel_core.failures import REFUSAL_CODES
 
 MAX_QUESTION_CHARS = 160
@@ -52,6 +52,29 @@ class LikelyAnswer(Record):
 class AgreementQuote(Record):
     message: int = Field(strict=True, gt=0)
     quote: str = Field(min_length=1, max_length=800)
+
+
+class ConfirmedPin(Record):
+    source: AgreementQuote = Field(
+        description="The case message and exact words confirming the customer's destination."
+    )
+    address: Text = Field(
+        max_length=300, description="The full street address verbatim from the confirmation."
+    )
+    entrance: Text | None = Field(
+        default=None,
+        max_length=200,
+        description="Any confirmed entrance detail verbatim from the confirmation.",
+    )
+
+
+DRIVER_PIN = Field(
+    default=None,
+    description=(
+        "Required when directing the driver to a customer-confirmed pin at the recorded "
+        "address. Cite the confirmation containing the pin. The link is copied by code."
+    ),
+)
 
 
 class Agreement(Record):
@@ -106,6 +129,7 @@ class RequestCall(Record):
     holder_step: int | None = None
     point: str = Field(max_length=200)
     request: str = Field(max_length=MAX_QUESTION_CHARS)
+    confirmed_pin: ConfirmedPin | None = DRIVER_PIN
 
 
 class AnswerPerson(Record):
@@ -116,6 +140,7 @@ class AnswerPerson(Record):
     to: str
     holder_step: int | None = None
     note: str = Field(max_length=800)
+    confirmed_pin: ConfirmedPin | None = DRIVER_PIN
 
 
 class UpdateManager(Record):
@@ -131,6 +156,13 @@ class ReportToManager(Record):
     the messages; say in `thinking` why you report now."""
 
     tool: Literal["report_to_manager"]
+    confirmed_pin: ConfirmedPin | None = Field(
+        default=None,
+        description=(
+            "Required for a customer-confirmed pin at a different address. Cite the "
+            "confirmation containing the pin. Code includes it in the approval request."
+        ),
+    )
 
 
 class DelayReportToManager(ReportToManager):

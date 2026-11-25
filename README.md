@@ -59,6 +59,10 @@ Checked on 2026-11-24: the order above and a three-message delay case cost about
 Data, usage records and logs stay in `data/demo/`, so the test chat's spending line shows only
 the demo; delete that folder to start fresh.
 
+The points coordination agent can relay a customer-confirmed Google Maps pin cited
+from a case reply. It includes the street address and any cited entrance detail for
+the driver, or requests Branch Manager approval for a changed address.
+
 ### 3. Evaluate the coordination agent
 
 The scorecard plays 38 invented stories (late deliveries, refusals, wrong numbers, delays)

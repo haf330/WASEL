@@ -23,9 +23,13 @@ class ProgressMixin:
         current = self._check_version(tools)
         return {tool: data for tool, data in latest.items() if data.get("input_version") == current}
 
-    async def _send(self, case, tools, role, holder_step, written, kind, asks_to_act=None):
+    async def _send(
+        self, case, tools, role, holder_step, written, kind, asks_to_act=None, *, after=None
+    ):
         tools.open_last_send = None
-        problems = await super()._send(case, tools, role, holder_step, written, kind, asks_to_act)
+        problems = await super()._send(
+            case, tools, role, holder_step, written, kind, asks_to_act, after=after
+        )
         sent = tools.open_last_send
         if not problems and sent is not None and sent.state != OutboundState.SENT:
             self._trace(

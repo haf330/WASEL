@@ -11,13 +11,15 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from test_coordination_records import DRIVER, MERCHANT
-from test_coordination_staff import seed
+from test_coordination_staff import DELIVERY_MANAGER, seed
 from test_investigation_agent import Models, ask, step
+from test_investigation_points import STAFF, WAIT, act, on
 from test_service import Model
 from test_service_coordination import HOLDER, SHOP
 
 from wasel_core.domain.coordination import CoordinationRole, InboundMessage, OutboundMessage
 from wasel_core.domain.messaging import MessageChoice
+from wasel_core.domain.policy import BranchRecipient
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_runtime.http import create_app
 from wasel_runtime.service import UNKNOWN_SENDER, Service
@@ -34,6 +36,7 @@ APP_SECRET = "invented-app-secret"
 VERIFY = "invented-verify-token-01"
 MERCHANT_PHONE = "96170000001"
 DRIVER_PHONE = "96170000002"
+MANAGER_PHONE = "96170000003"
 STRANGER_PHONE = "96170000009"
 ATTEMPTED_POINT = {"latitude": 33.89123456789123, "longitude": 35.50123456789123}
 ATTEMPTED_LINK = (
@@ -41,6 +44,10 @@ ATTEMPTED_LINK = (
 )
 PASTED_LINK = ATTEMPTED_LINK + "&utm_source=Fixture#original"
 CONFIRMED_LINK = "https://www.google.com/maps/search/?api=1&query=33.897654321%2C35.507654321"
+RECORDED_ADDRESS = "12 Cedar Street, Beirut"
+CHANGED_ADDRESS = "27 Pine Avenue, Beirut"
+ENTRANCE = "blue door"
+PASTED_CONFIRMATION = CONFIRMED_LINK + "&utm_source=Invented%20Source#Fixture"
 
 
 def signed(body: dict | bytes) -> tuple[bytes, dict]:
@@ -63,7 +70,7 @@ def coordination_models():
 
 
 @pytest.fixture
-def bridge(simulator_settings, company, coordination_models):
+def bridge(simulator_settings, company, coordination_models, request):
     sent: list[dict] = []
 
     def meta(request: httpx.Request) -> httpx.Response:
@@ -71,18 +78,41 @@ def bridge(simulator_settings, company, coordination_models):
         sent.append(json.loads(request.content))
         return httpx.Response(200, json={"messages": [{"id": f"wamid.out-{len(sent)}"}]})
 
+    points = getattr(request, "param", "notes") == "points"
+    if points:
+        coordination_models.m["write_memory"].default = {"updates": []}
+
+        def next_action(_):
+            view = coordination_models.m["decide"].seen[-1]
+            return (
+                WAIT
+                if any(tool["tool"] == "wait_for_reply" for tool in view["your_tools"])
+                else STAFF
+            )
+
+        coordination_models.m["decide"].default = next_action
     settings = WhatsAppSettings(
         access_token="invented-token",
         phone_number_id="123",
         app_secret=APP_SECRET,
         verify_token=VERIFY,
-        phones={SHOP.recipient_reference: MERCHANT_PHONE, HOLDER.recipient_reference: DRIVER_PHONE},
+        phones={
+            SHOP.recipient_reference: MERCHANT_PHONE,
+            HOLDER.recipient_reference: DRIVER_PHONE,
+            DELIVERY_MANAGER.recipient_reference: MANAGER_PHONE,
+        },
     )
     SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
     database = SQLiteDatabase(simulator_settings.application_database, dataset="synthetic")
     channel = WhatsAppTestChannel(database, settings, transport=httpx.MockTransport(meta))
     settings_override = simulator_settings.model_copy(
-        update={"service": ServiceSettings(coordination_merchants=(MERCHANT,))}
+        update={
+            "service": ServiceSettings(coordination_merchants=(MERCHANT,)),
+            "coordination_memory": "points" if points else "notes",
+            "branch_managers": (BranchRecipient(branch_id="delivery", recipient=DELIVERY_MANAGER),)
+            if points
+            else simulator_settings.branch_managers,
+        }
     )
     service = Service(
         settings_override,
@@ -107,9 +137,21 @@ def open_order(bridge, company, coordination_models):
 
     def open_one():
         number = seed(company, DRIVER, "delay")
-        coordination_models.queue(
-            "decide", step("ask", ask=[ask("parcel_holder", "Which pin did you follow?")])
-        )
+        question = "Which pin did you follow?"
+        if service.settings.coordination_memory == "points":
+            company.coordination.set_order_details(
+                number,
+                {
+                    "address": RECORDED_ADDRESS,
+                    "customer_name": "Invented Customer",
+                    "customer_phone": "03 111222",
+                    "order_price": "10 USD",
+                },
+            )
+            opening = on("new: attempted location", "parcel_holder", question)
+        else:
+            opening = step("ask", ask=[ask("parcel_holder", question)])
+        coordination_models.queue("decide", opening)
         service.coordinate_once()
         (case,) = store.cases_for_order(MERCHANT, number)
         assert case.is_open
@@ -310,6 +352,253 @@ def test_old_pin_and_customer_confirmed_pin_keep_distinct_case_evidence(
         ("wamid.old-pin-context", attempted, reply_to, CoordinationRole.PARCEL_HOLDER, HOLDER),
         ("wamid.confirmed-pin", confirmed, merchant_reply_to, CoordinationRole.MERCHANT, SHOP),
     ]
+
+
+def pin_reply(bridge, phone, ref, message_id, quote, *, location=None):
+    if location is not None:
+        response = post(
+            bridge[0],
+            webhook(
+                phone,
+                f"{message_id}-native",
+                type="location",
+                context={"id": ref},
+                location=location,
+            ),
+        )
+        assert response.status_code == 200
+    post_reply(
+        bridge,
+        webhook(phone, message_id, type="text", context={"id": ref}, text={"body": quote}),
+    )
+
+
+def queue_from_case(models, quote, action):
+    """Find the source number in the actual decision view, after attribution and numbering."""
+    original = models.m["decide"].default
+
+    def choose(turn):
+        models.m["decide"].default = original
+        view = models.m["decide"].seen[-1]
+        message = next(m for m in view["messages"] if quote in m.get("text", ""))
+        return action(message["number"])
+
+    models.m["decide"].default = choose
+
+
+def pin_args(number, quote, address=RECORDED_ADDRESS, entrance=ENTRANCE):
+    return {"source": {"message": number, "quote": quote}, "address": address, "entrance": entrance}
+
+
+def attempt_pin(bridge, open_order, models):
+    case, reply_to = open_order()
+    models.queue(
+        "decide",
+        on("new: customer confirmation", "parcel_holder", "Can you call the customer for the pin?"),
+    )
+    pin_reply(
+        bridge,
+        DRIVER_PHONE,
+        reply_to,
+        "wamid.old",
+        "I followed the old pin to 8 Mill Lane and haven't tried the customer.",
+        location=ATTEMPTED_POINT,
+    )
+    sent = bridge[3]
+    assert "Can you call the customer for the pin?" in sent[-1]["text"]["body"]
+    assert sent[-1]["to"] == DRIVER_PHONE
+    assert not any(m["to"] == MERCHANT_PHONE for m in sent)
+    return case, f"wamid.out-{len(sent)}"
+
+
+@pytest.mark.parametrize("bridge", ["points"], indirect=True)
+@pytest.mark.parametrize("native", [True, False], ids=["native-driver", "pasted-merchant"])
+def test_confirmed_same_address_pin_reaches_driver_payload(
+    bridge, open_order, coordination_models, native, record_property
+):
+    models = coordination_models
+    case, ref = attempt_pin(bridge, open_order, models)
+    quote = f"The customer confirmed {RECORDED_ADDRESS} at the {ENTRANCE}."
+    request = "Please try delivery there this trip if you can. Tell me what happens."
+    if native:
+        queue_from_case(
+            models,
+            quote,
+            lambda number: act(
+                "request_call",
+                point="new: retry with confirmed entrance",
+                request=request,
+                confirmed_pin=pin_args(number, quote),
+            ),
+        )
+        pin_reply(
+            bridge,
+            DRIVER_PHONE,
+            ref,
+            "wamid.confirmed",
+            quote,
+            location={"latitude": 33.897654321, "longitude": 35.507654321},
+        )
+        link = CONFIRMED_LINK
+    else:
+        models.queue(
+            "decide",
+            on("new: customer destination", "merchant", "Can you get the pin from the customer?"),
+        )
+        pin_reply(
+            bridge,
+            DRIVER_PHONE,
+            ref,
+            "wamid.unreachable",
+            "I called. No answer. I can't get the pin.",
+        )
+        sent = bridge[3]
+        assert sent[-1]["to"] == MERCHANT_PHONE
+        assert "Can you get the pin from the customer?" in sent[-1]["text"]["body"]
+        ref = f"wamid.out-{len(sent)}"
+        models.queue("write_message", {"text": f"{request} {ATTEMPTED_LINK}"})
+        queue_from_case(
+            models,
+            quote,
+            lambda number: act(
+                "answer_person",
+                to="parcel_holder",
+                note=request,
+                confirmed_pin=pin_args(number, quote),
+            ),
+        )
+        pin_reply(bridge, MERCHANT_PHONE, ref, "wamid.confirmed", f"{quote} {PASTED_CONFIRMATION}")
+        link = PASTED_CONFIRMATION
+    payload = bridge[3][-1]
+    assert payload["to"] == DRIVER_PHONE
+    assert payload["text"]["body"] == (
+        f"SIMULATED - no real delivery\n{request}\n\n{RECORDED_ADDRESS}\n{ENTRANCE}\n{link}"
+    )
+    replies = case_replies(bridge[1].coordinator.store, case)
+    assert ATTEMPTED_LINK in replies[0].text and link in replies[-1].text
+    assert ATTEMPTED_LINK not in payload["text"]["body"]
+    record_property("m191_meta_payload", json.dumps(payload, ensure_ascii=False))
+
+
+@pytest.mark.parametrize("bridge", ["points"], indirect=True)
+def test_confirmed_changed_address_requires_manager_approval(
+    bridge, open_order, coordination_models, record_property
+):
+    models = coordination_models
+    case, ref = attempt_pin(bridge, open_order, models)
+    quote = f"I called. The customer moved and confirmed {CHANGED_ADDRESS} for delivery."
+    report = {
+        "problem_clear": True,
+        "record_and_delay": f"The order record shows {RECORDED_ADDRESS}.",
+        "agreement": "None.",
+        "driver_account": "The old pin took the driver to 8 Mill Lane.",
+        "customer_account": "The customer moved, according to the driver.",
+        "cause": f"The driver followed an old pin. The customer has moved. {ATTEMPTED_LINK}",
+        "this_trip": "The driver still has the parcel.",
+        "requests_and_results": "The driver called the customer and learned the new address.",
+        "limits": "The order change requires approval.",
+        "decision_needed": "Approve or decline the change.",
+        "suggestion": "Decide where to deliver.",
+    }
+    models.queue("write_report", report)
+
+    def try_driver_then_manager(number):
+        confirmed_pin = pin_args(number, quote, CHANGED_ADDRESS, entrance=None)
+        models.queue("decide", act("report_to_manager", confirmed_pin=confirmed_pin))
+        return act(
+            "request_call",
+            point="new: next delivery",
+            request="Please try the new address.",
+            confirmed_pin=confirmed_pin,
+        )
+
+    queue_from_case(models, quote, try_driver_then_manager)
+    first_send = len(bridge[3])
+    pin_reply(bridge, DRIVER_PHONE, ref, "wamid.changed", f"{quote} {PASTED_CONFIRMATION}")
+    payload = next(m for m in bridge[3][first_send:] if m["to"] == MANAGER_PHONE)
+    body = payload["text"]["body"]
+    assert (
+        f"Approve or decline delivery at {CHANGED_ADDRESS}. "
+        "The customer confirmed this address and pin through the driver."
+        f"\n{PASTED_CONFIRMATION}\n"
+    ) in body
+    assert ATTEMPTED_LINK not in body
+    assert not any(
+        PASTED_CONFIRMATION in m["text"]["body"]
+        for m in bridge[3][first_send:]
+        if m["to"] != MANAGER_PHONE
+    )
+    store = bridge[1].coordinator.store
+    (proposal,) = store.case_proposals(MERCHANT, case.case_id)
+    assert proposal.state == "pending"
+    record_property("m191_meta_payload", json.dumps(payload, ensure_ascii=False))
+
+
+@pytest.mark.parametrize("bridge", ["points"], indirect=True)
+@pytest.mark.parametrize("problem", ["ambiguous", "wrong-case", "attempted"])
+def test_unusable_pin_uses_case_clarification(
+    bridge, open_order, coordination_models, problem, record_property
+):
+    models = coordination_models
+    case, ref = attempt_pin(bridge, open_order, models)
+    store = bridge[1].coordinator.store
+    quote = f"The customer confirmed {RECORDED_ADDRESS} at the {ENTRANCE}."
+    if problem == "wrong-case":
+        other, other_ref = open_order()
+        pin_reply(bridge, DRIVER_PHONE, other_ref, "wamid.other", f"{quote} {PASTED_CONFIRMATION}")
+        (foreign,) = case_replies(store, other)
+        number = next(
+            e.data["number"]
+            for e in store.case_trace(MERCHANT, other.case_id)
+            if e.kind == "open_message_identity" and e.data["message_id"] == str(foreign.message_id)
+        )
+        inbound = "I heard back, but I still need to check which pin is right."
+    elif problem == "attempted":
+        (attempt,) = case_replies(store, case)
+        number = next(
+            e.data["number"]
+            for e in store.case_trace(MERCHANT, case.case_id)
+            if e.kind == "open_message_identity" and e.data["message_id"] == str(attempt.message_id)
+        )
+        inbound = f"{quote} {PASTED_CONFIRMATION}"
+    else:
+        number = None
+        inbound = f"{quote} {PASTED_CONFIRMATION} {ATTEMPTED_LINK}"
+
+    clarification = "Which exact pin did the customer confirm for this order?"
+
+    def relay(source_number):
+        return act(
+            "request_call",
+            point="new: retry",
+            request="Please try this pin.",
+            confirmed_pin=pin_args(source_number, quote),
+        )
+
+    ask_to_clarify = on("new: pin clarification", "parcel_holder", clarification)
+    if number is None:
+
+        def refused_then_ask(source_number):
+            models.queue("decide", ask_to_clarify)
+            return relay(source_number)
+
+        queue_from_case(models, quote, refused_then_ask)
+    else:
+        models.queue("decide", relay(number), ask_to_clarify)
+    first_send = len(bridge[3])
+    pin_reply(bridge, DRIVER_PHONE, ref, "wamid.unclear", inbound)
+    (payload,) = bridge[3][first_send:]
+    assert payload["to"] == DRIVER_PHONE
+    body = payload["text"]["body"]
+    assert clarification in body
+    assert ATTEMPTED_LINK not in body and PASTED_CONFIRMATION not in body
+    refused = [
+        e.data
+        for e in store.case_trace(MERCHANT, case.case_id)
+        if e.kind == "action_result" and e.data["tool"] == "request_call"
+    ]
+    assert len(refused) == 1 and refused[0]["outcome"] == "refused"
+    record_property("m191_meta_payload", json.dumps(payload, ensure_ascii=False))
 
 
 def test_meta_verification_needs_the_verify_token(bridge):

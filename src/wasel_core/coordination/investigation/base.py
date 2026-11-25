@@ -587,7 +587,7 @@ class InvestigatorBase(CaseAgentBase):
         return contact, thread, conversation, known
 
     async def _deliver(
-        self, case, tools, message, why, *, kind=None, asks_to_act=None
+        self, case, tools, message, why, *, kind=None, asks_to_act=None, after=None
     ) -> list[str]:
         """Write and send one message. Returns problems for the deciding step."""
         kind = kind or message.kind
@@ -635,11 +635,11 @@ class InvestigatorBase(CaseAgentBase):
         }
         written = await self._call(tools, "write_message", brief)
         return await self._send(
-            case, tools, message.role, message.holder_step, written, kind, asks_to_act
+            case, tools, message.role, message.holder_step, written, kind, asks_to_act, after=after
         )
 
     async def _send(
-        self, case, tools, role, holder_step, written, kind, asks_to_act=None
+        self, case, tools, role, holder_step, written, kind, asks_to_act=None, *, after=None
     ) -> list[str]:
         if kind == "closing" and asks_to_act:
             # Someone still asked to act is not told the case is closed (owner, R074).
@@ -681,7 +681,9 @@ class InvestigatorBase(CaseAgentBase):
             confirmation = (
                 self._pending_confirmation(tools, thread, role) if kind in EXPECTS_REPLY else None
             )
-            composed = tools._compose(role, thread, text, written.arabic_text, before=confirmation)
+            composed = tools._compose(
+                role, thread, text, written.arabic_text, before=confirmation, after=after
+            )
             tools._check_outgoing(role, composed)
             # Owner, 2026-11-07: no check that hides the company's phone to keep answers
             # independent.

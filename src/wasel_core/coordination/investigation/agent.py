@@ -34,7 +34,11 @@ from wasel_core.coordination.investigation import actions, base
 from wasel_core.coordination.investigation import points as case_points
 from wasel_core.coordination.investigation.actions import Agreement, refuse
 from wasel_core.coordination.investigation.base import ROLE_LIMITS
-from wasel_core.coordination.investigation.evidence import EvidenceMixin
+from wasel_core.coordination.investigation.evidence import (
+    AttributedPin,
+    EvidenceMixin,
+    without_map_links,
+)
 from wasel_core.coordination.investigation.progress import ProgressMixin
 from wasel_core.coordination.messages import BANNER
 from wasel_core.coordination.timing import (
@@ -645,6 +649,7 @@ class _Question:
     question: str
     point: str
     custody_gap: str | None = None
+    delivery_details: str | None = None
 
 
 def decision_reason(tools) -> str | None:
@@ -831,6 +836,8 @@ class InvestigationReportTools(base.InvestigationTools):
         if report.record_errors:
             lines += ["Errors on the record:", *[f"- {item}" for item in report.record_errors], ""]
         lines += ["Suggested next move:", solution, ""]
+        if pin := getattr(self, "confirmed_pin_change", None):
+            lines += [part for part in (pin.entrance, pin.url, "") if part is not None]
         if report.if_no_response:
             lines += ["If they stay silent:", report.if_no_response, ""]
         if report.differences:
@@ -917,6 +924,9 @@ class InvestigationReportTools(base.InvestigationTools):
         lines.append(f"Suggestion: {solution}")
         if report.if_no_response:
             lines.append(f"If they stay silent: {report.if_no_response}")
+        if pin := getattr(self, "confirmed_pin_change", None):
+            lines = [without_map_links(line) for line in lines]
+            lines.extend(part for part in (pin.entrance, pin.url) if part)
         lines += [
             "",
             PLAN_QUESTION if _plan_report(report) else "What should happen with this order?",
@@ -971,7 +981,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         return await super()._call(tools, name, content, check, schema)
 
     async def _send(
-        self, case, tools, role, holder_step, written, kind, asks_to_act=None
+        self, case, tools, role, holder_step, written, kind, asks_to_act=None, *, after=None
     ) -> list[str]:
         if kind == "closing" and not asks_to_act and self._others_must_act(tools, role.value):
             # The case is not finished while someone else must still act.
@@ -979,7 +989,15 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 text=base._without_closed(written.text),
                 arabic_text=written.arabic_text and base._without_closed(written.arabic_text),
             )
-        return await super()._send(case, tools, role, holder_step, written, kind, asks_to_act)
+        if after:
+            # The validated destination owns the map link, even if the writer included one.
+            written = base.Written(
+                text=without_map_links(written.text),
+                arabic_text=written.arabic_text and without_map_links(written.arabic_text),
+            )
+        return await super()._send(
+            case, tools, role, holder_step, written, kind, asks_to_act, after=after
+        )
 
     # The decider reads replies itself; code keeps them word for word.
 
@@ -2122,6 +2140,20 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         if tool == "read_transcript":
             tools.show_all_messages = True
             return []
+        pin = None
+        if reference := getattr(action, "confirmed_pin", None):
+            if tool != "report_to_manager":
+                role = CoordinationRole.PARCEL_HOLDER
+                if (tool == "answer_person" and action.to != role) or tools.holder_route(
+                    action.holder_step
+                ).role != role:
+                    return [
+                        "Send a confirmed destination only to the driver, or report a changed "
+                        "address to the Branch Manager."
+                    ]
+            pin = self._confirmed_pin(tools, reference, changed_address=tool == "report_to_manager")
+            if isinstance(pin, str):
+                return [pin]
         if tool in ("ask", "request_call"):
             point = action.point
             known = self._points(tools) if self._points_mode() else {}
@@ -2143,6 +2175,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 question=action.request if tool == "request_call" else action.question,
                 point=point,
                 custody_gap=getattr(action, "custody_gap", None),
+                delivery_details=pin.lines() if pin else None,
             )
             guarded = await self._ask_with_points(case, tools, stage, [question])
             if guarded is not None:
@@ -2175,12 +2208,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 kind="answer" if tool == "answer_person" else "manager_update",
                 need=action.note,
             )
-            return await self._deliver(case, tools, message, action.note)
+            details = (pin.lines(), pin.lines()) if pin else None
+            return await self._deliver(case, tools, message, action.note, after=details)
         if tool == "report_to_manager":
-            if delay and getattr(action, "report_reason", None):
-                tools.store.require_delay_report(
-                    tools.merchant_id, case.case_id, action.report_reason
-                )
+            reason = "order_change" if pin else getattr(action, "report_reason", None)
+            if delay and reason:
+                tools.store.require_delay_report(tools.merchant_id, case.case_id, reason)
             tools.agreed_plan = None
             if not delay and getattr(action, "agreement", None) is not None:
                 # M190: a cancellation puts the agreed plan to the manager, checked like a watch.
@@ -2203,7 +2236,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 }
                 self._trace(case, "plan_agreed", agreement=tools.agreed_plan)
             await self._send_confirmations(case, tools, contacted_holders_only=True)
-            _, refused = await self._report(case, tools)
+            _, refused = await self._report(case, tools, confirmed_pin=pin)
             return refused
         if tool == "hand_to_staff":
             self._trace(case, "open_handoff", issue=action.issue, next_owner="staff")
@@ -2754,6 +2787,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         except ValidationError as error:
             reason = "; ".join(e["msg"] for e in error.errors())[:300]
             return [refuse("bad_text", f"Rewrite the message: {reason}.")]
+        details = getattr(ask, "delivery_details", None)
         tools.after_send_records = ({"kind": "open_asked", "data": asked},)
         try:
             problems = await self._send(
@@ -2763,6 +2797,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 holder_step,
                 written,
                 ask.kind,
+                after=(details, details) if details else None,
             )
         except (ToolRefused, MemoryConflict) as refusal:
             return [refuse("send_refused", str(refusal))]
@@ -2818,7 +2853,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 )
         return None
 
-    async def _report(self, case, tools):
+    async def _report(self, case, tools, *, confirmed_pin: AttributedPin | None = None):
         """The report, covering each part. The application refuses it while someone owes a reply,
         unless their silence deadline passed.
         """
@@ -2833,6 +2868,13 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             check=lambda written: self._suggestion_problem(tools, written),
         )
         tools.report, tools.state_bundle = report, {"open_questions": []}
+        tools.confirmed_pin_change = confirmed_pin
+        solution = report.suggestion
+        if confirmed_pin:
+            solution = (
+                f"Approve or decline delivery at {confirmed_pin.address}. "
+                f"The customer confirmed this address and pin through the {confirmed_pin.relay}."
+            )
         tools.said_lines, tools.not_asked = self._said_lines(tools), ()
         causes = tools._causes()
         _, refused = await self._run(
@@ -2867,7 +2909,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 thought="open",
                 tool="propose_to_manager",
                 what_happened=f"{report.cause} {report.this_trip}"[:900],
-                proposed_solution=report.suggestion,
+                proposed_solution=solution,
                 claim_numbers=tuple(range(1, len(tools._claims()) + 1)),
                 unknowns=unknowns,
                 established=(),

@@ -94,7 +94,11 @@ def test_a_decision_is_thinking_plus_one_action_from_separate_tool_shapes():
     assert set(shapes["hand_to_staff"]["properties"]) == {"tool", "issue"}
     assert set(shapes["close_on_company_step"]["properties"]) == {"tool", "step_sequence", "reason"}
     assert set(shapes["watch_agreed_step"]["properties"]) == {"tool", "agreement"}
-    assert set(shapes["report_to_manager"]["properties"]) == {"tool", "report_reason"}
+    assert set(shapes["report_to_manager"]["properties"]) == {
+        "tool",
+        "report_reason",
+        "confirmed_pin",
+    }
 
 
 def test_the_points_decision_goes_through_the_structured_answer(tmp_path, models):

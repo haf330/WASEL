@@ -304,6 +304,16 @@ customer goes to the Branch Manager as an address change. Whether Talabetak driv
 unverified. The points decider's role limits say so; `roles.json` keeps
 the 2026-11-13 call-request limit for "notes". There is no `check order_steps`: the company steps are read at every wake.
 
+For M191 pin relay, the points agent can include `confirmed_pin` on
+`request_call`, `answer_person` to the driver, or `report_to_manager` for an
+address change. It cites the numbered inbound confirmation and quotes the full
+street address and any entrance detail. Code checks the reply and quote in the
+current case, then copies its single Google Maps URL into the outbound message.
+The Branch Manager gets an approval request with the new address and whether
+the driver or merchant relayed the customer's confirmation. Ambiguous links or
+unusable citations go through the existing clarification question. The agent
+interprets the customer's confirmation from the conversation.
+
 Every action returns `last_action` to the next decision: `tool`, `outcome` (done, refused or
 waiting), `code`, `detail` and the `message` number it sent. Refusal codes are fixed names in
 `wasel_core.failures.REFUSAL_CODES` (catalogued as `action.<code>`, traced as refusals). The
