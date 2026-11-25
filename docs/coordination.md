@@ -552,6 +552,13 @@ card. Cancellation assembly is byte-identical to the pre-D4 prompts. Neutral pro
 `PROMPT_VERSION` hashes both cards, the core, playbooks and roles; `rules_card_selected` records
 the card on each investigator wake, and call traces identify the selected/shared prompt.
 
+### Text limits sent to the provider
+
+The coordination models send no `maxLength` to the provider: a strict provider enforced it by
+stopping the text mid-sentence (two driver requests ended at exactly 160 characters, 2026-11-25).
+Each limit is written into the field's description instead ("At most N characters; end with a
+complete sentence."), and our validation keeps the limit and sends an over-long answer back.
+
 ### Quiet delay watching and required reports (M68, M71, M74, M82)
 
 The delay-only `quiet_wait` outcome supplies an agreed next step and exact incoming source quotes.
