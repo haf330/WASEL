@@ -227,12 +227,30 @@ agent for everyone or per merchant (off: the agent takes no step and sends nothi
 events are still read and cases still opened, shown in "needs you" as switched off, and their
 waiting work runs once it is on again), and Grafana alerts. Geography keeps its own switch.
 
+**Agent versions** (AV2, AV3, owner 2026-11-25; `wasel_runtime.agent_versions`): a release made
+with `python -m wasel_runtime.agent release --note "..."` records the agent version (0.1, 0.2, …,
+beta below 1.0) and its note, and tags the commit `agent-v0.N`; it refuses uncommitted changes
+under `src/` and a number not after the latest. A clean checkout of a tag is that version in
+production; any other checkout is the next version in development. The label is shown in
+"Version and release", stamped on test runs (`agent_version`) and is not part of the
+fingerprint. `agent production [--version 0.N]` runs the service with the test chat from a
+worktree of the tag under `data/production/` (port 8790), `agent status` prints the label,
+releases and the gate's verdict, and `agent results` writes `docs/agent-results.md` from the
+saved runs of the version in production (AV7). Releases made with the page's buttons below are
+recorded without a number or tag.
+
+**Comparison with production** (AV6): every saved run is set against all saved tries of the
+latest release, story by story (newly passing, newly failing, same, not in production; a story
+passes when more than half of its tries pass), in `report.md`, under Test results and on each
+run's page.
+
 **Release gate** (`wasel_runtime.releases`, schema 32 `releases`, never edited): the running
 version is released with "Release this version" when the gate passes, or "Release anyway" with a
-written reason. The gate needs the quick set run on this version
-(`uv run python -m wasel_runtime.evaluation run --live --tries 1 --settings <the service's
-settings>`, paid). It passes when no try broke a "needs you" message rule and every quick story
-that passes for the latest release also passes here; a newly failing story is re-played to 3
+written reason. The gate needs every owner-approved story run on this version (AV6; the quick
+set before 2026-11-25) (`uv run python -m wasel_runtime.evaluation run --live --stories all
+--tries 1 --settings <the service's settings>`, paid, about USD 0.50). It passes when no try
+broke a "needs you" message rule and every story that passes for the latest release also passes
+here; a newly failing story is re-played to 3
 tries (the page shows the command) and counts as failed if 2 of 3 fail. With no release yet,
 failing stories are listed but not counted. With `service.release_gate = true` (for the hosted
 service; default false) an unreleased version starts with the coordination agent off; otherwise
