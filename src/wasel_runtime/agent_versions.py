@@ -27,10 +27,10 @@ NUMBER = re.compile(r"^(\d+)\.(\d+)$")
 APP = Path(__file__).resolve().parents[2]
 
 
-def _git(*args: str, cwd: Path = APP) -> str | None:
+def _git(*args: str, cwd: Path | None = None) -> str | None:
     try:
         found = subprocess.run(
-            ["git", *args], capture_output=True, encoding="utf-8", timeout=10, cwd=cwd
+            ["git", *args], capture_output=True, encoding="utf-8", timeout=10, cwd=cwd or APP
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -49,7 +49,7 @@ def stage(version: str) -> str:
     return "beta" if parse(version) < BETA_BELOW else ""
 
 
-def releases(cwd: Path = APP) -> list[dict]:
+def releases(cwd: Path | None = None) -> list[dict]:
     """Every released version, oldest first: version, commit, date and note."""
     found = _git(
         "for-each-ref",
@@ -96,7 +96,7 @@ def _text(version: str, state: str, based_on: str | None) -> str:
     return f"{label} in development" + (f" (from {based_on})" if based_on else "")
 
 
-def label(*, changes: str | None = None, cwd: Path = APP) -> dict:
+def label(*, changes: str | None = None, cwd: Path | None = None) -> dict:
     """This checkout's agent version: `{"version", "stage", "state", "based_on", "text"}`.
     `changes` is the hash of uncommitted changes under `src/` (`version.code()`), if any."""
     if os.environ.get("WASEL_AGENT_VERSION"):

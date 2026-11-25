@@ -24,7 +24,7 @@ from wasel_runtime.settings import load_settings
 APP = Path(__file__).resolve().parents[2]
 SIMULATOR = APP / "examples/simulator.toml"
 AGENT = APP / "examples/coordination-decision.toml"
-QUICK = releases.quick_stories()
+QUICK = releases.gate_stories()  # AV6: the full approved set
 
 
 def act(service, action, target="all", detail=None, n=[0]):  # noqa: B006  (a counter)

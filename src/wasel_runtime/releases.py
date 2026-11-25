@@ -4,11 +4,12 @@ One service runs one version (its fingerprint, `wasel_runtime.version`). A versi
 when staff press "Release" (the gate passes) or "Release anyway" (with a written reason) on the
 operations page; each release is kept unchanged (`SQLiteReleases`).
 
-**Pass rule (R3): no worse than live, and no rule broken.** The quick test set must have been run
-on this version (scorecard runs carry the fingerprint). Then:
+**Pass rule (R3): no worse than live, and no rule broken.** Every owner-approved story must have
+been run on this version (AV6, 2026-11-25; the quick set before; scorecard runs carry the
+fingerprint). Then:
 - no try broke a message rule that would put a real case in "needs you" (customer contact,
   internal ids, another alphabet, system labels);
-- every quick story that passes for the live version (the latest release) passes here too. A
+- every story that passes for the live version (the latest release) passes here too. A
   story that newly fails is re-played until it has 3 tries; it counts as failed if 2 of 3 fail.
 With no release yet there is nothing to be worse than: failing stories are listed, not counted.
 
@@ -42,6 +43,13 @@ def quick_stories() -> list[str]:
     from wasel_runtime.evaluation.runner import QUICK
 
     return json.loads(QUICK.read_text(encoding="utf-8"))
+
+
+def gate_stories() -> list[str]:
+    """AV6 (owner, 2026-11-25): releasing needs the full set of owner-approved stories."""
+    from wasel_runtime.evaluation.runner import load_stories
+
+    return [story["story"] for story in load_stories("all") if story.get("approved")]
 
 
 def story_tries(service, fingerprint: str) -> tuple[dict[str, list[dict]], list[str]]:
@@ -130,7 +138,7 @@ def verdict(service) -> dict:
     live = latest[0] if latest and latest[0]["fingerprint"] != fingerprint else None
     tries, runs = story_tries(service, fingerprint)
     baseline, _ = story_tries(service, live["fingerprint"]) if live else ({}, [])
-    wanted = quick_stories()
+    wanted = gate_stories()
     result = {
         "fingerprint": fingerprint,
         "live": live["fingerprint"] if live else None,
@@ -143,7 +151,7 @@ def verdict(service) -> dict:
     if missing:
         result["state"] = "not tested"
         result["reasons"].append(
-            "The quick set has not been run on this version"
+            "The full story set has not been run on this version"
             + ("" if len(missing) == len(wanted) else f" ({len(missing)} stories missing)")
         )
         result["missing"] = missing
@@ -193,8 +201,18 @@ def verdict(service) -> dict:
     return result
 
 
-def release(service, *, actor: str, override: bool, reason: str | None) -> dict:
-    """Release the running version; raises ValueError with the reason it is refused."""
+def release(
+    service,
+    *,
+    actor: str,
+    override: bool,
+    reason: str | None,
+    agent_version: str | None = None,
+    note: str | None = None,
+) -> dict:
+    """Release the running version; raises ValueError with the reason it is refused.
+    `agent_version` and `note` (AV3) are recorded when the release names its agent version
+    (`python -m wasel_runtime.agent release`, which also tags the commit)."""
     found = current(service)
     store = SQLiteReleases(service.database)
     if store.of(found["fingerprint"]) is not None:
@@ -218,10 +236,14 @@ def release(service, *, actor: str, override: bool, reason: str | None) -> dict:
             "overridden": override,
             "reason": reason or None,
             "verdict": {key: judged.get(key) for key in ("state", "reasons", "runs", "live")},
-            "previous": {key: before[0].get(key) for key in ("fingerprint", "commit", "image")}
+            "previous": {
+                key: before[0].get(key)
+                for key in ("fingerprint", "commit", "image", "agent_version")
+            }
             if before
             else None,
         }
+        | ({"agent_version": agent_version, "note": note} if agent_version else {})
     )
 
 

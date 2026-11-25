@@ -450,9 +450,9 @@ def _release(release, token) -> str:
             parts.append(f"<p>Re-play (paid): <code>{_t(verdict['replay_command'])}</code></p>")
         if verdict["state"] == "not tested":
             parts.append(
-                "<p class='note'>Run the quick set on this version (paid, about USD 0.07): "
-                "<code>uv run python -m wasel_runtime.evaluation run --live --tries 1 "
-                "--settings &lt;this service's settings&gt;</code></p>"
+                "<p class='note'>Run every approved story on this version (paid, about USD "
+                "0.50): <code>uv run python -m wasel_runtime.evaluation run --live --stories all "
+                "--tries 1 --settings &lt;this service's settings&gt;</code></p>"
             )
         if verdict["stories"]:
             parts.append(
