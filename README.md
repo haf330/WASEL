@@ -71,7 +71,7 @@ uv run python -m wasel_runtime.evaluation run --stories quick --tries 1 --live
 play at once) and saves `report.md` under `data/evaluation/`. The run also appears under
 **Test results** on <http://127.0.0.1:8780/operations/system>, with every message, compared
 story by story with the agent version in production. The latest released version's results
-are written to `docs/agent-results.md` when a version is released (see below). See
+are in [docs/agent-results.md](docs/agent-results.md) (agent 0.1 beta: 30 of 37 stories pass). See
 [the scorecard](docs/operations.md#coordination-scorecard).
 
 ## Working on the agent: versions, production and development
