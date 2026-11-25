@@ -153,13 +153,16 @@ def test_a_run_stops_before_any_paid_call_when_results_cannot_be_saved(tmp_path,
     import shutil
 
     shutil.copytree(APP / "examples", tmp_path / "examples")  # data goes to tmp_path/data
-    settings = tmp_path / "examples/simulator.toml"
+    settings = tmp_path / "examples/demo.toml"  # the default for both (AV1)
     monkeypatch.setattr(
         command, "_credentials", lambda *_: pytest.fail("credentials loaded before the check")
     )
     with pytest.raises(SystemExit, match="Cannot save results.*does not exist|Cannot save results"):
-        command.main(["run", "--stories", "quick", "--live", "--settings", str(settings)])
-    assert not (tmp_path / "data/wasel.sqlite3").exists()  # never created by the check
+        command.main(
+            ["run", "--stories", "quick", "--live"]
+            + ["--settings", str(settings), "--simulator-settings", str(settings)]
+        )
+    assert not (tmp_path / "data/demo/wasel.sqlite3").exists()  # never created by the check
 
 
 def test_a_run_records_what_produced_it():

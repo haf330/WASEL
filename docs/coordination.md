@@ -212,9 +212,10 @@ refusal (HTTP 401/403) included, the next one is used, and a `model_fallback` ev
 key, our usage ledger, the input size limit or a reached limit stops without trying another route. The pickup
 conversation and the address resolver use the same rule (`next_route_may_help`).
 
-### Case points (M156, off by default)
+### Case points (M156; the design in use since AV1, 2026-11-25)
 
-`coordination_memory = "points"` in the service settings (default `"notes"`) gives the
+`coordination_memory = "points"` in the service settings (set in every running setup and the
+scorecard's default `examples/demo.toml`; the code default `"notes"` remains for older tests) gives the
 investigator a checked memory (`wasel_core.coordination.investigation.points`). Code draws up
 the case's points: the facts every report covers (cancellation: the holder's own account, why
 delivery failed, what the customer said, whether this trip is possible; delay: the holder's

@@ -17,6 +17,7 @@ def test_demo_runs_pickup_and_coordination_in_its_own_folder():
     demo = (EXAMPLES.parent / "data" / "demo").resolve()
 
     assert settings.mode == "simulator"
+    assert settings.coordination_memory == "points"  # AV1
     assert settings.application_database.parent == demo
     assert settings.usage_directory == demo / "usage"
     assert settings.service.pickup_model_settings == (EXAMPLES / "demo-pickup.toml").resolve()
@@ -28,6 +29,21 @@ def test_demo_runs_pickup_and_coordination_in_its_own_folder():
         model = load_geo_settings(path)
         assert model.usage_ledger.parent.resolve() == demo / "usage"
         assert model.diagnostics_file.parent.resolve() == demo / "logs"
+
+
+@pytest.mark.parametrize(
+    "name", ["examples/demo.toml", "examples/whatsapp-test.toml", "deploy/service.toml"]
+)
+def test_every_running_setup_plays_the_points_design(name):
+    values = tomllib.loads((EXAMPLES.parent / name).read_text(encoding="utf-8"))
+    assert values["coordination_memory"] == "points"
+
+
+def test_the_scorecard_saves_and_plays_with_the_demo_settings_by_default():
+    from wasel_runtime.evaluation.__main__ import parser
+
+    args = parser().parse_args(["run", "--live"])
+    assert args.settings == args.simulator_settings == Path("examples/demo.toml")
 
 
 @pytest.mark.parametrize(

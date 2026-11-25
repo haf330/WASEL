@@ -6,8 +6,8 @@
 #     --test-chat --auto-init --credentials-file .env
 # Then open http://127.0.0.1:8780/test-chat and http://127.0.0.1:8780/operations.
 # Every merchant message and coordination step makes paid model calls (OPENROUTER_API_KEY).
-# The coordination agent uses the default memory design ("notes", M156); add
-# coordination_memory = "points" at the top level to try the newer design.
+# The scorecard saves its runs here by default, so the operations page's Test results and
+# release section read them.
 mode = "simulator"
 company_reference = "fixture-company"
 application_database = "../data/demo/wasel.sqlite3"
@@ -21,6 +21,8 @@ port = 8765
 timeout_seconds = 5.0
 read_retry_limit = 0
 real_data_enabled = false
+# AV1 (owner, 2026-11-25): the coordination agent runs the "points" design.
+coordination_memory = "points"
 
 # Invented pickup recipients by pickup branch. Branches without a mapping use the
 # fallback; with neither, WASEL holds the pickup request and sends nothing.

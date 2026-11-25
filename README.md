@@ -64,7 +64,7 @@ and checks how each case ended and how it got there.
 
 ```sh
 uv run python -m wasel_runtime.evaluation list --stories quick --tries 3
-uv run python -m wasel_runtime.evaluation run --stories quick --tries 1 --live --simulator-settings examples/demo.toml --settings examples/demo.toml
+uv run python -m wasel_runtime.evaluation run --stories quick --tries 1 --live
 ```
 
 `list` is free. `run --live` makes paid calls (about USD 0.01–0.02 per story try) and saves
@@ -327,8 +327,9 @@ Local synthetic workflow, not production. Details live in `docs/`:
   line of earlier delays and cancellations on the order.
   A second memory design, case points (M156), with the tools redesign (M157: one action per
   decision from the tools the stage offers, each returning its result) and instructions by stage
-  (M158, revised by M170–M179), is available behind `coordination_memory = "points"` in the settings
-  file (default `"notes"`). The Decider prioritizes feasible same-trip recovery and asks only for
+  (M158, revised by M170–M179), is the design every running setup uses (`coordination_memory = "points"` in `examples/demo.toml`,
+  `examples/whatsapp-test.toml` and `deploy/service.toml`; AV1, owner 2026-11-25). The code
+  default stays `"notes"` only for the older scripted tests. The Decider prioritizes feasible same-trip recovery and asks only for
   facts that could change the next action or manager decision. It retries only with current
   evidence the driver can still act (a conditional request when ability is unknown), watches only
   an accepted or volunteered commitment, checked by a separate model call before the watch, and
@@ -1217,7 +1218,7 @@ when the played driver is asked to call them; without it the driver says they ha
 scripted company step comes before a record check due at that moment.
 
 Each finished run is saved (schema 30) in the application database of `--settings` (default
-`examples/simulator.toml`): `evaluation_runs` (when, story set, tries, stories passing every try,
+`examples/demo.toml`, also the default `--simulator-settings`, AV1): `evaluation_runs` (when, story set, tries, stories passing every try,
 whether graded, total cost, and the app commit, the agent's prompt version, the models, the
 version fingerprint and the coordination design played, `notes` or `points`),
 `evaluation_tries` (each try's checks and summary) and `evaluation_messages` (each graded message's

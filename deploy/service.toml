@@ -12,6 +12,8 @@ port = 8765
 timeout_seconds = 5.0
 read_retry_limit = 0
 real_data_enabled = false
+# AV1 (owner, 2026-11-25): the coordination agent runs the "points" design.
+coordination_memory = "points"
 
 pickup_fallback_recipient = { channel = "whatsapp", recipient_reference = "synthetic:customer-service" }
 

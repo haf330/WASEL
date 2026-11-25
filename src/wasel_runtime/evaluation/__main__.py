@@ -7,8 +7,8 @@
 people; with `--grade` also the wording grader) on invented stories and their own simulated
 company. Unapproved story endings are refused unless `--allow-draft`, which never gives a score
 to report. Each finished run is saved in the app database of `--settings` (default
-`examples/simulator.toml`) for the operations page; files go to `--output` (default
-`data/evaluation/<time>`).
+`examples/demo.toml`, which plays the "points" design, AV1) for the operations page; files
+go to `--output` (default `data/evaluation/<time>`).
 """
 
 import argparse
@@ -47,7 +47,7 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("--live", action="store_true", help="required: the run makes PAID calls")
     run.add_argument("--allow-draft", action="store_true", help="play unapproved endings")
     run.add_argument("--output", type=Path)
-    run.add_argument("--simulator-settings", type=Path, default=Path("examples/simulator.toml"))
+    run.add_argument("--simulator-settings", type=Path, default=Path("examples/demo.toml"))
     run.add_argument(
         "--agent-settings", type=Path, default=Path("examples/coordination-decision.toml")
     )
@@ -56,7 +56,7 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--settings",
         type=Path,
-        default=Path("examples/simulator.toml"),
+        default=Path("examples/demo.toml"),
         help="service settings whose application database keeps the run's results",
     )
     return cli
