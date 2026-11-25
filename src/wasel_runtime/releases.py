@@ -279,16 +279,26 @@ def watch(service, *, now: datetime | None = None) -> dict | None:
 
 def view(service) -> dict:
     """Everything the "Version and release" section shows."""
-    from wasel_runtime import controls
+    from wasel_runtime import agent_versions, controls
 
     found = current(service)
     store = SQLiteReleases(service.database)
     record = store.of(found["fingerprint"])
+    agent = found.get("agent") or {}
+    # AV2: a production checkout runs from its tag with its own database, so its release is
+    # read from the tag; the gate and the test runs stay with the development checkout.
+    tagged = None
+    if record is None and agent.get("state") == "production":
+        tagged = next(
+            (r for r in agent_versions.releases() if r["version"] == agent.get("version")),
+            {"version": agent.get("version"), "date": None, "note": None},
+        )
     return {
         "version": found,
         "released": record,
+        "tagged": tagged,
         "gate_on": service.settings.service.release_gate,
-        "verdict": None if record else verdict(service),
+        "verdict": None if record or tagged else verdict(service),
         "watch": watch(service),
         "history": store.latest(5),
         "controls": controls.state(service),

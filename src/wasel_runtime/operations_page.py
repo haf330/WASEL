@@ -424,7 +424,16 @@ def _release(release, token) -> str:
         + "</p>"
     )
     record = release["released"]
-    if record is not None:
+    tagged = release.get("tagged")
+    if record is None and tagged is not None:
+        parts.append(
+            f"<p>Released as agent {_t(tagged['version'])}"
+            + (f" on {_t(str(tagged['date'])[:10])}" if tagged.get("date") else "")
+            + (f": “{_t(tagged['note'])}”" if tagged.get("note") else "")
+            + ". This copy runs from its release tag; the release gate and the test runs are "
+            "kept by the development checkout.</p>"
+        )
+    elif record is not None:
         parts.append(
             f"<p>Released {_t(record['released_at'][:16].replace('T', ' '))} UTC by "
             f"{_t(record['released_by'])}"

@@ -373,3 +373,29 @@ def test_a_run_is_compared_story_by_story_with_production(world, monkeypatch):  
 
     page = test_results_page.section(view)
     assert "Compared with production" in page and "newly failing" in page
+
+
+def test_a_production_copy_shows_its_release_from_the_tag(world, monkeypatch):  # noqa: F811
+    """AV2: a checkout of `agent-v0.1` has its own empty database; its page shows the release
+    from the tag, not a gate that was passed in the development checkout."""
+    from wasel_runtime import agent_versions, operations_page
+
+    service = world.service
+    agent = {"version": "0.1", "stage": "beta", "state": "production", "based_on": None}
+    monkeypatch.setattr(service, "version", dict(service.version, agent=agent | {"text": "x"}))
+    monkeypatch.setattr(
+        agent_versions,
+        "releases",
+        lambda cwd=None: [
+            {
+                "version": "0.1",
+                "commit": "abc",
+                "date": "2026-11-25T10:00:00Z",
+                "note": "First release",
+            }
+        ],  # fmt: skip
+    )
+    view = releases.view(service)
+    assert view["verdict"] is None and view["tagged"]["note"] == "First release"
+    page = operations_page._release(view, "token")
+    assert "Released as agent 0.1 on 2026-11-25" in page and "Gate:" not in page
