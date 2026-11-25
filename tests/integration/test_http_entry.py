@@ -42,6 +42,24 @@ def web(simulator_settings, company):
     return client, service, event, texts, channel
 
 
+def test_the_local_channel_keeps_numbers_in_reading_order_on_arabic_lines(web):
+    # Owner, 2026-11-25: the test chat shows what a phone would show.
+    import asyncio
+    from uuid import uuid4
+
+    from wasel_core.domain.messaging import MessageRecipient, TextMessage
+
+    _, _, _, texts, channel = web
+    request = TextMessage(
+        message_reference=uuid4(),
+        recipient=MessageRecipient(channel="whatsapp", recipient_reference=SENDER),
+        text="• الهاتف: 03 000111",
+    )
+    result = asyncio.run(channel.send_text(request))
+    assert result.input_fingerprint == request.fingerprint()
+    assert texts() == ["• الهاتف: \u200e03 000111\u200e"]
+
+
 def test_an_order_runs_over_http_and_its_messages_can_be_read_back(web):
     client, service, event, texts, _ = web
     assert event("menu", menu="order").json() == {"route": "started"}

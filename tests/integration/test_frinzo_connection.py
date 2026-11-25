@@ -88,6 +88,12 @@ def test_an_accepted_send_is_saved_with_frinzos_id(world):
     assert world.channel.problems()["sends"] == []
 
 
+def test_numbers_on_arabic_lines_reach_frinzo_in_reading_order(world):
+    # Owner, 2026-11-25: "03 000111" must not show as "000111 03" in Arabic.
+    send(world, "• Phone: 03 000111\n• الهاتف: 03 000111")
+    assert world.texts() == ["• Phone: 03 000111\n• الهاتف: \u200e03 000111\u200e"]
+
+
 def test_a_refusal_is_failed_and_listed(world):
     world.frinzo.faults.send = [422]
     result = send(world)

@@ -379,6 +379,16 @@ are not here; those pages stay unchanged until the connected acceptance run (P9)
 Checked in a browser once with the scripted test model: a full invented order, a website
 order and a delay. Not yet used with a real model.
 
+## Numbers in Arabic messages
+
+Owner, 2026-11-25: on an Arabic line a phone such as "03 000111" showed as "000111 03", and
+"30 USD" as "USD 30" (checked in a browser). Every outbound connection (WhatsApp, Frinzo and the
+local test channel) puts an invisible left-to-right mark (U+200E) on each side of a number
+group that contains a space, on lines that contain Arabic (`wasel_core.bidi.numbers_in_order`).
+English lines, single numbers and Arabic text are unchanged. Stored message text stays as
+written; the local channel's saved copy shows what a phone receives. Checked in a desktop
+browser only; not yet seen on a real phone.
+
 ## Frinzo message connection (FZ1–FZ8)
 
 Owner decisions FZ1–FZ8 (2026-11-18). Frinzo is Talabetak's WhatsApp tool. No Frinzo

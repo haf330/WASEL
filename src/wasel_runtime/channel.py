@@ -8,6 +8,7 @@ import hmac
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from wasel_core.bidi import numbers_in_order
 from wasel_core.conversation.topics import person_key
 from wasel_core.domain.messaging import MessageSendResult, MessageStatus, TextMessage
 from wasel_core.domain.records import utc_now
@@ -46,7 +47,10 @@ class LocalChannel:
 
     async def send_text(self, request: TextMessage) -> MessageSendResult:
         reference = f"local:{uuid4()}"
-        self.save_sent(reference, request)
+        # Owner, 2026-11-25: the text as a phone would show it, numbers in reading order on
+        # Arabic lines; the result still describes the request as WASEL made it.
+        shown = request.model_copy(update={"text": numbers_in_order(request.text)})
+        self.save_sent(reference, shown)
         return accepted(request, reference)
 
     def save_sent(self, provider_reference: str, request: TextMessage) -> None:

@@ -31,6 +31,7 @@ from pathlib import Path
 
 import httpx
 
+from wasel_core.bidi import numbers_in_order
 from wasel_core.domain.messaging import MessageSendResult, MessageStatus, TextMessage
 from wasel_core.domain.records import utc_now
 from wasel_runtime.channel import MENU_CHOICES, LocalChannel, accepted
@@ -123,6 +124,7 @@ class People:
 
 def payloads(phone: str, text: str, choices) -> list[dict]:
     """Meta message bodies for one WASEL message: plain text, buttons or a list."""
+    text = numbers_in_order(text)  # owner, 2026-11-25: "03 000111" not "000111 03" in Arabic
     base = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": phone}
     if not choices:
         return [{**base, "type": "text", "text": {"body": text, "preview_url": False}}]

@@ -171,6 +171,8 @@ def test_options_become_buttons_or_a_list_by_meta_limits():
     many = tuple(MessageChoice(choice_id=str(n), title=f"Option {n}") for n in range(4))
     rows = payloads("1", "Ok?", many)[0]["interactive"]["action"]["sections"][0]["rows"]
     assert len(rows) == 4
+    arabic = payloads("1", "• الهاتف: 03 000111", ())[0]["text"]["body"]
+    assert arabic == "• الهاتف: \u200e03 000111\u200e"  # owner, 2026-11-25: reading order
     long_text = payloads("1", "x" * 1100, short)
     assert [p["type"] for p in long_text] == ["text", "interactive"]
 

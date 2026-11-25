@@ -33,6 +33,7 @@ from uuid import NAMESPACE_URL, uuid5
 import httpx
 
 from wasel_core import tracing
+from wasel_core.bidi import numbers_in_order
 from wasel_core.concurrency import KeyedLocks
 from wasel_core.domain.messaging import MessageSendResult, MessageStatus, TextMessage
 from wasel_core.domain.records import utc_now
@@ -112,7 +113,8 @@ class FrinzoChannel(LocalChannel):
             "client_reference": reference,
             "business_number_id": self.settings.business_number_id,
             "recipient_reference": request.recipient.recipient_reference,
-            "text": request.text,
+            # Owner, 2026-11-25: numbers stay in reading order on Arabic lines.
+            "text": numbers_in_order(request.text),
             "choices": [
                 {"choice_id": c.choice_id, "title": c.title, "description": c.description}
                 for c in request.choices
