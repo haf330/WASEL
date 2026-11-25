@@ -172,6 +172,7 @@ class SimulatedOrderChange:
             address=changed.address,
             parcel_description=changed.parcel_description,
             order_price=str(changed.order_price),
+            currency=str(changed.currency) if changed.currency else None,
         )
         con.execute(
             "INSERT INTO order_details VALUES (?,?,?) ON CONFLICT(number) DO UPDATE "

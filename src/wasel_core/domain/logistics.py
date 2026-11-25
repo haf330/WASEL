@@ -137,6 +137,9 @@ class OrderDetails(Record):
     address: Text
     parcel_description: Text | None = None
     order_price: Text | None = None
+    # Owner, 2026-11-25: an amount is shown with its currency ("30 USD"). Whether Talabetak's
+    # record carries one is unverified; without it the details check says it is not given.
+    currency: Text | None = None
 
 
 class CompanyOrderDetails(Record):

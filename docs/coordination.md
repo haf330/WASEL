@@ -162,7 +162,9 @@ or Parcel check, with Arabic until they write), then a blank line, after the sim
 Later messages leave it out, unless the person has several open cases. The label comes from the
 order details read at each wake; a repeat after a restart still matches without it. The first
 message also opens with "Hello, this is WASEL" and the order details as a list; while the
-person's language is unknown, English and Arabic are two blocks separated by "— — —".
+person's language is unknown, English and Arabic are two blocks separated by "— — —". The
+amount is never a bare number (owner, 2026-11-25): "Amount to collect: 30 USD" when the record
+has a currency, otherwise "30 (currency not given)" / "(العملة غير محددة)"; WASEL does not guess.
 
 **Voice and the short report (2026-11-19).** `prompts/voice.md` is shared by the decide and
 writing calls: warm, brief, one open question, acknowledge answers, explain an odd question,
@@ -426,7 +428,8 @@ The company questions are T009 in the workspace planning record.
 ### Order details
 
 `read_order_details` returns what the company record says now and what the merchant first submitted: phone,
-address, item and price. The two can differ, which is evidence of where a wrong value came from. A record can
+address, item, price and its currency (optional; the simulator takes it from WASEL's submitted order; whether
+Talabetak's record carries one is unverified). The two can differ, which is evidence of where a wrong value came from. A record can
 be wrong, so it is not proof. `cases_for_order` lists earlier cases on an order. The investigator reads these
 through its `order_details` and `earlier_cases` checks.
 

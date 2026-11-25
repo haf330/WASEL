@@ -29,7 +29,8 @@ TEST_DETAILS = {
     "customer_name": "Invented Customer",
     "customer_phone": "03 111222",
     "address": "Invented street 5",
-    "order_price": "10 USD",
+    "order_price": "10",
+    "currency": "USD",
 }
 MAX_HOURS = 240
 

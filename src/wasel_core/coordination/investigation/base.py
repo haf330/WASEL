@@ -140,10 +140,10 @@ EXPECTS_REPLY = ("question", "request", "confirmation")
 CONFIRMATION = (
     "Hello, this is WASEL. Please check the order details and tell us if anything is wrong:\n"
     "• Customer: {customer_name}\n• Phone: {customer_phone}\n• Address: {address}\n"
-    "• Amount to collect: {order_price}",
+    "• Amount to collect: {order_price}{no_currency_en}",
     "مرحباً، معك WASEL. يرجى التحقق من تفاصيل الطلب وإخبارنا إن كان فيها أي خطأ:\n"
     "• الزبون: {customer_name}\n• الهاتف: {customer_phone}\n• العنوان: {address}\n"
-    "• المبلغ المطلوب: {order_price}",
+    "• المبلغ المطلوب: {order_price}{no_currency_ar}",
 )
 
 
@@ -736,7 +736,13 @@ class InvestigatorBase(CaseAgentBase):
             tools.telling = False
 
     def _confirmation_text(self, tools) -> tuple[str, str]:
-        return tuple(part.format(**tools.confirm_values) for part in CONFIRMATION)
+        values = dict(tools.confirm_values)
+        # Owner, 2026-11-25: never a bare number. A record without a currency says so.
+        record = (getattr(tools, "open_detail_values", None) or {}).get("current") or {}
+        missing = values.get("order_price") not in (None, "-") and not record.get("currency")
+        values["no_currency_en"] = " (currency not given)" if missing else ""
+        values["no_currency_ar"] = " (العملة غير محددة)" if missing else ""
+        return tuple(part.format(**values) for part in CONFIRMATION)
 
     def _greeting_pending(self, tools, thread, role) -> bool:
         if thread is None:

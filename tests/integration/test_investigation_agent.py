@@ -559,6 +559,24 @@ def test_three_refused_actions_in_a_row_stop_and_go_to_staff(tmp_path, models):
     )
 
 
+def test_the_amount_is_sent_with_its_currency(tmp_path, models, monkeypatch):
+    # Owner, 2026-11-25: "Amount to collect: 30. 30 what? If dollars, it should be explicit."
+    monkeypatch.setitem(tool.BASE_DETAILS, "currency", "USD")
+    play = started(tmp_path, models, step("report"), step("report"), step("report"))
+    texts = sent_to(play, "Parcel holder")
+    assert texts and all("• Amount to collect: 30 USD\n" in t for t in texts)
+    assert all("• المبلغ المطلوب: 30 USD" in t for t in texts)
+    assert not any("currency not given" in t for t in texts)
+
+
+def test_an_amount_without_a_currency_says_so_and_does_not_guess(tmp_path, models):
+    play = started(tmp_path, models, step("report"), step("report"), step("report"))
+    texts = sent_to(play, "Parcel holder")
+    assert texts and all("• Amount to collect: 30 (currency not given)\n" in t for t in texts)
+    assert all("• المبلغ المطلوب: 30 (العملة غير محددة)" in t for t in texts)
+    assert not any("USD" in t or "LBP" in t for t in texts)
+
+
 def test_a_manager_task_after_the_report_reaches_the_decider(tmp_path, models):
     # R138: the manager's task was in the case file, but the decider waited (owner, 2026-11-13).
     play = started(

@@ -23,6 +23,9 @@ class EvidenceMixin:
                 field: getattr(current, field) if getattr(current, field) is not None else "-"
                 for field in ("customer_name", "customer_phone", "address", "order_price")
             }
+            # Owner, 2026-11-25: the amount goes out with its currency, as one value.
+            if current.currency and current.order_price is not None:
+                tools.confirm_values["order_price"] = f"{current.order_price} {current.currency}"
 
     def _message_numbers(self, tools):
         events = self._events(tools, "open_message_identity")

@@ -50,6 +50,7 @@ BASE_DETAILS = {
     "customer_phone": "03 000111",
     "address": "Invented street 5, Beirut",
     "order_price": "30",
+    "currency": "USD",
 }
 # The Branch Manager's sheet when a story gives none.
 MANAGER_SHEET = {

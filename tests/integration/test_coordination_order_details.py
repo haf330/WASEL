@@ -61,6 +61,16 @@ def test_order_created_through_wasel_uses_what_was_submitted(company, creation_r
     assert details.current == details.originally_submitted
     assert details.current.customer_name == "Fixture Customer"
     assert details.current.address == "Fixture Area Alpha"
+    # Owner, 2026-11-25: the amount keeps its currency from what WASEL submitted.
+    assert details.current.currency == str(creation_request.order.currency)
+
+
+def test_a_record_may_carry_a_currency_or_leave_it_out(company):
+    number = company.state.add_portal_order(MERCHANT)
+    company.coordination.set_order_details(number, CURRENT | {"currency": "USD"}, CURRENT)
+    details = read(company, number).details
+    assert details.current.currency == "USD"
+    assert details.originally_submitted.currency is None
 
 
 def test_order_with_no_details_reads_as_no_information(company):
