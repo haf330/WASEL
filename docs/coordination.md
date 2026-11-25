@@ -238,6 +238,10 @@ otherwise the answer goes back for correction. A point still vague after two que
 people, M167) becomes unavailable. Code also drops (and traces as `point_update_dropped`) a `vague` update for a
 point no question asked the sender about, and an `unavailable` update from someone who is not
 among those who could know the point (live smoke check, 2026-11-22); the other updates are kept.
+An update must name the point by its `id`. Since 2026-11-25 an update that copies a point's
+exact label is read as that point's id, and any other unknown name goes back with "use an `id`
+from `points`"; before, a label over 40 characters was refused only as too long, and three live
+cases that day stopped after three failed corrections.
 
 Code keeps these limits, before the report only:
 - every question names the open point it serves;

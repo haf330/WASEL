@@ -1072,10 +1072,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         texts = {n: text for n, (_, text) in new.items()}
 
         def check(write):
-            problems = case_points.check_updates(write, points, texts)
+            problems = case_points.check_updates(case_points.with_ids(write, points), points, texts)
             return "; ".join(problems) if problems else None
 
         written = await self._call(tools, "write_memory", content, check=check)
+        written = case_points.with_ids(written, points)
         senders = {n: who for n, (who, _) in new.items()}
         asked = {(e.data["point"], e.data["to"]) for e in self._events(tools, "point_asked")}
         kept, dropped = case_points.screen(written, points, senders, asked)

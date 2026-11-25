@@ -145,7 +145,10 @@ class Point(Record):
 class MemoryUpdate(Record):
     """The memory writer's reading of one point after new replies."""
 
-    point: str = Field(max_length=40)
+    # The point's `id`. Up to 200 characters so a copied label reaches `with_ids` and
+    # `check_updates`, which explain the mistake; a 40-character limit only said "too long" and
+    # stopped three cases on 2026-11-25 after three failed corrections.
+    point: str = Field(max_length=200)
     state: str = Field(pattern="^(settled|vague|disputed|unavailable)$")
     message: int = Field(strict=True, gt=0)
     quote: str = Field(min_length=1, max_length=400)
@@ -281,6 +284,21 @@ def check_non_answer(reply: str, earlier_replies: list[str]) -> bool:
         for sentence in normalize(text).rstrip(".!?؟").split(". ")
     }
     return all(sentence in known for sentence in rest)
+
+
+def with_ids(write: MemoryWrite, points: dict[str, Point]) -> MemoryWrite:
+    """The writer's answer with a point given by its exact label (any case, spacing or final
+    full stop) replaced by that point's id. Anything else is left for `check_updates`."""
+    by_label = {normalize(p.label).rstrip("."): pid for pid, p in points.items()}
+    updates = tuple(
+        update
+        if update.point in points
+        else update.model_copy(
+            update={"point": by_label.get(normalize(update.point).rstrip("."), update.point)}
+        )
+        for update in write.updates
+    )
+    return write.model_copy(update={"updates": updates})
 
 
 def check_updates(write: MemoryWrite, points: dict[str, Point], new_messages: dict[int, str]):

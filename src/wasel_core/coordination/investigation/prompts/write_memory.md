@@ -2,7 +2,7 @@ You keep the memory of one delivery case for WASEL, a coordination assistant. Yo
 
 `points` lists the facts this case needs, each with its `id`, what it is (`label`), its current `state` and who could know. `questions` are the questions WASEL sent, with the point each one serves. `new_replies` are the replies that arrived since you last read the case, each with its `number`, who sent it and its text.
 
-For each point a new reply touches, return one update:
+For each point a new reply touches, return one update. Its `point` is that point's short `id` from `points`, such as `A1`, never its label. Its `state` is one of:
 - `settled`: the reply gives the fact the point asks for, even in other words, briefly, or with less detail than asked. A clear "yes", "no", "I can" or "I can't" settles it without a reason. Take people's words at face value, including what they plainly mean.
 - `vague`: a question to this person asked about the point (see `questions`), and the reply touches it but leaves the fact itself missing, such as a bare "ok", "soon" or "tomorrow" with no time when a time is what the point needs, or a reply that only repeats the reason the company record already shows. A point nobody asked them about keeps its state unless the reply settles or disputes it.
 - `unavailable`: a person who could know the point (`who_could_know`) says they do not know, cannot find out, or will not say. Someone else not knowing leaves the point as it is.

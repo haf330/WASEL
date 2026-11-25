@@ -803,3 +803,20 @@ def test_a_try_again_answered_with_its_result_is_not_waited_on(tmp_path, models)
     models.queue("decide", WAIT)
     asyncio.run(play.reply("holder", "I called, no answer again."))
     assert trace(play, "step_result_wait") == []
+
+
+def test_a_point_given_by_its_label_is_read_as_its_id():
+    """2026-11-25 (owner: "Yes, fix it"): the writer copied a point's label instead of its id
+    three times in a row in live plays, the 40-character limit refused it with only "too long",
+    and each case stopped. An exact label (any case, spacing or full stop) now maps to its id;
+    anything else still goes back with the "use an `id`" correction."""
+    points = case_points.catalogue("delay", {})
+    label = points["A1"].label
+    long_label = case_points.MemoryWrite(
+        updates=[settle(f"  {label.upper()}. ", 4, "I called"), settle("A made-up name " * 4, 4, "x")]
+    )
+    fixed = case_points.with_ids(long_label, points)
+    assert [u.point for u in fixed.updates] == ["A1", "A made-up name " * 4]
+    problems = case_points.check_updates(fixed, points, {4: "I called, no answer."})
+    assert len(problems) == 1 and "use an `id` from `points`" in problems[0]
+    assert case_points.with_ids(fixed, points).updates[0] is fixed.updates[0]
