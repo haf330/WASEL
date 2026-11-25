@@ -631,6 +631,10 @@ The report gains an `agreement` part ("Agreed plan") and ends with "Do you appro
 and lift the cancel request? Reply yes or no."; reports without a plan keep the open question. After a yes the shared decision flow tells people,
 confirms, watches the agreed step and closes on the company step that shows it; there is no
 separate wait for a "lifted" status. After a no the decision is carried out as any other.
+M195 (owner, 2026-11-25): a points cancellation report's suggestion and fallback never suggest a
+return, cancelling the order or keeping the cancel request open, since the merchant rejected the
+cancellation and the order goes back for another attempt; with no time known, the report suggests
+how the branch can get a workable time. The Branch Manager still decides.
 A driver's early reply in a decided cancellation is handled as in a delay. The notes design
 keeps M82. A missing report
 manager is flagged; code does not invent a recipient. Reports after complete silence may have no

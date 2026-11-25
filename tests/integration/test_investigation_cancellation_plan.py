@@ -223,3 +223,12 @@ def test_the_points_prompts_carry_the_plan_rule():
     )
     decided = inv.prompts_for("cancellation", "points", "decided")["decide"]
     assert "early_driver_reply" in decided
+
+
+def test_a_rejected_cancellation_report_never_suggests_a_return():
+    """M195 (owner, 2026-11-25): "No, never suggest return". Points cancellation reports only;
+    delay reports and the frozen notes design are unchanged."""
+    line = "never suggest a return, cancelling the order, or keeping the cancel request open"
+    assert line in inv.prompts_for("cancellation", "points")["write_report"]
+    assert line not in inv.prompts_for("delay", "points")["write_report"]
+    assert line not in inv.prompts_for("cancellation", "notes")["write_report"]
