@@ -398,6 +398,7 @@ def nav(current: str) -> str:
             "Operations",
             (
                 ("operations", "/operations", "Overview", "layout-dashboard"),
+                ("playground", "/operations/playground", "Playground", "message-square"),
                 ("queue", "/operations#cases", "Open cases", "package"),
                 ("queues", "/operations/system#staff-queues", "Staff queues", "flag"),
             ),

@@ -1,0 +1,614 @@
+# The hosted playground's settings (GA1-GA4), generated from service.toml by
+# `python -m wasel_runtime.playground write`; do not edit by hand. Supply
+# WASEL_SESSION_SECRET, WASEL_STAFF_ACCOUNTS and WASEL_PUBLIC_HOSTS through the environment.
+# Container deployment settings (synthetic simulator mode until Talabetak T001-T009 are ready).
+# Supply OPENROUTER_API_KEY and WASEL_CHANNEL_SECRET through the environment, never here.
+mode = "simulator"
+company_reference = "fixture-company"
+application_database = "/data/wasel.sqlite3"
+simulator_database = "/data/simulator.sqlite3"
+accounts_file = "playground-accounts.json"
+scenarios_file = "../examples/scenarios.json"
+geography_file = "../examples/geography.json"
+host = "127.0.0.1"
+port = 8765
+timeout_seconds = 5.0
+read_retry_limit = 0
+real_data_enabled = false
+# AV1 (owner, 2026-11-25): the coordination agent runs the "points" design.
+coordination_memory = "points"
+
+pickup_fallback_recipient = { channel = "whatsapp", recipient_reference = "synthetic:customer-service" }
+
+[[pickup_recipients]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
+
+[[coordination_limits]]
+branch_id = "fixture-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[branch_managers]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:fixture-branch-manager" }
+
+[[branch_staff]]
+branch_id = "fixture-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:branch-staff" }
+
+[coordination_timings]
+reminder_hours = 2
+silence_hours = 24
+manager_flag_hours = 24
+timeline_check_hours = 24
+retry_minutes = 15
+
+[defaults]
+currency = "USD"
+currency_source = "company"
+phone_region = "LB"
+phone_region_source = "company"
+delivery_country = "LB"
+delivery_country_source = "company"
+
+[retention]
+
+[service]
+host = "0.0.0.0"
+port = 8780
+log_level = "info"
+usage_directory = "/data/usage"
+pickup_model_settings = "pickup-luna.toml"
+coordination_model_settings = "coordination-decision.toml"
+coordination_actor = "fixture-coordination-sender"
+coordination_merchants = ["fixture-merchant", "shop-01", "shop-02", "shop-03", "shop-04", "shop-05", "shop-06", "shop-07", "shop-08", "shop-09", "shop-10", "shop-11", "shop-12", "shop-13", "shop-14", "shop-15", "shop-16", "shop-17", "shop-18", "shop-19", "shop-20", "shop-21", "shop-22", "shop-23", "shop-24", "shop-25", "shop-26", "shop-27", "shop-28", "shop-29", "shop-30"]
+# Optional real geography (mount your private routing reference + GOOGLE_MAPS_API_KEY, and
+# point geography_settings in that routing TOML to /app/deploy/geography-luna.toml):
+# geography_settings = "/data/routing-intake.toml"
+semantic_review = true
+lookup_wait_seconds = 60
+worker_seconds = 1
+max_turn_workers = 8
+max_coordination_workers = 4
+# Allow host loopback -> Docker bridge gateway access to /operations (Host header still
+# requires localhost/127.0.0.1; keep /operations and /test-chat off any public reverse proxy).
+operations_client_cidrs = ["172.16.0.0/12", "192.168.0.0/16", "10.0.0.0/8"]
+
+# Optional SV53 company connection for coordination (leave commented to stay in simulator
+# mode; when enabled, set base_url and provide WASEL_COMPANY_TOKEN in .env):
+# [service.company_connection]
+# base_url = "https://company.example.invalid"
+# token_variable = "WASEL_COMPANY_TOKEN"
+# events_seconds = 60
+# catch_up_hours = 24
+# alert_after_minutes = 5
+
+# Optional Frinzo message connection (FZ1–FZ8; WASEL's proposed format until Frinzo's real one
+# is known). When enabled, provide WASEL_FRINZO_TOKEN and WASEL_FRINZO_WEBHOOK_SECRET in .env
+# and expose /integrations/frinzo/events in the reverse proxy:
+# [service.frinzo]
+# base_url = "https://frinzo.example.invalid"
+# business_number_id = "TEST_BUSINESS_NUMBER"
+# signature_header = "X-Frinzo-Signature"
+# answer_hours = 24
+# apology_minutes = 60
+
+[service.bursts]
+wait_seconds = 4
+longest_seconds = 30
+
+[service.sign_in]
+grader_name = "grader"
+grader_password_hash = "pbkdf2_sha256$200000$wasel-grader$91d4e04fffd663052f9948c518c9dea2450ac28116c5a4dc344f23b60b1cd4a1"
+session_hours = 168
+
+[[pickup_recipients]]
+branch_id = "shop-01-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-01-manager" }
+
+[[branch_managers]]
+branch_id = "shop-01-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-01-manager" }
+
+[[branch_staff]]
+branch_id = "shop-01-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-01-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-01-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-02-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-02-manager" }
+
+[[branch_managers]]
+branch_id = "shop-02-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-02-manager" }
+
+[[branch_staff]]
+branch_id = "shop-02-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-02-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-02-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-03-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-03-manager" }
+
+[[branch_managers]]
+branch_id = "shop-03-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-03-manager" }
+
+[[branch_staff]]
+branch_id = "shop-03-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-03-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-03-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-04-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-04-manager" }
+
+[[branch_managers]]
+branch_id = "shop-04-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-04-manager" }
+
+[[branch_staff]]
+branch_id = "shop-04-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-04-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-04-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-05-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-05-manager" }
+
+[[branch_managers]]
+branch_id = "shop-05-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-05-manager" }
+
+[[branch_staff]]
+branch_id = "shop-05-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-05-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-05-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-06-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-06-manager" }
+
+[[branch_managers]]
+branch_id = "shop-06-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-06-manager" }
+
+[[branch_staff]]
+branch_id = "shop-06-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-06-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-06-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-07-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-07-manager" }
+
+[[branch_managers]]
+branch_id = "shop-07-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-07-manager" }
+
+[[branch_staff]]
+branch_id = "shop-07-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-07-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-07-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-08-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-08-manager" }
+
+[[branch_managers]]
+branch_id = "shop-08-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-08-manager" }
+
+[[branch_staff]]
+branch_id = "shop-08-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-08-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-08-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-09-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-09-manager" }
+
+[[branch_managers]]
+branch_id = "shop-09-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-09-manager" }
+
+[[branch_staff]]
+branch_id = "shop-09-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-09-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-09-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-10-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-10-manager" }
+
+[[branch_managers]]
+branch_id = "shop-10-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-10-manager" }
+
+[[branch_staff]]
+branch_id = "shop-10-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-10-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-10-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-11-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-11-manager" }
+
+[[branch_managers]]
+branch_id = "shop-11-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-11-manager" }
+
+[[branch_staff]]
+branch_id = "shop-11-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-11-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-11-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-12-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-12-manager" }
+
+[[branch_managers]]
+branch_id = "shop-12-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-12-manager" }
+
+[[branch_staff]]
+branch_id = "shop-12-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-12-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-12-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-13-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-13-manager" }
+
+[[branch_managers]]
+branch_id = "shop-13-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-13-manager" }
+
+[[branch_staff]]
+branch_id = "shop-13-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-13-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-13-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-14-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-14-manager" }
+
+[[branch_managers]]
+branch_id = "shop-14-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-14-manager" }
+
+[[branch_staff]]
+branch_id = "shop-14-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-14-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-14-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-15-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-15-manager" }
+
+[[branch_managers]]
+branch_id = "shop-15-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-15-manager" }
+
+[[branch_staff]]
+branch_id = "shop-15-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-15-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-15-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-16-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-16-manager" }
+
+[[branch_managers]]
+branch_id = "shop-16-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-16-manager" }
+
+[[branch_staff]]
+branch_id = "shop-16-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-16-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-16-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-17-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-17-manager" }
+
+[[branch_managers]]
+branch_id = "shop-17-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-17-manager" }
+
+[[branch_staff]]
+branch_id = "shop-17-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-17-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-17-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-18-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-18-manager" }
+
+[[branch_managers]]
+branch_id = "shop-18-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-18-manager" }
+
+[[branch_staff]]
+branch_id = "shop-18-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-18-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-18-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-19-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-19-manager" }
+
+[[branch_managers]]
+branch_id = "shop-19-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-19-manager" }
+
+[[branch_staff]]
+branch_id = "shop-19-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-19-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-19-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-20-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-20-manager" }
+
+[[branch_managers]]
+branch_id = "shop-20-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-20-manager" }
+
+[[branch_staff]]
+branch_id = "shop-20-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-20-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-20-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-21-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-21-manager" }
+
+[[branch_managers]]
+branch_id = "shop-21-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-21-manager" }
+
+[[branch_staff]]
+branch_id = "shop-21-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-21-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-21-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-22-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-22-manager" }
+
+[[branch_managers]]
+branch_id = "shop-22-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-22-manager" }
+
+[[branch_staff]]
+branch_id = "shop-22-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-22-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-22-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-23-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-23-manager" }
+
+[[branch_managers]]
+branch_id = "shop-23-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-23-manager" }
+
+[[branch_staff]]
+branch_id = "shop-23-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-23-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-23-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-24-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-24-manager" }
+
+[[branch_managers]]
+branch_id = "shop-24-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-24-manager" }
+
+[[branch_staff]]
+branch_id = "shop-24-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-24-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-24-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-25-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-25-manager" }
+
+[[branch_managers]]
+branch_id = "shop-25-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-25-manager" }
+
+[[branch_staff]]
+branch_id = "shop-25-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-25-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-25-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-26-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-26-manager" }
+
+[[branch_managers]]
+branch_id = "shop-26-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-26-manager" }
+
+[[branch_staff]]
+branch_id = "shop-26-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-26-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-26-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-27-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-27-manager" }
+
+[[branch_managers]]
+branch_id = "shop-27-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-27-manager" }
+
+[[branch_staff]]
+branch_id = "shop-27-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-27-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-27-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-28-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-28-manager" }
+
+[[branch_managers]]
+branch_id = "shop-28-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-28-manager" }
+
+[[branch_staff]]
+branch_id = "shop-28-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-28-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-28-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-29-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-29-manager" }
+
+[[branch_managers]]
+branch_id = "shop-29-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-29-manager" }
+
+[[branch_staff]]
+branch_id = "shop-29-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-29-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-29-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "shop-30-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-30-manager" }
+
+[[branch_managers]]
+branch_id = "shop-30-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-30-manager" }
+
+[[branch_staff]]
+branch_id = "shop-30-branch"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:shop-30-staff" }
+
+[[coordination_limits]]
+branch_id = "shop-30-branch"
+late_limit_hours = 72
+no_action_limit_hours = 72

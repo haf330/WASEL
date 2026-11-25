@@ -750,7 +750,9 @@ def render(view, *, token, flash=None):
     page.extend(
         (
             "<div class='system-masthead'><h1>System</h1>"
-            "<p class='note'>Actions are recorded with your name and the time.</p></div>",
+            # GA1: staff-only words leave the grader's copy (`access.for_viewer`).
+            "<!--staff--><p class='note'>Actions are recorded with your name and the time.</p>"
+            "<!--/staff--></div>",
             f"<nav class='system-index' aria-label='System sections'>{links}</nav>",
         )
     )

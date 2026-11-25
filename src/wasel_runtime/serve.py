@@ -315,7 +315,8 @@ def serve(settings, args) -> int:
             pickup_conversation=pickup_factory(settings),
             coordinator=coordinator_factory(settings),
         )
-        test_chat = getattr(args, "test_chat", False)
+        # GA1: the hosted playground (sign-in on, simulator mode) serves the test chat itself.
+        test_chat = getattr(args, "test_chat", False) or settings.service.sign_in is not None
         app = create_app(
             service,
             secret=secret,

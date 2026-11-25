@@ -16,7 +16,7 @@ restart. WASEL's side is read from the saved channel and survives a restart.
 
 import re
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.domain.messaging import MessageRecipient
@@ -89,7 +89,35 @@ class TestChat:
             ]
         return sorted(entries, key=lambda entry: entry["at"])
 
-    def state(self, sender: str) -> dict:
+    def state(self, sender: str, shop=None, since: str | None = None) -> dict:
+        """With a playground `shop` (GA3): only its people and orders, and only what happened
+        since `since` (when this grader's session was given the shop)."""
+        found = self._state(sender)
+        if shop is None:
+            return found
+        start = datetime.fromisoformat(since) if since else None
+
+        def recent(entries):
+            return [e for e in entries if start is None or datetime.fromisoformat(e["at"]) >= start]
+
+        found["messages"] = recent(found["messages"])
+        found["company_orders"] = [
+            o for o in found["company_orders"] if o["merchant"] == shop.merchant_id
+        ]
+        found["senders"] = [{"sender": s, "role": role} for role, s in shop.people()]
+        found["people"] = [
+            {
+                "role": role,
+                "sender": person,
+                "from_wasel": sum(
+                    1 for e in recent(self.conversation(person)) if e["who"] == "wasel"
+                ),
+            }
+            for role, person in shop.people()
+        ]
+        return found
+
+    def _state(self, sender: str) -> dict:
         service = self.service
         person = MessageRecipient(channel="whatsapp", recipient_reference=sender)
         memory = service.memory

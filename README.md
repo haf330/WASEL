@@ -63,6 +63,24 @@ The points coordination agent can relay a customer-confirmed Google Maps pin cit
 from a case reply. It includes the street address and any cited entrance detail for
 the driver, or requests Branch Manager approval for a changed address.
 
+### Course graders: the playground
+
+The **Playground** (first page in the operations menu, `/operations/playground`) is the
+easiest way in. You get an invented shop of your own and play every person in it: the shop
+owner, the driver, the branch manager and branch staff. Three guided stories start with one
+click: place an order, a late parcel, and a cancel the company refused. **Handle now**, **+1
+hour** and **+1 day** move the pretend company along.
+
+On the hosted service, sign in with the shared test account:
+
+- Name: `grader`
+- Password: `wasel-playground-2026`
+
+This account sees every page and uses the playground. Buttons that change the service (pause
+the agent, release a version, staff actions) are not shown to it. Each sign-in gets its own
+shop, so graders do not see each other's chats. The agent's replies are real, paid model
+calls. In the local demo above the playground needs no sign-in.
+
 ### 3. Evaluate the coordination agent
 
 The scorecard plays 38 invented stories (late deliveries, refusals, wrong numbers, delays)

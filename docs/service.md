@@ -341,8 +341,9 @@ are unlinked on owned release.
 **Access (G2).** This machine only: the client must be a loopback address (plus any
 explicitly configured private/bridge CIDRs in `service.operations_client_cidrs`, e.g. for
 Docker port forwarding) and the Host header must be localhost (against DNS rebinding).
-Forms carry a per-process token and a foreign `Origin` is refused. There is no sign-in; the
-typed name is not proof of who acted. The page is not the observability dashboard, which
+Forms carry a per-process token and a foreign `Origin` is refused. Locally there is no
+sign-in and the typed name is not proof of who acted; a hosted service uses sign-in instead
+(see "Sign-in and the playground"). The page is not the observability dashboard, which
 stays deferred.
 
 ## Test chat (SV6)
@@ -371,8 +372,9 @@ only those paths changed; a test keeps them in step). See the README's "Start he
   (`synthetic:driver-7`) as the holder and the merchant's branch, and a website order gets
   invented details, so the coordination agent has people to ask. Coordination acts on these events only
   when the service runs with its model settings (paid calls).
-- Access: this machine only (as the operations page); posts need the page's per-process
-  token in `X-Wasel-Token`, and a foreign `Origin` is refused.
+- Access: this machine only (as the operations page), or a signed session when sign-in is
+  on; posts need the page's per-process token in `X-Wasel-Token`, and a foreign `Origin` is
+  refused. A grader is sent to the playground instead.
 
 The order field, check and geography-trace panels of the older workspace playground pages
 are not here; those pages stay unchanged until the connected acceptance run (P9) passes.
@@ -468,6 +470,48 @@ this machine (delay, rejected cancel); WASEL then writes to the phones.
 
 Checked: offline tests with a mock Meta transport, and live on 2026-11-18 from the owner's
 phone (the menu arrived). Meta's temporary access token lasts about 24 hours.
+
+## Sign-in and the playground (GA1–GA4)
+
+Owner decisions, 2026-11-25. **Local runs are unchanged:** without `[service.sign_in]` the
+operations pages, the playground and the test chat answer this machine only, with no sign-in.
+
+**Hosted:** `deploy/playground.toml` turns sign-in on. Every operations page, the playground
+and the test chat then need a signed session, and requests must name one of the service's
+addresses (`public_hosts` or `WASEL_PUBLIC_HOSTS`). `GET /` leads to the playground. Two roles:
+
+- **Staff** can do everything. Accounts come only from `WASEL_STAFF_ACCOUNTS`
+  (`name=<hash>;name=<hash>`); make a hash with `python -m wasel_runtime.access hash`.
+- **Grader** is the shared test account published in the README (accepted risk: anyone with
+  the password can spend model calls; spending is watched by alerts, with no cap). It sees
+  every page. Forms that change something, and parts marked staff-only, are removed from its
+  copy of each page rather than shown disabled, and the server refuses those actions anyway.
+
+Sessions are a cookie signed with HMAC-SHA256 under `WASEL_SESSION_SECRET` (32+ characters),
+`HttpOnly`, `SameSite=Lax`, and `Secure` behind HTTPS (`X-Forwarded-Proto`). Passwords are
+PBKDF2-SHA256 hashes. Ten wrong passwords from one address in ten minutes pause sign-in for
+that address. Removing a staff name from the environment signs that person out.
+
+**The playground** (`/operations/playground`) drives the service through the test chat's own
+endpoints, limited to one invented shop: the shop owner (its WhatsApp sender), a driver
+(`synthetic:<shop>-driver`), and its branch's manager and staff. Each grader sign-in gets the
+shop used least recently (recorded as `playground_shop` in the operations action log) and sees
+only messages since then. The grader may write only as its shop's people, see only its shop's
+orders, and use the clock, handle-now, website-order, delay and refused-cancel controls on its
+own orders. Staff may open any shop. The simulator clock is shared, so +1 hour moves it for
+everyone.
+
+The pool of 30 shops (`shop-01` … `shop-30`, each with its own branch, manager, staff and
+limits) is generated, never edited by hand:
+
+```sh
+uv run python -m wasel_runtime.playground write
+```
+
+This rewrites `deploy/playground-accounts.json` and `deploy/playground.toml` from
+`examples/accounts.json` and `deploy/service.toml`; a test checks the committed files match.
+Start the hosted service with `--settings /app/deploy/playground.toml`; it serves the test
+chat by itself.
 
 ## Settings
 

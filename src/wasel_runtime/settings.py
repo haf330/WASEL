@@ -73,6 +73,19 @@ class FrinzoSettings(Record):
     apology_minutes: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 60  # FZ5
 
 
+class SignInSettings(Record):
+    """GA1-GA4 (owner, 2026-11-25): sign-in for the hosted service. The grader account's
+    password is published for course graders, so only its hash is kept here; staff accounts and
+    the session secret come from the environment (`wasel_runtime.access`)."""
+
+    # The names the service answers on; other Host headers are refused. `WASEL_PUBLIC_HOSTS`
+    # (comma-separated) adds to them, so a deployment need not edit the generated settings.
+    public_hosts: tuple[Text, ...] = ()
+    grader_name: Text = "grader"
+    grader_password_hash: Text
+    session_hours: Annotated[int, Field(strict=True, ge=1, le=24 * 30)] = 24 * 7
+
+
 class ServiceSettings(Record):
     """SV1: the single service (owner decisions A2, B1, C1 in the workspace build plan)."""
 
@@ -127,6 +140,8 @@ class ServiceSettings(Record):
     # Release plan R4 (owner, 2026-11-22): on for the hosted service. A version with no release
     # record then starts with the coordination agent off until it is released on the page.
     release_gate: StrictBool = False
+    # GA4: sign-in, for the hosted service only; without it the pages stay this-machine-only.
+    sign_in: SignInSettings | None = None
 
     @model_validator(mode="after")
     def check_operations_cidrs(self) -> Self:

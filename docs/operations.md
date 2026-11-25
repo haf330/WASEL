@@ -154,6 +154,15 @@ stories. The case page lists each broken check with its messages and the questio
 Production agent's needs-review list shows broken rules waiting for review on open real cases with
 a recorded "Mark as reviewed" action, which clears the reason until a later message breaks a rule.
 
+## The playground
+
+`/operations/playground`, first in the menu (owner, 2026-11-25, GA1–GA3): one invented shop
+whose every person you play (shop owner, driver, branch manager, branch staff), three one-click
+stories (an order; a late parcel; a cancel the company refused), the simulator clock, and the
+shop's orders. A count beside a person shows new agent messages for them. It uses the test
+chat's endpoints, so the service needs the test chat; without it the page says so. Sign-in,
+grader roles and the shop pool are in [service.md](service.md#sign-in-and-the-playground-ga1ga4).
+
 ## The three evaluation pages
 
 The owner agreed on 2026-11-25 (EV1, EV19 in the workspace's evaluation framework) that the

@@ -14,7 +14,11 @@ SV5 (P7, owner decision G2): `GET /operations` is the operations page, `GET
 /operations/state` its data as JSON and `POST /operations/actions` one recorded action. They
 answer only requests from this machine (loopback client and a localhost Host header, against
 DNS rebinding). The page's forms carry a per-process token and a foreign Origin is refused,
-so another web page open in the same browser cannot submit actions. No sign-in exists.
+so another web page open in the same browser cannot submit actions.
+
+GA1-GA4 (owner, 2026-11-25): with `service.sign_in` (the hosted playground) the same pages
+need a signed session instead (`wasel_runtime.access`): staff may do everything, the grader
+account only looks and uses the playground (`/operations/playground`) in its own shop.
 
 SV6 (P8, owner decision H2): with `test_chat=True` (simulator only) the service also serves
 the test chat at `GET /test-chat`, its data at `GET /test-chat/state`, events at `POST
@@ -35,7 +39,7 @@ import logging
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
 
@@ -51,6 +55,7 @@ from wasel_core.memory.errors import MemoryNotFound
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_core.memory.insights import SQLiteWeeklyReports
 from wasel_runtime import (
+    access,
     case_actions,
     case_pages,
     insights_page,
@@ -171,6 +176,78 @@ def deliver(service: Service, event: ChannelEvent):
     return service.receive(event.incoming())
 
 
+def _public_host(request: Request, sessions) -> None:
+    host = urlsplit("//" + request.headers.get("host", "")).hostname
+    if host not in sessions.hosts:
+        raise HTTPException(status_code=403, detail="Unknown address for this service.")
+
+
+def _secure(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    return request.url.scheme == "https" or forwarded == "https"
+
+
+def _next_page(value: str | None, viewer) -> str:
+    """Only a path on this service; a grader starts on the playground."""
+    if value and value.startswith("/") and not value.startswith("//") and "\\" not in value:
+        return value
+    return "/operations" if viewer.staff else "/operations/playground"
+
+
+def _add_sign_in(app, service, sessions, token) -> None:
+    """GA1-GA4: the sign-in and sign-out pages of the hosted service."""
+    from wasel_runtime import playground, sign_in_page
+
+    @app.get("/sign-in", response_class=HTMLResponse)
+    def sign_in_form(request: Request, next: str | None = None, error: str | None = None) -> str:
+        _public_host(request, sessions)
+        return sign_in_page.render(next=next or "", error=error, base_style=BASE_STYLE)
+
+    @app.post("/sign-in")
+    async def sign_in_submit(request: Request):
+        _public_host(request, sessions)
+        _same_origin(request)
+        body = await request.body()
+        if len(body) > 2000:
+            raise HTTPException(status_code=413, detail="Too large.")
+        form = {key: values[0] for key, values in parse_qs(body.decode()).items()}
+        name = form.get("name", "").strip()[:80]
+        client = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (
+            request.client.host if request.client else ""
+        )
+        try:
+            role = await run_in_threadpool(sessions.check, name, form.get("password", ""), client)
+        except PermissionError as error:
+            role, wrong = None, str(error)
+        else:
+            wrong = "Wrong name or password."
+        if role is None:
+            query = urlencode({"next": form.get("next", ""), "error": wrong})
+            return RedirectResponse("/sign-in?" + query, status_code=303)
+        viewer = access.Viewer(name=name, role=role)
+        if role == access.GRADER:
+            leased = await run_in_threadpool(playground.lease, service, name)
+            if leased is not None:
+                viewer = access.Viewer(name=name, role=role, shop=leased[0], since=leased[1])
+        response = RedirectResponse(_next_page(form.get("next"), viewer), status_code=303)
+        response.set_cookie(
+            access.COOKIE,
+            sessions.issue(viewer),
+            max_age=3600 * sessions.settings.session_hours,
+            httponly=True,
+            secure=_secure(request),
+            samesite="lax",
+        )
+        return response
+
+    @app.post("/sign-out")
+    async def sign_out(request: Request):
+        _same_origin(request)
+        response = RedirectResponse("/sign-in", status_code=303)
+        response.delete_cookie(access.COOKIE)
+        return response
+
+
 def _same_origin(request: Request) -> None:
     origin = request.headers.get("origin")
     if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
@@ -188,12 +265,43 @@ def create_app(
     operations_client_cidrs: tuple[str, ...] = (),
     whatsapp=None,
     frinzo=None,
+    environ=None,
 ) -> FastAPI:
     """`manage`: start the service's worker and timers with the server and stop them with it.
-    `test_chat`: also serve the simulator test chat (needs the local `channel`)."""
+    `test_chat`: also serve the simulator test chat (needs the local `channel`).
+    `environ`: where sign-in reads its secret and staff accounts (default: the process's)."""
     if len(secret) < 16:
         raise ValueError("The channel secret must be at least 16 characters.")
-    local_only = _local_guard(operations_client_cidrs)
+    this_machine = _local_guard(operations_client_cidrs)
+    sign_in = service.settings.service.sign_in
+    sessions = access.Sessions(sign_in, environ) if sign_in is not None else None
+
+    def local_only(request: Request) -> access.Viewer:
+        """Who may see the operations pages, the playground and the test chat. Without sign-in
+        (GA4) this machine only; with it, a signed session on one of the service's names."""
+        if sessions is None:
+            this_machine(request)
+            viewer = access.LOCAL
+        else:
+            _public_host(request, sessions)
+            viewer = sessions.read(request.cookies.get(access.COOKIE))
+            if viewer is None:
+                wants_page = "text/html" in request.headers.get("accept", "")
+                if request.method == "GET" and wants_page:
+                    target = request.url.path + (
+                        f"?{request.url.query}" if request.url.query else ""
+                    )
+                    raise HTTPException(
+                        status_code=303,
+                        headers={"Location": "/sign-in?" + urlencode({"next": target})},
+                    )
+                raise HTTPException(status_code=401, detail="Sign in first.")
+        request.state.viewer = viewer
+        return viewer
+
+    def staff_only(viewer: Annotated[access.Viewer, Depends(local_only)]) -> None:
+        if not viewer.staff:
+            raise HTTPException(status_code=403, detail="The grader account can only look.")
 
     def allowed(x_wasel_secret: str | None = Header(default=None)) -> None:
         if x_wasel_secret is None or not hmac.compare_digest(x_wasel_secret, secret):
@@ -247,6 +355,34 @@ def create_app(
     operations = Operations(service)
     token = secrets.token_urlsafe(24)
 
+    @app.middleware("http")
+    async def dress_for_viewer(request: Request, call_next):
+        """GA1: a grader's pages keep no control it may not use; with sign-in, every page says
+        who is signed in."""
+        response = await call_next(request)
+        viewer = request.scope.get("state", {}).get("viewer")
+        if viewer is None or not response.headers.get("content-type", "").startswith("text/html"):
+            return response
+        body = b"".join([chunk async for chunk in response.body_iterator]).decode()
+        body = access.for_viewer(body, viewer)
+        if sessions is not None:
+            body = access.signed_in_bar(body, viewer, token)
+        dressed = HTMLResponse(body, status_code=response.status_code)
+        kept = [(k, v) for k, v in response.raw_headers if k not in (b"content-length",)]
+        dressed.raw_headers = kept + [
+            (k, v) for k, v in dressed.raw_headers if k == b"content-length"
+        ]
+        return dressed
+
+    if sessions is not None:
+        _add_sign_in(app, service, sessions, token)
+
+    @app.get("/", include_in_schema=False)
+    def front() -> RedirectResponse:
+        return RedirectResponse(
+            "/operations/playground" if sessions is not None else "/operations", status_code=303
+        )
+
     @app.get("/operations", dependencies=[Depends(local_only)], response_class=HTMLResponse)
     def operations_page(
         response: Response,
@@ -290,7 +426,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Case not found.")
         return case_page(row, BASE_STYLE, token=token, flash=result)
 
-    @app.post("/operations/cases/{case_id}/act", dependencies=[Depends(local_only)])
+    @app.post("/operations/cases/{case_id}/act", dependencies=[Depends(staff_only)])
     async def case_action(case_id: UUID, request: Request):
         """Staff actions plan step 1: one recorded staff action on this case."""
         _same_origin(request)
@@ -322,7 +458,7 @@ def create_app(
             status_code=303,
         )
 
-    @app.post("/operations/rate", dependencies=[Depends(local_only)])
+    @app.post("/operations/rate", dependencies=[Depends(staff_only)])
     async def operations_rate(request: Request):
         """Rating plan T1–T2: one person's marks on an agent message, or ticks on a case."""
         _same_origin(request)
@@ -452,7 +588,14 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return operations_pulse.pulse(service)
 
-    @app.get("/operations/assets/{name:path}", dependencies=[Depends(local_only)])
+    def page_parts(request: Request) -> None:
+        """Fonts and button script: also needed by the sign-in page, before anyone signs in."""
+        if sessions is None:
+            this_machine(request)
+        else:
+            _public_host(request, sessions)
+
+    @app.get("/operations/assets/{name:path}", dependencies=[Depends(page_parts)])
     def operations_asset(name: str) -> Response:
         if name not in ASSETS:
             raise HTTPException(status_code=404, detail="Not found.")
@@ -475,7 +618,7 @@ def create_app(
     def operations_state() -> dict:
         return operations.view()
 
-    @app.post("/operations/actions", dependencies=[Depends(local_only)])
+    @app.post("/operations/actions", dependencies=[Depends(staff_only)])
     async def operations_action(request: Request):
         _same_origin(request)
         body = await request.body()
@@ -507,6 +650,8 @@ def create_app(
 
     if test_chat:
         _add_test_chat(app, service, channel, token, test_sender, local_only)
+    else:
+        _add_playground_off(app, local_only)
     if whatsapp is not None:
         _add_whatsapp(app, service, whatsapp)
     if frinzo is not None:
@@ -612,40 +757,106 @@ def _add_whatsapp(app, service, channel) -> None:
         return {"received": len(messages)}
 
 
+def _add_playground_off(app, local_only) -> None:
+    from wasel_runtime import playground_page
+
+    @app.get("/operations/playground", response_class=HTMLResponse)
+    def playground_off(viewer: Annotated[access.Viewer, Depends(local_only)]) -> str:
+        return playground_page.off(BASE_STYLE)
+
+
 def _add_test_chat(app, service, channel, token, sender, local_only) -> None:
+    from wasel_runtime import playground, playground_page
     from wasel_runtime.test_chat import TestChat
     from wasel_runtime.test_chat_page import render as render_chat
 
     if channel is None:
         raise ValueError("The test chat needs the local channel.")
     chat = TestChat(service, channel)
+    Seen = Annotated[access.Viewer, Depends(local_only)]
+    grader_controls = {"run_now", "advance", "website_order", "delay", "cancel_rejected"}
 
     def posted(request: Request, x_wasel_token: str | None = Header(default=None)) -> None:
         _same_origin(request)
         if x_wasel_token is None or not hmac.compare_digest(x_wasel_token, token):
             raise HTTPException(status_code=403, detail="Reload the test chat page.")
 
-    @app.get("/test-chat", dependencies=[Depends(local_only)], response_class=HTMLResponse)
-    def test_chat_page() -> str:
+    def scope(viewer: access.Viewer, requested: str | None):
+        """GA3: a grader works in the shop its session was given; staff may pick any shop, or
+        none for the whole simulator."""
+        if not viewer.staff:
+            found = playground.shop(service, viewer.shop)
+            if found is None:
+                raise HTTPException(status_code=403, detail="No shop for this session.")
+            return found, viewer.since
+        if requested:
+            found = playground.shop(service, requested)
+            if found is None:
+                raise HTTPException(status_code=404, detail="No such playground shop.")
+            return found, None
+        return None, None
+
+    @app.get("/test-chat", response_class=HTMLResponse)
+    def test_chat_page(viewer: Seen):
+        if not viewer.staff:
+            return RedirectResponse("/operations/playground", status_code=303)
         return render_chat(token=token, sender=sender)
 
-    @app.get("/test-chat/state", dependencies=[Depends(local_only)])
-    def test_chat_state(sender: str) -> dict:
+    @app.get("/operations/playground", response_class=HTMLResponse)
+    def playground_view(viewer: Seen, shop: str | None = None) -> str:
+        shops = playground.shops(service)
+        first = shops[0].merchant_id if shops and viewer.staff else None
+        chosen, _ = scope(viewer, shop or first)
+        return playground_page.render(
+            chosen,
+            shops if viewer.staff else [],
+            token=token,
+            base_style=BASE_STYLE,
+            coordination=service.coordinator is not None,
+        )
+
+    @app.get("/test-chat/state")
+    def test_chat_state(viewer: Seen, sender: str, shop: str | None = None) -> dict:
         if not 0 < len(sender) <= 200:
             raise HTTPException(status_code=422, detail="Choose who is writing.")
-        return chat.state(sender)
+        found, since = scope(viewer, shop)
+        if found is not None and sender not in found.senders():
+            raise HTTPException(status_code=403, detail="That person is not in your shop.")
+        return chat.state(sender, found, since)
 
-    @app.post("/test-chat/event", dependencies=[Depends(local_only), Depends(posted)])
-    def test_chat_event(event: ChannelEvent) -> dict:
+    @app.post("/test-chat/event", dependencies=[Depends(posted)])
+    def test_chat_event(viewer: Seen, event: ChannelEvent, shop: str | None = None) -> dict:
+        found, _ = scope(viewer, shop)
+        if found is not None and (
+            event.sender not in found.senders() or event.kind not in ("text", "tap", "menu")
+        ):
+            raise HTTPException(status_code=403, detail="That person is not in your shop.")
         if event.kind in ("text", "tap"):
             chat.typed(event.sender, event.text or f"[{event.choice}]")
         elif event.kind == "menu":
             chat.typed(event.sender, f"[menu: {event.menu}]")
         return {"route": deliver(service, event).route}
 
-    @app.post("/test-chat/control", dependencies=[Depends(local_only), Depends(posted)])
-    def test_chat_control(body: dict) -> dict:
+    @app.post("/test-chat/control", dependencies=[Depends(posted)])
+    def test_chat_control(viewer: Seen, body: dict, shop: str | None = None) -> dict:
+        found, _ = scope(viewer, shop)
+        action = str(body.get("action", ""))
         try:
-            return {"result": chat.control(str(body.get("action", "")), body)}
+            if found is None:
+                return {"result": chat.control(action, body)}
+            if action == "scenario":
+                return playground.scenario(chat, found, str(body.get("name", "")))
+            if action not in grader_controls:
+                raise ValueError("That control is not part of the playground.")
+            values = body | {
+                "merchant": found.merchant_id,
+                "driver": found.driver_reference,
+                "sender": found.owner,
+            }
+            if action in ("delay", "cancel_rejected"):
+                number = str(body.get("number") or "")
+                if number not in playground.orders(chat, found):
+                    raise ValueError("Choose one of your shop's orders.")
+            return {"result": chat.control(action, values)}
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None

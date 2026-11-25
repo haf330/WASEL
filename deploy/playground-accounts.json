@@ -1,0 +1,725 @@
+{
+ "merchants": [
+  {
+   "merchant_id": "fixture-merchant",
+   "display_name": "Fixture Shop",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 1, Fixture Area Alpha",
+    "pickup_branch_id": "fixture-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "fixture-merchant-sender"
+   }
+  },
+  {
+   "merchant_id": "fixture-merchant-beta",
+   "display_name": "Fixture Beta Shop",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 2, Fixture Area Beta",
+    "pickup_branch_id": "fixture-branch-beta"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "fixture-merchant-beta-sender"
+   }
+  },
+  {
+   "merchant_id": "shop-01",
+   "display_name": "Playground Shop 01",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 1, Playground Area 01",
+    "pickup_branch_id": "shop-01-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-01-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-02",
+   "display_name": "Playground Shop 02",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 2, Playground Area 02",
+    "pickup_branch_id": "shop-02-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-02-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-03",
+   "display_name": "Playground Shop 03",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 3, Playground Area 03",
+    "pickup_branch_id": "shop-03-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-03-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-04",
+   "display_name": "Playground Shop 04",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 4, Playground Area 04",
+    "pickup_branch_id": "shop-04-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-04-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-05",
+   "display_name": "Playground Shop 05",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 5, Playground Area 05",
+    "pickup_branch_id": "shop-05-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-05-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-06",
+   "display_name": "Playground Shop 06",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 6, Playground Area 06",
+    "pickup_branch_id": "shop-06-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-06-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-07",
+   "display_name": "Playground Shop 07",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 7, Playground Area 07",
+    "pickup_branch_id": "shop-07-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-07-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-08",
+   "display_name": "Playground Shop 08",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 8, Playground Area 08",
+    "pickup_branch_id": "shop-08-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-08-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-09",
+   "display_name": "Playground Shop 09",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 9, Playground Area 09",
+    "pickup_branch_id": "shop-09-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-09-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-10",
+   "display_name": "Playground Shop 10",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 10, Playground Area 10",
+    "pickup_branch_id": "shop-10-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-10-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-11",
+   "display_name": "Playground Shop 11",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 11, Playground Area 11",
+    "pickup_branch_id": "shop-11-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-11-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-12",
+   "display_name": "Playground Shop 12",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 12, Playground Area 12",
+    "pickup_branch_id": "shop-12-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-12-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-13",
+   "display_name": "Playground Shop 13",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 13, Playground Area 13",
+    "pickup_branch_id": "shop-13-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-13-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-14",
+   "display_name": "Playground Shop 14",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 14, Playground Area 14",
+    "pickup_branch_id": "shop-14-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-14-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-15",
+   "display_name": "Playground Shop 15",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 15, Playground Area 15",
+    "pickup_branch_id": "shop-15-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-15-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-16",
+   "display_name": "Playground Shop 16",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 16, Playground Area 16",
+    "pickup_branch_id": "shop-16-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-16-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-17",
+   "display_name": "Playground Shop 17",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 17, Playground Area 17",
+    "pickup_branch_id": "shop-17-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-17-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-18",
+   "display_name": "Playground Shop 18",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 18, Playground Area 18",
+    "pickup_branch_id": "shop-18-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-18-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-19",
+   "display_name": "Playground Shop 19",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 19, Playground Area 19",
+    "pickup_branch_id": "shop-19-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-19-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-20",
+   "display_name": "Playground Shop 20",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 20, Playground Area 20",
+    "pickup_branch_id": "shop-20-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-20-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-21",
+   "display_name": "Playground Shop 21",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 21, Playground Area 21",
+    "pickup_branch_id": "shop-21-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-21-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-22",
+   "display_name": "Playground Shop 22",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 22, Playground Area 22",
+    "pickup_branch_id": "shop-22-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-22-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-23",
+   "display_name": "Playground Shop 23",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 23, Playground Area 23",
+    "pickup_branch_id": "shop-23-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-23-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-24",
+   "display_name": "Playground Shop 24",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 24, Playground Area 24",
+    "pickup_branch_id": "shop-24-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-24-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-25",
+   "display_name": "Playground Shop 25",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 25, Playground Area 25",
+    "pickup_branch_id": "shop-25-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-25-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-26",
+   "display_name": "Playground Shop 26",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 26, Playground Area 26",
+    "pickup_branch_id": "shop-26-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-26-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-27",
+   "display_name": "Playground Shop 27",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 27, Playground Area 27",
+    "pickup_branch_id": "shop-27-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-27-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-28",
+   "display_name": "Playground Shop 28",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 28, Playground Area 28",
+    "pickup_branch_id": "shop-28-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-28-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-29",
+   "display_name": "Playground Shop 29",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 29, Playground Area 29",
+    "pickup_branch_id": "shop-29-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-29-owner"
+   }
+  },
+  {
+   "merchant_id": "shop-30",
+   "display_name": "Playground Shop 30",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Invented pickup street 30, Playground Area 30",
+    "pickup_branch_id": "shop-30-branch"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "shop-30-owner"
+   }
+  }
+ ],
+ "accounts": [
+  {
+   "actor_reference": "fixture-merchant-sender",
+   "actor_id": "fixture-merchant-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "fixture-merchant"
+   ]
+  },
+  {
+   "actor_reference": "fixture-merchant-beta-sender",
+   "actor_id": "fixture-merchant-beta-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "fixture-merchant-beta"
+   ]
+  },
+  {
+   "actor_reference": "fixture-staff-sender",
+   "actor_id": "fixture-staff-actor",
+   "entry_mode": "data_entry",
+   "merchant_ids": [
+    "fixture-merchant"
+   ]
+  },
+  {
+   "actor_reference": "shop-01-owner",
+   "actor_id": "shop-01-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-01"
+   ]
+  },
+  {
+   "actor_reference": "shop-02-owner",
+   "actor_id": "shop-02-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-02"
+   ]
+  },
+  {
+   "actor_reference": "shop-03-owner",
+   "actor_id": "shop-03-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-03"
+   ]
+  },
+  {
+   "actor_reference": "shop-04-owner",
+   "actor_id": "shop-04-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-04"
+   ]
+  },
+  {
+   "actor_reference": "shop-05-owner",
+   "actor_id": "shop-05-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-05"
+   ]
+  },
+  {
+   "actor_reference": "shop-06-owner",
+   "actor_id": "shop-06-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-06"
+   ]
+  },
+  {
+   "actor_reference": "shop-07-owner",
+   "actor_id": "shop-07-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-07"
+   ]
+  },
+  {
+   "actor_reference": "shop-08-owner",
+   "actor_id": "shop-08-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-08"
+   ]
+  },
+  {
+   "actor_reference": "shop-09-owner",
+   "actor_id": "shop-09-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-09"
+   ]
+  },
+  {
+   "actor_reference": "shop-10-owner",
+   "actor_id": "shop-10-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-10"
+   ]
+  },
+  {
+   "actor_reference": "shop-11-owner",
+   "actor_id": "shop-11-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-11"
+   ]
+  },
+  {
+   "actor_reference": "shop-12-owner",
+   "actor_id": "shop-12-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-12"
+   ]
+  },
+  {
+   "actor_reference": "shop-13-owner",
+   "actor_id": "shop-13-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-13"
+   ]
+  },
+  {
+   "actor_reference": "shop-14-owner",
+   "actor_id": "shop-14-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-14"
+   ]
+  },
+  {
+   "actor_reference": "shop-15-owner",
+   "actor_id": "shop-15-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-15"
+   ]
+  },
+  {
+   "actor_reference": "shop-16-owner",
+   "actor_id": "shop-16-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-16"
+   ]
+  },
+  {
+   "actor_reference": "shop-17-owner",
+   "actor_id": "shop-17-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-17"
+   ]
+  },
+  {
+   "actor_reference": "shop-18-owner",
+   "actor_id": "shop-18-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-18"
+   ]
+  },
+  {
+   "actor_reference": "shop-19-owner",
+   "actor_id": "shop-19-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-19"
+   ]
+  },
+  {
+   "actor_reference": "shop-20-owner",
+   "actor_id": "shop-20-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-20"
+   ]
+  },
+  {
+   "actor_reference": "shop-21-owner",
+   "actor_id": "shop-21-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-21"
+   ]
+  },
+  {
+   "actor_reference": "shop-22-owner",
+   "actor_id": "shop-22-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-22"
+   ]
+  },
+  {
+   "actor_reference": "shop-23-owner",
+   "actor_id": "shop-23-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-23"
+   ]
+  },
+  {
+   "actor_reference": "shop-24-owner",
+   "actor_id": "shop-24-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-24"
+   ]
+  },
+  {
+   "actor_reference": "shop-25-owner",
+   "actor_id": "shop-25-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-25"
+   ]
+  },
+  {
+   "actor_reference": "shop-26-owner",
+   "actor_id": "shop-26-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-26"
+   ]
+  },
+  {
+   "actor_reference": "shop-27-owner",
+   "actor_id": "shop-27-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-27"
+   ]
+  },
+  {
+   "actor_reference": "shop-28-owner",
+   "actor_id": "shop-28-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-28"
+   ]
+  },
+  {
+   "actor_reference": "shop-29-owner",
+   "actor_id": "shop-29-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-29"
+   ]
+  },
+  {
+   "actor_reference": "shop-30-owner",
+   "actor_id": "shop-30-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "shop-30"
+   ]
+  },
+  {
+   "actor_reference": "fixture-coordination-sender",
+   "actor_id": "fixture-coordination-actor",
+   "entry_mode": "data_entry",
+   "merchant_ids": [
+    "fixture-merchant",
+    "fixture-merchant-beta",
+    "shop-01",
+    "shop-02",
+    "shop-03",
+    "shop-04",
+    "shop-05",
+    "shop-06",
+    "shop-07",
+    "shop-08",
+    "shop-09",
+    "shop-10",
+    "shop-11",
+    "shop-12",
+    "shop-13",
+    "shop-14",
+    "shop-15",
+    "shop-16",
+    "shop-17",
+    "shop-18",
+    "shop-19",
+    "shop-20",
+    "shop-21",
+    "shop-22",
+    "shop-23",
+    "shop-24",
+    "shop-25",
+    "shop-26",
+    "shop-27",
+    "shop-28",
+    "shop-29",
+    "shop-30"
+   ]
+  }
+ ]
+}
