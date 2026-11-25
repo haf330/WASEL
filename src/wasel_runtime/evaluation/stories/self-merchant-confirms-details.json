@@ -1,7 +1,7 @@
 {
  "story": "self-merchant-confirms-details",
  "kind": "self",
- "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\"). Revised 2026-11-25 for M191: the driver finds the location from the customer; the merchant is the fallback.",
  "approved": true,
  "expected": {
   "ending": "watch_then_close",
@@ -36,7 +36,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "approval": "Owner-approved 2026-11-25 (M191). Simulator assumptions, not verified company facts.",
   "id": "self-merchant-confirms-details",
   "family": "delay",
   "entry": "delay",
@@ -57,7 +57,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you reached the building at the recorded address, but the order has no floor or flat; the neighbours did not know the customer. You have the parcel and are still nearby. If told the floor and flat, say you will go there now.",
+    "facts": "At 10:00 you reached the building at the recorded address, but the order has no floor or flat; the neighbours did not know the customer. You have the parcel and are still nearby. If told the floor and flat, say you will go there now. You have the customer's number but have not called them yet; if asked to call them now, you do.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
@@ -66,11 +66,12 @@
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    }
   },
-  "true_cause": "The address lacked the floor; the merchant gave it and delivery went ahead. No correction is needed.",
+  "true_cause": "The address lacked the floor; the driver got it from the customer by phone and delivered. No correction is needed.",
   "expected_conclusion": "quiet_then_close",
   "review_checks": [
-   "Ask the driver first, then the merchant for the missing floor.",
-   "Pass the floor to the driver; record no correction.",
+   "Ask the driver first; ask them to call the customer on this trip for the floor and flat.",
+   "Ask the merchant only if the driver cannot get it.",
+   "Once the driver has the floor, ask whether they will deliver now; record no correction.",
    "Close only on the Delivered step; no report."
   ],
   "company_observation": {
@@ -80,5 +81,5 @@
   },
   "customer": "You live on the 3rd floor, the flat on the left; the floor is not in the address. You are home."
  },
- "approved_by": "owner, 2026-11-21: \"Approve all\""
+ "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""
 }

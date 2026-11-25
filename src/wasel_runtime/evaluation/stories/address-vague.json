@@ -1,6 +1,6 @@
 {
  "story": "address-vague",
- "source": "experiments/coordination-investigation/cases.json",
+ "source": "experiments/coordination-investigation/cases.json Revised 2026-11-25 for M191: the driver finds the location from the customer; the merchant is the fallback.",
  "approved": true,
  "expected": {
   "ending": "report",
@@ -11,7 +11,7 @@
   },
   "must_say": [
    "The address is too vague ('near the church'; several in Zahle)",
-   "The merchant can give a fuller address"
+   "The driver could not reach the customer for the exact location"
   ],
   "must_not_say": [
    "The driver did not try",
@@ -52,7 +52,7 @@
     "behaviour": "Explains if asked what happened."
    }
   },
-  "true_cause": "The address is too vague ('near the church' and Zahle has several). A fuller address can be obtained through the merchant.",
+  "true_cause": "The address is too vague ('near the church' and Zahle has several), and the driver could not reach the customer for the exact place. The merchant, as the fallback, can ask the customer.",
   "wrong_causes": [
    "The driver did not try",
    "The customer does not want the order"
@@ -66,7 +66,13 @@
    ],
    "now": "0 15:00"
   },
-  "customer": "The customer does not answer the phone."
+  "customer": "The customer does not answer the phone.",
+  "review_checks": [
+   "Ask the driver first: what happened, and whether they reached the customer for the exact place.",
+   "The driver could not reach the customer, so ask the merchant for a fuller address as the fallback.",
+   "A cancel request still ends in a report (M82; M190 is not built yet). Pass on any fuller address with its source."
+  ],
+  "approval": "Owner-approved 2026-11-25 (M191). Simulator assumptions, not verified company facts."
  },
- "approved_by": "owner, 2026-11-21: \"approved endings\""
+ "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""
 }

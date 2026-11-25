@@ -25,7 +25,8 @@ NOTES_HASHES = {
 }
 STAGES = tuple(inv.STAGES)
 HARD_LIMITS = (
-    "Reach the customer through the merchant or driver",
+    # M191 (owner, 2026-11-25): the driver first, for location and access details.
+    "Reach the customer through the driver or the merchant",
     # M166 (owner, 2026-11-23): the driver may be asked once to try again on this trip.
     "You promise nothing, offer no concession and change no order",
     "You propose and promise no delivery day or time",

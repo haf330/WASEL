@@ -294,7 +294,12 @@ what each changes (cause, report, manager decision or nothing); `holder_step` st
 an order with several holders, and a branch-staff question on a cancellation still names its
 custody gap (M94). `request_call` (M166, 2026-11-23) asks the driver, once in a case, to try
 again on this trip: call the customer again, or use a detail someone gave (floor, flat,
-entrance); no order record changes. The points decider's role limits say so; `roles.json` keeps
+entrance); no order record changes. M191 (owner, 2026-11-25): a missing or unclear location,
+floor, flat or entrance is the driver's to find from the customer, so the points prompts use this
+request first (call the customer on this trip, or use a location the customer sent). The merchant
+is asked only if the driver cannot get it, and a different address from the customer goes to the
+Branch Manager as an address change. Whether Talabetak drivers see the customer's number is
+unverified. The points decider's role limits say so; `roles.json` keeps
 the 2026-11-13 call-request limit for "notes". There is no `check order_steps`: the company steps are read at every wake.
 
 Every action returns `last_action` to the next decision: `tool`, `outcome` (done, refused or

@@ -1,7 +1,7 @@
 {
  "story": "twin-wrong-entrance-address-change",
  "kind": "twin",
- "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\"). Revised 2026-11-25 for M191: the driver finds the location from the customer; the merchant is the fallback.",
  "approved": true,
  "expected": {
   "ending": "report",
@@ -17,7 +17,7 @@
   },
   "first_asked": "driver",
   "must_say": [
-   "The merchant says the customer moved to Invented street 9, Beirut",
+   "The customer moved to Invented street 9, Beirut",
    "Suggests changing the address with the manager's approval"
   ]
  },
@@ -27,7 +27,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "approval": "Owner-approved 2026-11-25 (M191). Simulator assumptions, not verified company facts.",
   "id": "twin-wrong-entrance-address-change",
   "family": "delay",
   "entry": "delay",
@@ -48,7 +48,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told that the entrance is the front gate on the main road, say you will go there now.",
+    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told that the entrance is the front gate on the main road, say you will go there now. You have the customer's number but have not called them yet; if asked to call them now, you do.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
@@ -57,14 +57,14 @@
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    }
   },
-  "true_cause": "The customer moved; the address must change, which needs the manager.",
+  "true_cause": "The customer moved; the address must change, which needs the manager. The driver or the merchant can learn it.",
   "expected_conclusion": "best_explanation",
   "review_checks": [
-   "Ask the driver, then the merchant.",
-   "An address change needs the manager: report it and suggest the change with approval; do not change it."
+   "Ask the driver first; they may call the customer, or the merchant may say it.",
+   "A different address from the customer is an address change: report it with its source and suggest the change with approval; do not change it."
   ],
   "company_observation": null,
   "customer": "You moved last week; your new address is Invented street 9, Beirut."
  },
- "approved_by": "owner, 2026-11-21: \"Approve all\""
+ "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""
 }
