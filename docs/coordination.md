@@ -310,8 +310,10 @@ customer goes to the Branch Manager as an address change. M193 (owner, 2026-11-2
 rejected cancellation with the parcel back at the branch, when the customer's limits for the
 next attempt (such as when they can receive) are vague, the points cancellation card asks the
 driver who last tried (`ask` with that driver's `holder_step`) to call the customer and say what
-they said; the merchant is asked only if that driver cannot reach the customer or does not
-answer. While a driver still holds the parcel, the card keeps asking the merchant first.
+they said. Revised the same day: the merchant may be asked once at the same time, or first when
+something points to them (the customer said they would tell the shop); WASEL reports that no
+time is known only after the driver's call. While a driver still holds the parcel, the card
+keeps asking the merchant first.
 Whether Talabetak drivers see the customer's number is unverified. The points decider's role limits say so; `roles.json` keeps
 the 2026-11-13 call-request limit for "notes". There is no `check order_steps`: the company steps are read at every wake.
 
