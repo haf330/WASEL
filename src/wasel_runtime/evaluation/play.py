@@ -54,7 +54,7 @@ def job(story: dict, number: int, output: Path, args) -> dict:
         "agent_settings": str(Path(args.agent_settings).resolve()),
         "people_settings": str(Path(args.people_settings).resolve()),
         "simulator_settings": str(Path(args.simulator_settings).resolve()),
-        "saved_order": bool(getattr(args, "saved_order", False)),
+        "saved_order": getattr(args, "saved_order", None),
     }
 
 
@@ -81,6 +81,7 @@ def one(work: dict) -> dict:
             with company.state.transaction() as con:  # the story's one order
                 number = con.execute("SELECT number FROM orders ORDER BY sequence").fetchone()[0]
             coordinator.agent.saved_orders = SheetSavedOrders(work["story"]["sheet"], number)
+            coordinator.agent.saved_order_at_start = work["saved_order"] == "at-start"
         return coordinator
 
     return asyncio.run(

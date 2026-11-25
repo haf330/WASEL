@@ -175,8 +175,10 @@ class CaseTools:
         self.checked_everyone_asked = False
         self.model_context = None
 
-    # Experiment (2026-11-25): WASEL's saved-order reader; None keeps it off.
+    # Experiment (2026-11-25): WASEL's saved-order reader; None keeps it off. With
+    # `saved_order_at_start` it is also in the agent's opening view, not only in a details read.
     saved_orders = None
+    saved_order_at_start = False
 
     def _participants(self):
         return {
@@ -676,16 +678,27 @@ class CaseTools:
         intake can be wrong and things can change after it."""
         if self.saved_orders is None:
             return result
+        section = self.saved_order_section(current)
+        result["wasel_saved_order"] = section
+        for key, values in (section or {}).get("differences_from_company_now", {}).items():
+            self._note_evidence(
+                "saved_order",
+                f"The company's current {key} is {values['company_now']}, but WASEL's saved "
+                f"order has {values['wasel_saved']}.",
+            )
+        return result
+
+    def saved_order_section(self, current: dict) -> dict | None:
+        """The saved order and its differences from `current`; None when there is none."""
         saved = self.saved_orders.saved_order(self.merchant_id, self.case.company_order_number)
         if not saved:
-            result["wasel_saved_order"] = None
-            return result
+            return None
         differences = {
             key: {"company_now": current.get(key), "wasel_saved": value}
             for key, value in sorted(saved.items())
             if key in current and current.get(key) != value
         }
-        result["wasel_saved_order"] = {
+        return {
             "what_it_is": (
                 "What the merchant confirmed to WASEL when the order was taken. It is not proof: "
                 "WASEL's intake can be wrong, and people can change things after it."
@@ -693,13 +706,6 @@ class CaseTools:
             "values": saved,
             "differences_from_company_now": differences,
         }
-        for key, values in differences.items():
-            self._note_evidence(
-                "saved_order",
-                f"The company's current {key} is {values['company_now']}, but WASEL's saved "
-                f"order has {values['wasel_saved']}.",
-            )
-        return result
 
     def _note_evidence(self, kind, summary) -> int:
         return self.store.add_evidence(

@@ -48,8 +48,12 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("--output", type=Path)
     run.add_argument(
         "--saved-order",
-        action="store_true",
-        help="experiment: let the agent read WASEL's saved order from the sheet (default off)",
+        nargs="?",
+        const="on-read",
+        choices=("on-read", "at-start"),
+        default=None,
+        help="experiment: WASEL's saved order from the sheet, in the agent's order-details "
+        "read (on-read) or also in its opening view (at-start); default off",
     )
     run.add_argument("--simulator-settings", type=Path, default=Path("examples/demo.toml"))
     run.add_argument(

@@ -79,7 +79,8 @@ are in [docs/agent-results.md](docs/agent-results.md) (agent 0.1 beta: 30 of 37 
 
 `--story-folder <dir>` plays sheets from another folder. `--saved-order` is an experiment
 switch, off by default. It lets the agent's order-details read also show WASEL's saved order
-from the sheet's `saved_order`, labelled as not proof. Production code never sets it.
+from the sheet's `saved_order`, labelled as not proof. `--saved-order at-start` also puts it in
+the agent's opening view. Production code never sets either.
 
 ## Working on the agent: versions, production and development
 

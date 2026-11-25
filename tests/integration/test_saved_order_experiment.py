@@ -125,3 +125,43 @@ def test_the_experiment_sheets_build(tmp_path):
         story = json.loads(path.read_text(encoding="utf-8"))
         session = StorySession(story["sheet"], tmp_path / story["story"], None, SIMULATOR)
         assert session.number and story["sheet"]["saved_order"]
+
+
+def _first_decision_input(tmp_path, at_start):
+    from test_investigation_agent import Models, step
+
+    models = Models()
+    models.m["decide"].default = step("wait")
+
+    def factory(store, messaging, company, policy, clock):
+        coordinator = models.factory(store, messaging, company, policy, clock)
+        with company.state.transaction() as con:
+            number = con.execute("SELECT number FROM orders ORDER BY sequence").fetchone()[0]
+        coordinator.agent.saved_orders = SheetSavedOrders(SHEET, number)
+        coordinator.agent.saved_order_at_start = at_start
+        return coordinator
+
+    session = StorySession(SHEET, tmp_path / "story", factory, SIMULATOR)
+    asyncio.run(session.open_case())
+    assert models.m["decide"].seen, "the agent made no decision"
+    return json.dumps(models.m["decide"].seen[0], ensure_ascii=False, default=str)
+
+
+def test_at_start_the_saved_order_is_in_the_first_decision(tmp_path):
+    seen = _first_decision_input(tmp_path, at_start=True)
+    assert "wasel_saved_order" in seen and "03 112222" in seen and "not proof" in seen
+
+
+def test_on_read_only_the_first_decision_has_no_saved_order(tmp_path):
+    assert "wasel_saved_order" not in _first_decision_input(tmp_path, at_start=False)
+
+
+def test_the_command_takes_both_switch_values():
+    from wasel_runtime.evaluation.__main__ import parser
+
+    def parsed(*extra):
+        return parser().parse_args(["run", *extra]).saved_order
+
+    assert parsed() is None
+    assert parsed("--saved-order") == "on-read"
+    assert parsed("--saved-order", "at-start") == "at-start"

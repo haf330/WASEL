@@ -1608,6 +1608,11 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 view["report_required"] = current.delay_report_required
         cached = self._cached_checks(tools)
         view["tool_results"] = {tool: data["result"] for tool, data in cached.items()}
+        if tools.saved_orders is not None and tools.saved_order_at_start:
+            # Experiment (2026-11-25): the saved order in view from the start, off by default.
+            record = (getattr(tools, "open_detail_values", None) or {}).get("current") or {}
+            current = {k: v for k, v in record.items() if v is not None}
+            view["wasel_saved_order"] = tools.saved_order_section(current)
         # R177: when each result was read, so a fresh one is not read again.
         view["tool_results_read_at"] = {
             tool: base._local_time(data["read_at"]) for tool, data in cached.items()

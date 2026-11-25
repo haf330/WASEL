@@ -156,6 +156,7 @@ class CaseAgentBase:
     # Experiment (2026-11-25): a reader of WASEL's saved orders; None (the default) keeps
     # coordination reading only the company record.
     saved_orders = None
+    saved_order_at_start = False
 
     def __init__(
         self,
@@ -189,6 +190,7 @@ class CaseAgentBase:
             trace=lambda kind, **data: self._trace(case, kind, **data),
         )
         tools.saved_orders = self.saved_orders
+        tools.saved_order_at_start = self.saved_order_at_start
         context = EvaluationContext(self.limits, self.allowance)
         stamp = {"version": self.version} if self.version else {}
         self._trace(case, "wake_started", reason=wake.reason, reference=wake.reference, **stamp)
@@ -1555,6 +1557,7 @@ class CaseCoordinator:
             trace=lambda kind, **data: self._trace(case, kind, **data),
         )
         tools.saved_orders = getattr(self.agent, "saved_orders", None)
+        tools.saved_order_at_start = getattr(self.agent, "saved_order_at_start", False)
         await send_proposal(tools, proposal, contact)
 
     async def _context(self, merchant_id: str) -> AccountContext | None:
