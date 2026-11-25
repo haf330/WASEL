@@ -2,6 +2,7 @@
 answers, the local simulator, real SQLite and a mock HTTP transport; no Meta, model or
 network calls. Invented phone numbers only."""
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -9,12 +10,18 @@ import json
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from test_coordination_records import DRIVER, MERCHANT
+from test_coordination_staff import seed
+from test_investigation_agent import Models, ask, step
 from test_service import Model
+from test_service_coordination import HOLDER, SHOP
 
+from wasel_core.domain.coordination import CoordinationRole, InboundMessage, OutboundMessage
 from wasel_core.domain.messaging import MessageChoice
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_runtime.http import create_app
 from wasel_runtime.service import UNKNOWN_SENDER, Service
+from wasel_runtime.settings import ServiceSettings
 from wasel_runtime.whatsapp import (
     WhatsAppSettings,
     WhatsAppTestChannel,
@@ -26,11 +33,18 @@ SECRET = "invented-test-secret-0001"
 APP_SECRET = "invented-app-secret"
 VERIFY = "invented-verify-token-01"
 MERCHANT_PHONE = "96170000001"
+DRIVER_PHONE = "96170000002"
 STRANGER_PHONE = "96170000009"
+ATTEMPTED_POINT = {"latitude": 33.89123456789123, "longitude": 35.50123456789123}
+ATTEMPTED_LINK = (
+    "https://www.google.com/maps/search/?api=1&query=33.89123456789123%2C35.50123456789123"
+)
+PASTED_LINK = ATTEMPTED_LINK + "&utm_source=Fixture#original"
+CONFIRMED_LINK = "https://www.google.com/maps/search/?api=1&query=33.897654321%2C35.507654321"
 
 
-def signed(body: dict) -> tuple[bytes, dict]:
-    raw = json.dumps(body).encode()
+def signed(body: dict | bytes) -> tuple[bytes, dict]:
+    raw = body if isinstance(body, bytes) else json.dumps(body).encode()
     digest = hmac.new(APP_SECRET.encode(), raw, hashlib.sha256).hexdigest()
     return raw, {"X-Hub-Signature-256": f"sha256={digest}", "Content-Type": "application/json"}
 
@@ -42,7 +56,14 @@ def webhook(phone: str, message_id: str, **message) -> dict:
 
 
 @pytest.fixture
-def bridge(simulator_settings, company):
+def coordination_models():
+    models = Models()
+    models.m["decide"].default = step("wait")
+    return models
+
+
+@pytest.fixture
+def bridge(simulator_settings, company, coordination_models):
     sent: list[dict] = []
 
     def meta(request: httpx.Request) -> httpx.Response:
@@ -55,12 +76,21 @@ def bridge(simulator_settings, company):
         phone_number_id="123",
         app_secret=APP_SECRET,
         verify_token=VERIFY,
-        phones={"fixture-merchant-sender": MERCHANT_PHONE},
+        phones={SHOP.recipient_reference: MERCHANT_PHONE, HOLDER.recipient_reference: DRIVER_PHONE},
     )
     SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
     database = SQLiteDatabase(simulator_settings.application_database, dataset="synthetic")
     channel = WhatsAppTestChannel(database, settings, transport=httpx.MockTransport(meta))
-    service = Service(simulator_settings, endpoint=Model(), company=company, messaging=channel)
+    settings_override = simulator_settings.model_copy(
+        update={"service": ServiceSettings(coordination_merchants=(MERCHANT,))}
+    )
+    service = Service(
+        settings_override,
+        endpoint=Model(),
+        company=company,
+        messaging=channel,
+        coordinator=coordination_models.factory,
+    )
     app = create_app(service, secret=SECRET, channel=channel, manage=False, whatsapp=channel)
     return TestClient(app), service, channel, sent
 
@@ -68,6 +98,218 @@ def bridge(simulator_settings, company):
 def post(client, body):
     raw, headers = signed(body)
     return client.post("/whatsapp/webhook", content=raw, headers=headers)
+
+
+@pytest.fixture
+def open_order(bridge, company, coordination_models):
+    _, service, _, _ = bridge
+    store = service.coordinator.store
+
+    def open_one():
+        number = seed(company, DRIVER, "delay")
+        coordination_models.queue(
+            "decide", step("ask", ask=[ask("parcel_holder", "Which pin did you follow?")])
+        )
+        service.coordinate_once()
+        (case,) = store.cases_for_order(MERCHANT, number)
+        assert case.is_open
+        (question,) = store.case_messages(MERCHANT, case.case_id)
+        assert isinstance(question, OutboundMessage)
+        assert question.request.recipient == HOLDER
+        assert "Which pin did you follow?" in question.request.text
+        return case, question.send_result.provider_reference
+
+    return open_one
+
+
+def case_replies(store, case):
+    return [
+        message
+        for message in store.case_messages(MERCHANT, case.case_id)
+        if isinstance(message, InboundMessage)
+    ]
+
+
+def post_reply(bridge, body):
+    client, service, _, _ = bridge
+    response = post(client, body)
+    assert response.status_code == 200
+    assert response.json() == {"received": 1}
+    service.runtime.run_bursts(force=True)
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"type": "location", "location": ATTEMPTED_POINT}, ATTEMPTED_LINK),
+        ({"type": "text", "text": {"body": PASTED_LINK}}, PASTED_LINK),
+        (
+            {"location": {"latitude": "0", "longitude": "-180", "name": "Optional label"}},
+            "https://www.google.com/maps/search/?api=1&query=0%2C-180",
+        ),
+    ],
+    ids=["native", "pasted", "numeric-strings-without-type"],
+)
+def test_quoted_location_reaches_only_the_question_order_even_when_redelivered(
+    bridge, open_order, coordination_models, payload, expected
+):
+    first, reply_to = open_order()
+    other, _ = open_order()
+    store = bridge[1].coordinator.store
+    event = webhook(DRIVER_PHONE, "wamid.attempt", context={"id": reply_to}, **payload)
+
+    decisions = coordination_models.m["decide"].seen
+    before = len(decisions)
+    post_reply(bridge, event)
+    wakes = len(decisions)
+    post_reply(bridge, event)
+
+    (reply,) = case_replies(store, first)
+    assert (reply.text, reply.dedupe_key, reply.reply_to) == (expected, "wamid.attempt", reply_to)
+    assert store.load_thread(reply.thread_id).recipient == HOLDER
+    assert store.message_case_ids(reply.message_id) == {first.case_id}
+    assert case_replies(store, other) == []
+    assert any(
+        item.get("text") == expected
+        for turn in decisions[before:]
+        if turn["wake"]["reason"] == "reply_from_parcel_holder"
+        for item in turn["messages"]
+    )
+    assert len(decisions) == wakes
+
+
+def test_unquoted_pin_with_two_waiting_orders_uses_existing_order_clarification(bridge, open_order):
+    first, _ = open_order()
+    other, _ = open_order()
+    _, service, channel, _ = bridge
+    store = service.coordinator.store
+    post_reply(
+        bridge, webhook(DRIVER_PHONE, "wamid.ambiguous", type="location", location=ATTEMPTED_POINT)
+    )
+
+    thread = store.find_thread(HOLDER)
+    held, candidates = store.pending_hold(thread.thread_id)
+    assert held.text == ATTEMPTED_LINK
+    assert set(candidates) == {first.case_id, other.case_id}
+    assert case_replies(store, first) == case_replies(store, other) == []
+    sent = channel.sent(recipient="whatsapp:synthetic:driver-7")
+    assert "which order did you mean?" in sent[-1]["text"]
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        None,
+        [],
+        {"latitude": 33},
+        {"latitude": True, "longitude": 35},
+        {"latitude": "north", "longitude": 35},
+        {"latitude": "NaN", "longitude": 35},
+        {"latitude": 33, "longitude": float("inf")},
+        {"latitude": "90.000000000000000001", "longitude": 35},
+        {"latitude": 33, "longitude": -181},
+        {"latitude": "1e-1000000", "longitude": 35},
+    ],
+)
+def test_invalid_native_location_does_not_reach_the_case(bridge, open_order, location):
+    case, reply_to = open_order()
+    _, service, _, sent = bridge
+    event = webhook(
+        DRIVER_PHONE, "wamid.invalid", context={"id": reply_to}, type="location", location=location
+    )
+    post_reply(bridge, event)
+    assert case_replies(service.coordinator.store, case) == []
+    assert sent[-1]["text"]["body"] == "This test reads text, buttons and static location pins."
+
+
+def test_old_pin_and_customer_confirmed_pin_keep_distinct_case_evidence(
+    bridge, open_order, company, coordination_models
+):
+    case, reply_to = open_order()
+    _, service, _, _ = bridge
+    store = service.coordinator.store
+    company.coordination.set_order_details(
+        case.company_order_number,
+        {
+            "customer_name": "Invented Customer",
+            "customer_phone": "03 111222",
+            "address": "12 Cedar Street, Beirut",
+            "order_price": "10 USD",
+        },
+    )
+    context = {"id": reply_to}
+    # Inject an exact JSON number beyond binary float precision.
+    precise_point = ATTEMPTED_POINT | {"latitude": "33.891234567891230123"}
+    raw = (
+        json.dumps(
+            webhook(
+                DRIVER_PHONE,
+                "wamid.old-pin",
+                context=context,
+                type="location",
+                location=precise_point,
+            )
+        )
+        .replace('"33.891234567891230123"', "33.891234567891230123")
+        .encode()
+    )
+    post_reply(bridge, raw)
+    attempted = "That is the old pin I followed. I called the customer and got no answer."
+    coordination_models.queue(
+        "decide",
+        step("ask", ask=[ask("merchant", "Can you confirm where the customer wants delivery?")]),
+    )
+    post_reply(
+        bridge,
+        webhook(
+            DRIVER_PHONE,
+            "wamid.old-pin-context",
+            context=context,
+            type="text",
+            text={"body": attempted},
+        ),
+    )
+    (merchant_question,) = [
+        message
+        for message in store.case_messages(MERCHANT, case.case_id)
+        if isinstance(message, OutboundMessage) and message.request.recipient == SHOP
+    ]
+    merchant_reply_to = merchant_question.send_result.provider_reference
+    confirmed = (
+        f"The customer confirmed 12 Cedar Street, Beirut, at the blue door. {CONFIRMED_LINK}"
+    )
+    post_reply(
+        bridge,
+        webhook(
+            MERCHANT_PHONE,
+            "wamid.confirmed-pin",
+            context={"id": merchant_reply_to},
+            type="text",
+            text={"body": confirmed},
+        ),
+    )
+
+    sources = {p.thread_id: p.role for p in store.participants(MERCHANT, case.case_id)}
+    assert [
+        (
+            message.dedupe_key,
+            message.text,
+            message.reply_to,
+            sources[message.thread_id],
+            store.load_thread(message.thread_id).recipient,
+        )
+        for message in case_replies(store, case)
+    ] == [
+        (
+            "wamid.old-pin",
+            ATTEMPTED_LINK.replace("33.89123456789123", "33.891234567891230123"),
+            reply_to,
+            CoordinationRole.PARCEL_HOLDER,
+            HOLDER,
+        ),
+        ("wamid.old-pin-context", attempted, reply_to, CoordinationRole.PARCEL_HOLDER, HOLDER),
+        ("wamid.confirmed-pin", confirmed, merchant_reply_to, CoordinationRole.MERCHANT, SHOP),
+    ]
 
 
 def test_meta_verification_needs_the_verify_token(bridge):
@@ -132,7 +374,7 @@ def test_an_unknown_phone_gets_the_unknown_sender_reply(bridge):
 def test_a_photo_gets_a_short_note_and_reaches_nothing(bridge):
     client, service, _, sent = bridge
     post(client, webhook(MERCHANT_PHONE, "wamid.in-1", type="image", image={"id": "m1"}))
-    assert sent[0]["text"]["body"] == "This test only reads text and buttons."
+    assert sent[0]["text"]["body"] == "This test reads text, buttons and static location pins."
     with service.database.transaction() as con:
         assert con.execute("SELECT COUNT(*) FROM topics").fetchone()[0] == 0
 
@@ -146,7 +388,6 @@ def test_a_failed_send_is_reported_failed(simulator_settings, company):
     SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
     database = SQLiteDatabase(simulator_settings.application_database, dataset="synthetic")
     channel = WhatsAppTestChannel(database, settings, transport=httpx.MockTransport(meta))
-    import asyncio
     from uuid import uuid4
 
     from wasel_core.domain.messaging import MessageRecipient, TextMessage

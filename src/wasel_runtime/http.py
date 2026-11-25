@@ -543,6 +543,7 @@ def _add_whatsapp(app, service, channel) -> None:
     """SV60: Meta's webhook for the WhatsApp test bridge."""
     import asyncio
     import json
+    from decimal import Decimal, InvalidOperation
 
     from fastapi import BackgroundTasks
     from fastapi.responses import PlainTextResponse
@@ -575,7 +576,9 @@ def _add_whatsapp(app, service, channel) -> None:
                     continue
                 if message.kind == "unsupported":
                     asyncio.run(
-                        channel.send_note(message.phone, "This test only reads text and buttons.")
+                        channel.send_note(
+                            message.phone, "This test reads text, buttons and static location pins."
+                        )
                     )
                     continue
                 event = ChannelEvent(
@@ -601,8 +604,8 @@ def _add_whatsapp(app, service, channel) -> None:
         ):
             raise HTTPException(status_code=401, detail="Bad signature.")
         try:
-            messages = read_webhook(json.loads(body), channel.people)
-        except (ValueError, AttributeError, TypeError):
+            messages = read_webhook(json.loads(body, parse_float=Decimal), channel.people)
+        except (ValueError, InvalidOperation, AttributeError, TypeError):
             raise HTTPException(status_code=400, detail="Unreadable body.") from None
         # Answer Meta at once; the turn runs after the response (repeats are ignored by id).
         background.add_task(handle, messages)

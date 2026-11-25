@@ -430,11 +430,13 @@ connection and assumes nothing about Talabetak's own WhatsApp tool.
 
 - **In.** `serve --whatsapp` adds `GET /whatsapp/webhook` (Meta's verify check, answered only
   with `WHATSAPP_VERIFY_TOKEN`) and `POST /whatsapp/webhook`, which accepts only bodies signed
-  with the app secret (`X-Hub-Signature-256`). Text, button taps, list choices and replies to a
-  message become channel events on the usual path; Meta's message id is the event id, so a
-  resend is ignored. `menu` sends the company menu as two buttons (New order, Pickup), standing
-  in for the company's own WhatsApp menu; `/order` and `/pickup` choose directly. Photos,
-  voice and other kinds get "This test only reads text and buttons."
+  with the app secret (`X-Hub-Signature-256`). Text, button taps, list choices and replies
+  use the usual channel paths. A valid static location becomes a Google Maps link with
+  the exact point sent by Meta. It uses the same sender, message ID and reply reference as
+  text. A pasted link passes through as text with its URL intact. Case attribution and
+  duplicate handling follow the existing reply rules. Invalid locations, photos and other
+  unsupported kinds receive a bridge note. `menu` sends New order, Pickup and Change order.
+  The shortcuts are `/order`, `/pickup` and `/change`.
 - **People.** `WHATSAPP_TEST_PHONES` (`person=phone,...`) gives simulator people real phones,
   for example the merchant `fixture-merchant-sender`, the invented driver `synthetic:driver-7`
   and the Branch Manager `synthetic:fixture-branch-manager`. Any other number writes as

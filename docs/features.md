@@ -103,7 +103,8 @@ Local synthetic workflow, not production. Details live in `docs/`:
   `serve --whatsapp` adds Meta's signed webhook at `/whatsapp/webhook` and sends WASEL's
   messages to real test phones through the WhatsApp Cloud API; a private list in `.env` says
   which phone plays which simulator person (`examples/whatsapp-test.toml`, setup in
-  `docs/service.md`). It is a test path, not the Frinzo connection. Frinzo message
+  `docs/service.md`). Static pins enter the conversation as exact coordinate links, and
+  pasted Maps URLs retain their original text. Frinzo message
   connection (FZ1–FZ8, schema 27): `[service.frinzo]` sends WASEL's messages through Frinzo
   and takes its signed events at `/integrations/frinzo/events`, in WASEL's proposed format
   until Frinzo's real one is known; lost answers are checked and never double-sent; tested

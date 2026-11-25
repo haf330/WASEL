@@ -6,7 +6,8 @@ connection, and nothing here describes how Talabetak's own WhatsApp tool behaves
 
 - Incoming: Meta posts to `/whatsapp/webhook`. The body must carry a valid
   `X-Hub-Signature-256` made with the app secret. Text, button taps, list choices and
-  replies to a message become the service's own channel events. Typing `menu` sends the
+  replies to a message become the service's own channel events. Static pins become Maps
+  coordinate links on that same path. Typing `menu` sends the
   company menu as three buttons (standing in for the company's WhatsApp menu); `/order`,
   `/pickup` and `/change` choose from it directly. Other message kinds (photos, voice) get a
   short note.
@@ -27,7 +28,9 @@ import logging
 import os
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from urllib.parse import urlencode
 
 import httpx
 
@@ -52,6 +55,9 @@ NAMES = (
 # Meta's limits for interactive messages.
 BODY_LIMIT = 1024
 BUTTON_TITLE_LIMIT = 20
+# Keep the complete URL within the coordination message limit and Google's 2,048 limit.
+PIN_LINK_LIMIT = 2000
+DECIMAL_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
 def _digits(phone: str) -> str:
@@ -257,6 +263,10 @@ def _one(message: dict, common: dict) -> Inbound:
         if not text:
             return Inbound(**common, kind="unsupported")
         return Inbound(**common, kind="text", text=text)
+    if kind == "location" or (kind is None and "location" in message):
+        link = _static_pin_link(message.get("location"))
+        if link is not None:
+            return Inbound(**common, kind="text", text=link)
     if kind == "interactive":
         interactive = message.get("interactive") or {}
         reply = interactive.get("button_reply") or interactive.get("list_reply") or {}
@@ -270,3 +280,28 @@ def _one(message: dict, common: dict) -> Inbound:
         if text:
             return Inbound(**common, kind="text", text=text)
     return Inbound(**common, kind="unsupported")
+
+
+def _static_pin_link(location: object) -> str | None:
+    if not isinstance(location, dict):
+        return None
+    coordinates = []
+    for name, bound in (("latitude", 90), ("longitude", 180)):
+        value = location.get(name)
+        if type(value) not in (int, float, Decimal, str):
+            return None
+        if isinstance(value, str) and not DECIMAL_NUMBER.fullmatch(value):
+            return None
+        try:
+            point = Decimal(str(value))
+        except InvalidOperation:
+            return None
+        if not point.is_finite() or not -bound <= point <= bound:
+            return None
+        # An extreme exponent can expand far beyond the size of the signed JSON.
+        if point.as_tuple().exponent < -PIN_LINK_LIMIT:
+            return None
+        coordinates.append(format(point, "f"))
+    query = urlencode({"api": 1, "query": ",".join(coordinates)})
+    link = f"https://www.google.com/maps/search/?{query}"
+    return link if len(link) <= PIN_LINK_LIMIT else None
