@@ -39,7 +39,7 @@ from typing import Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
 
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -53,13 +53,12 @@ from wasel_core.memory.insights import SQLiteWeeklyReports
 from wasel_runtime import (
     case_actions,
     case_pages,
-    insights,
     insights_page,
     operations_pulse,
     page_style,
     ratings,
-    statistics,
-    statistics_page,
+    space_pages,
+    spaces,
     test_results_page,
 )
 from wasel_runtime.case_pages import case_page
@@ -73,6 +72,7 @@ MAX_TEXT_BYTES = 6000
 # The form fields a staff case action may carry (staff actions steps 1 and 2).
 CASE_FIELDS = ("decision", "how", "message", "words", "to", "text")
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+RETURN_PAGES = ("/operations/production",)  # pages an action may return to (EV19)
 
 
 LIVELY_SCRIPT = Path(__file__).with_name("static") / "lively.js"
@@ -399,22 +399,36 @@ def create_app(
         releases.mark_released(service.database, [run])
         return test_results_page.run_page(run, BASE_STYLE, comparison=compared)
 
-    @app.get(
-        "/operations/statistics", dependencies=[Depends(local_only)], response_class=HTMLResponse
-    )
-    def statistics_view(span: str = Query("7d", alias="range")) -> str:
-        # ST1 (owner, 2026-11-25): the numbers as charts for a day, 7 days or 30 days.
-        if span not in statistics.RANGES:
-            raise HTTPException(status_code=422, detail="The period is 1d, 7d or 30d.")
-        return statistics_page.page(statistics.view(service, span=span), BASE_STYLE)
+    # EV19 (owner, 2026-11-25): one page per evaluation space. Statistics and Insights were
+    # split into them; their old addresses lead to the page that holds their charts now.
+    @app.get("/operations/testing", dependencies=[Depends(local_only)], response_class=HTMLResponse)
+    def testing_view() -> str:
+        return space_pages.testing(
+            spaces.testing(service.database), operations.test_results(), BASE_STYLE
+        )
 
     @app.get(
-        "/operations/insights", dependencies=[Depends(local_only)], response_class=HTMLResponse
+        "/operations/production", dependencies=[Depends(local_only)], response_class=HTMLResponse
     )
-    def insights_view(days: int = 7) -> str:
+    def production_view(
+        days: int = 7, version: str | None = None, result: str | None = None
+    ) -> str:
         if days not in (7, 30):
             raise HTTPException(status_code=422, detail="The period is 7 or 30 days.")
-        return insights_page.page(insights.view(service, days=days), BASE_STYLE)
+        found = spaces.production(service, days=days, version=version or None)
+        return space_pages.production(found, BASE_STYLE, token=token, flash=result)
+
+    @app.get("/operations/health", dependencies=[Depends(local_only)], response_class=HTMLResponse)
+    def health_view() -> str:
+        return space_pages.health(spaces.health(service), BASE_STYLE)
+
+    @app.get("/operations/statistics", dependencies=[Depends(local_only)])
+    def statistics_moved() -> RedirectResponse:
+        return RedirectResponse("/operations/testing", status_code=308)
+
+    @app.get("/operations/insights", dependencies=[Depends(local_only)])
+    def insights_moved() -> RedirectResponse:
+        return RedirectResponse("/operations/production", status_code=308)
 
     @app.get(
         "/operations/insights/weekly",
@@ -487,9 +501,9 @@ def create_app(
         if action == "close_change_request" and outcome["result"] == "done":
             message = "Change request closed."
         message += " (already recorded)" if outcome["repeated"] else ""
-        return RedirectResponse(
-            "/operations/system?" + urlencode({"result": message}), status_code=303
-        )
+        back = form.get("back")
+        page = back if back in RETURN_PAGES else "/operations/system"
+        return RedirectResponse(page + "?" + urlencode({"result": message}), status_code=303)
 
     if test_chat:
         _add_test_chat(app, service, channel, token, test_sender, local_only)

@@ -72,14 +72,9 @@ title = "Workers and timers running"
 unit = "short"
 queries = [{ expr = "wasel_worker_running", legend = "{{worker}}" }]
 
-[[panel]]
-title = "Quality on real cases"
-unit = "short"
-queries = [
-  { expr = "wasel_needs_you", legend = "needs you" },
-  { expr = "wasel_rule_broken_waiting", legend = "broken rule waiting for review" },
-  { expr = "wasel_stuck_cases", legend = "stuck" },
-]
+# EV18 (owner, 2026-11-25): agent quality (broken rules, stuck cases, the release watch) is
+# space 2, the operations page's Production agent; this board is service health only. Their
+# alerts stay below, named "Production agent:".
 
 [[panel]]
 title = "Targets: allowance used (1 = all of it)"
@@ -124,7 +119,7 @@ for = "0m"
 [[alert]]
 key = "rule-broken"
 when = "now"
-summary = "A message on a real case broke a rule and waits for review."
+summary = "Production agent: a message on a real case broke a rule and waits for review."
 expr = "max(wasel_rule_broken_waiting)"
 above = 0
 for = "0m"
@@ -140,7 +135,7 @@ for = "5m"
 [[alert]]
 key = "consider-going-back"
 when = "now"
-summary = "The new release is not doing well: consider going back (see the operations page)."
+summary = "Production agent: the new release is not doing well; consider going back (see Production agent)."
 expr = "max(wasel_rollback_suggested)"
 above = 0
 for = "0m"
@@ -156,7 +151,7 @@ for = "0m"
 [[alert]]
 key = "cases-stuck"
 when = "daily"
-summary = "Open cases are stuck."
+summary = "Production agent: open cases are stuck."
 expr = "max(wasel_stuck_cases)"
 above = 0
 for = "0m"

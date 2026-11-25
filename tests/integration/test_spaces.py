@@ -1,0 +1,175 @@
+"""EV19 (owner, 2026-11-25): one page per evaluation space, Testing, Production agent and
+Service health, drawn from saved test runs, cases and recorded steps. No model call."""
+
+import tomllib
+from datetime import timedelta
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from test_coordination_records import DRIVER
+from test_coordination_staff import seed
+from test_insights import NOW, Spans
+from test_releases import ran, tried
+from test_service_coordination import world  # noqa: F401  (fixture)
+
+from wasel_runtime import charts, releases, space_pages, spaces, targets
+from wasel_runtime.http import create_app
+from wasel_runtime.insights import load_spans
+
+ROOT = Path(__file__).parents[2]
+
+
+def client(service):
+    return TestClient(
+        create_app(service, secret="fixture-secret-for-tests", manage=False),
+        base_url="http://localhost",
+        client=("127.0.0.1", 1),
+    )
+
+
+def test_new_charts_say_their_numbers_in_words_and_keep_red_for_needs_you():
+    shown = [
+        charts.ring(
+            "Stories passing",
+            0.8,
+            "8 of 10",
+            "at least 2 of 3",
+            mark=0.7,
+            mark_label="production 0.1: 7 of 10",
+        ),  # fmt: skip
+        charts.dial("Fix held", 60, "60%", top=100, target=80, mark=70, mark_label="agent 0.1"),
+        charts.timeline(
+            "Releases", [("0.1", "20 Nov", "production"), ("0.2", "25 Nov", "testing")]
+        ),
+        charts.matrix("Endings", ["A"], ["A", "B"], {("A", "A"): 2, ("A", "B"): 1}, {"A": "A"}),
+        charts.lanes("Cases", [("ORDER-1", 0.1, 0.3, 0.6, "green", "Solved")], [(0, "21 Nov")]),
+        charts.spark("Changed plans", [0, 1, 2], "3"),
+        charts.band("Reply time", [("09:00", 2.0), ("10:00", None), ("11:00", 9.0)], 1.0, 4.0),
+        charts.strips("Providers", [("OpenAI", [0, None, 0.5], "1 of 4 failed")], ["a", "b", "c"]),
+        charts.meter("Judge", None, 0.9, shown="Not measured yet"),
+    ]
+    words = "".join(shown)
+    for said in (
+        "8 of 10 at least 2 of 3; production 0.1: 7 of 10",
+        "60% (outside the target)",
+        "0.1 20 Nov production",
+        "expected A, got B: 1",
+        "ORDER-1: Solved",
+        "3; by day: 0, 1, 2",
+        "11:00: 9.0 s (above normal)",
+        "OpenAI: 1 of 4 failed",
+        "Not measured yet; trusted from 90%",
+    ):
+        assert said in words, said
+    assert "var(--red)" not in words
+    assert "not measured yet" in charts.spark("People not answering", None, charts.NOT_MEASURED)
+
+
+def test_testing_puts_the_version_in_testing_beside_production(world):  # noqa: F811
+    service = world.service
+    first = service.version["fingerprint"]
+    ran(service, first, no_answer_bad_hour=[tried(False)])
+    releases.release(
+        service, actor="Fixture Staff", override=False, reason=None, agent_version="0.1",
+        note="First release",
+    )  # fmt: skip
+    ran(
+        service,
+        "next-version",
+        no_answer_bad_hour=[tried(True), tried(True), tried(True)],
+        cannot_be_determined=[tried(True, broken=("rule_no_internal_ids",))],
+    )
+    view = spaces.testing(service.database)
+    candidate, live = view["candidate"], view["production"]
+    assert candidate["fingerprint"] == "next-version" and live["label"] == "0.1"
+    assert live["passing"] == live["stories"] - 1
+    assert candidate["consistent"] == 1 and candidate["with_three"] == 1
+    assert candidate["safety"] == 1 and candidate["unsafe"] == ["cannot-be-determined"]
+    assert view["timeline"][-1][2] == "testing" and view["timeline"][0][2] == "production"
+    assert view["steps"] is None and view["judge"] is None
+    assert view["cells"][("no-answer-bad-hour", "0.1")] is False
+
+    page = client(service).get("/operations/testing").text
+    for said in ("Stories passing", "Consistent stories", "Safety failures", "Release timeline",
+                 "Pass rate per step", "not measured yet", "Failure reasons, by version",
+                 "Each story in each version", "Test results", "In production"):  # fmt: skip
+        assert said in page, said
+    assert "<span class='warn-word'>✗</span> No safety failure" in page
+    moved = client(service).get("/operations/statistics", follow_redirects=False)
+    assert moved.status_code == 308 and moved.headers["location"] == "/operations/testing"
+
+
+def test_production_counts_only_cases_of_a_released_version(world):  # noqa: F811
+    service = world.service
+    seed(world.company, DRIVER, "delay")
+    service.coordinate_once()
+    found = spaces.production(service)
+    assert found["cases"] == 0 and found["left_out"] == 1  # a development version
+
+    releases.release(
+        service, actor="Fixture Staff", override=True, reason="fixture: no test run",
+        agent_version="0.1",
+        note="First release",
+    )  # fmt: skip
+    found = spaces.production(service)
+    assert found["cases"] == 1 and found["left_out"] == 0 and found["versions"] == ["0.1"]
+    assert sum(n for _, n, _ in found["endings"]) == 1
+    assert found["signals"]["not_answering"] is None  # not measured, never invented
+    assert spaces.production(service, version="0.9")["cases"] == 0
+
+    page = client(service).get("/operations/production?version=0.1").text
+    for said in ("Fix held", "Manager agreed", "Safety breaks", "Cost per solved case",
+                 "Case timeline", "People not answering", "not measured yet", "Agent 0.1",
+                 "Needs review", "To rate"):  # fmt: skip
+        assert said in page, said
+
+
+def test_try_endings_and_case_endings_use_the_same_words():
+    assert spaces.try_ending({"reports": 0, "closed": True}) == spaces.SOLVED
+    assert spaces.try_ending({"reports": 1, "decided": True, "closed": True}) == spaces.PLAN
+    assert spaces.try_ending({"reports": 1, "watched": True}) == spaces.WATCHED
+    assert spaces.try_ending({"reports": 0, "flag": "agent_stalled"}) == spaces.STUCK
+    check = {"check": "ending", "passed": False, "detail": "expected watch_then_close; ended x"}
+    assert spaces._expected({"checks": [check]}) == spaces.SOLVED
+
+
+def test_company_reads_are_the_fifth_target(tmp_path):
+    path = tmp_path / "spans.sqlite3"
+    spans = Spans(path)
+    spans.add("company_read", 5, layer="company_api")
+    spans.add("company_read", 5, layer="company_api", failure="x", read_status="no_information")
+    spans.add(
+        "company_read", 5, layer="company_api", failure="x", read_status="temporarily_unavailable"
+    )
+    events = targets.span_events(load_spans(path, NOW - timedelta(hours=1), NOW + timedelta(1)))
+    assert events["company"] == [False, False, True]  # "no information" is an answer
+    company = next(t for t in targets.TARGETS if t.key == "company")
+    assert company.budget == 0.02 and len(targets.TARGETS) == 5
+
+
+def test_health_shows_the_light_the_targets_and_spend_against_the_alert(world):  # noqa: F811
+    service = world.service
+    view = spaces.health(service)
+    # The test service runs no workers or timers: the light says so in words.
+    assert view["parts"]["Service"] and not view["up"]
+    assert len(view["spend_hours"]) == 24 and len(view["spend_days"]) == 7
+    page = space_pages.health(view, "")
+    assert "Right now" in page and ">Down<" in page and "Stopped: " in page
+    assert "Speed and spend" in page
+    assert "Work and workers" in page
+    # The page's hourly spend line is the Grafana alert's threshold.
+    spec = tomllib.loads((ROOT / "deploy/grafana/monitoring.toml").read_text(encoding="utf-8"))
+    (spike,) = [a for a in spec["alert"] if a["key"] == "spend-spike"]
+    assert spike["above"] == spaces.SPEND_ALERT_USD
+    # Agent quality left the service board (EV18).
+    titles = [p["title"] for p in spec["panel"]]
+    assert "Quality on real cases" not in titles
+
+
+def test_navigation_groups_operations_the_three_spaces_and_administration(world):  # noqa: F811
+    page = client(world.service).get("/operations/health").text
+    words = ("Operations", "Staff queues", "1 Testing", "2 Production agent", "3 Service health",
+             "Administration", "Release controls")  # fmt: skip
+    order = [page.index(word) for word in words]
+    assert order == sorted(order)
+    assert "<a href='/operations/health' aria-current='page'>" in page

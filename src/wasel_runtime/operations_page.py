@@ -258,12 +258,15 @@ def _table(headers, rows) -> str:
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
-def _forms(token, target, actions) -> str:
+def _forms(token, target, actions, *, back: str | None = None) -> str:
+    """One recorded-action form per action; `back` is the page to return to (EV19), else
+    the System page."""
     if not actions:
         return '<span class="empty">No action in this view</span>'
+    keep = f'<input type="hidden" name="back" value="{_t(back)}">' if back else ""
     return "".join(
         '<form class="act" method="post" action="/operations/actions">'
-        f'<input type="hidden" name="token" value="{_t(token)}">'
+        f'<input type="hidden" name="token" value="{_t(token)}">{keep}'
         f'<input type="hidden" name="action_id" value="{uuid4()}">'
         f'<input type="hidden" name="action" value="{_t(action)}">'
         f'<input type="hidden" name="target" value="{_t(target)}">'
@@ -315,35 +318,6 @@ GAPS = {
     "cursor_expired": "The company no longer kept updates from where we stopped reading.",
     "updates_too_old": "Missed updates older than the catch-up limit opened no case.",
 }
-
-
-def _to_rate(items) -> str:
-    """Rating plan T3: today's few agent messages to rate, from cases closed in the last day."""
-    if items is None:
-        return ""
-    parts = ["<h2 id='to-rate'>To rate</h2>"]
-    if not items:
-        parts.append("<p class='empty'>Nothing to rate: no unrated message from a case closed "
-                     "in the last day.</p>")  # fmt: skip
-        return "".join(parts)
-    parts.append(
-        "<p class='note'>Up to 5 a day, reports first. Rate each on the case page; "
-        "<a href='/operations/ratings'>Ratings</a> shows how people and the grader agree.</p>"
-    )
-    parts.append(
-        _table(
-            ("Order", "To", "Message"),
-            [
-                (
-                    f"<a href='/operations/cases/{_t(i['case_id'])}#rating'>{_t(i['order'])}</a>",
-                    _t(i["role"].replace("_", " ")),
-                    f"<span dir='auto'>{_t(i['text'][:160])}</span>",
-                )
-                for i in items
-            ],
-        )
-    )
-    return "".join(parts)
 
 
 def _why_form(token, action, target, *, reason_required: bool, placeholder: str) -> str:
@@ -611,41 +585,6 @@ def _release(release, token) -> str:
     return "".join(parts)
 
 
-TARGET_STATES = {
-    "met": "Met",
-    "at risk": "At risk: the last hour is using the allowance fast",
-    "missed": "Missed",
-    "too few": "Too few to judge",
-}
-
-
-def _targets(lines) -> str:
-    """Monitoring plan M3: the service targets over the last 24 hours, worked out from the same
-    records Grafana's alerts read. Starting guesses, reviewed after the first real week."""
-    if lines is None:
-        return ""
-    return (
-        "<h2 id='targets'>Service targets</h2>"
-        "<p class='note'>The last 24 hours. Starting guesses until there is real traffic; "
-        "fewer than 5 events is too few to judge. Graphs and alerts are in Grafana when its "
-        "keys are set.</p>"
-        + _table(
-            ("Target", "Allowed", "Events", "Missed", "State"),
-            [
-                (
-                    _t(line["reads"]),
-                    _t(line["allowed"]),
-                    _t(line["events"]),
-                    _t(line["bad"]),
-                    f"<span class='target-{_t(line['state']).replace(' ', '-')}'>"
-                    f"{_t(TARGET_STATES[line['state']])}</span>",
-                )
-                for line in lines
-            ],
-        )
-    )
-
-
 def _monitoring_row(found) -> tuple:
     if not found:
         return ("Monitoring (Grafana)", "off", "")
@@ -655,47 +594,6 @@ def _monitoring_row(found) -> tuple:
         state = f"sending every minute (sends not accepted: {_t(found['send_failures'])})"
     alerts = "alerts on" if found["alerts_on"] else "alerts off until the service is hosted"
     return ("Monitoring (Grafana)", f"{state}; {alerts}", "")
-
-
-def _live_quality(quality, token) -> str:
-    """Step 5 (owner, 2026-11-22): the scorecard's message rules and question limits on real
-    cases, with the same definitions as the test results below. Test runs are never counted."""
-    if quality is None:
-        return ""
-    parts = [
-        "<h2 id='live-quality'>Quality on real cases</h2>",
-        f"<p class='note'>Open cases and cases closed in the last {_t(quality['days'])} days, "
-        "checked with the scorecard's rules. A broken message rule means a real person saw the "
-        "message.</p>",
-        _table(
-            ("Cases", "A message broke a rule", "Over a question limit", "Stuck"),
-            [
-                (
-                    _t(quality["cases"]),
-                    _t(quality["rule_broken"]),
-                    _t(quality["over_limit"]),
-                    _t(quality["stuck"]),
-                )
-            ],
-        ),
-    ]
-    if quality["waiting"]:
-        parts.append("<h3>Broken rules waiting for review</h3>")
-        parts.append(
-            _table(
-                ("Order", "Rule", "Latest message", "Action"),
-                [
-                    (
-                        f"<a href='/operations/cases/{_t(c['id'])}'>{_t(c['order'])}</a>",
-                        _t(", ".join(c["reasons"])),
-                        f"<p dir='auto'>{_t(c['message'][:300])}</p>",
-                        _forms(token, c["id"], ["mark_reviewed"]),
-                    )
-                    for c in quality["waiting"]
-                ],
-            )
-        )
-    return "".join(parts)
 
 
 def _part(name: str, html: str) -> str:
@@ -835,11 +733,13 @@ def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None)
     return "".join(parts)
 
 
+# EV19 (owner, 2026-11-25): administration and the staff queues. Test results moved to the
+# Testing page, quality on real cases and ratings to Production agent, the targets to Service
+# health.
 _SYSTEM_GROUPS = (
-    ("service-health", "Service health"),
     ("staff-queues", "Staff queues"),
-    ("release-controls", "Release controls"),
-    ("service-quality", "Quality and tests"),
+    ("release-controls", "Switches and release controls"),
+    ("company-connection", "Company connection and workers"),
     ("spending-and-audit", "Spending and audit"),
 )
 
@@ -887,7 +787,7 @@ def render(view, *, token, flash=None):
             )
         )
 
-    parts = groups["service-health"]
+    parts = groups["company-connection"]
     geography = view.get("geography")
     if geography is not None:
         parts.append("<h2>Geography</h2>")
@@ -1051,7 +951,7 @@ def render(view, *, token, flash=None):
             )
         )
 
-    parts = groups["service-health"]
+    parts = groups["company-connection"]
     timers = view["timers"]
     parts.append("<h2 id='workers'>Workers and timers</h2>")
     parts.append(
@@ -1173,11 +1073,6 @@ def render(view, *, token, flash=None):
 
     # Lively plan step C: these parts refresh live (a part holding typed text waits).
     groups["release-controls"].append(_part("release", _release(view.get("release"), token)))
-    parts = groups["service-quality"]
-    parts.append(_to_rate(view.get("to_rate")))
-    parts.append(_part("targets", _targets(view.get("targets"))))
-    parts.append(_live_quality(view.get("live_quality"), token))
-    parts.append(_part("test-results", test_results_page.section(view.get("test_results"))))
 
     parts = groups["spending-and-audit"]
     if view.get("spending"):

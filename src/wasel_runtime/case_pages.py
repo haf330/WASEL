@@ -392,19 +392,22 @@ def pipeline(rows, pulse) -> str:
 
 def nav(current: str) -> str:
     """The shared admin navigation and status bar."""
+    # EV19 (owner, 2026-11-25): daily operations, the three evaluation spaces, administration.
     groups = (
         (
             "Operations",
             (
                 ("operations", "/operations", "Overview", "layout-dashboard"),
                 ("queue", "/operations#cases", "Open cases", "package"),
+                ("queues", "/operations/system#staff-queues", "Staff queues", "flag"),
             ),
         ),
         (
-            "Performance",
+            "Evaluation",
             (
-                ("statistics", "/operations/statistics", "Statistics", "chart-line"),
-                ("insights", "/operations/insights", "Insights", "chart-column"),
+                ("testing", "/operations/testing", "1 Testing", "activity"),
+                ("production", "/operations/production", "2 Production agent", "chart-column"),
+                ("health", "/operations/health", "3 Service health", "server"),
                 ("weekly", "/operations/insights/weekly", "Weekly report", "calendar-range"),
                 ("ratings", "/operations/ratings", "Ratings", "star"),
             ),
@@ -412,10 +415,14 @@ def nav(current: str) -> str:
         (
             "Administration",
             (
-                ("system", "/operations/system", "System", "server"),
-                ("queues", "/operations/system#staff-queues", "Staff queues", "flag"),
+                ("system", "/operations/system", "Switches and system", "pause"),
                 ("release", "/operations/system#release-controls", "Release controls", "route"),
-                ("tests", "/operations/system#service-quality", "Quality and tests", "activity"),
+                (
+                    "connection",
+                    "/operations/system#company-connection",
+                    "Company connection",
+                    "truck",
+                ),  # fmt: skip
                 ("audit", "/operations/system#spending-and-audit", "Spending and audit", "clock"),
             ),
         ),

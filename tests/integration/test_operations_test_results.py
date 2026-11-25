@@ -19,7 +19,7 @@ def client(service, host="127.0.0.1"):
 
 def test_before_any_run_the_section_says_so(world):  # noqa: F811
     assert Operations(world.service).view()["test_results"] is None
-    page = client(world.service).get("/operations/system").text
+    page = client(world.service).get("/operations/testing").text
     assert "Test results" in page and "No test run saved yet." in page
     assert "Simulated test stories, not real cases" in page
 
@@ -39,7 +39,7 @@ def test_the_latest_run_and_earlier_runs_are_shown(world, tmp_path):  # noqa: F8
     assert row["pass_all"] == results[0]["pass_all"]  # the same definition as the run report
     assert "tries_detail" not in row and "messages" not in row  # the page stays light
 
-    page = client(world.service).get("/operations/system").text
+    page = client(world.service).get("/operations/testing").text
     section = page.split("id='test-results'", 1)[1].split("</section>", 1)[0]
     assert "2026-11-21 21:48 UTC" in section and f"/operations/test-runs/{latest}" in section
     assert "Passing every try" in section and "app abc1234" in section
@@ -59,7 +59,7 @@ def test_a_run_page_shows_each_try_its_messages_checks_and_wording(world, tmp_pa
     assert "Simulated test stories, not real cases" in text and story["story"] in text
     assert "Try 1:" in text and "To Branch Manager" in text and "Parcel holder said" in text
     assert "C2" in text and "all four marks pass" in text  # each message's wording marks
-    assert "href='/operations/system#test-results'>Back to System" in text
+    assert "href='/operations/testing#test-results'>Back to Testing" in text
 
     assert local.get(f"/operations/test-runs/{uuid4()}").status_code == 404
     assert local.get("/operations/test-runs/not-a-run").status_code == 422
@@ -78,7 +78,7 @@ def test_text_from_a_run_is_escaped(world, tmp_path):  # noqa: F811
     )
     local = client(world.service)
     assert "<script>x</script>" not in local.get(f"/operations/test-runs/{run_id}").text
-    assert "<b>quick</b>" not in local.get("/operations/system").text
+    assert "<b>quick</b>" not in local.get("/operations/testing").text
 
 
 def test_each_run_says_which_coordination_design_it_played(world, tmp_path):  # noqa: F811
@@ -96,7 +96,7 @@ def test_each_run_says_which_coordination_design_it_played(world, tmp_path):  # 
         summary,
     )
     local = client(world.service)
-    section = local.get("/operations/system").text.split("id='test-results'", 1)[1]
+    section = local.get("/operations/testing").text.split("id='test-results'", 1)[1]
     section = section.split("</section>", 1)[0]
     assert "<span>Design</span> points (case points, tools and instructions by stage)" in section
     assert "fingerprint f1a2b3c4d5e6" in section

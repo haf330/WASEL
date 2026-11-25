@@ -85,12 +85,11 @@ def test_case_ticks_are_kept_and_counted_in_insights_and_the_weekly_report(saved
         "reads": ratings.PROBLEMS["asked_again"],
         "cases": 2,
     }
-    assert "What staff marked as wrong" in saved.client.get("/operations/insights").text
+    assert "What staff marked wrong" in saved.client.get("/operations/production").text
 
 
 def test_to_rate_picks_reports_first_from_cases_closed_today(saved, world):  # noqa: F811
     from wasel_core.memory.coordination import SQLiteCoordinationStore
-    from wasel_runtime.operations_page import _to_rate
 
     store = SQLiteCoordinationStore(saved.service.database)
     manager = store.thread_for(
@@ -121,8 +120,12 @@ def test_to_rate_picks_reports_first_from_cases_closed_today(saved, world):  # n
     assert [p["id"] for p in ratings.to_rate(saved.service, now=world.now)] == [
         str(first.message_id)
     ]
-    page = _to_rate(ratings.to_rate(saved.service, now=world.now))
-    assert "To rate" in page and "What happened?" in page
+    from wasel_runtime import space_pages, spaces
+
+    found = spaces.production(saved.service)  # EV19: the list sits in Production's needs review
+    found["review"]["to_rate"] = ratings.to_rate(saved.service, now=world.now)
+    page = space_pages.production(found, "", token="fixture-token")
+    assert "To rate" in page and f"/operations/cases/{saved.case.case_id}#rating" in page
 
 
 def test_kappa_and_agreement_with_the_grader_and_between_people(saved):  # noqa: F811

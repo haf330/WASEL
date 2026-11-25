@@ -32,15 +32,20 @@ TARGETS = (
     Target("model", "Model calls that work, after any fallback", 0.02),
     Target("send", "Messages sent and confirmed", 0.01),
     Target("report", "Reports within 15 min of the last needed answer", 0.05),
+    # EV18 (owner, 2026-11-25): the company's system answering our reads.
+    Target("company", "Company system reads that work", 0.02),
 )
 REPLY_LIMIT_MS = 30_000
 REPORT_LIMIT = timedelta(minutes=15)
 SENDS = ("send", "frinzo_send")
+# A read the company answered "no information" or "access denied" worked; only a read that got
+# no usable answer (unavailable after retries, or data we cannot read) is bad.
+COMPANY_BAD = ("temporarily_unavailable", "invalid_company_data")
 
 
 def span_events(spans: list[dict]) -> dict[str, list[bool]]:
     """For each span-based target, one entry per event: True when it was bad."""
-    events: dict[str, list[bool]] = {"reply": [], "model": [], "send": []}
+    events: dict[str, list[bool]] = {"reply": [], "model": [], "send": [], "company": []}
     by_id = {s["span_id"]: s for s in spans}
     for span in spans:
         failed = span["result"] in ("failed", "gave_up")
@@ -52,6 +57,9 @@ def span_events(spans: list[dict]) -> dict[str, list[bool]]:
             parent = by_id.get(span["parent_id"] or "")
             if parent is None or parent["layer"] != "model_provider":
                 events["model"].append(failed)
+        elif span["name"] == "company_read":
+            status = span["attributes"].get("wasel.read_status")
+            events["company"].append(failed and (status is None or status in COMPANY_BAD))
         elif span["name"] in SENDS:
             parent = by_id.get(span["parent_id"] or "")
             if parent is not None and parent["name"] in SENDS:

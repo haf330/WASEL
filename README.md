@@ -50,8 +50,10 @@ pretend company:
    message and answer as the driver, e.g. "I called the customer twice, no answer. I can try
    again tomorrow morning." Replies take up to a minute. The state panel counts only the
    cases of the person you are writing as.
-3. Open <http://127.0.0.1:8780/operations> to follow the case, step in, or rate messages, and
-   <http://127.0.0.1:8780/operations/statistics> for the charts (last day, 7 or 30 days).
+3. Open <http://127.0.0.1:8780/operations> to follow the case, step in, or rate messages. The
+   menu has one page per evaluation space: **1 Testing** (test stories by version),
+   **2 Production agent** (real cases of a released version) and **3 Service health** (up,
+   fast, affordable).
 
 Checked on 2026-11-24: the order above and a three-message delay case cost about USD 0.01.
 Data, usage records and logs stay in `data/demo/`, so the test chat's spending line shows only
@@ -70,7 +72,7 @@ uv run python -m wasel_runtime.evaluation run --stories quick --tries 1 --live
 
 `list` is free. `run --live` makes paid calls (about USD 0.01–0.02 per story try; four tries
 play at once) and saves `report.md` under `data/evaluation/`. The run also appears under
-**Test results** on <http://127.0.0.1:8780/operations/system>, with every message, compared
+**Test results** on <http://127.0.0.1:8780/operations/testing>, with every message, compared
 story by story with the agent version in production. The latest released version's results
 are in [docs/agent-results.md](docs/agent-results.md) (agent 0.1 beta: 30 of 37 stories pass). See
 [the scorecard](docs/operations.md#coordination-scorecard).
@@ -143,6 +145,6 @@ The temporary environment can be recreated with `uv sync --locked` if removed.
   [docs/order-review.md](docs/order-review.md): the order chat.
 - [docs/service.md](docs/service.md): the running service, test chat and deployment.
 - [docs/operations.md](docs/operations.md): storage, the simulator, tracing, the scorecard,
-  statistics, monitoring, versions and releases, staff actions and ratings.
+  the three evaluation pages, monitoring, versions and releases, staff actions and ratings.
 - [docs/contracts.md](docs/contracts.md): the company-facing contracts and record examples.
 - [docs/history.md](docs/history.md): how each part was built, newest first.

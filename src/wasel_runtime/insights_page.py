@@ -1,5 +1,6 @@
-"""Server-rendered Insights pages (owner, 2026-11-22): the six views and the weekly weakness
-report. Read-only and local-only like the operations page; all text escaped; no scripts."""
+"""The weekly weakness report page (owner, 2026-11-22) and the table helpers the space pages
+reuse (EV19, 2026-11-25: the six Insights views moved to Production agent and Service health).
+Read-only and local-only like the operations page; all text escaped; no scripts."""
 
 from datetime import datetime
 from html import escape
@@ -50,7 +51,7 @@ def _trace_link(trace_id: str) -> str:
     return f"<code>{_t(trace_id[:12])}</code>"
 
 
-def _head(title: str, base_style: str, current: str = "insights") -> list[str]:
+def _head(title: str, base_style: str, current: str = "weekly") -> list[str]:
     return [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width, initial-scale=1'>",
@@ -61,180 +62,6 @@ def _head(title: str, base_style: str, current: str = "insights") -> list[str]:
         case_pages.nav(current),
         "<main class='in-page'>",
     ]
-
-
-def page(view: dict, base_style: str) -> str:
-    """The six views for the chosen period."""
-    days = view["days"]
-    parts = _head("Insights", base_style)
-    parts.append("<h1>Insights</h1>")
-    parts.append("<nav class='in-periods' aria-label='Period'>")
-    for choice in (7, 30):
-        current = " aria-current='page'" if choice == days else ""
-        parts.append(
-            f"<a href='/operations/insights?days={choice}'{current}>Last {choice} days</a>"
-        )
-    parts.append("</nav>")
-    parts.append(
-        f"<p class='note'>From {_when(view['start'])} to {_when(view['end'])}: "
-        f"{_t(view['steps'])} recorded steps. Each figure shows what it rests on; fewer than 5 is "
-        "too few to judge. Test runs are never counted here."
-        + ("" if view["traced"] else " Tracing is off, so step views are empty.")
-        + "</p>"
-    )
-
-    parts.append("<h2>Top problems</h2>")
-    parts.append(
-        _table(
-            ("Problem", "Failed steps", "Cases", "Who acts", "Examples"),
-            [
-                (
-                    f"{_t(p['sentence'])}<br><code>{_t(p['code'])}</code>",
-                    _t(p["steps"]) + ("" if p["enough"] else f" · {FEW}"),
-                    _t(p["cases"]),
-                    _t(p["who"]),
-                    " ".join(_trace_link(t) for t in p["examples"]),
-                )
-                for p in view["top_problems"]
-            ],
-            "No failures recorded in this period.",
-        )
-    )
-
-    time = view["time"]
-    parts.append("<h2>Where time goes</h2>")
-    parts.append(
-        _table(
-            ("Kind of step", "How often", "Typical", "Slowest 5%", "Slowest 1%"),
-            [
-                (
-                    f"<code>{_t(s['step'])}</code>",
-                    _t(s["count"]),
-                    *(
-                        (_seconds(s["typical_ms"]), _seconds(s["p95_ms"]), _seconds(s["p99_ms"]))
-                        if s["enough"]
-                        else (FEW, "", "")
-                    ),
-                )
-                for s in time["steps"][:20]
-            ],
-        )
-    )
-    if time["slowest_replies"]:
-        shares = ", ".join(f"{_t(s['step'])} {_t(s['share'])}%" for s in time["slowest_replies"])
-        parts.append(f"<p>In the slowest 5% of {_t(time['replies'])} replies: {shares}.</p>")
-
-    money = view["money"]
-    parts.append("<h2>Where money goes</h2>")
-    parts.append(f"<p>USD {_t(money['total_usd'])} over {_t(money['calls'])} model calls.</p>")
-    parts.append(
-        _table(
-            ("Kind of case", "Cases", "Model cost per case (USD)"),
-            [
-                (
-                    _t(k["kind"]),
-                    _t(k["cases"]),
-                    _t(k["per_case_usd"]) + ("" if k["enough"] else f" · {FEW}"),
-                )
-                for k in money["per_case_kind"]
-            ],
-            "No model cost linked to a case in this period.",
-        )
-    )
-    parts.append(
-        _table(
-            ("Model", "USD"),
-            [(_t(m["model"]), _t(m["usd"])) for m in money["by_model"]],
-            "No model calls with a cost in this period.",
-        )
-    )
-
-    parts.append("<h2>Where cases get stuck</h2>")
-    parts.append(
-        _table(
-            (
-                "Kind of case",
-                "Cases",
-                "Reported",
-                "Agreed",
-                "Closed",
-                "Open",
-                "Stuck now",
-                "Hours to report",
-                "Hours to close",
-            ),
-            [
-                (
-                    _t(s["kind"]) + ("" if s["enough"] else f" · {FEW}"),
-                    _t(s["cases"]),
-                    _t(s["reported"]),
-                    _t(s["agreed"]),
-                    _t(s["closed"]),
-                    _t(s["open"]),
-                    _t(s["stuck"]),
-                    _t(s["hours_to_report"]) if s["hours_to_report"] is not None else "",
-                    _t(s["hours_to_close"]) if s["hours_to_close"] is not None else "",
-                )
-                for s in view["stages"]
-            ],
-            "No coordination cases in this period.",
-        )
-    )
-
-    people = view["stepped_in"]
-    parts.append("<h2>Why people stepped in</h2>")
-    parts.append(
-        _table(
-            ("What staff did", "Times"),
-            [(_t(a["what"]), _t(a["count"])) for a in people["actions"]],
-            "Staff did not step in during this period.",
-        )
-    )
-    against = (
-        f"{_t(people['against_share'])}% ({_t(people['against'])} of {_t(people['decisions'])})"
-        if people["against_share"] is not None
-        else f"{_t(people['against'])} of {_t(people['decisions'])} · {FEW}"
-    )
-    parts.append(f"<p>The manager decided against the suggestion: {against}.</p>")
-
-    parts.append("<h2>What staff marked as wrong</h2>")
-    parts.append(
-        _table(
-            ("Problem", "Cases"),
-            [
-                (_t(m["reads"]), _t(m["cases"]) + ("" if m["cases"] >= 5 else f" · {FEW}"))
-                for m in view.get("marked", [])
-            ],
-            "Nothing marked on cases in this period.",
-        )
-    )
-
-    found = view["versions"]
-    parts.append("<h2>Version against version</h2>")
-    parts.append(
-        _table(
-            ("Version", "Steps", "Failures per 100 steps", "Typical reply", "Model cost per trace"),
-            [
-                (
-                    f"<code>{_t(v['version'])}</code>",
-                    _t(v["steps"]) + ("" if v["enough"] else f" · {FEW}"),
-                    _t(v["failures_per_100"]),
-                    _seconds(v["typical_reply_ms"]),
-                    _t(v["cost_per_trace_usd"]) or "",
-                )
-                for v in found["versions"]
-            ],
-            "No version recorded in this period.",
-        )
-    )
-    for change in found["changes"]:
-        tone = "in-worse" if change["worse"] else "in-better"
-        parts.append(
-            f"<p class='{tone}'>{_t(change['measure'])}: {_t(change['before'])} → "
-            f"{_t(change['after'])}</p>"
-        )
-    parts.append("</main></body></html>")
-    return "".join(parts)
 
 
 def weekly(report: dict | None, weeks: list[dict], base_style: str) -> str:

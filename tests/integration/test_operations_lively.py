@@ -128,10 +128,9 @@ def test_overview_uses_saved_cases_for_the_gauge_and_seven_daily_bars(board):
 def test_system_navigation_points_to_each_group(board):
     system = board.client.get("/operations/system").text
     for anchor in (
-        "service-health",
         "staff-queues",
         "release-controls",
-        "service-quality",
+        "company-connection",
         "spending-and-audit",
     ):
         assert f"href='#{anchor}'" in system
@@ -221,7 +220,9 @@ def test_calm_rule_motion_only_when_allowed_and_never_on_needs_you():
 def test_every_operations_page_has_the_shared_top_bar(board):
     for path, current in (
         ("/operations", "/operations"),
-        ("/operations/insights", "/operations/insights"),
+        ("/operations/testing", "/operations/testing"),
+        ("/operations/production", "/operations/production"),
+        ("/operations/health", "/operations/health"),
         ("/operations/insights/weekly", "/operations/insights/weekly"),
         ("/operations/ratings", "/operations/ratings"),
     ):

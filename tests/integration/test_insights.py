@@ -249,31 +249,31 @@ def test_the_command_makes_a_week_on_demand_once(tmp_path, capsys):
 
 
 def test_the_pages_are_local_and_show_the_views(saved, world):  # noqa: F811
+    """EV19: the Insights views live on Production agent and Service health now."""
     world.now = datetime(2026, 11, 23, 7, tzinfo=UTC)
-    page = saved.client.get("/operations/insights")
-    assert page.status_code == 200
-    for title in (
-        "Top problems",
-        "Where time goes",
-        "Where money goes",
-        "Where cases get stuck",
-        "Why people stepped in",
-        "Version against version",
-    ):
-        assert title in page.text
-    assert "Last 30 days" in page.text and "Test runs are never counted" in page.text
-    assert saved.client.get("/operations/insights?days=30").status_code == 200
-    assert saved.client.get("/operations/insights?days=3").status_code == 422
+    moved = saved.client.get("/operations/insights", follow_redirects=False)
+    assert moved.status_code == 308 and moved.headers["location"] == "/operations/production"
+    production = saved.client.get("/operations/production")
+    assert production.status_code == 200
+    for title in ("Where cases get stuck", "Why people stepped in", "Needs review"):
+        assert title in production.text
+    assert "Test runs never appear here" in production.text
+    assert saved.client.get("/operations/production?days=30").status_code == 200
+    assert saved.client.get("/operations/production?days=3").status_code == 422
+    health = saved.client.get("/operations/health").text
+    for title in ("Top problems", "Where time goes", "Version against version"):
+        assert title in health
     assert "No report kept yet" in saved.client.get("/operations/insights/weekly").text
     saved.service.weekly_once()
     weekly = saved.client.get("/operations/insights/weekly").text
     assert "Week of 2026-11-16" in weekly or "week of 2026-11-16" in weekly
     assert saved.client.get("/operations/insights/weekly?week=2020-01-06").status_code == 404
-    assert "/operations/insights" in saved.client.get("/operations").text
+    assert "/operations/production" in saved.client.get("/operations").text
     from fastapi.testclient import TestClient
 
     remote = TestClient(saved.app, base_url="http://localhost", client=("192.0.2.7", 50000))
-    assert remote.get("/operations/insights").status_code == 403
+    for path in ("/operations/testing", "/operations/production", "/operations/health"):
+        assert remote.get(path).status_code == 403
     assert remote.get("/operations/insights/weekly").status_code == 403
 
 

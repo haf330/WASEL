@@ -368,18 +368,6 @@ def versions(spans: list[dict], traces: dict[str, dict]) -> dict:
     return {"versions": measures, "changes": changes}
 
 
-def view(service, *, days: int = 7, now: datetime | None = None) -> dict:
-    """All six views for the last `days` days."""
-    end = now or service.clock()
-    start = end - timedelta(days=days)
-    return build(service, start, end) | {"days": days}
-
-
-def build(service, start: datetime, end: datetime) -> dict:
-    found = build_from(service.settings.span_store, service.database, start, end)
-    return found | {"traced": getattr(service, "tracing", None) is not None}
-
-
 def build_from(span_path, database, start: datetime, end: datetime) -> dict:
     spans = load_spans(span_path, start, end)
     traces = _by_trace(spans)
