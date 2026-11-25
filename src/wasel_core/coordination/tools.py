@@ -175,6 +175,9 @@ class CaseTools:
         self.checked_everyone_asked = False
         self.model_context = None
 
+    # Experiment (2026-11-25): WASEL's saved-order reader; None keeps it off.
+    saved_orders = None
+
     def _participants(self):
         return {
             p.thread_id: p for p in self.store.participants(self.merchant_id, self.case.case_id)
@@ -636,7 +639,8 @@ class CaseTools:
     async def _tool_read_order_details(self, action) -> dict:
         details = await self._details()
         if details is None:
-            return {"found": False, "note": "The company holds no details for this order."}
+            result = {"found": False, "note": "The company holds no details for this order."}
+            return self._with_saved_order(result, {})
         current = details.current.model_dump(exclude_none=True)
         result = {"found": True, "current": current, "originally_submitted": None}
         submitted = details.originally_submitted
@@ -644,7 +648,7 @@ class CaseTools:
             self._note_evidence(
                 "company_record", "The company holds no originally submitted order."
             )
-            return result
+            return self._with_saved_order(result, current)
         result["originally_submitted"] = submitted.model_dump(exclude_none=True)
         original = submitted.model_dump(exclude_none=True)
         differences = {
@@ -663,6 +667,37 @@ class CaseTools:
             self._note_evidence(
                 "company_record",
                 "The company's current values match what the merchant first submitted.",
+            )
+        return self._with_saved_order(result, current)
+
+    def _with_saved_order(self, result: dict, current: dict) -> dict:
+        """Experiment (2026-11-25, off unless a reader is set): WASEL's own saved order beside
+        the company record. It is what the merchant confirmed to WASEL at intake, not proof:
+        intake can be wrong and things can change after it."""
+        if self.saved_orders is None:
+            return result
+        saved = self.saved_orders.saved_order(self.merchant_id, self.case.company_order_number)
+        if not saved:
+            result["wasel_saved_order"] = None
+            return result
+        differences = {
+            key: {"company_now": current.get(key), "wasel_saved": value}
+            for key, value in sorted(saved.items())
+            if key in current and current.get(key) != value
+        }
+        result["wasel_saved_order"] = {
+            "what_it_is": (
+                "What the merchant confirmed to WASEL when the order was taken. It is not proof: "
+                "WASEL's intake can be wrong, and people can change things after it."
+            ),
+            "values": saved,
+            "differences_from_company_now": differences,
+        }
+        for key, values in differences.items():
+            self._note_evidence(
+                "saved_order",
+                f"The company's current {key} is {values['company_now']}, but WASEL's saved "
+                f"order has {values['wasel_saved']}.",
             )
         return result
 

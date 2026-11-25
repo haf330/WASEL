@@ -259,6 +259,14 @@ def summarise(session: StorySession) -> dict:
         "transcript": transcript,
         "agent_usd": str(session.cost()),
         "people_usd": str(session.people_cost),
+        # Saved-order experiment: how often the agent read the order details.
+        "details_reads": sum(
+            1
+            for e in trace
+            if e.kind == "open_check"
+            and e.data.get("tool") == "order_details"
+            and not e.data.get("refused")
+        ),
         "hours": round((session.company.state.now() - session.started).total_seconds() / 3600, 2),
     }
 

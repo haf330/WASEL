@@ -54,6 +54,7 @@ def job(story: dict, number: int, output: Path, args) -> dict:
         "agent_settings": str(Path(args.agent_settings).resolve()),
         "people_settings": str(Path(args.people_settings).resolve()),
         "simulator_settings": str(Path(args.simulator_settings).resolve()),
+        "saved_order": bool(getattr(args, "saved_order", False)),
     }
 
 
@@ -61,13 +62,13 @@ def one(work: dict) -> dict:
     """Play one try to its stopping point and return its summary (`runner.summarise`)."""
     from wasel_runtime.coordination_agent import live_coordinator
     from wasel_runtime.evaluation.people import ModelPeople
-    from wasel_runtime.evaluation.session import ACTOR
+    from wasel_runtime.evaluation.session import ACTOR, SheetSavedOrders
 
     agent, people = Path(work["agent_settings"]), Path(work["people_settings"])
 
     def factory(store, messaging, company, policy, clock):
         folder = company.settings.application_database.parent
-        return live_coordinator(
+        coordinator = live_coordinator(
             store,
             messaging,
             company,
@@ -76,6 +77,11 @@ def one(work: dict) -> dict:
             actor_reference=ACTOR,
             clock=clock,
         )
+        if work.get("saved_order"):  # experiment switch, off unless `--saved-order`
+            with company.state.transaction() as con:  # the story's one order
+                number = con.execute("SELECT number FROM orders ORDER BY sequence").fetchone()[0]
+            coordinator.agent.saved_orders = SheetSavedOrders(work["story"]["sheet"], number)
+        return coordinator
 
     return asyncio.run(
         runner.play_story(

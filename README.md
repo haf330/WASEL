@@ -77,6 +77,10 @@ story by story with the agent version in production. The latest released version
 are in [docs/agent-results.md](docs/agent-results.md) (agent 0.1 beta: 30 of 37 stories pass). See
 [the scorecard](docs/operations.md#coordination-scorecard).
 
+`--story-folder <dir>` plays sheets from another folder. `--saved-order` is an experiment
+switch, off by default. It lets the agent's order-details read also show WASEL's saved order
+from the sheet's `saved_order`, labelled as not proof. Production code never sets it.
+
 ## Working on the agent: versions, production and development
 
 The coordination agent is released in numbered versions: 0.1, 0.2, … all **beta** until the

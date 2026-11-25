@@ -39,10 +39,18 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--stories", default="quick", help="'quick', 'all' or a comma list")
         command.add_argument("--tries", type=int, default=3)
         command.add_argument("--grade", action="store_true", help="grade each message (PAID)")
+        command.add_argument(
+            "--story-folder", type=Path, default=None, help="read stories from this folder"
+        )
     run = commands.choices["run"]
     run.add_argument("--live", action="store_true", help="required: the run makes PAID calls")
     run.add_argument("--allow-draft", action="store_true", help="play unapproved endings")
     run.add_argument("--output", type=Path)
+    run.add_argument(
+        "--saved-order",
+        action="store_true",
+        help="experiment: let the agent read WASEL's saved order from the sheet (default off)",
+    )
     run.add_argument("--simulator-settings", type=Path, default=Path("examples/demo.toml"))
     run.add_argument(
         "--agent-settings", type=Path, default=Path("examples/coordination-decision.toml")
@@ -268,7 +276,11 @@ def _run(stories, args) -> int:
 def main(argv=None) -> int:
     args = parser().parse_args(argv)
     try:
-        stories = runner.load_stories(args.stories)
+        stories = (
+            runner.load_stories(args.stories, args.story_folder)
+            if args.story_folder
+            else runner.load_stories(args.stories)
+        )
     except ValueError as error:
         raise SystemExit(str(error)) from None
     return _list(stories, args) if args.command == "list" else _run(stories, args)

@@ -153,6 +153,9 @@ class CaseAgentBase:
     # EV17 (owner, 2026-11-25): the service sets its version fingerprint here, and every wake
     # records it, so a case can be counted under the agent version that worked on it.
     version: str | None = None
+    # Experiment (2026-11-25): a reader of WASEL's saved orders; None (the default) keeps
+    # coordination reading only the company record.
+    saved_orders = None
 
     def __init__(
         self,
@@ -185,6 +188,7 @@ class CaseAgentBase:
             clock=self.clock,
             trace=lambda kind, **data: self._trace(case, kind, **data),
         )
+        tools.saved_orders = self.saved_orders
         context = EvaluationContext(self.limits, self.allowance)
         stamp = {"version": self.version} if self.version else {}
         self._trace(case, "wake_started", reason=wake.reason, reference=wake.reference, **stamp)
@@ -1550,6 +1554,7 @@ class CaseCoordinator:
             clock=self.clock,
             trace=lambda kind, **data: self._trace(case, kind, **data),
         )
+        tools.saved_orders = getattr(self.agent, "saved_orders", None)
         await send_proposal(tools, proposal, contact)
 
     async def _context(self, merchant_id: str) -> AccountContext | None:

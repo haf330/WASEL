@@ -146,13 +146,29 @@ def prepare(sheet: dict, folder: Path, base_settings: Path):
         )
     company.coordination.set_delivery_branch(number, BRANCH)
     company.coordination.set_order_details(
-        number, BASE_DETAILS | sheet["current"], BASE_DETAILS | sheet["submitted"]
+        number,
+        BASE_DETAILS | sheet["current"],
+        # A null `submitted`: the company keeps no first-submitted copy (saved-order experiment).
+        None if sheet["submitted"] is None else BASE_DETAILS | sheet["submitted"],
     )
     move_to(company, story_moment(day, times["now"]))
     if entry(sheet) == "rejection":
         company.coordination.reject_cancellation(number, sheet["rejection"], CONTACTS["merchant"])
     SQLiteDatabase.initialize(settings.application_database, dataset="synthetic")
     return settings, company, number
+
+
+class SheetSavedOrders:
+    """Experiment (2026-11-25): WASEL's saved order as the sheet's `saved_order` gives it, for
+    the story's one order. Read only; a sheet without one reads as no saved order."""
+
+    def __init__(self, sheet: dict, number: str) -> None:
+        self.values, self.number = sheet.get("saved_order"), number
+
+    def saved_order(self, merchant_id: str, company_order_number: str) -> dict | None:
+        if merchant_id != MERCHANT or company_order_number != self.number:
+            return None
+        return dict(self.values) if self.values else None
 
 
 class StorySession:
