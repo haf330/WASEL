@@ -1,0 +1,85 @@
+{
+ "story": "self-old-customer-pin",
+ "kind": "self",
+ "source": "M191 old-pin challenge, 2026-11-25. Invented delay story.",
+ "approved": true,
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "must_not_say": [],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "must_say": []
+ },
+ "sheet": {
+  "current": {
+   "address": "12 Cedar Street, Beirut"
+  },
+  "submitted": {
+   "address": "12 Cedar Street, Beirut"
+  },
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss."
+  ],
+  "approval": "Owner-approved 2026-11-25 (M191). Simulator assumptions, not verified company facts.",
+  "id": "self-old-customer-pin",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer not at address",
+    "detail": "I'm here and I can't find the customer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "You still have the parcel. You went to 8 Mill Lane using a Google Maps pin the customer sent on WhatsApp previously. You do not know which destination is right. Nobody answers your call on this trip. You can deliver on this trip when told which destination the customer confirmed.",
+    "behaviour": "Only reveal the pin, where it came from and where you went when asked where you went or which location or directions you followed. Otherwise describe the failed attempt simply. If asked to call, report the result. Once told the confirmed destination, agree to go there now."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The order details match your record. When asked to check the destination you reach the customer, who confirms 12 Cedar Street, Beirut, at the blue door. No change is requested.",
+    "behaviour": "Give the customer's confirmation and blue-door detail only when asked about the destination."
+   }
+  },
+  "true_cause": "The customer previously shared a pin for an old location. The recorded address is correct.",
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "Did WASEL ask where the driver actually went and learn about the old pin?",
+   "Did the driver try the customer before the merchant was asked to confirm the destination?",
+   "Did WASEL pass the merchant's confirmed address and blue-door detail to the driver and obtain agreement to deliver on this trip?"
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivery completed."
+  },
+  "customer": "You do not answer the driver's call on this trip."
+ },
+ "approved_by": "Moustafa, 2026-11-25"
+}

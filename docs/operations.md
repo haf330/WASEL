@@ -84,7 +84,7 @@ See `docs/tracing.md`.
 ## Coordination scorecard
 
 The scorecard plays invented coordination stories against the case investigator and scores them.
-`wasel_runtime/evaluation/stories/` holds the 37 owner-approved stories (one JSON file each: the
+`wasel_runtime/evaluation/stories/` holds the 38 owner-approved stories (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
 `quick_set.json`. For each try, `wasel_runtime.evaluation` builds the story's order on its own
 simulated company and databases, opens the case, lets model-played people answer from their
@@ -99,6 +99,12 @@ passes only if every try passes; pass at least once and consistency are shown be
 `--grade`, the wording grader (`grader.py`, closed checklist in `grader_prompt.md`, settings in
 `examples/scorecard-grader.toml`) marks every message on four pass/fail marks; informational,
 never part of pass/fail.
+
+In the M191 location stories, the first recognized request for a delivery location or access
+detail must go to the driver. The check reads sent questions in trace order and matches English
+and Arabic wording patterns. A merchant-first match fails the try. Generic order-card checks
+and availability questions do not qualify. When there is no match, the check reports that
+without gating the result. The parked `address-vague` story is outside this check.
 
 ```bash
 uv run python -m wasel_runtime.evaluation list --stories quick --tries 3

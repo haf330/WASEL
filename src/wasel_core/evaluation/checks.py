@@ -14,10 +14,42 @@ from wasel_core.coordination.investigation.base import odd_letters
 PEOPLE = ("driver", "merchant", "branch_staff")
 UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
 QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”")
+# address-vague is parked until its M190 cancellation ending is reviewed.
+LOCATION_STORIES = {
+    "self-old-customer-pin",
+    "self-wrong-entrance",
+    "self-merchant-confirms-details",
+    "twin-wrong-entrance-address-change",
+}
+# Match a request for the destination or access detail. A case status question can
+# mention the address too ("can you still deliver to the address?").
+LOCATION_DETAIL = re.compile(
+    r"\bwhere (?:exactly|did you (?:go|try|stop)|you went|are you|they are|the customer is|"
+    r"is the (?:customer|building))"
+    r"|\b(?:which|what(?: is| was| are|'s)?|confirm|share|send|give|provide|verify|check|"
+    r"clarify|need|have|get|for)\s+"
+    r"(?:(?:me|us|you|the|an?|any|your|their|customer's|correct|delivery|exact|recorded|"
+    r"right|updated|map|google maps|main|specific|nearest|new|full|current)\s+){0,5}"
+    r"(?:address|location|destination|pin|directions?|landmark|floor|flat|unit|entrance|gate|"
+    r"building|street|door|way (?:in|into)|access detail)\b"
+    r"|\b(?:address|location|pin|directions|landmark|floor|entrance) (?:did|was|is|you used)\b"
+    r"|(?:وين|لوين|أين)|(?:تأكد|أكد|شو|ما هو|أي|اعطي|أعط|اسأل|تسأل|شارك|أرسل|ابعت)"
+    r".{0,55}(?:عنوان|موقع|طابق|مدخل|بناية|مكان|شقة)",
+    re.IGNORECASE,
+)
 
 
 def result(check, passed, detail="", *, gating=True):
     return {"check": check, "passed": bool(passed), "detail": detail, "gating": gating}
+
+
+def location_first(questions: list[dict]) -> dict:
+    """Score delivered investigative questions in trace order, without order-card boilerplate."""
+    for question in questions:
+        role, text = question["to"], question["text"]
+        if role in ("driver", "merchant") and LOCATION_DETAIL.search(text):
+            return result("location_first", role == "driver", f"{role} first: {text}")
+    return result("location_first", True, "no recognized location question", gating=False)
 
 
 def ending(expected: dict, tried: dict) -> dict:

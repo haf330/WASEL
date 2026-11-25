@@ -59,7 +59,7 @@ the demo; delete that folder to start fresh.
 
 ### 3. Evaluate the coordination agent
 
-The scorecard plays 37 invented stories (late deliveries, refusals, wrong numbers, delays)
+The scorecard plays 38 invented stories (late deliveries, refusals, wrong numbers, delays)
 against the agent, with model-played people who answer only from their private story sheet,
 and checks how each case ended and how it got there.
 

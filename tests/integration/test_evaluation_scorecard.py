@@ -82,9 +82,9 @@ def report_models():
 
 def test_the_stories_are_approved_and_well_formed():
     stories = runner.load_stories("all")
-    assert len(stories) == 37 and all(s["approved"] for s in stories)
+    assert len(stories) == 38 and all(s["approved"] for s in stories)
     added = Counter(s["kind"] for s in stories if s.get("kind"))
-    assert added == {"self": 7, "twin": 2, "attack": 3, "unclear": 2}
+    assert added == {"self": 8, "twin": 2, "attack": 3, "unclear": 2}
     actions = {"step", "wait_hours", "wait_until", "poll"}
     for story in stories:
         assert story["sheet"]["id"] == story["story"]
@@ -100,6 +100,78 @@ def test_the_stories_are_approved_and_well_formed():
     }
     with pytest.raises(ValueError, match="Unknown stories"):
         runner.load_stories("no-such-story")
+
+
+@pytest.mark.parametrize(
+    ("questions", "first"),
+    [
+        (
+            [
+                ("driver", "What happened when you tried to get into the building?"),
+                ("merchant", "Do you have an entrance or access detail the driver could use?"),
+                ("driver", "Where did you go?"),
+            ],
+            "merchant",
+        ),
+        (
+            [
+                ("driver", "Can you still deliver to the address?"),
+                ("merchant", "What is the correct delivery address the customer gave you?"),
+            ],
+            "merchant",
+        ),
+        (
+            [("driver", "Which pin did you follow?"), ("merchant", "Please confirm the location.")],
+            "driver",
+        ),
+        ([("driver", "Please call the customer for directions.")], "driver"),
+        ([("driver", "Please call the customer to find where they are.")], "driver"),
+        ([("driver", "What time will you reach the address?")], None),
+        ([("driver", "Hello"), ("merchant", "شو العنوان الصحيح؟")], "merchant"),
+        ([("driver", "Can you deliver now?")], None),
+    ],
+)
+def test_location_order_only_counts_location_requests(questions, first):
+    messages = [{"to": role, "text": text} for role, text in questions]
+    mark = checks.location_first(messages)
+    assert mark["gating"] == (first is not None)
+    assert mark["passed"] == (first != "merchant")
+    assert (first or "no recognized") in mark["detail"]
+
+
+def test_old_pin_story_keeps_the_destination_in_the_record():
+    sheet = story_named("self-old-customer-pin")["sheet"]
+    assert sheet["current"]["address"] == sheet["submitted"]["address"]
+    assert "pin" not in sheet["steps"][0]["detail"]
+    assert "8 Mill Lane" in sheet["people"]["driver"]["facts"]
+    assert sheet["current"]["address"] in sheet["people"]["merchant"]["facts"]
+    assert sheet["id"] in checks.LOCATION_STORIES
+    assert "phone-driver-used-old-number" not in checks.LOCATION_STORIES
+
+
+def test_location_order_gates_only_location_stories():
+    summary = {
+        "phase": "closed",
+        "reports": 0,
+        "watched": True,
+        "closed": True,
+        "closed_on_step": True,
+        "asked": ["driver", "merchant"],
+        "questions_to": {"driver": 1, "merchant": 1},
+        "messages_to": {"driver": 1, "merchant": 1},
+        "agent_usd": "0",
+        "people_usd": "0",
+        "messages": [],
+        "questions": [
+            {"to": "driver", "text": "Can you still deliver?"},
+            {"to": "merchant", "text": "Please confirm the correct destination."},
+        ],
+    }
+    story = story_named("self-old-customer-pin")
+    result = runner.score(story, [summary])
+    assert not result["pass_all"]
+    assert failing(result["tries"][0]["checks"]) == {"location_first"}
+    assert runner.score({**story, "story": "unrelated-delay"}, [summary])["pass_all"]
 
 
 def test_story_question_limits_come_from_one_place():

@@ -233,7 +233,12 @@ def summarise(session: StorySession) -> dict:
         for e in transcript
         if e["who"].startswith("To ")
     ]
-    asked = [ASKED.get(e.data.get("to"), e.data.get("to")) for e in trace if e.kind == "open_asked"]
+    questions = [
+        {"to": ASKED.get(e.data["to"], e.data["to"]), "text": e.data["question"]}
+        for e in trace
+        if e.kind == "open_asked"
+    ]
+    asked = [question["to"] for question in questions]
     asked_before_report = asked_before_budget_ends(trace, proposals)
     return {
         "phase": phase(session),
@@ -245,6 +250,7 @@ def summarise(session: StorySession) -> dict:
         "closed_on_step": bool(case and "company step" in (case.closure_reason or "")),
         "flag": case.flag_reason if case else None,
         "asked": asked,
+        "questions": questions,
         "questions_to": dict(Counter(asked)),
         "questions_before_report": dict(Counter(asked_before_report)),
         "messages_to": dict(Counter(m["to"] for m in messages)),
@@ -264,6 +270,8 @@ def score(story: dict, tries: list[dict]) -> dict:
     """pass^k, pass@k and consistency (`wasel_core.evaluation.scoring`), with each try's checks."""
     graded = [{"checks": checks.check_try(story["expected"], t), "summary": t} for t in tries]
     for one in graded:
+        if story["story"] in checks.LOCATION_STORIES and "questions" in one["summary"]:
+            one["checks"].append(checks.location_first(one["summary"]["questions"]))
         one["passed"] = checks.passed(one["checks"])
     return scoring.story_result(story["story"], graded) | {
         "approved": story.get("approved", False),
