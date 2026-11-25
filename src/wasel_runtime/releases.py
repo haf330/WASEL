@@ -68,6 +68,25 @@ def tries_in(database, fingerprint: str) -> tuple[dict[str, list[dict]], list[st
     return found, runs
 
 
+def released_as(database) -> dict[str, str]:
+    """Each released fingerprint's agent version (AV3), for labelling runs of it."""
+    return {
+        r["fingerprint"]: r["agent_version"]
+        for r in SQLiteReleases(database).latest(1000)
+        if r.get("agent_version")
+    }
+
+
+def mark_released(database, runs: list[dict]) -> list[dict]:
+    """Add `released_as` to each run whose version was later released with a number."""
+    found = released_as(database)
+    for run in runs:
+        version = found.get((run.get("stamp") or {}).get("fingerprint"))
+        if version:
+            run["released_as"] = version
+    return runs
+
+
 def production(database) -> dict | None:
     """The version in production: the latest release, or None before the first."""
     latest = SQLiteReleases(database).latest(1)
@@ -142,6 +161,7 @@ def verdict(service) -> dict:
     result = {
         "fingerprint": fingerprint,
         "live": live["fingerprint"] if live else None,
+        "live_agent": live.get("agent_version") if live else None,
         "runs": runs,
         "stories": [],
         "reasons": [],

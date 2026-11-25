@@ -192,6 +192,7 @@ class Operations:
         for story in latest["stories"]:
             story.pop("tries_detail")
             story.pop("messages")
+        releases.mark_released(self.service.database, [latest, *runs[1:]])
         return {"latest": latest, "earlier": runs[1:], "comparison": compared}
 
     def company_connection(self) -> dict | None:

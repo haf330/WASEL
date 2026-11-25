@@ -80,7 +80,11 @@ def _version(run: dict) -> str:
     commit = stamp.get("commit") or "unknown"
     prompt = str(stamp.get("prompt_version") or "").split(":")[-1][:12] or "unknown"
     found = f"app {_t(commit)} · prompts {_t(prompt)}"
-    if stamp.get("agent_version_text"):
+    if run.get("released_as"):  # the tested version was released afterwards
+        number = run["released_as"]
+        stage = " beta" if number.startswith("0.") else ""
+        found = f"agent {_t(number)}{stage} (released) · " + found
+    elif stamp.get("agent_version_text"):
         found = f"agent {_t(stamp['agent_version_text'])} · " + found
     if stamp.get("fingerprint"):
         found += f" · fingerprint {_t(stamp['fingerprint'])}"

@@ -399,3 +399,22 @@ def test_a_production_copy_shows_its_release_from_the_tag(world, monkeypatch):  
     assert view["verdict"] is None and view["tagged"]["note"] == "First release"
     page = operations_page._release(view, "token")
     assert "Released as agent 0.1 on 2026-11-25" in page and "Gate:" not in page
+
+
+def test_a_released_run_and_the_gate_name_the_agent_version(world, monkeypatch):  # noqa: F811
+    from wasel_runtime import operations_page, test_results_page
+
+    service = world.service
+    first = service.version["fingerprint"]
+    ran(service, first)
+    releases.release(
+        service, actor="Fixture Staff", override=False, reason=None, agent_version="0.1",
+        note="First release",
+    )  # fmt: skip
+    view = Operations(service).test_results()
+    assert view["latest"]["released_as"] == "0.1"
+    assert "agent 0.1 beta (released)" in test_results_page.section(view)
+
+    monkeypatch.setattr(service, "version", dict(service.version, fingerprint="next"))
+    page = operations_page._release(releases.view(service), "token")
+    assert "compared with agent 0.1 in production" in page

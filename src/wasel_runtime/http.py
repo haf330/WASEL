@@ -394,6 +394,7 @@ def create_app(
         compared = releases.comparison(
             service.database, run["stories"], (run.get("stamp") or {}).get("fingerprint")
         )
+        releases.mark_released(service.database, [run])
         return test_results_page.run_page(run, BASE_STYLE, comparison=compared)
 
     @app.get(

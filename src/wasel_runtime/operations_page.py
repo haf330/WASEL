@@ -445,7 +445,12 @@ def _release(release, token) -> str:
         parts.append(
             f"<p><strong>Gate: {_t(GATE_STATES[verdict['state']])}</strong>"
             + (
-                f" (compared with live version <code>{_t(verdict['live'])}</code>)"
+                (
+                    f" (compared with agent {_t(verdict['live_agent'])} in production, version "
+                    f"<code>{_t(verdict['live'])}</code>)"
+                    if verdict.get("live_agent")
+                    else f" (compared with live version <code>{_t(verdict['live'])}</code>)"
+                )
                 if verdict["live"]
                 else " (first release: no live version to compare with)"
             )
