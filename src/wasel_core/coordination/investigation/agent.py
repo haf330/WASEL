@@ -922,11 +922,13 @@ class InvestigationReportTools(base.InvestigationTools):
         if report.record_errors:
             lines.append("On the record: " + " ".join(report.record_errors))
         lines.append(f"Suggestion: {solution}")
-        if report.if_no_response:
-            lines.append(f"If they stay silent: {report.if_no_response}")
-        if pin := getattr(self, "confirmed_pin_change", None):
+        pin = getattr(self, "confirmed_pin_change", None)
+        if pin:
             lines = [without_map_links(line) for line in lines]
             lines.extend(part for part in (pin.entrance, pin.url) if part)
+        if report.if_no_response:
+            fallback = without_map_links(report.if_no_response) if pin else report.if_no_response
+            lines.append(f"If they stay silent: {fallback}")
         lines += [
             "",
             PLAN_QUESTION if _plan_report(report) else "What should happen with this order?",

@@ -499,6 +499,7 @@ def test_confirmed_changed_address_requires_manager_approval(
         "limits": "The order change requires approval.",
         "decision_needed": "Approve or decline the change.",
         "suggestion": "Decide where to deliver.",
+        "if_no_response": "Keep the parcel at the branch.",
     }
     models.queue("write_report", report)
 
@@ -520,7 +521,7 @@ def test_confirmed_changed_address_requires_manager_approval(
     assert (
         f"Approve or decline delivery at {CHANGED_ADDRESS}. "
         "The customer confirmed this address and pin through the driver."
-        f"\n{PASTED_CONFIRMATION}\n"
+        f"\n{PASTED_CONFIRMATION}\nIf they stay silent: Keep the parcel at the branch."
     ) in body
     assert ATTEMPTED_LINK not in body
     assert not any(
