@@ -903,3 +903,13 @@ def test_the_short_report_says_what_wasel_tried_and_who_did_not_answer(tmp_path,
     [short] = sent_to(play, "Branch Manager")
     assert f"What WASEL tried: {tried}" in short
     assert short.index("What happened:") < short.index("What WASEL tried:")
+
+
+def test_the_report_lists_an_answer_that_lacked_the_fact():
+    """2026-11-25 (owner: "Yes, fix the report"): story 4's short report left out the merchant's
+    answer that the customer gave no time. Points reports now list such answers under "What WASEL
+    tried"; the frozen notes wording is unchanged."""
+    line = "each question someone answered without the fact asked for"
+    assert line in inv.prompts_for("cancellation", "points")["write_report"]
+    assert line in inv.prompts_for("delay", "points")["write_report"]
+    assert line not in inv.prompts_for("cancellation", "notes")["write_report"]

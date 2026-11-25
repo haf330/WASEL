@@ -176,7 +176,8 @@ used to read the manager's decision, and sent when the manager replies "details"
 M194 (owner, 2026-11-25): the short report also shows "What WASEL tried" (the report's
 `requests_and_results`) unless it is "None". In the points design that part lists anything WASEL
 asked someone to do now, such as calling the customer, even when worded as a question, and each
-question still unanswered (who, about what, when, any reminder); the suggestion names anyone who
+question still unanswered (who, about what, when, any reminder), and, since a later fix the same
+day, each question answered without the fact asked for (such as "the customer gave no time"); the suggestion names anyone who
 has not answered and says plainly when no time is confirmed. The notes design's report wording
 is unchanged.
 

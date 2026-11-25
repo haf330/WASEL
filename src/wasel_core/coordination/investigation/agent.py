@@ -93,8 +93,10 @@ REPORT_REQUESTS = {
     "points": "newest first, anything WASEL itself asked someone to do now, such as calling the "
     "customer or the number on the order, however it was worded, even as a question, and what "
     "happened; then each question WASEL sent that is still unanswered: who, about what, when, "
-    'any reminder, and that no reply came. "None" if there are neither. A question that was '
-    "answered is not listed: its answer is in the accounts.",
+    "any reminder, and that no reply came; then each question someone answered without the fact "
+    "asked for, such as a merchant saying the customer gave no time: who, about what, and their "
+    'answer in a few words. "None" if there are none of these. A question answered with the fact '
+    "asked for is not listed: its answer is in the accounts.",
 }
 REPORT_SILENCE = {
     "notes": "",
