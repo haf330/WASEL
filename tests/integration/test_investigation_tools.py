@@ -168,7 +168,7 @@ def test_value_rules_take_tools_off_the_list():
     cancellation = actions.offered(
         "investigating", card="cancellation", reply_owed=True, report_required=False, **base
     )
-    assert "watch_agreed_step" not in cancellation  # M28: cancellations report or close
+    assert "watch_agreed_step" not in cancellation  # M190: cancellations report the plan
     idle = actions.offered(
         "investigating", card="delay", reply_owed=False, report_required=False, **base
     )

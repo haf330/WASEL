@@ -591,7 +591,16 @@ Judgment selects the first three; a selected report reason is persisted. Silence
 fresh delay/clock trigger after agreement set required-report state in code (the latter atomically
 with trigger intake). That state refuses quiet wait, ordinary wait and pre-report company closure; ordinary wait stays
 allowed only while someone still owes a reply, since the report is refused until then (M129).
-Cancellation cases cannot save a quiet watch and retain reporting/M28 closure. A missing report
+Cancellation cases cannot save a quiet watch and retain reporting/M28 closure. In the points
+design (M190, owner 2026-11-25) a cancellation may instead put a plan people agreed to the
+Branch Manager: `report_to_manager` carries an optional `agreement` (next step, exact incoming
+quotes, latest time and its words), checked like a delay watch (quotes, time, `read_commitment`).
+The report gains an `agreement` part ("Agreed plan") and asks the manager to approve the plan
+and lift the cancel request, yes or no. After a yes the shared decision flow tells people,
+confirms, watches the agreed step and closes on the company step that shows it; there is no
+separate wait for a "lifted" status. After a no the decision is carried out as any other.
+A driver's early reply in a decided cancellation is handled as in a delay. The notes design
+keeps M82. A missing report
 manager is flagged; code does not invent a recipient. Reports after complete silence may have no
 person claims, with company evidence and missing accounts shown; cancellation tools still require
 claims. The record does not fabricate a person's words to satisfy a report.

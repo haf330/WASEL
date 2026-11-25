@@ -131,6 +131,11 @@ def prompts_for(card, memory="notes", stage="investigating"):
     result["write_report"] = result["write_report"].replace(
         "{{report_memory}}", REPORT_MEMORY[memory]
     )
+    if memory == "points" and POINTS_CARDS[card]["report_plan"]:
+        # M190: a cancellation report in the points design names any agreed plan.
+        result["write_report"] = result["write_report"].replace(
+            "{{write_report_0}}", "{{write_report_0}}\n" + POINTS_CARDS[card]["report_plan"]
+        )
     for name in ("decide", "write_report"):
         for slot, value in CARDS[card].items():
             result[name] = result[name].replace("{{" + slot + "}}", value)
@@ -298,6 +303,7 @@ def runtime_identity():
             "decide": DelayDecideStep.model_json_schema(),
             "write_report": DelayReport.model_json_schema(),
         },
+        "points_cancellation_report_schema": PlanReport.model_json_schema(),
         "delay_playbook": DELAY_PLAYBOOK,
         "prompts": {f"{name}.md": text for name, text in PROMPT.items()},
         "roles": ROLE_LIMITS,
@@ -479,6 +485,12 @@ DelayReport = create_model(
 )
 
 
+class PlanReport(Report):
+    """M190: a points-design cancellation report also gives the plan people agreed, if any."""
+
+    agreement: str = Field(default="None", min_length=1, max_length=800)
+
+
 SCHEMAS = {
     "write_message": base.Written,
     "read_confirmation": base.ConfirmationRead,
@@ -511,6 +523,8 @@ class ModelCalls:
             schema = DelayDecideStep
         elif card == "delay" and name == "write_report":
             schema = DelayReport
+        elif name == "write_report" and isinstance(content, dict) and "points" in content:
+            schema = PlanReport  # M190: the cancellation report names any agreed plan
         if (
             tools_schema is None  # 2026-11-24 run: it replaced the points tools schema
             and card == "cancellation"
@@ -527,7 +541,8 @@ class ModelCalls:
         elif schema is not SCHEMAS[name] and hasattr(model, "with_schema"):
             model = model.with_schema(
                 schema.model_json_schema(),
-                f"investigation_{name}_{card if card == 'delay' else 'staff'}",
+                f"investigation_{name}_"
+                + ("plan" if schema is PlanReport else card if card == "delay" else "staff"),
             )
         memory = "points" if isinstance(content, dict) and "points" in content else "notes"
         stage = decision_stage(content) if memory == "points" else "investigating"
@@ -778,7 +793,14 @@ class InvestigationReportTools(base.InvestigationTools):
                 "The record and the merchant's rejection"
                 if isinstance(report, Report)
                 else "The delay and any agreed step",
-                report.record_and_rejection
+                (
+                    report.record_and_rejection
+                    + (
+                        f"\nAgreed plan: {report.agreement}"
+                        if _says_something(getattr(report, "agreement", None))
+                        else ""
+                    )
+                )
                 if isinstance(report, Report)
                 else f"{report.record_and_delay}\nAgreed next step: {report.agreement}",
             ),
@@ -871,8 +893,9 @@ class InvestigationReportTools(base.InvestigationTools):
         lines.append(f"What happened: {report.cause}")
         if history := self._order_history():
             lines.append(history)
-        if not isinstance(report, Report) and _says_something(getattr(report, "agreement", None)):
-            lines.append(f"Agreed next step: {report.agreement}")
+        if _says_something(getattr(report, "agreement", None)):
+            label = "Agreed plan" if isinstance(report, Report) else "Agreed next step"
+            lines.append(f"{label}: {report.agreement}")
         for item in report.differences or ():
             lines.append(
                 f"- {base._who(item.first.model_dump(), self.history)}: "
@@ -1681,6 +1704,9 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 view.pop(key, None)
         view["handoff_issues"] = [e.data["issue"] for e in self._events(tools, "open_handoff")]
         view["decision_basis"] = self._last(tools, "thinking")
+        if getattr(tools, "agreed_plan", None):
+            # M190: the plan people agreed on a cancellation, for the manager's yes or no.
+            view["agreed_plan"] = tools.agreed_plan
         view["everything_said"] = [
             {"role": c.role.value, "words": c.statement.text} for c in tools._claims()
         ]
@@ -1700,11 +1726,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     def _early_driver_reply(self, tools, stage) -> dict | None:
         """Identify a new reply from the driver on the current decision watch."""
         role = CoordinationRole.PARCEL_HOLDER
-        if (
-            stage != "decided"
-            or tools.wake.reason not in (WakeReason.REPLY, reply_from(role))
-            or is_cancellation(tools.store, tools.case)
-        ):
+        if stage != "decided" or tools.wake.reason not in (WakeReason.REPLY, reply_from(role)):
             return None
         route = tools.holder_route()
         if route.role != role or route.contact is None:
@@ -1958,7 +1980,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             if early_reply is not None:
                 view["early_driver_reply"] = early_reply
             names, variant = self._offered(tools, stage, view, early_reply)
-            view["your_tools"] = actions.describe(names)
+            view["your_tools"] = actions.describe(names, variant["card"])
             if (last := self._last_action(tools)) is not None:
                 view["last_action"] = last
             schema = actions.decision_model(names, **variant)
@@ -2145,6 +2167,27 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 tools.store.require_delay_report(
                     tools.merchant_id, case.case_id, action.report_reason
                 )
+            tools.agreed_plan = None
+            if not delay and getattr(action, "agreement", None) is not None:
+                # M190: a cancellation puts the agreed plan to the manager, checked like a watch.
+                checked = await self._checked_agreement(tools, action.agreement)
+                if not isinstance(checked, dict):
+                    return checked
+                tools.agreed_plan = {
+                    "next_step": checked["next_step"],
+                    "agreed_by": [
+                        {
+                            "role": tools._participants()[source.thread_id].role.value,
+                            "words": source.quote,
+                        }
+                        for source in checked["sources"]
+                    ],
+                    "latest": base._local_time(checked["latest_at"])
+                    if checked["latest_at"]
+                    else None,
+                    "time_words": checked["time_words"],
+                }
+                self._trace(case, "plan_agreed", agreement=tools.agreed_plan)
             await self._send_confirmations(case, tools, contacted_holders_only=True)
             _, refused = await self._report(case, tools)
             return refused
@@ -2384,7 +2427,8 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return [
                 refuse(
                     "not_offered",
-                    "Cancellation cases cannot wait quietly; report or close under M28.",
+                    "Cancellation cases cannot wait quietly; put an agreed plan to the Branch "
+                    "Manager with report_to_manager (M190), or close under M28.",
                 )
             ]
         agreement = getattr(step, "agreement", None)
@@ -2393,49 +2437,14 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         try:
             tools._require_replies_in()
             await tools._require_unchanged()
-            numbers = self._message_numbers(tools)
-            incoming = {
-                numbers[str(m.message_id)]: m
-                for m in tools._messages()
-                if isinstance(m, InboundMessage)
-            }
-            sources = []
-            for ref in agreement.sources:
-                message = incoming.get(ref.message)
-                if message is None or not ref.quote.strip() or ref.quote not in message.text:
-                    return [
-                        refuse(
-                            "quote_not_found",
-                            "Agreement quotes must be exact words from incoming messages in this "
-                            "case.",
-                        )
-                    ]
-                sources.append(
-                    DelayAgreementSource(
-                        message_id=message.message_id,
-                        thread_id=message.thread_id,
-                        actor_reference=tools.store.load_thread(
-                            message.thread_id
-                        ).recipient.recipient_reference,
-                        quote=ref.quote,
-                    )
-                )
+            checked = await self._checked_agreement(tools, agreement)
+            if not isinstance(checked, dict):
+                return checked
             now = tools.clock()
-            latest = read_local(agreement.latest, now, NOW_TOLERANCE)
-            if agreement.latest and latest is None:
-                return [
-                    refuse(
-                        "bad_time",
-                        "agreement.latest must be a future local time within 30 days, written "
-                        "YYYY-MM-DD HH:MM, or null when the words give no time.",
-                    )
-                ]
-            refused = await self._commitment_refused(tools, agreement, incoming, numbers)
-            if refused:
-                return refused
+            latest = checked["latest_at"]
             watch = DelayWatch(
                 next_step=agreement.next_step,
-                sources=tuple(sources),
+                sources=checked["sources"],
                 agreed_at_step=tools.history.current_step.sequence,
                 trigger_references=tuple(
                     t.trigger_reference
@@ -2452,6 +2461,55 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return []
         except (ToolRefused, MemoryConflict) as refusal:
             return [refuse("watch_refused", str(refusal))]
+
+    async def _checked_agreement(self, tools, agreement) -> dict | list:
+        """An agreement's quotes, time and commitment, checked the same way for a delay watch and
+        for a cancellation's plan put to the manager (M190). Returns the checked agreement, or the
+        refusals."""
+        numbers = self._message_numbers(tools)
+        incoming = {
+            numbers[str(m.message_id)]: m
+            for m in tools._messages()
+            if isinstance(m, InboundMessage)
+        }
+        sources = []
+        for ref in agreement.sources:
+            message = incoming.get(ref.message)
+            if message is None or not ref.quote.strip() or ref.quote not in message.text:
+                return [
+                    refuse(
+                        "quote_not_found",
+                        "Agreement quotes must be exact words from incoming messages in this case.",
+                    )
+                ]
+            sources.append(
+                DelayAgreementSource(
+                    message_id=message.message_id,
+                    thread_id=message.thread_id,
+                    actor_reference=tools.store.load_thread(
+                        message.thread_id
+                    ).recipient.recipient_reference,
+                    quote=ref.quote,
+                )
+            )
+        latest = read_local(agreement.latest, tools.clock(), NOW_TOLERANCE)
+        if agreement.latest and latest is None:
+            return [
+                refuse(
+                    "bad_time",
+                    "agreement.latest must be a future local time within 30 days, written "
+                    "YYYY-MM-DD HH:MM, or null when the words give no time.",
+                )
+            ]
+        refused = await self._commitment_refused(tools, agreement, incoming, numbers)
+        if refused:
+            return refused
+        return {
+            "next_step": agreement.next_step,
+            "sources": tuple(sources),
+            "latest_at": latest,
+            "time_words": (agreement.time_words or "").strip()[:300] or None,
+        }
 
     async def _commitment_refused(self, tools, agreement, incoming, numbers) -> list[str]:
         """M183 (owner, 2026-11-24): in the points design a delay watch needs a commitment by the

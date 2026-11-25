@@ -145,6 +145,14 @@ class DelayReportToManager(ReportToManager):
     ) = None
 
 
+class CancellationReportToManager(ReportToManager):
+    """Send the report to the Branch Manager. Code has it written from the points, the quotes and
+    the messages; say in `thinking` why you report now. When people agreed a plan for the next
+    step, give it in `agreement`: the manager approves it and lifts the cancel request, or not."""
+
+    agreement: Agreement | None = None
+
+
 class WatchAgreedStep(Record):
     """Watch quietly a next step people agreed that needs no order change: the step, the exact
     incoming quotes it rests on, and the latest time the words allow."""
@@ -241,7 +249,8 @@ def offered(
         names.append("report_to_manager")
     drop = set()
     if card != "delay":
-        drop.add("watch_agreed_step")  # M28: cancellations report or close
+        # M190: a cancellation reports an agreed plan to the manager instead of watching it.
+        drop.add("watch_agreed_step")
     if not reply_owed:
         drop.add("wait_for_reply")
     if report_required:
@@ -284,6 +293,8 @@ def _shape(name: str, card: str, ask_to: tuple, answer_to: tuple, custody_gap: b
         )
     if name == "report_to_manager" and card == "delay":
         return DelayReportToManager
+    if name == "report_to_manager":
+        return CancellationReportToManager
     return SHAPES[name]
 
 
@@ -378,9 +389,15 @@ def json_schema(model) -> dict:
     return _enum_for_const(model.model_json_schema())
 
 
-def describe(tools: tuple[str, ...]) -> list[dict]:
+def describe(tools: tuple[str, ...], card: str = "delay") -> list[dict]:
     """The offered tools with their descriptions, as the case file lists them."""
-    return [{"tool": name, "use": " ".join(SHAPES[name].__doc__.split())} for name in tools]
+
+    def shape(name):
+        if name == "report_to_manager" and card == "cancellation":
+            return CancellationReportToManager  # M190: it may carry the agreed plan
+        return SHAPES[name]
+
+    return [{"tool": name, "use": " ".join(shape(name).__doc__.split())} for name in tools]
 
 
 def people_for(card: str, staff: bool) -> tuple[tuple, tuple, bool]:
