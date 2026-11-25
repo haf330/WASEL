@@ -595,8 +595,8 @@ Cancellation cases cannot save a quiet watch and retain reporting/M28 closure. I
 design (M190, owner 2026-11-25) a cancellation may instead put a plan people agreed to the
 Branch Manager: `report_to_manager` carries an optional `agreement` (next step, exact incoming
 quotes, latest time and its words), checked like a delay watch (quotes, time, `read_commitment`).
-The report gains an `agreement` part ("Agreed plan") and asks the manager to approve the plan
-and lift the cancel request, yes or no. After a yes the shared decision flow tells people,
+The report gains an `agreement` part ("Agreed plan") and ends with "Do you approve this plan
+and lift the cancel request? Reply yes or no."; reports without a plan keep the open question. After a yes the shared decision flow tells people,
 confirms, watches the agreed step and closes on the company step that shows it; there is no
 separate wait for a "lifted" status. After a no the decision is carried out as any other.
 A driver's early reply in a decided cancellation is handled as in a delay. The notes design
