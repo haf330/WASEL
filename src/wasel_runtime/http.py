@@ -39,7 +39,7 @@ from typing import Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
 
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -58,6 +58,8 @@ from wasel_runtime import (
     operations_pulse,
     page_style,
     ratings,
+    statistics,
+    statistics_page,
     test_results_page,
 )
 from wasel_runtime.case_pages import case_page
@@ -396,6 +398,15 @@ def create_app(
         )
         releases.mark_released(service.database, [run])
         return test_results_page.run_page(run, BASE_STYLE, comparison=compared)
+
+    @app.get(
+        "/operations/statistics", dependencies=[Depends(local_only)], response_class=HTMLResponse
+    )
+    def statistics_view(span: str = Query("7d", alias="range")) -> str:
+        # ST1 (owner, 2026-11-25): the numbers as charts for a day, 7 days or 30 days.
+        if span not in statistics.RANGES:
+            raise HTTPException(status_code=422, detail="The period is 1d, 7d or 30d.")
+        return statistics_page.page(statistics.view(service, span=span), BASE_STYLE)
 
     @app.get(
         "/operations/insights", dependencies=[Depends(local_only)], response_class=HTMLResponse

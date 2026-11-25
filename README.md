@@ -50,7 +50,8 @@ pretend company:
    message and answer as the driver, e.g. "I called the customer twice, no answer. I can try
    again tomorrow morning." Replies take up to a minute. The state panel counts only the
    cases of the person you are writing as.
-3. Open <http://127.0.0.1:8780/operations> to follow the case, step in, or rate messages.
+3. Open <http://127.0.0.1:8780/operations> to follow the case, step in, or rate messages, and
+   <http://127.0.0.1:8780/operations/statistics> for the charts (last day, 7 or 30 days).
 
 Checked on 2026-11-24: the order above and a three-message delay case cost about USD 0.01.
 Data, usage records and logs stay in `data/demo/`, so the test chat's spending line shows only
@@ -142,6 +143,6 @@ The temporary environment can be recreated with `uv sync --locked` if removed.
   [docs/order-review.md](docs/order-review.md): the order chat.
 - [docs/service.md](docs/service.md): the running service, test chat and deployment.
 - [docs/operations.md](docs/operations.md): storage, the simulator, tracing, the scorecard,
-  monitoring, versions and releases, staff actions and ratings.
+  statistics, monitoring, versions and releases, staff actions and ratings.
 - [docs/contracts.md](docs/contracts.md): the company-facing contracts and record examples.
 - [docs/history.md](docs/history.md): how each part was built, newest first.

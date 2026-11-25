@@ -403,6 +403,7 @@ def nav(current: str) -> str:
         (
             "Performance",
             (
+                ("statistics", "/operations/statistics", "Statistics", "chart-line"),
                 ("insights", "/operations/insights", "Insights", "chart-column"),
                 ("weekly", "/operations/insights/weekly", "Weekly report", "calendar-range"),
                 ("ratings", "/operations/ratings", "Ratings", "star"),

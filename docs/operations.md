@@ -149,6 +149,26 @@ operations page's "Quality on real cases" counts open cases and cases closed in 
 (broken rule, over a limit, stuck) and lists broken rules waiting for review with a recorded
 "Mark as reviewed" action, which clears the reason until a later message breaks a rule.
 
+## Statistics
+
+`/operations/statistics` (owner, 2026-11-25, ST1–ST4) shows the numbers as charts for the last
+day (by hour), 7 days or 30 days (by day), in three groups, each naming its source and linking
+to its detailed tables (`wasel_runtime.statistics`, `statistics_page`, `charts`):
+
+- **Agent quality**, from saved test runs: stories passing by agent version, the pass rate of
+  each run, why stories failed by version, questions per person in a story, and each story in
+  each version (✓ / ✗). A version's latest, largest run stands for it; up to six versions.
+- **Case outcomes**, from coordination cases: how cases stand (closed by the agent alone,
+  closed with a person, reported and waiting, watching an agreed step, investigating, needs
+  you), cases opened and closed, time to close and messages the agent sent per case.
+- **Cost and reliability**, from recorded steps: model cost, cost per merchant message,
+  model requests and the share that failed after every route, fallbacks, which provider
+  answered, response time (typical and slowest 5%) and cost per case by kind.
+
+Charts are server-drawn SVG in the soft UI style, with each value written beside its bar,
+point or cell and in the chart's description for screen readers; red is kept for "needs you".
+Read-only, local-only, no model call.
+
 ## Insights and the weekly weakness report
 
 `/operations/insights` (local-only, read-only, linked from the operations page) shows where
