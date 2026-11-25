@@ -877,8 +877,29 @@ def test_a_manager_who_replies_details_gets_the_full_report_without_a_model_call
     asyncio.run(play.reply("holder", "I called twice around 10am, no answer."))
     [short] = sent_to(play, "Branch Manager")
     assert "What should happen with this order?" in short and "Case:" not in short
+    assert "What WASEL tried:" not in short  # M194: a "None" part stays out
     reads = len(models.m["read_decision"].seen)
     asyncio.run(play.reply("manager", "Details"))
     short_again, full = sent_to(play, "Branch Manager")
     assert short_again == short and "What each person said:" in full
     assert len(models.m["read_decision"].seen) == reads  # no model call for the details
+
+
+def test_the_short_report_says_what_wasel_tried_and_who_did_not_answer(tmp_path, models):
+    """M194 (owner, 2026-11-25): a call WASEL asked for and an unanswered question reach the
+    short manager message, not only the full report."""
+    play = started(
+        tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
+    )
+    models.queue("decide", step("wait"))
+    asyncio.run(play.reply("merchant", "Details are right."))
+    models.queue("decide", step("report"))
+    tried = (
+        "Asked the driver to call the customer at 10:00: no answer. Asked the merchant at "
+        "10:01 when the customer can receive the parcel, reminded at 12:00: no reply."
+    )
+    models.queue("write_report", REPORT | {"requests_and_results": tried})
+    asyncio.run(play.reply("holder", "I called twice around 10am, no answer."))
+    [short] = sent_to(play, "Branch Manager")
+    assert f"What WASEL tried: {tried}" in short
+    assert short.index("What happened:") < short.index("What WASEL tried:")

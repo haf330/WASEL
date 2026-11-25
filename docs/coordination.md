@@ -173,6 +173,12 @@ may hear, and small suggestions only when they change no order detail, record or
 decision. The Branch Manager gets a short report (what happened, differences, record errors,
 suggestion, the question); the full report is kept as `report_details` in the case trace,
 used to read the manager's decision, and sent when the manager replies "details".
+M194 (owner, 2026-11-25): the short report also shows "What WASEL tried" (the report's
+`requests_and_results`) unless it is "None". In the points design that part lists anything WASEL
+asked someone to do now, such as calling the customer, even when worded as a question, and each
+question still unanswered (who, about what, when, any reminder); the suggestion names anyone who
+has not answered and says plainly when no time is confirmed. The notes design's report wording
+is unchanged.
 
 **Quick-set fixes (owner, 2026-11-21).** When the person's language is known, the reminder to
 confirm the order details added to a question is in the question's language (it was always

@@ -83,6 +83,25 @@ CARDS = {
 MEMORY_SECTION = {"notes": ""}
 # M157 (T6): with points the report writer reads the points, quotes and messages, not notes.
 REPORT_MEMORY = {"notes": "", "points": CORE.pop("write_report_points") + "\n"}
+# M194 (owner, 2026-11-25): in the points design the report names what WASEL asked people to do
+# (a call asked as a question included) and who has not answered. The notes design keeps its
+# frozen wording.
+REPORT_REQUESTS = {
+    "notes": 'any request WASEL itself made to someone to do something now, such as calling the '
+    'number on the order, and what happened; "None" if WASEL made none. Questions are not '
+    'requests: if WASEL only asked questions, write "None".',
+    "points": "newest first, anything WASEL itself asked someone to do now, such as calling the "
+    "customer or the number on the order, however it was worded, even as a question, and what "
+    "happened; then each question WASEL sent that is still unanswered: who, about what, when, "
+    'any reminder, and that no reply came. "None" if there are neither. A question that was '
+    "answered is not listed: its answer is in the accounts.",
+}
+REPORT_SILENCE = {
+    "notes": "",
+    "points": " Do not suggest getting a fact from someone who has not answered without saying "
+    "they have not answered. When the next attempt needs a time and nobody gave one, say plainly "
+    "that no time is confirmed.",
+}
 # M158 (owner, 2026-11-22): the points design's decide prompt is its own: a shared part plus the
 # current stage's section, with its own per-card text. "Notes" keeps decide.md and the cards.
 POINTS = {
@@ -132,8 +151,11 @@ def prompts_for(card, memory="notes", stage="investigating"):
         result["decide"] = _points_decide(card, stage)
     else:
         result["decide"] = result["decide"].replace("{{memory}}", MEMORY_SECTION[memory])
-    result["write_report"] = result["write_report"].replace(
-        "{{report_memory}}", REPORT_MEMORY[memory]
+    result["write_report"] = (
+        result["write_report"]
+        .replace("{{report_memory}}", REPORT_MEMORY[memory])
+        .replace("{{report_requests}}", REPORT_REQUESTS[memory])
+        .replace("{{report_silence}}", REPORT_SILENCE[memory])
     )
     if memory == "points" and POINTS_CARDS[card]["report_plan"]:
         # M190: a cancellation report in the points design names any agreed plan.
@@ -907,6 +929,11 @@ class InvestigationReportTools(base.InvestigationTools):
         report = self.report
         lines = [BANNER] if self.policy.simulated else []
         lines.append(f"What happened: {report.cause}")
+        # M194 (owner, 2026-11-25): calls WASEL asked for and questions left unanswered reach the
+        # short message, not only the full report.
+        tried = getattr(report, "requests_and_results", None)
+        if _says_something(tried):
+            lines.append(f"What WASEL tried: {tried}")
         if history := self._order_history():
             lines.append(history)
         if _says_something(getattr(report, "agreement", None)):
