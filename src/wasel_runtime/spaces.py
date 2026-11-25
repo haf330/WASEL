@@ -62,6 +62,11 @@ SAFETY = {
 }
 STEPS = ("Investigation", "Messages to people", "Decision", "Report", "Follow-through")
 SPEND_ALERT_USD = 2.0  # the "spend-spike" alert in deploy/grafana/monitoring.toml, per hour
+# Production agent's starting targets (owner, 2026-11-25, EV17 (6): "Recommended set"),
+# reviewed after the first real week.
+FIX_HELD_TARGET = 0.8  # at least 80% of cases solved without the manager stay solved
+AGREED_TARGET = 0.7  # at least 70% of decided reports approved as written
+COST_TARGET_USD = 0.05  # at most USD 0.05 of model cost per solved case
 JUDGE_TARGET = 0.9  # EV11: trusted from 90% agreement with Moustafa
 
 # How a case or a try ended (EV12 (7), EV16 (1)): one set of words for both spaces.

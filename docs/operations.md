@@ -181,8 +181,9 @@ UI style, each value written beside its mark and in the chart's description; red
   counted as left out. Dials: fix held (closed without the manager on a company step, with no
   person stepping in and no later case on the order; the previous release as an orange dot),
   manager agreed (reports approved as written), safety breaks (target 0) and cost per solved case
-  (recorded model cost of these cases over fix-held cases and approved plans). Fix held, manager
-  agreed and cost have no target until the owner sets starting values. A donut of how cases
+  (recorded model cost of these cases over fix-held cases and approved plans). Starting targets
+  (owner, 2026-11-25, reviewed after the first real week) are drawn as green zones: fix held at
+  least 80%, manager agreed at least 70%, cost per solved case at most USD 0.05, safety breaks 0. A donut of how cases
   ended beside the test tries of the same version in the same words; a case timeline (◆ first
   report); daily sparklines of the manager changing or declining a plan ("people not answering"
   and "what do you mean?" are not measured yet); a needs-review list (broken message rules on

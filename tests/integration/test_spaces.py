@@ -122,6 +122,9 @@ def test_production_counts_only_cases_of_a_released_version(world):  # noqa: F81
                  "Case timeline", "People not answering", "not measured yet", "Agent 0.1",
                  "Needs review", "To rate"):  # fmt: skip
         assert said in page, said
+    # The owner's starting targets (EV17 (6)) are drawn as green zones and said in words.
+    for said in ("Target: at least 80%.", "Target: at least 70%.", "Target: at most $0.05."):
+        assert said in page, said
 
 
 def test_try_endings_and_case_endings_use_the_same_words():

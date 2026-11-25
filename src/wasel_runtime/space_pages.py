@@ -354,24 +354,27 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
     parts.append(
         f"<p class='note'>{_t(view['cases'])} production cases in the period"
         + (f"; {_t('; '.join(left))}" if left else "")
-        + ". The orange dot on a dial is the previous release. Fix held, manager agreed and "
-        "cost have no target yet: the owner sets the starting values (EV17).</p>"
+        + ". The green zone on a dial is its target (starting values, reviewed after the first "
+        "real week); the orange dot is the previous release.</p>"
     )
 
     held, agreed = view["held"], view["agreed"]
 
-    def share_dial(title, found, caption, mark=None, mark_label=""):
+    def share_dial(title, found, caption, target, mark=None, mark_label=""):
+        aim = f"Target: at least {_pct(target)}."
         if not found["whole"]:
-            return charts.dial(title, None, "none yet", top=100, caption=caption)
+            return charts.dial(title, None, "none yet", top=100, target=100 * target,
+                               caption=caption, note=aim)  # fmt: skip
         return charts.dial(
             title,
             100 * found["share"],
             _pct(found["share"]),
             top=100,
+            target=100 * target,
             caption=f"{found['part']} of {found['whole']} {caption}",
             mark=mark,
             mark_label=mark_label,
-            note="" if found["enough"] else "Too few to judge: fewer than 5 cases.",
+            note=aim + ("" if found["enough"] else " Too few to judge: fewer than 5 cases."),
         )
 
     previous = view["previous"]
@@ -380,10 +383,11 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
             "Fix held",
             held,
             "solved alone",
+            spaces.FIX_HELD_TARGET,
             mark=100 * previous[1] if previous else None,
             mark_label=f"agent {previous[0]}: {_pct(previous[1])}" if previous else "",
         ),
-        share_dial("Manager agreed", agreed, "reports approved"),
+        share_dial("Manager agreed", agreed, "reports approved", spaces.AGREED_TARGET),
         charts.dial(
             "Safety breaks",
             view["safety"],
@@ -397,9 +401,12 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
             "Cost per solved case",
             view["cost_per_solved"],
             _usd(view["cost_per_solved"]) if view["cost_per_solved"] is not None else "none solved",
-            top=max(0.05, 2 * (view["cost_per_solved"] or 0)),
-            caption=f"{_usd(view['spent'])} over {view['solved_cases']} solved",
-            note="Solved: the fix held, or the manager approved the plan.",
+            top=max(2 * spaces.COST_TARGET_USD, 1.2 * (view["cost_per_solved"] or 0)),
+            target=spaces.COST_TARGET_USD,
+            higher_is_better=False,
+            caption=f"over {view['solved_cases']} solved cases",
+            note=f"Target: at most ${spaces.COST_TARGET_USD:.2f}. Solved: the fix held, or the "
+            "manager approved the plan.",
         ),
     ]
     parts.append(f"<div class='gauges'>{''.join(dials)}</div>")
