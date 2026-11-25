@@ -361,6 +361,29 @@ def _wording_lines(results: list[dict], summary: dict) -> list[str]:
     return lines
 
 
+def comparison_lines(compared: dict | None) -> list[str]:
+    """AV6: the run against the version in production, for `report.md`."""
+    if not compared:
+        return []
+    found = compared["production"]
+    name = (
+        f"agent {found['agent_version']}"
+        if found.get("agent_version")
+        else f"version {found['fingerprint']}"
+    )
+    counts = ", ".join(f"{n} {change}" for change, n in compared["counts"].items() if n)
+    lines = ["", f"## Compared with production ({name})", "", counts + ".", ""]
+    changed = [row for row in compared["stories"] if row["change"] != "same"]
+    if changed:
+        lines += ["| Story | This run | Production | Change |", "| --- | --- | --- | --- |"]
+        lines += [
+            f"| {row['story']} | {row['now']} | {row['production'] or 'not played'} "
+            f"| {row['change']} |"
+            for row in changed
+        ]
+    return lines
+
+
 def report(
     results: list[dict],
     *,

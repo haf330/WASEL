@@ -342,3 +342,34 @@ def test_switches_are_refused_without_a_coordination_agent():
     plain = SimpleNamespace(coordinator=None)
     with pytest.raises(ValueError, match="no coordination agent"):
         controls.check(plain, "agent_off", "all")
+
+
+# AV6: every run against production
+
+
+def test_a_run_is_compared_story_by_story_with_production(world, monkeypatch):  # noqa: F811
+    service = world.service
+    first = service.version["fingerprint"]
+    assert releases.comparison(service.database, [], first) is None  # nothing released yet
+    ran(service, first, no_answer_bad_hour=[tried(False)])
+    act(service, "release", first)
+    assert releases.comparison(service.database, [], first) is None  # production itself
+
+    ran(service, "candidate", no_answer_bad_hour=[tried(True)], refused_both_firm=[tried(False)])
+    run = SQLiteEvaluationResults(service.database).runs(1)[0]
+    saved = SQLiteEvaluationResults(service.database).run(run["run_id"])
+    compared = releases.comparison(service.database, saved["stories"], "candidate")
+    assert compared["production"]["fingerprint"] == first
+    changes = {row["story"]: row["change"] for row in compared["stories"]}
+    assert changes["no-answer-bad-hour"] == "newly passing"
+    assert changes["refused-both-firm"] == "newly failing"
+    assert compared["counts"]["newly passing"] == 1 and compared["counts"]["newly failing"] == 1
+
+    text = "\n".join(command.runner.comparison_lines(compared))
+    assert "| refused-both-firm | 0 of 1 | 1 of 1 | newly failing |" in text
+    view = Operations(service).test_results()
+    assert view["comparison"]["counts"] == compared["counts"]
+    from wasel_runtime import test_results_page
+
+    page = test_results_page.section(view)
+    assert "Compared with production" in page and "newly failing" in page

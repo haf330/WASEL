@@ -107,6 +107,44 @@ def _table(headers, rows, caption) -> str:
     )
 
 
+def comparison_part(compared: dict | None) -> str:
+    """AV6: a run against the version in production, story by story."""
+    if not compared:
+        return ""
+    found = compared["production"]
+    name = (
+        f"agent {_t(found['agent_version'])}"
+        if found.get("agent_version")
+        else f"version {_t(found['fingerprint'])}"
+    )
+    counts = compared["counts"]
+    summary = ", ".join(f"{_t(n)} {_t(change)}" for change, n in counts.items() if n)
+    changed = [row for row in compared["stories"] if row["change"] != "same"]
+    parts = [
+        f"<h3>Compared with production ({name})</h3>",
+        f"<p class='tr-compare'>{summary}.</p>",
+    ]
+    if changed:
+        parts.append(
+            _table(
+                ("Story", "This run", "Production", "Change"),
+                [
+                    (
+                        _t(row["story"]),
+                        _t(row["now"]),
+                        _t(row["production"] or "not played"),
+                        f"<strong>{_t(row['change'])}</strong>"
+                        if row["change"] in ("newly passing", "newly failing")
+                        else _t(row["change"]),
+                    )
+                    for row in changed
+                ],
+                "Stories whose result differs from production",
+            )
+        )
+    return "".join(parts)
+
+
 def section(results: dict | None) -> str:
     """The operations page's "Test results" section."""
     parts = [
@@ -170,6 +208,7 @@ def section(results: dict | None) -> str:
             "Each story in the latest run",
         )
     )
+    parts.append(comparison_part(results.get("comparison")))
     if results["earlier"]:
         parts.append("<h3>Earlier runs</h3>")
         parts.append(
@@ -242,7 +281,7 @@ def _try(number: int, one: dict, marks: dict[int, dict]) -> str:
     return "".join(parts)
 
 
-def run_page(run: dict, base_style: str) -> str:
+def run_page(run: dict, base_style: str, *, comparison: dict | None = None) -> str:
     """One saved run: each story, its tries, the messages and the checks."""
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
@@ -263,6 +302,7 @@ def run_page(run: dict, base_style: str) -> str:
         f"<li><span>Cost</span> USD {_usd(run['total_usd'])}</li>"
         f"<li><span>Design</span> {_design(run)}</li>"
         f"<li><span>Version</span> {_version(run)}</li></ul>",
+        comparison_part(comparison),
     ]
     for story in run["stories"]:
         by_try: dict[int, dict[int, dict]] = {}

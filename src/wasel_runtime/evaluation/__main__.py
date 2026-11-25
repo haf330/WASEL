@@ -249,6 +249,16 @@ def _run(stories, args) -> int:
         results,
         graded,
     )
+    # AV6: the run against the version in production, once it is saved and can be read back.
+    from wasel_runtime import releases
+
+    compared = releases.comparison(
+        store.database, store.run(run_id)["stories"], run_stamp.get("fingerprint")
+    )
+    if compared:
+        with (output / "report.md").open("a", encoding="utf-8") as handle:
+            handle.write("\n".join(runner.comparison_lines(compared)) + "\n")
+        print(", ".join(f"{n} {change}" for change, n in compared["counts"].items() if n))
     print(f"Saved as run {run_id}.")
     passed = sum(r["pass_all"] for r in results)
     print(f"Stories passing every try: {passed} of {len(results)}. Report: {output / 'report.md'}")

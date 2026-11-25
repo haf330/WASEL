@@ -46,7 +46,11 @@ def quick_stories() -> list[str]:
 
 def story_tries(service, fingerprint: str) -> tuple[dict[str, list[dict]], list[str]]:
     """Every saved try of each story for runs of this version, and those runs' ids."""
-    store = SQLiteEvaluationResults(service.database)
+    return tries_in(service.database, fingerprint)
+
+
+def tries_in(database, fingerprint: str) -> tuple[dict[str, list[dict]], list[str]]:
+    store = SQLiteEvaluationResults(database)
     found: dict[str, list[dict]] = {}
     runs = []
     for line in store.runs_of(fingerprint):
@@ -54,6 +58,57 @@ def story_tries(service, fingerprint: str) -> tuple[dict[str, list[dict]], list[
         for story in store.run(line["run_id"])["stories"]:
             found.setdefault(story["story"], []).extend(story["tries_detail"])
     return found, runs
+
+
+def production(database) -> dict | None:
+    """The version in production: the latest release, or None before the first."""
+    latest = SQLiteReleases(database).latest(1)
+    return latest[0] if latest else None
+
+
+def _passes(tries: list[dict]) -> bool:
+    """A story passes for a version when more than half of its tries pass (the gate's rule)."""
+    return 2 * sum(bool(one["passed"]) for one in tries) > len(tries)
+
+
+def comparison(database, stories: list[dict], fingerprint: str | None) -> dict | None:
+    """AV6 (owner, 2026-11-25): each story of a run against every saved try of the version in
+    production. `stories` are a saved run's stories (`story`, `tries_detail`). None before the
+    first release, or when the run tested production itself."""
+    found = production(database)
+    if found is None or found["fingerprint"] == fingerprint:
+        return None
+    before, _ = tries_in(database, found["fingerprint"])
+    rows, counts = [], {"newly passing": 0, "newly failing": 0, "same": 0, "not in production": 0}
+    for story in stories:
+        mine = story["tries_detail"]
+        then = before.get(story["story"], [])
+        now_passes = _passes(mine) if mine else None
+        then_passes = _passes(then) if then else None
+        if then_passes is None:
+            change = "not in production"
+        elif now_passes == then_passes:
+            change = "same"
+        else:
+            change = "newly passing" if now_passes else "newly failing"
+        counts[change] += 1
+        rows.append(
+            {
+                "story": story["story"],
+                "now": f"{sum(bool(o['passed']) for o in mine)} of {len(mine)}",
+                "production": f"{sum(bool(o['passed']) for o in then)} of {len(then)}"
+                if then
+                else None,
+                "change": change,
+            }
+        )
+    return {
+        "production": {
+            key: found.get(key) for key in ("agent_version", "fingerprint", "commit", "released_at")
+        },
+        "stories": rows,
+        "counts": counts,
+    }
 
 
 def _broken(tries: list[dict]) -> list[str]:

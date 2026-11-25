@@ -389,7 +389,12 @@ def create_app(
             run = SQLiteEvaluationResults(service.database).run(str(run_id))
         except MemoryNotFound:
             raise HTTPException(status_code=404, detail="Test run not found.") from None
-        return test_results_page.run_page(run, BASE_STYLE)
+        from wasel_runtime import releases
+
+        compared = releases.comparison(
+            service.database, run["stories"], (run.get("stamp") or {}).get("fingerprint")
+        )
+        return test_results_page.run_page(run, BASE_STYLE, comparison=compared)
 
     @app.get(
         "/operations/insights", dependencies=[Depends(local_only)], response_class=HTMLResponse

@@ -182,11 +182,17 @@ class Operations:
         runs = SQLiteEvaluationResults(self.service.database).runs(earlier + 1)
         if not runs:
             return None
+        from wasel_runtime import releases
+
         latest = SQLiteEvaluationResults(self.service.database).run(runs[0]["run_id"])
+        # AV6: the latest run against the version in production, story by story.
+        compared = releases.comparison(
+            self.service.database, latest["stories"], (latest.get("stamp") or {}).get("fingerprint")
+        )
         for story in latest["stories"]:
             story.pop("tries_detail")
             story.pop("messages")
-        return {"latest": latest, "earlier": runs[1:]}
+        return {"latest": latest, "earlier": runs[1:], "comparison": compared}
 
     def company_connection(self) -> dict | None:
         """SV53: the company connection's state and its recent gaps; None on the simulator."""
