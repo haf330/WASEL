@@ -153,6 +153,9 @@ def _fingerprint(settings: Path, agent_settings: Path) -> dict:
         "fingerprint": found["fingerprint"],
         "changes": found["changes"],
         "coordination_memory": loaded.coordination_memory,
+        # AV3: the numbered agent version this run tested.
+        "agent_version": found["agent"]["version"],
+        "agent_version_text": found["agent"]["text"],
     }
 
 

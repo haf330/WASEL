@@ -80,6 +80,8 @@ def _version(run: dict) -> str:
     commit = stamp.get("commit") or "unknown"
     prompt = str(stamp.get("prompt_version") or "").split(":")[-1][:12] or "unknown"
     found = f"app {_t(commit)} · prompts {_t(prompt)}"
+    if stamp.get("agent_version_text"):
+        found = f"agent {_t(stamp['agent_version_text'])} · " + found
     if stamp.get("fingerprint"):
         found += f" · fingerprint {_t(stamp['fingerprint'])}"
     return found

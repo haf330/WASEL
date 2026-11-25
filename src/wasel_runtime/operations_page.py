@@ -411,6 +411,11 @@ def _release(release, token) -> str:
     code = _t(version["commit"] or "unknown commit") + (
         f" with uncommitted changes ({_t(version['changes'])})" if version["changes"] else ""
     )
+    agent = version.get("agent") or {}
+    if agent.get("text"):
+        parts.append(
+            f"<p class='agent-version'>Agent version <strong>{_t(agent['text'])}</strong>.</p>"
+        )
     parts.append(
         f"<p>Running version <code>{_t(version['fingerprint'])}</code> (code {code}). "
         "A version is the code, the prompts, the model files and the behaviour settings; a "
@@ -575,10 +580,11 @@ def _release(release, token) -> str:
         parts.append("<h3>Releases</h3>")
         parts.append(
             _table(
-                ("When (UTC)", "Version", "Code", "Who", "How"),
+                ("When (UTC)", "Agent", "Version", "Code", "Who", "How"),
                 [
                     (
                         _t(r["released_at"][:16].replace("T", " ")),
+                        _t(r.get("agent_version") or "—"),
                         f"<code>{_t(r['fingerprint'])}</code>",
                         _t(r["commit"] or ""),
                         _t(r["released_by"]),

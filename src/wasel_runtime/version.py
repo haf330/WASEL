@@ -118,12 +118,17 @@ def parts(settings, *, coordination_file: Path | None = None) -> dict:
 
 
 def fingerprint(settings, *, coordination_file: Path | None = None) -> dict:
-    """`{"fingerprint", "commit", "changes"}` for a settings file's service. `coordination_file`
-    replaces the coordination model file (the scorecard plays with its own copy)."""
+    """`{"fingerprint", "commit", "changes", "agent"}` for a settings file's service.
+    `coordination_file` replaces the coordination model file (the scorecard plays with its own
+    copy)."""
+    from wasel_runtime import agent_versions
+
     found = parts(settings, coordination_file=coordination_file)
     text = json.dumps(found, sort_keys=True, default=str)
     return {
         "fingerprint": hashlib.sha256(text.encode()).hexdigest()[:12],
         "commit": found["code"]["commit"],
         "changes": found["code"]["changes"],
+        # AV3: the numbered agent version, shown beside the fingerprint, not part of it.
+        "agent": agent_versions.label(changes=found["code"]["changes"]),
     }
