@@ -89,6 +89,23 @@ def test_an_agreed_plan_is_checked_and_reaches_the_report(tmp_path):
     assert writer["agreed_plan"]["next_step"] == "The driver delivers today at 17:30"
     report = [e["text"] for e in play.transcript() if e["who"] == "To Branch Manager"][-1]
     assert "Agreed plan: The driver delivers today at 17:30." in report
+    # Owner, 2026-11-25: "yes, only for plan reports".
+    assert inv.PLAN_QUESTION in report and "What should happen with this order?" not in report
+    details = [e["text"] for e in trace(play, "report_details")][-1]
+    assert details.endswith(inv.PLAN_QUESTION)
+
+
+def test_a_cancellation_report_without_a_plan_keeps_the_open_question(tmp_path):
+    models = Models()
+    models.m["write_memory"].default = {"updates": []}
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("merchant", "Details are right."))
+    models.queue("decide", act("report_to_manager"), WAIT)
+    models.queue("write_report", REPORT)
+    asyncio.run(play.reply("holder", "I called twice around 10am, no answer."))
+    report = [e["text"] for e in play.transcript() if e["who"] == "To Branch Manager"][-1]
+    assert "What should happen with this order?" in report and inv.PLAN_QUESTION not in report
 
 
 def test_a_plan_resting_on_availability_is_sent_back(tmp_path):

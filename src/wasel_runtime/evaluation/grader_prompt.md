@@ -38,7 +38,8 @@ the details check counts for C4. They do count toward `right_language` (L2 and L
   line `Please also confirm the order details we sent you.`
 - `Earlier on this order: …`
 - `Will you do this? Please reply.`
-- Report endings: `What should happen with this order?`, `Reply "details" for the full report and
+- Report endings: `What should happen with this order?`, `Do you approve this plan and lift the
+  cancel request? Reply yes or no.`, `Reply "details" for the full report and
   everyone's exact words.`, `Reply with what should happen.`
 - In a full report: the title line, the `Case:` line, the section headings, and empty-section
   lines such as `Agreed next step: None`, `Requests made and their results: None`,

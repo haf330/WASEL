@@ -762,6 +762,15 @@ def delay_playbook_for(reason, *, points: bool = False):
     return book
 
 
+# M190 (owner, 2026-11-25: "yes, only for plan reports"): a cancellation report that carries an
+# agreed plan ends with a plain yes or no; every other report keeps the open question.
+PLAN_QUESTION = "Do you approve this plan and lift the cancel request? Reply yes or no."
+
+
+def _plan_report(report) -> bool:
+    return isinstance(report, Report) and _says_something(getattr(report, "agreement", None))
+
+
 def _says_something(text) -> bool:
     """R179: a short-report line that would only say "None" or "Unknown" is left out."""
     words = (text or "").strip().rstrip(".").lower()
@@ -836,7 +845,7 @@ class InvestigationReportTools(base.InvestigationTools):
             lines.append("")
         if self.said_lines:
             lines += ["What each person said:", *[f"- {line}" for line in self.said_lines], ""]
-        lines.append("Reply with what should happen.")
+        lines.append(PLAN_QUESTION if _plan_report(report) else "Reply with what should happen.")
         # NC (owner, 2026-11-19): the manager gets a short report; the full one stays in the
         # case record and is sent when they reply "details".
         self.trace("report_details", text="\n".join(lines))
@@ -910,7 +919,7 @@ class InvestigationReportTools(base.InvestigationTools):
             lines.append(f"If they stay silent: {report.if_no_response}")
         lines += [
             "",
-            "What should happen with this order?",
+            PLAN_QUESTION if _plan_report(report) else "What should happen with this order?",
             'Reply "details" for the full report and everyone\'s exact words.',
         ]
         return "\n".join(lines)
