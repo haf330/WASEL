@@ -2876,12 +2876,13 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             and self._unconfirmed(tools, thread)
             and not self._asked_to_confirm_again(tools, thread)
         )
-        known = role == CoordinationRole.MERCHANT or (
-            thread is not None and tools._language_known(thread.thread_id)
-        )
+        language = tools._language_of(role, thread)
         arabic = None
-        if not known:
+        if language is None:
             arabic = (await self._call(tools, "translate", {"text": text})).arabic_text
+        elif language == "Arabic" and not ARABIC_LETTER.search(text):
+            # M212: a person who writes in Arabic is asked in Arabic.
+            text = (await self._call(tools, "translate", {"text": text})).arabic_text
         if fixed and arabic:
             text, arabic = f"{text} {CONFIRM_AGAIN[0]}", f"{arabic} {CONFIRM_AGAIN[1]}"
         elif fixed:

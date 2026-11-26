@@ -28,12 +28,14 @@ from wasel_core.coordination.timing import (
     read_local,
 )
 from wasel_core.coordination.tools import (
+    ARABIC_LETTER,
     NOT_COMPLETION,
     AgentAction,
     CaseTools,
     ToolRefused,
     check_outgoing,
     follow_up_plan,
+    person_language,
     tell_manager_decision_update,
 )
 from wasel_core.coordination.watching import cancellation_opening, is_cancellation
@@ -246,6 +248,15 @@ def odd_letters(text: str | None) -> str:
             }
         )
     )
+
+
+def _language_problem(language, written) -> str | None:
+    """M212: a person who writes in Arabic gets Arabic; before they wrote, both languages."""
+    if language is None and not ARABIC_LETTER.search(written.arabic_text or ""):
+        return "This person's language is unknown: give `arabic_text`, the same message in Arabic."
+    if language == "Arabic" and not ARABIC_LETTER.search(written.text):
+        return "This person writes in Arabic (`write_in`): write `text` in Arabic."
+    return None
 
 
 class Written(Record):
@@ -581,10 +592,7 @@ class InvestigatorBase(CaseAgentBase):
                 else tools.store.thread_messages(thread.thread_id)
             )
             conversation = _timed_conversation(visible)
-        known = role == CoordinationRole.MERCHANT or (
-            thread is not None and tools._language_known(thread.thread_id)
-        )
-        return contact, thread, conversation, known
+        return contact, thread, conversation, tools._language_of(role, thread)
 
     async def _deliver(
         self, case, tools, message, why, *, kind=None, asks_to_act=None, after=None
@@ -593,7 +601,7 @@ class InvestigatorBase(CaseAgentBase):
         kind = kind or message.kind
         role, holder_step = tools.holder_target(message.role, message.holder_step)
         message = message.model_copy(update={"role": role, "holder_step": holder_step})
-        contact, thread, conversation, known = self._thread_view(
+        contact, thread, conversation, language = self._thread_view(
             tools, message.role, message.holder_step
         )
         if contact is None:
@@ -625,7 +633,9 @@ class InvestigatorBase(CaseAgentBase):
             "must_act_on_decision": asks_to_act,
             "role_limits": role_limits_for(tools.store, tools.case),
             "also_ask_to_confirm": self._unconfirmed(tools, thread),
-            "language_known": known,
+            "language_known": language is not None,
+            # M212: Story 10's closing went out in English to a merchant writing Arabic.
+            "write_in": language,
             "conversation_with_them": conversation,
             # R185: when each message was sent, so an old message is not thanked as new.
             "now_local": _local_time(tools.clock()),
@@ -633,7 +643,9 @@ class InvestigatorBase(CaseAgentBase):
             "code_adds_greeting": kind in EXPECTS_REPLY
             and self._greeting_pending(tools, thread, message.role),
         }
-        written = await self._call(tools, "write_message", brief)
+        written = await self._call(
+            tools, "write_message", brief, check=lambda w: _language_problem(language, w)
+        )
         return await self._send(
             case, tools, message.role, message.holder_step, written, kind, asks_to_act, after=after
         )
@@ -1314,10 +1326,9 @@ class InvestigationCoordinator(CaseCoordinator):
             "kind": "reminder",
             "to": role.value if role else "person",
             "order_number": case.company_order_number,
-            "language_known": any(
-                isinstance(m, InboundMessage) for m in self.store.thread_messages(thread.thread_id)
-            )
-            or role == CoordinationRole.MERCHANT,
+            "language_known": (language := person_language(self.store, case, role, thread))
+            is not None,
+            "write_in": language,
             "conversation_with_them": conversation,
             "now_local": _local_time(self.clock()),
             "role_limits": role_limits_for(self.store, case),
@@ -1347,7 +1358,13 @@ class InvestigationCoordinator(CaseCoordinator):
             if asked:
                 brief["request_to_repeat"] = asked[-1].request.text.removeprefix(f"{BANNER}\n")
         try:
-            written = await self.calls.ask("write_message", brief, context, trace)
+            written = await self.calls.ask(
+                "write_message",
+                brief,
+                context,
+                trace,
+                check=lambda w: _language_problem(language, w),
+            )
         except DependencyFailure:
             return await super()._remind(case, deadline)
         text = written.text  # NC7: the label names the order

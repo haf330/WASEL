@@ -47,6 +47,29 @@ from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure
 
 ARABIC_LETTER = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
+
+
+def person_language(store, case, role, thread) -> str | None:
+    """M212: the language of this person's latest words to us, or None before they wrote.
+    A merchant's cancellation rejection counts as their words (the CRM reply)."""
+    words = None
+    if thread is not None:
+        inbound = [
+            m for m in store.thread_messages(thread.thread_id) if isinstance(m, InboundMessage)
+        ]
+        words = inbound[-1].text if inbound else None
+    if words is None and role == CoordinationRole.MERCHANT:
+        said = [
+            c
+            for c in store.case_claims(case.merchant_id, case.case_id)
+            if c.role == CoordinationRole.MERCHANT
+        ]
+        words = said[-1].statement.text if said else None
+    if words is None:
+        return None
+    return "Arabic" if ARABIC_LETTER.search(words) else "English"
+
+
 # A manager's message this short can match ordinary wording, so it is not treated as a copy.
 MIN_COPIED_TEXT = 15
 MAX_CAUSES = 6
@@ -282,6 +305,9 @@ class CaseTools:
             isinstance(message, InboundMessage) for message in self.store.thread_messages(thread_id)
         )
 
+    def _language_of(self, role, thread) -> str | None:
+        return person_language(self.store, self.case, role, thread)
+
     def holder_route(self, holder_step=None):
         return holder_route(self.history, self.policy, holder_step)
 
@@ -335,8 +361,7 @@ class CaseTools:
         return {
             "can_be_contacted": contact is not None,
             # The merchant's reply through the CRM already shows their language.
-            "language_known": role == CoordinationRole.MERCHANT
-            or (thread is not None and self._language_known(thread.thread_id)),
+            "language_known": self._language_of(role, thread) is not None,
             "waiting_for_their_reply": joined and self._awaiting_reply(thread.thread_id),
             "questions_left": None
             if self._decision_made()
@@ -566,8 +591,10 @@ class CaseTools:
         if before:
             text = self._without_greeting(text)
             arabic_text = self._without_greeting(arabic_text) if arabic_text else arabic_text
-        known = role == CoordinationRole.MERCHANT or self._language_known(thread.thread_id)
-        if known:
+        language = self._language_of(role, thread)
+        if language is not None:
+            if language == "Arabic" and not ARABIC_LETTER.search(text):
+                raise ToolRefused("This person writes in Arabic: write `text` in Arabic.")
             side = 1 if ARABIC_LETTER.search(text) else 0
             parts = [before and before[side], text, after and after[side]]
             text = "\n\n".join(p for p in parts if p)

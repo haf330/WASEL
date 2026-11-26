@@ -381,7 +381,7 @@ def test_manager_decision_keeps_the_drivers_own_task(staff_case, decision, task)
 
     def write(_):
         brief = models.m["write_message"].seen[-1]
-        return {"text": brief["need"], "arabic_text": None}
+        return {"text": brief["need"], "arabic_text": None if brief["language_known"] else "ترجمة"}
 
     models.m["write_message"].default = write
     asyncio.run(coord.receive(DELIVERY_MANAGER, decision, dedupe_key="decision"))
@@ -465,7 +465,7 @@ def promised_branch_return(staff_case):
         text = brief["need"]
         if brief["to"] == "merchant":
             text = text.replace("Yes, have the driver return it", "The driver will bring it back")
-        return {"text": text, "arabic_text": None}
+        return {"text": text, "arabic_text": None if brief["language_known"] else "ترجمة"}
 
     models.m["write_message"].default = write
     approve_return(models, coord, 9)
@@ -910,7 +910,8 @@ def decide_with(staff_case, *reads, reply=None):
     models.queue("read_decision", *reads)
 
     def write(_):
-        return {"text": models.m["write_message"].seen[-1]["need"], "arabic_text": None}
+        brief = models.m["write_message"].seen[-1]
+        return {"text": brief["need"], "arabic_text": None if brief["language_known"] else "ترجمة"}
 
     models.m["write_message"].default = write
     asyncio.run(coord.receive(DELIVERY_MANAGER, reply or reads[0]["quote"], dedupe_key="decision"))
@@ -1073,7 +1074,8 @@ def decided_without_actors(staff_case, read, reply, path="on-report"):
     asyncio.run(coord.receive(HOLDER, "I still have the parcel.", dedupe_key="driver"))
 
     def write(_):
-        return {"text": models.m["write_message"].seen[-1]["need"], "arabic_text": None}
+        brief = models.m["write_message"].seen[-1]
+        return {"text": brief["need"], "arabic_text": None if brief["language_known"] else "ترجمة"}
 
     models.m["write_message"].default = write
     if path == "after-task":
@@ -1254,7 +1256,8 @@ def test_a_report_during_a_manager_task_is_refused_and_the_decision_is_read_afte
     assert store.load_case(MERCHANT, case.case_id).delay_report_required == "cannot_or_silent"
 
     def write(_):
-        return {"text": models.m["write_message"].seen[-1]["need"], "arabic_text": None}
+        brief = models.m["write_message"].seen[-1]
+        return {"text": brief["need"], "arabic_text": None if brief["language_known"] else "ترجمة"}
 
     models.m["write_message"].default = write
     models.queue(
@@ -1346,7 +1349,8 @@ def test_after_a_task_someone_who_must_act_is_asked_and_watched_on_the_yes(staff
     asyncio.run(coord.receive(HOLDER, "I still have the parcel.", dedupe_key="driver"))
 
     def write(_):
-        return {"text": models.m["write_message"].seen[-1]["need"], "arabic_text": None}
+        brief = models.m["write_message"].seen[-1]
+        return {"text": brief["need"], "arabic_text": None if brief["language_known"] else "ترجمة"}
 
     models.m["write_message"].default = write
     give_task(models, coord)

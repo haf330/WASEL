@@ -138,7 +138,11 @@ def test_silence_gets_a_written_reminder_and_a_reply_cancels_that_persons_deadli
     play = started(
         tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
     )
-    models.queue("write_message", {"text": "Just checking on our question.", "arabic_text": None})
+    # M212: the driver has not written yet, so the reminder also comes in Arabic.
+    models.queue(
+        "write_message",
+        {"text": "Just checking on our question.", "arabic_text": "تذكير بسؤالنا."},
+    )
     play.wait_due(2)
     holder = sent_to(play, "Parcel holder")
     assert len(holder) == 2 and "Just checking on our question." in holder[-1]

@@ -18,10 +18,11 @@ from test_investigation_points import STAFF, WAIT, act, on, opened, settle
 from wasel_core.coordination.investigation import actions
 from wasel_core.coordination.investigation import agent as inv
 
-# The "notes" prompts as they were before M158 (and M157): frozen.
+# The "notes" prompts as they were before M158 (and M157): frozen. Updated for the shared
+# writer and reply-reader prompts (M212, M214).
 NOTES_HASHES = {
-    "cancellation": "086bddbcb8088f58",
-    "delay": "fc557c28926b2002",
+    "cancellation": "1a15c12f1529f56b",
+    "delay": "8ba92cf0be347b68",
 }
 STAGES = tuple(inv.STAGES)
 HARD_LIMITS = (
