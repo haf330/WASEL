@@ -102,7 +102,8 @@ REPORT_REQUESTS = {
 REPORT_SILENCE = {
     "notes": "",
     "points": " Do not suggest getting a fact from someone who has not answered without saying "
-    "they have not answered. When the next attempt needs a time and nobody passed on a time the "
+    "they have not answered, and never from someone whose words in this report say they do not "
+    "know it (M210). When the next attempt needs a time and nobody passed on a time the "
     "customer can receive, say plainly that no such time is known. A time the customer gave "
     "through the driver or the merchant is known: give it as the customer's, passed on by that "
     "person, and never also call it unconfirmed. When the next attempt needs a destination, "
