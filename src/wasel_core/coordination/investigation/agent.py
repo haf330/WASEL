@@ -1352,7 +1352,10 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                     )
                 )
                 continue
-            if point.state in case_points.DONE:
+            # M211: a person who cannot say leaves the point unavailable from them; a call to the
+            # customer asks someone else (the one call request per case still applies, M166).
+            unavailable_call = ask.kind == "request" and point.state == "unavailable"
+            if point.state in case_points.DONE and not unavailable_call:
                 problems.append(
                     refuse(
                         "point_settled",

@@ -225,6 +225,23 @@ def merchant_settles(point, models):
     return reply
 
 
+def test_a_call_to_the_customer_may_serve_a_point_the_driver_could_not_answer(tmp_path, models):
+    """M211 (story 7): the driver's "I don't know" left the point unavailable from him, and the
+    call to the customer that could answer it was refused as `point_settled`."""
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "Is that pin the address?"), WAIT)
+    models.queue("write_memory", {"updates": [settle("A1", 3, "I don't know", "unavailable")]})
+    models.queue(
+        "decide",
+        act("request_call", point="A1", request="Please call the customer to confirm the place."),
+        on("A1", "parcel_holder", "Are you sure you don't know?"),
+        STAFF,
+    )
+    asyncio.run(play.reply("holder", "I don't know"))
+    assert [a["question_kind"] for a in trace(play, "open_asked")] == ["question", "request"]
+    refused = models.m["decide"].seen[-1]["last_action"]
+    assert refused["outcome"] == "refused" and refused["code"] == "point_settled"  # a re-ask
+
+
 def test_someone_elses_new_detail_allows_another_try_again(tmp_path, models):
     """M168 (owner, 2026-11-23): the one try-again was spent before the merchant gave the floor."""
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)

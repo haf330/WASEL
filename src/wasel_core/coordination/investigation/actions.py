@@ -287,6 +287,10 @@ def offered(
         drop.add("wait_for_reply")
     if report_required:
         drop |= {"watch_agreed_step", "close_on_company_step"}
+        if not reply_owed:
+            # M211: no wait can follow, so a new question or call request would go out in the
+            # same minute as the report and be listed there as unanswered.
+            drop |= {"ask", "request_call"}
     if not ask_to:
         drop.add("ask")
     # M169: a try-again with someone else's new detail stays open past the driver's rounds.

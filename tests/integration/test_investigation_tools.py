@@ -181,6 +181,12 @@ def test_value_rules_take_tools_off_the_list():
         "investigating", card="delay", reply_owed=True, report_required=True, **base
     )
     assert "watch_agreed_step" not in required and "close_on_company_step" not in required
+    assert "ask" in required and "request_call" in required  # a reply is owed: it can wait
+    # M211 (story 7): nothing could be waited for, so no new question or call request.
+    due = actions.offered(
+        "investigating", card="delay", reply_owed=False, report_required=True, **base
+    )
+    assert "ask" not in due and "request_call" not in due and "report_to_manager" in due
     nobody = actions.offered(
         "investigating",
         card="delay",
