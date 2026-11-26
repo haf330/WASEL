@@ -752,6 +752,29 @@ def test_required_report_still_refuses_wait_when_no_reply_is_owed(staff_case):
     assert len(store.case_proposals(MERCHANT, case.case_id)) == 1
 
 
+def test_an_order_change_report_shows_the_decision_needed_in_the_short_message(staff_case):
+    """M215 (owner, 2026-11-26): Story 10's short message left out who asked for the concierge
+    handover and the Whish payment, which the full report's `decision_needed` held."""
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    needed = (
+        "The merchant says the customer paid 60 USD on Whish and asks the driver to collect "
+        "nothing; the customer asked the driver to leave the parcel with the concierge."
+    )
+    models.queue("decide", step("report", report_reason="order_change"))
+    payload = dict(REPORT)
+    payload["record_and_delay"] = payload.pop("record_and_rejection")
+    payload |= {"agreement": "None", "decision_needed": needed}
+    models.queue("write_report", payload)
+    asyncio.run(coord.receive(HOLDER, "She paid the shop on Whish.", dedupe_key="only"))
+    thread = store.find_thread(DELIVERY_MANAGER)
+    [short] = [
+        m.request.text for m in store.thread_messages(thread.thread_id) if hasattr(m, "request")
+    ]
+    assert f"Decision needed: {needed}" in short
+    assert short.index("What happened:") < short.index("Decision needed:")
+    assert short.index("Decision needed:") < short.index("Suggestion:")
+
+
 def test_the_decider_sees_a_new_company_step_wake(staff_case):
     """M134: a timeline move reaches the model as `new_company_step`, not `order_changed`."""
     company, store, policy, number, models, messaging, coord, case = quiet(staff_case)

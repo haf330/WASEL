@@ -960,6 +960,12 @@ class InvestigationReportTools(base.InvestigationTools):
         tried = _wasel_voice(getattr(report, "requests_and_results", None))
         if _says_something(tried):
             lines.append(f"What WASEL tried: {tried}")
+        # M215 (owner, 2026-11-26): Story 10's short message named "the requested concierge
+        # handoff" without who asked or the Whish payment; the manager held back.
+        needed = getattr(report, "decision_needed", None)
+        saved = self.store.load_case(self.merchant_id, self.case.case_id).delay_report_required
+        if saved == "order_change" and _says_something(needed):
+            lines.append(f"Decision needed: {needed}")
         if history := self._order_history():
             lines.append(history)
         if _says_something(getattr(report, "agreement", None)):
