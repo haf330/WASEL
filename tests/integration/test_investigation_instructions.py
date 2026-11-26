@@ -33,7 +33,8 @@ HARD_LIMITS = (
     "You propose and promise no delivery day or time",
     "You record each account as given",
 )
-MAX_WORDS = 2300
+# Owner, 2026-11-26: raised from 2300 for the delay card's payment line (M213).
+MAX_WORDS = 2320
 MAX_NEGATIVES = 10
 
 
