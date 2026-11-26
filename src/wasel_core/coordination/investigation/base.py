@@ -1322,6 +1322,19 @@ class InvestigationCoordinator(CaseCoordinator):
             "now_local": _local_time(self.clock()),
             "role_limits": role_limits_for(self.store, case),
         }
+        own = [
+            m
+            for m in self.store.case_messages(case.merchant_id, case.case_id)
+            if m.thread_id == thread.thread_id
+        ]
+        if own and isinstance(own[-1], InboundMessage):
+            # The wait for a step's result (`step_result_wait`): they replied that they have not
+            # done it yet. 2026-11-26 probe: told only "they have not replied", the writer wrote
+            # "You don't need to call the customer" to a driver who said he had not called.
+            brief["their_last_reply"] = (
+                "They replied that they have not done what was asked yet. Remind them of that "
+                "same request, unchanged: never withdraw it or say it is not needed."
+            )
         try:
             written = await self.calls.ask("write_message", brief, context, trace)
         except DependencyFailure:

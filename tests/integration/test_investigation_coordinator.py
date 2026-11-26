@@ -144,6 +144,7 @@ def test_silence_gets_a_written_reminder_and_a_reply_cancels_that_persons_deadli
     assert len(holder) == 2 and "Just checking on our question." in holder[-1]
     reminders = [seen for seen in models.m["write_message"].seen if seen.get("kind") == "reminder"]
     assert reminders and reminders[0]["to"] == "parcel_holder"
+    assert "their_last_reply" not in reminders[0]  # silence: nothing they said to keep
     models.queue("decide", step("wait"))
     asyncio.run(play.reply("holder", "I called twice, no answer."))
     driver = tool.person("driver")

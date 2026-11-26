@@ -802,6 +802,16 @@ def test_a_cancellation_call_not_yet_made_waits_once_then_the_card_says_report(t
     assert "wait_for_reply" in tools_of(seen[-1])
     assert seen[-1]["last_action"]["outcome"] == "waiting"
     assert len(trace(play, "step_result_wait")) == 1
+    # The probe replay of 2026-11-26: the reminder then told the driver no call was needed.
+    models.m["write_message"].default = {"text": "Just checking on the call.", "arabic_text": None}
+    models.m["decide"].default = WAIT
+    play.wait_due(2)
+    (reminder,) = [
+        s
+        for s in models.m["write_message"].seen
+        if s.get("kind") == "reminder" and s["to"] == "parcel_holder"
+    ]
+    assert "never withdraw it" in reminder["their_last_reply"]
     prompt = inv.prompts_for("cancellation", "points")["decide"]
     assert "then report that you asked and it was not done" in prompt
 
