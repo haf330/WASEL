@@ -249,7 +249,14 @@ STAGE_TOOLS = {
     ),
     "report_with_manager": ("update_manager", "answer_person", "wait_for_reply", "hand_to_staff"),
     "decided": ("update_manager", "answer_person", "wait_for_reply", "hand_to_staff"),
-    "manager_task": ("ask", "update_manager", "wait_for_reply", "hand_to_staff"),
+    # M216: a manager may ask for the record itself (Story 11).
+    "manager_task": (
+        "read_order_details",
+        "ask",
+        "update_manager",
+        "wait_for_reply",
+        "hand_to_staff",
+    ),
     "following_up": (
         "read_order_details",
         "ask",

@@ -968,6 +968,13 @@ class InvestigationReportTools(base.InvestigationTools):
             lines.append(f"Decision needed: {needed}")
         if history := self._order_history():
             lines.append(history)
+        # M216: written by code, so the comparison cannot be left out (Story 11's replay gave
+        # only the merchant's figure).
+        for key, values in (getattr(self, "record_differences_seen", None) or {}).items():
+            lines.append(
+                f"Company record: {key.replace('_', ' ')} is {values['company_now']} now; the "
+                f"merchant first submitted {values['merchant_submitted']}."
+            )
         if _says_something(getattr(report, "agreement", None)):
             label = "Agreed plan" if isinstance(report, Report) else "Agreed next step"
             lines.append(f"{label}: {report.agreement}")
@@ -2984,10 +2991,21 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             tools._require_replies_in()
         except ToolRefused as refusal:
             return None, [refuse("replies_owed", str(refusal))]
+        content = self._report_case(tools)
+        try:
+            # M216 (owner, 2026-11-26): Story 11's report never set the record (53) against what
+            # the merchant submitted (35); the decider had not read the order details.
+            differences = await tools.record_differences()
+        except DependencyFailure:
+            differences = {}  # the report goes out without it; the decider can still read it
+        tools.record_differences_seen = differences
+        if differences:
+            content["company_record_differences"] = differences
+            self._trace(case, "record_differences", differences=differences)
         report = await self._call(
             tools,
             "write_report",
-            self._report_case(tools),
+            content,
             check=lambda written: self._suggestion_problem(tools, written),
         )
         tools.report, tools.state_bundle = report, {"open_questions": []}

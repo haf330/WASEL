@@ -19,6 +19,7 @@ from test_coordination_staff import (
 from test_investigation_agent import REPORT, Models, ask, step
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
+from wasel_core.coordination.investigation import actions
 from wasel_core.coordination.investigation import agent as inv
 from wasel_core.coordination.timing import BEIRUT, working_time
 from wasel_core.domain.coordination import (
@@ -773,6 +774,36 @@ def test_an_order_change_report_shows_the_decision_needed_in_the_short_message(s
     assert f"Decision needed: {needed}" in short
     assert short.index("What happened:") < short.index("Decision needed:")
     assert short.index("Decision needed:") < short.index("Suggestion:")
+
+
+def test_a_report_gets_the_record_against_what_the_merchant_submitted(staff_case):
+    """M216 (owner, 2026-11-26): Story 11's decider never read the order details, so the report
+    could not set the record's 53 USD against the 35 USD the merchant submitted."""
+    company, store, policy, number, models, messaging, coord, case = prepare(staff_case)
+    current = {
+        "customer_name": "Invented Customer",
+        "customer_phone": "03 747474",
+        "address": "Invented Residence, Beirut",
+        "order_price": "53",
+        "currency": "USD",
+    }
+    company.coordination.set_order_details(number, current, current | {"order_price": "35"})
+    report(models, "order_change")
+    asyncio.run(coord.receive(HOLDER, "She agreed 35, not 53.", dedupe_key="only"))
+    seen = models.m["write_report"].seen[-1]
+    assert seen["company_record_differences"] == {
+        "order_price": {"company_now": "53", "merchant_submitted": "35"}
+    }
+    thread = store.find_thread(DELIVERY_MANAGER)
+    [short] = [
+        m.request.text for m in store.thread_messages(thread.thread_id) if hasattr(m, "request")
+    ]
+    assert "Company record: order price is 53 now; the merchant first submitted 35." in short
+
+
+def test_a_manager_task_may_read_the_order_details():
+    """M216: when the manager asks for the record itself, WASEL can read it."""
+    assert "read_order_details" in actions.STAGE_TOOLS["manager_task"]
 
 
 def test_the_decider_sees_a_new_company_step_wake(staff_case):

@@ -665,6 +665,20 @@ class CaseTools:
         self.history = await self._read()
         return self._order_view()
 
+    async def record_differences(self) -> dict:
+        """M216: the company's current order against what the merchant first submitted, read by
+        code for the report. Empty when nothing differs or nothing was submitted."""
+        details = await self._details()
+        if details is None or details.originally_submitted is None:
+            return {}
+        current = details.current.model_dump(exclude_none=True)
+        original = details.originally_submitted.model_dump(exclude_none=True)
+        return {
+            key: {"company_now": current.get(key), "merchant_submitted": original.get(key)}
+            for key in sorted(set(current) | set(original))
+            if current.get(key) != original.get(key)
+        }
+
     async def _tool_read_order_details(self, action) -> dict:
         details = await self._details()
         if details is None:

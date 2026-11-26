@@ -140,7 +140,8 @@ def test_the_points_decision_goes_through_the_structured_answer(tmp_path, models
         ),
         ("report_with_manager", False, ("answer_person", "update_manager", "wait_for_reply")),
         ("decided", False, ("answer_person", "update_manager", "wait_for_reply")),
-        ("investigating", True, ("ask", "update_manager", "wait_for_reply")),
+        # M216: a manager task may need the record itself (Story 11).
+        ("investigating", True, ("read_order_details", "ask", "update_manager", "wait_for_reply")),
         (
             "following_up",
             False,
