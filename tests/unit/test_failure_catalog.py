@@ -11,10 +11,15 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 TEXT = "\n".join(
     p.read_text(encoding="utf-8") for p in SRC.rglob("*.py") if p.name != "failures.py"
 )
+# Confirmed-order jobs stop only in the runtime; elsewhere `reason = "x" if` is another kind of
+# reason (for one, the coordination agent's report reason `order_change`).
+RUNTIME_TEXT = "\n".join(
+    p.read_text(encoding="utf-8") for p in (SRC / "wasel_runtime").rglob("*.py")
+)
 
 
-def found(pattern):
-    return set(re.findall(pattern, TEXT, flags=re.S))
+def found(pattern, text=TEXT):
+    return set(re.findall(pattern, text, flags=re.S))
 
 
 RAW_IN_SOURCE = {
@@ -25,7 +30,8 @@ RAW_IN_SOURCE = {
     | found(r'flag_case\([^)]*?reason=f"([a-z_]+):'),
     Source.WAKE: found(r'WakeOutcome\(\s*"(?:failed|stalled)",\s*"([a-z_]+)"')
     | found(r'self\._retry\([^)]*?"([a-z_]+)"'),
-    Source.JOB_STOP: found(r'JobStopped\(\s*"([a-z_]+)"') | found(r'reason\s*=\s*"([a-z_]+)"\s+if'),
+    Source.JOB_STOP: found(r'JobStopped\(\s*"([a-z_]+)"')
+    | found(r'reason\s*=\s*"([a-z_]+)"\s+if', RUNTIME_TEXT),
     # M157: the coordination agent's refusal codes, given where a rule refuses an action.
     Source.REFUSAL: found(r'refuse\(\s*"([a-z_]+)"'),
     Source.EXCEPTION: found(

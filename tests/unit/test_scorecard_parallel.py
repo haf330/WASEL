@@ -14,8 +14,8 @@ def test_a_try_is_plain_data_a_fresh_process_can_take(tmp_path):
     work = play.job({"story": "twin", "sheet": {}}, 2, tmp_path, args)
     assert pickle.loads(pickle.dumps(work)) == work
     assert pickle.loads(pickle.dumps(play.one)) is play.one  # importable by name
-    assert work["folder"].endswith("twin/try-2")
-    assert work["people_settings"].endswith("examples/scorecard-people.toml")
+    assert Path(work["folder"]).as_posix().endswith("twin/try-2")
+    assert Path(work["people_settings"]).as_posix().endswith("examples/scorecard-people.toml")
     assert args.parallel == 4
 
 
