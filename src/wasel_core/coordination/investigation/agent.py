@@ -2001,6 +2001,12 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             return True
         if self._step_result_owed(tools) is not None:
             return True
+        # Owner, 2026-11-26 ("Yes, fix both"): the one wait for a step's result is running on the
+        # driver's thread. A later reply from someone else (story 1's merchant) used to leave no
+        # wait to offer, so the case reported before the driver's call came back.
+        waits = {str(e.data.get("thread_id")) for e in self._events(tools, "step_result_wait")}
+        if any(str(thread) in waits for thread in tools._waiting_threads()):
+            return True
         return bool(tools.store.load_case(tools.merchant_id, tools.case.case_id).flagged_at)
 
     def _people_for(self, tools, view) -> tuple[str, tuple, tuple, bool]:
@@ -2060,6 +2066,29 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         }
         return names, variant
 
+    def _mark_waking_reply(self, tools, view, *, handled: bool) -> None:
+        """Owner, 2026-11-26 ("Yes, fix both"): a wake named "reply from merchant" stayed in every
+        decision of the wake. After the first action used that reply and asked a new question,
+        the newest merchant-thread message was WASEL's own, so Luna took the wake for a reply
+        missing from its view and re-read the transcript until the step limit. Name the reply
+        and say when an earlier action of this wake has already used it."""
+        wake = view.get("wake")
+        if not isinstance(wake, dict) or not str(wake.get("reason", "")).startswith("reply_from"):
+            return
+        numbers = self._message_numbers(tools)
+        replies = [
+            numbers[str(m.message_id)]
+            for m in tools._messages()
+            if isinstance(m, InboundMessage) and str(m.message_id) in numbers
+        ]
+        if replies:
+            wake["reply_message"] = replies[-1]
+        if handled:
+            wake["handled"] = (
+                "Your earlier action in this wake already used that reply; the newest message in "
+                "that person's thread may be your own. Decide from what is new."
+            )
+
     def _last_action(self, tools) -> dict | None:
         results = self._events(tools, "action_result")
         return results[-1].data if results else None
@@ -2068,8 +2097,9 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         # M177: waiting for a relevant reply does not require contacting every earlier holder.
         tools.checked_everyone_asked = True
         refused_in_a_row = 0
-        for _ in range(base.MAX_STEPS_PER_WAKE):
+        for step_number in range(base.MAX_STEPS_PER_WAKE):
             view = self._open_file(tools, stage, [])
+            self._mark_waking_reply(tools, view, handled=step_number > 0)
             early_reply = self._early_driver_reply(tools, stage)
             if early_reply is not None:
                 view["early_driver_reply"] = early_reply

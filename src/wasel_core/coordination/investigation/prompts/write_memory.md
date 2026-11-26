@@ -15,6 +15,7 @@ Rules:
 - A relayed account keeps its source: "the customer told me she was out" settles what the customer said, as passed on by the sender.
 - Do not judge who is right, and do not add facts the reply does not contain. In `why`, say briefly what the quote shows.
 - If the new replies touch no point (thanks, a greeting, a question back), return no updates.
+- When a reply says what came of a step WASEL asked for, such as a call and that nobody answered, update the point that request serves (see `questions`), as well as any other point it touches.
 - When someone says they have not yet done a step WASEL asked them to do, such as a call, give no update for it: the point waits for their next reply.
 
 Return one JSON object.

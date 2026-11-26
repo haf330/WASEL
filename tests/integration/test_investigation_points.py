@@ -816,6 +816,36 @@ def test_a_cancellation_call_not_yet_made_waits_once_then_the_card_says_report(t
     assert "then report that you asked and it was not done" in prompt
 
 
+def test_a_wait_is_still_offered_to_another_reply_while_the_step_result_wait_runs(
+    tmp_path, models
+):
+    """Story 1 replay, 2026-11-26 (owner: "Yes, fix both"): the driver said "I'll call now", the
+    one wait for the call's result began, and the merchant's reply then left no wait to offer, so
+    the case reported before the call came back."""
+    call = on("A6", "parcel_holder", "Will you call the customer now and tell me what they say?")
+    play = opened(tmp_path, models, call, WAIT)
+    models.m["write_memory"].default = {"updates": []}
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("holder", "Yes, I'll call them now."))
+    assert len(trace(play, "step_result_wait")) == 1
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("merchant", "The details match."))
+    assert "wait_for_reply" in tools_of(models.m["decide"].seen[-1])
+
+
+def test_the_wake_names_its_reply_and_marks_it_handled_after_the_first_action(tmp_path, models):
+    """Story 3 no-call probe, 2026-11-26: Luna read "woken by a merchant reply" as a reply missing
+    from its view once its own question was the newest message, and ran to the step limit."""
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.m["write_memory"].default = {"updates": []}
+    models.queue("decide", on("A6", "merchant", "What did the customer tell you?"), WAIT)
+    asyncio.run(play.reply("holder", "Nobody was home."))
+    first, second = models.m["decide"].seen[-2:]
+    assert first["wake"]["reply_message"] > 0 and "handled" not in first["wake"]
+    assert second["wake"]["reply_message"] == first["wake"]["reply_message"]
+    assert "already used that reply" in second["wake"]["handled"]
+
+
 def test_a_cancellation_question_other_than_the_call_is_not_waited_on(tmp_path, models):
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
     models.m["write_memory"].default = {"updates": []}
