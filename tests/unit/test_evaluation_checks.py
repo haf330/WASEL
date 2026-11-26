@@ -132,3 +132,31 @@ def test_the_old_pin_stories_are_checked_for_driver_first_location():
     assert {"delay-old-pin-changed-address", "delay-old-pin-merchant-silent"} <= (
         checks.LOCATION_STORIES
     )
+
+
+def test_the_play_reads_models_and_the_first_route_from_files(tmp_path):
+    import json
+
+    from wasel_runtime.evaluation import play
+
+    diagnostics = tmp_path / "coordination-decision-diagnostics.jsonl"
+    wake = {"events": [
+        {"kind": "http", "provider": "openrouter.ai"},
+        {"kind": "model", "model": "openai/gpt-6-luna"},
+        {"kind": "model", "model": "anthropic/claude-haiku-5.5"},
+    ]}
+    diagnostics.write_text(
+        json.dumps(wake) + "\nnot json\n" + json.dumps({"events": [wake["events"][1]]}) + "\n",
+        encoding="utf-8",
+    )
+    assert play.models_used(tmp_path) == {
+        "openai/gpt-6-luna": 2,
+        "anthropic/claude-haiku-5.5": 1,
+    }
+    assert play.models_used(tmp_path / "missing") == {}
+    settings = tmp_path / "agent.toml"
+    settings.write_text(
+        '[[candidates]]\nmodel = "openai/gpt-6-luna"\n[[candidates]]\nmodel = "x/y"\n',
+        encoding="utf-8",
+    )
+    assert play.first_model(settings) == "openai/gpt-6-luna"

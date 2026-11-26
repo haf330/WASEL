@@ -94,7 +94,9 @@ how the case ended (report, quiet watch then close on a company step, report aft
 manager decision then close), the first person asked, people who must not be contacted, the
 question budget before the first report or the first watched step (M186; a try-again request is
 not counted), words never sent to a person (`must_not_send`), a
-follow-up after a vague reply (`min_questions`), not stuck, and rules on every message. A story
+follow-up after a vague reply (`min_questions`), that every model call came from the first route
+of the agent's settings (`model_used`; a play decided by the fallback model fails), not stuck, and
+rules on every message. A story
 passes only if every try passes; pass at least once and consistency are shown beside it. With
 `--grade`, the wording grader (`grader.py`, closed checklist in `grader_prompt.md`, settings in
 `examples/scorecard-grader.toml`) marks every message on four pass/fail marks; informational,
