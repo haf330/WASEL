@@ -179,7 +179,9 @@ asked someone to do now, such as calling the customer, even when worded as a que
 question still unanswered (who, about what, when, any reminder), and, since a later fix the same
 day, each question answered without the fact asked for (such as "the customer gave no time"); the suggestion names anyone who
 has not answered and says plainly when no time is confirmed. The notes design's report wording
-is unchanged.
+is unchanged. M207 (owner, 2026-11-26): that part is written as WASEL's ("WASEL asked the
+driver …"), and code rewrites any "you asked" or "your follow-up" there, since the report speaks
+to the manager as "you".
 
 **Quick-set fixes (owner, 2026-11-21).** When the person's language is known, the reminder to
 confirm the order details added to a question is in the question's language (it was always
@@ -200,7 +202,8 @@ thread wait; when the merchant is free (Answer now, or the task ends) the held m
 one numbered message and those deadlines restart from then (`restart_silence`).
 
 **Silence** (timings are settings, `coordination_timings`). A person gets one reminder at 2 hours, written by
-the model or a fixed text if that fails. At 24 hours the agent wakes and may report with the silence noted.
+the model or a fixed text if that fails. When they last replied that they have not done what
+was asked yet, the writer gets that request and asks for it again plainly (M208). At 24 hours the agent wakes and may report with the silence noted.
 A manager gets one reminder, then the case is flagged and stays open. Silence never decides anything.
 
 **Who holds the parcel.** The holder can be anyone in the flow, a branch or a virtual holder. Code reaches
@@ -318,7 +321,9 @@ driver who last tried (`ask` with that driver's `holder_step`) to call the custo
 they said. Revised the same day: the merchant may be asked once at the same time, or first when
 something points to them (the customer said they would tell the shop); WASEL reports that no
 time is known only after the driver's call, or after he said he has not called and the one
-wait for it ended (then the report says the call was asked for and not made). While a driver still holds the parcel, the card
+wait for it ended (then the report says the call was asked for and not made). M209 (owner,
+2026-11-26): the merchant is asked at the latest when the driver says he has not called, before
+that wait, so the report does not wait a day for the merchant's answer. While a driver still holds the parcel, the card
 keeps asking the merchant first.
 Whether Talabetak drivers see the customer's number is unverified. The points decider's role limits say so; `roles.json` keeps
 the 2026-11-13 call-request limit for "notes". There is no `check order_steps`: the company steps are read at every wake.

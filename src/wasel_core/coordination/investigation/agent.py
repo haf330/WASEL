@@ -96,7 +96,8 @@ REPORT_REQUESTS = {
     "any reminder, and that no reply came; then each question someone answered without the fact "
     "asked for, such as a merchant saying the customer gave no time: who, about what, and their "
     'answer in a few words. "None" if there are none of these. A question answered with the fact '
-    "asked for is not listed: its answer is in the accounts.",
+    "asked for is not listed: its answer is in the accounts. These are WASEL's: write "
+    '"WASEL asked the driver …", never "you asked".',
 }
 REPORT_SILENCE = {
     "notes": "",
@@ -805,6 +806,23 @@ def _plan_report(report) -> bool:
     return isinstance(report, Report) and _says_something(getattr(report, "agreement", None))
 
 
+_YOU_ASKED = re.compile(r"\b[Yy]ou (asked|requested|reminded|followed up|sent|told|messaged)\b")
+_YOUR_ASK = re.compile(r"\b[Yy]our (follow-up|reminder|request|question|message)")
+
+
+def _wasel_voice(text: str | None) -> str | None:
+    """M207 (owner, 2026-11-26): what WASEL asked is WASEL's, never the manager's.
+
+    The report speaks to the Branch Manager as "you", and probe 3 wrote "You asked the driver to
+    call" and "your follow-up" for WASEL's own requests. This part only lists WASEL's requests,
+    so "you asked" there is always wrong.
+    """
+    if not text:
+        return text
+    text = _YOU_ASKED.sub(lambda m: f"WASEL {m.group(1)}", text)
+    return _YOUR_ASK.sub(lambda m: f"WASEL's {m.group(1)}", text)
+
+
 def _says_something(text) -> bool:
     """R179: a short-report line that would only say "None" or "Unknown" is left out."""
     words = (text or "").strip().rstrip(".").lower()
@@ -857,7 +875,7 @@ class InvestigationReportTools(base.InvestigationTools):
                 report.cause,
             ),
             ("This trip", report.this_trip),
-            ("Requests made and their results", report.requests_and_results),
+            ("Requests made and their results", _wasel_voice(report.requests_and_results)),
             ("Limits for the next step", report.limits),
             ("What you need to decide", report.decision_needed),
         ):
@@ -938,7 +956,7 @@ class InvestigationReportTools(base.InvestigationTools):
         lines.append(f"What happened: {report.cause}")
         # M194 (owner, 2026-11-25): calls WASEL asked for and questions left unanswered reach the
         # short message, not only the full report.
-        tried = getattr(report, "requests_and_results", None)
+        tried = _wasel_voice(getattr(report, "requests_and_results", None))
         if _says_something(tried):
             lines.append(f"What WASEL tried: {tried}")
         if history := self._order_history():

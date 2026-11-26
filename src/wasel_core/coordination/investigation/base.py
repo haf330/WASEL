@@ -1332,9 +1332,20 @@ class InvestigationCoordinator(CaseCoordinator):
             # done it yet. 2026-11-26 probe: told only "they have not replied", the writer wrote
             # "You don't need to call the customer" to a driver who said he had not called.
             brief["their_last_reply"] = (
-                "They replied that they have not done what was asked yet. Remind them of that "
-                "same request, unchanged: never withdraw it or say it is not needed."
+                "They replied that they have not done what was asked yet. Ask them again, "
+                "plainly, to do it now: repeat that same request (`request_to_repeat`) in a few "
+                'words, such as "Please call the customer now and tell me what they say." Never '
+                "withdraw it, say it is not needed, or only say you have no update."
             )
+            # M208 (owner, 2026-11-26): probe 3's reminder only said "I don't have an update
+            # yet". The writer now gets the request itself.
+            asked = [
+                m
+                for m in own
+                if isinstance(m, OutboundMessage) and not m.dedupe_key.startswith("reminder:")
+            ]
+            if asked:
+                brief["request_to_repeat"] = asked[-1].request.text.removeprefix(f"{BANNER}\n")
         try:
             written = await self.calls.ask("write_message", brief, context, trace)
         except DependencyFailure:

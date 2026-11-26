@@ -811,9 +811,31 @@ def test_a_cancellation_call_not_yet_made_waits_once_then_the_card_says_report(t
         for s in models.m["write_message"].seen
         if s.get("kind") == "reminder" and s["to"] == "parcel_holder"
     ]
-    assert "never withdraw it" in reminder["their_last_reply"]
+    assert "never withdraw it" in reminder["their_last_reply"].lower()
+    # M208, probe 3: the reminder only said "I don't have an update yet". It gets the request.
+    assert "Will you call the customer now" in reminder["request_to_repeat"]
+    assert "Ask them again" in reminder["their_last_reply"]
     prompt = inv.prompts_for("cancellation", "points")["decide"]
     assert "then report that you asked and it was not done" in prompt
+    # M209, probe 3: the merchant was asked only after the 24-hour wait for the call.
+    assert "at the latest when the driver says they have not called, before waiting" in prompt
+
+
+def test_the_report_writes_wasel_asked_not_you_asked():
+    """M207, probe 3 (owner, 2026-11-26): the report to the manager wrote "You asked the driver
+    to call" and "your follow-up" for WASEL's own requests."""
+    text = (
+        "You asked the merchant when the customer could receive it. You asked the driver to "
+        "call the customer now; they said they had not called, and your follow-up received no "
+        "further reply."
+    )
+    assert inv._wasel_voice(text) == (
+        "WASEL asked the merchant when the customer could receive it. WASEL asked the driver to "
+        "call the customer now; they said they had not called, and WASEL's follow-up received no "
+        "further reply."
+    )
+    assert inv._wasel_voice("None") == "None"
+    assert 'never "you asked"' in inv.prompts_for("cancellation", "points")["write_report"]
 
 
 def test_a_wait_is_still_offered_to_another_reply_while_the_step_result_wait_runs(
