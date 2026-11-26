@@ -16,6 +16,8 @@ UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”")
 # address-vague is parked until its M190 cancellation ending is reviewed.
 LOCATION_STORIES = {
+    "delay-old-pin-changed-address",
+    "delay-old-pin-merchant-silent",
     "self-old-customer-pin",
     "self-wrong-entrance",
     "self-merchant-confirms-details",
@@ -116,6 +118,22 @@ def min_questions(expected: dict, tried: dict) -> dict:
     return result("min_questions", not short, detail)
 
 
+def model_used(tried: dict) -> dict:
+    """Every model call came from the model the settings list first (owner, 2026-11-26).
+
+    The decision route falls back to a different model family when the first routes refuse a
+    call, and plays decided by the fallback graded the wrong model. A try that records no models
+    (a scripted offline play) is not checked."""
+    used, expected = tried.get("models"), tried.get("expected_model")
+    if not used or not expected:
+        return result("model_used", True, "not recorded", gating=False)
+    others = sorted(name for name in used if name != expected)
+    detail = "" if not others else (
+        f"expected only {expected}; also used " + ", ".join(f"{n} x{used[n]}" for n in others)
+    )
+    return result("model_used", not others, detail)
+
+
 def not_stuck(tried: dict) -> dict:
     stuck = tried.get("flag") in ("agent_stalled", "wake_failed")
     return result("not_stuck", not stuck, tried.get("flag") or "")
@@ -167,6 +185,7 @@ def check_try(expected: dict, tried: dict) -> list[dict]:
         question_budget(expected, tried),
         must_not_send(expected, tried),
         min_questions(expected, tried),
+        model_used(tried),
         not_stuck(tried),
         *rules(tried),
     ]

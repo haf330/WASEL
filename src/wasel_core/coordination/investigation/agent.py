@@ -104,7 +104,10 @@ REPORT_SILENCE = {
     "they have not answered. When the next attempt needs a time and nobody passed on a time the "
     "customer can receive, say plainly that no such time is known. A time the customer gave "
     "through the driver or the merchant is known: give it as the customer's, passed on by that "
-    "person, and never also call it unconfirmed.",
+    "person, and never also call it unconfirmed. When the next attempt needs a destination, "
+    "or another fact the case asked for, and nobody has confirmed it, say plainly that it is not "
+    "confirmed and who was asked, for example \"the delivery destination is not confirmed\"; a "
+    "pin the driver followed is only what they followed, never the confirmed destination.",
 }
 # M158 (owner, 2026-11-22): the points design's decide prompt is its own: a shared part plus the
 # current stage's section, with its own per-card text. "Notes" keeps decide.md and the cards.

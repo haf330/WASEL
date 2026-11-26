@@ -111,3 +111,24 @@ def test_unset_optional_checks_pass_without_gating():
     for name in ("first_asked", "must_not_send", "min_questions"):
         assert found[name]["passed"] and not found[name]["gating"]
     assert checks.passed(list(found.values()))
+
+
+def test_a_try_decided_by_the_fallback_model_fails_the_model_check():
+    """Owner, 2026-11-26: plays decided by the fallback model graded the wrong model."""
+    luna = "openai/gpt-6-luna"
+    haiku = "anthropic/claude-haiku-5.5"
+    clean = tried(models={luna: 12}, expected_model=luna)
+    mixed = tried(models={luna: 9, haiku: 3}, expected_model=luna)
+    assert failing(checks.check_try(EXPECTED, clean)) == set()
+    assert failing(checks.check_try(EXPECTED, mixed)) == {"model_used"}
+    detail = next(c["detail"] for c in checks.check_try(EXPECTED, mixed) if c["check"] == "model_used")
+    assert haiku in detail and "x3" in detail
+    # A scripted offline play records no models: the check does not gate it.
+    unrecorded = next(c for c in checks.check_try(EXPECTED, tried()) if c["check"] == "model_used")
+    assert unrecorded["passed"] and not unrecorded["gating"]
+
+
+def test_the_old_pin_stories_are_checked_for_driver_first_location():
+    assert {"delay-old-pin-changed-address", "delay-old-pin-merchant-silent"} <= (
+        checks.LOCATION_STORIES
+    )

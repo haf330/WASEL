@@ -9,6 +9,7 @@ change to the agent's model never changes who it talks to.
 """
 
 import asyncio
+import json
 from pathlib import Path
 
 from wasel_runtime.evaluation import runner
@@ -84,7 +85,7 @@ def one(work: dict) -> dict:
             coordinator.agent.saved_order_at_start = work["saved_order"] == "at-start"
         return coordinator
 
-    return asyncio.run(
+    summary = asyncio.run(
         runner.play_story(
             work["story"],
             Path(work["folder"]),
@@ -94,6 +95,36 @@ def one(work: dict) -> dict:
             traced=tracer,
         )
     )
+    # Owner, 2026-11-26: a play decided by the fallback model grades the wrong model, so each
+    # try records which models made its calls and the `model_used` check fails any other.
+    summary["models"] = models_used(Path(work["folder"]))
+    summary["expected_model"] = first_model(agent)
+    return summary
+
+
+def first_model(settings: Path) -> str | None:
+    """The model of the first route in the agent's settings: the one a play is meant to grade."""
+    import tomllib
+
+    candidates = tomllib.loads(Path(settings).read_text(encoding="utf-8")).get("candidates") or []
+    return candidates[0].get("model") if candidates else None
+
+
+def models_used(folder: Path) -> dict[str, int]:
+    """Model calls per model in the try's decision diagnostics (empty when none were written)."""
+    counts: dict[str, int] = {}
+    path = Path(folder) / "coordination-decision-diagnostics.jsonl"
+    if not path.is_file():
+        return counts
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            events = json.loads(line).get("events") or []
+        except ValueError:
+            continue
+        for event in events:
+            if event.get("kind") == "model" and event.get("model"):
+                counts[event["model"]] = counts.get(event["model"], 0) + 1
+    return counts
 
 
 def results(stories: list[dict], tries: int, summaries: dict[tuple[str, int], dict]) -> list[dict]:
