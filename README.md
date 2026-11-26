@@ -74,6 +74,12 @@ company refused. **Handle now**, **+1 hour** and **+1 day** move the pretend com
 **Start fresh** gives you a clean shop. Below the chats, "What happened in your shop" lists
 the company's steps and the agent's cases, each with a link to its case page.
 
+On the hosted service the shop sits in a pretend company shaped like the real one: 7 branches
+(Beirut Moto, Beirut Cars, Keserwan, Jiyeh, Ghazieh, Bekaa, Tripoli), 61 routes over real
+Lebanese place names, 96 drivers, a manager and staff per branch, and 54 shops. Every person
+and shop is invented. A story's order goes to the driver of the route covering the
+customer's area, and other shops' orders are created and delivered in the background.
+
 On the hosted service, sign in with the shared test account:
 
 - Name: `grader`

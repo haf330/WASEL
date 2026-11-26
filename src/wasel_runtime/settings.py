@@ -142,6 +142,11 @@ class ServiceSettings(Record):
     release_gate: StrictBool = False
     # GA4: sign-in, for the hosted service only; without it the pages stay this-machine-only.
     sign_in: SignInSettings | None = None
+    # GA5-GA7: the hosted playground's pretend company (`python -m wasel_runtime.playground
+    # write`): branches, routes and drivers for stories, and other shops' orders run in the
+    # background at about this many a day (0: none).
+    playground_company: Path | None = None
+    background_orders_per_day: Annotated[int, Field(strict=True, ge=0, le=5000)] = 0
 
     @model_validator(mode="after")
     def check_operations_cidrs(self) -> Self:
@@ -293,6 +298,7 @@ def load_settings(path: Path) -> RuntimeSettings:
             "pickup_model_settings",
             "coordination_model_settings",
             "geography_settings",
+            "playground_company",
         ):
             if field in service:
                 service[field] = (path.resolve().parent / service[field]).resolve()

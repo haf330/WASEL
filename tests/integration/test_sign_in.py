@@ -150,13 +150,15 @@ def test_each_grader_gets_their_own_shop(hosted):
     assert first.post("/test-chat/event", json=event, headers=headers).status_code == 403
     staff = {"sender": mine.owner, "message_id": "m2", "kind": "pause"}
     assert first.post("/test-chat/event", json=staff, headers=headers).status_code == 403
-    # A website order lands in the grader's shop whatever merchant is asked for.
+    # Company events come only from the page's stories, in the grader's own shop.
     added = first.post(
         "/test-chat/control",
         json={"action": "website_order", "merchant": theirs.merchant_id},
         headers=headers,
     )
-    assert added.status_code == 200 and mine.merchant_id in added.json()["result"]
+    assert added.status_code == 422
+    story = {"action": "scenario", "name": "late"}
+    assert first.post("/test-chat/control", json=story, headers=headers).status_code == 200
     view = first.get("/test-chat/state", params={"sender": mine.owner}).json()
     assert [o["merchant"] for o in view["company_orders"]] == [mine.merchant_id]
     assert {p["sender"] for p in view["people"]} == mine.senders()
@@ -198,12 +200,13 @@ def test_without_sign_in_the_pages_stay_this_machine_only(simulator_settings, co
 
 def test_the_generated_pool_matches_the_committed_files(tmp_path):
     root = Path(__file__).resolve().parents[2]
-    base = json.loads((root / "examples/accounts.json").read_text(encoding="utf-8"))
-    accounts = json.loads((root / "deploy/playground-accounts.json").read_text(encoding="utf-8"))
-    assert accounts == playground.pool_accounts(base)
-    service = (root / "deploy/service.toml").read_text(encoding="utf-8")
+    (tmp_path / "service.toml").write_text(
+        (root / "deploy/service.toml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    for path in playground.write(tmp_path, root / "examples"):
+        committed = (root / "deploy" / path.name).read_text(encoding="utf-8")
+        assert committed == path.read_text(encoding="utf-8"), path.name
     committed = (root / "deploy/playground.toml").read_text(encoding="utf-8")
-    assert committed == playground.pool_settings(service)
     assert access.check_password(
         playground.GRADER_PASSWORD,
         committed.split('grader_password_hash = "', 1)[1].split('"', 1)[0],
@@ -279,3 +282,111 @@ def test_start_fresh_on_a_local_run_hides_earlier_messages(simulator_settings, c
     assert fresh.status_code == 200
     view = local.get("/test-chat/state", params=params).json()
     assert view["threads"][0]["messages"] == [] and view["events"] == []
+
+
+# GA5-GA7: the hosted pretend company.
+
+
+@pytest.fixture
+def company_service(tmp_path):
+    from wasel_runtime.settings import load_settings
+    from wasel_runtime.simulator.company import SimulatedCompany
+    from wasel_runtime.simulator.state import SimulatorState
+
+    root = Path(__file__).resolve().parents[2]
+    data = load_settings(root / "deploy/playground.toml").model_dump()
+    data["service"]["usage_directory"] = tmp_path / "usage"
+    settings = RuntimeSettings.model_validate(
+        data
+        | {
+            "application_database": tmp_path / "a.sqlite3",
+            "simulator_database": tmp_path / "c.sqlite3",
+        }
+    )
+    SimulatorState.initialize(settings.simulator_database)
+    SQLiteDatabase.initialize(settings.application_database, dataset="synthetic")
+    channel = LocalChannel(SQLiteDatabase(settings.application_database, dataset="synthetic"))
+    service = Service(
+        settings, endpoint=Model(), company=SimulatedCompany(settings), messaging=channel
+    )
+    from wasel_runtime.test_chat import TestChat
+
+    return service, TestChat(service, channel)
+
+
+def test_the_pretend_company_is_shaped_like_the_real_one():
+    from wasel_runtime import playground_company
+
+    company = playground_company.build()
+    assert len(company["branches"]) == 7
+    assert sum(len(b["routes"]) for b in company["branches"]) == 61
+    assert sum(len(b["extra_drivers"]) for b in company["branches"]) == 35
+    names = [d["name"] for d in playground_company.drivers(company).values()]
+    assert len(names) == len(set(names)) == 96
+    areas = [a["name"] for a in playground_company.geography(company)["areas"]]
+    assert len(areas) == len(set(areas))
+    assert all(route["areas"] for b in company["branches"] for route in b["routes"])
+    assert company == playground_company.build()  # the same on every run
+
+
+def test_a_story_goes_to_a_free_route_driver_of_the_shop_branch(company_service):
+    from wasel_runtime import playground_company
+
+    service, chat = company_service
+    found = playground.shops(service)
+    assert [s.merchant_id for s in found] == [f"shop-{n:02d}" for n in range(1, 31)]
+    shop = found[0]  # the fixture shop is not part of the pretend company
+    assert shop.branch_name
+    first = playground.scenario(chat, shop, "late")
+    second = playground.scenario(chat, shop, "late")
+    drivers = playground_company.drivers(playground.company_data(service))
+    with chat.company.state.transaction() as con:
+        holders = [
+            json.loads(row["payload"])["holder"]["reference"]
+            for row in con.execute(
+                "SELECT payload FROM order_steps WHERE number IN (?,?) AND payload LIKE "
+                "'%Delayed%' ORDER BY number",
+                (first["number"], second["number"]),
+            )
+        ]
+    assert all(drivers[h]["branch"] == shop.branch for h in holders)
+    assert "carried by" in first["result"] and "route" in first["result"]
+    # The current driver is the one holding the shop's latest order, shown by name.
+    current = playground.current_driver(chat, shop, None)
+    assert current == f"synthetic:{holders[-1]}"
+    assert drivers[holders[-1]]["name"] in shop.names[current]
+
+
+def test_a_busy_driver_is_not_given_a_new_story(company_service):
+    service, chat = company_service
+    data = playground.company_data(service)
+    branch, route = data["branches"][0], data["branches"][0]["routes"][0]
+    original = playground._busy_drivers
+    try:
+        playground._busy_drivers = lambda chat: {route["driver"]["reference"]}
+        chosen = playground.route_driver(chat, branch, route)
+    finally:
+        playground._busy_drivers = original
+    assert chosen != route["driver"] and chosen["reference"].startswith("driver-")
+
+
+def test_the_rest_of_the_company_keeps_working(company_service):
+    from datetime import datetime
+
+    service, chat = company_service
+    state = chat.company.state
+    hour = datetime.now(playground.BEIRUT).hour
+    noon = (12 - hour) % 24 * 3600  # move to a working hour
+    state.advance(noon)
+    first = playground.background_tick(service)  # starts the clock
+    state.advance(3 * 3600)
+    made = playground.background_tick(service)
+    assert first["created"] == 0 and made["created"] > 0
+    state.advance(2 * 3600)
+    moved = playground.background_tick(service)
+    assert moved["moved"] > 0
+    with state.transaction() as con:
+        merchants = {r[0] for r in con.execute("SELECT merchant FROM orders")}
+    assert merchants and all(m.startswith("store-") for m in merchants)  # never a grader's shop
+    today = playground.company_today(chat)
+    assert today["orders_today"] > 0 and today["drivers"] == 96

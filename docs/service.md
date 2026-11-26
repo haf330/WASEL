@@ -497,22 +497,36 @@ endpoints, limited to one invented shop: the shop owner (its WhatsApp sender), a
 (`synthetic:<shop>-driver`), and its branch's manager and staff. Each grader sign-in gets the
 shop used least recently (recorded as `playground_shop` in the operations action log) and sees
 only messages since then. The grader may write only as its shop's people, see only its shop's
-orders, and use the clock, handle-now, website-order, delay and refused-cancel controls on its
-own orders. Staff may open any shop. The simulator clock is shared, so +1 hour moves it for
+orders, and use handle-now, the clock and the page's one-click stories. Staff may open any shop. The simulator clock is shared, so +1 hour moves it for
 everyone. **Start fresh** (`POST /operations/playground/fresh`, page token required) gives a
 grader the next free shop and a new session cookie; for staff and local runs it hides what
 happened in the shop before now (kept in memory until restart). Company steps and cases are
 filtered on the simulator's clock, messages on the wall clock, so each session keeps both.
 
-The pool of 30 shops (`shop-01` … `shop-30`, each with its own branch, manager, staff and
-limits) is generated, never edited by hand:
+**The pretend company (GA5–GA7, 26 Nov).** `wasel_runtime.playground_company` builds it from
+fixed lists and a fixed seed, shaped like the real company's route plan (which stays out of
+the repository): 7 branches with their real region names, 61 routes over public Lebanese
+place names, one driver per route plus 35 extra drivers, a manager and two staff per branch,
+30 playground shops (`shop-01` … `shop-30`, watched by the agent) and 24 other shops
+(`store-01` … `store-24`, not watched). Every person and shop is invented. A story's order
+gets an invented customer in an area of the shop's branch and goes to the driver of the route
+covering that area; if that driver already holds an order with an open case, another free
+driver of the branch takes it. The playground's Driver chat follows the driver of the shop's
+latest order. With `background_orders_per_day` (150 in the hosted settings) the service
+creates other shops' orders during Beirut working hours (8:00–21:00) every 30 seconds and moves
+them from warehouse to picked up to delivered, with a few delays, refused cancels and returns.
+The agent never opens cases for them, so they cost nothing. The playground's bottom line
+counts the whole company's orders, deliveries and delays today.
+
+The hosted settings, accounts, areas and company are generated, never edited by hand:
 
 ```sh
 uv run python -m wasel_runtime.playground write
 ```
 
-This rewrites `deploy/playground-accounts.json` and `deploy/playground.toml` from
-`examples/accounts.json` and `deploy/service.toml`; a test checks the committed files match.
+This rewrites `deploy/playground.toml`, `playground-accounts.json`, `playground-geography.json`
+and `playground-company.json` from `examples/accounts.json`, `deploy/service.toml` and
+`playground_company`; a test checks the committed files match.
 Start the hosted service with `--settings /app/deploy/playground.toml`; it serves the test
 chat by itself.
 

@@ -1,0 +1,1390 @@
+{
+ "source_references": [
+  "playground:public-place-names"
+ ],
+ "scope_description": "Pretend company for the hosted playground: public Lebanese place names on invented routes; not the company's coverage",
+ "coverage_complete": false,
+ "mapping_version": "playground-v1",
+ "areas": [
+  {
+   "reference": "playground:area-achrafieh",
+   "name": "Achrafieh",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-downtown-beirut",
+   "name": "Downtown Beirut",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-gemmayzeh",
+   "name": "Gemmayzeh",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-manara",
+   "name": "Manara",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-mar-mikhael",
+   "name": "Mar Mikhael",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-raouche",
+   "name": "Raouche",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-hamra",
+   "name": "Hamra",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-zarif",
+   "name": "Zarif",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ras-beirut",
+   "name": "Ras Beirut",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-sodeco",
+   "name": "Sodeco",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-verdun",
+   "name": "Verdun",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-karantina",
+   "name": "Karantina",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-mazraa",
+   "name": "Mazraa",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-saifi",
+   "name": "Saifi",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-tariq-el-jdideh",
+   "name": "Tariq El Jdideh",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM08"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ain-el-mreisseh",
+   "name": "Ain El Mreisseh",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM08"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-badaro",
+   "name": "Badaro",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM09"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-koraytem",
+   "name": "Koraytem",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM09"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-furn-el-chebbak",
+   "name": "Furn El Chebbak",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM10"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-msaytbeh",
+   "name": "Msaytbeh",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM10"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ain-el-remmaneh",
+   "name": "Ain El Remmaneh",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM11"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-basta",
+   "name": "Basta",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM11"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bourj-hammoud",
+   "name": "Bourj Hammoud",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM12"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-mousseitbeh",
+   "name": "Mousseitbeh",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM12"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-sin-el-fil",
+   "name": "Sin El Fil",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM13"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-geitawi",
+   "name": "Geitawi",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM13"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-dekwaneh",
+   "name": "Dekwaneh",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM14"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-rmeil",
+   "name": "Rmeil",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM14"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ras-el-nabeh",
+   "name": "Ras El Nabeh",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM15"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-daoura",
+   "name": "Daoura",
+   "assignments": [
+    {
+     "branch_id": "beirut-moto",
+     "route_id": "BM15"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-hazmieh",
+   "name": "Hazmieh",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-antelias",
+   "name": "Antelias",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-laylakeh",
+   "name": "Laylakeh",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-baabda",
+   "name": "Baabda",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-zalka",
+   "name": "Zalka",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-burj-el-barajneh",
+   "name": "Burj El Barajneh",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-hadath",
+   "name": "Hadath",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-jdeideh",
+   "name": "Jdeideh",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-chiyah",
+   "name": "Chiyah",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-fanar",
+   "name": "Fanar",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ghobeiry",
+   "name": "Ghobeiry",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-mansourieh",
+   "name": "Mansourieh",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-haret-hreik",
+   "name": "Haret Hreik",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-broummana",
+   "name": "Broummana",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bir-hassan",
+   "name": "Bir Hassan",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-beit-mery",
+   "name": "Beit Mery",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-jnah",
+   "name": "Jnah",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC08"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bikfaya",
+   "name": "Bikfaya",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC08"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-khaldeh",
+   "name": "Khaldeh",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC09"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-naccache",
+   "name": "Naccache",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC09"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-choueifat",
+   "name": "Choueifat",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC10"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-rabieh",
+   "name": "Rabieh",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC10"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-aramoun",
+   "name": "Aramoun",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC11"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-mtayleb",
+   "name": "Mtayleb",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC11"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bchamoun",
+   "name": "Bchamoun",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC12"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ain-saadeh",
+   "name": "Ain Saadeh",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC12"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-dbayeh",
+   "name": "Dbayeh",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC13"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bsalim",
+   "name": "Bsalim",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC13"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-jal-el-dib",
+   "name": "Jal El Dib",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC14"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-kfarshima",
+   "name": "Kfarshima",
+   "assignments": [
+    {
+     "branch_id": "beirut-cars",
+     "route_id": "BC14"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-jounieh",
+   "name": "Jounieh",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-adma",
+   "name": "Adma",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-nahr-ibrahim",
+   "name": "Nahr Ibrahim",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-kaslik",
+   "name": "Kaslik",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-harissa",
+   "name": "Harissa",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-tabarja",
+   "name": "Tabarja",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-zouk-mosbeh",
+   "name": "Zouk Mosbeh",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ajaltoun",
+   "name": "Ajaltoun",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-safra",
+   "name": "Safra",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-zouk-mikael",
+   "name": "Zouk Mikael",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-faqra",
+   "name": "Faqra",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ballouneh",
+   "name": "Ballouneh",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ghazir",
+   "name": "Ghazir",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-jbeil",
+   "name": "Jbeil",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-achkout",
+   "name": "Achkout",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-sarba",
+   "name": "Sarba",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-amchit",
+   "name": "Amchit",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-raifoun",
+   "name": "Raifoun",
+   "assignments": [
+    {
+     "branch_id": "keserwan",
+     "route_id": "KS06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-jiyeh",
+   "name": "Jiyeh",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-barja",
+   "name": "Barja",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-deir-el-qamar",
+   "name": "Deir El Qamar",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bhamdoun",
+   "name": "Bhamdoun",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-damour",
+   "name": "Damour",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-chhim",
+   "name": "Chhim",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-baakline",
+   "name": "Baakline",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-naameh",
+   "name": "Naameh",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-beiteddine",
+   "name": "Beiteddine",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-aley",
+   "name": "Aley",
+   "assignments": [
+    {
+     "branch_id": "jiyeh",
+     "route_id": "JY03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-saida",
+   "name": "Saida",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-nabatieh",
+   "name": "Nabatieh",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-marjayoun",
+   "name": "Marjayoun",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ghazieh",
+   "name": "Ghazieh",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-tyre",
+   "name": "Tyre",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bint-jbeil",
+   "name": "Bint Jbeil",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-abra",
+   "name": "Abra",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-jezzine",
+   "name": "Jezzine",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-haret-saida",
+   "name": "Haret Saida",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ain-el-delb",
+   "name": "Ain El Delb",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-maghdouche",
+   "name": "Maghdouche",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-miyeh-w-miyeh",
+   "name": "Miyeh W Miyeh",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-sarafand",
+   "name": "Sarafand",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-adloun",
+   "name": "Adloun",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-zahrani",
+   "name": "Zahrani",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-kfar-remen",
+   "name": "Kfar Remen",
+   "assignments": [
+    {
+     "branch_id": "ghazieh",
+     "route_id": "GZ07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-zahle",
+   "name": "Zahle",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-hermel",
+   "name": "Hermel",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-kamed-el-lawz",
+   "name": "Kamed El Lawz",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-chtaura",
+   "name": "Chtaura",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-jeb-jannine",
+   "name": "Jeb Jannine",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-sohmor",
+   "name": "Sohmor",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bar-elias",
+   "name": "Bar Elias",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-qab-elias",
+   "name": "Qab Elias",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-majdal-anjar",
+   "name": "Majdal Anjar",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-saadnayel",
+   "name": "Saadnayel",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-taalabaya",
+   "name": "Taalabaya",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ferzol",
+   "name": "Ferzol",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-rayak",
+   "name": "Rayak",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-machghara",
+   "name": "Machghara",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-baalbek",
+   "name": "Baalbek",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-anjar",
+   "name": "Anjar",
+   "assignments": [
+    {
+     "branch_id": "bekaa",
+     "route_id": "BQ07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-tripoli",
+   "name": "Tripoli",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-halba",
+   "name": "Halba",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR01"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-el-mina",
+   "name": "El Mina",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-akkar-el-atika",
+   "name": "Akkar El Atika",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR02"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-dam-wal-farz",
+   "name": "Dam Wal Farz",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-minyeh",
+   "name": "Minyeh",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR03"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-abou-samra",
+   "name": "Abou Samra",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bechmizzine",
+   "name": "Bechmizzine",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR04"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bahsas",
+   "name": "Bahsas",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-amioun",
+   "name": "Amioun",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR05"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-koura",
+   "name": "Koura",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-ehden",
+   "name": "Ehden",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR06"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-batroun",
+   "name": "Batroun",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-bebnine",
+   "name": "Bebnine",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR07"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-chekka",
+   "name": "Chekka",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR08"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-kfarhazir",
+   "name": "Kfarhazir",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR08"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-zgharta",
+   "name": "Zgharta",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR09"
+    }
+   ]
+  },
+  {
+   "reference": "playground:area-qalamoun",
+   "name": "Qalamoun",
+   "assignments": [
+    {
+     "branch_id": "tripoli",
+     "route_id": "TR09"
+    }
+   ]
+  }
+ ]
+}

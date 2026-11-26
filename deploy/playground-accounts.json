@@ -28,11 +28,11 @@
   },
   {
    "merchant_id": "shop-01",
-   "display_name": "Playground Shop 01",
+   "display_name": "Samir's Cosmetics",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 1, Playground Area 01",
-    "pickup_branch_id": "shop-01-branch"
+    "pickup_address": "Pharmacy Street, Ain El Mreisseh",
+    "pickup_branch_id": "beirut-moto"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -41,11 +41,11 @@
   },
   {
    "merchant_id": "shop-02",
-   "display_name": "Playground Shop 02",
+   "display_name": "Hiba's Shoes",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 2, Playground Area 02",
-    "pickup_branch_id": "shop-02-branch"
+    "pickup_address": "Main Street, Beit Mery",
+    "pickup_branch_id": "beirut-cars"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -54,11 +54,11 @@
   },
   {
    "merchant_id": "shop-03",
-   "display_name": "Playground Shop 03",
+   "display_name": "Bassel's Phone Accessories",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 3, Playground Area 03",
-    "pickup_branch_id": "shop-03-branch"
+    "pickup_address": "Main Street, Zouk Mikael",
+    "pickup_branch_id": "keserwan"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -67,11 +67,11 @@
   },
   {
    "merchant_id": "shop-04",
-   "display_name": "Playground Shop 04",
+   "display_name": "Rony's Kids Clothes",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 4, Playground Area 04",
-    "pickup_branch_id": "shop-04-branch"
+    "pickup_address": "Bakery Street, Chhim",
+    "pickup_branch_id": "jiyeh"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -80,11 +80,11 @@
   },
   {
    "merchant_id": "shop-05",
-   "display_name": "Playground Shop 05",
+   "display_name": "Layal's Perfumes",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 5, Playground Area 05",
-    "pickup_branch_id": "shop-05-branch"
+    "pickup_address": "Mosque Street, Maghdouche",
+    "pickup_branch_id": "ghazieh"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -93,11 +93,11 @@
   },
   {
    "merchant_id": "shop-06",
-   "display_name": "Playground Shop 06",
+   "display_name": "Hiba's Home Decor",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 6, Playground Area 06",
-    "pickup_branch_id": "shop-06-branch"
+    "pickup_address": "Bakery Street, Taalabaya",
+    "pickup_branch_id": "bekaa"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -106,11 +106,11 @@
   },
   {
    "merchant_id": "shop-07",
-   "display_name": "Playground Shop 07",
+   "display_name": "Walid's Sweets",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 7, Playground Area 07",
-    "pickup_branch_id": "shop-07-branch"
+    "pickup_address": "Church Street, Akkar El Atika",
+    "pickup_branch_id": "tripoli"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -119,11 +119,11 @@
   },
   {
    "merchant_id": "shop-08",
-   "display_name": "Playground Shop 08",
+   "display_name": "Ibrahim's Books",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 8, Playground Area 08",
-    "pickup_branch_id": "shop-08-branch"
+    "pickup_address": "Main Street, Koraytem",
+    "pickup_branch_id": "beirut-moto"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -132,11 +132,11 @@
   },
   {
    "merchant_id": "shop-09",
-   "display_name": "Playground Shop 09",
+   "display_name": "Sami's Sportswear",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 9, Playground Area 09",
-    "pickup_branch_id": "shop-09-branch"
+    "pickup_address": "Bakery Street, Mansourieh",
+    "pickup_branch_id": "beirut-cars"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -145,11 +145,11 @@
   },
   {
    "merchant_id": "shop-10",
-   "display_name": "Playground Shop 10",
+   "display_name": "Rita's Jewelry",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 10, Playground Area 10",
-    "pickup_branch_id": "shop-10-branch"
+    "pickup_address": "Mosque Street, Faqra",
+    "pickup_branch_id": "keserwan"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -158,11 +158,11 @@
   },
   {
    "merchant_id": "shop-11",
-   "display_name": "Playground Shop 11",
+   "display_name": "Fadi's Pet Supplies",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 11, Playground Area 11",
-    "pickup_branch_id": "shop-11-branch"
+    "pickup_address": "Main Street, Barja",
+    "pickup_branch_id": "jiyeh"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -171,11 +171,11 @@
   },
   {
    "merchant_id": "shop-12",
-   "display_name": "Playground Shop 12",
+   "display_name": "Bilal's Electronics",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 12, Playground Area 12",
-    "pickup_branch_id": "shop-12-branch"
+    "pickup_address": "Bakery Street, Jezzine",
+    "pickup_branch_id": "ghazieh"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -184,11 +184,11 @@
   },
   {
    "merchant_id": "shop-13",
-   "display_name": "Playground Shop 13",
+   "display_name": "Nour's Bags",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 13, Playground Area 13",
-    "pickup_branch_id": "shop-13-branch"
+    "pickup_address": "Pharmacy Street, Bar Elias",
+    "pickup_branch_id": "bekaa"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -197,11 +197,11 @@
   },
   {
    "merchant_id": "shop-14",
-   "display_name": "Playground Shop 14",
+   "display_name": "Antoine's Organic Food",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 14, Playground Area 14",
-    "pickup_branch_id": "shop-14-branch"
+    "pickup_address": "School Street, Qalamoun",
+    "pickup_branch_id": "tripoli"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -210,11 +210,11 @@
   },
   {
    "merchant_id": "shop-15",
-   "display_name": "Playground Shop 15",
+   "display_name": "Lina's Flowers",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 15, Playground Area 15",
-    "pickup_branch_id": "shop-15-branch"
+    "pickup_address": "Bakery Street, Sin El Fil",
+    "pickup_branch_id": "beirut-moto"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -223,11 +223,11 @@
   },
   {
    "merchant_id": "shop-16",
-   "display_name": "Playground Shop 16",
+   "display_name": "Bilal's Toys",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 16, Playground Area 16",
-    "pickup_branch_id": "shop-16-branch"
+    "pickup_address": "Bakery Street, Jnah",
+    "pickup_branch_id": "beirut-cars"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -236,11 +236,11 @@
   },
   {
    "merchant_id": "shop-17",
-   "display_name": "Playground Shop 17",
+   "display_name": "Rita's Watches",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 17, Playground Area 17",
-    "pickup_branch_id": "shop-17-branch"
+    "pickup_address": "Highway Road, Adma",
+    "pickup_branch_id": "keserwan"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -249,11 +249,11 @@
   },
   {
    "merchant_id": "shop-18",
-   "display_name": "Playground Shop 18",
+   "display_name": "Walid's Coffee",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 18, Playground Area 18",
-    "pickup_branch_id": "shop-18-branch"
+    "pickup_address": "Old Road, Naameh",
+    "pickup_branch_id": "jiyeh"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -262,11 +262,11 @@
   },
   {
    "merchant_id": "shop-19",
-   "display_name": "Playground Shop 19",
+   "display_name": "Lara's Abayas",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 19, Playground Area 19",
-    "pickup_branch_id": "shop-19-branch"
+    "pickup_address": "Market Street, Jezzine",
+    "pickup_branch_id": "ghazieh"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -275,11 +275,11 @@
   },
   {
    "merchant_id": "shop-20",
-   "display_name": "Playground Shop 20",
+   "display_name": "Mira's Gifts",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 20, Playground Area 20",
-    "pickup_branch_id": "shop-20-branch"
+    "pickup_address": "Bakery Street, Kamed El Lawz",
+    "pickup_branch_id": "bekaa"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -288,11 +288,11 @@
   },
   {
    "merchant_id": "shop-21",
-   "display_name": "Playground Shop 21",
+   "display_name": "Ziyad's Cosmetics",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 21, Playground Area 21",
-    "pickup_branch_id": "shop-21-branch"
+    "pickup_address": "Mosque Street, El Mina",
+    "pickup_branch_id": "tripoli"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -301,11 +301,11 @@
   },
   {
    "merchant_id": "shop-22",
-   "display_name": "Playground Shop 22",
+   "display_name": "Tala's Shoes",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 22, Playground Area 22",
-    "pickup_branch_id": "shop-22-branch"
+    "pickup_address": "Main Street, Ain El Mreisseh",
+    "pickup_branch_id": "beirut-moto"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -314,11 +314,11 @@
   },
   {
    "merchant_id": "shop-23",
-   "display_name": "Playground Shop 23",
+   "display_name": "Hadi's Phone Accessories",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 23, Playground Area 23",
-    "pickup_branch_id": "shop-23-branch"
+    "pickup_address": "School Street, Jal El Dib",
+    "pickup_branch_id": "beirut-cars"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -327,11 +327,11 @@
   },
   {
    "merchant_id": "shop-24",
-   "display_name": "Playground Shop 24",
+   "display_name": "Jana's Kids Clothes",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 24, Playground Area 24",
-    "pickup_branch_id": "shop-24-branch"
+    "pickup_address": "Square, Ballouneh",
+    "pickup_branch_id": "keserwan"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -340,11 +340,11 @@
   },
   {
    "merchant_id": "shop-25",
-   "display_name": "Playground Shop 25",
+   "display_name": "Omar's Perfumes",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 25, Playground Area 25",
-    "pickup_branch_id": "shop-25-branch"
+    "pickup_address": "Pharmacy Street, Aley",
+    "pickup_branch_id": "jiyeh"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -353,11 +353,11 @@
   },
   {
    "merchant_id": "shop-26",
-   "display_name": "Playground Shop 26",
+   "display_name": "Ziyad's Home Decor",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 26, Playground Area 26",
-    "pickup_branch_id": "shop-26-branch"
+    "pickup_address": "Pharmacy Street, Haret Saida",
+    "pickup_branch_id": "ghazieh"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -366,11 +366,11 @@
   },
   {
    "merchant_id": "shop-27",
-   "display_name": "Playground Shop 27",
+   "display_name": "Carla's Sweets",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 27, Playground Area 27",
-    "pickup_branch_id": "shop-27-branch"
+    "pickup_address": "Main Street, Hermel",
+    "pickup_branch_id": "bekaa"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -379,11 +379,11 @@
   },
   {
    "merchant_id": "shop-28",
-   "display_name": "Playground Shop 28",
+   "display_name": "Sami's Books",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 28, Playground Area 28",
-    "pickup_branch_id": "shop-28-branch"
+    "pickup_address": "Highway Road, Chekka",
+    "pickup_branch_id": "tripoli"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -392,11 +392,11 @@
   },
   {
    "merchant_id": "shop-29",
-   "display_name": "Playground Shop 29",
+   "display_name": "Bilal's Sportswear",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 29, Playground Area 29",
-    "pickup_branch_id": "shop-29-branch"
+    "pickup_address": "Church Street, Hamra",
+    "pickup_branch_id": "beirut-moto"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -405,15 +405,327 @@
   },
   {
    "merchant_id": "shop-30",
-   "display_name": "Playground Shop 30",
+   "display_name": "Lina's Jewelry",
    "defaults": {},
    "pickup": {
-    "pickup_address": "Invented pickup street 30, Playground Area 30",
-    "pickup_branch_id": "shop-30-branch"
+    "pickup_address": "Highway Road, Rabieh",
+    "pickup_branch_id": "beirut-cars"
    },
    "coordination_contact": {
     "channel": "whatsapp",
     "recipient_reference": "shop-30-owner"
+   }
+  },
+  {
+   "merchant_id": "store-01",
+   "display_name": "Nabil's Pet Supplies",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "School Street, Amchit",
+    "pickup_branch_id": "keserwan"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-01-owner"
+   }
+  },
+  {
+   "merchant_id": "store-02",
+   "display_name": "Imad's Electronics",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Main Street, Naameh",
+    "pickup_branch_id": "jiyeh"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-02-owner"
+   }
+  },
+  {
+   "merchant_id": "store-03",
+   "display_name": "Rami's Bags",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Mosque Street, Ghazieh",
+    "pickup_branch_id": "ghazieh"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-03-owner"
+   }
+  },
+  {
+   "merchant_id": "store-04",
+   "display_name": "Wissam's Organic Food",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Highway Road, Zahle",
+    "pickup_branch_id": "bekaa"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-04-owner"
+   }
+  },
+  {
+   "merchant_id": "store-05",
+   "display_name": "Lara's Flowers",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "School Street, Qalamoun",
+    "pickup_branch_id": "tripoli"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-05-owner"
+   }
+  },
+  {
+   "merchant_id": "store-06",
+   "display_name": "Dana's Toys",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Bakery Street, Sodeco",
+    "pickup_branch_id": "beirut-moto"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-06-owner"
+   }
+  },
+  {
+   "merchant_id": "store-07",
+   "display_name": "Sami's Watches",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Bakery Street, Naccache",
+    "pickup_branch_id": "beirut-cars"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-07-owner"
+   }
+  },
+  {
+   "merchant_id": "store-08",
+   "display_name": "Fouad's Coffee",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "School Street, Faqra",
+    "pickup_branch_id": "keserwan"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-08-owner"
+   }
+  },
+  {
+   "merchant_id": "store-09",
+   "display_name": "Ziad's Abayas",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Market Street, Damour",
+    "pickup_branch_id": "jiyeh"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-09-owner"
+   }
+  },
+  {
+   "merchant_id": "store-10",
+   "display_name": "Zeina's Gifts",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Main Street, Jezzine",
+    "pickup_branch_id": "ghazieh"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-10-owner"
+   }
+  },
+  {
+   "merchant_id": "store-11",
+   "display_name": "Karim's Cosmetics",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Old Road, Zahle",
+    "pickup_branch_id": "bekaa"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-11-owner"
+   }
+  },
+  {
+   "merchant_id": "store-12",
+   "display_name": "Rana's Shoes",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Pharmacy Street, Tripoli",
+    "pickup_branch_id": "tripoli"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-12-owner"
+   }
+  },
+  {
+   "merchant_id": "store-13",
+   "display_name": "Jana's Phone Accessories",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Mosque Street, Rmeil",
+    "pickup_branch_id": "beirut-moto"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-13-owner"
+   }
+  },
+  {
+   "merchant_id": "store-14",
+   "display_name": "Charbel's Kids Clothes",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Church Street, Broummana",
+    "pickup_branch_id": "beirut-cars"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-14-owner"
+   }
+  },
+  {
+   "merchant_id": "store-15",
+   "display_name": "Rita's Perfumes",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Pharmacy Street, Amchit",
+    "pickup_branch_id": "keserwan"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-15-owner"
+   }
+  },
+  {
+   "merchant_id": "store-16",
+   "display_name": "Marwan's Home Decor",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Bakery Street, Aley",
+    "pickup_branch_id": "jiyeh"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-16-owner"
+   }
+  },
+  {
+   "merchant_id": "store-17",
+   "display_name": "Yara's Sweets",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Highway Road, Jezzine",
+    "pickup_branch_id": "ghazieh"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-17-owner"
+   }
+  },
+  {
+   "merchant_id": "store-18",
+   "display_name": "Rima's Books",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Pharmacy Street, Machghara",
+    "pickup_branch_id": "bekaa"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-18-owner"
+   }
+  },
+  {
+   "merchant_id": "store-19",
+   "display_name": "Rana's Sportswear",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "School Street, Chekka",
+    "pickup_branch_id": "tripoli"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-19-owner"
+   }
+  },
+  {
+   "merchant_id": "store-20",
+   "display_name": "Firas's Jewelry",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Square, Msaytbeh",
+    "pickup_branch_id": "beirut-moto"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-20-owner"
+   }
+  },
+  {
+   "merchant_id": "store-21",
+   "display_name": "Ghina's Pet Supplies",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Bakery Street, Ghobeiry",
+    "pickup_branch_id": "beirut-cars"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-21-owner"
+   }
+  },
+  {
+   "merchant_id": "store-22",
+   "display_name": "Tarek's Electronics",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "School Street, Achkout",
+    "pickup_branch_id": "keserwan"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-22-owner"
+   }
+  },
+  {
+   "merchant_id": "store-23",
+   "display_name": "Jana's Bags",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Market Street, Baakline",
+    "pickup_branch_id": "jiyeh"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-23-owner"
+   }
+  },
+  {
+   "merchant_id": "store-24",
+   "display_name": "Malek's Organic Food",
+   "defaults": {},
+   "pickup": {
+    "pickup_address": "Bakery Street, Kfar Remen",
+    "pickup_branch_id": "ghazieh"
+   },
+   "coordination_contact": {
+    "channel": "whatsapp",
+    "recipient_reference": "store-24-owner"
    }
   }
  ],
@@ -683,6 +995,198 @@
    ]
   },
   {
+   "actor_reference": "store-01-owner",
+   "actor_id": "store-01-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-01"
+   ]
+  },
+  {
+   "actor_reference": "store-02-owner",
+   "actor_id": "store-02-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-02"
+   ]
+  },
+  {
+   "actor_reference": "store-03-owner",
+   "actor_id": "store-03-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-03"
+   ]
+  },
+  {
+   "actor_reference": "store-04-owner",
+   "actor_id": "store-04-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-04"
+   ]
+  },
+  {
+   "actor_reference": "store-05-owner",
+   "actor_id": "store-05-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-05"
+   ]
+  },
+  {
+   "actor_reference": "store-06-owner",
+   "actor_id": "store-06-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-06"
+   ]
+  },
+  {
+   "actor_reference": "store-07-owner",
+   "actor_id": "store-07-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-07"
+   ]
+  },
+  {
+   "actor_reference": "store-08-owner",
+   "actor_id": "store-08-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-08"
+   ]
+  },
+  {
+   "actor_reference": "store-09-owner",
+   "actor_id": "store-09-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-09"
+   ]
+  },
+  {
+   "actor_reference": "store-10-owner",
+   "actor_id": "store-10-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-10"
+   ]
+  },
+  {
+   "actor_reference": "store-11-owner",
+   "actor_id": "store-11-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-11"
+   ]
+  },
+  {
+   "actor_reference": "store-12-owner",
+   "actor_id": "store-12-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-12"
+   ]
+  },
+  {
+   "actor_reference": "store-13-owner",
+   "actor_id": "store-13-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-13"
+   ]
+  },
+  {
+   "actor_reference": "store-14-owner",
+   "actor_id": "store-14-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-14"
+   ]
+  },
+  {
+   "actor_reference": "store-15-owner",
+   "actor_id": "store-15-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-15"
+   ]
+  },
+  {
+   "actor_reference": "store-16-owner",
+   "actor_id": "store-16-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-16"
+   ]
+  },
+  {
+   "actor_reference": "store-17-owner",
+   "actor_id": "store-17-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-17"
+   ]
+  },
+  {
+   "actor_reference": "store-18-owner",
+   "actor_id": "store-18-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-18"
+   ]
+  },
+  {
+   "actor_reference": "store-19-owner",
+   "actor_id": "store-19-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-19"
+   ]
+  },
+  {
+   "actor_reference": "store-20-owner",
+   "actor_id": "store-20-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-20"
+   ]
+  },
+  {
+   "actor_reference": "store-21-owner",
+   "actor_id": "store-21-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-21"
+   ]
+  },
+  {
+   "actor_reference": "store-22-owner",
+   "actor_id": "store-22-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-22"
+   ]
+  },
+  {
+   "actor_reference": "store-23-owner",
+   "actor_id": "store-23-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-23"
+   ]
+  },
+  {
+   "actor_reference": "store-24-owner",
+   "actor_id": "store-24-actor",
+   "entry_mode": "merchant",
+   "merchant_ids": [
+    "store-24"
+   ]
+  },
+  {
    "actor_reference": "fixture-coordination-sender",
    "actor_id": "fixture-coordination-actor",
    "entry_mode": "data_entry",
@@ -718,7 +1222,31 @@
     "shop-27",
     "shop-28",
     "shop-29",
-    "shop-30"
+    "shop-30",
+    "store-01",
+    "store-02",
+    "store-03",
+    "store-04",
+    "store-05",
+    "store-06",
+    "store-07",
+    "store-08",
+    "store-09",
+    "store-10",
+    "store-11",
+    "store-12",
+    "store-13",
+    "store-14",
+    "store-15",
+    "store-16",
+    "store-17",
+    "store-18",
+    "store-19",
+    "store-20",
+    "store-21",
+    "store-22",
+    "store-23",
+    "store-24"
    ]
   }
  ]

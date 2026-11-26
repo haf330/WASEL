@@ -53,6 +53,10 @@ html:not(.calm) .pg-thread.lit{animation:pg-glow 1.6s ease-in-out 2}
 @media (prefers-reduced-motion:reduce){.pg-thread.lit{animation:none!important}}
 .pg-thread header{display:flex;gap:.5rem;align-items:center;padding:12px 16px 8px}
 .pg-thread header h2{margin:0;font-size:13px}
+.pg-thread header .who{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;
+white-space:nowrap;min-width:0}
+.pg-company{margin:14px 0 0;color:var(--muted);font-size:13.5px}
+.pg-company strong{color:var(--ink);font-variant-numeric:tabular-nums}
 .pg-thread header .icon{color:var(--label)}
 .pg-thread .new{margin-left:auto;padding:0 .55rem;border-radius:999px;background:var(--accent);
 color:var(--ink);font-size:12px;font-weight:800;line-height:1.4rem}
@@ -150,7 +154,7 @@ def off(base_style: str) -> str:
     )
 
 
-def _thread(role: str, sender: str, n: int) -> str:
+def _thread(role: str, sender: str | None, n: int, name: str | None) -> str:
     menu = (
         "<div class='pg-menu'><span>Company menu:</span>"
         "<button type='button' data-menu='order'>New order</button>"
@@ -161,9 +165,10 @@ def _thread(role: str, sender: str, n: int) -> str:
     )
     who = escape(role.lower())
     return (
-        f"<section class='pg-thread' id='pg-thread-{n}' data-sender='{escape(sender)}' "
-        f"aria-labelledby='pg-role-{n}'><header>{icon(ICONS.get(role, 'user-round'))}"
-        f"<h2 id='pg-role-{n}'>{escape(role)}</h2><span class='new'></span></header>"
+        f"<section class='pg-thread' id='pg-thread-{n}' data-role='{escape(role)}' "
+        f"data-sender='{escape(sender or '')}' aria-labelledby='pg-role-{n}'><header>"
+        f"{icon(ICONS.get(role, 'user-round'))}<h2 id='pg-role-{n}'>{escape(role)}</h2>"
+        f"<span class='who'>{escape(name or '')}</span><span class='new'></span></header>"
         "<div class='pg-log'></div>"
         f"{menu}<div class='pg-compose'><textarea aria-label='Message as the {who}' "
         f"placeholder='Write as the {who}…'></textarea>"
@@ -205,14 +210,22 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
         else "<p class='pg-status wrong'>The coordination agent is off in this service, so "
         "stories 2 and 3 are recorded in the simulator only.</p>"
     )
-    threads = "".join(_thread(role, sender, n) for n, (role, sender) in enumerate(shop.people()))
-    data = {"shop": shop.merchant_id, "people": shop.people()}
+    cast = shop.people()
+    threads = "".join(
+        _thread(role, sender, n, shop.names.get(sender)) for n, (role, sender) in enumerate(cast)
+    )
+    data = {"shop": shop.merchant_id, "owner": shop.owner}
+    branch = (
+        f" It sends its parcels from the <strong>{escape(shop.branch_name)}</strong> branch."
+        if shop.branch_name
+        else ""
+    )
     return (
         _head("Playground", base_style) + "<div class='pg-head'><div><h1>Playground</h1>"
         f"<p>You run <span class='pg-shop'>{icon('package')}{escape(shop.name)}</span>, an "
-        "invented shop. Each box below is one person's WhatsApp chat: write as anyone and watch "
-        "the agent coordinate. Its replies are real language model calls, so they take a few "
-        "seconds.</p></div>"
+        f"invented shop.{branch} Each box below is one person's WhatsApp chat: write as anyone "
+        "and watch the agent coordinate. Its replies are real language model calls, so they "
+        "take a few seconds.</p></div>"
         f"{picker}</div>{note}"
         f"<section class='pg-stories' aria-label='Stories to try'>{stories}</section>"
         "<div class='pg-bar'><p class='pg-guide' id='pg-guide' aria-live='polite'>"
@@ -229,7 +242,8 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
         "<ul class='pg-events' id='pg-events'></ul></section>"
         "<section class='pg-card' aria-labelledby='pg-orders-title'>"
         "<h2 id='pg-orders-title'>Your shop's orders</h2><ul class='pg-orders' id='pg-orders'>"
-        "</ul><dl class='pg-facts' id='pg-facts'></dl></section></div></main>"
+        "</ul><dl class='pg-facts' id='pg-facts'></dl></section></div>"
+        "<p class='pg-company' id='pg-company'></p></main>"
         + SCRIPT.replace("__TOKEN__", _js(token)).replace("__SHOP__", _js(data))
         + "</body></html>"
     )
@@ -242,10 +256,11 @@ const q = "shop=" + encodeURIComponent(SHOP.shop);
 const MENUS = {"[menu: order]": "Company menu: New order",
   "[menu: pickup]": "Company menu: Request pickup",
   "[menu: change]": "Company menu: Change an order"};
-const threads = {};
+const threads = {};  // by role; a role's person (the driver) may change between stories
 for (const box of document.querySelectorAll(".pg-thread"))
-  threads[box.dataset.sender] = {box, log: box.querySelector(".pg-log"),
-    badge: box.querySelector(".new"), key: "", seen: null};
+  threads[box.dataset.role] = {box, log: box.querySelector(".pg-log"),
+    badge: box.querySelector(".new"), who: box.querySelector(".who"),
+    text: box.querySelector("textarea"), sender: box.dataset.sender || null, key: "", seen: null};
 let busy = false, view = null, working = null, wasel = 0;
 function status(message, wrong) {
   // Order numbers as people say them (the simulator's "SIM-…-000001" is "#000001").
@@ -261,17 +276,18 @@ async function post(path, body) {
     : "Something went wrong (" + response.status + ").");
   return data;
 }
-function work(sender) { working = {sender, at: Date.now(), count: wasel}; paint(); }
-async function act(path, body, message, sender) {
-  status(message || "Working…"); work(sender || null);
+function work(role) { working = {role, at: Date.now(), count: wasel}; paint(); }
+async function act(path, body, message, role) {
+  status(message || "Working…"); work(role || null);
   try { const data = await post(path, body); status(data.result || ""); return data; }
   catch (error) { status(error.message, true); working = null; }
   finally { refresh(); }
 }
 let n = 0;
 const id = () => "pg-" + Date.now() + "-" + (n++);
-const say = (sender, kind, fields) => act("/test-chat/event",
-  Object.assign({sender, message_id: id(), kind}, fields), "Sent. The agent is reading…", sender);
+const say = (role, kind, fields) => act("/test-chat/event",
+  Object.assign({sender: threads[role].sender, message_id: id(), kind}, fields),
+  "Sent. The agent is reading…", role);
 function node(tag, value, cls) {
   const el = document.createElement(tag); el.textContent = value;
   if (cls) el.className = cls; return el;
@@ -280,7 +296,12 @@ const short = (iso) => new Date(iso).toLocaleString([], {day: "numeric", month: 
   hour: "2-digit", minute: "2-digit"});
 const fromAgent = (thread) => thread.messages.filter(m => m.who === "wasel").length;
 function drawThread(t, thread) {
-  const typing = Boolean(working && working.sender === thread.sender);
+  if (thread.sender !== t.sender) { t.sender = thread.sender; t.seen = null; t.key = ""; }
+  t.who.textContent = thread.name ? "· " + thread.name : "";
+  t.text.disabled = !thread.sender;
+  t.text.placeholder = thread.sender ? "Write as the " + thread.role.toLowerCase() + "…"
+    : "No driver yet: start story 2 or 3.";
+  const typing = Boolean(working && working.role === thread.role);
   const count = fromAgent(thread);
   if (t.seen === null) t.seen = count;
   const fresh = count - t.seen;
@@ -291,6 +312,8 @@ function drawThread(t, thread) {
   t.key = key; t.log.textContent = "";
   if (!thread.messages.length && !typing) t.log.append(node("p", thread.role === "Shop owner"
     ? "Nothing yet. Pick a story above, or press New order below."
+    : !thread.sender ? "A story's order goes to the driver of the route covering the "
+      + "customer's area. That driver's chat appears here."
     : "Nothing yet. The agent writes here when it needs this person.", "pg-empty"));
   for (const entry of thread.messages) {
     const box = document.createElement("div"); box.className = "pg-msg " + entry.who;
@@ -303,7 +326,7 @@ function drawThread(t, thread) {
       const row = document.createElement("div"); row.className = "choices";
       for (const choice of entry.choices) {
         const button = node("button", choice.title); button.type = "button";
-        button.onclick = () => say(thread.sender, "tap", {choice: choice.id, text: choice.title});
+        button.onclick = () => say(thread.role, "tap", {choice: choice.id, text: choice.title});
         row.append(button);
       }
       box.append(row);
@@ -332,7 +355,8 @@ function guide() {
 function paint() {
   if (!view) return;
   if (working && (wasel > working.count || Date.now() - working.at > 90000)) working = null;
-  for (const thread of view.threads) drawThread(threads[thread.sender], thread);
+  for (const thread of view.threads)
+    if (threads[thread.role]) drawThread(threads[thread.role], thread);
   $("pg-guide-text").textContent = guide();
 }
 function side() {
@@ -358,12 +382,21 @@ function side() {
     ["Messages waiting", p.waiting_messages]];
   const dl = $("pg-facts"); dl.textContent = "";
   for (const [name, value] of facts) dl.append(node("dt", name), node("dd", String(value)));
+  const c = view.company, line = $("pg-company"); line.textContent = "";
+  if (c) {
+    line.append("The whole pretend company today: ");
+    for (const [value, label] of [[c.branches, "branches"], [c.routes, "routes"],
+        [c.drivers, "drivers"], [c.shops, "shops"], [c.orders_today, "orders"],
+        [c.delivered_today, "delivered"], [c.delayed_today, "delayed"]])
+      line.append(node("strong", String(value)), " " + label + " · ");
+    line.lastChild.textContent = line.lastChild.textContent.replace(/ · $/, ".");
+  }
 }
 async function refresh() {
   if (busy) return; busy = true;
   try {
     const response = await fetch("/test-chat/state?" + q + "&sender="
-      + encodeURIComponent(SHOP.people[0][1]));
+      + encodeURIComponent(SHOP.owner));
     if (response.status === 401) {
       location.href = "/sign-in?next=/operations/playground"; return;
     }
@@ -375,14 +408,13 @@ async function refresh() {
   } finally { busy = false; }
 }
 for (const t of Object.values(threads)) {
-  const text = t.box.querySelector("textarea");
-  const sender = t.box.dataset.sender;
+  const text = t.text;
   const send = () => {
-    const value = text.value.trim(); if (!value) return;
-    text.value = ""; say(sender, "text", {text: value});
+    const value = text.value.trim(); if (!value || !t.sender) return;
+    text.value = ""; say(t.box.dataset.role, "text", {text: value});
   };
   const read = () => {
-    const thread = view && view.threads.find(x => x.sender === sender);
+    const thread = view && view.threads.find(x => x.role === t.box.dataset.role);
     if (thread) { t.seen = fromAgent(thread); paint(); }
   };
   t.box.querySelector(".pg-compose button").onclick = send;
@@ -391,7 +423,7 @@ for (const t of Object.values(threads)) {
   });
   t.box.addEventListener("focusin", read); t.box.addEventListener("click", read);
   for (const b of t.box.querySelectorAll("[data-menu]"))
-    b.onclick = () => say(sender, "menu", {menu: b.dataset.menu});
+    b.onclick = () => say(t.box.dataset.role, "menu", {menu: b.dataset.menu});
 }
 $("pg-run").onclick = () => act("/test-chat/control", {action: "run_now"}, "Handling…");
 for (const b of document.querySelectorAll("[data-hours]"))
@@ -403,10 +435,10 @@ $("pg-fresh").onclick = async () => {
   catch (error) { status(error.message, true); }
 };
 for (const b of document.querySelectorAll("[data-start]")) b.onclick = () => {
-  const story = b.dataset.start, owner = SHOP.people[0][1];
-  if (story === "order") return say(owner, "menu", {menu: "order"});
+  const story = b.dataset.start;
+  if (story === "order") return say("Shop owner", "menu", {menu: "order"});
   return act("/test-chat/control", {action: "scenario", name: story}, "Setting up the story…",
-    story === "late" ? SHOP.people[1][1] : owner);
+    story === "late" ? "Driver" : "Shop owner");
 };
 setInterval(() => { if (!document.hidden) refresh(); }, 2000);
 refresh();

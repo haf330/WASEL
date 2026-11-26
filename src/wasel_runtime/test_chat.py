@@ -106,12 +106,21 @@ class TestChat:
         found["company_orders"] = [
             o for o in found["company_orders"] if o["merchant"] == shop.merchant_id
         ]
-        found["senders"] = [{"sender": s, "role": role} for role, s in shop.people()]
-        found["threads"] = [
-            {"role": role, "sender": person, "messages": recent(self.conversation(person))}
-            for role, person in shop.people()
-        ]
         from wasel_runtime import playground
+
+        cast = playground.people(self, shop, sim_since)
+        found["senders"] = [{"sender": s, "role": role} for role, s in cast if s]
+        found["threads"] = [
+            {
+                "role": role,
+                "sender": person,
+                "name": shop.names.get(person) if person else None,
+                "messages": recent(self.conversation(person)) if person else [],
+            }
+            for role, person in cast
+        ]
+        found["branch"] = shop.branch_name
+        found["company"] = playground.company_today(self)
 
         found["events"] = playground.events(self, shop, sim_since)
         for order in found["company_orders"]:

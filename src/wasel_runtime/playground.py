@@ -9,18 +9,26 @@ fixture shop and the hosted service has a pool (`deploy/playground.toml`, made b
 Each grader sign-in leases the shop used least recently and sees only what happened in it since
 the lease, so graders never see each other's chats. A lease is recorded in the operations action
 log (`playground_shop`), so it survives a restart. Staff may open any shop.
+
+With `service.playground_company` (the hosted settings, GA5-GA7) the shops sit in a pretend
+company of 7 branches and 61 routes: a story's order goes to the driver of the route covering
+the customer's area, one with no open case (GA7), and other shops' orders run in the
+background (`background_tick`, GA6).
 """
 
 import json
+import random
 import sys
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from functools import cache
 from pathlib import Path
 from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+from wasel_core.domain.logistics import ParcelHolder
 
 LEASE = "playground_shop"
-POOL_PREFIX = "shop-"
-POOL_SIZE = 30
 
 
 @dataclass(frozen=True)
@@ -29,25 +37,54 @@ class Shop:
     name: str
     branch: str
     owner: str  # the shop's WhatsApp sender
-    driver_reference: str  # the parcel holder the simulator reaches at synthetic:<reference>
+    driver_reference: str | None  # without a pretend company: one fixed invented driver
     manager: str | None
     staff: str | None
+    names: dict = field(default_factory=dict, compare=False)  # sender -> what the page shows
+    branch_name: str | None = None
 
-    @property
-    def driver(self) -> str:
-        return f"synthetic:{self.driver_reference}"
-
-    def people(self) -> list[tuple[str, str]]:
-        """`(role, sender)` in the order the page shows them."""
-        found = [("Shop owner", self.owner), ("Driver", self.driver)]
+    def people(self, driver: str | None = None) -> list[tuple[str, str | None]]:
+        """`(role, sender)` in the order the page shows them; the driver is the one holding the
+        shop's latest story order (None before the first story in a pretend company)."""
+        if driver is None and self.driver_reference:
+            driver = f"synthetic:{self.driver_reference}"
+        found = [("Shop owner", self.owner), ("Driver", driver)]
         if self.manager:
             found.append(("Branch manager", self.manager))
         if self.staff:
             found.append(("Branch staff", self.staff))
         return found
 
-    def senders(self) -> set[str]:
-        return {sender for _, sender in self.people()}
+    def senders(self, driver: str | None = None) -> set[str]:
+        return {sender for _, sender in self.people(driver) if sender}
+
+
+@cache
+def _company_file(path: str) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def company_data(service) -> dict | None:
+    """The pretend company (GA5), when these settings have one."""
+    path = service.settings.service.playground_company
+    return _company_file(str(path)) if path else None
+
+
+def _names(data: dict | None) -> tuple[dict, dict]:
+    """Display names by sender, and branch names by id."""
+    if data is None:
+        return {}, {}
+    from wasel_runtime import playground_company
+
+    names = {f"{s['id']}-owner": s["owner"] for s in data["shops"]}
+    for branch in data["branches"]:
+        names[branch["manager"]["reference"]] = branch["manager"]["name"]
+        for person in branch["staff"]:
+            names[person["reference"]] = person["name"]
+    for reference, driver in playground_company.drivers(data).items():
+        route = f"route {driver['route']}, " if driver["route"] else ""
+        names[f"synthetic:{reference}"] = f"{driver['name']} ({route}{driver['branch_name']})"
+    return names, {b["id"]: b["name"] for b in data["branches"]}
 
 
 def shops(service) -> list[Shop]:
@@ -61,6 +98,10 @@ def shops(service) -> list[Shop]:
     managers = {m.branch_id: m.recipient.recipient_reference for m in settings.branch_managers}
     staff = {m.branch_id: m.recipient.recipient_reference for m in settings.branch_staff}
     watched = set(settings.service.coordination_merchants)
+    data = company_data(service)
+    names, branch_names = _names(data)
+    if data is not None:  # only the pretend company's own playground shops (GA5)
+        watched = {item["id"] for item in data["shops"] if item["playground"]}
     found = []
     for merchant in accounts.merchants:
         contact, pickup = merchant.coordination_contact, merchant.pickup
@@ -73,9 +114,11 @@ def shops(service) -> list[Shop]:
                 name=merchant.display_name,
                 branch=branch,
                 owner=contact.recipient_reference,
-                driver_reference=f"{merchant.merchant_id}-driver",
+                driver_reference=None if data else f"{merchant.merchant_id}-driver",
                 manager=managers.get(branch),
                 staff=staff.get(branch),
+                names=names,
+                branch_name=branch_names.get(branch),
             )
         )
     return found
@@ -113,17 +156,6 @@ def lease(service, name: str) -> tuple[str, str, str] | None:
             (str(uuid4()), name[:80], LEASE, chosen.merchant_id, "done", None, now),
         )
     return chosen.merchant_id, now, service.clock().isoformat()
-
-
-def orders(chat, shop: Shop) -> list[str]:
-    """The shop's orders in the simulator, oldest first."""
-    with chat.company.state.transaction() as con:
-        return [
-            row["number"]
-            for row in con.execute(
-                "SELECT number FROM orders WHERE merchant=? ORDER BY rowid", (shop.merchant_id,)
-            )
-        ]
 
 
 def short(number: str) -> str:
@@ -181,17 +213,75 @@ def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
     return sorted(found, key=lambda e: e["at"])[-limit:]
 
 
+def current_driver(chat, shop: Shop, since: str | None) -> str | None:
+    """The sender of the person holding the shop's latest order since `since` (simulator
+    clock), if any."""
+    start = datetime.fromisoformat(since) if since else None
+    latest = None
+    with chat.company.state.transaction() as con:
+        for row in con.execute(
+            "SELECT s.payload FROM order_steps s JOIN orders o ON o.number=s.number "
+            "WHERE o.merchant=? ORDER BY o.sequence, s.sequence",
+            (shop.merchant_id,),
+        ):
+            step = json.loads(row["payload"])
+            holder = step.get("holder") or {}
+            moment = datetime.fromisoformat(step["occurred_at"])
+            if holder.get("kind") == "person" and holder.get("reference"):
+                if start is None or moment >= start:
+                    latest = f"synthetic:{holder['reference']}"
+    return latest
+
+
+def people(chat, shop: Shop, since: str | None) -> list[tuple[str, str | None]]:
+    return shop.people(current_driver(chat, shop, since))
+
+
+def _busy_drivers(chat) -> set[str]:
+    """Drivers holding an order with an open coordination case."""
+    with chat.service.database.transaction() as db:
+        numbers = [
+            row[0]
+            for row in db.execute(
+                "SELECT company_order_number FROM coordination_cases WHERE closed_at IS NULL"
+            )
+        ]
+    busy = set()
+    with chat.company.state.transaction() as con:
+        for number in numbers:
+            row = con.execute(
+                "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence DESC LIMIT 1",
+                (number,),
+            ).fetchone()
+            holder = json.loads(row["payload"]).get("holder") or {} if row else {}
+            if holder.get("reference"):
+                busy.add(holder["reference"])
+    return busy
+
+
+def route_driver(chat, branch: dict, route: dict) -> dict:
+    """GA7: the route's driver, or, when they already have an open case, a free driver of the
+    same branch, so one story never mixes with another."""
+    busy = _busy_drivers(chat)
+    candidates = (
+        [route["driver"]]
+        + [r["driver"] for r in branch["routes"] if r is not route]
+        + branch["extra_drivers"]
+    )
+    return next((d for d in candidates if d["reference"] not in busy), route["driver"])
+
+
 # One-click starts for the guided stories on the page: a new website order and the company
 # event that makes the coordination agent step in. Invented words only.
 SCENARIOS = {
     "late": (
-        "delay",
-        {"reason": "The driver could not reach the customer"},
+        "Delayed",
+        "The driver could not reach the customer",
         "Driver",
     ),
     "cancel": (
-        "cancel_rejected",
-        {"reply": "The parcel is already out for delivery, so it cannot be cancelled"},
+        "Request Cancel",
+        "The parcel is already out for delivery, so it cannot be cancelled",
         "Shop owner",
     ),
 }
@@ -200,43 +290,224 @@ SCENARIOS = {
 def scenario(chat, shop: Shop, name: str) -> dict:
     if name not in SCENARIOS:
         raise ValueError("Unknown story.")
-    action, words, turn_to = SCENARIOS[name]
-    number = chat.company.state.add_portal_order(shop.merchant_id)
-    values = words | {"number": number, "driver": shop.driver_reference, "sender": shop.owner}
-    done = chat.control(action, values)
-    return {"result": f"Website order {number} added. " + done, "number": number, "next": turn_to}
+    status, words, turn_to = SCENARIOS[name]
+    data = company_data(chat.service)
+    if data is None:  # the local demo: its one fixed invented driver
+        action = "delay" if status == "Delayed" else "cancel_rejected"
+        key = "reason" if status == "Delayed" else "reply"
+        number = chat.company.state.add_portal_order(shop.merchant_id)
+        values = {key: words, "number": number, "driver": shop.driver_reference}
+        done = chat.control(action, values | {"sender": shop.owner})
+        return {"result": f"Website order {number} added. " + done, "number": number,
+                "next": turn_to}  # fmt: skip
+    from wasel_runtime import playground_company
+
+    branch = next((b for b in data["branches"] if b["id"] == shop.branch), None)
+    if branch is None:
+        raise ValueError("This shop is not part of the pretend company.")
+    details, area, route = playground_company.customer(random.Random(), branch)
+    driver = route_driver(chat, branch, route)
+    holder = ParcelHolder(kind="person", reference=driver["reference"], display_name=driver["name"])
+    company = chat.company
+    number = company.state.add_portal_order(shop.merchant_id)
+    company.coordination.set_delivery_branch(number, branch["id"])
+    company.coordination.set_order_details(number, details)
+    company.coordination.add_step(number, "Picked Up", holder=holder, branch_id=branch["id"])
+    if status == "Delayed":
+        company.coordination.add_step(
+            number, status, holder=holder, branch_id=branch["id"], reason=words
+        )
+    else:
+        company.coordination.add_step(number, status, holder=holder, branch_id=branch["id"])
+        company.coordination.reject_cancellation(number, words, shop.owner)
+    chat.control("run_now", {})
+    return {
+        "result": f"Order {short(number)} to {details['customer_name']} in {area}, carried by "
+        f"{driver['name']} (route {route['id']}).",
+        "number": number,
+        "next": turn_to,
+    }
 
 
-# The hosted pool: generated files, so the shops never drift from one another.
+# GA6: the rest of the company keeps working. Other shops' orders are created during Beirut
+# working hours and move warehouse -> picked up -> delivered, a few delayed, refused or
+# returned on the way. The coordination agent does not watch these shops, so this costs nothing.
+BEIRUT = ZoneInfo("Asia/Beirut")
+BACKGROUND_KEY = "playground_background_at"
+WORKING_HOURS = (8, 21)
+FINAL = {"Delivered", "Paid", "Returned", "Canceled"}
+# (status now, hours it lasts, [(next status, chance)])
+MOVES = {
+    "In Warehouse": (1.5, [("Picked Up", 1.0)]),
+    "Picked Up": (2.5, [("Delivered", 0.9), ("Delayed", 0.07), ("Request Cancel", 0.03)]),
+    "Delayed": (5.0, [("Delivered", 0.8), ("In Return", 0.2)]),
+    "Request Cancel": (2.0, [("In Return", 1.0)]),
+    "In Return": (6.0, [("Returned", 1.0)]),
+}
+DELAY_REASONS = (
+    "The customer did not answer",
+    "The customer asked to deliver tomorrow",
+    "The address was not clear",
+    "The customer was not at home",
+)
 
 
-def pool_accounts(base: dict, count: int = POOL_SIZE) -> dict:
-    """The fixture accounts plus `count` invented shops, each with its own branch."""
+def _next_status(pick: float, nexts) -> str:
+    for status, chance in nexts:
+        if pick < chance:
+            return status
+        pick -= chance
+    return nexts[-1][0]
+
+
+def _working(moment: datetime) -> bool:
+    return WORKING_HOURS[0] <= moment.astimezone(BEIRUT).hour < WORKING_HOURS[1]
+
+
+def background_tick(service, max_new: int = 40, max_moves: int = 300) -> dict:
+    """Run the rest of the company up to now on the simulator's clock. Safe to call often."""
+    from wasel_runtime import playground_company
+
+    data = company_data(service)
+    per_day = service.settings.service.background_orders_per_day
+    if data is None or not per_day:
+        return {"created": 0, "moved": 0}
+    company = service.company
+    state, coordination = company.state, company.coordination
+    now = state.now()
+    with state.transaction(write=True) as con:
+        row = con.execute("SELECT value FROM meta WHERE key=?", (BACKGROUND_KEY,)).fetchone()
+        last = datetime.fromisoformat(row[0]) if row else now
+        con.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", (BACKGROUND_KEY, now.isoformat()))
+    rng = random.Random(now.timestamp())
+    stores = [shop for shop in data["shops"] if not shop["playground"]]
+    branches = {b["id"]: b for b in data["branches"]}
+    hours = WORKING_HOURS[1] - WORKING_HOURS[0]
+    created = 0
+    if _working(now) and stores:
+        span = min((now - last).total_seconds() / 3600, 24.0)
+        expected = per_day * span / hours
+        due = int(expected) + (rng.random() < expected % 1)
+        for _ in range(min(due, max_new)):
+            store = rng.choice(stores)
+            branch = branches[store["branch"]]
+            details, _, _ = playground_company.customer(rng, branch)
+            number = state.add_portal_order(store["id"])
+            coordination.set_delivery_branch(number, branch["id"])
+            coordination.set_order_details(number, details)
+            warehouse = ParcelHolder(kind="branch", reference=branch["id"],
+                                     display_name=f"{branch['name']} warehouse")  # fmt: skip
+            coordination.add_step(number, "In Warehouse", holder=warehouse, branch_id=branch["id"])
+            created += 1
+    moved = 0
+    if _working(now):
+        area_route = {
+            area: (branch, route)
+            for branch in data["branches"]
+            for route in branch["routes"]
+            for area in route["areas"]
+        }
+        recent = (now - timedelta(days=4)).isoformat()
+        with state.transaction() as con:
+            open_orders = [
+                (r["number"], json.loads(r["step"]), r["details"])
+                for r in con.execute(
+                    "SELECT o.number, (SELECT payload FROM order_steps s WHERE s.number=o.number "
+                    "ORDER BY s.sequence DESC LIMIT 1) AS step, d.current AS details "
+                    "FROM orders o LEFT JOIN order_details d ON d.number=o.number "
+                    "WHERE o.merchant LIKE 'store-%' AND o.visible_at >= ?",
+                    (recent,),
+                )
+                if r["step"]
+            ]
+        for number, step, details in open_orders:
+            if moved >= max_moves or step["status"] in FINAL or step["status"] not in MOVES:
+                continue
+            lasts, nexts = MOVES[step["status"]]
+            if now - datetime.fromisoformat(step["occurred_at"]) < timedelta(hours=lasts):
+                continue
+            status = _next_status(random.Random(f"{number}-{step['sequence']}").random(), nexts)
+            holder = ParcelHolder.model_validate(step["holder"])
+            area = (json.loads(details or "{}").get("address") or "").rsplit(", ", 1)[-1]
+            branch, route = area_route.get(area, (None, None))
+            if status == "Picked Up" and route is not None:
+                driver = route["driver"]
+                holder = ParcelHolder(
+                    kind="person", reference=driver["reference"], display_name=driver["name"]
+                )
+            reason = rng.choice(DELAY_REASONS) if status == "Delayed" else None
+            coordination.add_step(
+                number,
+                status,
+                holder=holder,
+                branch_id=branch["id"] if branch else step.get("branch_id"),
+                reason=reason,
+            )
+            moved += 1
+    return {"created": created, "moved": moved}
+
+
+def company_today(chat) -> dict | None:
+    """The whole pretend company today, for the playground's company line."""
+    data = company_data(chat.service)
+    if data is None:
+        return None
+    now = chat.company.state.now()
+    start = now.astimezone(BEIRUT).replace(hour=0, minute=0, second=0, microsecond=0)
+    with chat.company.state.transaction() as con:
+        orders = con.execute(
+            "SELECT COUNT(*) FROM orders WHERE visible_at >= ?", (start.isoformat(),)
+        ).fetchone()[0]
+        counts = {"Delivered": 0, "Delayed": 0}
+        for (payload,) in con.execute(
+            "SELECT payload FROM order_steps s JOIN orders o ON o.number=s.number "
+            "WHERE o.visible_at >= ?",
+            ((start - timedelta(days=4)).isoformat(),),
+        ):
+            step = json.loads(payload)
+            if step["status"] in counts and datetime.fromisoformat(step["occurred_at"]) >= start:
+                counts[step["status"]] += 1
+    drivers = sum(len(b["routes"]) + len(b["extra_drivers"]) for b in data["branches"])
+    return {
+        "branches": len(data["branches"]),
+        "routes": sum(len(b["routes"]) for b in data["branches"]),
+        "drivers": drivers,
+        "shops": len(data["shops"]),
+        "orders_today": orders,
+        "delivered_today": counts["Delivered"],
+        "delayed_today": counts["Delayed"],
+    }
+
+
+# The hosted pool: generated files, so the shops never drift from one another (GA5).
+
+
+def pool_accounts(base: dict, company: dict) -> dict:
+    """The fixture accounts plus the pretend company's shops."""
     merchants = list(base["merchants"])
     accounts = [a for a in base["accounts"] if a["actor_id"] != "fixture-coordination-actor"]
-    for n in range(1, count + 1):
-        shop_id = f"{POOL_PREFIX}{n:02d}"
+    for item in company["shops"]:
         merchants.append(
             {
-                "merchant_id": shop_id,
-                "display_name": f"Playground Shop {n:02d}",
+                "merchant_id": item["id"],
+                "display_name": item["name"],
                 "defaults": {},
                 "pickup": {
-                    "pickup_address": f"Invented pickup street {n}, Playground Area {n:02d}",
-                    "pickup_branch_id": f"{shop_id}-branch",
+                    "pickup_address": item["pickup_address"],
+                    "pickup_branch_id": item["branch"],
                 },
                 "coordination_contact": {
                     "channel": "whatsapp",
-                    "recipient_reference": f"{shop_id}-owner",
+                    "recipient_reference": f"{item['id']}-owner",
                 },
             }
         )
         accounts.append(
             {
-                "actor_reference": f"{shop_id}-owner",
-                "actor_id": f"{shop_id}-actor",
+                "actor_reference": f"{item['id']}-owner",
+                "actor_id": f"{item['id']}-actor",
                 "entry_mode": "merchant",
-                "merchant_ids": [shop_id],
+                "merchant_ids": [item["id"]],
             }
         )
     accounts.append(
@@ -250,22 +521,22 @@ def pool_accounts(base: dict, count: int = POOL_SIZE) -> dict:
     return {"merchants": merchants, "accounts": accounts}
 
 
-def pool_branches(count: int = POOL_SIZE) -> str:
-    """The TOML tables giving each shop's branch its limits, manager and staff."""
+def pool_branches(company: dict) -> str:
+    """The TOML tables giving each branch its limits, manager and staff."""
     parts = []
-    for n in range(1, count + 1):
-        branch = f"{POOL_PREFIX}{n:02d}-branch"
+    for branch in company["branches"]:
+        manager = branch["manager"]["reference"]
         for table, recipient in (
-            ("pickup_recipients", f"synthetic:{POOL_PREFIX}{n:02d}-manager"),
-            ("branch_managers", f"synthetic:{POOL_PREFIX}{n:02d}-manager"),
-            ("branch_staff", f"synthetic:{POOL_PREFIX}{n:02d}-staff"),
+            ("pickup_recipients", manager),
+            ("branch_managers", manager),
+            ("branch_staff", branch["staff"][0]["reference"]),
         ):
             parts.append(
-                f'[[{table}]]\nbranch_id = "{branch}"\n'
+                f'[[{table}]]\nbranch_id = "{branch["id"]}"\n'
                 f'recipient = {{ channel = "whatsapp", recipient_reference = "{recipient}" }}\n'
             )
         parts.append(
-            f'[[coordination_limits]]\nbranch_id = "{branch}"\n'
+            f'[[coordination_limits]]\nbranch_id = "{branch["id"]}"\n'
             "late_limit_hours = 72\nno_action_limit_hours = 72\n"
         )
     return "\n".join(parts)
@@ -275,24 +546,32 @@ GRADER_NAME = "grader"
 # Published for the course graders (GA1, accepted risk GA2); only its hash is in the settings.
 GRADER_PASSWORD = "wasel-playground-2026"
 GRADER_SALT = "wasel-grader"
+BACKGROUND_ORDERS_PER_DAY = 150  # about a tenth of the real company's volume (GA6)
 HEADER = (
-    "# The hosted playground's settings (GA1-GA4), generated from service.toml by\n"
+    "# The hosted playground's settings (GA1-GA7), generated from service.toml by\n"
     "# `python -m wasel_runtime.playground write`; do not edit by hand. Supply\n"
     "# WASEL_SESSION_SECRET, WASEL_STAFF_ACCOUNTS and WASEL_PUBLIC_HOSTS through the environment.\n"
 )
 
 
-def pool_settings(base: str, count: int = POOL_SIZE) -> str:
+def pool_settings(base: str, company: dict) -> str:
     """`deploy/service.toml` turned into the hosted playground's settings."""
     from wasel_runtime.access import hash_password
 
-    names = ["fixture-merchant"] + [f"{POOL_PREFIX}{n:02d}" for n in range(1, count + 1)]
+    watched = ["fixture-merchant"] + [s["id"] for s in company["shops"] if s["playground"]]
     lines = []
     for line in base.splitlines():
         if line.startswith("accounts_file ="):
             line = 'accounts_file = "playground-accounts.json"'
+        elif line.startswith("geography_file ="):
+            line = 'geography_file = "playground-geography.json"'
         elif line.startswith("coordination_merchants ="):
-            line = "coordination_merchants = [" + ", ".join(f'"{n}"' for n in names) + "]"
+            line = (
+                "coordination_merchants = ["
+                + ", ".join(f'"{n}"' for n in watched)
+                + ']\nplayground_company = "playground-company.json"\n'
+                + f"background_orders_per_day = {BACKGROUND_ORDERS_PER_DAY}"
+            )
         lines.append(line)
     grader = hash_password(GRADER_PASSWORD, salt=GRADER_SALT)
     return (
@@ -302,24 +581,31 @@ def pool_settings(base: str, count: int = POOL_SIZE) -> str:
         + f'grader_name = "{GRADER_NAME}"\n'
         + f'grader_password_hash = "{grader}"\n'
         + "session_hours = 168\n\n"
-        + pool_branches(count)
+        + pool_branches(company)
     )
 
 
-def write(deploy: Path, examples: Path, count: int = POOL_SIZE) -> list[Path]:
-    """Write `deploy/playground-accounts.json` and `deploy/playground.toml`."""
+def _json(value) -> str:
+    return json.dumps(value, ensure_ascii=False, indent=1) + "\n"
+
+
+def write(deploy: Path, examples: Path) -> list[Path]:
+    """Write the hosted playground's settings, accounts, geography and company files."""
+    from wasel_runtime import playground_company
+
+    company = playground_company.build()
     base = json.loads((examples / "accounts.json").read_text(encoding="utf-8"))
-    accounts = deploy / "playground-accounts.json"
-    accounts.write_text(
-        json.dumps(pool_accounts(base, count), ensure_ascii=False, indent=1) + "\n",
-        encoding="utf-8",
-    )
-    settings = deploy / "playground.toml"
-    settings.write_text(
-        pool_settings((deploy / "service.toml").read_text(encoding="utf-8"), count),
-        encoding="utf-8",
-    )
-    return [accounts, settings]
+    files = {
+        deploy / "playground-company.json": _json(company),
+        deploy / "playground-accounts.json": _json(pool_accounts(base, company)),
+        deploy / "playground-geography.json": _json(playground_company.geography(company)),
+        deploy / "playground.toml": pool_settings(
+            (deploy / "service.toml").read_text(encoding="utf-8"), company
+        ),
+    }
+    for path, text in files.items():
+        path.write_text(text, encoding="utf-8")
+    return list(files)
 
 
 def main(argv=None) -> int:

@@ -776,13 +776,16 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
         raise ValueError("The test chat needs the local channel.")
     chat = TestChat(service, channel)
     Seen = Annotated[access.Viewer, Depends(local_only)]
-    grader_controls = {"run_now", "advance", "website_order", "delay", "cancel_rejected"}
+    grader_controls = {"run_now", "advance"}  # plus "scenario", the page's one-click stories
     fresh: dict[str, tuple[str, str]] = {}  # staff and local runs: shop -> where "Start fresh" was
 
     def posted(request: Request, x_wasel_token: str | None = Header(default=None)) -> None:
         _same_origin(request)
         if x_wasel_token is None or not hmac.compare_digest(x_wasel_token, token):
             raise HTTPException(status_code=403, detail="Reload the test chat page.")
+
+    def _senders(found, sim_since) -> set[str]:
+        return {s for _, s in playground.people(chat, found, sim_since) if s}
 
     def scope(viewer: access.Viewer, requested: str | None):
         """GA3: a grader works in the shop its session was given; staff may pick any shop, or
@@ -824,15 +827,16 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
         if not 0 < len(sender) <= 200:
             raise HTTPException(status_code=422, detail="Choose who is writing.")
         found, since, sim_since = scope(viewer, shop)
-        if found is not None and sender not in found.senders():
+        if found is not None and sender not in _senders(found, sim_since):
             raise HTTPException(status_code=403, detail="That person is not in your shop.")
         return chat.state(sender, found, since, sim_since)
 
     @app.post("/test-chat/event", dependencies=[Depends(posted)])
     def test_chat_event(viewer: Seen, event: ChannelEvent, shop: str | None = None) -> dict:
-        found, *_ = scope(viewer, shop)
+        found, _, sim_since = scope(viewer, shop)
         if found is not None and (
-            event.sender not in found.senders() or event.kind not in ("text", "tap", "menu")
+            event.sender not in _senders(found, sim_since)
+            or event.kind not in ("text", "tap", "menu")
         ):
             raise HTTPException(status_code=403, detail="That person is not in your shop.")
         if event.kind in ("text", "tap"):
@@ -852,16 +856,7 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
                 return playground.scenario(chat, found, str(body.get("name", "")))
             if action not in grader_controls:
                 raise ValueError("That control is not part of the playground.")
-            values = body | {
-                "merchant": found.merchant_id,
-                "driver": found.driver_reference,
-                "sender": found.owner,
-            }
-            if action in ("delay", "cancel_rejected"):
-                number = str(body.get("number") or "")
-                if number not in playground.orders(chat, found):
-                    raise ValueError("Choose one of your shop's orders.")
-            return {"result": chat.control(action, values)}
+            return {"result": chat.control(action, body)}
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
 

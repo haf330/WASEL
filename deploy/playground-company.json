@@ -1,0 +1,1419 @@
+{
+ "branches": [
+  {
+   "id": "beirut-moto",
+   "name": "Beirut Moto",
+   "routes": [
+    {
+     "id": "BM01",
+     "areas": [
+      "Achrafieh",
+      "Downtown Beirut"
+     ],
+     "driver": {
+      "reference": "driver-bm01",
+      "name": "Nadim Maalouf"
+     }
+    },
+    {
+     "id": "BM02",
+     "areas": [
+      "Gemmayzeh",
+      "Manara"
+     ],
+     "driver": {
+      "reference": "driver-bm02",
+      "name": "Fadi Hajj"
+     }
+    },
+    {
+     "id": "BM03",
+     "areas": [
+      "Mar Mikhael",
+      "Raouche"
+     ],
+     "driver": {
+      "reference": "driver-bm03",
+      "name": "Ali Kassab"
+     }
+    },
+    {
+     "id": "BM04",
+     "areas": [
+      "Hamra",
+      "Zarif"
+     ],
+     "driver": {
+      "reference": "driver-bm04",
+      "name": "Charbel Najjar"
+     }
+    },
+    {
+     "id": "BM05",
+     "areas": [
+      "Ras Beirut",
+      "Sodeco"
+     ],
+     "driver": {
+      "reference": "driver-bm05",
+      "name": "Omar Ghanem"
+     }
+    },
+    {
+     "id": "BM06",
+     "areas": [
+      "Verdun",
+      "Karantina"
+     ],
+     "driver": {
+      "reference": "driver-bm06",
+      "name": "Imad Zein"
+     }
+    },
+    {
+     "id": "BM07",
+     "areas": [
+      "Mazraa",
+      "Saifi"
+     ],
+     "driver": {
+      "reference": "driver-bm07",
+      "name": "Ibrahim Daher"
+     }
+    },
+    {
+     "id": "BM08",
+     "areas": [
+      "Tariq El Jdideh",
+      "Ain El Mreisseh"
+     ],
+     "driver": {
+      "reference": "driver-bm08",
+      "name": "Ibrahim Sabbagh"
+     }
+    },
+    {
+     "id": "BM09",
+     "areas": [
+      "Badaro",
+      "Koraytem"
+     ],
+     "driver": {
+      "reference": "driver-bm09",
+      "name": "Ziyad Assaf"
+     }
+    },
+    {
+     "id": "BM10",
+     "areas": [
+      "Furn El Chebbak",
+      "Msaytbeh"
+     ],
+     "driver": {
+      "reference": "driver-bm10",
+      "name": "Anthony Sleiman"
+     }
+    },
+    {
+     "id": "BM11",
+     "areas": [
+      "Ain El Remmaneh",
+      "Basta"
+     ],
+     "driver": {
+      "reference": "driver-bm11",
+      "name": "Sami Aoun"
+     }
+    },
+    {
+     "id": "BM12",
+     "areas": [
+      "Bourj Hammoud",
+      "Mousseitbeh"
+     ],
+     "driver": {
+      "reference": "driver-bm12",
+      "name": "Kamal Zein"
+     }
+    },
+    {
+     "id": "BM13",
+     "areas": [
+      "Sin El Fil",
+      "Geitawi"
+     ],
+     "driver": {
+      "reference": "driver-bm13",
+      "name": "Omar Jaber"
+     }
+    },
+    {
+     "id": "BM14",
+     "areas": [
+      "Dekwaneh",
+      "Rmeil"
+     ],
+     "driver": {
+      "reference": "driver-bm14",
+      "name": "Ziyad Moussa"
+     }
+    },
+    {
+     "id": "BM15",
+     "areas": [
+      "Ras El Nabeh",
+      "Daoura"
+     ],
+     "driver": {
+      "reference": "driver-bm15",
+      "name": "Antoine Assaf"
+     }
+    }
+   ],
+   "extra_drivers": [
+    {
+     "reference": "driver-bmx1",
+     "name": "Wissam Saade"
+    },
+    {
+     "reference": "driver-bmx2",
+     "name": "Majed Najjar"
+    },
+    {
+     "reference": "driver-bmx3",
+     "name": "Karim Chahine"
+    },
+    {
+     "reference": "driver-bmx4",
+     "name": "Joe Tannous"
+    },
+    {
+     "reference": "driver-bmx5",
+     "name": "Samir Daher"
+    },
+    {
+     "reference": "driver-bmx6",
+     "name": "Hadi Sleiman"
+    },
+    {
+     "reference": "driver-bmx7",
+     "name": "Youssef Atallah"
+    },
+    {
+     "reference": "driver-bmx8",
+     "name": "Youssef Sabbagh"
+    },
+    {
+     "reference": "driver-bmx9",
+     "name": "Kamal Maalouf"
+    }
+   ],
+   "manager": {
+    "reference": "synthetic:manager-beirut-moto",
+    "name": "Nadine Hajj"
+   },
+   "staff": [
+    {
+     "reference": "synthetic:staff-beirut-moto-1",
+     "name": "Nadine Yammine"
+    },
+    {
+     "reference": "synthetic:staff-beirut-moto-2",
+     "name": "Rami Chamoun"
+    }
+   ]
+  },
+  {
+   "id": "beirut-cars",
+   "name": "Beirut Cars",
+   "routes": [
+    {
+     "id": "BC01",
+     "areas": [
+      "Hazmieh",
+      "Antelias",
+      "Laylakeh"
+     ],
+     "driver": {
+      "reference": "driver-bc01",
+      "name": "Hadi Saade"
+     }
+    },
+    {
+     "id": "BC02",
+     "areas": [
+      "Baabda",
+      "Zalka",
+      "Burj El Barajneh"
+     ],
+     "driver": {
+      "reference": "driver-bc02",
+      "name": "Ibrahim Rizk"
+     }
+    },
+    {
+     "id": "BC03",
+     "areas": [
+      "Hadath",
+      "Jdeideh"
+     ],
+     "driver": {
+      "reference": "driver-bc03",
+      "name": "Ibrahim Hajj"
+     }
+    },
+    {
+     "id": "BC04",
+     "areas": [
+      "Chiyah",
+      "Fanar"
+     ],
+     "driver": {
+      "reference": "driver-bc04",
+      "name": "Majed Bitar"
+     }
+    },
+    {
+     "id": "BC05",
+     "areas": [
+      "Ghobeiry",
+      "Mansourieh"
+     ],
+     "driver": {
+      "reference": "driver-bc05",
+      "name": "Fouad Chamoun"
+     }
+    },
+    {
+     "id": "BC06",
+     "areas": [
+      "Haret Hreik",
+      "Broummana"
+     ],
+     "driver": {
+      "reference": "driver-bc06",
+      "name": "Tarek Srour"
+     }
+    },
+    {
+     "id": "BC07",
+     "areas": [
+      "Bir Hassan",
+      "Beit Mery"
+     ],
+     "driver": {
+      "reference": "driver-bc07",
+      "name": "Bilal Kassab"
+     }
+    },
+    {
+     "id": "BC08",
+     "areas": [
+      "Jnah",
+      "Bikfaya"
+     ],
+     "driver": {
+      "reference": "driver-bc08",
+      "name": "Ziyad Fares"
+     }
+    },
+    {
+     "id": "BC09",
+     "areas": [
+      "Khaldeh",
+      "Naccache"
+     ],
+     "driver": {
+      "reference": "driver-bc09",
+      "name": "Khaled Najjar"
+     }
+    },
+    {
+     "id": "BC10",
+     "areas": [
+      "Choueifat",
+      "Rabieh"
+     ],
+     "driver": {
+      "reference": "driver-bc10",
+      "name": "Wissam Chahine"
+     }
+    },
+    {
+     "id": "BC11",
+     "areas": [
+      "Aramoun",
+      "Mtayleb"
+     ],
+     "driver": {
+      "reference": "driver-bc11",
+      "name": "Youssef Moussa"
+     }
+    },
+    {
+     "id": "BC12",
+     "areas": [
+      "Bchamoun",
+      "Ain Saadeh"
+     ],
+     "driver": {
+      "reference": "driver-bc12",
+      "name": "Rony Mansour"
+     }
+    },
+    {
+     "id": "BC13",
+     "areas": [
+      "Dbayeh",
+      "Bsalim"
+     ],
+     "driver": {
+      "reference": "driver-bc13",
+      "name": "Georges Jaber"
+     }
+    },
+    {
+     "id": "BC14",
+     "areas": [
+      "Jal El Dib",
+      "Kfarshima"
+     ],
+     "driver": {
+      "reference": "driver-bc14",
+      "name": "Georges Yammine"
+     }
+    }
+   ],
+   "extra_drivers": [
+    {
+     "reference": "driver-bcx1",
+     "name": "Georges Harb"
+    },
+    {
+     "reference": "driver-bcx2",
+     "name": "Ali Khoury"
+    },
+    {
+     "reference": "driver-bcx3",
+     "name": "Firas Salameh"
+    },
+    {
+     "reference": "driver-bcx4",
+     "name": "Firas Jaber"
+    },
+    {
+     "reference": "driver-bcx5",
+     "name": "Bilal Hobeika"
+    },
+    {
+     "reference": "driver-bcx6",
+     "name": "Khaled Fares"
+    },
+    {
+     "reference": "driver-bcx7",
+     "name": "Rami Sabbagh"
+    },
+    {
+     "reference": "driver-bcx8",
+     "name": "Fadi Yammine"
+    }
+   ],
+   "manager": {
+    "reference": "synthetic:manager-beirut-cars",
+    "name": "Mahmoud Daher"
+   },
+   "staff": [
+    {
+     "reference": "synthetic:staff-beirut-cars-1",
+     "name": "Layal Salameh"
+    },
+    {
+     "reference": "synthetic:staff-beirut-cars-2",
+     "name": "Firas Hamdan"
+    }
+   ]
+  },
+  {
+   "id": "keserwan",
+   "name": "Keserwan",
+   "routes": [
+    {
+     "id": "KS01",
+     "areas": [
+      "Jounieh",
+      "Adma",
+      "Nahr Ibrahim"
+     ],
+     "driver": {
+      "reference": "driver-ks01",
+      "name": "Bassel Fares"
+     }
+    },
+    {
+     "id": "KS02",
+     "areas": [
+      "Kaslik",
+      "Harissa",
+      "Tabarja"
+     ],
+     "driver": {
+      "reference": "driver-ks02",
+      "name": "Hadi Bitar"
+     }
+    },
+    {
+     "id": "KS03",
+     "areas": [
+      "Zouk Mosbeh",
+      "Ajaltoun",
+      "Safra"
+     ],
+     "driver": {
+      "reference": "driver-ks03",
+      "name": "Fouad Saade"
+     }
+    },
+    {
+     "id": "KS04",
+     "areas": [
+      "Zouk Mikael",
+      "Faqra",
+      "Ballouneh"
+     ],
+     "driver": {
+      "reference": "driver-ks04",
+      "name": "Ziad Saade"
+     }
+    },
+    {
+     "id": "KS05",
+     "areas": [
+      "Ghazir",
+      "Jbeil",
+      "Achkout"
+     ],
+     "driver": {
+      "reference": "driver-ks05",
+      "name": "Joe Haddad"
+     }
+    },
+    {
+     "id": "KS06",
+     "areas": [
+      "Sarba",
+      "Amchit",
+      "Raifoun"
+     ],
+     "driver": {
+      "reference": "driver-ks06",
+      "name": "Malek Nassar"
+     }
+    }
+   ],
+   "extra_drivers": [
+    {
+     "reference": "driver-ksx1",
+     "name": "Hadi Moussa"
+    },
+    {
+     "reference": "driver-ksx2",
+     "name": "Samir Awad"
+    },
+    {
+     "reference": "driver-ksx3",
+     "name": "Elie Yammine"
+    },
+    {
+     "reference": "driver-ksx4",
+     "name": "Nabil Aoun"
+    }
+   ],
+   "manager": {
+    "reference": "synthetic:manager-keserwan",
+    "name": "Yara Maalouf"
+   },
+   "staff": [
+    {
+     "reference": "synthetic:staff-keserwan-1",
+     "name": "Carla Kassab"
+    },
+    {
+     "reference": "synthetic:staff-keserwan-2",
+     "name": "Khaled Nassar"
+    }
+   ]
+  },
+  {
+   "id": "jiyeh",
+   "name": "Jiyeh",
+   "routes": [
+    {
+     "id": "JY01",
+     "areas": [
+      "Jiyeh",
+      "Barja",
+      "Deir El Qamar",
+      "Bhamdoun"
+     ],
+     "driver": {
+      "reference": "driver-jy01",
+      "name": "Karim Jaber"
+     }
+    },
+    {
+     "id": "JY02",
+     "areas": [
+      "Damour",
+      "Chhim",
+      "Baakline"
+     ],
+     "driver": {
+      "reference": "driver-jy02",
+      "name": "Antoine Azar"
+     }
+    },
+    {
+     "id": "JY03",
+     "areas": [
+      "Naameh",
+      "Beiteddine",
+      "Aley"
+     ],
+     "driver": {
+      "reference": "driver-jy03",
+      "name": "Karim Maalouf"
+     }
+    }
+   ],
+   "extra_drivers": [
+    {
+     "reference": "driver-jyx1",
+     "name": "Imad Najjar"
+    },
+    {
+     "reference": "driver-jyx2",
+     "name": "Walid Moussa"
+    }
+   ],
+   "manager": {
+    "reference": "synthetic:manager-jiyeh",
+    "name": "Ziyad Srour"
+   },
+   "staff": [
+    {
+     "reference": "synthetic:staff-jiyeh-1",
+     "name": "Dana Fares"
+    },
+    {
+     "reference": "synthetic:staff-jiyeh-2",
+     "name": "Mahmoud Hajj"
+    }
+   ]
+  },
+  {
+   "id": "ghazieh",
+   "name": "Ghazieh",
+   "routes": [
+    {
+     "id": "GZ01",
+     "areas": [
+      "Saida",
+      "Nabatieh",
+      "Marjayoun"
+     ],
+     "driver": {
+      "reference": "driver-gz01",
+      "name": "Nadim Awad"
+     }
+    },
+    {
+     "id": "GZ02",
+     "areas": [
+      "Ghazieh",
+      "Tyre",
+      "Bint Jbeil"
+     ],
+     "driver": {
+      "reference": "driver-gz02",
+      "name": "Elie Haddad"
+     }
+    },
+    {
+     "id": "GZ03",
+     "areas": [
+      "Abra",
+      "Jezzine"
+     ],
+     "driver": {
+      "reference": "driver-gz03",
+      "name": "Rami Azar"
+     }
+    },
+    {
+     "id": "GZ04",
+     "areas": [
+      "Haret Saida",
+      "Ain El Delb"
+     ],
+     "driver": {
+      "reference": "driver-gz04",
+      "name": "Ibrahim Khoury"
+     }
+    },
+    {
+     "id": "GZ05",
+     "areas": [
+      "Maghdouche",
+      "Miyeh W Miyeh"
+     ],
+     "driver": {
+      "reference": "driver-gz05",
+      "name": "Joe Mansour"
+     }
+    },
+    {
+     "id": "GZ06",
+     "areas": [
+      "Sarafand",
+      "Adloun"
+     ],
+     "driver": {
+      "reference": "driver-gz06",
+      "name": "Malek Ghanem"
+     }
+    },
+    {
+     "id": "GZ07",
+     "areas": [
+      "Zahrani",
+      "Kfar Remen"
+     ],
+     "driver": {
+      "reference": "driver-gz07",
+      "name": "Walid Zein"
+     }
+    }
+   ],
+   "extra_drivers": [
+    {
+     "reference": "driver-gzx1",
+     "name": "Nadim Chahine"
+    },
+    {
+     "reference": "driver-gzx2",
+     "name": "Joe Azar"
+    },
+    {
+     "reference": "driver-gzx3",
+     "name": "Malek Zein"
+    },
+    {
+     "reference": "driver-gzx4",
+     "name": "Malek Daher"
+    }
+   ],
+   "manager": {
+    "reference": "synthetic:manager-ghazieh",
+    "name": "Joelle Harb"
+   },
+   "staff": [
+    {
+     "reference": "synthetic:staff-ghazieh-1",
+     "name": "Rita Bitar"
+    },
+    {
+     "reference": "synthetic:staff-ghazieh-2",
+     "name": "Elie Jaber"
+    }
+   ]
+  },
+  {
+   "id": "bekaa",
+   "name": "Bekaa",
+   "routes": [
+    {
+     "id": "BQ01",
+     "areas": [
+      "Zahle",
+      "Hermel",
+      "Kamed El Lawz"
+     ],
+     "driver": {
+      "reference": "driver-bq01",
+      "name": "Nabil Zein"
+     }
+    },
+    {
+     "id": "BQ02",
+     "areas": [
+      "Chtaura",
+      "Jeb Jannine",
+      "Sohmor"
+     ],
+     "driver": {
+      "reference": "driver-bq02",
+      "name": "Hassan Najjar"
+     }
+    },
+    {
+     "id": "BQ03",
+     "areas": [
+      "Bar Elias",
+      "Qab Elias"
+     ],
+     "driver": {
+      "reference": "driver-bq03",
+      "name": "Nabil Sleiman"
+     }
+    },
+    {
+     "id": "BQ04",
+     "areas": [
+      "Majdal Anjar",
+      "Saadnayel"
+     ],
+     "driver": {
+      "reference": "driver-bq04",
+      "name": "Antoine Najjar"
+     }
+    },
+    {
+     "id": "BQ05",
+     "areas": [
+      "Taalabaya",
+      "Ferzol"
+     ],
+     "driver": {
+      "reference": "driver-bq05",
+      "name": "Firas Hobeika"
+     }
+    },
+    {
+     "id": "BQ06",
+     "areas": [
+      "Rayak",
+      "Machghara"
+     ],
+     "driver": {
+      "reference": "driver-bq06",
+      "name": "Jad Kassab"
+     }
+    },
+    {
+     "id": "BQ07",
+     "areas": [
+      "Baalbek",
+      "Anjar"
+     ],
+     "driver": {
+      "reference": "driver-bq07",
+      "name": "Majed Zein"
+     }
+    }
+   ],
+   "extra_drivers": [
+    {
+     "reference": "driver-bqx1",
+     "name": "Charbel Saade"
+    },
+    {
+     "reference": "driver-bqx2",
+     "name": "Youssef Tannous"
+    },
+    {
+     "reference": "driver-bqx3",
+     "name": "Nabil Sabbagh"
+    },
+    {
+     "reference": "driver-bqx4",
+     "name": "Nabil Nassar"
+    }
+   ],
+   "manager": {
+    "reference": "synthetic:manager-bekaa",
+    "name": "Bassel Hobeika"
+   },
+   "staff": [
+    {
+     "reference": "synthetic:staff-bekaa-1",
+     "name": "Lina Haddad"
+    },
+    {
+     "reference": "synthetic:staff-bekaa-2",
+     "name": "Nadim Mansour"
+    }
+   ]
+  },
+  {
+   "id": "tripoli",
+   "name": "Tripoli",
+   "routes": [
+    {
+     "id": "TR01",
+     "areas": [
+      "Tripoli",
+      "Halba"
+     ],
+     "driver": {
+      "reference": "driver-tr01",
+      "name": "Kamal Karam"
+     }
+    },
+    {
+     "id": "TR02",
+     "areas": [
+      "El Mina",
+      "Akkar El Atika"
+     ],
+     "driver": {
+      "reference": "driver-tr02",
+      "name": "Joe Aoun"
+     }
+    },
+    {
+     "id": "TR03",
+     "areas": [
+      "Dam Wal Farz",
+      "Minyeh"
+     ],
+     "driver": {
+      "reference": "driver-tr03",
+      "name": "Hassan Atallah"
+     }
+    },
+    {
+     "id": "TR04",
+     "areas": [
+      "Abou Samra",
+      "Bechmizzine"
+     ],
+     "driver": {
+      "reference": "driver-tr04",
+      "name": "Majed Hobeika"
+     }
+    },
+    {
+     "id": "TR05",
+     "areas": [
+      "Bahsas",
+      "Amioun"
+     ],
+     "driver": {
+      "reference": "driver-tr05",
+      "name": "Nabil Chahine"
+     }
+    },
+    {
+     "id": "TR06",
+     "areas": [
+      "Koura",
+      "Ehden"
+     ],
+     "driver": {
+      "reference": "driver-tr06",
+      "name": "Tarek Hajj"
+     }
+    },
+    {
+     "id": "TR07",
+     "areas": [
+      "Batroun",
+      "Bebnine"
+     ],
+     "driver": {
+      "reference": "driver-tr07",
+      "name": "Jad Atallah"
+     }
+    },
+    {
+     "id": "TR08",
+     "areas": [
+      "Chekka",
+      "Kfarhazir"
+     ],
+     "driver": {
+      "reference": "driver-tr08",
+      "name": "Kamal Chamoun"
+     }
+    },
+    {
+     "id": "TR09",
+     "areas": [
+      "Zgharta",
+      "Qalamoun"
+     ],
+     "driver": {
+      "reference": "driver-tr09",
+      "name": "Walid Jaber"
+     }
+    }
+   ],
+   "extra_drivers": [
+    {
+     "reference": "driver-trx1",
+     "name": "Joe Ghanem"
+    },
+    {
+     "reference": "driver-trx2",
+     "name": "Nadim Saade"
+    },
+    {
+     "reference": "driver-trx3",
+     "name": "Tarek Rizk"
+    },
+    {
+     "reference": "driver-trx4",
+     "name": "Elie Azar"
+    }
+   ],
+   "manager": {
+    "reference": "synthetic:manager-tripoli",
+    "name": "Rita Aoun"
+   },
+   "staff": [
+    {
+     "reference": "synthetic:staff-tripoli-1",
+     "name": "Tala Fares"
+    },
+    {
+     "reference": "synthetic:staff-tripoli-2",
+     "name": "Ali Haddad"
+    }
+   ]
+  }
+ ],
+ "shops": [
+  {
+   "id": "shop-01",
+   "name": "Samir's Cosmetics",
+   "owner": "Samir Sleiman",
+   "playground": true,
+   "branch": "beirut-moto",
+   "pickup_address": "Pharmacy Street, Ain El Mreisseh"
+  },
+  {
+   "id": "shop-02",
+   "name": "Hiba's Shoes",
+   "owner": "Hiba Najjar",
+   "playground": true,
+   "branch": "beirut-cars",
+   "pickup_address": "Main Street, Beit Mery"
+  },
+  {
+   "id": "shop-03",
+   "name": "Bassel's Phone Accessories",
+   "owner": "Bassel Jaber",
+   "playground": true,
+   "branch": "keserwan",
+   "pickup_address": "Main Street, Zouk Mikael"
+  },
+  {
+   "id": "shop-04",
+   "name": "Rony's Kids Clothes",
+   "owner": "Rony Chamoun",
+   "playground": true,
+   "branch": "jiyeh",
+   "pickup_address": "Bakery Street, Chhim"
+  },
+  {
+   "id": "shop-05",
+   "name": "Layal's Perfumes",
+   "owner": "Layal Khoury",
+   "playground": true,
+   "branch": "ghazieh",
+   "pickup_address": "Mosque Street, Maghdouche"
+  },
+  {
+   "id": "shop-06",
+   "name": "Hiba's Home Decor",
+   "owner": "Hiba Bitar",
+   "playground": true,
+   "branch": "bekaa",
+   "pickup_address": "Bakery Street, Taalabaya"
+  },
+  {
+   "id": "shop-07",
+   "name": "Walid's Sweets",
+   "owner": "Walid Fares",
+   "playground": true,
+   "branch": "tripoli",
+   "pickup_address": "Church Street, Akkar El Atika"
+  },
+  {
+   "id": "shop-08",
+   "name": "Ibrahim's Books",
+   "owner": "Ibrahim Awad",
+   "playground": true,
+   "branch": "beirut-moto",
+   "pickup_address": "Main Street, Koraytem"
+  },
+  {
+   "id": "shop-09",
+   "name": "Sami's Sportswear",
+   "owner": "Sami Mansour",
+   "playground": true,
+   "branch": "beirut-cars",
+   "pickup_address": "Bakery Street, Mansourieh"
+  },
+  {
+   "id": "shop-10",
+   "name": "Rita's Jewelry",
+   "owner": "Rita Khoury",
+   "playground": true,
+   "branch": "keserwan",
+   "pickup_address": "Mosque Street, Faqra"
+  },
+  {
+   "id": "shop-11",
+   "name": "Fadi's Pet Supplies",
+   "owner": "Fadi Chamoun",
+   "playground": true,
+   "branch": "jiyeh",
+   "pickup_address": "Main Street, Barja"
+  },
+  {
+   "id": "shop-12",
+   "name": "Bilal's Electronics",
+   "owner": "Bilal Jaber",
+   "playground": true,
+   "branch": "ghazieh",
+   "pickup_address": "Bakery Street, Jezzine"
+  },
+  {
+   "id": "shop-13",
+   "name": "Nour's Bags",
+   "owner": "Nour Hajj",
+   "playground": true,
+   "branch": "bekaa",
+   "pickup_address": "Pharmacy Street, Bar Elias"
+  },
+  {
+   "id": "shop-14",
+   "name": "Antoine's Organic Food",
+   "owner": "Antoine Yammine",
+   "playground": true,
+   "branch": "tripoli",
+   "pickup_address": "School Street, Qalamoun"
+  },
+  {
+   "id": "shop-15",
+   "name": "Lina's Flowers",
+   "owner": "Lina Bitar",
+   "playground": true,
+   "branch": "beirut-moto",
+   "pickup_address": "Bakery Street, Sin El Fil"
+  },
+  {
+   "id": "shop-16",
+   "name": "Bilal's Toys",
+   "owner": "Bilal Hajj",
+   "playground": true,
+   "branch": "beirut-cars",
+   "pickup_address": "Bakery Street, Jnah"
+  },
+  {
+   "id": "shop-17",
+   "name": "Rita's Watches",
+   "owner": "Rita Hajj",
+   "playground": true,
+   "branch": "keserwan",
+   "pickup_address": "Highway Road, Adma"
+  },
+  {
+   "id": "shop-18",
+   "name": "Walid's Coffee",
+   "owner": "Walid Atallah",
+   "playground": true,
+   "branch": "jiyeh",
+   "pickup_address": "Old Road, Naameh"
+  },
+  {
+   "id": "shop-19",
+   "name": "Lara's Abayas",
+   "owner": "Lara Yammine",
+   "playground": true,
+   "branch": "ghazieh",
+   "pickup_address": "Market Street, Jezzine"
+  },
+  {
+   "id": "shop-20",
+   "name": "Mira's Gifts",
+   "owner": "Mira Bitar",
+   "playground": true,
+   "branch": "bekaa",
+   "pickup_address": "Bakery Street, Kamed El Lawz"
+  },
+  {
+   "id": "shop-21",
+   "name": "Ziyad's Cosmetics",
+   "owner": "Ziyad Najjar",
+   "playground": true,
+   "branch": "tripoli",
+   "pickup_address": "Mosque Street, El Mina"
+  },
+  {
+   "id": "shop-22",
+   "name": "Tala's Shoes",
+   "owner": "Tala Srour",
+   "playground": true,
+   "branch": "beirut-moto",
+   "pickup_address": "Main Street, Ain El Mreisseh"
+  },
+  {
+   "id": "shop-23",
+   "name": "Hadi's Phone Accessories",
+   "owner": "Hadi Hobeika",
+   "playground": true,
+   "branch": "beirut-cars",
+   "pickup_address": "School Street, Jal El Dib"
+  },
+  {
+   "id": "shop-24",
+   "name": "Jana's Kids Clothes",
+   "owner": "Jana Yammine",
+   "playground": true,
+   "branch": "keserwan",
+   "pickup_address": "Square, Ballouneh"
+  },
+  {
+   "id": "shop-25",
+   "name": "Omar's Perfumes",
+   "owner": "Omar Haddad",
+   "playground": true,
+   "branch": "jiyeh",
+   "pickup_address": "Pharmacy Street, Aley"
+  },
+  {
+   "id": "shop-26",
+   "name": "Ziyad's Home Decor",
+   "owner": "Ziyad Yammine",
+   "playground": true,
+   "branch": "ghazieh",
+   "pickup_address": "Pharmacy Street, Haret Saida"
+  },
+  {
+   "id": "shop-27",
+   "name": "Carla's Sweets",
+   "owner": "Carla Moussa",
+   "playground": true,
+   "branch": "bekaa",
+   "pickup_address": "Main Street, Hermel"
+  },
+  {
+   "id": "shop-28",
+   "name": "Sami's Books",
+   "owner": "Sami Hamdan",
+   "playground": true,
+   "branch": "tripoli",
+   "pickup_address": "Highway Road, Chekka"
+  },
+  {
+   "id": "shop-29",
+   "name": "Bilal's Sportswear",
+   "owner": "Bilal Bitar",
+   "playground": true,
+   "branch": "beirut-moto",
+   "pickup_address": "Church Street, Hamra"
+  },
+  {
+   "id": "shop-30",
+   "name": "Lina's Jewelry",
+   "owner": "Lina Chamoun",
+   "playground": true,
+   "branch": "beirut-cars",
+   "pickup_address": "Highway Road, Rabieh"
+  },
+  {
+   "id": "store-01",
+   "name": "Nabil's Pet Supplies",
+   "owner": "Nabil Bitar",
+   "playground": false,
+   "branch": "keserwan",
+   "pickup_address": "School Street, Amchit"
+  },
+  {
+   "id": "store-02",
+   "name": "Imad's Electronics",
+   "owner": "Imad Karam",
+   "playground": false,
+   "branch": "jiyeh",
+   "pickup_address": "Main Street, Naameh"
+  },
+  {
+   "id": "store-03",
+   "name": "Rami's Bags",
+   "owner": "Rami Haddad",
+   "playground": false,
+   "branch": "ghazieh",
+   "pickup_address": "Mosque Street, Ghazieh"
+  },
+  {
+   "id": "store-04",
+   "name": "Wissam's Organic Food",
+   "owner": "Wissam Haddad",
+   "playground": false,
+   "branch": "bekaa",
+   "pickup_address": "Highway Road, Zahle"
+  },
+  {
+   "id": "store-05",
+   "name": "Lara's Flowers",
+   "owner": "Lara Najjar",
+   "playground": false,
+   "branch": "tripoli",
+   "pickup_address": "School Street, Qalamoun"
+  },
+  {
+   "id": "store-06",
+   "name": "Dana's Toys",
+   "owner": "Dana Karam",
+   "playground": false,
+   "branch": "beirut-moto",
+   "pickup_address": "Bakery Street, Sodeco"
+  },
+  {
+   "id": "store-07",
+   "name": "Sami's Watches",
+   "owner": "Sami Sleiman",
+   "playground": false,
+   "branch": "beirut-cars",
+   "pickup_address": "Bakery Street, Naccache"
+  },
+  {
+   "id": "store-08",
+   "name": "Fouad's Coffee",
+   "owner": "Fouad Sleiman",
+   "playground": false,
+   "branch": "keserwan",
+   "pickup_address": "School Street, Faqra"
+  },
+  {
+   "id": "store-09",
+   "name": "Ziad's Abayas",
+   "owner": "Ziad Hamdan",
+   "playground": false,
+   "branch": "jiyeh",
+   "pickup_address": "Market Street, Damour"
+  },
+  {
+   "id": "store-10",
+   "name": "Zeina's Gifts",
+   "owner": "Zeina Awad",
+   "playground": false,
+   "branch": "ghazieh",
+   "pickup_address": "Main Street, Jezzine"
+  },
+  {
+   "id": "store-11",
+   "name": "Karim's Cosmetics",
+   "owner": "Karim Azar",
+   "playground": false,
+   "branch": "bekaa",
+   "pickup_address": "Old Road, Zahle"
+  },
+  {
+   "id": "store-12",
+   "name": "Rana's Shoes",
+   "owner": "Rana Aoun",
+   "playground": false,
+   "branch": "tripoli",
+   "pickup_address": "Pharmacy Street, Tripoli"
+  },
+  {
+   "id": "store-13",
+   "name": "Jana's Phone Accessories",
+   "owner": "Jana Hobeika",
+   "playground": false,
+   "branch": "beirut-moto",
+   "pickup_address": "Mosque Street, Rmeil"
+  },
+  {
+   "id": "store-14",
+   "name": "Charbel's Kids Clothes",
+   "owner": "Charbel Hobeika",
+   "playground": false,
+   "branch": "beirut-cars",
+   "pickup_address": "Church Street, Broummana"
+  },
+  {
+   "id": "store-15",
+   "name": "Rita's Perfumes",
+   "owner": "Rita Rizk",
+   "playground": false,
+   "branch": "keserwan",
+   "pickup_address": "Pharmacy Street, Amchit"
+  },
+  {
+   "id": "store-16",
+   "name": "Marwan's Home Decor",
+   "owner": "Marwan Sabbagh",
+   "playground": false,
+   "branch": "jiyeh",
+   "pickup_address": "Bakery Street, Aley"
+  },
+  {
+   "id": "store-17",
+   "name": "Yara's Sweets",
+   "owner": "Yara Yammine",
+   "playground": false,
+   "branch": "ghazieh",
+   "pickup_address": "Highway Road, Jezzine"
+  },
+  {
+   "id": "store-18",
+   "name": "Rima's Books",
+   "owner": "Rima Mansour",
+   "playground": false,
+   "branch": "bekaa",
+   "pickup_address": "Pharmacy Street, Machghara"
+  },
+  {
+   "id": "store-19",
+   "name": "Rana's Sportswear",
+   "owner": "Rana Nassar",
+   "playground": false,
+   "branch": "tripoli",
+   "pickup_address": "School Street, Chekka"
+  },
+  {
+   "id": "store-20",
+   "name": "Firas's Jewelry",
+   "owner": "Firas Khoury",
+   "playground": false,
+   "branch": "beirut-moto",
+   "pickup_address": "Square, Msaytbeh"
+  },
+  {
+   "id": "store-21",
+   "name": "Ghina's Pet Supplies",
+   "owner": "Ghina Sleiman",
+   "playground": false,
+   "branch": "beirut-cars",
+   "pickup_address": "Bakery Street, Ghobeiry"
+  },
+  {
+   "id": "store-22",
+   "name": "Tarek's Electronics",
+   "owner": "Tarek Saade",
+   "playground": false,
+   "branch": "keserwan",
+   "pickup_address": "School Street, Achkout"
+  },
+  {
+   "id": "store-23",
+   "name": "Jana's Bags",
+   "owner": "Jana Aoun",
+   "playground": false,
+   "branch": "jiyeh",
+   "pickup_address": "Market Street, Baakline"
+  },
+  {
+   "id": "store-24",
+   "name": "Malek's Organic Food",
+   "owner": "Malek Fares",
+   "playground": false,
+   "branch": "ghazieh",
+   "pickup_address": "Bakery Street, Kfar Remen"
+  }
+ ]
+}

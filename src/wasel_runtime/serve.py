@@ -328,7 +328,28 @@ def serve(settings, args) -> int:
             frinzo=frinzo,
         )
         service.frinzo = frinzo  # the operations page lists its problems
+        if settings.service.background_orders_per_day and settings.service.playground_company:
+            _start_background(service)
         log.info("Starting WASEL service on %s:%s (test_chat=%s)", host, port, test_chat)
         # The server starts and stops the service's worker and timers with itself.
         uvicorn.run(app, host=host, port=port, log_level=log_level, access_log=False)
     return 0
+
+
+def _start_background(service) -> None:
+    """GA6: the rest of the pretend company keeps working, every 30 seconds."""
+    import threading
+    import time
+
+    from wasel_runtime import playground
+
+    def run() -> None:
+        while True:
+            try:
+                playground.background_tick(service)
+            except Exception:
+                log.exception("background company activity failed; trying again")
+            time.sleep(30)
+
+    threading.Thread(target=run, name="playground-background", daemon=True).start()
+    log.info("Background company activity on")
