@@ -66,6 +66,10 @@ def strict_schema(value):
         return [strict_schema(v) for v in value]
     if not isinstance(value, dict):
         return value
+    if "$ref" in value:
+        # OpenAI's strict format allows nothing beside a reference ("$ref cannot have keywords
+        # {'description'}"); Pydantic puts a field's description there (owner, 2026-11-26).
+        return {"$ref": value["$ref"]}
     value = {k: strict_schema(v) for k, v in value.items() if k not in {"default", "title"}}
     if value.get("type") == "object":
         value["additionalProperties"] = False
