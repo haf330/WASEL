@@ -38,6 +38,7 @@ import ipaddress
 import logging
 import secrets
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -45,7 +46,7 @@ from uuid import UUID
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from wasel_core.conversation.front_door import Incoming
@@ -228,7 +229,8 @@ def _add_sign_in(app, service, sessions, token) -> None:
         if role == access.GRADER:
             leased = await run_in_threadpool(playground.lease, service, name)
             if leased is not None:
-                viewer = access.Viewer(name=name, role=role, shop=leased[0], since=leased[1])
+                shop, since, sim_since = leased
+                viewer = access.Viewer(name, role, shop=shop, since=since, sim_since=sim_since)
         response = RedirectResponse(_next_page(form.get("next"), viewer), status_code=303)
         response.set_cookie(
             access.COOKIE,
@@ -649,7 +651,7 @@ def create_app(
         return RedirectResponse(page + "?" + urlencode({"result": message}), status_code=303)
 
     if test_chat:
-        _add_test_chat(app, service, channel, token, test_sender, local_only)
+        _add_test_chat(app, service, channel, token, test_sender, local_only, sessions)
     else:
         _add_playground_off(app, local_only)
     if whatsapp is not None:
@@ -765,7 +767,7 @@ def _add_playground_off(app, local_only) -> None:
         return playground_page.off(BASE_STYLE)
 
 
-def _add_test_chat(app, service, channel, token, sender, local_only) -> None:
+def _add_test_chat(app, service, channel, token, sender, local_only, sessions=None) -> None:
     from wasel_runtime import playground, playground_page
     from wasel_runtime.test_chat import TestChat
     from wasel_runtime.test_chat_page import render as render_chat
@@ -775,6 +777,7 @@ def _add_test_chat(app, service, channel, token, sender, local_only) -> None:
     chat = TestChat(service, channel)
     Seen = Annotated[access.Viewer, Depends(local_only)]
     grader_controls = {"run_now", "advance", "website_order", "delay", "cancel_rejected"}
+    fresh: dict[str, tuple[str, str]] = {}  # staff and local runs: shop -> where "Start fresh" was
 
     def posted(request: Request, x_wasel_token: str | None = Header(default=None)) -> None:
         _same_origin(request)
@@ -783,18 +786,19 @@ def _add_test_chat(app, service, channel, token, sender, local_only) -> None:
 
     def scope(viewer: access.Viewer, requested: str | None):
         """GA3: a grader works in the shop its session was given; staff may pick any shop, or
-        none for the whole simulator."""
+        none for the whole simulator. Returns the shop and where its view starts (wall clock,
+        simulator clock)."""
         if not viewer.staff:
             found = playground.shop(service, viewer.shop)
             if found is None:
                 raise HTTPException(status_code=403, detail="No shop for this session.")
-            return found, viewer.since
+            return found, viewer.since, viewer.sim_since
         if requested:
             found = playground.shop(service, requested)
             if found is None:
                 raise HTTPException(status_code=404, detail="No such playground shop.")
-            return found, None
-        return None, None
+            return (found, *fresh.get(found.merchant_id, (None, None)))
+        return None, None, None
 
     @app.get("/test-chat", response_class=HTMLResponse)
     def test_chat_page(viewer: Seen):
@@ -806,7 +810,7 @@ def _add_test_chat(app, service, channel, token, sender, local_only) -> None:
     def playground_view(viewer: Seen, shop: str | None = None) -> str:
         shops = playground.shops(service)
         first = shops[0].merchant_id if shops and viewer.staff else None
-        chosen, _ = scope(viewer, shop or first)
+        chosen, *_ = scope(viewer, shop or first)
         return playground_page.render(
             chosen,
             shops if viewer.staff else [],
@@ -819,14 +823,14 @@ def _add_test_chat(app, service, channel, token, sender, local_only) -> None:
     def test_chat_state(viewer: Seen, sender: str, shop: str | None = None) -> dict:
         if not 0 < len(sender) <= 200:
             raise HTTPException(status_code=422, detail="Choose who is writing.")
-        found, since = scope(viewer, shop)
+        found, since, sim_since = scope(viewer, shop)
         if found is not None and sender not in found.senders():
             raise HTTPException(status_code=403, detail="That person is not in your shop.")
-        return chat.state(sender, found, since)
+        return chat.state(sender, found, since, sim_since)
 
     @app.post("/test-chat/event", dependencies=[Depends(posted)])
     def test_chat_event(viewer: Seen, event: ChannelEvent, shop: str | None = None) -> dict:
-        found, _ = scope(viewer, shop)
+        found, *_ = scope(viewer, shop)
         if found is not None and (
             event.sender not in found.senders() or event.kind not in ("text", "tap", "menu")
         ):
@@ -839,7 +843,7 @@ def _add_test_chat(app, service, channel, token, sender, local_only) -> None:
 
     @app.post("/test-chat/control", dependencies=[Depends(posted)])
     def test_chat_control(viewer: Seen, body: dict, shop: str | None = None) -> dict:
-        found, _ = scope(viewer, shop)
+        found, *_ = scope(viewer, shop)
         action = str(body.get("action", ""))
         try:
             if found is None:
@@ -860,3 +864,34 @@ def _add_test_chat(app, service, channel, token, sender, local_only) -> None:
             return {"result": chat.control(action, values)}
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
+
+    @app.post("/operations/playground/fresh", dependencies=[Depends(posted)])
+    def playground_fresh(request: Request, viewer: Seen, shop: str | None = None):
+        """Start fresh: a grader gets the next free shop and a clean view; staff and local runs
+        keep the shop and hide what happened in it before now."""
+        if viewer.staff or sessions is None:
+            found, *_ = scope(viewer, shop)
+            if found is None:
+                raise HTTPException(status_code=422, detail="Choose a shop.")
+            fresh[found.merchant_id] = (
+                datetime.now(UTC).isoformat(),
+                service.clock().isoformat(),
+            )
+            return {"shop": found.merchant_id}
+        leased = playground.lease(service, viewer.name)
+        if leased is None:
+            raise HTTPException(status_code=422, detail="No playground shop is set up.")
+        new_shop, since, sim_since = leased
+        renewed = access.Viewer(
+            viewer.name, viewer.role, shop=new_shop, since=since, sim_since=sim_since
+        )
+        response = JSONResponse({"shop": new_shop})
+        response.set_cookie(
+            access.COOKIE,
+            sessions.issue(renewed),
+            max_age=3600 * sessions.settings.session_hours,
+            httponly=True,
+            secure=_secure(request),
+            samesite="lax",
+        )
+        return response

@@ -156,10 +156,15 @@ a recorded "Mark as reviewed" action, which clears the reason until a later mess
 
 ## The playground
 
-`/operations/playground`, first in the menu (owner, 2026-11-25, GA1–GA3): one invented shop
-whose every person you play (shop owner, driver, branch manager, branch staff), three one-click
-stories (an order; a late parcel; a cancel the company refused), the simulator clock, and the
-shop's orders. A count beside a person shows new agent messages for them. It uses the test
+`/operations/playground`, first in the menu (owner, 2026-11-25/26, GA1–GA3): one invented
+shop with one chat per person side by side (shop owner, driver, branch manager, branch staff),
+each with its own message box; the company menu sits in the shop owner's chat. A chat lights up
+with a "new" count when the agent writes to that person and shows "The agent is writing…"
+after you write. A guide line above the chats, worked out from the chats, says what to try
+next. Three one-click stories (an order; a late parcel; a cancel the company refused), the
+simulator clock, Start fresh, the shop's orders, and "What happened in your shop": orders,
+company steps, refused cancels and the agent's cases (opened, needs a person, closed) with a
+link to each case. It uses the test
 chat's endpoints, so the service needs the test chat; without it the page says so. Sign-in,
 grader roles and the shop pool are in [service.md](service.md#sign-in-and-the-playground-ga1ga4).
 

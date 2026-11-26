@@ -221,3 +221,61 @@ def test_session_cookies_cannot_be_forged(simulator_settings):
     assert sessions.read(staff) is None  # not a staff account in the environment
     with pytest.raises(ValueError):
         access.Sessions(sign_in, {})
+
+
+def test_the_playground_shows_every_thread_and_what_happened(hosted):
+    service, client = hosted
+    c = client()
+    _sign_in(c, "grader", GRADER_PASSWORD)
+    token = _token(c.get("/operations/playground"))
+    headers = {"X-Wasel-Token": token, "Origin": f"https://{HOST}"}
+    viewer = access.Sessions(service.settings.service.sign_in, ENV).read(c.cookies[access.COOKIE])
+    mine = playground.shop(service, viewer.shop)
+    event = {"sender": mine.owner, "message_id": "m1", "kind": "menu", "menu": "order"}
+    assert c.post("/test-chat/event", json=event, headers=headers).status_code == 200
+    c.post("/test-chat/control", json={"action": "scenario", "name": "late"}, headers=headers)
+    view = c.get("/test-chat/state", params={"sender": mine.owner}).json()
+    assert [t["role"] for t in view["threads"]] == [role for role, _ in mine.people()]
+    owner = view["threads"][0]["messages"]
+    assert any(m["who"] == "wasel" for m in owner) and owner[0]["who"] == "person"
+    texts = [e["text"] for e in view["events"]]
+    assert any(t.startswith("Order #") and t.endswith("created") for t in texts)
+    assert any("Delayed: The driver could not reach the customer" in t for t in texts)
+    assert view["company_orders"][0]["short"].startswith("#")
+
+
+def test_start_fresh_gives_a_grader_a_clean_shop(hosted):
+    service, client = hosted
+    c = client()
+    _sign_in(c, "grader", GRADER_PASSWORD)
+    sessions = access.Sessions(service.settings.service.sign_in, ENV)
+    before = sessions.read(c.cookies[access.COOKIE])
+    token = _token(c.get("/operations/playground"))
+    headers = {"X-Wasel-Token": token, "Origin": f"https://{HOST}"}
+    assert c.post("/operations/playground/fresh", json={}).status_code == 403  # no token
+    done = c.post("/operations/playground/fresh", json={}, headers=headers)
+    assert done.status_code == 200
+    after = sessions.read(c.cookies[access.COOKIE])
+    assert after.shop == done.json()["shop"] and after.shop != before.shop
+    assert after.since >= before.since and after.sim_since
+
+
+def test_start_fresh_on_a_local_run_hides_earlier_messages(simulator_settings, company):
+    SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
+    channel = LocalChannel(
+        SQLiteDatabase(simulator_settings.application_database, dataset="synthetic")
+    )
+    service = Service(simulator_settings, endpoint=Model(), company=company, messaging=channel)
+    app = create_app(service, secret=SECRET, channel=channel, manage=False, test_chat=True)
+    local = TestClient(app, base_url="http://127.0.0.1:8780", client=("127.0.0.1", 5))
+    shop = playground.shops(service)[0]
+    token = _token(local.get("/operations/playground"))
+    headers = {"X-Wasel-Token": token}
+    event = {"sender": shop.owner, "message_id": "m1", "kind": "menu", "menu": "order"}
+    local.post(f"/test-chat/event?shop={shop.merchant_id}", json=event, headers=headers)
+    params = {"sender": shop.owner, "shop": shop.merchant_id}
+    assert local.get("/test-chat/state", params=params).json()["threads"][0]["messages"]
+    fresh = local.post(f"/operations/playground/fresh?shop={shop.merchant_id}", headers=headers)
+    assert fresh.status_code == 200
+    view = local.get("/test-chat/state", params=params).json()
+    assert view["threads"][0]["messages"] == [] and view["events"] == []

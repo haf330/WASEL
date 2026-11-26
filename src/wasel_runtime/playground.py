@@ -89,8 +89,10 @@ def shop(service, merchant_id: str | None) -> Shop | None:
     return next((s for s in shops(service) if s.merchant_id == merchant_id), None)
 
 
-def lease(service, name: str) -> tuple[str, str] | None:
-    """Give a grader session the shop used least recently; `(merchant_id, since)`."""
+def lease(service, name: str) -> tuple[str, str, str] | None:
+    """Give a grader session the shop used least recently: `(merchant_id, since, sim_since)`,
+    the moment on the wall clock (saved messages) and on the simulator's clock (company steps
+    and cases)."""
     found = shops(service)
     if not found:
         return None
@@ -110,7 +112,7 @@ def lease(service, name: str) -> tuple[str, str] | None:
             "VALUES (?,?,?,?,?,?,?)",
             (str(uuid4()), name[:80], LEASE, chosen.merchant_id, "done", None, now),
         )
-    return chosen.merchant_id, now
+    return chosen.merchant_id, now, service.clock().isoformat()
 
 
 def orders(chat, shop: Shop) -> list[str]:
@@ -122,6 +124,61 @@ def orders(chat, shop: Shop) -> list[str]:
                 "SELECT number FROM orders WHERE merchant=? ORDER BY rowid", (shop.merchant_id,)
             )
         ]
+
+
+def short(number: str) -> str:
+    """A simulator order number as people would say it: its last part."""
+    return "#" + number.rsplit("-", 1)[-1] if number.startswith("SIM-") else number
+
+
+def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
+    """What happened in the shop since `since` (simulator clock), oldest first: orders, company
+    steps and refused cancels, and the coordination agent's cases. Read-only."""
+    start = datetime.fromisoformat(since) if since else None
+    found = []
+
+    def add(at, text, case=None):
+        moment = datetime.fromisoformat(at) if isinstance(at, str) else at
+        if start is None or moment >= start:
+            found.append({"at": moment.isoformat(), "text": text, "case": case})
+
+    with chat.company.state.transaction() as con:
+        numbers = []
+        for row in con.execute(
+            "SELECT number, visible_at FROM orders WHERE merchant=? ORDER BY sequence",
+            (shop.merchant_id,),
+        ):
+            numbers.append(row["number"])
+            add(row["visible_at"], f"Order {short(row['number'])} created")
+        marks = ",".join("?" * len(numbers))
+        if numbers:
+            for row in con.execute(
+                f"SELECT number, payload FROM order_steps WHERE number IN ({marks})", numbers
+            ):
+                step = json.loads(row["payload"])
+                why = f": {step['reason']}" if step.get("reason") else ""
+                order = short(row["number"])
+                add(step["occurred_at"], f"Company: order {order} {step['status']}{why}")
+            for row in con.execute(
+                f"SELECT number, payload FROM cancellation_rejections WHERE number IN ({marks})",
+                numbers,
+            ):
+                event = json.loads(row["payload"])
+                add(event["occurred_at"], f"Company refused the cancel on {short(row['number'])}")
+    with chat.service.database.transaction() as db:
+        for (raw,) in db.execute(
+            "SELECT payload FROM coordination_cases WHERE merchant_id=?", (shop.merchant_id,)
+        ):
+            case = json.loads(raw)
+            ident, number = case["case_id"], short(case["company_order_number"])
+            add(case["opened_at"], f"The agent opened a case on {number}", ident)
+            if case.get("flagged_at"):
+                reason = case.get("flag_reason") or "it needs a person"
+                add(case["flagged_at"], f"Case on {number} needs a person: {reason}", ident)
+            if case.get("closed_at"):
+                why = case.get("closure_reason") or "closed"
+                add(case["closed_at"], f"Case on {number} closed: {why}", ident)
+    return sorted(found, key=lambda e: e["at"])[-limit:]
 
 
 # One-click starts for the guided stories on the page: a new website order and the company

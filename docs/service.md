@@ -499,7 +499,10 @@ shop used least recently (recorded as `playground_shop` in the operations action
 only messages since then. The grader may write only as its shop's people, see only its shop's
 orders, and use the clock, handle-now, website-order, delay and refused-cancel controls on its
 own orders. Staff may open any shop. The simulator clock is shared, so +1 hour moves it for
-everyone.
+everyone. **Start fresh** (`POST /operations/playground/fresh`, page token required) gives a
+grader the next free shop and a new session cookie; for staff and local runs it hides what
+happened in the shop before now (kept in memory until restart). Company steps and cases are
+filtered on the simulator's clock, messages on the wall clock, so each session keeps both.
 
 The pool of 30 shops (`shop-01` … `shop-30`, each with its own branch, manager, staff and
 limits) is generated, never edited by hand:

@@ -66,10 +66,13 @@ the driver, or requests Branch Manager approval for a changed address.
 ### Course graders: the playground
 
 The **Playground** (first page in the operations menu, `/operations/playground`) is the
-easiest way in. You get an invented shop of your own and play every person in it: the shop
-owner, the driver, the branch manager and branch staff. Three guided stories start with one
-click: place an order, a late parcel, and a cancel the company refused. **Handle now**, **+1
-hour** and **+1 day** move the pretend company along.
+easiest way in. You get an invented shop of your own with one WhatsApp chat per person, side
+by side: the shop owner, the driver, the branch manager and branch staff. Write as anyone. A
+chat lights up when the agent writes to that person, and a line above the chats says what to
+try next. Three stories start with one click: place an order, a late parcel, and a cancel the
+company refused. **Handle now**, **+1 hour** and **+1 day** move the pretend company along;
+**Start fresh** gives you a clean shop. Below the chats, "What happened in your shop" lists
+the company's steps and the agent's cases, each with a link to its case page.
 
 On the hosted service, sign in with the shared test account:
 

@@ -89,7 +89,9 @@ class TestChat:
             ]
         return sorted(entries, key=lambda entry: entry["at"])
 
-    def state(self, sender: str, shop=None, since: str | None = None) -> dict:
+    def state(
+        self, sender: str, shop=None, since: str | None = None, sim_since: str | None = None
+    ) -> dict:
         """With a playground `shop` (GA3): only its people and orders, and only what happened
         since `since` (when this grader's session was given the shop)."""
         found = self._state(sender)
@@ -105,15 +107,22 @@ class TestChat:
             o for o in found["company_orders"] if o["merchant"] == shop.merchant_id
         ]
         found["senders"] = [{"sender": s, "role": role} for role, s in shop.people()]
+        found["threads"] = [
+            {"role": role, "sender": person, "messages": recent(self.conversation(person))}
+            for role, person in shop.people()
+        ]
+        from wasel_runtime import playground
+
+        found["events"] = playground.events(self, shop, sim_since)
+        for order in found["company_orders"]:
+            order["short"] = playground.short(order["number"])
         found["people"] = [
             {
-                "role": role,
-                "sender": person,
-                "from_wasel": sum(
-                    1 for e in recent(self.conversation(person)) if e["who"] == "wasel"
-                ),
+                "role": t["role"],
+                "sender": t["sender"],
+                "from_wasel": sum(1 for e in t["messages"] if e["who"] == "wasel"),
             }
-            for role, person in shop.people()
+            for t in found["threads"]
         ]
         return found
 

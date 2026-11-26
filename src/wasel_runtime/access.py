@@ -49,7 +49,8 @@ class Viewer:
     name: str
     role: str
     shop: str | None = None
-    since: str | None = None  # when the shop was given to this session (ISO time)
+    since: str | None = None  # when the shop was given to this session (ISO wall time)
+    sim_since: str | None = None  # the same moment on the simulator's clock
 
     @property
     def staff(self) -> bool:
@@ -130,6 +131,7 @@ class Sessions:
             "r": viewer.role,
             "s": viewer.shop,
             "t": viewer.since,
+            "u": viewer.sim_since,
             "e": int(time.time()) + 3600 * self.settings.session_hours,
         }
         # No "=" padding, so the cookie value needs no quoting.
@@ -151,7 +153,13 @@ class Sessions:
             return None
         if body["r"] == STAFF and body.get("n") not in self.staff:
             return None  # a staff account removed from the environment signs out
-        return Viewer(name=body["n"], role=body["r"], shop=body.get("s"), since=body.get("t"))
+        return Viewer(
+            name=body["n"],
+            role=body["r"],
+            shop=body.get("s"),
+            since=body.get("t"),
+            sim_since=body.get("u"),
+        )
 
     def _sign(self, data: bytes) -> str:
         return hmac.new(self.secret, data, hashlib.sha256).hexdigest()
