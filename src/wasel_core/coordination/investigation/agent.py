@@ -1443,9 +1443,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         without its result (such as "not yet"). Their reply ended the no-reply timer, yet the
         result is still owed, so WASEL may wait for it once on a fresh timer instead of asking
         for a promise. Returns the driver's thread, or None."""
-        requests = [
-            e for e in self._events(tools, "open_asked") if e.data.get("question_kind") == "request"
-        ]
+        requests = self._result_asks(tools)
         if not requests:
             return None
         request = requests[-1]
@@ -1474,7 +1472,34 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         points = self._points(tools)
         if any(points[p].state in case_points.DONE for p in served if p in points):
             return None  # their reply gave the result
+        if request.data.get("question_kind") != "request" and any(
+            points[p].state == "vague" for p in served if p in points
+        ):
+            return None  # M187: a reply that did not answer gets one re-ask, not a wait
         return thread
+
+    def _result_asks(self, tools) -> list:
+        """The asks whose result can be owed: try-again requests, and on a rejected cancellation
+        the last driver's call to the customer, which is an `ask` (M193) about what the customer
+        says. Owner, 2026-11-26 ("Fixes 1 and 4 first"): story 3's driver said he had not called,
+        the point stayed open with nothing to wait for, and the case was handed to staff."""
+        calls = set()
+        if is_cancellation(tools.store, tools.case):
+            calls = {
+                e.data.get("question")
+                for e in self._events(tools, "point_asked")
+                if e.data.get("point") in self.CUSTOMER_CALL_POINTS
+            }
+        return [
+            e
+            for e in self._events(tools, "open_asked")
+            if e.data.get("question_kind") == "request"
+            or (e.data.get("to") == CoordinationRole.PARCEL_HOLDER.value and e.data["id"] in calls)
+        ]
+
+    # The cancellation points a driver's call to the customer answers: what the customer said,
+    # and their limit for the next delivery.
+    CUSTOMER_CALL_POINTS = frozenset({"A3", "A6"})
 
     def _facts(self, tools) -> list[dict]:
         participants = tools._participants()
@@ -2314,11 +2339,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
             await self._send_confirmations(case, tools, contacted_holders_only=True)
         owed = self._step_result_owed(tools) if tool == "wait_for_reply" else None
         if owed is not None:
-            request = [
-                e
-                for e in self._events(tools, "open_asked")
-                if e.data.get("question_kind") == "request"
-            ][-1]
+            request = self._result_asks(tools)[-1]
             tools._schedule_silence(
                 CoordinationRole.PARCEL_HOLDER, tools.store.load_thread(UUID(owed))
             )

@@ -35,6 +35,20 @@ def _address_key(value: str) -> str:
     return " ".join(value.casefold().replace(",", " ").split())
 
 
+_END = " \t\r\n.,;:!?"
+
+
+def _words(text: str) -> str:
+    """`text` without links, with line breaks and spaces as single spaces and no closing
+    full stop. Owner, 2026-11-26 ("Fixes 1 and 4 first"): a quote that joins a reply's lines or
+    adds a full stop still quotes that reply."""
+    return " ".join(URL.sub(" ", text).split()).strip(_END)
+
+
+def _trimmed(value: str | None) -> str | None:
+    return value.strip(_END) or None if value else value
+
+
 @dataclass(frozen=True)
 class AttributedPin:
     address: str
@@ -71,21 +85,43 @@ class EvidenceMixin:
                 "The pin needs the driver's or merchant's account of what the customer confirmed."
             )
         relay = "driver" if role == CoordinationRole.PARCEL_HOLDER else "merchant"
-        quote = URL.sub("", pin.source.quote)
+        number = pin.source.message
+        quote = _words(pin.source.quote)
+        address, entrance = _trimmed(pin.address), _trimmed(pin.entrance)
         # The model identifies what the words mean. Code checks that they come from this
         # attributed reply and that the reply identifies a single link to carry verbatim.
+        # Each refusal names the part that failed, so the next try can fix it.
         urls = set(URL.findall(message.text))
-        url = next(iter(urls)) if len(urls) == 1 else None
-        if (
-            pin.source.quote not in message.text
-            or pin.address not in quote
-            or (pin.entrance and pin.entrance not in quote)
-            or url is None
-            or not _is_maps_url(url)
-        ):
+        if not quote or quote not in _words(message.text):
             return (
-                f"Ask the {relay} to clarify which pin the customer confirmed "
-                "and its street address."
+                f"The quote is not in message {number}. Copy the customer's words from that "
+                "reply as written; line breaks and the link may be left out."
+            )
+        if not address or _address_key(address) not in _address_key(quote):
+            return (
+                f"The street address is not in your quote of message {number}. Quote the words "
+                "where the customer's street address appears, and give it as written there."
+            )
+        if entrance and _address_key(entrance) not in _address_key(quote):
+            return (
+                f"The entrance is not in your quote of message {number}. Quote the words where "
+                "it appears, or leave the entrance empty."
+            )
+        if not urls:
+            return (
+                f"Message {number} has no map link. Cite the reply that contains the "
+                f"customer's pin, or ask the {relay} to send it."
+            )
+        if len(urls) > 1:
+            return (
+                f"Message {number} has more than one link. Ask the {relay} which pin the "
+                "customer confirmed."
+            )
+        url = next(iter(urls))
+        if not _is_maps_url(url):
+            return (
+                f"The link in message {number} is not a map pin. Ask the {relay} for the "
+                "customer's map pin."
             )
         record = (getattr(tools, "open_detail_values", None) or {}).get("current") or {}
         recorded_address = record.get("address")
@@ -94,7 +130,7 @@ class EvidenceMixin:
                 "The recorded street address is unavailable. Establish it before "
                 "directing delivery or reporting an address change."
             )
-        same_address = _address_key(pin.address) == _address_key(recorded_address)
+        same_address = _address_key(address) == _address_key(recorded_address)
         if same_address and changed_address:
             return "This is the recorded address. Use the confirmed detail with the driver."
         if not same_address and not changed_address:
@@ -102,7 +138,7 @@ class EvidenceMixin:
                 "This differs from the recorded address. If the customer confirmed a change, "
                 "report it to the Branch Manager for approval. If unclear, ask the source."
             )
-        return AttributedPin(pin.address, pin.entrance, url, relay)
+        return AttributedPin(address, entrance, url, relay)
 
     async def _load_confirm_values(self, tools):
         details = await tools._details()

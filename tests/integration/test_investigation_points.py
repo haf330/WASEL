@@ -788,6 +788,32 @@ def test_not_yet_after_a_try_again_waits_once_for_the_result(tmp_path, models):
     assert len(trace(play, "step_result_wait")) == 1
 
 
+def test_a_cancellation_call_not_yet_made_waits_once_then_the_card_says_report(tmp_path, models):
+    """Story 3 live play, 2026-11-26 (owner: "Fixes 1 and 4 first"): on a rejected cancellation
+    the call to the customer is an `ask` (M193). The driver said he had not called, nothing was
+    left to wait for, and the case went to staff. Now the call's result is waited for once, and
+    the instructions say to report the call as asked for and not made when it ends."""
+    call = on("A6", "parcel_holder", "Will you call the customer now and tell me what they say?")
+    play = opened(tmp_path, models, call, WAIT)
+    models.m["write_memory"].default = {"updates": []}
+    models.queue("decide", WAIT)
+    asyncio.run(play.reply("holder", "I haven't called the customer."))
+    seen = models.m["decide"].seen
+    assert "wait_for_reply" in tools_of(seen[-1])
+    assert seen[-1]["last_action"]["outcome"] == "waiting"
+    assert len(trace(play, "step_result_wait")) == 1
+    prompt = inv.prompts_for("cancellation", "points")["decide"]
+    assert "then report that you asked and it was not done" in prompt
+
+
+def test_a_cancellation_question_other_than_the_call_is_not_waited_on(tmp_path, models):
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.m["write_memory"].default = {"updates": []}
+    models.queue("decide", STAFF)
+    asyncio.run(play.reply("holder", "Hmm."))
+    assert trace(play, "step_result_wait") == []
+
+
 def test_a_try_again_answered_with_its_result_is_not_waited_on(tmp_path, models):
     """The reply settled the request's point: nothing is owed, so no extra wait is offered."""
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)

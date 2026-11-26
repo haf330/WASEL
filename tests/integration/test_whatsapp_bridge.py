@@ -536,6 +536,80 @@ def test_confirmed_changed_address_requires_manager_approval(
 
 
 @pytest.mark.parametrize("bridge", ["points"], indirect=True)
+def test_a_quote_that_joins_lines_or_adds_a_full_stop_still_reaches_the_manager(
+    bridge, open_order, coordination_models
+):
+    """Story 6 live play, 2026-11-26 (owner: "Fixes 1 and 4 first"): the driver's reply had the
+    link on its own line; the model quoted it on one line with a full stop after the link and
+    after the address, and the report was refused four times. Now line breaks and a closing
+    full stop do not matter, and a reply without a link is refused by name."""
+    models = coordination_models
+    case, ref = attempt_pin(bridge, open_order, models)
+    lead = f"I called. The customer asked for delivery at {CHANGED_ADDRESS}, this is the pin:"
+    models.queue(
+        "write_report",
+        {
+            "problem_clear": True,
+            "record_and_delay": f"The order record shows {RECORDED_ADDRESS}.",
+            "agreement": "None.",
+            "driver_account": "The old pin took the driver to 8 Mill Lane.",
+            "customer_account": "The customer asked for a new address, according to the driver.",
+            "cause": "The driver followed an old pin.",
+            "this_trip": "The driver still has the parcel.",
+            "requests_and_results": "The driver called the customer and learned the new address.",
+            "limits": "The order change requires approval.",
+            "decision_needed": "Approve or decline the change.",
+            "suggestion": "Decide where to deliver.",
+            "if_no_response": "Keep the parcel at the branch.",
+        },
+    )
+    queue_from_case(
+        models,
+        lead,
+        lambda number: act(
+            "report_to_manager",
+            confirmed_pin=pin_args(
+                number, f"{lead} {PASTED_CONFIRMATION}.", f"{CHANGED_ADDRESS}.", entrance=None
+            ),
+        ),
+    )
+    first_send = len(bridge[3])
+    pin_reply(bridge, DRIVER_PHONE, ref, "wamid.changed", f"{lead}\n{PASTED_CONFIRMATION}")
+    payload = next(m for m in bridge[3][first_send:] if m["to"] == MANAGER_PHONE)
+    body = payload["text"]["body"]
+    assert f"Approve or decline delivery at {CHANGED_ADDRESS}. " in body
+    assert f"\n{PASTED_CONFIRMATION}\n" in body
+    (proposal,) = bridge[1].coordinator.store.case_proposals(MERCHANT, case.case_id)
+    assert proposal.state == "pending"
+
+
+@pytest.mark.parametrize("bridge", ["points"], indirect=True)
+def test_a_pin_cited_from_a_reply_without_a_link_says_so(bridge, open_order, coordination_models):
+    models = coordination_models
+    case, ref = attempt_pin(bridge, open_order, models)
+    quote = f"Yes, that's the customer's exact pin for {CHANGED_ADDRESS}."
+    clarification = "Could you send the customer's pin again?"
+    queue_from_case(
+        models,
+        quote,
+        lambda number: act(
+            "report_to_manager",
+            confirmed_pin=pin_args(number, quote, CHANGED_ADDRESS, entrance=None),
+        ),
+    )
+    models.queue("decide", on("new: pin link", "parcel_holder", clarification))
+    pin_reply(bridge, DRIVER_PHONE, ref, "wamid.yes", quote)
+    store = bridge[1].coordinator.store
+    (refused,) = [
+        e.data
+        for e in store.case_trace(MERCHANT, case.case_id)
+        if e.kind == "action_result" and e.data["tool"] == "report_to_manager"
+    ]
+    assert refused["outcome"] == "refused"
+    assert "has no map link" in refused["detail"]
+
+
+@pytest.mark.parametrize("bridge", ["points"], indirect=True)
 @pytest.mark.parametrize("problem", ["ambiguous", "wrong-case", "attempted"])
 def test_unusable_pin_uses_case_clarification(
     bridge, open_order, coordination_models, problem, record_property

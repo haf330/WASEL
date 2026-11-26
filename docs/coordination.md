@@ -317,7 +317,8 @@ next attempt (such as when they can receive) are vague, the points cancellation 
 driver who last tried (`ask` with that driver's `holder_step`) to call the customer and say what
 they said. Revised the same day: the merchant may be asked once at the same time, or first when
 something points to them (the customer said they would tell the shop); WASEL reports that no
-time is known only after the driver's call. While a driver still holds the parcel, the card
+time is known only after the driver's call, or after he said he has not called and the one
+wait for it ended (then the report says the call was asked for and not made). While a driver still holds the parcel, the card
 keeps asking the merchant first.
 Whether Talabetak drivers see the customer's number is unverified. The points decider's role limits say so; `roles.json` keeps
 the 2026-11-13 call-request limit for "notes". There is no `check order_steps`: the company steps are read at every wake.
@@ -327,6 +328,9 @@ For M191 pin relay, the points agent can include `confirmed_pin` on
 address change. It cites the numbered inbound confirmation and quotes the full
 street address and any entrance detail. Code checks the reply and quote in the
 current case, then copies its single Google Maps URL into the outbound message.
+Line breaks, a left-out link and a closing full stop in the quote or address do
+not matter; each refusal names the part that failed (quote, street address,
+entrance, no link, several links, not a map link) (owner, 2026-11-26).
 The Branch Manager gets an approval request with the new address and whether
 the driver or merchant relayed the customer's confirmation. Ambiguous links or
 unusable citations go through the existing clarification question. The agent
@@ -371,7 +375,9 @@ settled as a point; an "ok" or "I don't know" does not reopen it (owner, 2026-11
 answers a try-again request without its result ("not yet"), that reply ends the no-reply timer, but
 the result is still owed: WASEL may wait for it once on a fresh timer (`step_result_wait` in the
 trace), and when that runs out it reports what the driver said. It does not ask them to promise
-the step (owner, 2026-11-24). In delay cases it
+the step (owner, 2026-11-24). On a rejected cancellation the driver's call to the customer is an
+`ask` (points A3 or A6), and the same single wait applies when he says he has not called; when it
+ends, the investigating instructions say to report that the call was asked for and not made (owner, 2026-11-26). In delay cases it
 watches a step only after the person who must act accepted or volunteered it; availability or an
 offer is not enough (M178). When WASEL asks someone to take a step, it asks whether they will take it, not
 whether they can, so a yes is their commitment (M188, owner 2026-11-24). Before a points-design delay watch, a separate `read_commitment` call
