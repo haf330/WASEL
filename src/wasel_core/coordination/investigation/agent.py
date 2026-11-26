@@ -983,6 +983,10 @@ def contactable(ask_to: tuple, people: dict) -> tuple:
     )
 
 
+# Tools that only read: a read does not use the reply that woke the case.
+READ_TOOLS = frozenset({"read_order_details", "read_earlier_cases", "read_transcript"})
+
+
 class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
     prompt_version = PROMPT_VERSION
     supports_delay_triggers = True
@@ -2097,9 +2101,10 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
         # M177: waiting for a relevant reply does not require contacting every earlier holder.
         tools.checked_everyone_asked = True
         refused_in_a_row = 0
-        for step_number in range(base.MAX_STEPS_PER_WAKE):
+        acted = False  # an action other than a read went through in this wake
+        for _ in range(base.MAX_STEPS_PER_WAKE):
             view = self._open_file(tools, stage, [])
-            self._mark_waking_reply(tools, view, handled=step_number > 0)
+            self._mark_waking_reply(tools, view, handled=acted)
             early_reply = self._early_driver_reply(tools, stage)
             if early_reply is not None:
                 view["early_driver_reply"] = early_reply
@@ -2139,6 +2144,7 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
                 case, "open_result", result=result.detail if result.outcome == "refused" else "done"
             )
             refused_in_a_row = refused_in_a_row + 1 if result.outcome == "refused" else 0
+            acted = acted or (result.outcome != "refused" and action.tool not in READ_TOOLS)
             if refused_in_a_row >= MAX_REFUSED_IN_A_ROW:
                 self._trace(
                     case,

@@ -846,6 +846,26 @@ def test_the_wake_names_its_reply_and_marks_it_handled_after_the_first_action(tm
     assert "already used that reply" in second["wake"]["handled"]
 
 
+def test_a_read_alone_does_not_mark_the_waking_reply_handled(tmp_path, models):
+    """Reviewer, 2026-11-26: only an action that is not a read uses the reply that woke the case;
+    a refused action does not either."""
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    models.m["write_memory"].default = {"updates": []}
+    models.queue(
+        "decide",
+        act("read_transcript"),
+        on("A1", "parcel_holder", "What happened?"),  # refused: already asked
+        on("A6", "merchant", "What did the customer tell you?"),
+        WAIT,
+    )
+    asyncio.run(play.reply("holder", "Nobody was home."))
+    first, after_read, after_refusal, after_ask = models.m["decide"].seen[-4:]
+    assert after_refusal["last_action"]["outcome"] == "refused"
+    for seen in (first, after_read, after_refusal):
+        assert "handled" not in seen["wake"]
+    assert "already used that reply" in after_ask["wake"]["handled"]
+
+
 def test_a_cancellation_question_other_than_the_call_is_not_waited_on(tmp_path, models):
     play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
     models.m["write_memory"].default = {"updates": []}
