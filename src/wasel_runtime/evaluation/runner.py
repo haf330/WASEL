@@ -21,7 +21,13 @@ from wasel_runtime.evaluation.session import StorySession
 STORIES = Path(str(resources.files("wasel_runtime.evaluation") / "stories"))
 QUICK = STORIES / "quick_set.json"
 MAX_ROUNDS = 30
-ENDINGS = {"report", "watch_then_close", "report_after_watch", "decision_then_close"}
+ENDINGS = {
+    "report",
+    "watch_then_close",
+    "report_after_watch",
+    "decision_then_close",
+    "report_after_decision",
+}
 ROLE = {
     "Merchant": "merchant",
     "Parcel holder": "driver",
@@ -95,12 +101,25 @@ def phase(session: StorySession) -> str:
     return "open"
 
 
-def _stop(expected: dict, now: str) -> bool:
+def _stop(expected: dict, now: str, reports: int = 0) -> bool:
+    """Whether the try has reached its expected stopping point. `report_after_decision` (owner,
+    2026-11-27, Story 14) stops at a second report sent after the manager's decision."""
     if now == "closed":
         return True
     if expected["ending"] == "report" and now in ("reported", "decided"):
         return True
+    if expected["ending"] == "report_after_decision":
+        return now == "decided" and reports > 1
     return expected["ending"] == "report_after_watch" and now == "reported"
+
+
+def _finished(session: StorySession, expected: dict) -> bool:
+    reports = (
+        len(session.store.case_proposals(session.merchant, session.case_id))
+        if session.case_id
+        else 0
+    )
+    return _stop(expected, phase(session), reports)
 
 
 def hours_until(now: datetime, started: datetime, *, day: int, time: str) -> float:
@@ -175,12 +194,12 @@ async def _play(session: StorySession, story: dict, people) -> None:
     await session.open_case()
     scripts_done: set[int] = set()
     for _ in range(MAX_ROUNDS):
-        if _stop(expected, phase(session)):
+        if _finished(session, expected):
             return
-        if await session.auto(people, until=lambda: _stop(expected, phase(session))):
+        if await session.auto(people, until=lambda: _finished(session, expected)):
             continue  # someone answered; the agent may have more to do
         now = phase(session)
-        if _stop(expected, now):
+        if _finished(session, expected):
             return
         script = next(
             (

@@ -94,7 +94,8 @@ simulated company and databases, opens the case, lets model-played people answer
 sheets only (`people.py`), applies the story's scripted company steps and moves the clock to the
 next deadline, stopping at the story's ending. `wasel_core.evaluation.checks` scores each try:
 how the case ended (report, quiet watch then close on a company step, report after a watch,
-manager decision then close), the first person asked, people who must not be contacted, the
+manager decision then close, or a second report after the manager's decision when the decided
+step fails), the first person asked, people who must not be contacted, the
 question budget before the first report or the first watched step (M186; a try-again request is
 not counted), words never sent to a person (`must_not_send`), a
 follow-up after a vague reply (`min_questions`), that every model call came from the first route

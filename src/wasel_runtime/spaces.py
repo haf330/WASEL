@@ -89,6 +89,7 @@ EXPECTED = {
     "decision_then_close": PLAN,
     "report": REPORTED,
     "report_after_watch": WATCHED,
+    "report_after_decision": REPORTED,
 }
 
 

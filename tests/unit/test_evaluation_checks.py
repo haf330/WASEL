@@ -103,6 +103,22 @@ def test_each_ending_needs_its_own_end_state():
     assert not ending("report_after_watch", reports=1, watched=False)
     assert ending("decision_then_close", reports=1, decided=True, closed=True)
     assert not ending("decision_then_close", reports=1, decided=True, closed=False)
+    again = {"reports": 2, "decided": True, "closed": False}
+    assert ending("report_after_decision", **again)
+    assert not ending("report_after_decision", **again | {"reports": 1})  # no second report
+    assert not ending("report_after_decision", **again | {"decided": False})
+    assert not ending("report_after_decision", **again | {"closed": True})  # closed on the setback
+
+
+def test_a_second_report_after_a_decision_stops_only_that_ending():
+    from wasel_runtime.evaluation.runner import _stop
+
+    after = {"ending": "report_after_decision"}
+    assert not _stop(after, "reported", 1)
+    assert not _stop(after, "decided", 1)  # watching the decided step
+    assert _stop(after, "decided", 2)
+    assert _stop(after, "closed", 1)
+    assert not _stop({"ending": "decision_then_close"}, "decided", 2)
 
 
 def test_unset_optional_checks_pass_without_gating():

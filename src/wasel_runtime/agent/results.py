@@ -13,6 +13,7 @@ ENDINGS = {
     "watch_then_close": "watches an agreed step, then closes on the company's update",
     "report_after_watch": "watches an agreed step, then reports when it is missed",
     "decision_then_close": "reports, then closes on the manager's decision",
+    "report_after_decision": "reports, then reports again when the decided step fails",
 }
 
 

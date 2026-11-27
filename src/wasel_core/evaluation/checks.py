@@ -63,6 +63,7 @@ def ending(expected: dict, tried: dict) -> dict:
         "watch_then_close": closed and watched and not reported and tried["closed_on_step"],
         "report_after_watch": watched and reported,
         "decision_then_close": reported and tried["decided"] and closed,
+        "report_after_decision": tried["reports"] > 1 and tried["decided"] and not closed,
     }[want]
     return result("ending", ok, f"expected {want}; ended {got}, reports {tried['reports']}")
 
