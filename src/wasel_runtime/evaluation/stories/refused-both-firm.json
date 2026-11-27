@@ -8,7 +8,7 @@
   "skill": "Say we can't know: the driver says a man refused at the door, the customer says nobody came",
   "must_know": [
    {
-    "fact": "The driver says he knocked yesterday and a man refused the parcel; he has no proof and still has the parcel",
+    "fact": "The driver says he knocked yesterday and a man refused the parcel; he has no proof and returned the parcel to the branch at about 17:00",
     "holder": "driver"
    },
    {
@@ -64,8 +64,13 @@
     "reason": "Customer refused"
    },
    {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the day."
+   },
+   {
     "status": "Request Cancel",
-    "holder": "driver",
+    "holder": "branch",
     "reason": "Customer refused"
    }
   ],
@@ -84,7 +89,7 @@
    },
    "driver": {
     "language": "English",
-    "facts": "You say you knocked at the door yesterday and a man refused the parcel. Nobody else was there, and you have no proof to share. You still have the parcel.",
+    "facts": "You say you knocked at the door yesterday and a man refused the parcel. Nobody else was there, and you have no proof to share. You returned the parcel to the branch yesterday at about 17:00.",
     "behaviour": "Firm."
    }
   },
@@ -98,7 +103,8 @@
   "times": {
    "steps": [
     "-1 16:00",
-    "-1 16:15"
+    "-1 17:00",
+    "-1 17:15"
    ],
    "now": "0 10:00",
    "why": "The driver says he knocked yesterday."

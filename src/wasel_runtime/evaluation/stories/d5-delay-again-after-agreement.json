@@ -59,6 +59,32 @@
     "do": [
      {
       "wait_until": {
+       "day": 0,
+       "time": "17:30"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver at the end of the day."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "09:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
        "day": 1,
        "time": "10:30"
       }
@@ -105,7 +131,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you called the customer, Rana Khoury, on 71 482715; no answer. At 10:10 Rana called you back and asked for delivery tomorrow at 10:00 at the same recorded address. You agreed. You keep the parcel. No order change is needed. If asked later: tomorrow at 10:00 you rang and called again; nobody answered.",
+    "facts": "At 10:00 you called the customer, Rana Khoury, on 71 482715; no answer. At 10:10 Rana called you back and asked for delivery tomorrow at 10:00 at the same recorded address. You agreed. This evening you return the parcel to the branch; tomorrow morning you take it out again for the 10:00 attempt. No order change is needed. If asked later: tomorrow at 10:00 you rang and called again; nobody answered.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
