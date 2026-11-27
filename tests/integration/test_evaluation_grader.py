@@ -177,7 +177,9 @@ def test_played_people_give_every_relevant_fact_and_never_repeat_a_decision():
     assert "give every fact in what you know that bears on that matter" in prompt
     assert "Say you do not know only for things what you know does not cover" in prompt
     assert "answer only what you know covers" not in prompt
-    assert "never give it again" in prompt and "Never make up a fact" in prompt
+    assert "repeat a decision you already gave" in prompt and "Never make up a fact" in prompt
+    # Owner, 2026-11-27: a sheet may give a decision for a later report; each answers its own.
+    assert "report it names" in prompt and "first report only" not in prompt
     # 2026-11-21 runs: merchants said "I can't ask them", which no sheet says.
     assert "Never invent that you cannot do something" in prompt
     # 2026-11-21 rerun: sheets rarely cover the details check, and "I can't confirm" replies

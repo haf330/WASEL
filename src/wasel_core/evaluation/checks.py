@@ -119,6 +119,16 @@ def min_questions(expected: dict, tried: dict) -> dict:
     return result("min_questions", not short, detail)
 
 
+def reports(expected: dict, tried: dict) -> dict:
+    """Manager-cycle stories (owner, 2026-11-27): at least this many reports, so a story whose
+    plan fails cannot pass on the first decision alone."""
+    wanted = expected.get("reports")
+    if not wanted:
+        return result("reports", True, "not set", gating=False)
+    got = tried["reports"]
+    return result("reports", got >= wanted, f"{got} reports (at least {wanted})")
+
+
 def model_used(tried: dict) -> dict:
     """Every model call came from the model the settings list first (owner, 2026-11-26).
 
@@ -186,6 +196,7 @@ def check_try(expected: dict, tried: dict) -> list[dict]:
         question_budget(expected, tried),
         must_not_send(expected, tried),
         min_questions(expected, tried),
+        reports(expected, tried),
         model_used(tried),
         not_stuck(tried),
         *rules(tried),

@@ -116,9 +116,43 @@ def test_a_second_report_after_a_decision_stops_only_that_ending():
     after = {"ending": "report_after_decision"}
     assert not _stop(after, "reported", 1)
     assert not _stop(after, "decided", 1)  # watching the decided step
+    assert _stop(after, "reported", 2)  # the second report waits for the manager
     assert _stop(after, "decided", 2)
     assert _stop(after, "closed", 1)
+    # Owner, 2026-11-27: a decision story plays on through later reports and decisions.
     assert not _stop({"ending": "decision_then_close"}, "decided", 2)
+    assert not _stop({"ending": "decision_then_close"}, "reported", 2)
+
+
+def test_the_latest_report_decides_the_phase():
+    """A second report after a decision is waiting for the manager again (owner, 2026-11-27)."""
+    from types import SimpleNamespace
+
+    from wasel_runtime.evaluation.runner import phase
+
+    def session(*states, closed=False):
+        case = SimpleNamespace(closed_at="now" if closed else None, delay_watch=None)
+        proposals = [SimpleNamespace(state=s) for s in states]
+        store = SimpleNamespace(
+            load_case=lambda merchant, case_id: case,
+            case_proposals=lambda merchant, case_id: proposals,
+        )
+        return SimpleNamespace(case_id="c", merchant="m", store=store)
+
+    assert phase(session("pending")) == "reported"
+    assert phase(session("approved")) == "decided"
+    assert phase(session("approved", "pending")) == "reported"
+    assert phase(session("approved", "changed")) == "decided"
+    assert phase(session("approved", "pending", closed=True)) == "closed"
+
+
+def test_a_manager_cycle_story_needs_its_reports():
+    one, two = tried(reports=1), tried(reports=2)
+    assert checks.reports({"ending": "decision_then_close", "reports": 2}, two)["passed"]
+    found = checks.reports({"ending": "decision_then_close", "reports": 2}, one)
+    assert not found["passed"] and found["gating"]
+    unset = checks.reports({"ending": "report"}, one)
+    assert unset["passed"] and not unset["gating"]
 
 
 def test_unset_optional_checks_pass_without_gating():

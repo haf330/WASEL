@@ -92,7 +92,9 @@ def phase(session: StorySession) -> str:
     proposals = session.store.case_proposals(session.merchant, session.case_id)
     if case.closed_at:
         return "closed"
-    if any(str(p.state) in ("approved", "changed") for p in proposals):
+    # The latest report decides the phase (owner, 2026-11-27: WASEL handles every later decision
+    # until the case is settled), so a second report after a decision is "reported" again.
+    if proposals and str(proposals[-1].state) in ("approved", "changed"):
         return "decided"
     if proposals:
         return "reported"
@@ -103,13 +105,14 @@ def phase(session: StorySession) -> str:
 
 def _stop(expected: dict, now: str, reports: int = 0) -> bool:
     """Whether the try has reached its expected stopping point. `report_after_decision` (owner,
-    2026-11-27, Story 14) stops at a second report sent after the manager's decision."""
+    2026-11-27, Story 14) stops at a second report sent after the manager's decision. Every other
+    ending with a decision plays on through later reports and decisions until the case closes."""
     if now == "closed":
         return True
     if expected["ending"] == "report" and now in ("reported", "decided"):
         return True
     if expected["ending"] == "report_after_decision":
-        return now == "decided" and reports > 1
+        return now in ("reported", "decided") and reports > 1
     return expected["ending"] == "report_after_watch" and now == "reported"
 
 
@@ -201,11 +204,12 @@ async def _play(session: StorySession, story: dict, people) -> None:
         now = phase(session)
         if _finished(session, expected):
             return
+        reports = len(session.store.case_proposals(session.merchant, session.case_id))
         script = next(
             (
                 i
                 for i, s in enumerate(expected.get("script", ()))
-                if i not in scripts_done and s["when"] == now
+                if i not in scripts_done and s["when"] == now and reports >= s.get("reports", 0)
             ),
             None,
         )

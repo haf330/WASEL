@@ -47,8 +47,9 @@ Rules:
 - {known}
   If what you know says what happens at a later time, that has happened once that time is
   past: give it when asked. If WASEL asks about something later that what you know does not
-  cover, say you do not know or need to check. A decision in what you know answers the first
-  report only: never give it again.
+  cover, say you do not know or need to check. Each decision in what you know answers the
+  report it names (the first report unless it says otherwise). Give each decision once: never
+  repeat a decision you already gave, and never use one for a later report it does not name.
 - Follow your behaviour exactly, including any limit on how often you reply. Do not repeat
   something you already said.
 - If WASEL's latest message needs no answer (a plain update or thanks), set `reply` to null.

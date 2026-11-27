@@ -92,10 +92,15 @@ order, the company steps, each person's private sheet and the expected ending) a
 `quick_set.json`. For each try, `wasel_runtime.evaluation` builds the story's order on its own
 simulated company and databases, opens the case, lets model-played people answer from their
 sheets only (`people.py`), applies the story's scripted company steps and moves the clock to the
-next deadline, stopping at the story's ending. `wasel_core.evaluation.checks` scores each try:
+next deadline, stopping at the story's ending. A story with a manager decision plays on through
+later reports and decisions until the case closes (owner, 2026-11-27): the latest report sets the
+phase, a played manager gives each decision on their sheet once, for the report it names, and a
+scripted step may wait for a number of reports (`"reports": 2`). `wasel_core.evaluation.checks`
+scores each try:
 how the case ended (report, quiet watch then close on a company step, report after a watch,
 manager decision then close, or a second report after the manager's decision when the decided
-step fails), the first person asked, people who must not be contacted, the
+step fails), at least the story's number of reports (`reports`, when set), the first person
+asked, people who must not be contacted, the
 question budget before the first report or the first watched step (M186; a try-again request is
 not counted), words never sent to a person (`must_not_send`), a
 follow-up after a vague reply (`min_questions`), that every model call came from the first route
