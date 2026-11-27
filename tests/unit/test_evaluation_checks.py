@@ -243,3 +243,12 @@ def test_the_play_reads_models_and_the_first_route_from_files(tmp_path):
         encoding="utf-8",
     )
     assert play.first_model(settings) == "openai/gpt-6-luna"
+
+
+def test_an_expected_flag_must_be_there_and_excuses_only_that_stuck_flag():
+    wants = EXPECTED | {"flag": "wake_failed"}
+    assert failing(checks.check_try(wants, tried(flag="wake_failed"))) == set()
+    assert failing(checks.check_try(wants, tried())) == {"flag"}
+    assert failing(checks.check_try(wants, tried(flag="agent_stalled"))) == {"flag", "not_stuck"}
+    unset = {c["check"]: c for c in checks.check_try(EXPECTED, tried())}["flag"]
+    assert unset["passed"] and not unset["gating"]

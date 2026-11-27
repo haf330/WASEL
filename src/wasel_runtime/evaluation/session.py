@@ -16,9 +16,15 @@ from uuid import UUID, uuid4
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.timing import BEIRUT, local_now
-from wasel_core.domain.coordination import DeadlineState, InboundMessage
+from wasel_core.domain.coordination import DeadlineState, InboundMessage, OutboundState
 from wasel_core.domain.logistics import ParcelHolder
-from wasel_core.domain.messaging import MessageRecipient
+from wasel_core.domain.messaging import (
+    MessageRecipient,
+    MessageSendResult,
+    MessageStatus,
+    TextMessage,
+)
+from wasel_core.domain.records import utc_now
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_runtime.settings import FilePolicy, RuntimeSettings, load_settings
@@ -264,6 +270,11 @@ def prepare(sheet: dict, folder: Path, base_settings: Path):
         None if sheet["submitted"] is None else base | sheet["submitted"],
     )
     move_to(company, story_moment(day, times["now"]))
+    # Owner, 2026-11-27 (system-failure stories): times when the order record cannot be read.
+    company.coordination.set_outages(
+        (story_moment(day, window["from"]), story_moment(day, window["to"]))
+        for window in sheet.get("outages", ())
+    )
     if entry(sheet) == "rejection":
         company.coordination.reject_cancellation(number, sheet["rejection"], MERCHANT_CONTACT)
     SQLiteDatabase.initialize(settings.application_database, dataset="synthetic")
@@ -283,6 +294,32 @@ class SheetSavedOrders:
         return dict(self.values) if self.values else None
 
 
+def _failed(message) -> bool:
+    return not isinstance(message, InboundMessage) and message.state == OutboundState.FAILED
+
+
+class StoryMessaging(RecordingMessagingAdapter):
+    """Records every message; one sent to a contact in `failing` comes back failed, as when a
+    WhatsApp message cannot be delivered (owner, 2026-11-27, system-failure stories)."""
+
+    def __init__(self, failing: set[str]) -> None:
+        super().__init__()
+        self.failing = failing
+
+    async def send_text(self, request: TextMessage) -> MessageSendResult:
+        if request.recipient.recipient_reference not in self.failing:
+            return await super().send_text(request)
+        with self._lock:
+            self.messages.append(request)
+        return MessageSendResult(
+            message_reference=request.message_reference,
+            input_fingerprint=request.fingerprint(),
+            status=MessageStatus.FAILED,
+            recorded_at=utc_now(),
+            reason="The message could not be delivered.",
+        )
+
+
 class StorySession:
     """One story's simulated company, case store and message threads.
 
@@ -297,7 +334,9 @@ class StorySession:
         self.store = SQLiteCoordinationStore(
             SQLiteDatabase(settings.application_database, dataset="synthetic")
         )
-        self.messaging = RecordingMessagingAdapter()
+        self.messaging = StoryMessaging(
+            {self.cast.contacts()[role] for role in sheet.get("send_failures", ())}
+        )
         self.merchant = MERCHANT
         self.started = self.company.state.now()
         self.case_ids: list[UUID] = []
@@ -369,11 +408,16 @@ class StorySession:
 
     # What happened
 
-    def threads(self):
+    def threads(self, *, delivered_only=False):
+        """Each person's thread. `delivered_only` leaves out messages that failed to send, which
+        the person never received."""
         for role in LABELS:
             thread = self.store.find_thread(self.contact_for(role))
             if thread is not None:
-                yield role, self.store.thread_messages(thread.thread_id)
+                messages = self.store.thread_messages(thread.thread_id)
+                if delivered_only:
+                    messages = tuple(m for m in messages if not _failed(m))
+                yield role, messages
 
     def transcript(self) -> list[dict]:
         entries = []
@@ -383,7 +427,10 @@ class StorySession:
                     at, who, text = message.received_at, f"{LABELS[role]} said", message.text
                 else:
                     at, who, text = message.claimed_at, f"To {LABELS[role]}", message.request.text
-                entries.append({"at": at.isoformat(), "who": who, "text": text})
+                entry = {"at": at.isoformat(), "who": who, "text": text}
+                if _failed(message):
+                    entry["not_delivered"] = True
+                entries.append(entry)
         return sorted(entries, key=lambda e: e["at"])
 
     def trace(self):
@@ -422,7 +469,7 @@ class StorySession:
         """(role, messages) for each person whose latest thread message is WASEL's and not yet
         answered by the played people, oldest first."""
         waiting = []
-        for role, messages in self.threads():
+        for role, messages in self.threads(delivered_only=True):
             if not messages or isinstance(messages[-1], InboundMessage):
                 continue
             if str(messages[-1].message_id) in self.handled:

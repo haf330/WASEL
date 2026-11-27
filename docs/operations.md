@@ -95,7 +95,12 @@ sheets only (`people.py`), applies the story's scripted company steps and moves 
 next deadline, stopping at the story's ending. A story with a manager decision plays on through
 later reports and decisions until the case closes (owner, 2026-11-27): the latest report sets the
 phase, a played manager gives each decision on their sheet once, for the report it names, and a
-scripted step may wait for a number of reports (`"reports": 2`). `wasel_core.evaluation.checks`
+scripted step may wait for a number of reports (`"reports": 2`). System-failure stories (owner,
+2026-11-27): `sheet.outages` lists story times (`{"from": "0 10:00", "to": "0 10:30"}`) when the
+order record (steps and details) cannot be read, and `sheet.send_failures` names people whose
+messages fail to send; a failed message never reaches the played person and is marked
+`not_delivered` in the transcript. `expected.flag` names the flag the case must carry; a stuck
+flag it names does not fail `not_stuck`. `wasel_core.evaluation.checks`
 scores each try:
 how the case ended (report, quiet watch then close on a company step, report after a watch,
 manager decision then close, or a second report after the manager's decision when the decided

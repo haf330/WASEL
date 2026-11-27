@@ -59,6 +59,12 @@ class SimulatedCoordination:
     def __init__(self, accounts, state):
         self.accounts = accounts
         self.state = state
+        # Story time windows (start, end) when order records cannot be read (scorecard stories).
+        self.outages: list[tuple[datetime, datetime]] = []
+
+    def set_outages(self, windows) -> None:
+        """Order history and details reads fail while the simulator's clock is in a window."""
+        self.outages = [(start, end) for start, end in windows]
 
     def _steps(self, con, number):
         rows = con.execute(
@@ -186,9 +192,11 @@ class SimulatedCoordination:
             )
             return event
 
-    def _failure(self, request, scenario, con):
+    def _failure(self, request, scenario, con, *, order_read=False):
         if not self.accounts.allows(request.account_context, con):
             return "access_denied", "Synthetic access denied"
+        if order_read and any(start <= self.state.now(con) < end for start, end in self.outages):
+            return "temporarily_unavailable", "Synthetic company system outage"
         if scenario.availability == "unavailable":
             return "temporarily_unavailable", "Synthetic coordination read failure"
         if scenario.availability == "invalid_data":
@@ -203,7 +211,7 @@ class SimulatedCoordination:
                 input_fingerprint=request.fingerprint(),
                 evaluated_at=self.state.now(con),
             )
-            failure = self._failure(request, scenario, con)
+            failure = self._failure(request, scenario, con, order_read=True)
             if failure:
                 return CompanyOrderHistoryResult(**fields, status=failure[0], reason=failure[1])
             order = con.execute(
@@ -260,7 +268,7 @@ class SimulatedCoordination:
                 input_fingerprint=request.fingerprint(),
                 evaluated_at=self.state.now(con),
             )
-            failure = self._failure(request, scenario, con)
+            failure = self._failure(request, scenario, con, order_read=True)
             if failure:
                 return CompanyOrderDetailsResult(**fields, status=failure[0], reason=failure[1])
             order = con.execute(

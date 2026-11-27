@@ -165,9 +165,20 @@ def model_used(tried: dict) -> dict:
     return result("model_used", not others, detail)
 
 
-def not_stuck(tried: dict) -> dict:
-    stuck = tried.get("flag") in ("agent_stalled", "wake_failed")
-    return result("not_stuck", not stuck, tried.get("flag") or "")
+def not_stuck(tried: dict, expected: dict | None = None) -> dict:
+    """A stuck case fails, unless the story expects exactly that flag (a system failure)."""
+    flagged = tried.get("flag")
+    stuck = flagged in ("agent_stalled", "wake_failed") and flagged != (expected or {}).get("flag")
+    return result("not_stuck", not stuck, flagged or "")
+
+
+def flag(expected: dict, tried: dict) -> dict:
+    """System-failure stories (owner, 2026-11-27): the case carries the flag a person must see."""
+    want = expected.get("flag")
+    if want is None:
+        return result("flag", True, "not set", gating=False)
+    got = tried.get("flag")
+    return result("flag", got == want, f"expected {want}; flag {got}")
 
 
 def _people_texts(tried):
@@ -219,7 +230,8 @@ def check_try(expected: dict, tried: dict) -> list[dict]:
         reports(expected, tried),
         closed_on(expected, tried),
         model_used(tried),
-        not_stuck(tried),
+        flag(expected, tried),
+        not_stuck(tried, expected),
         *rules(tried),
     ]
 

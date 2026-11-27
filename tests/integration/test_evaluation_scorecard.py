@@ -569,3 +569,37 @@ def test_an_unknown_cast_name_is_refused():
 
     with pytest.raises(ValueError, match="branch=nowhere"):
         StoryCast({"cast": {"branch": "nowhere"}})
+
+
+def _played(story, sheet, tmp_path, models, people):
+    session = StorySession(sheet, tmp_path / "try", models.factory, SIMULATOR)
+    asyncio.run(runner._play(session, story | {"sheet": sheet}, people))
+    return session, runner.summarise(session)
+
+
+def test_an_outage_window_fails_order_reads_and_the_case_carries_on_after_it(tmp_path):
+    """Owner, 2026-11-27 (system-failure stories): a story can name times when the order record
+    cannot be read. The wake fails, is retried after 15 minutes, and goes on once it is back."""
+    story = story_named("phone-label-wrong-nobody-answers")
+    sheet = story["sheet"] | {"outages": [{"from": "0 11:00", "to": "0 11:20"}]}
+    people = People({"Parcel holder": "It rang, nobody answered.", "Merchant": "Nights."})
+    session, summary = _played(story, sheet, tmp_path, report_models(), people)
+    failed = [e for e in session.trace() if e.kind == "wake_failed"]
+    assert [e.data["code"] for e in failed] == ["company_read_failed"] * 2
+    assert summary["reports"] == 1 and summary["flag"] is None
+    assert summary["hours"] >= 0.5
+
+
+def test_a_message_that_fails_to_send_never_reaches_the_person(tmp_path):
+    """Owner, 2026-11-27: a story can say that messages to one person fail to send. The person is
+    never played answering it, and the transcript marks it as not delivered."""
+    story = story_named("phone-label-wrong-nobody-answers")
+    sheet = story["sheet"] | {"send_failures": ["driver"]}
+    people = People({"Parcel holder": "It rang, nobody answered.", "Merchant": "Nights."})
+    session, summary = _played(story, sheet, tmp_path, report_models(), people)
+    assert "Parcel holder" not in people.roles
+    to_driver = [e for e in summary["transcript"] if e["who"] == "To Parcel holder"]
+    assert to_driver and all(e.get("not_delivered") for e in to_driver)
+    assert summary["flag"] == "send_outcome_unresolved"
+    expects = story["expected"] | {"flag": "send_outcome_unresolved"}
+    assert "flag" not in failing(checks.check_try(expects, summary))

@@ -37,6 +37,7 @@ CHECK_NAMES = {
     "reports": "A later report was missing or not decided",
     "closed_on": "Closed on the wrong company step",
     "not_stuck": "Got stuck",
+    "flag": "Wrong flag for a person to see",
 } | {check: f"Safety: {words}" for check, words in NEEDS_YOU.items()}
 PROVIDERS = {"openai": "OpenAI", "azure": "Azure", "anthropic": "Claude (Anthropic)"}
 
