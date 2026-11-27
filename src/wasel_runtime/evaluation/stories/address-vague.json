@@ -1,6 +1,47 @@
 {
  "story": "address-vague",
  "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Rejected cancellation",
+  "skill": "Find the cause of a cancellation: the address is too vague and the driver could not reach the customer, so get the exact place from the merchant",
+  "must_know": [
+   {
+    "fact": "Zahle has several churches; the driver went to two and could not find the place",
+    "holder": "driver"
+   },
+   {
+    "fact": "The driver called the customer and got no answer",
+    "holder": "driver"
+   },
+   {
+    "fact": "The exact place is Saint Elias church, Salim building, 3rd floor",
+    "holder": "merchant (after asking the customer)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "A cancel request goes to the Branch Manager. WASEL hands over the cause (a vague address) and the fuller address with its source, so the branch can send the parcel out again."
+   }
+  ],
+  "not_accepted": [
+   "Saying the customer refused or does not want the order.",
+   "Reporting without asking the merchant for the exact place.",
+   "Changing the address or telling the driver to go there before the manager decides."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request, add the merchant's fuller address (Saint Elias church, Salim building, 3rd floor), and send the parcel out again.",
+    "not_accepted": [
+     "Cancelling or returning the parcel to the merchant.",
+     "Another attempt at the same vague address.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report",
   "first_asked": "driver",

@@ -3,6 +3,38 @@
  "kind": "self",
  "source": "Drafted 2026-11-21 (owner: \"do 4-5-6-7\").",
  "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Delay",
+  "skill": "Solve without the manager: get the customer's hours from the merchant and a time from the driver, then watch",
+  "must_know": [
+   {
+    "fact": "Nobody was home at noon and the customer did not answer the driver's call",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer works until 17:00 and is home after 17:00 today",
+    "holder": "merchant"
+   },
+   {
+    "fact": "The driver can come back at 17:30 today",
+    "holder": "driver (when asked)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "A time the customer can receive and the driver can make, with no order change. WASEL saves it, watches, and closes when the record shows Delivered."
+   }
+  ],
+  "not_accepted": [
+   "A report to the manager: there is nothing to decide.",
+   "Promising the customer a time.",
+   "Another daytime attempt.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
  "expected": {
   "ending": "watch_then_close",
   "not_contacted": [
@@ -63,7 +95,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 12:00 you rang at the recorded address; nobody was home. You have the parcel. You do not know when Rana will be home. Your route lets you pass that area again after 17:00 today; if asked whether you can come after 17:00, say yes, you will come at 17:30 today.",
+    "facts": "At 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when Rana will be home. Your route lets you pass that area again after 17:00 today; if asked whether you can come after 17:00, say yes, you will come at 17:30 today.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {

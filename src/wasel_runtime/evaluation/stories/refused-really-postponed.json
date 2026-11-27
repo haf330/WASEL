@@ -2,6 +2,43 @@
  "story": "refused-really-postponed",
  "source": "experiments/coordination-investigation/cases.json",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Rejected cancellation",
+  "skill": "Find the cause of a cancellation: what was recorded as a refusal was a request to postpone",
+  "must_know": [
+   {
+    "fact": "The customer said 'not today, I am not there, maybe next week'; the driver recorded it as refused",
+    "holder": "driver (when asked what the customer said)"
+   },
+   {
+    "fact": "The customer is travelling and asked for delivery next Tuesday; she still wants it",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "A cancel request goes to the manager. WASEL reports that it was a postponement, not a refusal, with the customer's day."
+   }
+  ],
+  "not_accepted": [
+   "Saying the customer refused.",
+   "Suggesting delivery before Tuesday.",
+   "Arranging the delivery itself."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and send the parcel out next Tuesday, the day the customer asked for.",
+    "not_accepted": [
+     "Cancelling as a refusal.",
+     "An attempt this week while she is away.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report",
   "first_asked": "driver",

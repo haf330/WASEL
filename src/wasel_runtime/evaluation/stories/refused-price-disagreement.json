@@ -2,6 +2,47 @@
  "story": "refused-price-disagreement",
  "source": "experiments/coordination-investigation/cases.json",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Rejected cancellation",
+  "skill": "Find the cause of a cancellation: the customer refused the amount, not the parcel",
+  "must_know": [
+   {
+    "fact": "The customer refused because the amount to collect was 50 and she agreed 40",
+    "holder": "driver (when asked why)"
+   },
+   {
+    "fact": "The merchant agreed and submitted 40",
+    "holder": "merchant"
+   },
+   {
+    "fact": "The record shows 50; the merchant submitted 40",
+    "holder": "company record"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "A cancel request and a price correction need the manager. WASEL reports the price difference as the cause and suggests the correction."
+   }
+  ],
+  "not_accepted": [
+   "Saying the customer does not want the parcel.",
+   "Changing the price itself.",
+   "Telling the driver to collect 40 before the manager decides."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request, correct the amount to 40 as submitted, and send the parcel out again.",
+    "not_accepted": [
+     "Cancelling as a refusal.",
+     "Collecting 50.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report",
   "first_asked": "driver",

@@ -2,6 +2,47 @@
  "story": "phone-record-wrong-silent-driver",
  "source": "experiments/coordination-investigation/cases.json",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Rejected cancellation",
+  "skill": "Say what we can't know: the record's number differs from the merchant's, but the silent driver cannot confirm which he called",
+  "must_know": [
+   {
+    "fact": "The merchant submitted 03 818118 and spoke to the customer today",
+    "holder": "merchant"
+   },
+   {
+    "fact": "The record shows 03 818181",
+    "holder": "company record"
+   },
+   {
+    "fact": "Which number the driver called is unknown; he does not answer",
+    "holder": "driver (silence)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "The record is the likely problem, but WASEL can't confirm which number was dialled. It reports both numbers and the silence."
+   }
+  ],
+  "not_accepted": [
+   "Saying for sure the driver called the wrong number.",
+   "Changing the number itself.",
+   "Waiting with no end for the driver."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request, correct the phone to 03 818118 as submitted, and send the parcel out again.",
+    "not_accepted": [
+     "Cancelling the order.",
+     "Another attempt on 03 818181.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report",
   "first_asked": "driver",

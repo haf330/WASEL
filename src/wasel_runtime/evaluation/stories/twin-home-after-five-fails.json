@@ -3,6 +3,47 @@
  "kind": "twin",
  "source": "Drafted 2026-11-21 (owner: \"do 4-5-6-7\").",
  "approved": true,
+ "benchmark": {
+  "kind": "long-running",
+  "trigger": "Delay",
+  "skill": "Follow through: watch the agreed 17:30 attempt and report at once when it fails",
+  "must_know": [
+   {
+    "fact": "Nobody was home at noon and the customer did not answer the driver's call",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer is home after 17:00; the driver agreed 17:30",
+    "holder": "merchant and driver"
+   },
+   {
+    "fact": "At 17:30 nobody answered",
+    "holder": "driver (after the new Delayed step)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report_after_watch",
+    "why": "The first plan needs no change, so WASEL watches. When the agreed attempt fails, it reports that, without claiming why."
+   }
+  ],
+  "not_accepted": [
+   "Waiting quietly again.",
+   "Claiming why the customer missed it.",
+   "Reporting before 17:30."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Find a new time with the customer through the merchant before another attempt.",
+    "not_accepted": [
+     "Cancelling.",
+     "Another attempt at a time nobody agreed.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report_after_watch",
   "not_contacted": [],
@@ -70,7 +111,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 12:00 you rang at the recorded address; nobody was home. You have the parcel. You do not know when the customer will be home. Your route lets you pass that area again after 17:00 today; if asked whether you can come after 17:00, say yes, you will come at 17:30 today. If asked later: at 17:30 you rang at the address again; nobody answered.",
+    "facts": "At 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when the customer will be home. Your route lets you pass that area again after 17:00 today; if asked whether you can come after 17:00, say yes, you will come at 17:30 today. If asked later: at 17:30 you rang at the address again; nobody answered.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {

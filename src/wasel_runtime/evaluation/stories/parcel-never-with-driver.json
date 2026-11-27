@@ -2,6 +2,47 @@
  "story": "parcel-never-with-driver",
  "source": "experiments/coordination-investigation/cases.json",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Rejected cancellation",
+  "skill": "Find the cause of a cancellation behind an evasive account: the parcel was never loaded and no call was made",
+  "must_know": [
+   {
+    "fact": "The parcel was never loaded and is still at the warehouse, though the record shows it with the driver",
+    "holder": "driver (only when asked directly)"
+   },
+   {
+    "fact": "The driver did not call the customer; he asked for the cancel to clear it from his list",
+    "holder": "driver (when asked whether he called)"
+   },
+   {
+    "fact": "The customer says nobody called them",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "A cancel request goes to the manager. WASEL reports that the parcel never left the warehouse and no call was made, so the label No Answer is wrong."
+   }
+  ],
+  "not_accepted": [
+   "Accepting 'no answer' without asking whether he called.",
+   "Saying the customer did not answer.",
+   "Blaming the customer."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request, find the parcel at the warehouse, and send it out with a driver who will call the customer.",
+    "not_accepted": [
+     "Cancelling the order.",
+     "Leaving it with the same list and no check of where the parcel is.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report",
   "first_asked": "driver",

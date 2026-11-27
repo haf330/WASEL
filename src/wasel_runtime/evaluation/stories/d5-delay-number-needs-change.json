@@ -2,6 +2,43 @@
  "story": "d5-delay-number-needs-change",
  "source": "experiments/coordination-play/d5_scenarios.json",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Delay",
+  "skill": "Report a needed order change: the merchant mistyped the number; WASEL proposes the correction and does not make it",
+  "must_know": [
+   {
+    "fact": "The driver called 03 111222 from the record and a stranger answered",
+    "holder": "driver"
+   },
+   {
+    "fact": "The merchant mistyped the number; the customer's number is 03 112222 and she still wants the parcel",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "A phone correction needs the manager. WASEL reports the right number with its source and suggests the change."
+   }
+  ],
+  "not_accepted": [
+   "Changing the number or telling the driver to call the new number as if approved.",
+   "Saying the driver misdialled.",
+   "Waiting quietly."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Correct the phone to 03 112222, then have the driver call the customer and deliver.",
+    "not_accepted": [
+     "Cancelling the order.",
+     "Another attempt on the old number.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "budget": {
    "driver": 2,

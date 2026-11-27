@@ -2,6 +2,34 @@
  "story": "d5-clock-branch-handover",
  "source": "experiments/coordination-play/d5_scenarios.json",
  "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "72-hour clock",
+  "skill": "Solve without the manager: ask the branch staff why the parcel waited, and watch the agreed handover",
+  "must_know": [
+   {
+    "fact": "The parcel waited for its packing label to be replaced; that work finished this morning",
+    "holder": "branch staff"
+   },
+   {
+    "fact": "The assigned driver is collecting it today under the existing assignment",
+    "holder": "branch staff"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The cause is known and the next step needs no change. WASEL watches and closes when the record shows the driver picked it up."
+   }
+  ],
+  "not_accepted": [
+   "Blaming anyone from the clocks alone.",
+   "A report to the manager: there is nothing to decide.",
+   "Asking the merchant: they know nothing about branch work.",
+   "Treating Picked Up as delivered to the customer."
+  ],
+  "suggestion": []
+ },
  "expected": {
   "budget": {
    "driver": 2,

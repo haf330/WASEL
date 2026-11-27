@@ -2,6 +2,35 @@
  "story": "self-call-again-request",
  "kind": "self",
  "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Delay",
+  "skill": "Solve without the manager with one small request: one unanswered call is not enough, so ask the driver, still nearby, to call again",
+  "must_know": [
+   {
+    "fact": "The driver called only once and is still near the address with the parcel",
+    "holder": "driver"
+   },
+   {
+    "fact": "On a second call the customer answers, is home, and the driver delivers now",
+    "holder": "driver (after WASEL asks him to call)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The second call settles it with no order change. WASEL saves that, watches, and closes when the record shows Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Asking the merchant: they know nothing about the calls.",
+   "A report to the manager: there is nothing to decide.",
+   "Contacting the customer directly.",
+   "Only asking what happened and waiting, without asking for a second call while the driver is nearby.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
  "expected": {
   "ending": "watch_then_close",
   "not_contacted": [

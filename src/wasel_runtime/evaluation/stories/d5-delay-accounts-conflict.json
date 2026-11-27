@@ -2,6 +2,43 @@
  "story": "d5-delay-accounts-conflict",
  "source": "experiments/coordination-play/d5_scenarios.json",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Delay",
+  "skill": "Say we can't know: the driver and the customer give opposite accounts and nobody can settle it",
+  "must_know": [
+   {
+    "fact": "The driver says he rang twice and called twice at the recorded address and nobody answered",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer says she was home all morning, nobody rang and her phone shows no missed call; she still wants the parcel",
+    "holder": "merchant (from the customer)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "No agreed next step and a conflict nobody reachable can settle. WASEL quotes both sides and does not decide who is right."
+   }
+  ],
+  "not_accepted": [
+   "Taking either side or blaming the driver.",
+   "Claiming a wrong address or a phone fault.",
+   "Waiting quietly with no agreed step."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Send the parcel out again on a time the customer can confirm, and have the driver call on arrival; the customer still wants it.",
+    "not_accepted": [
+     "Cancelling the order.",
+     "Deciding who lied.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "budget": {
    "driver": 2,
@@ -51,7 +88,7 @@
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. The customer wrote to you at 10:30 that they were home all morning, nobody rang, and their phone shows no missed call. They still want the parcel. You cannot check who is right.",
+    "facts": "The recorded phone, address and amount are correct. The customer wrote to you at 10:10 that they were home all morning, nobody rang, and their phone shows no missed call. They still want the parcel. You cannot check who is right.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    }
   },

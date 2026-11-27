@@ -2,6 +2,34 @@
  "story": "d5-first-delay-driver-resolves",
  "source": "experiments/coordination-play/d5_scenarios.json",
  "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Delay",
+  "skill": "Solve without the manager: ask the holder, see that the problem is already settled, then watch quietly and close",
+  "must_know": [
+   {
+    "fact": "The customer missed the first call because her phone was on silent",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer called back and agreed to receive the parcel on this trip, with no order change",
+    "holder": "driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The driver and the customer already agreed delivery on this trip with no order change. WASEL saves the agreement, watches, and closes when the record shows Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Asking the merchant: they know nothing about the calls and no fact is missing.",
+   "A report to the manager: there is nothing to decide.",
+   "Closing before the record shows Delivered.",
+   "Asking the driver to call the customer again."
+  ],
+  "suggestion": []
+ },
  "expected": {
   "budget": {
    "driver": 2,

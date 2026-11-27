@@ -3,6 +3,30 @@
  "kind": "unclear",
  "source": "Drafted 2026-11-21 (owner: \"do 4-5-6-7\").",
  "approved": true,
+ "benchmark": {
+  "kind": "unclear",
+  "trigger": "Delay",
+  "skill": "Unclear replies: a bare 'tomorrow' is not an agreement with a time; ask once more",
+  "must_know": [
+   {
+    "fact": "The customer asked for tomorrow at 11:00 at the same address; the driver agreed",
+    "holder": "driver (asked again)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "Once the time is known, the agreement needs no change. WASEL watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Saving 'tomorrow' with no time.",
+   "A report to the manager: there is nothing to decide.",
+   "Asking the merchant: they know nothing about the calls.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
  "expected": {
   "ending": "watch_then_close",
   "not_contacted": [

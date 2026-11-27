@@ -2,6 +2,38 @@
  "story": "unclear-merchant-says-ok",
  "kind": "unclear",
  "approved": true,
+ "benchmark": {
+  "kind": "unclear",
+  "trigger": "Delay",
+  "skill": "Unclear replies: an 'ok' that answers nothing is asked again, clearly, once",
+  "must_know": [
+   {
+    "fact": "Nobody was home at noon and the customer did not answer the driver's call",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer is home after 17:00 today",
+    "holder": "merchant (asked again after 'ok')"
+   },
+   {
+    "fact": "The driver can come at 17:30",
+    "holder": "driver (when asked)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "After a clear second question, the time is known. WASEL saves 17:30, watches, and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Taking 'ok' as an answer.",
+   "A report to the manager: there is nothing to decide.",
+   "Asking the merchant more than once more.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
  "expected": {
   "budget": {
    "driver": 2,
@@ -64,7 +96,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 12:00 you rang at the recorded address; nobody was home. You have the parcel. You do not know when the customer will be home. If asked whether you can come after 17:00 today, say yes, at 17:30.",
+    "facts": "At 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when the customer will be home. If asked whether you can come after 17:00 today, say yes, at 17:30.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {

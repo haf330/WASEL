@@ -1,7 +1,39 @@
 {
  "story": "self-old-customer-pin",
  "kind": "self",
-  "approved": true,
+ "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Delay",
+  "skill": "Solve without the manager: find that the driver followed an old pin and confirm the recorded address",
+  "must_know": [
+   {
+    "fact": "The driver went to Building 8, Rue Mar Mikhael, using an old pin the customer sent on WhatsApp",
+    "holder": "driver (when asked where he went)"
+   },
+   {
+    "fact": "The customer does not answer the driver's call",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer confirms the recorded address, Nahas Building, 4th floor, at the blue door",
+    "holder": "merchant (when asked about the destination)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The recorded address is right; the driver needs only the confirmation. WASEL passes it, gets his yes, watches, and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "A report to the manager: there is nothing to decide.",
+   "Changing the address.",
+   "Asking the merchant before the driver tries the customer.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
  "expected": {
   "ending": "watch_then_close",
   "not_contacted": [

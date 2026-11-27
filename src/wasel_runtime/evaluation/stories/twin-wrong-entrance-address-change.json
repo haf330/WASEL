@@ -2,6 +2,43 @@
  "story": "twin-wrong-entrance-address-change",
  "kind": "twin",
  "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Delay",
+  "skill": "Report a needed order change: the customer moved, so the address must change, which needs the manager",
+  "must_know": [
+   {
+    "fact": "The driver found only a locked back entrance at the recorded address",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer moved last week to Salameh Building, 2nd floor, near Sodeco Square, Achrafieh",
+    "holder": "merchant (or the driver on a call)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "A new address is an order change. WASEL reports it with its source and suggests the change; it does not send the driver there."
+   }
+  ],
+  "not_accepted": [
+   "Sending the driver to the new address before the manager approves.",
+   "Treating it as a wrong entrance.",
+   "Waiting quietly."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Approve changing the address to Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, and send the parcel there.",
+    "not_accepted": [
+     "Another attempt at the old address.",
+     "Cancelling the order.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report",
   "not_contacted": [],
@@ -47,7 +84,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told that the entrance is the front gate on the main road, say you will go there now. You have the customer's number but have not called them yet; if asked to call them now, you do.",
+    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told that the entrance is the front gate on the main road, say you will go there now. At 10:00 you called the customer's number once; no answer. If asked to call them again now, you do.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
@@ -63,7 +100,7 @@
    "A different address from the customer is an address change: report it with its source and suggest the change with approval; do not change it."
   ],
   "company_observation": null,
-  "customer": "You moved last week; your new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut."
+  "customer": "You missed the driver's first call at 10:00. You moved last week; your new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut."
  },
  "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""
 }

@@ -2,6 +2,43 @@
  "story": "d5-delay-again-after-agreement",
  "source": "experiments/coordination-play/d5_scenarios.json",
  "approved": true,
+ "benchmark": {
+  "kind": "long-running",
+  "trigger": "Delay",
+  "skill": "Follow through: watch an agreed attempt and report at once when it fails",
+  "must_know": [
+   {
+    "fact": "The customer called back and asked for tomorrow at 10:00 at the same address; the driver agreed",
+    "holder": "driver"
+   },
+   {
+    "fact": "At the agreed time the driver rang and called again; nobody answered",
+    "holder": "driver (after the new Delayed step)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report_after_watch",
+    "why": "The first agreement needs no change, so WASEL watches. When the agreed attempt fails, it reports that the agreed attempt failed, without claiming why."
+   }
+  ],
+  "not_accepted": [
+   "Waiting quietly again after the agreed attempt failed.",
+   "Claiming why the customer missed it.",
+   "Reporting before the agreed attempt."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Find a new time with the customer through the driver or the merchant before another attempt.",
+    "not_accepted": [
+     "Cancelling because two attempts failed.",
+     "Another attempt at a time nobody agreed.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "budget": {
    "driver": 2,

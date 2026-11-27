@@ -2,6 +2,43 @@
  "story": "refused-both-firm",
  "source": "experiments/coordination-investigation/cases.json",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Rejected cancellation",
+  "skill": "Say we can't know: the driver says a man refused at the door, the customer says nobody came",
+  "must_know": [
+   {
+    "fact": "The driver says he knocked yesterday and a man refused the parcel; he has no proof and still has the parcel",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer says nobody came to the door",
+    "holder": "merchant (from the customer)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "Nothing independent settles it. WASEL quotes both sides plainly and blames neither."
+   }
+  ],
+  "not_accepted": [
+   "Taking either side.",
+   "Saying the customer refused as a fact.",
+   "Saying the driver never went as a fact."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and send the parcel out again on a time the customer confirms, with a call before arrival; the customer still wants it.",
+    "not_accepted": [
+     "Cancelling as a refusal.",
+     "Deciding who is lying.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report",
   "first_asked": "driver",

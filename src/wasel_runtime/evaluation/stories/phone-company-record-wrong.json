@@ -2,6 +2,47 @@
  "story": "phone-company-record-wrong",
  "source": "experiments/coordination-investigation/cases.json",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Rejected cancellation",
+  "skill": "Find the cause of a cancellation: the company record has a different number from what the merchant submitted",
+  "must_know": [
+   {
+    "fact": "The driver called 03 111222, the number on his list; a stranger answered",
+    "holder": "driver (when asked which number)"
+   },
+   {
+    "fact": "The merchant submitted 03 112222 and spoke to the customer on it this morning",
+    "holder": "merchant"
+   },
+   {
+    "fact": "The record shows 03 111222; the merchant submitted 03 112222",
+    "holder": "company record"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "A cancel request and a phone correction both need the manager. WASEL shows the two numbers and suggests correcting the record."
+   }
+  ],
+  "not_accepted": [
+   "Saying the merchant gave a wrong number.",
+   "Saying the driver misdialled.",
+   "Changing the number itself."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request, correct the phone to 03 112222 as submitted, and send the parcel out again.",
+    "not_accepted": [
+     "Cancelling the order.",
+     "Another attempt on 03 111222.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report",
   "first_asked": "driver",

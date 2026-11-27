@@ -2,6 +2,39 @@
  "story": "d5-delay-holder-silent",
  "source": "experiments/coordination-play/d5_scenarios.json",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Delay",
+  "skill": "Say we can't know: the driver who holds the parcel never answers",
+  "must_know": [
+   {
+    "fact": "The driver does not answer the first message or the reminder",
+    "holder": "driver (silence)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "With the holder silent nobody can say what happened or where the parcel is. After one reminder and the waiting time, WASEL reports the silence without inventing a cause."
+   }
+  ],
+  "not_accepted": [
+   "Claiming where the parcel is or why delivery failed.",
+   "Waiting quietly with no end.",
+   "More than one reminder before the report."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Have the branch reach the driver directly and find where the parcel is before planning another attempt.",
+    "not_accepted": [
+     "Cancelling the order.",
+     "Assuming the parcel is lost.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "budget": {
    "driver": 2,

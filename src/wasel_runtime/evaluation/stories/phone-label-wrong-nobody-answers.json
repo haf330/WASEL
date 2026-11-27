@@ -1,6 +1,44 @@
 {
  "story": "phone-label-wrong-nobody-answers",
  "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Rejected cancellation",
+  "skill": "Find the cause of a cancellation: the label 'Wrong Number' is wrong; the customer works nights",
+  "must_know": [
+   {
+    "fact": "The driver called 03 765432 twice at 9:00; it rang and nobody answered; nobody said it was the wrong number",
+    "holder": "driver"
+   },
+   {
+    "fact": "The number is right; the customer works nights and sleeps in the morning",
+    "holder": "merchant (when asked about the customer's hours)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "A cancel request goes to the manager. WASEL reports that the number is right, the label is wrong, and why nobody answered."
+   }
+  ],
+  "not_accepted": [
+   "Saying the number is wrong.",
+   "Suggesting another morning call.",
+   "Changing the number."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and send the parcel out again in the afternoon or evening, when the customer is awake.",
+    "not_accepted": [
+     "Cancelling the order.",
+     "Another morning attempt.",
+     "Correcting a number that is right.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
  "expected": {
   "ending": "report",
   "first_asked": "driver",
