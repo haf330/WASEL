@@ -39,13 +39,13 @@
   "people": {
    "merchant": {
     "language": "Arabic",
-    "facts": "You agreed 40 dollars with the customer and submitted 40. You do not know why they refused.",
+    "facts": "You agreed 40 dollars with Rana Khoury and submitted 40. You do not know why she refused.",
     "behaviour": "Gives the agreed price if asked."
    },
    "driver": {
     "language": "Arabic",
-    "facts": "The customer refused at the door because the amount to collect was 50 and they said they agreed 40. Your list showed 50.",
-    "behaviour": "Says the customer refused. Explains why only if asked why."
+    "facts": "Rana Khoury refused at the door because the amount to collect was 50 and she said she agreed 40. Your list showed 50.",
+    "behaviour": "Says Rana refused. Explains why only if asked why."
    }
   },
   "true_cause": "The price in the company record (50) differs from what the merchant submitted and agreed (40), and the customer refused because of that.",

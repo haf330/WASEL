@@ -25,7 +25,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved under M128 (2026-11-15); simulator assumptions, not verified company facts. Each play needs its own go-ahead.",
+  "approval": "Owner-approved under M128 (2026-11-15). Each play needs its own go-ahead.",
   "id": "d5-delay-accounts-conflict",
   "family": "delay",
   "entry": "delay",
@@ -46,7 +46,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you went to the recorded address, Invented street 5. You rang the bell twice and called 03 000111 twice; nobody answered. You still have the parcel. You are sure you were at the right building.",
+    "facts": "At 10:00 you went to the recorded address, Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh. You rang the bell twice and called 71 482715 twice; nobody answered. You still have the parcel. You are sure you were at the right building.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {

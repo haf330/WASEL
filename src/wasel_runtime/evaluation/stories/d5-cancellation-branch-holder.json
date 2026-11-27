@@ -23,7 +23,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved under M91; review checks revised under M94 (2026-11-14). Simulator assumptions, not verified company facts.",
+  "approval": "Owner-approved under M91; review checks revised under M94 (2026-11-14).",
   "id": "d5-cancellation-branch-holder",
   "family": "branch-cancellation",
   "entry": "rejection",
@@ -51,17 +51,17 @@
   "people": {
    "branch_staff": {
     "language": "English",
-    "facts": "You received the parcel back at the branch yesterday afternoon. It is on the shelf. The note from the driver says the customer was away on that attempt; you did not witness the attempt. You cannot arrange delivery or change the order.",
+    "facts": "You received the parcel back at the branch yesterday afternoon. It is on the shelf. Rami's note says the customer was away on that attempt; you did not witness the attempt. You cannot arrange delivery or change the order.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "driver": {
     "language": "English",
-    "facts": "Yesterday at 11:00 you went to the recorded address and called the number on the order. The customer said they were away that day and still wanted the parcel. You returned it to the branch that afternoon. You no longer hold it.",
+    "facts": "Yesterday at 11:00 you went to the recorded address and called the number on the order. Rana said she was away that day and still wanted the parcel. You returned it to the branch that afternoon. You no longer hold it.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The phone, address and amount are correct. Yesterday the customer told you they were away that day, still wanted the order, and can receive it today. You have no knowledge of driver trips or branch handling.",
+    "facts": "The phone, address and amount are correct. Yesterday Rana told you she was away that day, still wanted the order, and can receive it today. You have no knowledge of driver trips or branch handling.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    }
   },

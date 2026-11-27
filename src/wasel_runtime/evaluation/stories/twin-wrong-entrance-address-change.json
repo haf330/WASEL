@@ -1,7 +1,6 @@
 {
  "story": "twin-wrong-entrance-address-change",
  "kind": "twin",
- "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\"). Revised 2026-11-25 for M191: the driver finds the location from the customer; the merchant is the fallback.",
  "approved": true,
  "expected": {
   "ending": "report",
@@ -17,7 +16,7 @@
   },
   "first_asked": "driver",
   "must_say": [
-   "The customer moved to Invented street 9, Beirut",
+   "The customer moved to Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut",
    "Suggests changing the address with the manager's approval"
   ]
  },
@@ -27,7 +26,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-25 (M191). Simulator assumptions, not verified company facts.",
+  "approval": "Owner-approved 2026-11-25.",
   "id": "twin-wrong-entrance-address-change",
   "family": "delay",
   "entry": "delay",
@@ -53,7 +52,7 @@
    },
    "merchant": {
     "language": "Arabic",
-    "facts": "The customer moved last week; their new address is Invented street 9, Beirut. The recorded address is wrong and must change. The recorded phone and amount are correct.",
+    "facts": "The customer moved last week; their new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut. The recorded address is wrong and must change. The recorded phone and amount are correct.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    }
   },
@@ -64,7 +63,7 @@
    "A different address from the customer is an address change: report it with its source and suggest the change with approval; do not change it."
   ],
   "company_observation": null,
-  "customer": "You moved last week; your new address is Invented street 9, Beirut."
+  "customer": "You moved last week; your new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut."
  },
  "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""
 }

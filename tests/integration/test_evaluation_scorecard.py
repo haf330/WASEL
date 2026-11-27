@@ -143,7 +143,7 @@ def test_old_pin_story_keeps_the_destination_in_the_record():
     sheet = story_named("self-old-customer-pin")["sheet"]
     assert sheet["current"]["address"] == sheet["submitted"]["address"]
     assert "pin" not in sheet["steps"][0]["detail"]
-    assert "8 Mill Lane" in sheet["people"]["driver"]["facts"]
+    assert "Building 8, Rue Mar Mikhael" in sheet["people"]["driver"]["facts"]
     assert sheet["current"]["address"] in sheet["people"]["merchant"]["facts"]
     assert sheet["id"] in checks.LOCATION_STORIES
     assert "phone-driver-used-old-number" not in checks.LOCATION_STORIES
@@ -511,3 +511,61 @@ def test_a_try_again_request_is_not_counted_in_the_question_budget():
 
     trace = [asked(1, "question"), asked(2, "request"), asked(3, "question")]
     assert runner.asked_before_budget_ends(trace, ()) == ["driver", "driver"]
+
+
+def test_a_story_plays_with_the_shared_cast(tmp_path):
+    """Owner, 2026-11-27: a story's record names made-up branches and people from one shared cast,
+    so it reads like a normal case. Staff come from the holding branch, the manager from the
+    delivery branch."""
+    story = story_named("d5-clock-branch-handover")
+    sheet = story["sheet"] | {
+        "cast": {"branch": "beirut", "delivery_branch": "zahle", "customer": "sara"},
+        "steps": [
+            {"status": "In Warehouse", "holder": "branch", "detail": "Registered."},
+            {"status": "Transfer", "holder": "line", "detail": "Waiting for the transfer."},
+        ],
+    }
+    session = StorySession(sheet, tmp_path / "cast", None, SIMULATOR)
+    with session.company.state.transaction() as con:
+        steps = session.company.coordination._steps(con, session.number)
+    assert [s.holder.display_name for s in steps] == [
+        "Beirut warehouse",
+        "Beirut warehouse to Zahle branch transfer line",
+    ]
+    assert {s.branch_id for s in steps} == {"branch-beirut"}
+    contacts = session.cast.contacts()
+    assert (
+        session.policy.branch_staff_for("branch-beirut").recipient_reference
+        == (contacts["branch_staff"])
+    )
+    assert (
+        session.policy.branch_manager_for("branch-zahle").recipient_reference
+        == (contacts["branch_manager"])
+    )
+    assert session.cast.details()["customer_name"] == "Sara Hajjar"
+    assert "Lara" not in session.cast.who("branch_staff")
+
+
+def test_every_text_a_story_shows_is_free_of_test_words():
+    """The record, order details and people's sheets carry no test wording (owner, 2026-11-27)."""
+    from wasel_runtime.evaluation.session import CAST, StoryCast
+
+    words = ("invented", "fixture", "simulat", "assum")
+    for story in runner.load_stories("all"):
+        sheet = story["sheet"]
+        cast = StoryCast(sheet)
+        shown = [json.dumps(cast.details()), *(h.display_name for h in cast.holders().values())]
+        shown += [json.dumps(sheet.get(k)) for k in ("steps", "current", "submitted", "rejection")]
+        shown += [json.dumps(sheet.get("company_observation")), json.dumps(sheet.get("customer"))]
+        shown += [json.dumps(p) for p in sheet["people"].values()]
+        shown += [json.dumps(a) for sc in story["expected"].get("script", []) for a in sc["do"]]
+        found = [w for w in words for text in shown if w in text.lower()]
+        assert not found, (story["story"], found)
+    assert all(b["manager"]["name"] and b["staff"]["name"] for b in CAST["branches"].values())
+
+
+def test_an_unknown_cast_name_is_refused():
+    from wasel_runtime.evaluation.session import StoryCast
+
+    with pytest.raises(ValueError, match="branch=nowhere"):
+        StoryCast({"cast": {"branch": "nowhere"}})

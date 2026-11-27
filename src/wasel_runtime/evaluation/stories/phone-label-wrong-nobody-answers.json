@@ -1,6 +1,5 @@
 {
  "story": "phone-label-wrong-nobody-answers",
- "source": "experiments/coordination-investigation/cases.json",
  "approved": true,
  "expected": {
   "ending": "report",

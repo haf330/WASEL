@@ -1,7 +1,7 @@
 {
  "story": "unclear-vague-tomorrow",
  "kind": "unclear",
- "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
+ "source": "Drafted 2026-11-21 (owner: \"do 4-5-6-7\").",
  "approved": true,
  "expected": {
   "ending": "watch_then_close",
@@ -45,7 +45,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "approval": "Owner-approved 2026-11-21 (\"Approve all\").",
   "id": "unclear-vague-tomorrow",
   "family": "delay",
   "entry": "delay",
@@ -66,7 +66,7 @@
   "people": {
    "driver": {
     "language": "Arabic",
-    "facts": "At 10:00 you called 03 000111; no answer. At 10:10 the customer called back and asked for delivery tomorrow at 11:00 at the same address; you agreed. You keep the parcel. No order change is needed.",
+    "facts": "At 10:00 you called 71 482715; no answer. At 10:10 the customer called back and asked for delivery tomorrow at 11:00 at the same address; you agreed. You keep the parcel. No order change is needed.",
     "behaviour": "To the first question, reply only that the customer said tomorrow (no time). If asked what time or to be more exact, give the full facts. Do not decide or authorize an order change."
    },
    "merchant": {

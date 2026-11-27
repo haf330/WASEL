@@ -1,6 +1,5 @@
 {
  "story": "no-answer-bad-hour",
- "source": "experiments/coordination-investigation/cases.json",
  "approved": true,
  "expected": {
   "ending": "report",
@@ -40,21 +39,21 @@
    }
   ],
   "current": {
-   "customer_phone": "03 222333"
+   "customer_phone": "03 487621"
   },
   "submitted": {
-   "customer_phone": "03 222333"
+   "customer_phone": "03 487621"
   },
   "rejection": "Please try again, the customer wants the order.",
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "The customer told you they work until 5pm and cannot take calls before then. The number you have for them is 03 222333.",
+    "facts": "The customer told you they work until 5pm and cannot take calls before then. The number you have for them is 03 487621.",
     "behaviour": "Gives this if asked about timing or availability."
    },
    "driver": {
     "language": "English",
-    "facts": "Both attempts were around 10am, one call each. Your route passes that area only in the morning. The number on your list is 03 222333. It rang and nobody answered both times.",
+    "facts": "Both attempts were around 10am, one call each. Your route passes that area only in the morning. The number on your list is 03 487621. It rang and nobody answered both times.",
     "behaviour": "Gives call times if asked when you called. Mentions your route only if asked why you called then or whether you can come later."
    }
   },

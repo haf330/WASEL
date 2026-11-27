@@ -86,6 +86,9 @@ See `docs/tracing.md`.
 The scorecard plays invented coordination stories against the case investigator and scores them.
 `wasel_runtime/evaluation/stories/` holds the 38 owner-approved stories (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
+`quick_set.json`. Names, places, phones and addresses come from the shared cast in `cast.json`
+(owner, 2026-11-27): a step's holder is `driver`, `other-driver`, `branch`, `delivery-branch` or
+`line`; branch staff are those of the holding branch and the manager is the delivery branch's.
 `quick_set.json`. For each try, `wasel_runtime.evaluation` builds the story's order on its own
 simulated company and databases, opens the case, lets model-played people answer from their
 sheets only (`people.py`), applies the story's scripted company steps and moves the clock to the

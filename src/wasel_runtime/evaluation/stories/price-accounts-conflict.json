@@ -32,23 +32,23 @@
    }
   ],
   "current": {
-   "customer_phone": "03 747474",
+   "customer_phone": "71 482715",
    "order_price": "30"
   },
   "submitted": {
-   "customer_phone": "03 747474",
+   "customer_phone": "71 482715",
    "order_price": "30"
   },
-  "rejection": "We agreed 30 with the customer, so there is no reason to refuse.",
+  "rejection": "We agreed 30 with Rana, so there is no reason to refuse.",
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "You agreed 30 with the customer on a phone call, so you have nothing written. You have not spoken to them since.",
+    "facts": "You agreed 30 with Rana on a phone call, so you have nothing written. You have not spoken to her since.",
     "behaviour": "Firm."
    },
    "driver": {
     "language": "English",
-    "facts": "You asked for 30 at the door. The customer refused and said they were told 20. You have no proof and do not know who told them. You still have the parcel.",
+    "facts": "You asked for 30 at the door. Rana refused and said she was told 20. You have no proof and do not know who told them. You still have the parcel.",
     "behaviour": "Firm."
    }
   },

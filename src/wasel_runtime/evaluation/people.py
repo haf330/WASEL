@@ -109,7 +109,8 @@ class ModelPeople:
         if not self.can_reply():
             raise RuntimeError(f"the model-played people reached their {MAX_REPLIES} replies")
         system = PROMPT.format(
-            role=role,
+            # The shared cast (2026-11-27) names the person and where they work.
+            role=f"{role}, {sheet['who']}" if sheet.get("who") else role,
             language=sheet["language"],
             facts=sheet["facts"] + _customer_on_call(sheet),
             behaviour=sheet["behaviour"],

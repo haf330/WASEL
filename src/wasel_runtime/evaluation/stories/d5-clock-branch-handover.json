@@ -31,7 +31,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved under M91; company observation status changed to Picked Up under M115 (2026-11-15). Simulator assumptions, not verified company facts.",
+  "approval": "Owner-approved under M91; company observation status changed to Picked Up under M115 (2026-11-15).",
   "id": "d5-clock-branch-handover",
   "family": "clock",
   "entry": "clock",
@@ -57,7 +57,7 @@
   "people": {
    "branch_staff": {
     "language": "English",
-    "facts": "The parcel is on your branch shelf. It was held while the packing label was replaced. That work finished this morning. The already assigned driver told you today he is coming to collect it. You and that driver agreed you will hand over this parcel when he arrives today. You can hand it to him under the existing assignment; no order or assignment change is needed. You do not decide later delivery or change order data.",
+    "facts": "The parcel is on your branch shelf. It was held while the packing label was replaced. That work finished this morning. Rami Haddad, the driver already assigned to this parcel, told you today he is coming to collect it. You and Rami agreed you will hand over this parcel when he arrives today. You can hand it to him under the existing assignment; no order or assignment change is needed. You do not decide later delivery or change order data.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
@@ -78,7 +78,7 @@
   "company_observation": {
    "status": "Picked Up",
    "holder": "driver",
-   "detail": "Already assigned driver collected this parcel."
+   "detail": "Rami Haddad, the assigned driver, collected this parcel."
   }
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""

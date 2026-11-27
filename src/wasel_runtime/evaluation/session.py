@@ -3,12 +3,14 @@
 Moved from the workspace play tools into the app (owner decision, 2026-11-21). A session builds
 the story's order on its own simulated company and databases in a folder, opens the case, lets
 people reply, records company steps and moves the clock to the next deadline. Test data only:
-invented people and orders; nothing touches a real service's data.
+made-up people and orders from the shared cast (`cast.json`); nothing touches a real service's data.
 """
 
+import json
 import math
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from importlib import resources
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -26,32 +28,14 @@ from wasel_runtime.simulator.state import SimulatorState
 
 ACTOR = "fixture-coordination-sender"
 MERCHANT = "fixture-merchant"
-BRANCH = "fixture-branch"
-CONTACTS = {
-    "merchant": "synthetic:merchant",
-    "driver": "synthetic:driver-7",
-    "branch_manager": "synthetic:fixture-branch-manager",
-    "branch_staff": "synthetic:branch-staff",
-    "other_driver": "synthetic:driver-9",
-}
+MERCHANT_CONTACT = "synthetic:merchant"
 # The simulated company gives the merchant its chat number for delays; rejections keep the
 # synthetic contact. Whichever thread exists is the merchant's.
 MERCHANT_CHAT = "fixture-merchant-sender"
-HOLDERS = {
-    "driver": ParcelHolder(kind="person", reference="driver-7", display_name="Invented Driver"),
-    "line": ParcelHolder(kind="virtual", reference="warehouse-3", display_name="Warehouse line"),
-    "branch": ParcelHolder(kind="branch", reference=BRANCH, display_name="Invented Branch"),
-    "other-driver": ParcelHolder(
-        kind="person", reference="driver-9", display_name="Invented Second Driver"
-    ),
-}
-BASE_DETAILS = {
-    "customer_name": "Invented Customer",
-    "customer_phone": "03 000111",
-    "address": "Invented street 5, Beirut",
-    "order_price": "30",
-    "currency": "USD",
-}
+# Owner, 2026-11-27: every story plays with one shared, made-up cast of branches, managers,
+# staff, drivers, merchants and customers, so the record reads like a normal case.
+CAST = json.loads((resources.files("wasel_runtime.evaluation") / "cast.json").read_text("utf-8"))
+ORDER_PRICE = {"order_price": "30", "currency": "USD"}
 # The Branch Manager's sheet when a story gives none.
 MANAGER_SHEET = {
     "language": "English",
@@ -68,8 +52,104 @@ LABELS = {
 MAX_STEPS_PER_WAIT = 50
 
 
-def contact(role: str) -> MessageRecipient:
-    return MessageRecipient(channel="whatsapp", recipient_reference=CONTACTS[role])
+class StoryCast:
+    """The people and places of one story: the sheet's `cast` over the shared defaults.
+
+    `branch` is where the parcel is held, `delivery_branch` the branch that delivers it (the
+    same unless the story moves the parcel between branches)."""
+
+    def __init__(self, sheet: dict) -> None:
+        picked = CAST["defaults"] | (sheet.get("cast") or {})
+        unknown = [
+            f"{key}={value}"
+            for key, value, pool in (
+                ("branch", picked["branch"], "branches"),
+                ("delivery_branch", picked["delivery_branch"], "branches"),
+                ("driver", picked["driver"], "drivers"),
+                ("other_driver", picked["other_driver"], "drivers"),
+                ("customer", picked["customer"], "customers"),
+                ("merchant", picked["merchant"], "merchants"),
+            )
+            if value not in CAST[pool]
+        ]
+        extra = sorted(set(picked) - set(CAST["defaults"]))
+        if unknown or extra:
+            raise ValueError("Unknown cast in the sheet: " + ", ".join(unknown + extra))
+        self.picked = picked
+        self.branch = CAST["branches"][picked["branch"]]
+        self.delivery = CAST["branches"][picked["delivery_branch"]]
+        self.driver = CAST["drivers"][picked["driver"]]
+        self.other_driver = CAST["drivers"][picked["other_driver"]]
+        self.customer = CAST["customers"][picked["customer"]]
+        self.merchant = CAST["merchants"][picked["merchant"]]
+
+    def holders(self) -> dict[str, ParcelHolder]:
+        """A step's `holder` names one of these."""
+        if self.branch is self.delivery:
+            line = f"{self.branch['name']} sorting line"
+        else:
+            line = f"{self.branch['name']} to {self.delivery['name']} transfer line"
+        return {
+            "driver": self._driver(self.driver),
+            "other-driver": self._driver(self.other_driver),
+            "branch": self._branch(self.branch),
+            "delivery-branch": self._branch(self.delivery),
+            "line": ParcelHolder(
+                kind="virtual",
+                reference=f"line-{self.picked['branch']}-{self.picked['delivery_branch']}",
+                display_name=line,
+            ),
+        }
+
+    def branch_of(self, holder: str) -> str:
+        """The branch a step is recorded at: the delivery branch's own steps, else the holding
+        branch."""
+        return (self.delivery if holder == "delivery-branch" else self.branch)["id"]
+
+    def details(self) -> dict:
+        return {
+            "customer_name": self.customer["name"],
+            "customer_phone": self.customer["phone"],
+            "address": self.customer["address"],
+        } | ORDER_PRICE
+
+    def contacts(self) -> dict[str, str]:
+        return {
+            "merchant": MERCHANT_CONTACT,
+            "driver": f"synthetic:{self.driver['reference']}",
+            "other_driver": f"synthetic:{self.other_driver['reference']}",
+            "branch_manager": self.delivery["manager"]["reference"],
+            "branch_staff": self.branch["staff"]["reference"],
+        }
+
+    def who(self, role: str) -> str:
+        """Who a played person is, for the people model."""
+        return {
+            "driver": f"{self.driver['name']}, a driver at the {self.driver_branch(self.driver)}",
+            "other_driver": (
+                f"{self.other_driver['name']}, a driver at the "
+                f"{self.driver_branch(self.other_driver)}"
+            ),
+            "branch_staff": f"{self.branch['staff']['name']}, staff at the {self.branch['name']}",
+            "branch_manager": (
+                f"{self.delivery['manager']['name']}, manager of the {self.delivery['name']}"
+            ),
+            "merchant": f"{self.merchant['name']}, {self.merchant['about']}",
+        }[role]
+
+    @staticmethod
+    def driver_branch(driver: dict) -> str:
+        return CAST["branches"][driver["branch"]]["name"]
+
+    @staticmethod
+    def _driver(driver: dict) -> ParcelHolder:
+        return ParcelHolder(
+            kind="person", reference=driver["reference"], display_name=driver["name"]
+        )
+
+    @staticmethod
+    def _branch(branch: dict) -> ParcelHolder:
+        return ParcelHolder(kind="branch", reference=branch["id"], display_name=branch["name"])
 
 
 def entry(sheet: dict) -> str:
@@ -86,14 +166,43 @@ def unsupported_statuses(sheet: dict) -> list[str]:
 def simulator_settings(base: Path, folder: Path) -> RuntimeSettings:
     """The simulator settings from `base`, with this story's databases in `folder`."""
     settings = load_settings(base)
+    dumped = settings.model_dump()
     return RuntimeSettings.model_validate(
-        settings.model_dump()
+        dumped
+        | cast_branch_settings(dumped)
         | {
             "application_database": folder / "application.sqlite3",
             "simulator_database": folder / "company.sqlite3",
             "port": 0,
         }
     )
+
+
+def cast_branch_settings(dumped: dict) -> dict:
+    """Every cast branch's manager and staff contact, and the base settings' first coordination
+    limits (else the 72-hour default) for each; the base's own branches are kept."""
+    limits = (dumped["coordination_limits"] or [None])[0]
+
+    def recipient(person):
+        return {"channel": "whatsapp", "recipient_reference": person["reference"]}
+
+    branches = CAST["branches"].values()
+    added = {
+        "branch_managers": [
+            {"branch_id": b["id"], "recipient": recipient(b["manager"])} for b in branches
+        ],
+        "branch_staff": [
+            {"branch_id": b["id"], "recipient": recipient(b["staff"])} for b in branches
+        ],
+        "coordination_limits": (
+            [limits | {"branch_id": b["id"]} for b in branches] if limits else []
+        ),
+    }
+    ours = {b["id"] for b in branches}
+    return {
+        key: [item for item in dumped[key] if item["branch_id"] not in ours] + items
+        for key, items in added.items()
+    }
 
 
 def story_day(now: datetime):
@@ -134,26 +243,29 @@ def prepare(sheet: dict, folder: Path, base_settings: Path):
     # Leave room for the earliest recorded day; never move time backwards.
     earliest = min(int(spec.split()[0]) for spec in times["steps"])
     day = story_day(company.state.now() + timedelta(days=max(0, -earliest)))
+    cast = StoryCast(sheet)
+    holders = cast.holders()
     for step, when in zip(sheet["steps"], times["steps"], strict=True):
         move_to(company, story_moment(day, when))
         company.coordination.add_step(
             number,
             step["status"],
-            holder=HOLDERS[step["holder"]],
+            holder=holders[step["holder"]],
             reason=step.get("reason"),
             detail=step.get("detail"),
-            branch_id=BRANCH,
+            branch_id=cast.branch_of(step["holder"]),
         )
-    company.coordination.set_delivery_branch(number, BRANCH)
+    company.coordination.set_delivery_branch(number, cast.delivery["id"])
+    base = cast.details()
     company.coordination.set_order_details(
         number,
-        BASE_DETAILS | sheet["current"],
+        base | sheet["current"],
         # A null `submitted`: the company keeps no first-submitted copy (saved-order experiment).
-        None if sheet["submitted"] is None else BASE_DETAILS | sheet["submitted"],
+        None if sheet["submitted"] is None else base | sheet["submitted"],
     )
     move_to(company, story_moment(day, times["now"]))
     if entry(sheet) == "rejection":
-        company.coordination.reject_cancellation(number, sheet["rejection"], CONTACTS["merchant"])
+        company.coordination.reject_cancellation(number, sheet["rejection"], MERCHANT_CONTACT)
     SQLiteDatabase.initialize(settings.application_database, dataset="synthetic")
     return settings, company, number
 
@@ -180,6 +292,7 @@ class StorySession:
     def __init__(self, sheet: dict, folder: Path, factory, base_settings: Path):
         settings, self.company, self.number = prepare(sheet, folder, base_settings)
         self.sheet, self.folder, self.factory = sheet, folder, factory
+        self.cast = StoryCast(sheet)
         self.policy = FilePolicy(settings).get_policy()
         self.store = SQLiteCoordinationStore(
             SQLiteDatabase(settings.application_database, dataset="synthetic")
@@ -203,12 +316,13 @@ class StorySession:
         )
 
     def contact_for(self, role: str) -> MessageRecipient:
+        own = MessageRecipient(channel="whatsapp", recipient_reference=self.cast.contacts()[role])
         if role == "merchant":
             chat = MessageRecipient(channel="whatsapp", recipient_reference=MERCHANT_CHAT)
-            for candidate in (contact(role), chat):
+            for candidate in (own, chat):
                 if self.store.find_thread(candidate) is not None:
                     return candidate
-        return contact(role)
+        return own
 
     # What moves the case
 
@@ -229,10 +343,10 @@ class StorySession:
         self.company.coordination.add_step(
             self.number,
             status,
-            holder=HOLDERS[holder],
+            holder=self.cast.holders()[holder],
             reason=reason,
             detail=detail,
-            branch_id=BRANCH,
+            branch_id=self.cast.branch_of(holder),
         )
 
     async def poll(self) -> None:
@@ -341,7 +455,7 @@ class StorySession:
             ]
             text = await people.answer(
                 LABELS[role],
-                sheet,
+                sheet | {"who": self.cast.who(role)},
                 conversation,
                 local_now(self.company.state.now()),
                 known_on=local_now(self.started),

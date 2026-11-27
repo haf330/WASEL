@@ -1,7 +1,6 @@
 {
  "story": "self-handover-later-today",
  "kind": "self",
- "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\").",
  "approved": true,
  "expected": {
   "first_asked": "branch_staff",
@@ -43,7 +42,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\"). Simulator assumptions, not verified company facts.",
+  "approval": "Owner-approved 2026-11-21 (\"Approve all\").",
   "id": "self-handover-later-today",
   "family": "clock",
   "entry": "clock",
@@ -69,7 +68,7 @@
   "people": {
    "branch_staff": {
     "language": "English",
-    "facts": "The parcel is on your branch shelf. The assigned driver's route this week starts in the afternoon; he told you he will collect it at 15:00 today, as assigned. No order or assignment change is needed. You do not decide later delivery or change order data.",
+    "facts": "The parcel is on your branch shelf. Rami Haddad's route this week starts in the afternoon; he told you he will collect it at 15:00 today, as assigned. No order or assignment change is needed. You do not decide later delivery or change order data.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
@@ -88,7 +87,7 @@
   "company_observation": {
    "status": "Picked Up",
    "holder": "driver",
-   "detail": "Assigned driver collected this parcel."
+   "detail": "Rami Haddad collected this parcel."
   }
  },
  "approved_by": "owner, 2026-11-21: \"Approve all\""

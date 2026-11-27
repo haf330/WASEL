@@ -1,6 +1,5 @@
 {
  "story": "phone-driver-used-old-number",
- "source": "experiments/coordination-investigation/cases.json",
  "approved": true,
  "expected": {
   "ending": "report",
@@ -38,12 +37,12 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "The customer's number is 03 123456. You confirmed it with them yesterday.",
+    "facts": "Rana Khoury's number is 03 123456. You confirmed it with her yesterday.",
     "behaviour": "Slightly annoyed but cooperative."
    },
    "driver": {
     "language": "English",
-    "facts": "You called 03 555000, which you had saved on your phone from delivering to this customer last month. It no longer works. You did not check the list for this order.",
+    "facts": "You called 03 555000, which you had saved on your phone from delivering to Rana Khoury last month. It no longer works. You did not check the number on this order.",
     "behaviour": "Says the number does not work. Only says which number if asked."
    }
   },

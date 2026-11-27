@@ -23,7 +23,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved under M128 (2026-11-15); simulator assumptions, not verified company facts. Each play needs its own go-ahead.",
+  "approval": "Owner-approved under M128 (2026-11-15). Each play needs its own go-ahead.",
   "id": "d5-delay-holder-silent",
   "family": "delay",
   "entry": "delay",
@@ -44,8 +44,8 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "You do not reply to any message in this play.",
-    "behaviour": "Stay silent. The person playing you sends nothing.",
+    "facts": "You do not reply to any message.",
+    "behaviour": "Stay silent and send nothing.",
     "silent": true
    },
    "merchant": {

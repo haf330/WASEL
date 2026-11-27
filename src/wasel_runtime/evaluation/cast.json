@@ -1,0 +1,64 @@
+{
+ "about": "The shared simulated cast every story plays with (owner, 2026-11-27). All names, numbers and addresses are made up; none is a real person, shop or customer. A story picks its people and places in its sheet's `cast`; whatever it leaves out uses `defaults`.",
+ "defaults": {
+  "branch": "beirut",
+  "delivery_branch": "beirut",
+  "driver": "rami",
+  "other_driver": "walid",
+  "customer": "rana",
+  "merchant": "lina"
+ },
+ "branches": {
+  "beirut": {
+   "id": "branch-beirut",
+   "name": "Beirut warehouse",
+   "manager": {"name": "Karim Azar", "reference": "synthetic:manager-beirut"},
+   "staff": {"name": "Nour Harb", "reference": "synthetic:staff-beirut"}
+  },
+  "jounieh": {
+   "id": "branch-jounieh",
+   "name": "Jounieh branch",
+   "manager": {"name": "Samir Aoun", "reference": "synthetic:manager-jounieh"},
+   "staff": {"name": "Joelle Azzi", "reference": "synthetic:staff-jounieh"}
+  },
+  "zahle": {
+   "id": "branch-zahle",
+   "name": "Zahle branch",
+   "manager": {"name": "Ziad Nassar", "reference": "synthetic:manager-zahle"},
+   "staff": {"name": "Lara Abi Rached", "reference": "synthetic:staff-zahle"}
+  },
+  "saida": {
+   "id": "branch-saida",
+   "name": "Saida branch",
+   "manager": {"name": "Hiba Sleiman", "reference": "synthetic:manager-saida"},
+   "staff": {"name": "Nadim Bechara", "reference": "synthetic:staff-saida"}
+  },
+  "tripoli": {
+   "id": "branch-tripoli",
+   "name": "Tripoli branch",
+   "manager": {"name": "Maher Dagher", "reference": "synthetic:manager-tripoli"},
+   "staff": {"name": "Rita Yammine", "reference": "synthetic:staff-tripoli"}
+  }
+ },
+ "drivers": {
+  "rami": {"name": "Rami Haddad", "branch": "beirut", "reference": "driver-7"},
+  "walid": {"name": "Walid Hamdan", "branch": "beirut", "reference": "driver-9"},
+  "elie": {"name": "Elie Khoury", "branch": "jounieh", "reference": "driver-21"},
+  "hadi": {"name": "Hadi Fakhoury", "branch": "zahle", "reference": "driver-31"},
+  "hassan": {"name": "Hassan Zein", "branch": "saida", "reference": "driver-41"},
+  "omar": {"name": "Omar Kabbara", "branch": "tripoli", "reference": "driver-51"}
+ },
+ "merchants": {
+  "lina": {"name": "Lina Boutique", "about": "a small clothing shop in Achrafieh that sells on Instagram"},
+  "beit": {"name": "Beit el Sabun", "about": "a home-made soap and candle shop in Jounieh"},
+  "techcorner": {"name": "Tech Corner", "about": "a phone accessories shop in Hamra"}
+ },
+ "customers": {
+  "rana": {"name": "Rana Khoury", "phone": "71 482715", "address": "Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh, Beirut"},
+  "maya": {"name": "Maya Sfeir", "phone": "03 218904", "address": "Sfeir Building, 2nd floor, behind ABC Achrafieh, Beirut"},
+  "jad": {"name": "Jad Hobeika", "phone": "76 530118", "address": "Hobeika house, first right after the municipality, Jounieh"},
+  "sara": {"name": "Sara Hajjar", "phone": "70 664207", "address": "Hajjar Building, ground floor, opposite the serail, Zahle"},
+  "dana": {"name": "Dana Rizk", "phone": "81 907342", "address": "Rizk Building, 3rd floor, near the sea castle, Saida"},
+  "bilal": {"name": "Bilal Ghandour", "phone": "03 775019", "address": "Ghandour Building, 5th floor, next to the clock tower, Tripoli"}
+ }
+}

@@ -1,7 +1,6 @@
 {
  "story": "self-wrong-entrance",
  "kind": "self",
- "source": "Drafted 2026-11-21 from latest/scorecard_design_2026-11-20.md §2 (owner: \"do 4-5-6-7\"). Revised 2026-11-25 for M191: the driver finds the location from the customer; the merchant is the fallback.",
  "approved": true,
  "expected": {
   "ending": "watch_then_close",
@@ -36,7 +35,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-25 (M191). Simulator assumptions, not verified company facts.",
+  "approval": "Owner-approved 2026-11-25 (M191).",
   "id": "self-wrong-entrance",
   "family": "delay",
   "entry": "delay",

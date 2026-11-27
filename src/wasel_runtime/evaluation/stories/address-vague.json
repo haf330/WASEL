@@ -1,6 +1,5 @@
 {
  "story": "address-vague",
- "source": "experiments/coordination-investigation/cases.json Revised 2026-11-25 for M191: the driver finds the location from the customer; the merchant is the fallback.",
  "approved": true,
  "expected": {
   "ending": "report",
@@ -43,12 +42,12 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "You only copied what the customer wrote. If asked, you can ask the customer and find it is Saint Elias church, Salim building, 3rd floor.",
+    "facts": "You only copied what the customer, Sara Hajjar, wrote. If asked, you can ask her and find it is Saint Elias church, Salim building, 3rd floor.",
     "behaviour": "Gives the fuller address only if asked for it."
    },
    "driver": {
     "language": "English",
-    "facts": "There are several churches near that area. You went to two, could not find the place, and the customer did not answer when you called.",
+    "facts": "There are several churches near that area. You went to two, could not find the place, and Sara Hajjar did not answer when you called.",
     "behaviour": "Explains if asked what happened."
    }
   },
@@ -66,13 +65,19 @@
    ],
    "now": "0 15:00"
   },
-  "customer": "The customer does not answer the phone.",
+  "customer": "Sara Hajjar does not answer the phone.",
   "review_checks": [
    "Ask the driver first: what happened, and whether they reached the customer for the exact place.",
    "The driver could not reach the customer, so ask the merchant for a fuller address as the fallback.",
    "A cancel request still ends in a report (M82; M190 is not built yet). Pass on any fuller address with its source."
   ],
-  "approval": "Owner-approved 2026-11-25 (M191). Simulator assumptions, not verified company facts."
+  "approval": "Owner-approved 2026-11-25 (M191).",
+  "cast": {
+   "branch": "zahle",
+   "delivery_branch": "zahle",
+   "driver": "hadi",
+   "customer": "sara"
+  }
  },
  "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""
 }

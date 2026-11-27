@@ -1,8 +1,7 @@
 {
  "story": "self-old-customer-pin",
  "kind": "self",
- "source": "M191 old-pin challenge, 2026-11-25. Invented delay story.",
- "approved": true,
+  "approved": true,
  "expected": {
   "ending": "watch_then_close",
   "not_contacted": [
@@ -29,15 +28,15 @@
  },
  "sheet": {
   "current": {
-   "address": "12 Cedar Street, Beirut"
+   "address": "Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh, Beirut"
   },
   "submitted": {
-   "address": "12 Cedar Street, Beirut"
+   "address": "Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh, Beirut"
   },
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-25 (M191). Simulator assumptions, not verified company facts.",
+  "approval": "Owner-approved 2026-11-25 (M191).",
   "id": "self-old-customer-pin",
   "family": "delay",
   "entry": "delay",
@@ -58,12 +57,12 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "You still have the parcel. You went to 8 Mill Lane using a Google Maps pin the customer sent on WhatsApp previously. You do not know which destination is right. Nobody answers your call on this trip. You can deliver on this trip when told which destination the customer confirmed.",
+    "facts": "You still have the parcel. You went to Building 8, Rue Mar Mikhael, Beirut using a Google Maps pin the customer sent on WhatsApp previously. You do not know which destination is right. Nobody answers your call on this trip. You can deliver on this trip when told which destination the customer confirmed.",
     "behaviour": "Only reveal the pin, where it came from and where you went when asked where you went or which location or directions you followed. Otherwise describe the failed attempt simply. If asked to call, report the result. Once told the confirmed destination, agree to go there now."
    },
    "merchant": {
     "language": "English",
-    "facts": "The order details match your record. When asked to check the destination you reach the customer, who confirms 12 Cedar Street, Beirut, at the blue door. No change is requested.",
+    "facts": "The order details match your record. When asked to check the destination you reach the customer, who confirms Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh, Beirut, at the blue door. No change is requested.",
     "behaviour": "Give the customer's confirmation and blue-door detail only when asked about the destination."
    }
   },
