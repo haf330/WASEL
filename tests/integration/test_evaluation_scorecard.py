@@ -596,6 +596,72 @@ def test_an_outage_window_fails_order_reads_and_the_case_carries_on_after_it(tmp
     assert summary["hours"] >= 0.5
 
 
+def watching_models(line):
+    """A driver agreement saved and watched quietly, then a close on the Delivered step."""
+    models = Models()
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait"))
+    agreed = []
+
+    def decide(_):
+        if agreed:
+            return step(
+                "close",
+                closing={"step_sequence": 2, "reason": "Delivered records the agreed delivery."},
+            )
+        seen = models.m["decide"].seen[-1]
+        number = next((m["number"] for m in seen["messages"] if m.get("text") == line), None)
+        if number is None:
+            return step("wait")
+        agreed.append(number)
+        return step(
+            "quiet_wait",
+            agreement={
+                "next_step": "Delivery on this trip",
+                "sources": [{"message": number, "quote": line}],
+            },
+        )
+
+    models.m["decide"].default = decide
+    return models
+
+
+def test_a_watched_case_waits_flagged_while_the_record_is_down_and_assumes_nothing(tmp_path):
+    """M218 (owner, 2026-11-27): when a watched time comes due and the company record cannot be
+    read, the case is flagged for people to see, nothing is sent, reported or closed, and once the
+    record is back the flag clears and the case goes on from what the record then shows."""
+    story = story_named("d5-first-delay-driver-resolves")
+    line = "I called again at 10:12 and reached them; I will deliver on this trip."
+    sheet = story["sheet"] | {"outages": [{"from": "0 10:30", "to": "0 22:00"}]}
+    delivered = {"wait_until": {"day": 0, "time": "12:00"}}
+    story = story | {
+        "expected": story["expected"]
+        | {"script": [{"when": "watching", "do": [delivered, {"step": "company_observation"}]}]}
+    }
+    session, summary = _played(
+        story, sheet, tmp_path, watching_models(line), People({"Parcel holder": line})
+    )
+    kinds = [e.kind for e in session.trace()]
+    # The watched check came due while the record was down: it was put off, not assumed.
+    assert kinds.count("deadline_blocked") >= 2 and "company_back" in kinds
+    # Nothing went out while the record was down: only the first question to the driver.
+    assert summary["messages_to"] == {"driver": 1} and summary["reports"] == 0
+    assert summary["phase"] == "closed" and summary["closed_on_status"] == "Delivered"
+    assert summary["flag"] is None and summary["hours"] >= 11.75
+
+
+def test_a_company_read_failure_never_ends_in_giving_up(tmp_path):
+    """M218: repeated read failures keep the case flagged and retrying, more slowly, instead of
+    stopping after three tries as other wake failures do."""
+    story = report_only_story()
+    sheet = story["sheet"] | {"outages": [{"from": "0 11:00", "to": "0 14:00"}]}
+    people = People({"Parcel holder": "It rang, nobody answered.", "Merchant": "Nights."})
+    session, summary = _played(story, sheet, tmp_path, report_models(), people)
+    failed = [e for e in session.trace() if e.kind == "wake_failed"]
+    assert len(failed) > 3 and {e.data["code"] for e in failed} == {"company_read_failed"}
+    assert summary["reports"] == 1 and summary["flag"] is None
+    assert summary["hours"] >= 3
+
+
 def test_a_message_that_fails_to_send_never_reaches_the_person(tmp_path):
     """Owner, 2026-11-27: a story can say that messages to one person fail to send. The person is
     never played answering it, and the transcript marks it as not delivered."""

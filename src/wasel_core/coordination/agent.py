@@ -106,6 +106,10 @@ ISSUE_LABEL = {
 }
 # Consecutive failed wakes before a person is asked to look, rather than retrying forever.
 MAX_WAKE_ATTEMPTS = 3
+# M218 (owner, 2026-11-27): while the company record cannot be read, the case is flagged for
+# people to see and WASEL assumes nothing; it keeps trying, more slowly, until the record is back.
+COMPANY_DOWN = "company_unreachable"
+COMPANY_DOWN_MAX_RETRY_MINUTES = 60
 # Wakes that always look at the case, even while it quietly watches an agreed step.
 LOOK_AFRESH = (
     WakeReason.AGREED_STEP_DUE,
@@ -1190,8 +1194,16 @@ class CaseCoordinator:
         context = await self._context(merchant)
         history = await self._history(case, context) if context else None
         if history is None:
+            # M218: a due time while the record is unreadable is flagged and nothing is assumed;
+            # the same check is tried again after the retry spacing.
+            self.store.flag_case(merchant, case.case_id, reason=COMPANY_DOWN, at=now)
             self._trace(case, "deadline_blocked", deadline=deadline.kind)
+            later = now + timedelta(minutes=self.policy.coordination_timings.retry_minutes)
+            self.store.move_deadline(merchant, deadline.deadline_id, due_at=later, at=now)
             return False
+        if case.flag_reason == COMPANY_DOWN:
+            self.store.clear_flag(merchant, case.case_id)
+            self._trace(case, "company_back")
         if silence_recipient is not None:
             with self.person_locks.hold(person_key(silence_recipient)):
                 if self.holding is not None and self.holding(silence_recipient):
@@ -1426,8 +1438,12 @@ class CaseCoordinator:
                     context = await self._context(merchant)
                     history = await self._history(case, context) if context else None
                     if history is None:
-                        self._retry(case, current_marker, "company_read_failed")
+                        self._wait_for_company(case, current_marker)
                         return
+                    if case.flag_reason == COMPANY_DOWN:
+                        # M218: the record can be read again; carry on from what it now shows.
+                        self.store.clear_flag(merchant, case.case_id)
+                        self._trace(case, "company_back")
                     case = self._handling_case(self.store.load_case(merchant, case.case_id))
                     if (
                         current_reason in STAFF_WAKES
@@ -1531,6 +1547,22 @@ class CaseCoordinator:
             case,
             marker.note or "retry",
             delay_minutes=self.policy.coordination_timings.retry_minutes,
+            attempt=marker.attempt + 1,
+        )
+
+    def _wait_for_company(self, case, marker) -> None:
+        """M218: the company record cannot be read. Flag it for people and assume nothing: no
+        messages, report or close. Keep trying, more slowly each time (up to an hour), until the
+        record can be read again; a read failure never ends in giving up."""
+        merchant, now = case.merchant_id, self.clock()
+        self._trace(case, "wake_failed", code="company_read_failed", attempt=marker.attempt + 1)
+        self.store.cancel_deadline(merchant, marker.deadline_id, at=now)
+        self.store.flag_case(merchant, case.case_id, reason=COMPANY_DOWN, at=now)
+        retry = self.policy.coordination_timings.retry_minutes
+        self._wake_marker(
+            case,
+            marker.note or "retry",
+            delay_minutes=min(retry * (marker.attempt + 1), COMPANY_DOWN_MAX_RETRY_MINUTES),
             attempt=marker.attempt + 1,
         )
 

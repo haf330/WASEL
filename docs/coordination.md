@@ -209,8 +209,13 @@ A manager gets one reminder, then the case is flagged and stays open. Silence ne
 **Who holds the parcel.** The holder can be anyone in the flow, a branch or a virtual holder. Code reaches
 only people named in the company steps; a branch or virtual holder has no contact.
 
-**Failures.** A provider outage or unreadable order keeps the work and retries after 15 minutes; after three
-failures the case is flagged. A message already sent is not sent again on retry. No Branch Manager in
+**Failures.** A provider outage keeps the work and retries after 15 minutes; after three failures the
+case is flagged `wake_failed`. An unreadable company record (M218, owner, 2026-11-27) flags the case
+`company_unreachable` at once, so people see it on the dashboard, and WASEL assumes nothing while it
+lasts: no message, report, close or conclusion. It keeps trying, more slowly each time up to an hour
+(a due check is tried again every 15 minutes), never gives up on a read failure, and when the record
+can be read again it clears the flag and goes on from what the record then shows. A message already
+sent is not sent again on retry. No Branch Manager in
 settings flags the case and sends no report.
 
 Every wake, model call result, message and reported cost is saved in the case trace (`case_trace`), and per
