@@ -42,9 +42,17 @@ class ProgressMixin:
             tools.store.flag_case(
                 tools.merchant_id, case.case_id, reason="send_outcome_unresolved", at=tools.clock()
             )
+            # M219 (owner, 2026-11-27, "Keep working"): staff resolve the send; the case goes on.
+            outcome = (
+                "This message was not delivered, so this person has not seen it"
+                if sent.state == OutboundState.FAILED
+                else "Delivery of this message is unconfirmed, so this person may not have seen it"
+            )
             return [
-                f"Send state is {sent.state.value}; not recorded as asked. Staff must resolve the "
-                f"send outcome."
+                f"{outcome}; it is not recorded as asked. Staff are told and will deal with the "
+                "message, so it is no reason to hand the case over. Carry on with anyone else who "
+                "can help, and if you report, say this person could not be reached because the "
+                "message was not delivered or confirmed."
             ]
         return problems
 

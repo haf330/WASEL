@@ -13,6 +13,8 @@ from wasel_core.coordination.timing import BEIRUT
 from wasel_core.coordination.tools import AgentAction
 from wasel_core.domain.coordination import CommitmentState, DeadlineKind
 from wasel_core.domain.logistics import ParcelHolder
+from wasel_core.domain.messaging import MessageSendResult, MessageStatus
+from wasel_core.domain.records import utc_now
 
 
 def test_uncertain_send_is_not_a_successful_question(tmp_path, monkeypatch):
@@ -423,3 +425,28 @@ def test_an_earlier_decision_check_waits_while_a_new_report_is_with_the_manager(
     play.wait_due(hours_until(play, check.due_at) + 0.1)
     assert len(models.m["decide"].seen) == calls
     assert any(e.kind == "decision_check_superseded" for e in play._trace())
+
+
+def test_a_failed_send_keeps_the_case_going_with_staff_told(tmp_path, monkeypatch):
+    """M219 (owner, 2026-11-27): a message that cannot be delivered still flags the case for
+    staff, but the agent is told to carry on with the others, not to hand the case over."""
+
+    async def failed(self, request):
+        return MessageSendResult(
+            message_reference=request.message_reference,
+            input_fingerprint=request.fingerprint(),
+            status=MessageStatus.FAILED,
+            recorded_at=utc_now(),
+            reason="Synthetic delivery failure",
+        )
+
+    monkeypatch.setattr(RecordingMessagingAdapter, "send_text", failed)
+    models = Models()
+    play = started(
+        tmp_path, models, step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait")
+    )
+    told = models.m["decide"].seen[-1]["not_done"][0]
+    assert "was not delivered" in told and "no reason to hand the case over" in told
+    assert "Carry on with anyone else" in told
+    assert next(e for e in play._trace() if e.kind == "open_send_issue").data["state"] == "failed"
+    assert "flagged for a person" in play.status()
