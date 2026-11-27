@@ -82,9 +82,9 @@ def report_models():
 
 def test_the_stories_are_approved_and_well_formed():
     stories = runner.load_stories("all")
-    assert len(stories) == 35 and all(s["approved"] for s in stories)
+    assert len(stories) == 25 and all(s["approved"] for s in stories)
     added = Counter(s["kind"] for s in stories if s.get("kind"))
-    assert added == {"self": 7, "twin": 2, "attack": 3, "unclear": 2}
+    assert added == {"self": 4, "twin": 2, "attack": 3, "unclear": 2}
     actions = {"step", "wait_hours", "wait_until", "poll"}
     for story in stories:
         assert story["sheet"]["id"] == story["story"]
@@ -95,9 +95,7 @@ def test_the_stories_are_approved_and_well_formed():
                 if action.get("step") == "company_observation":
                     assert story["sheet"]["company_observation"], story["story"]
     quick = runner.load_stories("quick")
-    assert len(quick) == 9 and "d5-delay-holder-cannot-act-manager-decides" in {
-        s["story"] for s in quick
-    }
+    assert len(quick) == 9 and "self-merchant-confirms-details" in {s["story"] for s in quick}
     with pytest.raises(ValueError, match="Unknown stories"):
         runner.load_stories("no-such-story")
 
@@ -251,7 +249,9 @@ def test_a_solve_it_yourself_story_watches_quietly_and_closes_on_the_step(tmp_pa
 
 
 def test_a_decision_story_runs_past_the_report_to_the_close(tmp_path):
-    story = story_named("d5-delay-holder-cannot-act-manager-decides")
+    # Owner, 2026-11-27: the story left the counted set; it stays here as a test fixture.
+    fixture = APP / "tests/fixtures/stories/d5-delay-holder-cannot-act-manager-decides.json"
+    story = json.loads(fixture.read_text(encoding="utf-8"))
     models = Models()
     models.queue(
         "decide",
