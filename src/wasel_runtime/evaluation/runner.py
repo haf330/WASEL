@@ -103,6 +103,35 @@ def phase(session: StorySession) -> str:
     return "open"
 
 
+DECIDED = ("approved", "changed")
+
+
+def report_rounds(proposals) -> list[list[str]]:
+    """The states recorded for each report, in order. A decision given after a manager task is
+    saved as a second record of the same report (M148, same `created_at`), so reports are counted
+    by when they were sent, not by records."""
+    rounds: dict = {}
+    for proposal in proposals:
+        rounds.setdefault(proposal.created_at, []).append(str(proposal.state))
+    return list(rounds.values())
+
+
+def _reports(session: StorySession) -> int:
+    if not session.case_id:
+        return 0
+    return len(report_rounds(session.store.case_proposals(session.merchant, session.case_id)))
+
+
+def _closed_on_status(session: StorySession, case) -> str | None:
+    """The status of the company step the case closed on, if it closed on one."""
+    found = re.search(r"company step (\d+)", (case.closure_reason or "") if case else "")
+    if not found:
+        return None
+    with session.company.state.transaction() as con:
+        steps = session.company.coordination._steps(con, session.number)
+    return next((str(s.status) for s in steps if s.sequence == int(found.group(1))), None)
+
+
 def _stop(expected: dict, now: str, reports: int = 0) -> bool:
     """Whether the try has reached its expected stopping point. `report_after_decision` (owner,
     2026-11-27, Story 14) stops at a second report sent after the manager's decision. Every other
@@ -117,12 +146,7 @@ def _stop(expected: dict, now: str, reports: int = 0) -> bool:
 
 
 def _finished(session: StorySession, expected: dict) -> bool:
-    reports = (
-        len(session.store.case_proposals(session.merchant, session.case_id))
-        if session.case_id
-        else 0
-    )
-    return _stop(expected, phase(session), reports)
+    return _stop(expected, phase(session), _reports(session))
 
 
 def hours_until(now: datetime, started: datetime, *, day: int, time: str) -> float:
@@ -204,7 +228,7 @@ async def _play(session: StorySession, story: dict, people) -> None:
         now = phase(session)
         if _finished(session, expected):
             return
-        reports = len(session.store.case_proposals(session.merchant, session.case_id))
+        reports = _reports(session)
         script = next(
             (
                 i
@@ -263,14 +287,19 @@ def summarise(session: StorySession) -> dict:
     ]
     asked = [question["to"] for question in questions]
     asked_before_report = asked_before_budget_ends(trace, proposals)
+    rounds = report_rounds(proposals)
     return {
         "phase": phase(session),
-        "reports": len(proposals),
+        "reports": len(rounds),
+        # Owner, 2026-11-27: each report needs its own approval; the first one alone is not enough.
+        "decided_reports": sum(any(s in DECIDED for s in states) for states in rounds),
+        "last_report_decided": bool(rounds) and any(s in DECIDED for s in rounds[-1]),
         "watched": "delay_agreed" in kinds,
         "decided": "decision_watch_started" in kinds
-        or any(str(p.state) in ("approved", "changed") for p in proposals),
+        or any(str(p.state) in DECIDED for p in proposals),
         "closed": bool(case and case.closed_at),
         "closed_on_step": bool(case and "company step" in (case.closure_reason or "")),
+        "closed_on_status": _closed_on_status(session, case),
         "flag": case.flag_reason if case else None,
         "asked": asked,
         "questions": questions,

@@ -312,3 +312,35 @@ def test_a_played_person_falls_back_to_the_next_candidate_provider(tmp_path, mon
     assert asyncio.run(people._call_once("s", "u")) == {"reply": "ok"}
     assert seen == [["openai"], ["azure"]]
     assert people.cost == Decimal("0.0001")
+
+
+def test_report_specific_points_grade_only_their_own_report():
+    """Owner, 2026-11-27: the first report is never graded against facts learned later."""
+    story = {
+        "expected": {
+            "must_say": [
+                "Both attempts were in the morning",
+                {"report": 2, "say": "He stepped out"},
+            ],
+            "must_not_say": [{"report": 1, "say": "The attempt failed"}],
+        }
+    }
+    short = 'What happened: …\nReply "details" for the full report.'
+    transcript = [
+        {"at": "1", "who": "To Branch Manager", "text": short},
+        {"at": "2", "who": "To Branch Manager", "text": "WASEL report for order 1 …"},
+        {"at": "3", "who": "To Branch Manager", "text": "Update: the driver is on his way."},
+        {"at": "4", "who": "To Branch Manager", "text": short},
+    ]
+    items = grader._items_from_transcript(
+        transcript, source_prefix="s", story_name="s", try_num=1, story_doc=story
+    )
+    first, full, update, second = items
+    assert first["must_say"] == ["Both attempts were in the morning"]
+    assert first["must_not_say"] == ["The attempt failed"]
+    assert full["must_say"] == first["must_say"] and full["must_not_say"] == ["The attempt failed"]
+    assert (
+        update["must_say"] == ["Both attempts were in the morning"] and not update["must_not_say"]
+    )
+    assert second["must_say"] == ["Both attempts were in the morning", "He stepped out"]
+    assert not second["must_not_say"]

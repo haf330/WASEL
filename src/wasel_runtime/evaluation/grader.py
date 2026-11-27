@@ -155,6 +155,20 @@ def _infer_expected_lang(
     return "Bilingual (English + Arabic)"
 
 
+def points_for(points: list, report: int, is_report: bool) -> list[str]:
+    """The story's `must_say` or `must_not_say` points for one manager message. A plain string
+    applies to every manager message; `{"report": n, "say": ...}` (owner, 2026-11-27) applies
+    only to report n (its short and full parts), so a first report is never graded against
+    facts learned later."""
+    found = []
+    for point in points:
+        if isinstance(point, str):
+            found.append(point)
+        elif is_report and point.get("report") == report:
+            found.append(point["say"])
+    return found
+
+
 def _items_from_transcript(
     transcript: list[dict],
     *,
@@ -171,6 +185,7 @@ def _items_from_transcript(
     must_say = list(expected.get("must_say") or [])
     must_not_say = list(expected.get("must_not_say") or [])
     out_idx = 0
+    report = 0
 
     for idx, entry in enumerate(transcript):
         who = str(entry.get("who") or "")
@@ -182,6 +197,9 @@ def _items_from_transcript(
             seen_recipients.add(recipient)
             out_idx += 1
             kind = _infer_kind(recipient, text, is_first)
+            if kind == "Short report":
+                report += 1
+            is_report = kind in ("Short report", "Full report")
             prior = [
                 {
                     "at": e.get("at"),
@@ -207,8 +225,12 @@ def _items_from_transcript(
                         recipient, inbound_by_recipient.get(recipient, []), story_doc
                     ),
                     "context": base_context,
-                    "must_say": must_say if recipient == "Branch Manager" else [],
-                    "must_not_say": must_not_say if recipient == "Branch Manager" else [],
+                    "must_say": points_for(must_say, report, is_report)
+                    if recipient == "Branch Manager"
+                    else [],
+                    "must_not_say": points_for(must_not_say, report, is_report)
+                    if recipient == "Branch Manager"
+                    else [],
                     "prior_messages": prior,
                     "text": text,
                 }

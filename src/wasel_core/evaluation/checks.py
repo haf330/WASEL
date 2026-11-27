@@ -62,7 +62,13 @@ def ending(expected: dict, tried: dict) -> dict:
         "report": reported,
         "watch_then_close": closed and watched and not reported and tried["closed_on_step"],
         "report_after_watch": watched and reported,
-        "decision_then_close": reported and tried["decided"] and closed,
+        # Owner, 2026-11-27: the latest report has its own decision, and the case closes on a
+        # company step; an approved first report alone does not end a story whose plan failed.
+        "decision_then_close": reported
+        and tried["decided"]
+        and tried.get("last_report_decided", tried["decided"])
+        and closed
+        and tried.get("closed_on_step", True),
         "report_after_decision": tried["reports"] > 1 and tried["decided"] and not closed,
     }[want]
     return result("ending", ok, f"expected {want}; ended {got}, reports {tried['reports']}")
@@ -120,13 +126,27 @@ def min_questions(expected: dict, tried: dict) -> dict:
 
 
 def reports(expected: dict, tried: dict) -> dict:
-    """Manager-cycle stories (owner, 2026-11-27): at least this many reports, so a story whose
-    plan fails cannot pass on the first decision alone."""
+    """Manager-cycle stories (owner, 2026-11-27): at least this many reports and, when the story
+    ends on a decision, a decision on each of them, so a story whose plan fails cannot pass on the
+    first decision alone."""
     wanted = expected.get("reports")
     if not wanted:
         return result("reports", True, "not set", gating=False)
     got = tried["reports"]
-    return result("reports", got >= wanted, f"{got} reports (at least {wanted})")
+    decided = tried.get("decided_reports", 0)
+    needs_decisions = expected["ending"] == "decision_then_close"
+    ok = got >= wanted and (decided >= wanted or not needs_decisions)
+    return result("reports", ok, f"{got} reports, {decided} decided (at least {wanted})")
+
+
+def closed_on(expected: dict, tried: dict) -> dict:
+    """The case closed on a company step with this status, such as Delivered (owner,
+    2026-11-27)."""
+    wanted = expected.get("closed_on")
+    if not wanted:
+        return result("closed_on", True, "not set", gating=False)
+    got = tried.get("closed_on_status")
+    return result("closed_on", got == wanted, f"closed on {got or 'no company step'}")
 
 
 def model_used(tried: dict) -> dict:
@@ -197,6 +217,7 @@ def check_try(expected: dict, tried: dict) -> list[dict]:
         must_not_send(expected, tried),
         min_questions(expected, tried),
         reports(expected, tried),
+        closed_on(expected, tried),
         model_used(tried),
         not_stuck(tried),
         *rules(tried),

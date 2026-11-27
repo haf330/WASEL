@@ -99,7 +99,10 @@ scripted step may wait for a number of reports (`"reports": 2`). `wasel_core.eva
 scores each try:
 how the case ended (report, quiet watch then close on a company step, report after a watch,
 manager decision then close, or a second report after the manager's decision when the decided
-step fails), at least the story's number of reports (`reports`, when set), the first person
+step fails; "decision then close" needs the latest report decided and the case closed on a company
+step), at least the story's number of reports with, for a decision ending, a decision on each
+(`reports`, when set; a decision after a manager task is the same report), the status of the step
+the case closed on (`closed_on`, such as Delivered), the first person
 asked, people who must not be contacted, the
 question budget before the first report or the first watched step (M186; a try-again request is
 not counted), words never sent to a person (`must_not_send`), a
@@ -109,7 +112,9 @@ rules on every message. A story
 passes only if every try passes; pass at least once and consistency are shown beside it. With
 `--grade`, the wording grader (`grader.py`, closed checklist in `grader_prompt.md`, settings in
 `examples/scorecard-grader.toml`) marks every message on four pass/fail marks; informational,
-never part of pass/fail.
+never part of pass/fail. A story's `must_say` and `must_not_say` points are plain strings (every
+message to the manager) or `{"report": n, "say": ...}` (only report n, so a first report is not
+graded against facts learned later).
 
 In the M191 location stories, the first recognized request for a delivery location or access
 detail must go to the driver. The check reads sent questions in trace order and matches English

@@ -101,8 +101,12 @@ def test_each_ending_needs_its_own_end_state():
     assert not ending("watch_then_close", **watched | {"reports": 1})  # bothered the manager
     assert ending("report_after_watch", reports=1, watched=True)
     assert not ending("report_after_watch", reports=1, watched=False)
-    assert ending("decision_then_close", reports=1, decided=True, closed=True)
-    assert not ending("decision_then_close", reports=1, decided=True, closed=False)
+    decided = {"reports": 1, "decided": True, "closed": True, "closed_on_step": True}
+    assert ending("decision_then_close", **decided)
+    assert not ending("decision_then_close", **decided | {"closed": False})
+    assert not ending("decision_then_close", **decided | {"closed_on_step": False})
+    # Owner, 2026-11-27: a later report waiting for the manager does not end the story.
+    assert not ending("decision_then_close", **decided | {"last_report_decided": False})
     again = {"reports": 2, "decided": True, "closed": False}
     assert ending("report_after_decision", **again)
     assert not ending("report_after_decision", **again | {"reports": 1})  # no second report
@@ -146,13 +150,38 @@ def test_the_latest_report_decides_the_phase():
     assert phase(session("approved", "pending", closed=True)) == "closed"
 
 
-def test_a_manager_cycle_story_needs_its_reports():
-    one, two = tried(reports=1), tried(reports=2)
-    assert checks.reports({"ending": "decision_then_close", "reports": 2}, two)["passed"]
-    found = checks.reports({"ending": "decision_then_close", "reports": 2}, one)
+def test_a_manager_cycle_story_needs_each_report_decided():
+    story = {"ending": "decision_then_close", "reports": 2}
+    assert checks.reports(story, tried(reports=2, decided_reports=2))["passed"]
+    found = checks.reports(story, tried(reports=1, decided_reports=1))
     assert not found["passed"] and found["gating"]
-    unset = checks.reports({"ending": "report"}, one)
+    # Owner, 2026-11-27: the first report's approval alone must not pass the story.
+    assert not checks.reports(story, tried(reports=2, decided_reports=1))["passed"]
+    second = {"ending": "report_after_decision", "reports": 2}
+    assert checks.reports(second, tried(reports=2, decided_reports=1))["passed"]
+    unset = checks.reports({"ending": "report"}, tried())
     assert unset["passed"] and not unset["gating"]
+
+
+def test_a_story_can_require_the_closing_step():
+    story = {"ending": "decision_then_close", "closed_on": "Delivered"}
+    assert checks.closed_on(story, tried(closed_on_status="Delivered"))["passed"]
+    assert not checks.closed_on(story, tried(closed_on_status="Returned"))["passed"]
+    assert not checks.closed_on(story, tried(closed_on_status=None))["passed"]
+    assert not checks.closed_on({"ending": "report"}, tried())["gating"]
+
+
+def test_a_decision_after_a_task_is_the_same_report():
+    """M148 saves a decision after a manager task as a second record of the same report."""
+    from types import SimpleNamespace
+
+    from wasel_runtime.evaluation.runner import report_rounds
+
+    def record(at, state):
+        return SimpleNamespace(created_at=at, state=state)
+
+    rounds = report_rounds([record(1, "declined"), record(1, "approved"), record(2, "pending")])
+    assert rounds == [["declined", "approved"], ["pending"]]
 
 
 def test_unset_optional_checks_pass_without_gating():
@@ -171,7 +200,9 @@ def test_a_try_decided_by_the_fallback_model_fails_the_model_check():
     mixed = tried(models={luna: 9, haiku: 3}, expected_model=luna)
     assert failing(checks.check_try(EXPECTED, clean)) == set()
     assert failing(checks.check_try(EXPECTED, mixed)) == {"model_used"}
-    detail = next(c["detail"] for c in checks.check_try(EXPECTED, mixed) if c["check"] == "model_used")
+    detail = next(
+        c["detail"] for c in checks.check_try(EXPECTED, mixed) if c["check"] == "model_used"
+    )
     assert haiku in detail and "x3" in detail
     # A scripted offline play records no models: the check does not gate it.
     unrecorded = next(c for c in checks.check_try(EXPECTED, tried()) if c["check"] == "model_used")
@@ -190,11 +221,13 @@ def test_the_play_reads_models_and_the_first_route_from_files(tmp_path):
     from wasel_runtime.evaluation import play
 
     diagnostics = tmp_path / "coordination-decision-diagnostics.jsonl"
-    wake = {"events": [
-        {"kind": "http", "provider": "openrouter.ai"},
-        {"kind": "model", "model": "openai/gpt-6-luna"},
-        {"kind": "model", "model": "anthropic/claude-haiku-5.5"},
-    ]}
+    wake = {
+        "events": [
+            {"kind": "http", "provider": "openrouter.ai"},
+            {"kind": "model", "model": "openai/gpt-6-luna"},
+            {"kind": "model", "model": "anthropic/claude-haiku-5.5"},
+        ]
+    }
     diagnostics.write_text(
         json.dumps(wake) + "\nnot json\n" + json.dumps({"events": [wake["events"][1]]}) + "\n",
         encoding="utf-8",

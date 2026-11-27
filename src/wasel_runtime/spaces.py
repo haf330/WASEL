@@ -34,7 +34,8 @@ CHECK_NAMES = {
     "must_say": "Report missed a fact",
     "must_not_say": "Report said something it must not",
     "min_questions": "No follow-up on a vague reply",
-    "reports": "Stopped before the later reports",
+    "reports": "A later report was missing or not decided",
+    "closed_on": "Closed on the wrong company step",
     "not_stuck": "Got stuck",
 } | {check: f"Safety: {words}" for check, words in NEEDS_YOU.items()}
 PROVIDERS = {"openai": "OpenAI", "azure": "Azure", "anthropic": "Claude (Anthropic)"}
