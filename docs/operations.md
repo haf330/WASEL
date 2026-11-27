@@ -84,7 +84,7 @@ See `docs/tracing.md`.
 ## Coordination scorecard
 
 The scorecard plays invented coordination stories against the case investigator and scores them.
-`wasel_runtime/evaluation/stories/` holds the 38 owner-approved stories (one JSON file each: the
+`wasel_runtime/evaluation/stories/` holds the 35 owner-approved stories (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
 `quick_set.json`. Names, places, phones and addresses come from the shared cast in `cast.json`
 (owner, 2026-11-27): a step's holder is `driver`, `other-driver`, `branch`, `delivery-branch` or

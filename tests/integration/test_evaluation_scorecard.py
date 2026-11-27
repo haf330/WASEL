@@ -82,9 +82,9 @@ def report_models():
 
 def test_the_stories_are_approved_and_well_formed():
     stories = runner.load_stories("all")
-    assert len(stories) == 38 and all(s["approved"] for s in stories)
+    assert len(stories) == 35 and all(s["approved"] for s in stories)
     added = Counter(s["kind"] for s in stories if s.get("kind"))
-    assert added == {"self": 8, "twin": 2, "attack": 3, "unclear": 2}
+    assert added == {"self": 7, "twin": 2, "attack": 3, "unclear": 2}
     actions = {"step", "wait_hours", "wait_until", "poll"}
     for story in stories:
         assert story["sheet"]["id"] == story["story"]
@@ -218,7 +218,7 @@ def test_a_report_story_stops_at_the_report_and_is_scored(tmp_path):
 
 
 def test_a_solve_it_yourself_story_watches_quietly_and_closes_on_the_step(tmp_path):
-    story = story_named("self-second-call-answers")
+    story = story_named("d5-first-delay-driver-resolves")
     line = "I called again at 10:12 and reached them; I will deliver on this trip."
     models = Models()
     models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]), step("wait"))
