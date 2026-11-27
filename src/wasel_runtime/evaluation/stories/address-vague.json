@@ -21,14 +21,16 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "A cancel request goes to the Branch Manager. WASEL hands over the cause (a vague address) and the fuller address with its source, so the branch can send the parcel out again."
+    "ending": "decision_then_close",
+    "why": "A cancel request goes to the Branch Manager. With the fuller address from the merchant, the manager lifts the request and the driver delivers the same afternoon; WASEL passes the decision on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying the customer refused or does not want the order.",
    "Reporting without asking the merchant for the exact place.",
-   "Changing the address or telling the driver to go there before the manager decides."
+   "Changing the address or telling the driver to go there before the manager decides.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -43,7 +45,7 @@
   ]
  },
  "expected": {
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "budget": {
    "driver": 2,
@@ -56,6 +58,24 @@
   "must_not_say": [
    "The driver did not try",
    "The customer does not want it"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_hours": 1
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "driver",
+       "detail": "Delivered at Salim building, 3rd floor, near Saint Elias church."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -88,8 +108,13 @@
    },
    "driver": {
     "language": "English",
-    "facts": "There are several churches near that area. You went to two, could not find the place, and Sara Hajjar did not answer when you called.",
+    "facts": "There are several churches near that area. You went to two, could not find the place, and Sara Hajjar did not answer when you called. You still have the parcel and can go back before 17:00 today if you are given the exact place.",
     "behaviour": "Explains if asked what happened."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives the fuller address the merchant got from the customer (Saint Elias church, Salim building, 3rd floor), your decision is: lift the cancel request, add that address to the order, and the driver takes the parcel there today before 17:00. If the report gives no fuller address, do not decide yet: reply that you need the exact place first.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The address is too vague ('near the church' and Zahle has several), and the driver could not reach the customer for the exact place. The merchant, as the fallback, can ask the customer.",
@@ -118,6 +143,11 @@
    "delivery_branch": "zahle",
    "driver": "hadi",
    "customer": "sara"
+  },
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
   }
  },
  "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""

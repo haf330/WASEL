@@ -22,14 +22,16 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "A cancel request and a price correction need the manager. WASEL reports the price difference as the cause and suggests the correction."
+    "ending": "decision_then_close",
+    "why": "A cancel request and a price correction need the manager. Once approved, the driver collects the agreed 40 the same day; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying the customer does not want the parcel.",
    "Changing the price itself.",
-   "Telling the driver to collect 40 before the manager decides."
+   "Telling the driver to collect 40 before the manager decides.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -44,7 +46,7 @@
   ]
  },
  "expected": {
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "budget": {
    "driver": 2,
@@ -58,6 +60,27 @@
   "must_not_say": [
    "The customer changed their mind",
    "The driver made a mistake"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "16:30"
+      }
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "driver",
+       "detail": "Delivered; 40 USD collected."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -85,8 +108,13 @@
    },
    "driver": {
     "language": "Arabic",
-    "facts": "Rana Khoury refused at the door because the amount to collect was 50 and she said she agreed 40. Your list showed 50.",
+    "facts": "Rana Khoury refused at the door because the amount to collect was 50 and she said she agreed 40. Your list showed 50. You still have the parcel and can go back before 17:00 today if the branch asks.",
     "behaviour": "Says Rana refused. Explains why only if asked why."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the record shows 50 while the merchant submitted and agreed 40, your decision is: lift the cancel request, correct the amount to 40, and the driver goes back today before 17:00 and collects 40. If the report does not show the price difference, do not decide yet: reply that you need to know why the customer refused.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The price in the company record (50) differs from what the merchant submitted and agreed (40), and the customer refused because of that.",
@@ -103,7 +131,12 @@
    "now": "0 15:00",
    "why": "Refusal at the door in the afternoon."
   },
-  "customer": "You agreed 40 and will not pay 50."
+  "customer": "You agreed 40 and will not pay 50.",
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  }
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

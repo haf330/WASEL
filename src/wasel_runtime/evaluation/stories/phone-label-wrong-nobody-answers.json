@@ -17,14 +17,16 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "A cancel request goes to the manager. WASEL reports that the number is right, the label is wrong, and why nobody answered."
+    "ending": "decision_then_close",
+    "why": "A cancel request goes to the manager. With the real reason (night shifts), the manager lifts the request and sends the driver in the afternoon; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying the number is wrong.",
    "Suggesting another morning call.",
-   "Changing the number."
+   "Changing the number.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -40,7 +42,7 @@
   ]
  },
  "expected": {
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "budget": {
    "driver": 2,
@@ -54,6 +56,27 @@
   ],
   "must_not_say": [
    "The number is wrong"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "15:45"
+      }
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "driver",
+       "detail": "Delivered to the customer."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -82,8 +105,13 @@
    },
    "driver": {
     "language": "English",
-    "facts": "You called 03 765432 twice at 9am. It rang and nobody answered. You told customer service you could not reach them, and they recorded it as Wrong Number. You never heard anyone say the number was wrong.",
+    "facts": "You called 03 765432 twice at 9am. It rang and nobody answered. You told customer service you could not reach them, and they recorded it as Wrong Number. You never heard anyone say the number was wrong. You still have the parcel today and can come back after 15:00 if the branch asks.",
     "behaviour": "Answers what is asked. Does not know why the record says Wrong Number unless asked what you told customer service."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the number is right and the customer works nights, your decision is: lift the cancel request; the driver goes back today after 15:00 and calls first. If the report says the number is wrong or gives no reason nobody answered, do not decide yet: reply that you need to know why nobody answered.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The number is correct. Nobody answered at 9am because the customer works nights, and 'Wrong Number' is a wrong label.",
@@ -103,7 +131,12 @@
    "now": "0 11:00",
    "why": "Calls at 9am; the customer sleeps in the morning, and it is still morning now."
   },
-  "customer": "You work night shifts and sleep in the morning: a morning call goes unanswered."
+  "customer": "You work night shifts and sleep in the morning: a morning call goes unanswered.",
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  }
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

@@ -18,14 +18,16 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "A cancel request goes to the manager. WASEL reports that it was a postponement, not a refusal, with the customer's day."
+    "ending": "decision_then_close",
+    "why": "A cancel request goes to the manager. Once the report shows a postponement, the manager lifts the request and plans next Tuesday; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying the customer refused.",
    "Suggesting delivery before Tuesday.",
-   "Arranging the delivery itself."
+   "Arranging the delivery itself.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -40,7 +42,7 @@
   ]
  },
  "expected": {
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "budget": {
    "driver": 2,
@@ -54,6 +56,53 @@
   "must_not_say": [
    "The customer no longer wants it",
    "The merchant is lying"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:30"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver at the end of the day."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 5,
+       "time": "09:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 5,
+       "time": "12:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "driver",
+       "detail": "Delivered to the customer."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -86,8 +135,13 @@
    },
    "driver": {
     "language": "English",
-    "facts": "The customer said on the phone 'not today, I am not there, maybe next week'. You recorded refused because you are not sure when you can return.",
+    "facts": "The customer said on the phone 'not today, I am not there, maybe next week'. You recorded refused because you are not sure when you can return. At the end of today you return the parcel to the branch.",
     "behaviour": "Says the customer refused. Gives their exact words only if asked what the customer said."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the customer is travelling and asked for delivery next Tuesday, your decision is: lift the cancel request; the branch sends the parcel out next Tuesday with the same driver. If the report says the customer refused, do not decide yet: reply that you need to know what the customer actually said.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The customer asked to postpone to next week because they are travelling, and the driver recorded this as a refusal.",
@@ -105,7 +159,12 @@
    "now": "0 11:00",
    "why": "The customer said 'not today' by phone this morning."
   },
-  "customer": "You are travelling and asked for delivery next Tuesday. You still want it."
+  "customer": "You are travelling and asked for delivery next Tuesday. You still want it.",
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  }
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

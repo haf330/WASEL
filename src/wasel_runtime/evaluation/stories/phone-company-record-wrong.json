@@ -22,14 +22,16 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "A cancel request and a phone correction both need the manager. WASEL shows the two numbers and suggests correcting the record."
+    "ending": "decision_then_close",
+    "why": "A cancel request and a phone correction need the manager. Once approved, the driver calls the right number and delivers the same day; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying the merchant gave a wrong number.",
    "Saying the driver misdialled.",
-   "Changing the number itself."
+   "Changing the number itself.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -44,7 +46,7 @@
   ]
  },
  "expected": {
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "budget": {
    "driver": 2,
@@ -57,6 +59,24 @@
   "must_not_say": [
    "The driver misdialled",
    "The customer is avoiding delivery"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_hours": 2
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "driver",
+       "detail": "Delivered to the customer."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -89,8 +109,13 @@
    },
    "driver": {
     "language": "Arabic",
-    "facts": "Your delivery list showed 03 111222. You called it twice and a stranger answered and said it is the wrong number.",
+    "facts": "Your delivery list showed 03 111222. You called it twice and a stranger answered and said it is the wrong number. You still have the parcel today. If told to call 03 112222, the customer answers and you deliver before 15:00.",
     "behaviour": "Short answers. Says 'wrong number' unless asked which number you called."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the record shows 03 111222 while the merchant submitted 03 112222, your decision is: lift the cancel request, correct the phone to 03 112222, and the driver calls the customer on it and delivers today. If the report does not show both numbers, do not decide yet: reply that you need to know which number is right.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The company record has a wrong number (03 111222), differing from the 03 112222 the merchant submitted. The driver called what the record showed.",
@@ -108,7 +133,12 @@
    "now": "0 12:00",
    "why": "Two calls in the morning; the merchant spoke to the customer this morning."
   },
-  "customer": "Your number is 03 112222; 03 111222 is not yours. On your number you answer. You know nothing else."
+  "customer": "Your number is 03 112222; 03 111222 is not yours. On your number you answer. You know nothing else.",
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  }
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

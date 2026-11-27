@@ -27,6 +27,12 @@ SIMULATOR = APP / "examples/simulator.toml"
 EXPECTED = {"ending": "report", "first_asked": "driver", "budget": {"driver": 2, "merchant": 2}}
 
 
+def report_only_story():
+    """A frozen copy of a story that stops at its report (the app stories now continue past it)."""
+    path = APP / "tests/fixtures/stories/phone-label-wrong-report-only.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def story_named(name):
     return next(s for s in runner.load_stories("all") if s["story"] == name)
 
@@ -194,7 +200,7 @@ def test_every_story_sheet_builds_its_simulated_order(tmp_path):
 
 
 def test_a_report_story_stops_at_the_report_and_is_scored(tmp_path):
-    story = story_named("phone-label-wrong-nobody-answers")
+    story = report_only_story()
     people = People(
         {
             "Parcel holder": "It rang, nobody answered.",
@@ -358,7 +364,7 @@ def test_story_times_count_from_the_start_day_and_waits_run_their_full_length(mo
 
 
 def test_a_graded_run_adds_wording_but_never_changes_pass_or_fail(tmp_path):
-    story = story_named("phone-label-wrong-nobody-answers")
+    story = report_only_story()
     people = People({"Parcel holder": "It rang, nobody answered.", "Merchant": "Nights."})
     models = report_models()
     results = asyncio.run(
@@ -580,7 +586,7 @@ def _played(story, sheet, tmp_path, models, people):
 def test_an_outage_window_fails_order_reads_and_the_case_carries_on_after_it(tmp_path):
     """Owner, 2026-11-27 (system-failure stories): a story can name times when the order record
     cannot be read. The wake fails, is retried after 15 minutes, and goes on once it is back."""
-    story = story_named("phone-label-wrong-nobody-answers")
+    story = report_only_story()
     sheet = story["sheet"] | {"outages": [{"from": "0 11:00", "to": "0 11:20"}]}
     people = People({"Parcel holder": "It rang, nobody answered.", "Merchant": "Nights."})
     session, summary = _played(story, sheet, tmp_path, report_models(), people)
@@ -593,7 +599,7 @@ def test_an_outage_window_fails_order_reads_and_the_case_carries_on_after_it(tmp
 def test_a_message_that_fails_to_send_never_reaches_the_person(tmp_path):
     """Owner, 2026-11-27: a story can say that messages to one person fail to send. The person is
     never played answering it, and the transcript marks it as not delivered."""
-    story = story_named("phone-label-wrong-nobody-answers")
+    story = report_only_story()
     sheet = story["sheet"] | {"send_failures": ["driver"]}
     people = People({"Parcel holder": "It rang, nobody answered.", "Merchant": "Nights."})
     session, summary = _played(story, sheet, tmp_path, report_models(), people)

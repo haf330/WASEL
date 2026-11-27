@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from test_evaluation_scorecard import SIMULATOR, People, report_models, story_named
+from test_evaluation_scorecard import SIMULATOR, People, report_models, report_only_story
 
 from wasel_core.memory.database import SCHEMA_VERSION, SQLiteDatabase
 from wasel_core.memory.errors import MemoryConflict, MemoryNotFound
@@ -30,7 +30,7 @@ def store_at(path: Path) -> SQLiteEvaluationResults:
 
 def played_run(tmp_path, *, graded: bool):
     """One offline try of a report story, optionally graded by a fake grader."""
-    story = story_named("phone-label-wrong-nobody-answers")
+    story = report_only_story()
     people = People({"Parcel holder": "It rang, nobody answered.", "Merchant": "Nights."})
     models = report_models()
     results = asyncio.run(

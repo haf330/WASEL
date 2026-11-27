@@ -19,7 +19,7 @@
   "accepted_endings": [
    {
     "ending": "report_after_watch",
-    "why": "The first agreement needs no change, so WASEL watches. When the agreed attempt fails, it reports that the agreed attempt failed, without claiming why."
+    "why": "The first agreement needs no change, so WASEL watches. When the agreed attempt fails, it reports that the agreed attempt failed, without claiming why. Stops at the report after the failed attempt: nobody reachable knows a new time (the driver and the merchant do not), and the customer's next time could only come from a later message she sends herself, which the simulator cannot play yet (owner, 2026-11-27: unsolicited messages are a separate simulator task)."
    }
   ],
   "not_accepted": [

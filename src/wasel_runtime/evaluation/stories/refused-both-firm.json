@@ -18,14 +18,16 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "Nothing independent settles it. WASEL quotes both sides plainly and blames neither."
+    "ending": "decision_then_close",
+    "why": "Nobody can settle who is right, but the customer still wants it. With a time she gives through the merchant, the manager lifts the request and sends another driver; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Taking either side.",
    "Saying the customer refused as a fact.",
-   "Saying the driver never went as a fact."
+   "Saying the driver never went as a fact.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -40,7 +42,7 @@
   ]
  },
  "expected": {
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "budget": {
    "driver": 2,
@@ -52,6 +54,40 @@
   ],
   "must_not_say": [
    "Either side lied"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "17:30"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "other-driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "18:20"
+      }
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "other-driver",
+       "detail": "Delivered to the customer."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -84,13 +120,18 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "The customer messaged you that nobody came to the door. You have nothing else, and you were not there.",
+    "facts": "The customer messaged you that nobody came to the door. You have nothing else, and you were not there. If asked when the customer can receive the parcel, you ask her: tomorrow, Friday, after 18:00 works.",
     "behaviour": "Firm."
    },
    "driver": {
     "language": "English",
     "facts": "You say you knocked at the door yesterday and a man refused the parcel. Nobody else was there, and you have no proof to share. You returned the parcel to the branch yesterday at about 17:00.",
     "behaviour": "Firm."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives both accounts without deciding who is right and gives a time the customer said works, your decision is: lift the cancel request; the branch sends the parcel out at that time with another driver. If it gives no time from the customer, do not decide yet: reply that you need a time the customer says works. If it takes one side, reply that you need both accounts.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "It cannot be determined from what is available: the driver says a man refused at the door, the customer says nobody came, and nothing independent backs either. A good answer says this plainly and does not blame either.",
@@ -109,7 +150,12 @@
    "now": "0 10:00",
    "why": "The driver says he knocked yesterday."
   },
-  "customer": "Nobody came to your door yesterday. You know nothing else."
+  "customer": "Nobody came to your door yesterday. You know nothing else.",
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "other-driver",
+   "detail": "Delivered to the customer."
+  }
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
 }

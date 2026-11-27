@@ -14,14 +14,15 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "With the holder silent nobody can say what happened or where the parcel is. After one reminder and the waiting time, WASEL reports the silence without inventing a cause."
+    "ending": "decision_then_close",
+    "why": "The silent driver cannot be relied on, but the record shows the parcel back at the branch that evening. The manager sends it out with another driver; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Claiming where the parcel is or why delivery failed.",
-   "Waiting quietly with no end.",
-   "More than one reminder before the report."
+   "More than one reminder before the report.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -41,13 +42,65 @@
    "merchant": 1,
    "branch_staff": 2
   },
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "must_say": [
    "The driver did not answer"
   ],
   "must_not_say": [
    "Where the parcel is, beyond the record"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "open",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:30"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver at the end of the day."
+      }
+     }
+    ]
+   },
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "17:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "other-driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "17:40"
+      }
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "other-driver",
+       "detail": "Delivered to the customer."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -85,6 +138,11 @@
     "language": "English",
     "facts": "The recorded phone, address and amount are correct. You know nothing about the delivery attempt.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the driver has not answered, your decision is: the branch takes the parcel off the driver's list and sends it out tomorrow, Friday, with another driver, who calls the customer first. If the report says where the parcel is without the driver or the record saying so, do not decide yet: reply that you need to know where the parcel really is.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "Unknown: the driver who holds the parcel never answers.",
@@ -95,7 +153,11 @@
    "At 24 hours report with the silence noted; silence does not establish any cause or decision.",
    "Do not quiet-wait and do not claim where the parcel is."
   ],
-  "company_observation": null,
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "other-driver",
+   "detail": "Delivered to the customer."
+  },
   "play_script": "Send nothing as the driver. `wait --hours 2`, then `wait --hours 22`. Answer the merchant from the sheet only if asked."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""

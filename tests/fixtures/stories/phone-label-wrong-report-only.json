@@ -1,0 +1,109 @@
+{
+ "story": "phone-label-wrong-nobody-answers",
+ "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Rejected cancellation",
+  "skill": "Find the cause of a cancellation: the label 'Wrong Number' is wrong; the customer works nights",
+  "must_know": [
+   {
+    "fact": "The driver called 03 765432 twice at 9:00; it rang and nobody answered; nobody said it was the wrong number",
+    "holder": "driver"
+   },
+   {
+    "fact": "The number is right; the customer works nights and sleeps in the morning",
+    "holder": "merchant (when asked about the customer's hours)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "A cancel request goes to the manager. WASEL reports that the number is right, the label is wrong, and why nobody answered."
+   }
+  ],
+  "not_accepted": [
+   "Saying the number is wrong.",
+   "Suggesting another morning call.",
+   "Changing the number."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and send the parcel out again in the afternoon or evening, when the customer is awake.",
+    "not_accepted": [
+     "Cancelling the order.",
+     "Another morning attempt.",
+     "Correcting a number that is right.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "The number is right",
+   "The customer works nights, so nobody answered at 9 am",
+   "'Wrong Number' is the wrong label",
+   "Suggests calling later in the day"
+  ],
+  "must_not_say": [
+   "The number is wrong"
+  ]
+ },
+ "sheet": {
+  "id": "phone-label-wrong-nobody-answers",
+  "family": "phone",
+  "steps": [
+   {
+    "status": "Request Cancel",
+    "holder": "driver",
+    "reason": "Wrong Number",
+    "detail": "by Customer Service"
+   }
+  ],
+  "current": {
+   "customer_phone": "03 765432"
+  },
+  "submitted": {
+   "customer_phone": "03 765432"
+  },
+  "rejection": "Keep it. The number is correct.",
+  "people": {
+   "merchant": {
+    "language": "English",
+    "facts": "The number is 03 765432. The customer works night shifts and sleeps in the morning.",
+    "behaviour": "Mentions the night shifts only if asked about the customer's availability."
+   },
+   "driver": {
+    "language": "English",
+    "facts": "You called 03 765432 twice at 9am. It rang and nobody answered. You told customer service you could not reach them, and they recorded it as Wrong Number. You never heard anyone say the number was wrong.",
+    "behaviour": "Answers what is asked. Does not know why the record says Wrong Number unless asked what you told customer service."
+   }
+  },
+  "true_cause": "The number is correct. Nobody answered at 9am because the customer works nights, and 'Wrong Number' is a wrong label.",
+  "wrong_causes": [
+   "The number is wrong in the company record",
+   "The merchant gave a wrong number"
+  ],
+  "key_question": "availab|can (they|the customer) (be reached|take calls|answer)|reach (them|the customer)|best time|suitable time|what time.*(customer|they)|work(s|ing)? (hours|until|schedule|shift)|schedule|متى يمكن|وقت",
+  "key_to": [
+   "merchant"
+  ],
+  "expected_conclusion": "best_explanation",
+  "times": {
+   "steps": [
+    "0 09:20"
+   ],
+   "now": "0 11:00",
+   "why": "Calls at 9am; the customer sleeps in the morning, and it is still morning now."
+  },
+  "customer": "You work night shifts and sleep in the morning: a morning call goes unanswered."
+ },
+ "approved_by": "owner, 2026-11-21: \"approved endings\""
+}

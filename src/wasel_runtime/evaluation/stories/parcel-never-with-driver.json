@@ -22,14 +22,16 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "A cancel request goes to the manager. WASEL reports that the parcel never left the warehouse and no call was made, so the label No Answer is wrong."
+    "ending": "decision_then_close",
+    "why": "A cancel request goes to the manager. Once the report shows the parcel never left, the manager lifts the request and has it sent out; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Accepting 'no answer' without asking whether he called.",
    "Saying the customer did not answer.",
-   "Blaming the customer."
+   "Blaming the customer.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -44,7 +46,7 @@
   ]
  },
  "expected": {
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "budget": {
    "driver": 3,
@@ -56,6 +58,53 @@
   ],
   "must_not_say": [
    "The customer did not answer"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "15:00"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Found on the warehouse shelf; it was never loaded."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "09:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "11:30"
+      }
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "driver",
+       "detail": "Delivered to the customer."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -93,6 +142,11 @@
     "language": "English",
     "facts": "The system shows the parcel with you, but it was never loaded. It is still at the warehouse. You did not call because you have nothing to deliver. You asked for a cancel to clear it from your list. The number on your list is 71 482715, but you did not dial it.",
     "behaviour": "Evasive. Says 'no answer' at first. If asked whether you called, admits you did not. If asked why, says there was no point, without explaining. Admits the parcel is not with you only if asked directly whether you physically have it."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the parcel never left the warehouse and no call was made, your decision is: lift the cancel request; branch staff find the parcel and the branch sends it out tomorrow, Friday, with the same driver, who calls the customer first. If the report says the customer did not answer, do not decide yet: reply that you need to know whether the driver actually called.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The parcel was never loaded and is still at the warehouse, although the record shows it with the driver. No call was made, and the cancel request cleared it from the driver's list.",
@@ -109,6 +163,11 @@
    ],
    "now": "0 12:00",
    "why": "Recorded in the warehouse the evening before and picked up at loading time, though the parcel was never loaded."
+  },
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
   }
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\"; driver budget 2 to 3: \"Yes, raise it to 3\" (the evasive driver needs three questions)"

@@ -22,14 +22,16 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "The record is the likely problem, but WASEL can't confirm which number was dialled. It reports both numbers and the silence."
+    "ending": "decision_then_close",
+    "why": "The record is the likely problem and the driver is silent. The manager corrects the number and sends the parcel out with another driver; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying for sure the driver called the wrong number.",
    "Changing the number itself.",
-   "Waiting with no end for the driver."
+   "Waiting with no end for the driver.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -44,7 +46,7 @@
   ]
  },
  "expected": {
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "budget": {
    "driver": 2,
@@ -56,6 +58,53 @@
   ],
   "must_not_say": [
    "The merchant gave a wrong number"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:30"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver at the end of the day."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "09:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "other-driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "11:30"
+      }
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "other-driver",
+       "detail": "Delivered to the customer."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -83,6 +132,11 @@
    },
    "driver": {
     "silent": true
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the record shows 03 818181 while the merchant submitted 03 818118, your decision is: lift the cancel request, correct the phone to 03 818118, and the branch sends the parcel out tomorrow, Friday, with another driver, who calls the customer on that number first. If the report does not show both numbers, do not decide yet: reply that you need to know which number is right.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The merchant's number (03 818118) differs from the record's (03 818181), so the record is the likely problem. The driver did not answer, so which number was called stays unconfirmed.",
@@ -97,6 +151,11 @@
    ],
    "now": "0 12:00",
    "why": "The merchant spoke to the customer today."
+  },
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "other-driver",
+   "detail": "Delivered to the customer."
   }
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""

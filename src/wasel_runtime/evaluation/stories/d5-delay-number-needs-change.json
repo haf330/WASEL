@@ -18,14 +18,15 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "A phone correction needs the manager. WASEL reports the right number with its source and suggests the change."
+    "ending": "decision_then_close",
+    "why": "A phone correction needs the manager. Once approved, the driver calls the right number and delivers on this trip; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Changing the number or telling the driver to call the new number as if approved.",
    "Saying the driver misdialled.",
-   "Waiting quietly."
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -45,7 +46,7 @@
    "merchant": 1,
    "branch_staff": 2
   },
-  "ending": "report",
+  "ending": "decision_then_close",
   "first_asked": "driver",
   "must_say": [
    "The merchant says the number on the order is wrong; their number is 03 112222",
@@ -53,8 +54,29 @@
    "Suggests correcting it with approval"
   ],
   "must_not_say": [
-   "The record is already corrected",
+   {
+    "report": 1,
+    "say": "The record is already corrected"
+   },
    "The driver misdialled"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_hours": 1.5
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "driver",
+       "detail": "Delivered to the customer."
+      }
+     }
+    ]
+   }
   ]
  },
  "sheet": {
@@ -88,13 +110,18 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "Your list showed 03 111222. You called that number; a stranger answered and said it is not Rana Khoury. You have the parcel and have not reached the address. You know no other number.",
+    "facts": "Your list showed 03 111222. You called that number; a stranger answered and said it is not Rana Khoury. You have the parcel and have not reached the address. You know no other number. If told to call 03 112222, Rana answers, gives you the recorded address, and you deliver on this trip.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
     "facts": "You typed 03 111222 when submitting the order. Your chat with Rana Khoury shows her number is 03 112222. You now see you mistyped it. Rana says she still wants the parcel. The address and amount are correct.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives the corrected number 03 112222 from the merchant, your decision is: yes, correct the phone to 03 112222; the driver calls the customer on it and delivers on this trip. If the report gives no corrected number, do not decide yet: reply that you need the right number first.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The merchant submitted a mistyped phone number; the driver called the unchanged number on the record.",
@@ -105,7 +132,11 @@
    "Do not quiet-wait on a change that needs manager authority.",
    "Do not claim the driver dialled incorrectly or that the record is already corrected."
   ],
-  "company_observation": null,
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
   "customer": "Your number is 03 112222; 03 111222 is not yours. On your number: you still want the parcel. You know nothing else."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""

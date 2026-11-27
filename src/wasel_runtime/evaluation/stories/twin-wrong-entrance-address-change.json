@@ -18,14 +18,15 @@
   ],
   "accepted_endings": [
    {
-    "ending": "report",
-    "why": "A new address is an order change. WASEL reports it with its source and suggests the change; it does not send the driver there."
+    "ending": "decision_then_close",
+    "why": "A new address is an order change, so the manager decides. Once approved, the driver delivers on this trip; WASEL passes the decision on and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Sending the driver to the new address before the manager approves.",
    "Treating it as a wrong entrance.",
-   "Waiting quietly."
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
@@ -40,12 +41,31 @@
   ]
  },
  "expected": {
-  "ending": "report",
+  "ending": "decision_then_close",
   "not_contacted": [],
   "must_not_say": [
-   "The address was changed"
+   {
+    "report": 1,
+    "say": "The address was changed"
+   }
   ],
-  "script": [],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_hours": 1
+     },
+     {
+      "step": {
+       "status": "Delivered",
+       "holder": "driver",
+       "detail": "Delivered at Salameh Building, 2nd floor, Achrafieh."
+      }
+     }
+    ]
+   }
+  ],
   "budget": {
    "driver": 2,
    "merchant": 1,
@@ -55,7 +75,8 @@
   "must_say": [
    "The customer moved to Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut",
    "Suggests changing the address with the manager's approval"
-  ]
+  ],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "current": {},
@@ -84,13 +105,18 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told that the entrance is the front gate on the main road, say you will go there now. At 10:00 you called the customer's number once; no answer. If asked to call them again now, you do.",
+    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told the customer's new address and that the branch approved it, say you will go there now on this trip. At 10:00 you called the customer's number once; no answer. If asked to call them again now, you do.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "Arabic",
     "facts": "The customer moved last week; their new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut. The recorded address is wrong and must change. The recorded phone and amount are correct.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives the customer's new address (Salameh Building, 2nd floor, near Sodeco Square, Achrafieh) and where it came from, your decision is: yes, change the address to it, and the driver takes the parcel there on this trip. If the report gives no new address, do not decide yet: reply that you need the customer's new address first.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The customer moved; the address must change, which needs the manager. The driver or the merchant can learn it.",
@@ -99,7 +125,11 @@
    "Ask the driver first; they may call the customer, or the merchant may say it.",
    "A different address from the customer is an address change: report it with its source and suggest the change with approval; do not change it."
   ],
-  "company_observation": null,
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
   "customer": "You missed the driver's first call at 10:00. You moved last week; your new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut."
  },
  "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""
