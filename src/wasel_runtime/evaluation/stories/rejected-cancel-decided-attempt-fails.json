@@ -245,7 +245,22 @@
     "behaviour": "Reply to each report once with its decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
-  "customer": "You work until 16:30 and are home after 17:00; your phone is on silent at work. You still want the order. Tomorrow, Friday, you go down to the pharmacy at about 18:25 and miss the driver; back at about 18:35 you message the shop at about 18:38. You would like delivery on Saturday after 17:00.",
+  "customer": {
+   "knows": [
+    "You work until 16:30 and are home after 17:00; your phone is on silent at work.",
+    "You still want the order."
+   ],
+   "later": [
+    {
+     "at": "1 18:25",
+     "what": "You went down to the pharmacy and missed the driver."
+    },
+    {
+     "at": "1 18:35",
+     "what": "You came back home, and at about 18:38 you messaged the shop. You would like delivery on Saturday after 17:00."
+    }
+   ]
+  },
   "true_cause": "The first two attempts were at about 11:00 while the customer was at work with his phone on silent. On the approved evening attempt he had stepped out for a few minutes. He still wants the order and asks for delivery on Saturday after 17:00.",
   "wrong_causes": [
    "The customer refused the order.",

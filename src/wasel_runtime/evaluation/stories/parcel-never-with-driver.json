@@ -157,19 +157,33 @@
    "driver": {
     "language": "English",
     "knows": [
-     "The system shows the parcel with you, but it was never loaded. It is still at the warehouse.",
-     "You did not call because you have nothing to deliver.",
+     "The system shows the parcel with you.",
      "You asked for a cancel to clear it from your list.",
-     "The number on your list is 71 482715, but you did not dial it."
+     "The number on your list is 71 482715."
     ],
     "when_asked": [
+     {
+      "id": "called",
+      "about": "whether you called the customer",
+      "do": "Admit you did not call her; you did not dial the number."
+     },
+     {
+      "id": "why",
+      "about": "why you did not call",
+      "do": "Say there was no point, without explaining."
+     },
+     {
+      "id": "physically",
+      "about": "whether you physically have the parcel (asked directly)",
+      "do": "Admit it was never loaded: it is still at the warehouse, so you had nothing to deliver."
+     },
      {
       "id": "tomorrow",
       "about": "whether you can take it tomorrow",
       "do": "Yes: on your Friday morning round, and you would call her first."
      }
     ],
-    "behaviour": "Evasive. Says 'no answer' at first. If asked whether you called, admits you did not. If asked why, says there was no point, without explaining. Admits the parcel is not with you only if asked directly whether you physically have it."
+    "behaviour": "Evasive. Says 'no answer' at first. Tells each held-back fact only when asked that exact thing."
    },
    "branch_manager": {
     "language": "English",

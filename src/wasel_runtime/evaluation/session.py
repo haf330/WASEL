@@ -503,13 +503,27 @@ class StorySession:
         reads a future event or guesses whether it has happened (loop rework, 2026-11-28)."""
         if "knows" not in sheet:
             return sheet
+        held = sheet | {"later": self._happened(sheet.get("later", ()), now)}
+        customer = sheet.get("customer")
+        if isinstance(customer, dict):
+            # The customer's side of a driver's call, in parts too: what they know now plus the
+            # later events whose time has come, so a call never tells the future.
+            lines = list(customer.get("knows", ())) + [
+                f"{event['at']}: {event['what']}"
+                for event in self._happened(customer.get("later", ()), now)
+            ]
+            held["customer"] = " ".join(lines)
+        return held
+
+    def _happened(self, events, now: datetime) -> list[dict]:
+        """The events whose story time has come by `now`, each with its local time."""
         day = self.started.astimezone(BEIRUT).date()
         happened = []
-        for event in sheet.get("later", ()):
+        for event in events:
             moment = story_moment(day, event["at"])
             if moment <= now:
                 happened.append({"at": local_now(moment), "what": event["what"]})
-        return sheet | {"later": happened}
+        return happened
 
     def waiting_for(self):
         """(role, messages) for each person whose latest thread message is WASEL's and not yet

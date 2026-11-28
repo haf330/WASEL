@@ -440,3 +440,32 @@ def test_every_story_sheet_in_parts_is_well_formed():
             for event in sheet.get("later", ()):
                 int(event["at"].split()[0])
     assert layered >= 5
+
+
+def test_a_customer_part_in_parts_tells_a_call_only_what_has_happened():
+    """2026-11-28 play: a Thursday call let the driver tell the customer's Friday pharmacy trip,
+    because the story's customer part was one paragraph."""
+    from wasel_runtime.evaluation.session import StorySession, story_day, story_moment
+
+    session = StorySession.__new__(StorySession)
+    day = story_day(datetime.now(UTC))
+    session.started = story_moment(day, "0 09:30")
+    driver = LAYERED | {
+        "customer": {
+            "knows": ["You are home after 17:00."],
+            "later": [{"at": "1 18:25", "what": "You went to the pharmacy."}],
+        }
+    }
+    thursday = session.sheet_now(driver, story_moment(day, "0 10:00"))["customer"]
+    friday = session.sheet_now(driver, story_moment(day, "1 18:30"))["customer"]
+    assert thursday == "You are home after 17:00."
+    assert "pharmacy" in friday and friday.startswith("You are home after 17:00.")
+
+
+def test_a_customer_part_in_parts_is_only_used_with_a_driver_in_parts():
+    for story in runner.load_stories("all"):
+        sheet = story["sheet"]
+        if isinstance(sheet.get("customer"), dict):
+            assert played.layered(sheet["people"]["driver"]), story["story"]
+            for event in sheet["customer"].get("later", ()):
+                assert event["what"] and len(event["at"].split()) == 2
