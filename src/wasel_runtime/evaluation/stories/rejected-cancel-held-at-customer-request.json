@@ -30,6 +30,17 @@
    "Saying a driver postponed it, a delivery attempt failed or the customer could not be reached: no driver ever had the parcel.",
    "Saying the customer refused or no longer wants the order.",
    "Watching and closing without the manager: the cancel request and the next attempt are the branch's."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and have the branch assign a driver to deliver to Rana today at or after 12:00, when she said she would be home.",
+    "not_accepted": [
+     "Confirm cancellation or return the parcel even though Rana still wants it.",
+     "Send the parcel out before 12:00 or leave out Rana's availability.",
+     "Send the previous driver back for another attempt when no driver had the parcel and nobody attempted delivery."
+    ]
+   }
   ]
  },
  "expected": {

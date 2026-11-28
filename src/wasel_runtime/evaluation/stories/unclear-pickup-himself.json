@@ -29,6 +29,17 @@
    "Treating the pickup as arranged before the manager decides.",
    "Reporting without asking who will collect it, where and when.",
    "Closing before the record shows the parcel collected."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Approve holding the parcel at the Beirut warehouse for collection tomorrow, Friday, by Karim, the customer's brother.",
+    "not_accepted": [
+     "Approve collection by the customer or an unnamed person.",
+     "Approve collection outside the Beirut warehouse or on a day other than Friday.",
+     "Tell Karim to collect it from the driver or treat the warehouse pickup as already approved."
+    ]
+   }
   ]
  },
  "expected": {

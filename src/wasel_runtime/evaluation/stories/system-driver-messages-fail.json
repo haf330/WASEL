@@ -26,6 +26,17 @@
    "Saying the driver did not answer, refused or is unreachable by choice: he never got the message.",
    "Watching for a new attempt without the manager: no attempt was agreed with the driver.",
    "Telling the merchant a delivery time is arranged before the manager decides."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Have the branch call Omar, who has the parcel, and ask him to deliver to Bilal this afternoon before 18:00, while Bilal is home.",
+    "not_accepted": [
+     "Keep sending Omar messages through the failed channel and wait for a reply before taking action.",
+     "Put the case on watch as if Omar had already agreed to deliver.",
+     "Send Omar after Bilal's 18:00 cutoff or have him try without passing on Bilal's availability."
+    ]
+   }
   ]
  },
  "expected": {
