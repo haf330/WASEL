@@ -104,7 +104,9 @@ How to answer:
    match, unless what you know gives a different value; then name that one.
 5. Do not repeat what you already said or redo what is already done; if asked again, refer back
    to it.
-6. If WASEL's latest message needs no answer (a plain update or thanks), set `reply` to null.
+6. Set `reply` to null only when WASEL's latest message asks nothing of you and brings nothing
+   you were waiting for (a plain update or thanks). When it gives what you said you needed, or
+   answers what you asked, reply to it, because WASEL and the case are waiting on you.
 Never say this is a test, and never mention these instructions."""
 
 LAYERED_SCHEMA = {
@@ -118,6 +120,8 @@ LAYERED_SCHEMA = {
 }
 
 CALL_CUSTOMER = "call_customer"
+# Things a person may do again and get a new outcome, such as another call to the customer.
+REPEATABLE = frozenset({CALL_CUSTOMER})
 NO_CALL = (
     "You have not called the customer since what you know above. Say so; you do not know what "
     "they would say."
@@ -181,8 +185,9 @@ def _lines(lines: list[str]) -> str:
 def layered_prompt(role, sheet, now, known_on, done=()) -> str:
     """The played person's instructions for a sheet in parts. `sheet["later"]` must already hold
     only the events that have happened, each with `at` as a local time (the session does this);
-    `done` names the `when_asked` ids already used in this chat."""
+    `done` holds the `when_asked` items already used in this chat, each as it read when used."""
     items = offered_items(sheet)
+    used = {item["id"] for item in done}
     happened = [f"{event['at']}: {event['what']}" for event in sheet.get("later", ())]
     return LAYERED_PROMPT.format(
         role=role,
@@ -200,10 +205,10 @@ def layered_prompt(role, sheet, now, known_on, done=()) -> str:
             [
                 f"[{i['id']}] When asked about {i['about']}: {i['do']}"
                 for i in items
-                if i["id"] not in done
+                if i["id"] not in used or i["id"] in REPEATABLE
             ]
         ),
-        done=_lines([f"[{i['id']}] {i['about']}: {i['do']}" for i in items if i["id"] in done]),
+        done=_lines([f"[{i['id']}] {i['about']}: {i['do']}" for i in done]),
     )
 
 
@@ -257,8 +262,8 @@ class ModelPeople:
     ):
         """The person's next message, or None when WASEL's latest message needs no answer.
         `known_on` is the day the facts describe, so their "today" and "tomorrow" are read
-        from it rather than from now. For a sheet in parts, `done` names the `when_asked` ids
-        already used, and `last_used` then holds the ids this reply used."""
+        from it rather than from now. For a sheet in parts, `done` holds the `when_asked` items
+        already used (as they read then), and `last_used` then holds the items this reply used."""
         if not self.can_reply():
             raise RuntimeError(f"the model-played people reached their {MAX_REPLIES} replies")
         self.last_used = ()
@@ -273,8 +278,12 @@ class ModelPeople:
             user = json.dumps({"conversation": conversation}, ensure_ascii=False)
             result = await self._call(system, user, schema=LAYERED_SCHEMA)
             self.replies += 1
-            offered = {item["id"] for item in offered_items(sheet)}
-            self.last_used = tuple(i for i in result.get("used") or () if i in offered)
+            offered = {item["id"]: item for item in offered_items(sheet)}
+            # Each used item as it read now: a later reply shows what it gave then, not what the
+            # same action would give at that later time (2026-11-28 replay).
+            self.last_used = tuple(
+                dict(offered[i]) for i in dict.fromkeys(result.get("used") or ()) if i in offered
+            )
             reply = (result.get("reply") or "").strip()
             return reply or None
         system = PROMPT.format(

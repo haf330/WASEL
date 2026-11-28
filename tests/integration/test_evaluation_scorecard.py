@@ -720,7 +720,8 @@ def test_people_with_sheets_in_parts_get_timed_messages_and_keep_what_they_did(
         last_used = ()
 
         async def answer(self, role, sheet, conversation, now, known_on=None, done=()):
-            self.last_used = ("after_five",) if role == "Parcel holder" else ()
+            offered = {i["id"]: i for i in sheet.get("when_asked", ())}
+            self.last_used = (offered["after_five"],) if role == "Parcel holder" else ()
             return await super().answer(role, sheet, conversation, now, known_on, done)
 
     monkeypatch.setattr(runner, "StorySession", Kept)
@@ -736,4 +737,4 @@ def test_people_with_sheets_in_parts_get_timed_messages_and_keep_what_they_did(
     assert driver[0]["done"] == ()
     first = driver[0]["said"][-1]
     assert set(first) == {"at", "ago", "wasel_said"} and first["at"].startswith("Thursday")
-    assert sessions[0].done == {"driver": ["after_five"]}
+    assert [item["id"] for item in sessions[0].done["driver"]] == ["after_five"]

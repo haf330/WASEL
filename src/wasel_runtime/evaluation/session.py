@@ -27,6 +27,7 @@ from wasel_core.domain.messaging import (
 from wasel_core.domain.records import utc_now
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import SQLiteDatabase
+from wasel_runtime.evaluation.people import REPEATABLE
 from wasel_runtime.settings import FilePolicy, RuntimeSettings, load_settings
 from wasel_runtime.simulator.company import SimulatedCompany
 from wasel_runtime.simulator.coordination import STEP_STATUSES
@@ -367,8 +368,9 @@ class StorySession:
         self.replies: list[dict] = []
         self.people_cost = Decimal(0)
         self.people_replies = 0
-        # What each played person has done in this play: the `when_asked` ids of a sheet in parts.
-        self.done: dict[str, list[str]] = {}
+        # What each played person has done in this play: the `when_asked` items of a sheet in
+        # parts, each as it read when it was used.
+        self.done: dict[str, list[dict]] = {}
 
     @property
     def case_id(self) -> UUID | None:
@@ -567,10 +569,10 @@ class StorySession:
                 **extra,
             )
             if layered:
-                used = getattr(people, "last_used", ())
-                self.done.setdefault(role, []).extend(
-                    i for i in used if i not in self.done.get(role, ())
-                )
+                kept = self.done.setdefault(role, [])
+                for item in getattr(people, "last_used", ()):
+                    if item["id"] in REPEATABLE or all(k["id"] != item["id"] for k in kept):
+                        kept.append(item)
             self.people_replies = people.replies
             self.people_cost += people.cost
             people.cost = Decimal(0)

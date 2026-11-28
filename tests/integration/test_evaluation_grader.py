@@ -378,11 +378,14 @@ def test_a_sheet_in_parts_offers_what_is_not_done_and_keeps_what_is():
     people, prompts = _stub_people({"reply": "Yes, 17:30.", "used": ["slot", "invented"]})
     sheet = LAYERED | {"later": []}
     asyncio.run(people.answer("Driver", sheet, [], "Thursday 2026-12-03 12:15"))
-    assert people.last_used == ("slot",)  # an id the sheet does not offer is dropped
+    # An id the sheet does not offer is dropped; a used item is kept as it read then.
+    assert [item["id"] for item in people.last_used] == ["slot"]
     first = prompts[0]["system"]
     assert "[slot] When asked about when you can come back: Yes, at 17:30 today." in first
     assert prompts[0]["schema"] is played.LAYERED_SCHEMA
-    asyncio.run(people.answer("Driver", sheet, [], "Thursday 2026-12-03 12:20", done=("slot",)))
+    asyncio.run(
+        people.answer("Driver", sheet, [], "Thursday 2026-12-03 12:20", done=people.last_used)
+    )
     second = prompts[1]["system"]
     offered = second.split("What you do or say only when")[1].split("What you have already")[0]
     assert "[slot]" not in offered
@@ -469,3 +472,25 @@ def test_a_customer_part_in_parts_is_only_used_with_a_driver_in_parts():
             assert played.layered(sheet["people"]["driver"]), story["story"]
             for event in sheet["customer"].get("later", ()):
                 assert event["what"] and len(event["at"].split()) == 2
+
+
+def test_a_done_call_shows_what_it_gave_then_and_can_be_made_again():
+    """2026-11-28 replay: after a Thursday call, the Friday driver told the customer's Friday
+    events unasked, because "already done" showed the customer's side as it read on Friday."""
+    people, prompts = _stub_people({"reply": "ok", "used": ["call_customer"]})
+    driver = LAYERED | {"later": [], "plays_driver": True, "customer": "Home after 17:00."}
+    asyncio.run(people.answer("Driver", driver, [], "Thursday"))
+    thursday = people.last_used
+    friday = driver | {"customer": "Home after 17:00. 18:35: you messaged the shop."}
+    asyncio.run(people.answer("Driver", friday, [], "Friday", done=thursday))
+    done = prompts[1]["system"].split("What you have already done or said in this chat:")[1]
+    offered = prompts[1]["system"].split("What you do or say only when")[1].split("already")[0]
+    assert "Home after 17:00." in done and "18:35" not in done
+    assert "[call_customer]" in offered and "18:35" in offered
+
+
+def test_a_message_that_brings_what_a_person_waited_for_is_answered():
+    """2026-11-28 replay: the manager asked for a fact, got it in a plain-looking update, and
+    sent nothing, so the case never reached a decision."""
+    assert "brings nothing\n   you were waiting for" in played.LAYERED_PROMPT
+    assert "When it gives what you said you needed" in played.LAYERED_PROMPT
