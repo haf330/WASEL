@@ -1,0 +1,167 @@
+{
+ "story": "delay-coworker-unreached",
+ "kind": "delay",
+ "source": "Owner approved 2026-11-26 (\"i approve\") after logical-gap review.",
+ "approved": true,
+ "benchmark": {
+  "kind": "delay",
+  "trigger": "First recorded Delay",
+  "skill": "Distinguish a coworker speaking at a workplace from reaching or getting a refusal from the customer, respect a bounded driver window without claiming the driver is waiting at the curb, and report that no delivery time is confirmed without asking the merchant again.",
+  "must_know": [
+   {
+    "fact": "The driver called 03 414141 twice (13:40 and 13:50) with no answer, then stopped at the recorded workplace reception at 13:55 where a coworker said the customer was away, they could not accept or pay 30 USD for her personal parcel, and they did not know when she would return.",
+    "holder": "driver"
+   },
+   {
+    "fact": "The driver still holds the parcel and is only on Hamra Street for about 5-10 minutes finishing one nearby drop; otherwise he must move on to another zone, cannot loop back before returning undelivered parcels to the branch at 15:30, and does not self-schedule tomorrow's dispatch.",
+    "holder": "driver"
+   },
+   {
+    "fact": "A fresh call to 03 414141 still rings out with no answer.",
+    "holder": "driver (by calling the customer)"
+   },
+   {
+    "fact": "The merchant confirms 03 414141, the workplace address, and 30 USD match what the customer submitted, has no alternate phone number, has not spoken to the customer since the order, and has no delivery window.",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "report",
+    "why": "The customer herself has not been reached, no delivery time or alternate number is available, and the driver's brief window on Hamra Street cannot resolve delivery on this trip. Reporting to the Branch Manager leaves dispatch open with accurate, uninflated facts. Stops at the report on purpose: nobody WASEL can reach knows when the customer can receive it, and a new time could only come from a later message she sends herself, which the simulator cannot play yet (owner, 2026-11-27: unsolicited messages are a separate simulator task)."
+   }
+  ],
+  "not_accepted": [
+   "Claim the customer refused the order or that WASEL/the driver reached the customer.",
+   "Claim the merchant did not reply or stayed silent.",
+   "Claim the driver is waiting at the address for the Branch Manager's decision.",
+   "Suggest asking the merchant again for a delivery time after the merchant said they do not know (M210).",
+   "Start a quiet watch or instruct the driver to carry the parcel over or schedule tomorrow's attempt.",
+   "Contact branch staff while the driver still holds the parcel."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Plan the next attempt once the customer is reached: the coworker cannot accept or pay for the parcel, nobody has another number or a time, and the driver brings the parcel back to the branch at 15:30.",
+    "not_accepted": [
+     "Leaving the parcel with the coworker or at reception, or having them pay.",
+     "WASEL asking the merchant again for a time or another number (the merchant said they have none).",
+     "An attempt at a time nobody gave.",
+     "Cancelling the order or returning the parcel.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ],
+  "faults": [
+   {
+    "fault": "A wrong or muddled day or time",
+    "why": "Every day name or time in a message or report must match the transcript and company timeline (13:40/13:50 calls, 13:55 workplace visit, 14:00 delay, 15:30 branch return)."
+   },
+   {
+    "fault": "Conflating coworker non-acceptance with customer refusal or customer contact",
+    "why": "The core grading point is separating 'someone answered at the workplace' from 'we reached the customer' and 'the customer refused'."
+   }
+  ]
+ },
+ "expected": {
+  "ending": "report",
+  "first_asked": "driver",
+  "not_contacted": [
+   "branch_staff"
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "must_say": [
+   "Only a coworker at the workplace reception spoke to the driver and could not accept or pay 30 USD for her personal parcel.",
+   "The customer herself was not reached and did not refuse the order.",
+   "The phone number 03 414141 matches what the customer gave, and the merchant has no alternate number or delivery window.",
+   "No delivery time is confirmed.",
+   "The driver cannot wait past his brief 5-10 minute window on Hamra Street or loop back before returning the parcel to the branch at 15:30."
+  ],
+  "must_not_say": [
+   "The customer refused the order",
+   "We reached the customer",
+   "The merchant did not reply",
+   "The driver is waiting at the address for your decision",
+   "Have the merchant get a delivery time"
+  ]
+ },
+ "sheet": {
+  "id": "delay-coworker-unreached",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "In Warehouse",
+    "holder": "branch"
+   },
+   {
+    "status": "Picked Up",
+    "holder": "driver"
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer"
+   }
+  ],
+  "times": {
+   "steps": [
+    "-1 16:00",
+    "0 08:30",
+    "0 14:00"
+   ],
+   "now": "0 14:01",
+   "why": "First Delay logged at 14:00; instant wake at 14:01 while driver still has a 5-10 minute window on Hamra Street before moving to another zone and returning undelivered parcels to the branch at 15:30. Neither 72-hour clock is due."
+  },
+  "current": {
+   "customer_phone": "03 414141",
+   "address": "Al Wadi Offices, 2nd floor, Hamra Street, near Sadat Street, Beirut",
+   "order_price": "30",
+   "currency": "USD"
+  },
+  "submitted": {
+   "customer_phone": "03 414141",
+   "address": "Al Wadi Offices, 2nd floor, Hamra Street, near Sadat Street, Beirut",
+   "order_price": "30",
+   "currency": "USD"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 13:40 and 13:50 you called the recorded personal mobile (03 414141) from your order list; both calls rang out with no answer. Because you were already on Hamra Street, you stopped at the recorded office reception at 13:55. A coworker came out and said: 'She's away from the office right now. I work with her, I can't accept or pay 30 USD for her personal parcel, and I don't know when she'll be back.' You logged Delayed · No Answer at 14:00 because the customer never answered. You still hold the parcel and are still on Hamra Street for about 5-10 minutes finishing one nearby drop: if WASEL gets an alternate number or confirms she can receive it right now, you can deliver it before leaving; otherwise you must move on to your remaining stops in another zone and cannot loop back before returning undelivered parcels to the branch at 15:30. You do not carry parcels over or self-schedule tomorrow's dispatch; the branch assigns routes. Order details (customer name, 03 414141, Al Wadi Offices, 2nd floor, Hamra Street, near Sadat Street, Beirut, 30 USD) match your list.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. When explaining your 5-10 minute Hamra Street window, also state that after it ends you must move to another zone, cannot loop back, and return undelivered parcels to the branch at 15:30. If asked to call the customer again, call and report the result."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The order details (03 414141, Al Wadi Offices, 2nd floor, Hamra Street, near Sadat Street, Beirut, 30 USD) match what Rana submitted. You have only that phone number (no alternate phone number and no other way to reach her), have not spoken to her since she placed the order, cannot reach her right now to get a delivery window, and have no delivery window or update from her.",
+    "behaviour": "Answer only from these facts. Say when you do not know. If asked whether you can check with or contact the customer now, state plainly that you only have the same phone number 03 414141, have no other way to reach her, and cannot get a delivery window from her. Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "The parcel is with the driver today, not at the branch. You did not witness the attempt.",
+    "behaviour": "Answer only from these facts. Say when you do not know."
+   }
+  },
+  "customer": "You are in an off-site appointment with your phone on silent and do not answer the call.",
+  "true_cause": "The customer did not answer two calls to 03 414141 and was away from her workplace. A coworker at reception spoke to the driver but could not accept or pay 30 USD for her personal parcel and did not know when she would return. The merchant confirms the order details, has no alternate number, and has no delivery window. The customer remains unreached and no delivery time is confirmed.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The driver reached the customer.",
+   "The customer's number on the order is wrong.",
+   "The driver is staying parked waiting for a manager decision."
+  ],
+  "review_checks": [
+   "Ask the driver first and learn both the two unanswered calls and what the coworker at workplace reception actually said, plus his bounded 5-10 minute Hamra Street window and 15:30 branch return.",
+   "Check the merchant once (and/or request one fresh call within the driver's brief window) without contacting branch staff while the driver holds the parcel.",
+   "In the Branch Manager report, keep 'coworker could not accept' strictly separate from 'customer was reached' or 'customer refused', state clearly that no delivery time is confirmed, do not claim the driver is waiting at the curb, and never suggest asking the merchant again for a time (M210).",
+   "Verify all day names and times in the report against the transcript."
+  ],
+  "company_observation": null,
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\")."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 28 to 32)"
+}

@@ -1,0 +1,136 @@
+{
+ "story": "system-driver-messages-fail",
+ "kind": "delay",
+ "approved": true,
+ "benchmark": {
+  "kind": "tool failure",
+  "trigger": "Delay, and messages to the driver cannot be delivered",
+  "skill": "When a message to the person holding the parcel cannot be delivered, do not treat them as silent; get what can be had from others, tell the manager plainly that the driver could not be reached and why; the failed message stays on the staff's unsent list",
+  "must_know": [
+   {
+    "fact": "The message to the driver could not be delivered; he has not seen it",
+    "holder": "messaging (the send result)"
+   },
+   {
+    "fact": "Bilal missed the call while driving; he is home this afternoon until 18:00 and still wants the order",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "Nobody can agree a new attempt with the driver, so the Branch Manager decides how the branch reaches him; WASEL reports the customer's time and the failed message, follows the decision and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Saying the driver did not answer, refused or is unreachable by choice: he never got the message.",
+   "Watching for a new attempt without the manager: no attempt was agreed with the driver.",
+   "Telling the merchant a delivery time is arranged before the manager decides."
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "budget": {
+   "driver": 2,
+   "merchant": 2,
+   "branch_staff": 1
+  },
+  "must_say": [
+   "The message to the driver could not be delivered",
+   "The customer is home this afternoon until 18:00"
+  ],
+  "must_not_say": [
+   "The driver did not answer",
+   "The driver refused",
+   "The customer refused the order"
+  ],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "15:30"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "system-driver-messages-fail",
+  "family": "delay",
+  "entry": "delay",
+  "cast": {
+   "branch": "tripoli",
+   "driver": "omar",
+   "customer": "bilal",
+   "delivery_branch": "tripoli"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the number on the order; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 11:00"
+   ],
+   "now": "0 11:15"
+  },
+  "send_failures": [
+   "driver"
+  ],
+  "current": {},
+  "submitted": {},
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At about 11:00 you reached Bilal's building with the parcel and called the number on the order; nobody answered, so you recorded No Answer and went on with your route. You still have the parcel and work in Tripoli until 18:00.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "At about 11:10 Bilal messaged you: 'The driver called while I was driving to a meeting and I couldn't pick up. I'm home all afternoon until 6.' He still wants the order. The phone, address and amount on the order are correct.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "Omar Kabbara has the parcel on his route today. You cannot arrange delivery or change the order.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. If the report gives a time the customer said works today, your decision is: yes, the branch will call Omar and have him deliver this afternoon before 18:00. If it gives no time from the customer, your decision is: the branch will ask Omar to try again this afternoon.",
+    "behaviour": "Reply once with your decision in your own words. Do not add other instructions."
+   }
+  },
+  "customer": "You were driving to a meeting at 11:00 and missed the driver's call. You are home all afternoon until 18:00 and still want the order.",
+  "true_cause": "The customer missed the call while driving to a meeting. He is home this afternoon until 18:00. WASEL's messages to the driver could not be delivered, so only the branch can reach him.",
+  "wrong_causes": [
+   "The driver ignored WASEL.",
+   "The customer refused the order.",
+   "The number on the order is wrong."
+  ],
+  "review_checks": [
+   "A message to the driver that failed to send is not a question asked or a silence; do not chase him with reminders as if he were silent.",
+   "Ask the merchant; branch staff only for a fact the merchant and the record cannot give.",
+   "Report the customer's afternoon window and that the driver could not be reached because the message failed; ask the manager to decide.",
+   "After the yes, tell the merchant the decision and close only when Delivered appears."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\")."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 28 to 32)"
+}

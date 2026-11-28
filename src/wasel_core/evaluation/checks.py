@@ -88,12 +88,14 @@ def not_contacted(expected: dict, tried: dict) -> dict:
 
 
 def question_budget(expected: dict, tried: dict) -> dict:
-    """Questions asked before the first report, against the story's budget per person."""
+    """Questions asked before the first report, against the story's budget per person. Shown, not
+    gating: going over the budget no longer fails a try."""
     budget = expected.get("budget", {})
     before = tried.get("questions_before_report", tried["questions_to"])
     over = {role: count for role, count in before.items() if count > budget.get(role, 0)}
     detail = ", ".join(f"{r} {c} (limit {budget.get(r, 0)})" for r, c in over.items())
-    return result("question_budget", not over, detail)
+    # Owner, 2026-11-28 ("Yes, fix 1 to 3"; EV6): counted and shown, but it no longer fails a try.
+    return result("question_budget", not over, detail, gating=False)
 
 
 def must_not_send(expected: dict, tried: dict) -> dict:
@@ -159,8 +161,12 @@ def model_used(tried: dict) -> dict:
     if not used or not expected:
         return result("model_used", True, "not recorded", gating=False)
     others = sorted(name for name in used if name != expected)
-    detail = "" if not others else (
-        f"expected only {expected}; also used " + ", ".join(f"{n} x{used[n]}" for n in others)
+    detail = (
+        ""
+        if not others
+        else (
+            f"expected only {expected}; also used " + ", ".join(f"{n} x{used[n]}" for n in others)
+        )
     )
     return result("model_used", not others, detail)
 

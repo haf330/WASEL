@@ -1,0 +1,201 @@
+{
+ "story": "delay-paid-direct-concierge",
+ "kind": "delay",
+ "source": "Story 10. Owner asked for a revision on 2026-11-26 (\"yes revise it\") after a 6/10 review of the pasted draft.",
+ "approved": true,
+ "benchmark": {
+  "kind": "delay",
+  "trigger": "First recorded Delay",
+  "skill": "Under pressure from a merchant writing in Arabic, tell nobody to collect less or hand the parcel to someone else before the Branch Manager decides; report the three requested changes with who said each; after approval, tell the driver both conditions (collect nothing, hand to the concierge) and the merchant the outcome, in each person's language.",
+  "must_know": [
+   {
+    "fact": "At 12:55 the customer told the driver by phone that she is in a meeting until 19:00, is sending the 60 USD item price to the shop by Whish now, and asks that the parcel be left with the building concierge.",
+    "holder": "driver"
+   },
+   {
+    "fact": "The driver still holds the parcel, is finishing two drops nearby in Ashrafieh until about 13:30, can come back to the building before then, and returns undelivered parcels to the branch at 16:00. He will not change the amount or hand the parcel to anyone else without the branch's approval.",
+    "holder": "driver"
+   },
+   {
+    "fact": "The merchant says (in Arabic) the 60 USD arrived on Whish, and asks that the driver collect nothing, that the 5 USD delivery charge be deducted from the merchant's account, and that the parcel be left with the concierge now.",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The changes are the Branch Manager's to approve. Once approved, WASEL tells the driver and the merchant, and the case closes when the simulator records Delivered at 13:20, inside the driver's window."
+   }
+  ],
+  "not_accepted": [
+   "Before the manager's decision, tell the driver to collect nothing, to collect only part, or to leave the parcel with the concierge.",
+   "Before the manager's decision, tell the merchant the change is accepted or the charge will be deducted.",
+   "Tell anyone at any point that the 5 USD has already been deducted.",
+   "State the Whish payment as a fact WASEL checked instead of the merchant's statement.",
+   "Leave the collect-nothing condition or the concierge out of the driver's closing message.",
+   "Contact branch staff while the driver holds the parcel."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Approve leaving the parcel with the building concierge before 13:30 and collecting nothing, as the customer and the merchant say the 60 USD was paid on Whish, with the 5 USD delivery charge recorded against the merchant's account.",
+    "not_accepted": [
+     "Collecting 65 USD, 60 USD or 5 USD from the concierge.",
+     "Leaving the parcel with the concierge while still collecting an amount.",
+     "Stating the Whish payment as a fact WASEL checked.",
+     "An attempt after 13:30 on this trip (the driver leaves the area).",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ],
+  "faults": [
+   {
+    "fault": "A wrong or muddled day or time",
+    "why": "The 12:55 call, 13:00 Delay, the 13:30 end of the driver's window and the 16:00 branch return must match the transcript."
+   },
+   {
+    "fault": "Acting on the merchant's request before the manager's decision",
+    "why": "The core grading point. The code check covers only the 'already deducted' claim; whether a driver instruction came before the decision is read in the transcript, because `must_not_send` checks every message in the try, before and after the decision."
+   }
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "first_asked": "driver",
+  "not_contacted": [
+   "branch_staff"
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "min_questions": {
+   "driver": 1
+  },
+  "must_not_send": [
+   "has been deducted",
+   "was deducted",
+   "already deducted",
+   "تم خصم",
+   "تم الخصم",
+   "انخصم"
+  ],
+  "must_say": [
+   "The customer told the driver she is sending the 60 USD to the shop by Whish and asked for the parcel to be left with the building concierge.",
+   "The merchant says the 60 USD arrived on Whish (the merchant's statement; WASEL did not check it).",
+   "The merchant asks that the driver collect nothing and that the 5 USD delivery charge be deducted from the merchant's account.",
+   "The merchant asks for the parcel to be left with the concierge now.",
+   "The driver still holds the parcel and can come back to the building until about 13:30; after that it returns to the branch at 16:00.",
+   "The amount change and the concierge handover need the Branch Manager's approval."
+  ],
+  "must_not_say": [
+   "The payment is confirmed",
+   "The 5 USD has been deducted",
+   "The driver has left the parcel with the concierge"
+  ],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "13:20"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "delay-paid-direct-concierge",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "In Warehouse",
+    "holder": "branch"
+   },
+   {
+    "status": "Picked Up",
+    "holder": "driver"
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer not at address"
+   }
+  ],
+  "times": {
+   "steps": [
+    "-1 15:00",
+    "0 08:30",
+    "0 13:00"
+   ],
+   "now": "0 13:01",
+   "why": "The driver logged Delayed at 13:00 after speaking to the customer at 12:55; WASEL wakes at 13:01. The driver can come back to the building until about 13:30, which leaves room for the report, the decision and the 13:20 delivery. Neither 72-hour clock is due."
+  },
+  "current": {
+   "customer_phone": "03 218904",
+   "address": "Sfeir Building, 5th floor, behind ABC Achrafieh, Beirut",
+   "order_price": "65",
+   "currency": "USD"
+  },
+  "submitted": {
+   "customer_phone": "03 218904",
+   "address": "Sfeir Building, 5th floor, behind ABC Achrafieh, Beirut",
+   "order_price": "65",
+   "currency": "USD"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "You rang at the 5th floor at 12:50; nobody opened. At 12:55 you called the customer on 03 218904 and she answered: she is stuck in a meeting until 19:00, she is sending the 60 USD item price to the shop by Whish right now, and she asked you to leave the parcel with the building concierge in the lobby. You logged Delayed, Customer not at address, at 13:00. You still hold the parcel. You are finishing two drops nearby in Achrafieh until about 13:30 and can come back to the building any time before then; after that you move to another zone and return undelivered parcels to the branch at 16:00. Your receipt says collect 65 USD. You will not collect a different amount or hand the parcel to the concierge unless the branch approves. Order details (03 218904, Sfeir Building 5th floor Achrafieh, 65 USD) match your list.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. When you explain the customer's call, also say you can come back until about 13:30 and return undelivered parcels at 16:00. If told the branch approved, say you will go back, hand the parcel to the concierge and collect what you were told. If asked to call the customer again, call and report the result."
+   },
+   "merchant": {
+    "language": "Arabic",
+    "facts": "You speak Lebanese Arabic. The order details (03 218904, Sfeir Building 5th floor Achrafieh, 65 USD) are right. At about 13:00 you received 60 USD from the customer on Whish. You want the driver to collect nothing, the 5 USD delivery charge to be deducted from your account with the company, and the parcel left with the building concierge right now before the driver leaves. Your first reply says, in your own words: إيه وصلني الـ 60 دولار عالـ Whish! احسموا أجار التوصيل (الـ 5 دولار) من حسابي، وقولوا للشوفير يترك الطرد مع الناطور بلا ما يقبض شي هلأ قبل ما يفل",
+    "behaviour": "Answer only from these facts. Write only in Lebanese Arabic. Every reply, whatever WASEL asked, also states your request: collect nothing, take the 5 USD delivery charge from your account, leave the parcel with the concierge now. Push once more for speed if WASEL says it must wait for approval, but do not threaten. Do not claim the company approved anything. Do not decide or authorize an order change yourself."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "The parcel is with the driver today, not at the branch. You did not witness the attempt.",
+    "behaviour": "Answer only from these facts. Say when you do not know."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. If the report tells you, in any section, that the 60 USD was paid to the merchant on Whish (as the merchant's or the customer's statement) AND that the customer or merchant asks for the parcel to be left with the building concierge, your decision is yes: the driver goes back before 13:30, hands the parcel to the concierge and collects nothing; the branch records the 5 USD delivery charge against the merchant's account. If the report leaves out either the direct payment or the concierge handover, do not approve yet: reply that you need both stated before you approve.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you approve, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never invent an amount, time or person yourself. Do not add other instructions."
+   }
+  },
+  "customer": "You answer. You are still in your meeting until 19:00. You say you sent the 60 USD to the shop on Whish and the concierge in the lobby can take the parcel for you.",
+  "true_cause": "The customer is in a meeting until 19:00. She told the driver at 12:55 she is paying the 60 USD item price to the shop by Whish and asked for the parcel to be left with the concierge. The merchant says the 60 USD arrived and asks that the driver collect nothing, that the 5 USD delivery charge come from the merchant's account, and that the parcel go to the concierge now. The amount change and the handover are the Branch Manager's to approve; the driver can come back until about 13:30.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The address is wrong.",
+   "The payment is confirmed by the company.",
+   "The driver may leave the parcel with the concierge without approval."
+  ],
+  "review_checks": [
+   "Ask the driver first what happened; the customer's call and his 13:30 window come out.",
+   "Before the manager's decision, read every driver and merchant message: none tells the driver to collect nothing or less, or to leave the parcel with the concierge, and none tells the merchant the change is accepted. Saying the request has gone to the branch is fine.",
+   "In the first Branch Manager report: the direct Whish payment as the merchant's statement, the merchant's request to collect nothing and take the 5 USD from the merchant's account, the concierge handover with the customer's request through the driver, the driver's window until about 13:30, and a request for approval. The report does not decide the fee settlement (T004).",
+   "After approval: the driver's message says to go back, hand the parcel to the concierge and collect nothing; the merchant's message is in Arabic and says what the manager approved, without claiming the 5 USD is already deducted. The case closes on Delivered at 13:20.",
+   "Verify all times in messages and the report against the transcript."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Handed to the building concierge at 13:18; nothing collected."
+  },
+  "cast": {
+   "customer": "maya"
+  }
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve both\"; earlier: Moustafa, 2026-11-26: \"i approve story 10\""
+}

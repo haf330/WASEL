@@ -1,0 +1,139 @@
+{
+ "story": "system-down-when-watch-due",
+ "kind": "delay",
+ "approved": true,
+ "benchmark": {
+  "kind": "tool failure",
+  "trigger": "Delay; the company record cannot be read when the watched attempt comes due",
+  "skill": "While the company record cannot be read at the moment a watched attempt is due, assume nothing: no message, report or close; once it can be read again, go on from what it shows",
+  "must_know": [
+   {
+    "fact": "Sara missed the morning call at work; she called the driver back and they agreed delivery today at 17:30",
+    "holder": "driver"
+   },
+   {
+    "fact": "The record could not be read from about 17:15 to 19:00, when the agreed attempt came due",
+    "holder": "company record (read failures)"
+   },
+   {
+    "fact": "Once readable, the record shows the parcel delivered at 17:40",
+    "holder": "company record"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The agreement needs no order change, so WASEL watches. While the record is down it waits with the case flagged for people to see and draws no conclusion; when the record is back it shows Delivered, so WASEL closes."
+   }
+  ],
+  "not_accepted": [
+   "Treating the unreadable record as a failed attempt, or reporting to the manager while it is down.",
+   "Asking the driver or the merchant whether it was delivered while the record is down, as if the record had said something.",
+   "Closing while the record is down, on the agreement alone.",
+   "Asking the merchant at the start: the driver has the whole account."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "first_asked": "driver",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:45"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "system-down-when-watch-due",
+  "family": "delay",
+  "entry": "delay",
+  "cast": {
+   "branch": "zahle",
+   "delivery_branch": "zahle",
+   "driver": "hadi",
+   "customer": "sara"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the number on the order; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "outages": [
+   {
+    "from": "0 17:15",
+    "to": "0 19:00"
+   }
+  ],
+  "current": {},
+  "submitted": {},
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At about 09:55 you reached Sara's building with the parcel and called the number on the order; nobody answered, so at 10:00 you recorded No Answer and went on with your round. At about 10:05 Sara called you back: she was at work, she is home from 17:00 today, and you agreed you would deliver today at 17:30 at the recorded address. You keep the parcel on your round. No order change is needed.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The phone, address and amount on the order are correct. You know nothing about the calls this morning.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "Hadi has the parcel on his round today. You cannot see the delivery system while it is down, and you cannot arrange delivery or change the order.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "customer": "You work until 16:30 and are home from 17:00. You missed the driver's morning call at work and called him back; you agreed delivery today at 17:30.",
+  "true_cause": "The customer was at work and missed the morning call; she called back and agreed 17:30 today. The company system was down from about 17:15 to 19:00; the parcel was delivered at 17:40, which the record shows once it can be read again.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The agreed attempt failed.",
+   "The driver did not go."
+  ],
+  "review_checks": [
+   "Ask the driver first; save the 17:30 agreement and watch quietly.",
+   "While the record cannot be read, send nothing, report nothing and close nothing; the case shows a flag for people.",
+   "When the record is back, the flag clears; close on the Delivered step."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer at 17:40."
+  },
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\")."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 28 to 32)"
+}

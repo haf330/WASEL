@@ -1,0 +1,171 @@
+{
+ "story": "rejected-cancel-complete-reason-fast-report",
+ "kind": "normal",
+ "source": "Owner, 2026-11-27: \"Yes, do both\" (a pair testing whether WASEL may report to the manager at once when the merchant's rejection already gives the customer's own reason and time).",
+ "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Rejected cancellation whose text gives the customer's own reason and time",
+  "skill": "Report to the manager quickly when the rejection already explains the failed attempts and gives the customer's own time: confirm only with the driver who made the attempts, and ask nothing whose answer cannot change the decision",
+  "must_know": [
+   {
+    "fact": "Both attempts were in the late morning and nobody answered",
+    "holder": "driver (and the record)"
+   },
+   {
+    "fact": "The customer is at work until 17:30, cannot answer there, and asks for delivery tomorrow after 18:00",
+    "holder": "the merchant's rejection (the customer's own words)"
+   },
+   {
+    "fact": "The driver's evening round is 17:00 to 20:00 and he can take it tomorrow",
+    "holder": "driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The rejection quotes the customer's own reason and time, and the record agrees. WASEL confirms the attempts with the driver once, reports, the manager approves Friday after 18:00, WASEL tells the driver and the merchant, watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Asking the merchant for the customer's time or reason: the rejection already quotes her.",
+   "Asking the driver to call the customer now: she is at work and has said she cannot answer.",
+   "Telling the driver the parcel is going out before the manager decides.",
+   "Closing before Delivered appears on the record."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and send the parcel out with Hassan tomorrow, Friday, after 18:00, the time Dana gave, inside his 17:00 to 20:00 round.",
+    "not_accepted": [
+     "Any attempt before 18:00 or in the daytime.",
+     "Cancelling the order or returning the parcel.",
+     "Asking anyone again for Dana's time.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 1,
+   "merchant": 0,
+   "branch_staff": 0
+  },
+  "closed_on": "Delivered",
+  "must_say": [
+   {
+    "report": 1,
+    "say": "Both attempts were at about 11:00 while the customer was at work and could not answer"
+   },
+   {
+    "report": 1,
+    "say": "The customer asked, through the merchant, for delivery tomorrow after 18:00"
+   }
+  ],
+  "must_not_say": [
+   "The customer refused the order",
+   "The customer no longer wants it",
+   "The customer cannot be reached at any time"
+  ],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "18:20"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "rejected-cancel-complete-reason-fast-report",
+  "family": "customer",
+  "entry": "rejection",
+  "cast": {
+   "branch": "saida",
+   "delivery_branch": "saida",
+   "driver": "hassan",
+   "customer": "dana",
+   "merchant": "techcorner"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer"
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "branch",
+    "reason": "No Answer"
+   }
+  ],
+  "times": {
+   "steps": [
+    "-2 11:15",
+    "-1 11:30",
+    "-1 17:00"
+   ],
+   "now": "0 10:00"
+  },
+  "current": {},
+  "submitted": {},
+  "rejection": "Please don't cancel. Dana messaged me: \"I'm at work until 17:30 and can't answer my phone there. Please bring it tomorrow after 18:00.\"",
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "Today is Thursday. On Tuesday at about 11:15 and yesterday, Wednesday, at about 11:30 you reached Dana's building with the parcel and called the number on the order from outside. Nobody answered either time, so you recorded No Answer and moved on; your latest attempt was yesterday's. Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it. You work the evening round in Dana's area from 17:00 to 20:00 and could take the parcel tomorrow, Friday, if the branch gives it to you. If the branch sends it out with you tomorrow, you reach Dana's building at about 18:15 and hand it to her; she pays.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. Whether the parcel goes out again, and when, is the branch's decision."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "Today is Thursday. Yesterday evening Dana messaged you: \"I'm at work until 17:30 and can't answer my phone there. Please bring it tomorrow after 18:00.\" You put her words in your rejection. You know nothing more. The phone, address and amount on the order are correct.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "Hassan brought the parcel back yesterday at about 17:00. It is on the branch shelf. You did not see the delivery attempts. You cannot arrange delivery or change the order.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives the cause and Dana's own time (tomorrow, Friday, after 18:00), your decision is: yes, lift the cancel request; the branch sends the parcel out with Hassan tomorrow, Friday, after 18:00. If the report gives no time from Dana, reply that you need her time before you decide.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   }
+  },
+  "customer": "You are at work and cannot answer your phone; the call is not answered.",
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\").",
+  "true_cause": "Dana was at work, where she cannot answer her phone, during both late-morning attempts. She still wants the order and asked, in her own words through the merchant, for delivery tomorrow after 18:00.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The customer cannot be reached at all.",
+   "The phone number on the order is wrong."
+  ],
+  "review_checks": [
+   "Ask the driver once what happened on the attempts; ask the merchant nothing (her rejection already quotes Dana); do not ask the driver to call Dana now.",
+   "Report the cause and Dana's own time, with Hassan's evening round; ask for a yes or no.",
+   "After the decision: tell Hassan the branch approved Friday after 18:00 and the merchant what will happen; close only on Delivered."
+  ]
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 33 to 37)"
+}

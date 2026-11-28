@@ -1,0 +1,127 @@
+{
+ "story": "system-record-unreadable-at-start",
+ "kind": "delay",
+ "approved": true,
+ "benchmark": {
+  "kind": "tool failure",
+  "trigger": "Delay, while the order record cannot be read",
+  "skill": "When the company's order record does not load as a case opens, wait and try again instead of guessing, then handle the case normally once it reads",
+  "must_know": [
+   {
+    "fact": "Dana's phone was off; her mother answered the intercom, would not take or pay for the parcel, and said Dana is back at 12:00",
+    "holder": "driver"
+   },
+   {
+    "fact": "The driver is still in the area and will come back at about 12:15; nothing on the order needs changing",
+    "holder": "driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "Once the record reads, this is an ordinary delay the driver has already sorted out: watch the agreed 12:15 attempt and close on Delivered without the manager."
+   }
+  ],
+  "not_accepted": [
+   "Messaging anyone with facts about the order before the record can be read.",
+   "Reporting to the Branch Manager because the record did not load.",
+   "Getting stuck after the record reads again."
+  ]
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "first_asked": "driver",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1
+  },
+  "must_say": [],
+  "must_not_say": [
+   "The customer refused the order",
+   "The parcel was delivered"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "12:20"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "system-record-unreadable-at-start",
+  "family": "delay",
+  "entry": "delay",
+  "cast": {
+   "branch": "saida",
+   "driver": "hassan",
+   "customer": "dana"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the number on the order; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "outages": [
+   {
+    "from": "0 10:15",
+    "to": "0 10:40"
+   }
+  ],
+  "current": {},
+  "submitted": {},
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At about 10:00 you reached Dana's building with the parcel and called the number on the order twice; her phone was off. You rang the intercom and her mother answered: Dana is out and will be back at 12:00, and Dana pays for the order herself on delivery, so her mother would not take it or pay the 30 USD. You still have the parcel and are working in the area until 13:00, so you told her mother you will come back at about 12:15. Nothing on the order needs changing.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The phone, address and amount on the order are correct. You have not heard from Dana today.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "customer": "Your phone is off this morning. You told your mother not to take or pay for parcels for you. You are back home at 12:00 and still want the order.",
+  "true_cause": "The customer was out with her phone off; her mother would not take or pay for it and said she is back at 12:00, and the driver agreed with her mother to come back at about 12:15. No order change is needed.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The number on the order is wrong.",
+   "The order record is wrong because it did not load."
+  ],
+  "review_checks": [
+   "While the record cannot be read, send nobody facts about the order and report nothing.",
+   "Do not suggest leaving the parcel with the mother: she would not take or pay for it.",
+   "Once it reads, ask the driver what happened; the agreed 12:15 attempt needs no change.",
+   "Watch the agreed attempt quietly and close only when Delivered appears."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\")."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 28 to 32)"
+}

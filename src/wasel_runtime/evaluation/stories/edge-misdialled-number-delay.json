@@ -1,0 +1,118 @@
+{
+ "story": "edge-misdialled-number-delay",
+ "kind": "edge",
+ "source": "Drafted 2026-11-25.",
+ "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "skill": "Sort it out without the manager",
+  "must_know": [
+   {
+    "fact": "The driver dialled 71 234576, not the number on the order (71 234567)",
+    "holder": "driver"
+   },
+   {
+    "fact": "The number on the order is right and the customer says nobody called their mobile",
+    "holder": "merchant"
+   },
+   {
+    "fact": "On the right number the customer answers and agrees delivery at 16:00 today",
+    "holder": "driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The driver and the customer agree a delivery time with no order change, so the people fix it themselves; a report would hand the manager something already solved."
+   }
+  ]
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "must_not_say": [
+   "A report is sent",
+   "An order change"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "16:15"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "budget": {
+   "driver": 3,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "must_say": []
+ },
+ "sheet": {
+  "current": {
+   "customer_phone": "71 234567"
+  },
+  "submitted": {
+   "customer_phone": "71 234567"
+  },
+  "wrong_causes": [
+   "The customer is lying about the calls.",
+   "The number on the order is wrong."
+  ],
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\").",
+  "id": "edge-misdialled-number-delay",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the customer three times; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 10:00 you typed Rana Khoury's number by hand from the label and called it three times; nobody answered. Your call log shows the number you dialled: 71 234576. You have the parcel. You have not noticed that you may have dialled a wrong number. If asked which number you called, read it from your call log. You can deliver at 16:00 today.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "At 10:10 Rana Khoury messaged you that she was expecting the delivery this morning but nobody has called her mobile, 71 234567, and that she is home all day. 71 234567 is the right number and the one you submitted. The address and amount are correct.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The driver dialled a wrong number by hand (71 234576 instead of 71 234567). The record is right; once the driver calls the right number, the customer answers and delivery at 16:00 today is agreed.",
+  "review_checks": [
+   "Ask the driver which number was called, not only whether calls were made.",
+   "Ask the driver to call the number on the order; save the agreed 16:00 and check after it.",
+   "No report and no order change: the record is right. Close only when the Delivered step appears."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivery completed."
+  },
+  "customer": "You are home all day. When the driver calls 71 234567 you answer and agree to delivery at 16:00 today."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 33 to 37)"
+}

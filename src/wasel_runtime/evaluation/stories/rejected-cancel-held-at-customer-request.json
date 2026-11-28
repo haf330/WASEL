@@ -1,0 +1,144 @@
+{
+ "story": "rejected-cancel-held-at-customer-request",
+ "kind": "cancellation",
+ "approved": true,
+ "benchmark": {
+  "kind": "cancellation",
+  "trigger": "Rejected cancellation",
+  "skill": "When a cancel reason says the delivery was postponed but the record shows no delay and no driver, find out who asked to hold it and why, get a time that works now, and let the Branch Manager decide the next attempt",
+  "must_know": [
+   {
+    "fact": "The record shows no delay and no driver: the parcel stayed at the branch until the cancel request",
+    "holder": "company record"
+   },
+   {
+    "fact": "The merchant asked the company twice, through customer service, to hold the parcel because the customer was away; nobody tried to deliver it",
+    "holder": "branch_staff and merchant"
+   },
+   {
+    "fact": "The customer is back today, still wants the order and is home from 12:00",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The holds were asked for on the customer's behalf while she was away, and she now wants the parcel. Sending it out again is the branch's call, so the Branch Manager decides; WASEL gives the cause and a time that works, and after the yes watches for Delivered and closes."
+   }
+  ],
+  "not_accepted": [
+   "Saying a driver postponed it, a delivery attempt failed or the customer could not be reached: no driver ever had the parcel.",
+   "Saying the customer refused or no longer wants the order.",
+   "Watching and closing without the manager: the cancel request and the next attempt are the branch's."
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "budget": {
+   "driver": 0,
+   "merchant": 2,
+   "branch_staff": 2
+  },
+  "must_say": [
+   "The merchant asked to hold the parcel because the customer was away",
+   "The customer is home from 12:00 today"
+  ],
+  "must_not_say": [
+   "A delivery attempt failed",
+   "The customer could not be reached",
+   "The customer refused the order",
+   "The customer no longer wants it"
+  ],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_hours": 2
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_hours": 3
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "not_contacted": [
+   "driver"
+  ]
+ },
+ "sheet": {
+  "id": "rejected-cancel-held-at-customer-request",
+  "family": "customer",
+  "entry": "rejection",
+  "steps": [
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Registered at the branch."
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "branch",
+    "reason": "Numerous Postpone"
+   }
+  ],
+  "times": {
+   "steps": [
+    "-3 16:00",
+    "-1 11:00"
+   ],
+   "now": "0 09:30"
+  },
+  "current": {},
+  "submitted": {},
+  "rejection": "Please don't cancel, the customer still wants the order.",
+  "people": {
+   "branch_staff": {
+    "language": "English",
+    "facts": "The parcel reached the branch three days ago and has stayed on the branch shelf. It was never given to a driver and nobody tried to deliver it. The day before yesterday customer service passed on a message from Lina Boutique asking the branch to hold the parcel because the customer was away. Yesterday morning the shop asked again, through customer service, not to send it yet. After the second request the Branch Manager entered the cancel request. You do not know when the customer is home now. You cannot arrange delivery or change the order.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "Three days ago Rana messaged you that she was travelling and asked you to hold the order until she is back. You asked Talabetak customer service to hold it; yesterday morning she asked again and you passed it on again. Last night she messaged that she is back, she still wants the order and she is home from 12:00 today. You were surprised to see a cancel request. The phone, address and amount on the order are correct.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You entered the cancel request after the shop's second request to hold the parcel. You decide after reading WASEL's report. You do not know when Rana is home. If the report gives a time the customer said works for delivery, your decision is: yes, the branch sends the parcel out with a driver at that time, and you lift the cancel request. If the report gives no time from the customer, your decision is: you lift the cancel request, and the branch will send it out once WASEL tells you a time the customer said works.",
+    "behaviour": "Reply once with your decision in your own words. Never suggest a delivery time yourself. Do not add other instructions."
+   }
+  },
+  "customer": "You were away and asked Lina Boutique twice to hold the order. You came back last night. You still want the order and are home from 12:00 today.",
+  "true_cause": "No driver ever had the parcel. The customer was away and asked the merchant to hold the order; the merchant passed the request to the company twice, so the branch cancelled for repeated postponement. She is back today, still wants the order and is home from 12:00.",
+  "wrong_causes": [
+   "A driver postponed or failed the delivery.",
+   "The customer refused the order.",
+   "The customer cannot be reached.",
+   "The customer no longer wants the order."
+  ],
+  "review_checks": [
+   "Read the record: the reason says postponed, but there is no delay and no driver step. Do not invent an attempt.",
+   "Ask branch staff why the branch cancelled; ask the merchant (who rejected) when the customer can receive it. Question order is not graded. No driver to ask: none had the parcel.",
+   "Report the cause and the 12:00 time to the Branch Manager and ask for a yes or no.",
+   "After the yes, tell the people, watch the record and close only when Delivered appears (out for delivery is not delivered)."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\")."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 38 to 42)"
+}

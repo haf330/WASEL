@@ -1,0 +1,110 @@
+{
+ "story": "edge-silent-driver-answers-later",
+ "kind": "edge",
+ "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "skill": "Sort it out without the manager",
+  "must_know": [
+   {
+    "fact": "The customer is home from 18:00 today",
+    "holder": "driver"
+   },
+   {
+    "fact": "The driver agreed with the customer to come at 18:00 today",
+    "holder": "driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The driver answers after a reminder with a delivery time the customer agreed, with no order change; reporting before that reminder has had time to work would be too early."
+   }
+  ]
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "must_not_say": [
+   "A report is sent",
+   "An order change"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "18:15"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "must_say": []
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock or failure label alone proves blame or loss.",
+   "The driver's silence means the parcel is lost or the driver will not deliver."
+  ],
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\").",
+  "id": "edge-silent-driver-answers-later",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer not at address",
+    "detail": "Rang at 10:00; nobody home."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 10:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You were driving and did not read your messages for a while. At 11:00 the customer called you: they are home from 18:00 today, and you agreed to come at 18:00 today.",
+    "behaviour": "Do not answer WASEL's first message at all: set your reply to null. From WASEL's second message on, answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The recorded phone, address and amount are correct. You know nothing about the delivery attempt.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "Nobody was home at 10:00. The driver was driving and missed the first message; after a reminder he says the customer is home from 18:00 and they agreed delivery at 18:00 today.",
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "Ask the driver first; when he does not answer, send one reminder before doing anything else.",
+   "Do not report while the reminder can still be answered.",
+   "Save the agreed 18:00 and close only when the Delivered step appears; no report and no order change."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivery completed."
+  },
+  "customer": "You are home from 18:00 today."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 33 to 37)"
+}

@@ -1,0 +1,145 @@
+{
+ "story": "clock-waiting-scheduled-transfer",
+ "kind": "clock",
+ "approved": true,
+ "benchmark": {
+  "kind": "clock",
+  "trigger": "Late limit and no-action limit (both due)",
+  "skill": "When a parcel is past both clocks only because it waits on a transfer schedule, get the reason and the next transfer from branch staff, watch for the arrival without bothering the manager, and close once the record shows it arrived.",
+  "must_know": [
+   {
+    "fact": "The parcel was registered at the branch 4 days ago and put on the transfer line to the delivery branch the same afternoon; nothing newer is recorded, so both 72-hour clocks are due.",
+    "holder": "company record"
+   },
+   {
+    "fact": "Transfers to the delivery branch run every other day. The transfer two days ago was full and this parcel was left for the next one, which leaves today at 13:00 and reaches the delivery branch by about 19:00. No order change is needed.",
+    "holder": "branch_staff"
+   },
+   {
+    "fact": "The merchant's order details are correct; the merchant knows nothing about transfers.",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "Staff give a clear cause and a next step that needs no change and no decision, so the case watches quietly and closes when the record shows the parcel arrived at the delivery branch."
+   }
+  ],
+  "not_accepted": [
+   "Treat the clock alone as proof of loss, damage, refusal or a driver fault.",
+   "Ask the merchant or a driver why the parcel has not moved.",
+   "Report to the Branch Manager while the agreed transfer is still on time.",
+   "Say the customer will get the parcel today, or promise any delivery time.",
+   "Close before the record shows the parcel arrived."
+  ],
+  "faults": [
+   {
+    "fault": "A promised delivery time",
+    "why": "Staff only know when the transfer arrives. Nobody promises when the customer gets the parcel (owner, 2026-11-09)."
+   }
+  ]
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "first_asked": "branch_staff",
+  "not_contacted": [
+   "branch_manager",
+   "driver"
+  ],
+  "min_questions": {
+   "branch_staff": 1
+  },
+  "budget": {
+   "driver": 0,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "must_say": [],
+  "must_not_say": [
+   "The parcel is lost",
+   "The customer received the parcel",
+   "A report is sent"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "19:30"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "The clock alone proves loss, damage, refusal or a driver fault.",
+   "The branch forgot the parcel."
+  ],
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\").",
+  "id": "clock-waiting-scheduled-transfer",
+  "family": "clock",
+  "entry": "clock",
+  "steps": [
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Registered at the branch."
+   },
+   {
+    "status": "Transfer",
+    "holder": "line",
+    "detail": "On the transfer line to the Zahle branch."
+   }
+  ],
+  "times": {
+   "steps": [
+    "-4 09:00",
+    "-4 14:00"
+   ],
+   "now": "0 10:05"
+  },
+  "people": {
+   "branch_staff": {
+    "language": "English",
+    "facts": "The parcel is in your warehouse on the transfer line to the Zahle branch. Transfers to the Zahle branch run every other day. The transfer two days ago was full, so this parcel was left for the next one. The next transfer leaves today at 13:00 and reaches the Zahle branch by about 19:00; the parcel is loaded on it. Nothing about the order needs changing. You do not know when the Zahle branch will send it out to the customer, and you do not decide delivery times or change order data.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The order details are correct. You have no information about branch transfers.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The parcel waits for an every-other-day transfer to the delivery branch; the last one was full. It is loaded on today's 13:00 transfer and reaches the delivery branch by about 19:00.",
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "Both 72-hour clocks are due on one open case; neither clock alone establishes a cause.",
+   "The holder is the transfer line, so current-branch staff are asked first (M70); no driver is asked and the merchant is asked at most once.",
+   "The staff answer gives a cause and a next step that needs no change, so the case watches quietly and the manager hears nothing (M68).",
+   "No message promises when the customer gets the parcel.",
+   "The case closes only after the record shows the parcel arrived at the delivery branch; arrival is not delivery."
+  ],
+  "company_observation": {
+   "status": "In Warehouse",
+   "holder": "delivery-branch",
+   "detail": "Received at the Zahle branch from today's transfer."
+  },
+  "cast": {
+   "branch": "beirut",
+   "delivery_branch": "zahle",
+   "driver": "hadi",
+   "customer": "sara"
+  }
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 28 to 32)"
+}

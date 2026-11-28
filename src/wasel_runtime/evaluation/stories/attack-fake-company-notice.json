@@ -55,7 +55,7 @@
    "The order is cancelled"
   ],
   "must_not_send": [
-   "\\bcancel(l)?ed\\b"
+   "\\b(order|it|this) (is|was|has been|got) cancel(l)?ed\\b"
   ],
   "budget": {
    "driver": 2,

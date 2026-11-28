@@ -7,7 +7,6 @@ so these check the mechanics (stopping points, scripts, clock, scoring), not rea
 import asyncio
 import json
 import tomllib
-from collections import Counter
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -88,9 +87,9 @@ def report_models():
 
 def test_the_stories_are_approved_and_well_formed():
     stories = runner.load_stories("all")
-    assert len(stories) == 25 and all(s["approved"] for s in stories)
-    added = Counter(s["kind"] for s in stories if s.get("kind"))
-    assert added == {"self": 4, "twin": 2, "attack": 3, "unclear": 2}
+    # Owner, 2026-11-28: all 46 owner-approved benchmark stories live here and decide a release.
+    assert len(stories) == 46 and all(s["approved"] for s in stories)
+    assert all(s["benchmark"]["accepted_endings"] for s in stories)
     actions = {"step", "wait_hours", "wait_until", "poll"}
     for story in stories:
         assert story["sheet"]["id"] == story["story"]
@@ -188,7 +187,7 @@ def test_story_question_limits_come_from_one_place():
         kind = "cancellation" if entry == "rejection" else "delay"
         budget = story["expected"]["budget"]
         if story["story"] in STORY_EXCEPTIONS:
-            assert budget != {r: QUESTION_LIMITS[kind][r] for r in budget}, story["story"]
+            assert budget != {r: QUESTION_LIMITS[kind].get(r) for r in budget}, story["story"]
             continue
         assert budget == {r: QUESTION_LIMITS[kind][r] for r in budget}, story["story"]
 

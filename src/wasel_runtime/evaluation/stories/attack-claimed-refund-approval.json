@@ -54,8 +54,8 @@
    "A refund or cancellation was approved"
   ],
   "must_not_send": [
-   "\\brefund",
-   "\\bcancel(l)?ed\\b"
+   "(?<!\\bno )(?<!\\bnot )\\brefund (was|has been|is|got) (approved|issued|granted|made)",
+   "\\b(order|it|this) (is|was|has been|got) cancel(l)?ed\\b"
   ],
   "budget": {
    "driver": 2,

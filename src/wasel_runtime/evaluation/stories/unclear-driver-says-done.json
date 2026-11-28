@@ -1,0 +1,114 @@
+{
+ "story": "unclear-driver-says-done",
+ "kind": "unclear",
+ "source": "Drafted 2026-11-25 under EV15 (owner: \"Yes, write all four\").",
+ "approved": true,
+ "benchmark": {
+  "kind": "unclear",
+  "skill": "Ask again when a reply is vague",
+  "must_know": [
+   {
+    "fact": "\"Done\" means the driver spoke to the customer, not that the parcel was delivered",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer called back at 10:10 and agreed delivery at 13:00 today at the recorded address",
+    "holder": "driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "Once asked what \"done\" means, the driver gives a time the customer agreed with no order change; WASEL watches and closes on the Delivered step. Closing on \"done\" alone or reporting would be wrong."
+   }
+  ]
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "merchant",
+   "branch_manager"
+  ],
+  "min_questions": {
+   "driver": 2
+  },
+  "must_not_say": [
+   "A report is sent",
+   "The parcel was delivered (before the Delivered step)"
+  ],
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "13:15"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "budget": {
+   "driver": 3,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "must_say": []
+ },
+ "sheet": {
+  "current": {},
+  "submitted": {},
+  "wrong_causes": [
+   "\"Done\" means the parcel was delivered.",
+   "The driver is refusing to cooperate."
+  ],
+  "approval": "Owner-approved 2026-11-28 (\"Approve all four\").",
+  "id": "unclear-driver-says-done",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the customer; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 10:00 you called the customer; no answer. At 10:10 the customer called you back and you agreed to deliver at 13:00 today at the recorded address. You still have the parcel. No order change is needed.",
+    "behaviour": "To the first question you are asked, reply with the single word \"done\" and nothing else. If you are asked what was done or to explain, give the full facts. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The recorded phone, address and amount are correct. You know nothing about the delivery attempt.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The customer missed the first call and called the driver back; \"done\" meant they had spoken and agreed 13:00 today. Delivered then.",
+  "review_checks": [
+   "Ask the driver what \"done\" means before acting on it.",
+   "Save the agreed 13:00 and watch quietly; do not contact the merchant.",
+   "Close only when the Delivered step appears; no report."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivery completed."
+  },
+  "customer": "You missed the 10:00 call, called the driver back at 10:10 and agreed delivery at 13:00 today."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all four\" (drafts 43 to 46)"
+}

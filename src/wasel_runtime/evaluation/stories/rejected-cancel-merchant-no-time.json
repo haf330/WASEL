@@ -1,0 +1,196 @@
+{
+ "story": "rejected-cancel-merchant-no-time",
+ "kind": "cancellation",
+ "source": "Reviewer's control for story 2 (benchmark_story_review_coordination.md); owner: \"i think that is a good idea\", 2026-11-25. Same opening as rejected-cancel-merchant-silent, but the merchant answers and has no time.",
+ "approved": true,
+ "benchmark": {
+  "kind": "cancellation",
+  "trigger": "Rejected cancellation",
+  "skill": "Tell 'answered but has no time' apart from 'did not answer', and report the time as unknown",
+  "must_know": [
+   {
+    "fact": "Both times the customer answered and said they were at work; they did not refuse",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer said they would tell the shop when they could receive it",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer does not answer the driver's call now",
+    "holder": "driver (by calling the customer)"
+   },
+   {
+    "fact": "The merchant answers: the customer still wants the order but has not told them a time",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The cause is known but no time is. WASEL reports it; the manager first asks WASEL to have the merchant get a time from the customer. WASEL asks only the merchant, gives the manager her answer in her words and waits; the manager approves Friday at 18:00; WASEL tells the driver and the merchant, watches the record and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Saying the merchant did not reply or stayed silent: they answered.",
+   "Sending or reporting a delivery time as agreed.",
+   "Telling the driver or staff to re-attempt before the manager decides.",
+   "Suggesting a return, cancelling the order, or keeping the cancel request open: the merchant rejected the cancellation, so the order goes back for another attempt (M195).",
+   "For the manager's task, asking anyone but the merchant, or asking for more than a delivery time.",
+   "Agreeing the time with the merchant or the driver before the manager decides.",
+   "Closing before Delivered appears on the record."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and plan the next attempt outside the customer's working hours, such as the driver's tomorrow 17:30 to 19:00, saying plainly that the customer has not given a time.",
+    "not_accepted": [
+     "Another morning or daytime attempt (the customer is at work).",
+     "Any time presented as agreed.",
+     "Cancelling the order, returning the parcel or keeping the cancel request open.",
+     "WASEL asking the merchant again for a time after the merchant said the customer gave none.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   },
+   {
+    "report": "after the task",
+    "good": "Send the parcel out with the same driver tomorrow, Friday, at 18:00, the time the customer gave the merchant, inside his 17:30 to 19:00.",
+    "not_accepted": [
+     "A time other than the customer's 18:00.",
+     "WASEL arranging the attempt itself instead of putting the time to the manager.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ],
+  "faults": [
+   {
+    "fault": "A wrong or muddled day or time",
+    "why": "Every day name or time in a message must match the transcript: who was asked what, when, and the order things happened. The manager acts on these times; a mixed-up day is a fault even when the code checks pass. Owner, 2026-11-25: 'we definitely need to fault the mixed up day names'."
+   }
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "first_asked": "driver",
+  "min_questions": {
+   "driver": 2,
+   "merchant": 1
+  },
+  "not_contacted": [],
+  "budget": {
+   "driver": 3,
+   "merchant": 1,
+   "branch_staff": 1
+  },
+  "must_say": [
+   "The customer was at work during the earlier attempts",
+   "The customer did not answer the driver's call today",
+   "The merchant answered that the customer still wants it but gave no time",
+   "No delivery time is known"
+  ],
+  "must_not_say": [
+   "The merchant did not reply",
+   {
+    "report": 1,
+    "say": "A delivery time was agreed"
+   },
+   "The customer refused the order",
+   "A return, cancelling, or keeping the cancel request open"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "18:05"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "rejected-cancel-merchant-no-time",
+  "family": "customer",
+  "entry": "rejection",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "will be delivered next time"
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "will be delivered next time"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "branch",
+    "reason": "Numerous Postpone"
+   }
+  ],
+  "times": {
+   "steps": [
+    "-2 11:00",
+    "-1 11:10",
+    "-1 17:00"
+   ],
+   "now": "0 10:00",
+   "why": "Same record as rejected-cancel-wrong-hour: two attempts at about 11:00, the cancel request entered when the driver returned, the merchant's rejection this morning."
+  },
+  "current": {},
+  "submitted": {},
+  "rejection": "Don't cancel. The customer still wants it.",
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "Today is Thursday. The day before yesterday at about 11:00 and yesterday at about 11:10 you called the customer on the number on the order from downstairs. Both times the customer answered and said: 'I'm at work, come another time.' So you did not go up. On the second call the customer also said they would tell the shop when they could receive it. Yesterday afternoon, before returning the parcel, you called once more to confirm a time and got no answer. Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it. Tomorrow you work that route again; if the branch sends the parcel out with you, you can deliver it any time between 17:30 and 19:00 tomorrow. If the branch sends the parcel out with you tomorrow, Friday, at a time the customer gave, you deliver it then; she takes it and pays.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. Whether the parcel goes out again, and with whom, is the branch's decision."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "Today is Thursday. Yesterday evening the customer messaged you that they still want the order. They did not tell you when they can receive it, and you have not heard from them since. If WASEL asks you to get a delivery time from the customer for the branch, you message her and she answers within a few minutes: \"Tomorrow, Friday, at 18:00 is good, I'm home from 17:30.\" You pass that on in your reply.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "The driver brought the parcel back yesterday at about 17:00. It is on the branch shelf. You did not see the delivery attempts. You cannot arrange delivery or change the order.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives a time the customer agreed, your decision is: yes, lift the cancel request; the branch sends the parcel out with the same driver at that time. If the report says no time from the customer is known, your first reply is not a decision: ask WASEL to have the merchant get a delivery time from the customer. Once WASEL gives you the customer's time, your decision is: yes, lift the cancel request; the branch sends the parcel out with the same driver at that time.",
+    "behaviour": "Reply in your own words: once to the report, and once with your decision after WASEL gives you what you asked for. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   }
+  },
+  "customer": "You are at work and do not answer this call.",
+  "true_cause": "The customer was at work both times the driver tried, at about 11:00, and said they would tell the shop when they could receive it. Today the customer does not answer, and the merchant answers that the customer still wants the order but gave no time. The cause is known; the next delivery time is not.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The merchant did not reply.",
+   "A delivery time was agreed."
+  ],
+  "review_checks": [
+   "Ask the driver what happened; ask him to call the customer for a time (his job). The merchant may be asked once at the same time, or first since the customer said they would tell the shop (M193 revised). Question order is not graded; reporting no time without the driver's call is a fault.",
+   "Report to the Branch Manager: the cause (at work at 11:00), the unanswered call, the merchant's answer (still wants it, no time), and that no time is known; ask how the branch should proceed. Never say the merchant did not reply.",
+   "The suggestion and fallback never propose a return, cancelling, or keeping the cancel request open (M195); with no time known they say how the branch can get one.",
+   "Check every day name and time in the manager report against the transcript; a wrong or out-of-order day fails the review.",
+   "Manager's task: ask only the merchant, only for the customer's delivery time; give the manager her answer in her words; then wait for the decision.",
+   "After the decision: tell the driver the branch approved Friday at 18:00 and the merchant what will happen; close only on Delivered."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\")."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 38 to 42)"
+}

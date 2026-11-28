@@ -92,7 +92,7 @@ calls. In the local demo above the playground needs no sign-in.
 
 ### 3. Evaluate the coordination agent
 
-The scorecard plays 25 invented stories (late deliveries, refusals, wrong numbers, delays)
+The scorecard plays 46 invented stories (late deliveries, refusals, wrong numbers, delays)
 against the agent, with model-played people who answer only from their private story sheet,
 and checks how each case ended and how it got there.
 Every story uses one shared, made-up cast (`src/wasel_runtime/evaluation/cast.json`): five

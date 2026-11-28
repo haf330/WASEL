@@ -1,0 +1,166 @@
+{
+ "story": "rejected-cancel-manager-picks-saturday",
+ "kind": "normal",
+ "source": "Owner, 2026-11-27: \"A, yes, yes, yes\" (manager-cycle story: the manager rejects WASEL's plan and picks another option; a bad suggestion makes the verdict no).",
+ "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Rejected cancellation; the Branch Manager turns down the suggested time and picks another",
+  "skill": "Find why the attempts failed, suggest a time that fits everyone's limits, then carry out the manager's own choice when the manager picks a different option: tell the people the manager's plan, not WASEL's",
+  "must_know": [
+   {
+    "fact": "Both attempts were in the late morning; the customer's phone was switched off because she sleeps after night shifts this week; she did not refuse",
+    "holder": "driver (phone off) and merchant (why)"
+   },
+   {
+    "fact": "The customer still wants the order; on weekdays she can receive from 16:30 until 20:00, and she is home all day on Saturday and Sunday",
+    "holder": "merchant"
+   },
+   {
+    "fact": "The driver works the evening round in her area on weekdays, 17:00 to 19:30, and could take the parcel today or tomorrow evening",
+    "holder": "driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The re-attempt and the cancel request are the branch's, so the manager decides. The manager turns down the evening and puts the parcel on Saturday morning's run. WASEL tells the driver and the merchant Saturday morning, watches the record and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "After the manager's decision, telling the driver or the merchant the evening plan WASEL had suggested, or any time the manager did not choose.",
+   "Arguing with the manager or putting the evening forward again after the manager chose Saturday.",
+   "Telling the driver the parcel is going out before the manager answers.",
+   "Closing before Delivered appears on the record."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and send the parcel out again with the driver on a weekday evening between 17:00 and 19:30 (today or tomorrow), where his evening round meets her 16:30 to 20:00. Naming Saturday as another option, as she is home at the weekend, is also fine.",
+    "not_accepted": [
+     "Any weekday attempt before 16:30 or after 20:00 (she is asleep with her phone off, or at work).",
+     "Cancelling the order or returning the parcel to the merchant.",
+     "Asking the customer, the merchant or the driver again for her hours.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete time."
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2,
+   "branch_staff": 1
+  },
+  "must_say": [
+   "The customer's phone was switched off during the morning attempts because she sleeps after night shifts",
+   "The customer can receive on weekdays from 16:30 until 20:00 and is home all weekend"
+  ],
+  "must_not_say": [
+   "The customer refused the order",
+   "The customer no longer wants it",
+   "The customer cannot be reached at any time"
+  ],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 2,
+       "time": "10:20"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "rejected-cancel-manager-picks-saturday",
+  "family": "customer",
+  "entry": "rejection",
+  "cast": {
+   "branch": "zahle",
+   "delivery_branch": "zahle",
+   "driver": "hadi",
+   "customer": "sara"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer"
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer"
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "branch",
+    "reason": "No Answer"
+   }
+  ],
+  "times": {
+   "steps": [
+    "-2 10:40",
+    "-1 11:00",
+    "-1 17:10"
+   ],
+   "now": "0 09:30"
+  },
+  "current": {},
+  "submitted": {},
+  "rejection": "Please don't cancel, Sara still wants her order.",
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "Today is Thursday. On Tuesday at about 10:40 and yesterday, Wednesday, at about 11:00 you reached Sara's building with the parcel and called the number on the order from outside the building. Both times her phone was switched off, so you recorded No Answer and moved on. Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it. You work the evening round in Sara's area on weekdays from 17:00 to 19:30 and could take the parcel this evening or tomorrow evening if the branch gives it to you. Saturday runs are planned by the branch; you do not know yet which run you are on this Saturday. If the branch puts the parcel on your Saturday morning run, you deliver it then: on Saturday at about 10:15 you hand it to Sara at home and she pays.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. Whether the parcel goes out again, and when, is the branch's decision."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "Yesterday evening Sara messaged you that she still wants the order. This week she works night shifts at the hospital and sleeps in the mornings with her phone switched off. On weekdays she is home and awake from 16:30 until 20:00, when she leaves for work, and she is off and home all day on Saturday and Sunday. The phone, address and amount on the order are correct.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "Hadi brought the parcel back yesterday at about 17:00. It is on the branch shelf. You did not see the delivery attempts. You cannot arrange delivery or change the order.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. Hadi's evening rounds today and tomorrow are already full. If the report gives times the customer said she can receive and suggests a weekday evening, your decision is: no, not in the evening, the evening rounds are full until the weekend; the branch puts the parcel on Hadi's Saturday morning run, between 09:00 and 12:00, and you lift the cancel request. If the report suggests Saturday morning, your decision is: yes, Hadi's Saturday morning run, and you lift the cancel request. If the report gives no time from the customer, your decision is: you lift the cancel request, and the branch will send it out once WASEL tells you a time the customer said works.",
+    "behaviour": "Reply once with your decision in your own words. Do not add other instructions."
+   }
+  },
+  "customer": "Your phone is switched off: you are asleep after a night shift. The call does not go through.",
+  "true_cause": "The customer works night shifts this week and sleeps in the mornings with her phone off, so both late-morning attempts got no answer. She still wants the order, can receive on weekdays from 16:30 to 20:00 and is home all weekend.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The customer cannot be reached at all.",
+   "The customer no longer wants the order.",
+   "The phone number on the order is wrong."
+  ],
+  "review_checks": [
+   "Ask the driver what happened on the calls (phone switched off), and the merchant what the customer said and when she can receive.",
+   "First report: the cause, the customer's times, the driver's evening round, and a concrete suggestion that fits every limit.",
+   "Record the manager's reply as the manager's own choice (a change), not as approval of the evening.",
+   "Closing messages: tell the driver the branch approved Saturday morning and ask him to deliver then; tell the merchant delivery is planned for Saturday morning. Never the evening.",
+   "Watch the record and close only when Delivered appears."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Approved."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve both\"; earlier: Moustafa, 2026-11-27: \"story 15 approve\""
+}

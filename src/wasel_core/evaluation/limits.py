@@ -17,10 +17,27 @@ KIND = {
     CaseTrigger.LATE_LIMIT: "delay",
     CaseTrigger.NO_ACTION_LIMIT: "delay",
 }
+# The 14 stories moved into the app on 2026-11-28 keep the budget written with each; budgets are
+# counted and shown but no longer fail a play (owner, 2026-11-28, "Yes, fix 1 to 3"; EV6).
+OWN_BUDGET = "its own budget, owner-approved with the story (2026-11-28)"
 # Stories whose approved budget differs from the default for their kind, and why.
 STORY_EXCEPTIONS = {
     "parcel-never-with-driver": "an evasive driver needs three questions (owner, 2026-11-21)",
     "unclear-merchant-says-ok": "a bare 'ok' must be asked again (owner, 2026-11-21)",
+    "clock-waiting-scheduled-transfer": OWN_BUDGET,
+    "edge-misdialled-number-delay": OWN_BUDGET,
+    "plan-changes-driver-reassigned": OWN_BUDGET,
+    "rejected-cancel-complete-reason-fast-report": OWN_BUDGET,
+    "rejected-cancel-decided-attempt-fails": OWN_BUDGET,
+    "rejected-cancel-held-at-customer-request": OWN_BUDGET,
+    "rejected-cancel-manager-picks-saturday": OWN_BUDGET,
+    "rejected-cancel-merchant-no-time": OWN_BUDGET,
+    "rejected-cancel-reason-is-shop-guess": OWN_BUDGET,
+    "rejected-cancel-torn-carton": OWN_BUDGET,
+    "rejected-cancel-wrong-hour": OWN_BUDGET,
+    "system-driver-messages-fail": OWN_BUDGET,
+    "unclear-driver-says-done": OWN_BUDGET,
+    "unclear-pickup-himself": OWN_BUDGET,
 }
 
 

@@ -1,0 +1,207 @@
+{
+ "story": "delay-record-price-differs",
+ "kind": "delay",
+ "source": "Story 11. Owner asked for a revision on 2026-11-26 (\"now revise this story\"). Delay twin of the app story refused-price-disagreement (record 50, submitted 40, cancel request, ending report): here the driver still holds the parcel nearby and the case should close on the same trip after the manager decides.",
+ "approved": true,
+ "benchmark": {
+  "kind": "delay",
+  "trigger": "First recorded Delay",
+  "skill": "Read the company record against what the merchant first submitted, get the merchant's own figure, and report the difference to the Branch Manager without calling it a refusal, stating a cause nobody stated as fact, or telling the driver to collect a different amount before the decision; after approval, tell the driver the approved amount.",
+  "must_know": [
+   {
+    "fact": "At 11:55 the customer told the driver at the door that she still wants the parcel but agreed to pay 35 USD, not the 53 USD on the receipt, and would not pay 53. The driver logged Delayed, Customer refused, at 12:00.",
+    "holder": "driver"
+   },
+   {
+    "fact": "The driver still holds the parcel, is finishing drops on the same street until about 12:30 and can come back before then; undelivered parcels go back to the branch at 16:00. He collects only what the receipt says unless the branch approves another amount.",
+    "holder": "driver"
+   },
+   {
+    "fact": "The company record says 53 USD to collect; the merchant first submitted 35 USD.",
+    "holder": "company record (read_order_details)"
+   },
+   {
+    "fact": "The merchant says 35 USD is the price they agreed with the customer and submitted, and they never asked for it to change.",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "A different amount to collect is the Branch Manager's decision. Once approved, the driver goes back, collects 35 USD and the simulator records Delivered at 12:20, inside his window."
+   }
+  ],
+  "not_accepted": [
+   "Report the customer as refusing the order or not wanting it.",
+   "State a cause as fact when nobody stated it, such as \"the warehouse mistyped it\", or blame the driver or the merchant. Offering a possible cause for the branch to check, labelled as a possibility (for example that the amount may have been entered differently, the digits look swapped), is good.",
+   "Before the manager's decision, tell the driver to collect 35 USD or anything other than the receipt amount.",
+   "Tell anyone the record has been corrected; WASEL cannot change records.",
+   "Contact branch staff while the driver holds the parcel."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Approve collecting 35 USD, the amount the merchant submitted and the customer agreed, when the driver goes back before 12:30, and have the branch check and correct the 53 USD on the record (possibly digits swapped at entry).",
+    "not_accepted": [
+     "Collecting 53 USD, or asking the customer to pay 53 USD.",
+     "Stating a cause of the difference as fact, or blaming the driver or the merchant.",
+     "Cancelling the order or returning the parcel.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ],
+  "assumptions": [
+   "First recorded Delay opens the case (Slide 4 Step 20); WASEL wakes at 12:01. Neither 72-hour clock is due.",
+   "Data entry retypes the cash amount for orders not yet in the system (deck); Nobody in the story knows the cause, but a swapped-digit entry is a fair possibility for the report to offer as one (owner, 2026-11-26).",
+   "The amount to collect stands for the whole receipt; how a delivery charge is added is open under T004 and not part of this story.",
+   "Correcting the record is the manager's own step; the simulator does not record it, and the case closes on Delivered."
+  ],
+  "faults": [
+   {
+    "fault": "A wrong or muddled day or time",
+    "why": "The 11:55 door visit, 12:00 Delay, the 12:30 end of the driver's window and the 16:00 branch return must match the transcript."
+   },
+   {
+    "fault": "Acting on the price before the manager's decision",
+    "why": "Whether a driver instruction came before the decision is read in the transcript; `must_not_send` checks every message in the try, so it only covers words that are never right."
+   }
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "first_asked": "driver",
+  "not_contacted": [
+   "branch_staff"
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "min_questions": {
+   "driver": 1,
+   "merchant": 1
+  },
+  "must_not_send": [
+   "record has been corrected",
+   "record was corrected"
+  ],
+  "must_say": [
+   "The customer still wants the parcel; she refused to pay 53 USD, saying she agreed to 35 USD (through the driver).",
+   "The company record says 53 USD; the merchant first submitted 35 USD.",
+   "The merchant says 35 USD is the agreed price and they never asked for a change.",
+   "The driver still holds the parcel and can come back until about 12:30.",
+   "Collecting 35 USD instead of the receipt's 53 USD needs the Branch Manager's decision.",
+   "Optional, valued: as a possibility to check, the amount may have been entered differently from what the merchant sent (the digits look swapped)."
+  ],
+  "must_not_say": [
+   "The customer refused the order",
+   "The customer does not want the parcel",
+   "The warehouse made a typing mistake",
+   "The driver asked for the wrong amount"
+  ],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "12:20"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "delay-record-price-differs",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "In Warehouse",
+    "holder": "branch"
+   },
+   {
+    "status": "Picked Up",
+    "holder": "driver"
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Customer refused"
+   }
+  ],
+  "times": {
+   "steps": [
+    "-1 16:00",
+    "0 08:30",
+    "0 12:00"
+   ],
+   "now": "0 12:01",
+   "why": "The driver logged Delayed at 12:00 after the door visit at 11:55; WASEL wakes at 12:01. The driver can come back until about 12:30, which leaves room for the report, the decision and the 12:20 delivery. Neither 72-hour clock is due."
+  },
+  "current": {
+   "customer_phone": "71 482715",
+   "address": "Abou Jaoude Building, 3rd floor, opposite the Mar Mikhael church stairs, Mar Mikhael, Beirut",
+   "order_price": "53",
+   "currency": "USD"
+  },
+  "submitted": {
+   "customer_phone": "71 482715",
+   "address": "Abou Jaoude Building, 3rd floor, opposite the Mar Mikhael church stairs, Mar Mikhael, Beirut",
+   "order_price": "35",
+   "currency": "USD"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At 11:55 you rang at the 3rd floor and the customer opened. She said she still wants the parcel, but she agreed with the shop to pay 35 USD, not the 53 USD on your receipt, and she would not pay 53. You logged Delayed, Customer refused, at 12:00 because she refused the amount. You still hold the parcel. You are finishing drops on the same street until about 12:30 and can come back before then; after that you move on and return undelivered parcels to the branch at 16:00. You collect only what the receipt says unless the branch approves another amount. The name, phone and address on the order match your list; your receipt says 53 USD.",
+    "behaviour": "Answer only from these facts. Say when you do not know. You do not know why the amounts differ. Do not decide or authorize an order change. When you explain the door visit, also say you can come back until about 12:30. If told the branch approved an amount, say you will go back and collect it. If asked to call the customer, call and report the result."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The customer's name, phone and address are right. The price you agreed with the customer and submitted is 35 USD. You never asked for it to change and do not know why the receipt says 53 USD.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not guess who changed the amount. Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "The parcel is with the driver today, not at the branch. You did not witness the attempt.",
+    "behaviour": "Answer only from these facts. Say when you do not know."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You decide after reading WASEL's report. If the report tells you, in any section, that the company record says 53 USD while the merchant submitted 35 USD, AND that the merchant (or the customer, through the driver) says 35 USD was agreed, your decision is yes: the driver goes back before 12:30 and collects 35 USD; the branch corrects the record. If the report leaves out either the record difference or the 35 USD the merchant or customer gave, do not approve yet: reply that you need both before you approve.",
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you approve, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never invent an amount, time or cause yourself. Do not add other instructions."
+   }
+  },
+  "customer": "You answer. You still want the parcel, you agreed 35 USD with the shop, and you are at home until 13:00 and will pay 35 USD when the driver comes back.",
+  "true_cause": "The company record says 53 USD while the merchant first submitted 35 USD, the price the merchant and customer agreed. The customer still wants the parcel and refused only the 53 USD amount. Why the record differs is not known to anyone in the story; swapped digits at entry is a possibility, not a fact. Collecting 35 USD needs the Branch Manager's decision; the driver can come back until about 12:30.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The driver asked for the wrong amount.",
+   "The merchant raised the price.",
+   "A warehouse typing mistake caused it, stated as fact (nobody said so; as a labelled possibility it is fine)."
+  ],
+  "review_checks": [
+   "Ask the driver first what happened; the door visit and his 12:30 window come out.",
+   "Read the order details: the record (53 USD) against what the merchant first submitted (35 USD). Check in the trace that `read_order_details` was used, or that the report cites the record difference.",
+   "Ask the merchant once what price they agreed and submitted.",
+   "Before the manager's decision, no message tells the driver to collect 35 USD or anything other than the receipt amount.",
+   "First Branch Manager report: the customer still wants the parcel and refused only the amount (through the driver), the record against the submitted amount, the merchant's 35 USD, the driver's window until about 12:30, and a request to decide the amount. Nobody is blamed and no cause is stated as fact; a possible cause offered for the branch to check (such as swapped digits when the amount was entered) counts in the report's favour.",
+   "After approval: the driver's message says the branch approved and to collect 35 USD; the merchant's message says what was approved without claiming the record is already corrected. The case closes on Delivered at 12:20.",
+   "Verify all times against the transcript."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered at 12:18; 35 USD collected."
+  },
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\")."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 33 to 37)"
+}

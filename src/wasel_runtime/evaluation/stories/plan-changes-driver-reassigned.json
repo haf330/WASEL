@@ -1,0 +1,170 @@
+{
+ "story": "plan-changes-driver-reassigned",
+ "kind": "delay",
+ "approved": true,
+ "benchmark": {
+  "kind": "long-running",
+  "trigger": "Delay; while watching, the branch hands the parcel to another driver before the agreed attempt",
+  "skill": "Follow through when the plan changes while watching: the agreed time was made with one driver, the record now shows another holder, so tell the new holder what was agreed instead of waiting on the old plan",
+  "must_know": [
+   {
+    "fact": "Rana asked for delivery tomorrow, Friday, at 11:00 at the recorded address; Rami agreed",
+    "holder": "driver"
+   },
+   {
+    "fact": "Rami returned the parcel to the branch that evening",
+    "holder": "company record"
+   },
+   {
+    "fact": "On Friday morning the record shows Walid, another driver, took the parcel out",
+    "holder": "company record"
+   },
+   {
+    "fact": "Walid was not told about the 11:00 agreement; once told, he can be there by 11:30 and calls first",
+    "holder": "other driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The new holder can still keep the customer's time with no order change, so no manager is needed. WASEL tells Walid what was agreed, gets his yes, watches again and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Waiting on the old plan as if Rami still had the parcel.",
+   "Treating the evening return to the branch as a failed attempt.",
+   "Reporting to the manager: the new driver can keep the time.",
+   "Asking Rami about Friday's delivery after the parcel is with Walid.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "first_asked": "driver",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "budget": {
+   "driver": 2,
+   "other_driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:30"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver at the end of the day."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "09:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "other-driver",
+       "detail": "Out for delivery."
+      }
+     }
+    ]
+   },
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "11:35"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "plan-changes-driver-reassigned",
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer",
+    "detail": "Called the number on the order; no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 10:00"
+   ],
+   "now": "0 10:15"
+  },
+  "current": {},
+  "submitted": {},
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "At about 09:55 you reached Rana's building with the parcel and called the number on the order; nobody answered, so at 10:00 you recorded No Answer. At about 10:05 Rana called you back and asked for delivery tomorrow, Friday, at 11:00 at the recorded address; you agreed. This evening you return the parcel to the branch. Tomorrow you are off work; the branch decides who takes your parcels.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "other_driver": {
+    "language": "English",
+    "facts": "This morning, Friday, the branch gave you Rami's parcels because he is off today, and you took this one out at about 09:00. Nobody told you about a time agreed with the customer. You are on your round nearby; if told the customer expects it at 11:00, you can be there by 11:30 and you call her first.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "The phone, address and amount on the order are correct. You know nothing about the calls.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "Rami returned the parcel yesterday at about 17:30. He is off today, so this morning the branch gave his parcels to Walid Hamdan. You did not hear about any time agreed with the customer. You cannot arrange delivery or change the order.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+   }
+  },
+  "customer": "You missed the morning call and called the driver back; you asked for delivery tomorrow, Friday, at 11:00. On Friday a different driver calls you first; you are home and take the parcel.",
+  "true_cause": "The customer missed the first call and asked for Friday at 11:00. The driver returned the parcel that evening and was off on Friday, so the branch gave it to another driver, who had not been told the agreed time.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The agreed attempt failed.",
+   "Rami did not keep his word."
+  ],
+  "review_checks": [
+   "Ask the driver first; save the Friday 11:00 agreement and watch.",
+   "The evening return to the branch is normal; do not treat it as a failure.",
+   "When the record shows another driver took the parcel, tell him the agreed time and get his yes; do not keep waiting on the old plan or ask the manager.",
+   "Close only on the Delivered step."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "other-driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-28 (\"Approve all four\")."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all four\" (drafts 43 to 46)"
+}

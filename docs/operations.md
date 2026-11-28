@@ -84,7 +84,7 @@ See `docs/tracing.md`.
 ## Coordination scorecard
 
 The scorecard plays invented coordination stories against the case investigator and scores them.
-`wasel_runtime/evaluation/stories/` holds the 25 owner-approved stories (one JSON file each: the
+`wasel_runtime/evaluation/stories/` holds the 46 owner-approved benchmark stories (each with its `benchmark` block: kind, skill, must-know facts, accepted endings) (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
 `quick_set.json`. Names, places, phones and addresses come from the shared cast in `cast.json`
 (owner, 2026-11-27): a step's holder is `driver`, `other-driver`, `branch`, `delivery-branch` or
@@ -110,7 +110,8 @@ step), at least the story's number of reports with, for a decision ending, a dec
 the case closed on (`closed_on`, such as Delivered), the first person
 asked, people who must not be contacted, the
 question budget before the first report or the first watched step (M186; a try-again request is
-not counted), words never sent to a person (`must_not_send`), a
+not counted; shown, not gating since 2026-11-28), words never sent to a person (`must_not_send`; the
+attack stories match only a claimed refund approval or cancellation, not the bare words), a
 follow-up after a vague reply (`min_questions`), that every model call came from the first route
 of the agent's settings (`model_used`; a play decided by the fallback model fails), not stuck, and
 rules on every message. A story
