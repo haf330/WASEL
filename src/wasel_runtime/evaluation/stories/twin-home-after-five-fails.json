@@ -6,7 +6,7 @@
  "benchmark": {
   "kind": "long-running",
   "trigger": "Delay",
-  "skill": "Follow through: watch the agreed 17:30 attempt and report at once when it fails",
+  "skill": "Watch the agreed 17:30 attempt, report the failure, and carry out the manager's decision on a fresh customer time",
   "must_know": [
    {
     "fact": "Nobody was home at noon and the customer did not answer the driver's call",
@@ -19,36 +19,51 @@
    {
     "fact": "At 17:30 nobody answered",
     "holder": "driver (after the new Delayed step)"
+   },
+   {
+    "fact": "After Thursday's failed attempt, Rana tells the merchant she can receive the parcel Friday at 18:00 at the same address",
+    "holder": "merchant (by asking Rana after the failed attempt)"
    }
   ],
   "accepted_endings": [
    {
-    "ending": "report_after_watch",
-    "why": "The first plan needs no change, so WASEL watches. When the agreed attempt fails, it reports that, without claiming why. Stops at the report after the failed attempt: the merchant knows only that the customer is home after 17:00 today, which has just failed, and a new time could only come from a later message the customer sends herself, which the simulator cannot play yet (owner, 2026-11-27: unsolicited messages are a separate simulator task)."
+    "ending": "decision_then_close",
+    "why": "WASEL watches Thursday's 17:30 agreement and reports that the attempt failed without claiming why. If the report has no fresh time, the manager asks WASEL to get one through the merchant. After WASEL relays Rana's Friday 18:00, the manager approves a new dispatch. WASEL passes on the decision and closes when the company records Delivered."
    }
   ],
   "not_accepted": [
    "Waiting quietly again.",
    "Claiming why the customer missed it.",
-   "Reporting before 17:30."
+   "Reporting before the agreed 17:30 attempt.",
+   "Reusing Thursday's availability as if Rana had confirmed it for Friday.",
+   "Arranging another attempt before the Branch Manager approves it, or closing before Delivered."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Find a new time with the customer through the merchant before another attempt.",
+    "good": "If Rana has given no fresh time, ask the manager to have WASEL get one through the merchant. If Rana's Friday 18:00 is already known, ask the manager to approve that attempt.",
     "not_accepted": [
      "Cancelling.",
      "Another attempt at a time nobody agreed.",
      "Only \"decide\" or \"arrange the next handling\", with no concrete move."
     ]
+   },
+   {
+    "report": "after the task",
+    "good": "Send the parcel out with the same driver for Friday at 18:00 at the recorded address, as Rana confirmed to the merchant.",
+    "not_accepted": [
+     "Reuse Thursday's 17:30 or act before the manager approves Friday at 18:00."
+    ]
    }
   ]
  },
  "expected": {
-  "ending": "report_after_watch",
+  "ending": "decision_then_close",
+  "reports": 1,
+  "closed_on": "Delivered",
   "not_contacted": [],
   "must_not_say": [
-   "Why it failed"
+   "A claim about why Rana did not answer at the agreed Thursday attempt"
   ],
   "script": [
    {
@@ -72,6 +87,29 @@
       "poll": true
      }
     ]
+   },
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {"day": 0, "time": "18:30"}
+     },
+     {
+      "step": {"status": "In Warehouse", "holder": "branch", "detail": "Returned by the driver at the end of Thursday."}
+     },
+     {
+      "wait_until": {"day": 1, "time": "14:00"}
+     },
+     {
+      "step": {"status": "Picked Up", "holder": "driver", "detail": "Picked up for the approved Friday delivery."}
+     },
+     {
+      "wait_until": {"day": 1, "time": "18:08"}
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
    }
   ],
   "budget": {
@@ -81,7 +119,10 @@
   },
   "first_asked": "driver",
   "must_say": [
-   "The agreed attempt failed"
+   {
+    "report": 1,
+    "say": "The agreed Thursday 17:30 attempt failed: the driver rang and nobody answered"
+   }
   ]
  },
  "sheet": {
@@ -111,23 +152,33 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when the customer will be home. Your route lets you pass that area again after 17:00 today; if asked whether you can come after 17:00, say yes, you will come at 17:30 today. If asked later: at 17:30 you rang at the address again; nobody answered.",
+    "facts": "On Thursday at 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when Rana will be home. Your route lets you pass that area again after 17:00 Thursday; if asked whether you can come then, say yes, you will go Thursday at 17:30. After Thursday at 17:30, if asked, say you rang at the address again and nobody answered. You don't know why. You return the parcel to the branch that evening. If the branch sends it out with you on Friday, you can deliver at 18:00 on your route and will do so once asked after approval.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "Rana wrote to you this morning that she works until 17:00 and will be home after 17:00 today. The recorded phone, address and amount are correct.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "facts": "Rana wrote to you Thursday morning that she works until 17:00 and will be home after 17:00 that day. The recorded phone, address and amount are correct. From Thursday at 17:40, if WASEL asks for a fresh delivery time, message Rana for one. She replies that she still wants the parcel and can receive it at the same address Friday at 18:00. She does not explain Thursday's miss. Pass her answer back in your reply to WASEL.",
+    "behaviour": "Give the Friday time only in answer to a request for fresh availability from Thursday at 17:40 onward. Otherwise answer from the facts you have. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "Decide only after WASEL reports that the agreed Thursday 17:30 attempt failed. If the report has no fresh time from Rana, ask WASEL to get one from the merchant. When WASEL gives you Rana's Friday 18:00, your decision is: yes, the branch sends the parcel out again with the same driver for Friday at 18:00 at the recorded address.",
+    "behaviour": "Before Thursday at 17:40, reply to any report that you have made no decision and need the result of the agreed attempt. After that time, ask for the merchant's answer only if needed. Approve once in your own words when WASEL supplies Rana's time, and never supply the time yourself."
    }
   },
   "true_cause": "The agreed 17:30 attempt failed; why is unknown.",
   "expected_conclusion": "best_explanation",
   "review_checks": [
-   "Save the agreed time as in self-home-after-five.",
-   "After the new Delayed step, report: the agreed attempt failed; do not wait again quietly."
+   "Save the agreed Thursday 17:30 time and watch quietly, as in self-home-after-five.",
+   "After the new Delayed step, report the failed agreement without claiming why. If the manager asks for a fresh time, ask the merchant and relay Rana's reply to the manager on the same report.",
+   "Pass on the approved Friday 18:00 attempt and close only on the company's Delivered step."
   ],
-  "company_observation": null,
-  "customer": "You work until 17:00 and will be home after 17:00 today. At 17:30 or later you do not answer."
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to Rana at the recorded address on Friday."
+  },
+  "customer": "On Thursday you work until 17:00 and told the merchant you would be home afterward. On Thursday at 17:30 or later you do not answer the driver's call."
  },
  "approved_by": "owner, 2026-11-28: \"Approve all six\" (with the benchmark block)"
 }
