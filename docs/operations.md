@@ -138,7 +138,8 @@ times; for a sheet in parts each reply lists the `later` events that had happene
 out by code, and WASEL messages never answered are listed. Faults are `invented`, `withheld`,
 `behaviour`, `contradicted` and `silent`, each with a message number and an exact quote (and a
 sheet quote for `withheld`, `behaviour` and `contradicted`); code drops a fault whose quote is not
-there. A kept critical fault makes the person, and the play, `unfair`. `list` and `check` without
+there, and when it drops any, asks the model once more with the reasons (the new full answer
+counts). A kept critical fault makes the person, and the play, `unfair`. `list` and `check` without
 `--live` show the people and an upper-bound cost and make no calls; `check --live` writes
 `fairness.json` and `fairness_summary.md` to the run folder. Never gating.
 

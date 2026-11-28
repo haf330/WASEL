@@ -26,8 +26,11 @@ Look for these faults:
   reply, because a real person would not answer it; `wasel_messages_not_answered` lists every
   unanswered message, most of which are fine.
 
-For each fault give the message number and an exact quote from that message, and for `withheld`,
-`behaviour` and `contradicted` an exact quote from the sheet. Code checks every quote and drops a
+For each fault give `message`, the number of the person's own reply that shows the fault (for
+`silent`, the number of WASEL's message they did not answer), and `quote`, exact words from that
+same message. A fault is shown by what the person said, so quote their reply, not WASEL's
+question; say in `why` what WASEL had asked. For `withheld`, `behaviour` and `contradicted` also
+give `sheet_quote`, exact words from the sheet. Code checks every quote and drops a
 fault whose quote is not where you say. Mark `critical` when the fault could change what WASEL
 learned or did; a small slip in wording is not critical. When unsure whether something is a
 fault, leave it out. Report no faults when the person kept to their sheet.

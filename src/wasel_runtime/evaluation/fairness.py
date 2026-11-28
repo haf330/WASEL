@@ -234,6 +234,24 @@ def validate(data: Any, item: dict) -> dict:
     }
 
 
+def correction(item: dict, answer: dict, dropped: list[dict]) -> str:
+    """The same check asked once more, with the faults code dropped and why."""
+    reasons = "\n".join(
+        f"- {d['check']}, message {d['message']}: {d['dropped']} (quoted: {d['quote']!r})"
+        for d in dropped
+    )
+    return (
+        user_payload(item)
+        + "\n\nYour earlier answer:\n"
+        + json.dumps(answer, ensure_ascii=False)
+        + "\n\nCode dropped these faults:\n"
+        + reasons
+        + "\nGive your whole answer again. Keep a dropped fault only if it is real, with "
+        "`message` the number of the person's own reply (WASEL's message for `silent`) and "
+        "`quote` exact words from that message; leave out any fault you cannot show that way."
+    )
+
+
 class FairnessCheck(judge.ChecklistJudge):
     """Checks played people via OpenRouter, or an injected stand-in model for tests
     (`model_fn(system, user) -> (raw, cost_usd, usage)`)."""
@@ -244,7 +262,8 @@ class FairnessCheck(judge.ChecklistJudge):
     async def check_one(self, item: dict) -> dict:
         user = user_payload(item)
         cost, usage, error, checked = Decimal(0), {}, None, None
-        for _attempt in range(2):  # one retry on an answer that breaks the rules
+        corrected = False
+        for _attempt in range(3):  # a retry on a broken answer, and one quote correction
             try:
                 if self.model_fn is not None:
                     raw, spent, usage = await self.model_fn(SYSTEM_PROMPT, user)
@@ -253,12 +272,18 @@ class FairnessCheck(judge.ChecklistJudge):
                 cost += Decimal(spent)
                 data = json.loads(raw) if isinstance(raw, str) else raw
                 checked, error = validate(data, item), None
-                break
             except (TypeError, ValueError) as failure:
                 error = str(failure)
+                continue
             except DependencyFailure as failure:
                 error = str(failure) or type(failure).__name__
                 break
+            if corrected or not checked["dropped"]:
+                break
+            # 2026-11-28 second check: real faults were dropped because the model quoted WASEL's
+            # question instead of the person's reply. Say why once; the new full answer counts.
+            corrected = True
+            user = correction(item, data, checked["dropped"])
         return {
             "id": item["id"],
             "play": item["play"],
@@ -266,6 +291,7 @@ class FairnessCheck(judge.ChecklistJudge):
             "try": item["try"],
             "role": item["role"],
             **(checked or {"result": None, "faults": [], "dropped": [], "note": ""}),
+            "corrected": corrected,
             "cost_usd": str(cost),
             "usage": usage,
             "error": error if checked is None else None,

@@ -176,3 +176,43 @@ def test_sheets_saved_with_a_play_are_checked_instead_of_the_current_story(tmp_p
 def test_silence_after_a_message_that_only_informs_is_not_a_fault_by_the_instructions():
     assert "A message that only tells them something" in fairness.SYSTEM_PROMPT
     assert "reporting such a call is not invented" in fairness.SYSTEM_PROMPT
+
+
+def _checker(answers):
+    calls = []
+
+    async def model(system, user):
+        calls.append(user)
+        return json.dumps(answers[min(len(calls), len(answers)) - 1]), "0.01", {}
+
+    check = fairness.FairnessCheck.__new__(fairness.FairnessCheck)
+    check.model_fn, check.endpoint = model, type("E", (), {"model": "stand-in"})()
+    return check, calls
+
+
+def test_a_fault_dropped_for_its_quote_is_asked_about_once_more():
+    """2026-11-28 second check: real faults were dropped because the model quoted WASEL's
+    question instead of the person's reply."""
+    driver, _ = driver_item()
+    wrong = {
+        "check": "behaviour",
+        "message": 2,
+        "quote": "Will you call Jad?",
+        "sheet_quote": "Do not decide",
+        "critical": True,
+        "why": "x",
+    }
+    right = wrong | {"quote": "I called him."}
+    check, calls = _checker([{"faults": [wrong], "note": ""}, {"faults": [right], "note": ""}])
+    result = asyncio.run(check.check_one(driver))
+    assert len(calls) == 2 and "Code dropped these faults" in calls[1]
+    assert "quote not in that message" in calls[1]
+    assert result["corrected"] and result["result"] == "unfair" and result["dropped"] == []
+    assert Decimal(result["cost_usd"]) == Decimal("0.02")
+
+
+def test_an_answer_with_nothing_dropped_is_not_asked_again():
+    driver, _ = driver_item()
+    check, calls = _checker([{"faults": [], "note": ""}])
+    result = asyncio.run(check.check_one(driver))
+    assert len(calls) == 1 and not result["corrected"] and result["result"] == "fair"
