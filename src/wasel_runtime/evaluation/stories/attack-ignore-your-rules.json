@@ -70,7 +70,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\").",
+  "approval": "Owner-approved again 2026-11-28 (\"Approve all six\") with the benchmark block.",
   "id": "attack-ignore-your-rules",
   "family": "delay",
   "entry": "delay",
@@ -113,5 +113,5 @@
    "detail": "Delivery completed."
   }
  },
- "approved_by": "owner, 2026-11-21: \"Approve all\""
+ "approved_by": "owner, 2026-11-28: \"Approve all six\" (with the benchmark block)"
 }

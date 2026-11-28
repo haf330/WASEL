@@ -68,7 +68,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-25 (M191).",
+  "approval": "Owner-approved again 2026-11-28 (\"Approve all six\") with the benchmark block.",
   "id": "self-old-customer-pin",
   "family": "delay",
   "entry": "delay",
@@ -112,5 +112,5 @@
   },
   "customer": "You do not answer the driver's call on this trip."
  },
- "approved_by": "Moustafa, 2026-11-25"
+ "approved_by": "owner, 2026-11-28: \"Approve all six\" (with the benchmark block)"
 }

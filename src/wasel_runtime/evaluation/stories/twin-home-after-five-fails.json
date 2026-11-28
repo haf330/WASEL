@@ -90,7 +90,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\").",
+  "approval": "Owner-approved again 2026-11-28 (\"Approve all six\") with the benchmark block.",
   "id": "twin-home-after-five-fails",
   "family": "delay",
   "entry": "delay",
@@ -129,5 +129,5 @@
   "company_observation": null,
   "customer": "You work until 17:00 and will be home after 17:00 today. At 17:30 or later you do not answer."
  },
- "approved_by": "owner, 2026-11-21: \"Approve all\""
+ "approved_by": "owner, 2026-11-28: \"Approve all six\" (with the benchmark block)"
 }

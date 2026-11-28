@@ -62,7 +62,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved under M91.",
+  "approval": "Owner-approved again 2026-11-28 (\"Approve all six\") with the benchmark block.",
   "id": "d5-first-delay-driver-resolves",
   "family": "delay",
   "entry": "delay",
@@ -107,5 +107,5 @@
    "detail": "Delivery completed."
   }
  },
- "approved_by": "owner, 2026-11-21: \"approved endings\""
+ "approved_by": "owner, 2026-11-28: \"Approve all six\" (with the benchmark block)"
 }

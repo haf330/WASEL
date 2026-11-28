@@ -65,7 +65,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\").",
+  "approval": "Owner-approved again 2026-11-28 (\"Approve all six\") with the benchmark block.",
   "id": "self-call-again-request",
   "family": "delay",
   "entry": "delay",
@@ -109,5 +109,5 @@
   },
   "customer": "You are home and can receive the parcel now."
  },
- "approved_by": "owner, 2026-11-21: \"Approve all\""
+ "approved_by": "owner, 2026-11-28: \"Approve all six\" (with the benchmark block)"
 }

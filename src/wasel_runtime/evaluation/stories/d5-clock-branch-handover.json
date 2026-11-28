@@ -59,7 +59,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved under M91; company observation status changed to Picked Up under M115 (2026-11-15).",
+  "approval": "Owner-approved again 2026-11-28 (\"Approve all six\") with the benchmark block.",
   "id": "d5-clock-branch-handover",
   "family": "clock",
   "entry": "clock",
@@ -109,5 +109,5 @@
    "detail": "Rami Haddad, the assigned driver, collected this parcel."
   }
  },
- "approved_by": "owner, 2026-11-21: \"approved endings\""
+ "approved_by": "owner, 2026-11-28: \"Approve all six\" (with the benchmark block)"
 }
