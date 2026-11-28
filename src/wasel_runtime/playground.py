@@ -169,18 +169,20 @@ def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
     start = datetime.fromisoformat(since) if since else None
     found = []
 
-    def add(at, text, case=None):
+    def add(at, text, case=None, shown=False):
         moment = datetime.fromisoformat(at) if isinstance(at, str) else at
-        if start is None or moment >= start:
+        if shown or start is None or moment >= start:
             found.append({"at": moment.isoformat(), "text": text, "case": case})
 
     with chat.company.state.transaction() as con:
-        numbers = []
+        numbers, new = [], set()
         for row in con.execute(
             "SELECT number, visible_at FROM orders WHERE merchant=? ORDER BY sequence",
             (shop.merchant_id,),
         ):
             numbers.append(row["number"])
+            if start is None or datetime.fromisoformat(row["visible_at"]) >= start:
+                new.add(row["number"])
             add(row["visible_at"], f"Order {short(row['number'])} created")
         marks = ",".join("?" * len(numbers))
         if numbers:
@@ -190,7 +192,10 @@ def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
                 step = json.loads(row["payload"])
                 why = f": {step['reason']}" if step.get("reason") else ""
                 order = short(row["number"])
-                add(step["occurred_at"], f"Company: order {order} {step['status']}{why}")
+                # A story order's earlier steps (the cancel story's attempt yesterday) are shown
+                # even though they come before the grader's lease.
+                add(step["occurred_at"], f"Company: order {order} {step['status']}{why}",
+                    shown=row["number"] in new)  # fmt: skip
             for row in con.execute(
                 f"SELECT number, payload FROM cancellation_rejections WHERE number IN ({marks})",
                 numbers,
@@ -214,19 +219,23 @@ def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
 
 
 def current_driver(chat, shop: Shop, since: str | None) -> str | None:
-    """The sender of the person holding the shop's latest order since `since` (simulator
-    clock), if any."""
+    """The sender of the last person holding the shop's latest order since `since` (simulator
+    clock), if any. A story order counts by when it was created, since the cancel story's
+    driver steps come the day before."""
     start = datetime.fromisoformat(since) if since else None
     latest = None
     with chat.company.state.transaction() as con:
         for row in con.execute(
-            "SELECT s.payload FROM order_steps s JOIN orders o ON o.number=s.number "
-            "WHERE o.merchant=? ORDER BY o.sequence, s.sequence",
+            "SELECT s.payload, o.visible_at FROM order_steps s JOIN orders o "
+            "ON o.number=s.number WHERE o.merchant=? ORDER BY o.sequence, s.sequence",
             (shop.merchant_id,),
         ):
             step = json.loads(row["payload"])
             holder = step.get("holder") or {}
-            moment = datetime.fromisoformat(step["occurred_at"])
+            moment = max(
+                datetime.fromisoformat(step["occurred_at"]),
+                datetime.fromisoformat(row["visible_at"]),
+            )
             if holder.get("kind") == "person" and holder.get("reference"):
                 if start is None or moment >= start:
                     latest = f"synthetic:{holder['reference']}"
@@ -238,7 +247,8 @@ def people(chat, shop: Shop, since: str | None) -> list[tuple[str, str | None]]:
 
 
 def _busy_drivers(chat) -> set[str]:
-    """Drivers holding an order with an open coordination case."""
+    """Drivers who last held an order with an open coordination case (a cancel request is
+    recorded under the office's system holder, so look past it to the last person)."""
     with chat.service.database.transaction() as db:
         numbers = [
             row[0]
@@ -249,13 +259,14 @@ def _busy_drivers(chat) -> set[str]:
     busy = set()
     with chat.company.state.transaction() as con:
         for number in numbers:
-            row = con.execute(
-                "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence DESC LIMIT 1",
+            for row in con.execute(
+                "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence DESC",
                 (number,),
-            ).fetchone()
-            holder = json.loads(row["payload"]).get("holder") or {} if row else {}
-            if holder.get("reference"):
-                busy.add(holder["reference"])
+            ):
+                holder = json.loads(row["payload"]).get("holder") or {}
+                if holder.get("kind") == "person" and holder.get("reference"):
+                    busy.add(holder["reference"])
+                    break
     return busy
 
 
@@ -272,31 +283,52 @@ def route_driver(chat, branch: dict, route: dict) -> dict:
 
 
 # One-click starts for the guided stories on the page: a new website order and the company
-# event that makes the coordination agent step in. Invented words only.
+# events that make the coordination agent step in. Reason labels are the company system's own
+# bilingual labels, which the playbooks are keyed on (app 820da60); the cancel story follows
+# the company record (order export study, 2026-11-28; app ac3d30f): the route driver's failed
+# attempt, the parcel booked back into the warehouse the same afternoon, the office's cancel
+# request about 20 hours after the attempt under the system holder, then the merchant's
+# rejection. The rejection words are invented (the export holds none).
 SCENARIOS = {
-    "late": (
-        "Delayed",
-        "The driver could not reach the customer",
-        "Driver",
-    ),
-    "cancel": (
-        "Request Cancel",
-        "The parcel is already out for delivery, so it cannot be cancelled",
-        "Shop owner",
-    ),
+    "late": {"status": "Delayed", "reason": "No Answer لم يرد", "next": "Driver"},
+    "cancel": {
+        "status": "Request Cancel",
+        "earlier_reason": "No Answer لم يرد",
+        "reason": "لم يرد اكثر من مرة",
+        "reply": "Please don't cancel — the customer still wants the order.",
+        "next": "Shop owner",
+    },
 }
+# Hours before now of each earlier step in the cancel story (September medians and shares).
+CANCEL_TIMELINE = {"Picked Up": 23.5, "Delayed": 20.0, "In Warehouse": 18.5, "Request Cancel": 0.5}
+
+
+def system_holder(branch_id: str) -> ParcelHolder:
+    """The office account the company records cancel requests under (simulated reference)."""
+    return ParcelHolder(
+        kind="virtual",
+        reference=f"virtual-driver-{branch_id}",
+        display_name="Virtual Driver (office account)",
+    )
+
+
+def warehouse_holder(branch: dict) -> ParcelHolder:
+    return ParcelHolder(
+        kind="branch", reference=branch["id"], display_name=f"{branch['name']} warehouse"
+    )
 
 
 def scenario(chat, shop: Shop, name: str) -> dict:
     if name not in SCENARIOS:
         raise ValueError("Unknown story.")
-    status, words, turn_to = SCENARIOS[name]
+    story = SCENARIOS[name]
+    status, turn_to = story["status"], story["next"]
     data = company_data(chat.service)
     if data is None:  # the local demo: its one fixed invented driver
         action = "delay" if status == "Delayed" else "cancel_rejected"
         key = "reason" if status == "Delayed" else "reply"
         number = chat.company.state.add_portal_order(shop.merchant_id)
-        values = {key: words, "number": number, "driver": shop.driver_reference}
+        values = {key: story[key], "number": number, "driver": shop.driver_reference}
         done = chat.control(action, values | {"sender": shop.owner})
         return {"result": f"Website order {number} added. " + done, "number": number,
                 "next": turn_to}  # fmt: skip
@@ -312,14 +344,22 @@ def scenario(chat, shop: Shop, name: str) -> dict:
     number = company.state.add_portal_order(shop.merchant_id)
     company.coordination.set_delivery_branch(number, branch["id"])
     company.coordination.set_order_details(number, details)
-    company.coordination.add_step(number, "Picked Up", holder=holder, branch_id=branch["id"])
+    steps, where = company.coordination, branch["id"]
     if status == "Delayed":
-        company.coordination.add_step(
-            number, status, holder=holder, branch_id=branch["id"], reason=words
-        )
+        steps.add_step(number, "Picked Up", holder=holder, branch_id=where)
+        steps.add_step(number, status, holder=holder, branch_id=where, reason=story["reason"])
     else:
-        company.coordination.add_step(number, status, holder=holder, branch_id=branch["id"])
-        company.coordination.reject_cancellation(number, words, shop.owner)
+        now = company.state.now()
+        at = {step: now - timedelta(hours=h) for step, h in CANCEL_TIMELINE.items()}
+        steps.add_step(number, "Picked Up", holder=holder, branch_id=where, at=at["Picked Up"])
+        steps.add_step(number, "Delayed", holder=holder, branch_id=where,
+                       reason=story["earlier_reason"], at=at["Delayed"])  # fmt: skip
+        steps.add_step(number, "In Warehouse", holder=warehouse_holder(branch), branch_id=where,
+                       detail="Returned by the driver at the end of the round.",
+                       at=at["In Warehouse"])  # fmt: skip
+        steps.add_step(number, status, holder=system_holder(where), branch_id=where,
+                       reason=story["reason"], at=at["Request Cancel"])  # fmt: skip
+        steps.reject_cancellation(number, story["reply"], shop.owner)
     chat.control("run_now", {})
     return {
         "result": f"Order {short(number)} to {details['customer_name']} in {area}, carried by "
@@ -330,26 +370,62 @@ def scenario(chat, shop: Shop, name: str) -> dict:
 
 
 # GA6: the rest of the company keeps working. Other shops' orders are created during Beirut
-# working hours and move warehouse -> picked up -> delivered, a few delayed, refused or
-# returned on the way. The coordination agent does not watch these shops, so this costs nothing.
+# working hours and move as the company's September 2026 orders did (order export study,
+# aggregates only, 2026-11-28): warehouse -> transfer or out with the route driver ->
+# delivered, delayed or a cancel request; after a delay, delivered on the same round, back to
+# the warehouse for another attempt, or a cancel request; most cancel requests are confirmed
+# and the parcel returns to the merchant, about one in seven goes back to the warehouse.
+# The chances are September's shares. The hours are compressed so the company line moves
+# within one working day; September's medians were about 16 h in a warehouse, 23 h with the
+# driver, 22 h after a delay, 29 h at a cancel request and 70 h in return. The coordination
+# agent does not watch these shops, so this costs nothing.
 BEIRUT = ZoneInfo("Asia/Beirut")
 BACKGROUND_KEY = "playground_background_at"
 WORKING_HOURS = (8, 21)
-FINAL = {"Delivered", "Paid", "Returned", "Canceled"}
+FINAL = {"Delivered", "Paid", "Returned"}
 # (status now, hours it lasts, [(next status, chance)])
 MOVES = {
-    "In Warehouse": (1.5, [("Picked Up", 1.0)]),
-    "Picked Up": (2.5, [("Delivered", 0.9), ("Delayed", 0.07), ("Request Cancel", 0.03)]),
-    "Delayed": (5.0, [("Delivered", 0.8), ("In Return", 0.2)]),
-    "Request Cancel": (2.0, [("In Return", 1.0)]),
+    "In Warehouse": (1.5, [("Picked Up", 0.86), ("Transfer", 0.14)]),
+    "Transfer": (1.0, [("In Warehouse", 1.0)]),
+    "Picked Up": (2.5, [("Delivered", 0.774), ("Delayed", 0.2), ("Request Cancel", 0.026)]),
+    "Delayed": (3.0, [("Request Cancel", 0.458), ("Delivered", 0.304), ("In Warehouse", 0.238)]),
+    "Request Cancel": (3.0, [("Canceled", 0.853), ("In Warehouse", 0.147)]),
+    "Canceled": (2.0, [("In Return", 0.62), ("Returned", 0.38)]),
     "In Return": (6.0, [("Returned", 1.0)]),
 }
+# September's delay and cancel-request reasons as the company system writes them, with how
+# many Delayed / Request Cancel steps carried each (the most common ones, about 97%).
 DELAY_REASONS = (
-    "The customer did not answer",
-    "The customer asked to deliver tomorrow",
-    "The address was not clear",
-    "The customer was not at home",
+    ("Request Postpone طلب تأجيل", 2544),
+    ("No Answer لم يرد", 2139),
+    ("لا يريد الاستلام - Cancel By Customer", 1293),
+    ("سيتم توصيله في المرة الثانية", 695),
+    ("Transfer تحويل لمنطقة اخرى", 627),
+    ("لم يرد اكثر من مرة", 320),
+    ("Wrong Number رقم غلط", 274),
+    ("Not Ordered مش طالب", 243),
+    ("Numerous Postpone تأجيل أكثر من مرة", 192),
+    ("Not Available غير موجود", 176),
+    ("Specific Time طلب توصيل بوقت محدد", 128),
+    ("Wrong Item الطرد خطأ", 107),
+    ("Duplicate مكرر", 95),
+    ("No Whatsapp - لا يوجد واتس اب", 89),
 )
+CANCEL_REASONS = (
+    ("لا يريد الاستلام - Cancel By Customer", 1973),
+    ("لم يرد اكثر من مرة", 1214),
+    ("Wrong Number رقم غلط", 235),
+    ("Numerous Postpone تأجيل أكثر من مرة", 219),
+    ("Not Ordered مش طالب", 219),
+    ("By Customer Service Dep. بعلم قسم خدمة الزبائن", 121),
+    ("Duplicate مكرر", 110),
+    ("Wrong Item الطرد خطأ", 79),
+)
+
+
+def _reason(rng: random.Random, reasons) -> str:
+    labels, weights = zip(*reasons, strict=True)
+    return rng.choices(labels, weights=weights)[0]
 
 
 def _next_status(pick: float, nexts) -> str:
@@ -395,9 +471,9 @@ def background_tick(service, max_new: int = 40, max_moves: int = 300) -> dict:
             number = state.add_portal_order(store["id"])
             coordination.set_delivery_branch(number, branch["id"])
             coordination.set_order_details(number, details)
-            warehouse = ParcelHolder(kind="branch", reference=branch["id"],
-                                     display_name=f"{branch['name']} warehouse")  # fmt: skip
-            coordination.add_step(number, "In Warehouse", holder=warehouse, branch_id=branch["id"])
+            coordination.add_step(
+                number, "In Warehouse", holder=warehouse_holder(branch), branch_id=branch["id"]
+            )
             created += 1
     moved = 0
     if _working(now):
@@ -435,7 +511,12 @@ def background_tick(service, max_new: int = 40, max_moves: int = 300) -> dict:
                 holder = ParcelHolder(
                     kind="person", reference=driver["reference"], display_name=driver["name"]
                 )
-            reason = rng.choice(DELAY_REASONS) if status == "Delayed" else None
+            elif status == "In Warehouse" and branch is not None:
+                holder = warehouse_holder(branch)
+            elif status in ("Request Cancel", "Canceled") and branch is not None:
+                holder = system_holder(branch["id"])  # the office's account, as in September
+            reason = {"Delayed": DELAY_REASONS, "Request Cancel": CANCEL_REASONS}.get(status)
+            reason = _reason(rng, reason) if reason else None
             coordination.add_step(
                 number,
                 status,

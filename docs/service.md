@@ -515,7 +515,19 @@ driver of the branch takes it. The playground's Driver chat follows the driver o
 latest order. With `background_orders_per_day` (150 in the hosted settings) the service
 creates other shops' orders during Beirut working hours (8:00–21:00) every 30 seconds and moves
 them from warehouse to picked up to delivered, with a few delays, refused cancels and returns.
-The agent never opens cases for them, so they cost nothing. The playground's bottom line
+The step shares, the delay and cancel reasons (the company's bilingual labels) and the amounts
+to collect follow the company's September 2026 orders (aggregates only). The hours are
+compressed, so the line moves within one day. Warehouse steps are held by the branch, and
+cancel steps by the office's system account. The agent never opens cases for them, so they
+cost nothing.
+
+The one-click late parcel records `No Answer لم يرد` from the route driver. The refused cancel
+follows the company record. The driver attempts the delivery 23.5 hours earlier and records
+`No Answer لم يرد` 3.5 hours later. The parcel returns to the warehouse 1.5 hours after that.
+The office enters `Request Cancel` (`لم يرد اكثر من مرة`) under its system account half an
+hour before the shop's refusal. Polling rejections first opens one rejection case, and the
+earlier delay is attached to it. Those earlier steps and the driver's chat stay visible to a
+grader, even though they come before the shop's lease. The playground's bottom line
 counts the whole company's orders, deliveries and delays today.
 
 The hosted settings, accounts, areas and company are generated, never edited by hand:

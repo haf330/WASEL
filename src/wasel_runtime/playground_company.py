@@ -134,6 +134,10 @@ STREETS = (
     "School Street", "Market Street", "Bakery Street", "Pharmacy Street", "Square",
 )  # fmt: skip
 PREFIXES = ("03", "70", "71", "76", "78", "79", "81")
+# The amount to collect, in USD: the 5th, 15th, ... 95th percentiles of the company's
+# September 2026 orders with a USD amount (median 25), so an even pick follows that month's
+# spread. Order export study, aggregates only (2026-11-28).
+COD_PRICES_USD = (10, 14, 18, 20, 24, 28, 34, 44, 63, 118)
 
 
 def _person(rng, used, women=False) -> str:
@@ -233,7 +237,7 @@ def customer(rng: random.Random, branch: dict) -> tuple[dict, str, dict]:
         "customer_name": name,
         "customer_phone": phone,
         "address": f"{rng.choice(STREETS)}, building {building}, {area}",
-        "order_price": str(rng.choice((8, 12, 15, 18, 20, 25, 30, 35, 45, 60))),
+        "order_price": str(rng.choice(COD_PRICES_USD)),
         "currency": "USD",
     }
     return details, area, route

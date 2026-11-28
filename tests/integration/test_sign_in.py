@@ -243,7 +243,7 @@ def test_the_playground_shows_every_thread_and_what_happened(hosted):
     assert any(m["who"] == "wasel" for m in owner) and owner[0]["who"] == "person"
     texts = [e["text"] for e in view["events"]]
     assert any(t.startswith("Order #") and t.endswith("created") for t in texts)
-    assert any("Delayed: The driver could not reach the customer" in t for t in texts)
+    assert any("Delayed: No Answer لم يرد" in t for t in texts)
     assert view["company_orders"][0]["short"].startswith("#")
 
 
@@ -390,3 +390,70 @@ def test_the_rest_of_the_company_keeps_working(company_service):
     assert merchants and all(m.startswith("store-") for m in merchants)  # never a grader's shop
     today = playground.company_today(chat)
     assert today["orders_today"] > 0 and today["drivers"] == 96
+
+
+def test_the_one_click_stories_follow_the_company_record(company_service):
+    """The stories use the company's own labels, which the playbooks are keyed on, and the cancel
+    story follows the record: the driver's attempt, the parcel back in the warehouse, the office's
+    cancel request about 20 hours later under the system holder, then the merchant's rejection."""
+    from datetime import datetime
+
+    from wasel_core.coordination.investigation.agent import DELAY_PLAYBOOK, PLAYBOOK
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    since = chat.company.state.now().isoformat()
+    late = playground.scenario(chat, shop, "late")
+    cancel = playground.scenario(chat, shop, "cancel")
+    with chat.company.state.transaction() as con:
+
+        def steps(number):
+            rows = con.execute(
+                "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence", (number,)
+            )
+            return [json.loads(r["payload"]) for r in rows]
+
+        late_steps, cancel_steps = steps(late["number"]), steps(cancel["number"])
+        (reply,) = [
+            json.loads(r["payload"])["merchant_reply"]
+            for r in con.execute(
+                "SELECT payload FROM cancellation_rejections WHERE number=?", (cancel["number"],)
+            )
+        ]
+    assert [s["status"] for s in late_steps] == ["Picked Up", "Delayed"]
+    assert late_steps[-1]["reason"] == "No Answer لم يرد" in PLAYBOOK["reasons"]
+    assert [(s["status"], s["holder"]["kind"]) for s in cancel_steps] == [
+        ("Picked Up", "person"),
+        ("Delayed", "person"),
+        ("In Warehouse", "branch"),
+        ("Request Cancel", "virtual"),
+    ]
+    attempt, back, request = cancel_steps[1], cancel_steps[2], cancel_steps[3]
+    assert attempt["reason"] == "No Answer لم يرد"
+    assert request["reason"] == "لم يرد اكثر من مرة" in PLAYBOOK["reasons"]
+    assert request["reason"] in DELAY_PLAYBOOK["matching_cancellation_reasons"]
+    assert request["holder"]["display_name"] == "Virtual Driver (office account)"
+    assert back["holder"]["reference"] == shop.branch
+    hours = (
+        datetime.fromisoformat(request["occurred_at"])
+        - datetime.fromisoformat(attempt["occurred_at"])
+    ).total_seconds() / 3600
+    assert hours == pytest.approx(19.5, abs=0.1)
+    assert reply == "Please don't cancel — the customer still wants the order."
+    # The grader still sees the driver and yesterday's attempt, though both precede the lease.
+    driver = f"synthetic:{attempt['holder']['reference']}"
+    assert playground.current_driver(chat, shop, since) == driver
+    texts = [e["text"] for e in playground.events(chat, shop, since, limit=50)]
+    short = playground.short(cancel["number"])
+    assert f"Company: order {short} Delayed: No Answer لم يرد" in texts
+    assert f"Company refused the cancel on {short}" in texts
+
+
+def test_background_reasons_and_moves_follow_september():
+    import random
+
+    rng = random.Random(1)
+    picks = {playground._reason(rng, playground.DELAY_REASONS) for _ in range(500)}
+    assert "Request Postpone طلب تأجيل" in picks and "No Answer لم يرد" in picks
+    for status, (_, nexts) in playground.MOVES.items():
+        assert sum(chance for _, chance in nexts) == pytest.approx(1.0, abs=0.002), status

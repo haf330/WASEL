@@ -79,6 +79,13 @@ On the hosted service the shop sits in a pretend company shaped like the real on
 Lebanese place names, 96 drivers, a manager and staff per branch, and 54 shops. Every person
 and shop is invented. A story's order goes to the driver of the route covering the
 customer's area, and other shops' orders are created and delivered in the background.
+The stories use the company system's own reason labels. In the late parcel, the driver
+records `No Answer لم يرد`. The refused cancel follows the company record. The driver's
+attempt failed yesterday with `No Answer لم يرد`, and the parcel went back to the warehouse.
+This morning the office entered `Request Cancel` (`لم يرد اكثر من مرة`) under its system
+account, and the shop refused it. Background orders use September 2026 company data:
+amounts to collect, delay and cancel reasons, and how often each step leads to the next.
+Only totals and shares were used. Their timing is faster than the real one.
 
 On the hosted service, sign in with the shared test account:
 
