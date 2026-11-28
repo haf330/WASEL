@@ -40,6 +40,7 @@ from wasel_core.coordination.investigation.evidence import (
     without_map_links,
 )
 from wasel_core.coordination.investigation.progress import ProgressMixin
+from wasel_core.coordination.investigation.triage import OLD_LABELS, quiet_first_move
 from wasel_core.coordination.messages import BANNER
 from wasel_core.coordination.timing import (
     BEIRUT,
@@ -733,18 +734,6 @@ POINTS_PLAYBOOK_NOTE = (
 POINTS_TRIP_NOTE = "Check a remaining condition only if it could change a feasible next action."
 
 
-# The made-up English labels older stories still use, read as the company's own labels until
-# those stories are converted (2026-11-28, order export findings, proposal 1).
-OLD_LABELS = {
-    "No Answer": "No Answer لم يرد",
-    "Customer not at address": "Not Available غير موجود",
-    "Customer refused": "لا يريد الاستلام - Cancel By Customer",
-    "will be delivered next time": "سيتم توصيله في المرة الثانية",
-    "Wrong Number": "Wrong Number رقم غلط",
-    "Numerous Postpone": "Numerous Postpone تأجيل أكثر من مرة",
-}
-
-
 def playbook_for(reason: str | None, *, points: bool = False) -> dict:
     """The cause-based playbook for the recorded reason: possible causes, the questions that test
     each and when they apply, and what to do once one is established (owner, 2026-11-13). Help,
@@ -1038,6 +1027,10 @@ class CaseInvestigator(ProgressMixin, EvidenceMixin, base.InvestigatorBase):
 
     async def _loop(self, case, tools, context):
         card = "cancellation" if is_cancellation(tools.store, case) else "delay"
+        # Delay triage (owner, 2026-11-28): a low-risk first delay is watched quietly in code.
+        quiet = await quiet_first_move(case, tools, lambda kind, **d: self._trace(case, kind, **d))
+        if quiet is not None:
+            return WakeOutcome(quiet)
         self._trace(case, "rules_card_selected", card=card, prompt_version=PROMPT_VERSION)
         return await super()._loop(case, tools, context)
 

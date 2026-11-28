@@ -306,7 +306,7 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         # Owner, 2026-11-27: each report needs its own approval; the first one alone is not enough.
         "decided_reports": sum(any(s in DECIDED for s in states) for states in rounds),
         "last_report_decided": bool(rounds) and any(s in DECIDED for s in rounds[-1]),
-        "watched": "delay_agreed" in kinds,
+        "watched": "delay_agreed" in kinds or "quiet_watch_started" in kinds,
         "decided": "decision_watch_started" in kinds
         or any(str(p.state) in DECIDED for p in proposals),
         "closed": bool(case and case.closed_at),

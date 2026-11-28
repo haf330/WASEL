@@ -260,7 +260,7 @@ def stages(db, cases: list[CoordinationCase]) -> list[dict]:
             "json_extract(payload,'$.kind')='delay_agreed' LIMIT 1",
             (str(case.case_id),),
         ).fetchone()
-        group["agreed"] += bool(agreed or case.delay_watch)
+        group["agreed"] += bool(agreed or (case.delay_watch and not case.delay_watch.quiet))
         if case.closed_at:
             group["closed"] += 1
             group["to_close"].append(_hours(case.opened_at, case.closed_at))

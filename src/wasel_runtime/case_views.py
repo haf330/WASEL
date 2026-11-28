@@ -124,7 +124,7 @@ def _summary(
         if report_arrival:
             waits.setdefault("Branch manager", report_arrival)
     if case.delay_watch and not proposals and not case.delay_report_required:
-        stage = "Watching agreed step"
+        stage = "Watching quietly" if case.delay_watch.quiet else "Watching agreed step"
     flags = []
     if case.flagged_at:
         flags.append(label(case.flag_reason or "Staff review"))

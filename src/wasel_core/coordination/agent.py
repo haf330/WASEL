@@ -25,6 +25,7 @@ from wasel_core.concurrency import LEVEL_CASE, LEVEL_PERSON, LEVEL_POLL, KeyedLo
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.clocks import clock_triggers
 from wasel_core.coordination.contacts import holder_route
+from wasel_core.coordination.investigation.triage import case_rank
 from wasel_core.coordination.messages import BANNER, CaseMessenger
 from wasel_core.coordination.routing import OrderAnchors, ReplyRouter
 from wasel_core.coordination.timing import working_time
@@ -1065,7 +1066,9 @@ class CaseCoordinator:
         grouped: dict[UUID, list[tuple]] = {}
         for item in wakes:
             grouped.setdefault(item[0].case_id, []).append(item)
-        for batch in grouped.values():
+        # Delay triage (owner, 2026-11-28): high-risk cases take the workers first.
+        ranked = sorted(grouped.values(), key=lambda batch: case_rank(self.store, batch[0][0]))
+        for batch in ranked:
             # Tracing 2d: a reply wake stays in the trace of the message that caused it.
             yield self._wake_pool.submit(tracing.carry(asyncio.run), self._run_case_wakes(batch))
 
@@ -1136,6 +1139,7 @@ class CaseCoordinator:
         if not grouped:
             return 0
         loop = asyncio.get_running_loop()
+        ranked = sorted(grouped.items(), key=lambda kv: case_rank(self.store, kv[1][0][1]))
         counts = await asyncio.gather(
             *(
                 loop.run_in_executor(
@@ -1143,7 +1147,7 @@ class CaseCoordinator:
                     tracing.carry(asyncio.run),
                     self._run_case_deadlines(cid, items),
                 )
-                for cid, items in grouped.items()
+                for cid, items in ranked
             )
         )
         return sum(counts)

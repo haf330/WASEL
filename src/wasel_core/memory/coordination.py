@@ -228,7 +228,11 @@ class SQLiteCoordinationStore:
             if not fresh:
                 return case, False, None
             self._save_trigger(con, case, trigger)
-            if case.delay_watch and trigger.trigger != "rejected_cancellation":
+            if case.delay_watch and case.delay_watch.quiet:
+                # Delay triage: a new trigger ends a quiet watch; the agent investigates.
+                case = case.model_copy(update={"delay_watch": None})
+                self._replace_case(con, case)
+            elif case.delay_watch and trigger.trigger != "rejected_cancellation":
                 case = case.model_copy(
                     update={"delay_report_required": "new_trigger_after_agreement"}
                 )
@@ -442,6 +446,14 @@ class SQLiteCoordinationStore:
                 "SELECT * FROM coordination_cases WHERE closed_at IS NULL"
             ).fetchall()
             return tuple(case for row in rows if (case := self._decode_case(row)).delay_watch)
+
+    def end_quiet_watch(self, merchant_id, case_id):
+        """Delay triage: drop a quiet watch so the agent investigates; an agreed watch stays."""
+        with self.database.transaction(write=True) as con:
+            case = self._case(con, merchant_id, case_id)
+            if case.delay_watch and case.delay_watch.quiet:
+                self._replace_case(con, case.model_copy(update={"delay_watch": None}))
+                self._audit(con, merchant_id, "coordination.quiet_watch_ended", case_id)
 
     def require_delay_report(self, merchant_id, case_id, reason):
         with self.database.transaction(write=True) as con:

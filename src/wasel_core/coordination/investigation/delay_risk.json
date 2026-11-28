@@ -1,0 +1,29 @@
+{
+  "status": "Owner decision, 2026-11-28 (\"Yes, build it\", option A), from the September 2026 order export: a first delay with one of these labels was later cancel-requested 16-22% of the time, against 29-96% for every other label. Exact labels as the system writes them; anything else is high risk.",
+  "low_risk_first_delay": [
+    "Request Postpone طلب تأجيل",
+    "سيتم توصيله في المرة الثانية",
+    "Transfer تحويل لمنطقة اخرى"
+  ],
+  "quiet_watch_hours": 48,
+  "ends_quiet_watch": ["Delayed", "Delay", "Request Cancel"],
+  "closes_quiet_watch": ["Delivered"],
+  "high_risk_examples": [
+    "No Answer لم يرد",
+    "لم يرد اكثر من مرة",
+    "Wrong Number رقم غلط",
+    "Not Ordered مش طالب",
+    "No Whatsapp - لا يوجد واتس اب",
+    "Numerous Postpone تأجيل أكثر من مرة",
+    "Not Available غير موجود",
+    "Specific Time طلب توصيل بوقت محدد",
+    "Change Address تغيير عنوان",
+    "لا يريد الاستلام - Cancel By Customer",
+    "Wrong Item الطرد خطأ",
+    "Duplicate مكرر",
+    "يريد فتح الطرد / طلب فتح الطرد",
+    "يريد فتح الطرد",
+    "طلب فتح الطرد",
+    "URGENT/Wrong Price سعر خطأ"
+  ]
+}

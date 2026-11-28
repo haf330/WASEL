@@ -1,0 +1,146 @@
+"""Delay triage paths (owner, 2026-11-28, option A): a low-risk first delay is watched quietly in
+code for 48 hours. Invented orders; models are scripted stand-ins, so this checks the code paths,
+not live reasoning."""
+
+import asyncio
+
+import pytest
+import test_coordination_staff as staff_support
+from test_coordination_records import DRIVER, MERCHANT
+from test_investigation_agent import Models, ask, step
+
+from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
+from wasel_core.coordination.investigation import triage
+from wasel_core.domain.coordination import WakeReason
+
+staff_case = staff_support.staff_case
+
+POSTPONE = "Request Postpone طلب تأجيل"
+
+
+def open_delay(fixture, reason):
+    company, store, policy = fixture
+    number = company.state.add_portal_order(MERCHANT)
+    company.coordination.add_step(
+        number, "Delayed", holder=DRIVER, branch_id="current", reason=reason
+    )
+    company.coordination.set_delivery_branch(number, "delivery")
+    company.coordination.set_order_details(
+        number,
+        {
+            "customer_name": "Invented Customer",
+            "customer_phone": "03 111222",
+            "address": "Invented street",
+            "order_price": "10 USD",
+        },
+    )
+    models, messaging = Models(), RecordingMessagingAdapter()
+    coord = models.factory(store, messaging, company, policy, company.state.now)
+    models.queue("decide", step("ask", ask=[ask("parcel_holder", "What happened?")]))
+    models.m["decide"].default = step("wait")
+    (case,) = asyncio.run(coord.poll_delays(MERCHANT))
+    return company, store, number, models, messaging, coord, case
+
+
+def kinds(store, case):
+    return [e.kind for e in store.case_trace(MERCHANT, case.case_id)]
+
+
+def changed(coord, store, case):
+    current = store.load_case(MERCHANT, case.case_id)
+    marker = coord._wake_marker(current, WakeReason.ORDER_CHANGED)
+    asyncio.run(coord._wake(current, WakeReason.ORDER_CHANGED, marker))
+
+
+def test_a_low_risk_first_delay_is_watched_quietly_with_no_model_and_no_message(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.delay_watch is not None and current.delay_watch.quiet
+    assert not current.delay_watch.sources
+    assert not models.m["decide"].seen
+    assert not store.case_messages(MERCHANT, case.case_id)
+    assert "quiet_watch_started" in kinds(store, case)
+    (check,) = [d for d in store.case_deadlines(MERCHANT, case.case_id) if d.state == "pending"]
+    assert check.kind == "timeline_check"
+    hours = (check.due_at - company.state.now()).total_seconds() / 3600
+    assert 47.9 < hours <= 48.01
+
+
+def test_a_high_risk_first_delay_is_investigated_at_once(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(
+        staff_case, "Not Available غير موجود"
+    )
+    assert models.m["decide"].seen
+    assert store.load_case(MERCHANT, case.case_id).delay_watch is None
+    assert "quiet_watch_started" not in kinds(store, case)
+
+
+def test_an_old_english_low_label_is_also_watched_quietly(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(
+        staff_case, "will be delivered next time"
+    )
+    assert store.load_case(MERCHANT, case.case_id).delay_watch.quiet
+    assert not models.m["decide"].seen
+
+
+def test_delivered_during_the_quiet_watch_closes_in_code(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(20 * 3600)
+    company.coordination.add_step(number, "Picked Up", holder=DRIVER, branch_id="current")
+    changed(coord, store, case)
+    assert store.load_case(MERCHANT, case.case_id).is_open  # an ordinary step keeps watching
+    company.coordination.add_step(number, "Delivered", holder=DRIVER, branch_id="current")
+    changed(coord, store, case)
+    closed = store.load_case(MERCHANT, case.case_id)
+    assert not closed.is_open and "company step 3" in closed.closure_reason
+    assert not any(m.seen for m in models.m.values())
+    assert not store.case_messages(MERCHANT, case.case_id)
+
+
+def test_a_new_delay_ends_the_quiet_watch_and_investigates_without_a_forced_report(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(20 * 3600)
+    company.coordination.add_step(
+        number, "Delayed", holder=DRIVER, branch_id="current", reason=POSTPONE
+    )
+    asyncio.run(coord.poll_delays(MERCHANT))
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.delay_watch is None
+    assert current.delay_report_required is None
+    assert models.m["decide"].seen
+    assert store.case_messages(MERCHANT, case.case_id)
+    assert "quiet_watch_started" in kinds(store, case)
+
+
+def test_a_cancel_request_ends_the_quiet_watch_and_investigates(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(20 * 3600)
+    company.coordination.add_step(
+        number, "Request Cancel", holder=DRIVER, branch_id="current", reason=POSTPONE
+    )
+    changed(coord, store, case)
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.delay_watch is None and current.delay_report_required is None
+    assert "quiet_watch_ended" in kinds(store, case)
+    assert models.m["decide"].seen
+
+
+def test_forty_eight_quiet_hours_end_the_watch_and_investigate(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(47 * 3600)
+    asyncio.run(coord.run_due())
+    assert store.load_case(MERCHANT, case.case_id).delay_watch is not None
+    assert not models.m["decide"].seen
+    company.state.advance(2 * 3600)
+    asyncio.run(coord.run_due())
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.delay_watch is None and current.delay_report_required is None
+    ended = [e for e in store.case_trace(MERCHANT, case.case_id) if e.kind == "quiet_watch_ended"]
+    assert ended and ended[-1].data["why"] == "timeout"
+    assert models.m["decide"].seen
+
+
+@pytest.mark.parametrize(("reason", "rank"), [(POSTPONE, 1), ("No Answer لم يرد", 0), ("Other", 0)])
+def test_competing_wakes_put_high_risk_first(staff_case, reason, rank):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, reason)
+    assert triage.case_rank(store, case) == rank

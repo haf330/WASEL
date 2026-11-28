@@ -100,7 +100,7 @@ Reasons are keyed by the exact bilingual labels the company system writes (2026-
 September order export): `No Answer لم يرد`, `Wrong Number رقم غلط`,
 `لا يريد الاستلام - Cancel By Customer`, `Not Available غير موجود` and `لم يرد اكثر من مرة`
 (no answer several times: the No Answer causes plus the address tests). Stories not yet converted
-still use made-up English labels; `OLD_LABELS` in `agent.py` reads them as the company label.
+still use made-up English labels; `OLD_LABELS` in `triage.py` (imported by `agent.py`) reads them as the company label.
 
 **When to report.** Once each reachable person has given their own account and either the accounts explain
 the failure or what remains can only be settled by the Branch Manager or someone unreachable. An unexplained
@@ -619,6 +619,31 @@ The coordination models send no `maxLength` to the provider: a strict provider e
 stopping the text mid-sentence (two driver requests ended at exactly 160 characters, 2026-11-25).
 Each limit is written into the field's description instead ("At most N characters; end with a
 complete sentence."), and our validation keeps the limit and sends an over-long answer back.
+
+### Delay triage: a quiet watch for a low-risk first delay (owner, 2026-11-28)
+
+From the September 2026 order export (findings note, proposal 5; option A, "Yes, build it").
+`investigation/delay_risk.json` lists the low-risk labels; `investigation/triage.py` applies them
+in code, with no model call. **Low risk** is only a first delay (one Delayed step in the order's
+history) labelled `Request Postpone طلب تأجيل`, `سيتم توصيله في المرة الثانية` or
+`Transfer تحويل لمنطقة اخرى`; the old English labels map through `OLD_LABELS` (now kept in
+`triage.py`). Everything else is **high risk**: every other label, an unknown or missing label,
+and any second or later delay. High-risk delays are investigated at once, as before.
+
+For a low-risk first delay the investigator's first wake, before any model call, saves a quiet
+`DelayWatch` (`quiet: true`, no sources, check 48 hours later) and sends nothing
+(`quiet_watch_started`). Then:
+- a newer `Delivered` step closes the case on that company step in code (`quiet_watch_closed`);
+- a newer `Delayed` or `Request Cancel` step, or any new trigger (the store clears the quiet watch
+  at intake instead of setting `new_trigger_after_agreement`), ends the watch and the same wake
+  investigates as today, with no forced manager report (`quiet_watch_ended`, `new_step`);
+- 48 hours with neither ends the watch and investigates (`quiet_watch_ended`, `timeout`);
+- any other step (back in the warehouse, picked up, transfer) keeps watching.
+A case gets at most one quiet watch. When wakes or due deadlines compete for workers, cases are
+submitted high risk first (`case_rank`, read from the saved triggers). Rejected cancellations and
+clock cases are unchanged. Offline tests: `tests/unit/test_delay_triage.py` (labels, old labels,
+unknown labels, second delays, and that no approved story opens on a low-risk first delay) and
+`tests/integration/test_delay_triage_paths.py` (each path). Not played with a model.
 
 ### Quiet delay watching and required reports (M68, M71, M74, M82)
 

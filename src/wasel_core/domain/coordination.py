@@ -136,7 +136,10 @@ class DelayAgreementSource(Record):
 
 class DelayWatch(Record):
     next_step: Text
-    sources: tuple[DelayAgreementSource, ...] = Field(min_length=1)
+    # An agreed watch quotes the people who agreed; a quiet watch (delay triage, owner
+    # 2026-11-28) has no agreement and asks nobody.
+    sources: tuple[DelayAgreementSource, ...] = ()
+    quiet: bool = False
     agreed_at_step: int = Field(strict=True, ge=0)
     trigger_references: tuple[str, ...]
     agreed_at: Timestamp
@@ -144,6 +147,12 @@ class DelayWatch(Record):
     latest_at: Timestamp | None = None
     time_words: Text | None = None
     check_at: Timestamp | None = None
+
+    @model_validator(mode="after")
+    def _agreed_or_quiet(self) -> Self:
+        if not self.quiet and not self.sources:
+            raise ValueError("an agreed watch needs at least one source")
+        return self
 
 
 class CoordinationCase(Record):
