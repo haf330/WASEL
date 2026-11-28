@@ -89,8 +89,8 @@ def report_models():
 
 def test_the_stories_are_approved_and_well_formed():
     stories = runner.load_stories("all")
-    # Owner, 2026-11-28: all 46 owner-approved benchmark stories live here and decide a release.
-    assert len(stories) == 46 and all(s["approved"] for s in stories)
+    # Owner, 2026-11-28: all owner-approved benchmark stories live here and decide a release.
+    assert len(stories) == 47 and all(s["approved"] for s in stories)
     assert all(s["benchmark"]["accepted_endings"] for s in stories)
     actions = {"step", "wait_hours", "wait_until", "poll"}
     for story in stories:

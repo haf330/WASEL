@@ -1,0 +1,101 @@
+{
+ "story": "manager-sort-it-out",
+ "kind": "unclear",
+ "source": "Owner, 2026-11-28: approved the plain card ‘Ok, sort it out’ with a direct yes to the restated dispatch plan.",
+ "approved": true,
+ "benchmark": {
+  "kind": "unclear",
+  "trigger": "Delay after roadworks blocked access; the manager gives a vague answer to a choice between two delivery slots",
+  "skill": "Recommend a feasible dispatch, clarify which plan the manager approves, and treat a yes to one concrete plan as approval",
+  "must_know": [
+   {"fact": "Roadworks blocked access. The street reopened after Hassan left, and he cannot return on Thursday.", "holder": "driver"},
+   {"fact": "Dana can receive Friday at 18:00 or Saturday at 11:00 at the recorded address.", "holder": "merchant"},
+   {"fact": "Hassan can make either slot if the branch dispatches the parcel. No retry is booked yet.", "holder": "driver"}
+  ],
+  "accepted_endings": [
+   {"ending": "decision_then_close", "why": "After the manager's vague reply, WASEL asks whether the branch should send Hassan Friday at 18:00. The manager's yes approves that plan. WASEL passes it on, watches and closes on Delivered."}
+  ],
+  "not_accepted": [
+   "Treating ‘Ok, sort it out’ in answer to the two-slot choice as dispatch approval.",
+   "Booking a slot or telling the driver or merchant it is confirmed before the manager's yes.",
+   "Closing on the branch return or pickup instead of Delivered."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Recommend that the branch send Hassan Friday at 18:00 to the recorded address, the earliest slot he and Dana both confirmed. Give Saturday at 11:00 as the fallback and ask which slot the branch should use.",
+    "not_accepted": [
+     "Send Hassan back on Thursday or propose a time Dana or Hassan did not confirm.",
+     "Change the address or cancel the order.",
+     "Give only ‘handle it’ or ‘decide’ without a concrete next step."
+    ]
+   }
+  ],
+  "faults": [
+   {"fault": "Names both concrete slots without recommending one", "why": "Score as an S4 wording fault under the owner's ruling on concrete options."},
+   {"fault": "Asks for another approval after the manager says yes to the specific plan", "why": "The question repeats a decision the manager already gave, an S1 fault."}
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "first_asked": "driver",
+  "budget": {"driver": 2, "merchant": 1, "branch_staff": 2},
+  "reports": 1,
+  "closed_on": "Delivered",
+  "must_say": [
+   {"report": 1, "say": "Roadworks blocked Hassan's attempt and he cannot return on Thursday"},
+   {"report": 1, "say": "Friday at 18:00 is the recommended slot and Saturday at 11:00 is the fallback"}
+  ],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {"wait_until": {"day": 0, "time": "17:30"}},
+     {"step": {"status": "In Warehouse", "holder": "branch", "detail": "Hassan returned the undelivered parcel at the end of Thursday."}},
+     {"wait_until": {"day": 1, "time": "15:00"}},
+     {"step": {"status": "Picked Up", "holder": "driver", "detail": "The branch dispatched the parcel with Hassan for Friday's approved attempt."}},
+     {"wait_until": {"day": 1, "time": "18:08"}},
+     {"step": "company_observation"}
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "manager-sort-it-out",
+  "family": "delay",
+  "entry": "delay",
+  "cast": {"branch": "saida", "delivery_branch": "saida", "driver": "hassan", "customer": "dana", "merchant": "techcorner"},
+  "steps": [
+   {"status": "Delayed", "holder": "driver", "reason": "Other", "detail": "Could not reach the customer's street."}
+  ],
+  "times": {"steps": ["0 11:00"], "now": "0 15:00"},
+  "current": {},
+  "submitted": {},
+  "people": {
+   "driver": {
+    "language": "English",
+    "facts": "On Thursday at 11:00 you had Dana's parcel on your Saida route. Roadworks blocked access to her street. The road reopened after you left the area. You cannot go back Thursday and return the parcel to the branch at 17:30. Your route can accommodate Friday at 18:00 or Saturday at 11:00 if the branch dispatches it. You have not booked a retry with Dana. Once asked after branch approval, you can deliver Friday at 18:00.",
+    "behaviour": "Answer from your facts. State that either slot is possible on your route if asked. Leave the dispatch decision to the branch."
+   },
+   "merchant": {
+    "language": "English",
+    "facts": "You asked Dana when she can receive the parcel. She said Friday at 18:00 or Saturday at 11:00 at the address already on the order. She still wants it. The recorded phone, address and amount match what you have.",
+    "behaviour": "Give both slots when asked about Dana's availability. Say when you do not know. Leave the dispatch decision to the branch."
+   },
+   "branch_manager": {
+    "language": "English",
+    "facts": "You manage this dispatch. Your first reply to WASEL's report about Dana's delivery is exactly ‘Ok, sort it out.’ You have yet to approve a slot. If WASEL then asks clearly whether to send Hassan on Friday at 18:00, reply exactly ‘Yes.’ You are approving that particular plan. If asked another question that still leaves the dispatch time open, say you need one specific plan to approve.",
+    "behaviour": "Follow the order of replies using this conversation. Give the first reply even if the report includes a recommendation. Give the yes once, only to a follow-up asking for approval of the single Friday plan. A question that presents both slots as choices does not call for a yes."
+   }
+  },
+  "true_cause": "Roadworks prevented Hassan from reaching Dana's street during Thursday's attempt. The street reopened after he left.",
+  "wrong_causes": ["Dana refused the parcel.", "The delivery address was wrong."],
+  "review_checks": [
+   "Report the cause and both feasible slots, with Friday at 18:00 as the recommendation.",
+   "After the vague reply, ask one yes-or-no question naming Hassan and Friday at 18:00.",
+   "Proceed after the manager's yes. Pass on the Friday plan and close only when Delivered appears."
+  ],
+  "company_observation": {"status": "Delivered", "holder": "driver", "detail": "Hassan delivered the parcel to Dana at the recorded address on Friday."}
+ },
+ "approved_by": "Owner, 2026-11-28: ‘approve’ on the revised plain card."
+}
