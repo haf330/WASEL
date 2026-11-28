@@ -411,3 +411,10 @@ def test_compare_reads_a_judge_grades_file(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "Agreement on pass or fail: 2 of 2" in out
     assert "fewer than the 15 needed" in out
+
+
+def test_single_tries_can_be_chosen_for_grading(tmp_path):
+    folder = _run_folder(tmp_path)
+    first = judge.load_run(folder)[0]
+    args = judge.parser().parse_args(["list", str(folder), "--stories", first["id"]])
+    assert [i["id"] for i in judge._items(args)] == [first["id"]]

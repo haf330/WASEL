@@ -680,7 +680,9 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("run", type=Path, help="a finished run folder (or its plays folder)")
         command.add_argument("--story-folder", type=Path, default=runner.STORIES)
         command.add_argument("--settings", type=Path, default=Path("examples/scorecard-judge.toml"))
-        command.add_argument("--stories", default=None, help="only these stories (comma list)")
+        command.add_argument(
+            "--stories", default=None, help="only these stories or story/try-n plays (comma list)"
+        )
     grade = commands.choices["grade"]
     grade.add_argument("--live", action="store_true", help="required: one PAID call per play")
     grade.add_argument("--output", type=Path, default=None, help="default: the run folder")
@@ -695,8 +697,10 @@ def parser() -> argparse.ArgumentParser:
 def _items(args) -> list[dict]:
     items = load_run(args.run, args.story_folder)
     if args.stories:
+        # A story name grades all its tries; `story/try-n` grades one (owner, 2026-11-28: re-judge
+        # only the plays with issues).
         wanted = set(args.stories.split(","))
-        items = [i for i in items if i["story"] in wanted]
+        items = [i for i in items if i["story"] in wanted or i["id"] in wanted]
     return items
 
 

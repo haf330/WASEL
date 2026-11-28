@@ -140,7 +140,7 @@ recorded as an error.
 
 - `list <run>` and `grade <run>` without `--live` show the plays and an upper-bound cost and make
   no calls; `<run>` is the folder with `results.json` or its `plays` folder. A run without
-  `results.json` (still playing) is refused. `--stories a,b` grades only those stories.
+  `results.json` (still playing) is refused. `--stories a,b` grades only those stories; `story/try-n` grades one play.
 - `grade <run> --live` makes one paid call per play (about USD 0.03–0.05 each) and writes
   `judge_grades.json` and `judge_summary.md` to the run folder (or `--output`): per story, plays
   passed; a story passes at 2 of 3 plays and is consistent at 3 of 3; unfair plays are not
