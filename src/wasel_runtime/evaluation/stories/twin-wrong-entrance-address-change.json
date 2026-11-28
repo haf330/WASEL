@@ -109,18 +109,51 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in. You have the parcel and are still nearby on this trip. If told the customer's new address and that the branch approved it, say you will go there now on this trip. At 10:00 you called the customer's number once; it was switched off. If asked to call again now, you do; it is still switched off.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At 10:00 you went to the recorded address and found only a locked back entrance; you could not find another way in.",
+     "You have the parcel and are still nearby on this trip.",
+     "At 10:00 you called the customer's number once; it was switched off."
+    ],
+    "when_asked": [
+     {
+      "id": "new_address",
+      "about": "being told the customer's new address and that the branch approved it",
+      "do": "Say you will go there now on this trip."
+     },
+     {
+      "id": "call_customer",
+      "about": "calling the customer again now",
+      "do": "You call again; it is still switched off."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "Arabic",
-    "facts": "The customer told you last week that she moved; her new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut. The recorded address is wrong and must change. The recorded phone and amount are correct.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The customer told you last week that she moved; her new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut. The recorded address is wrong and must change. The recorded phone and amount are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives the customer's new address with where it came from, and says the driver can go there on this trip, your answer is yes: change the address and the driver delivers there now. If the report gives no new address, do not decide: reply that you need the customer's new address first.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives the customer's new address with where it came from, and says the driver can go there on this trip",
+      "do": "Your answer is yes: change the address and the driver delivers there now."
+     },
+     {
+      "id": "need_address",
+      "about": "a report that gives no new address",
+      "do": "Do not decide: reply that you need the customer's new address first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The customer moved and told only the merchant; her phone is off, so the driver cannot learn it. The address must change, which needs the manager.",

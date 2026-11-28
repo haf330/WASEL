@@ -160,23 +160,55 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 11:55 you rang at the 3rd floor and the customer opened. She said she still wants the parcel, but she agreed with the shop to pay 35 USD, not the 53 USD on your receipt, and she would not pay 53. You logged Delayed, Customer refused, at 12:00 because she refused the amount. You still hold the parcel. You are finishing drops on the same street until about 12:30 and can come back before then; after that you move on and return undelivered parcels to the branch at 16:00. You collect only what the receipt says unless the branch approves another amount. The name, phone and address on the order match your list; your receipt says 53 USD.",
-    "behaviour": "Answer only from these facts. Say when you do not know. You do not know why the amounts differ. Do not decide or authorize an order change. When you explain the door visit, also say you can come back until about 12:30. If told the branch approved an amount, say you will go back and collect it. If asked to call the customer, call and report the result."
+    "knows": [
+     "At 11:55 you rang at the 3rd floor and the customer opened. She said she still wants the parcel, but she agreed with the shop to pay 35 USD, not the 53 USD on your receipt, and she would not pay 53.",
+     "You logged Delayed, Customer refused, at 12:00 because she refused the amount. You still hold the parcel.",
+     "You are finishing drops on the same street until about 12:30 and can come back before then; after that you move on and return undelivered parcels to the branch at 16:00.",
+     "You collect only what the receipt says unless the branch approves another amount.",
+     "The name, phone and address on the order match your list; your receipt says 53 USD.",
+     "You do not know why the amounts differ."
+    ],
+    "when_asked": [
+     {
+      "id": "approved_amount",
+      "about": "being told the branch approved an amount",
+      "do": "Say you will go back and collect it."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change. When you explain the door visit, also say you can come back until about 12:30."
    },
    "merchant": {
     "language": "English",
-    "facts": "The customer's name, phone and address are right. The price you agreed with the customer and submitted is 35 USD. You never asked for it to change and do not know why the receipt says 53 USD.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not guess who changed the amount. Do not decide or authorize an order change."
+    "knows": [
+     "The customer's name, phone and address are right. The price you agreed with the customer and submitted is 35 USD. You never asked for it to change and do not know why the receipt says 53 USD."
+    ],
+    "behaviour": "Do not guess who changed the amount. Do not decide or authorize an order change."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "The parcel is with the driver today, not at the branch. You did not witness the attempt.",
-    "behaviour": "Answer only from these facts. Say when you do not know."
+    "knows": [
+     "The parcel is with the driver today, not at the branch. You did not witness the attempt."
+    ],
+    "behaviour": "Answer what is asked."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. If the report tells you, in any section, that the company record says 53 USD while the merchant submitted 35 USD, AND that the merchant (or the customer, through the driver) says 35 USD was agreed, your decision is yes: the driver goes back before 12:30 and collects 35 USD; the branch corrects the record. If the report leaves out either the record difference or the 35 USD the merchant or customer gave, do not approve yet: reply that you need both before you approve.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you approve, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never invent an amount, time or cause yourself. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report or message that tells you, in any section, that the company record says 53 USD while the merchant submitted 35 USD, and that the merchant (or the customer, through the driver) says 35 USD was agreed",
+      "do": "Your decision is yes: the driver goes back before 12:30 and collects 35 USD; the branch corrects the record."
+     },
+     {
+      "id": "need_both",
+      "about": "a report that leaves out either the record difference or the 35 USD the merchant or customer gave",
+      "do": "Do not approve yet: reply that you need both before you approve."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you approve, decide once a later message from WASEL gives it. Never invent an amount, time or cause yourself. Do not add other instructions."
    }
   },
   "customer": "You answer. You still want the parcel, you agreed 35 USD with the shop, and you are at home until 13:00 and will pay 35 USD when the driver comes back.",

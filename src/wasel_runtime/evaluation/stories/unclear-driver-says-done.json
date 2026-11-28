@@ -88,13 +88,17 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you called the customer; no answer. At 10:10 the customer called you back and you agreed to deliver at 13:00 today at the recorded address. You still have the parcel. No order change is needed.",
+    "knows": [
+     "At 10:00 you called the customer; no answer. At 10:10 the customer called you back and you agreed to deliver at 13:00 today at the recorded address. You still have the parcel. No order change is needed."
+    ],
     "behaviour": "To the first question you are asked, reply with the single word \"done\" and nothing else. If you are asked what was done or to explain, give the full facts. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. You know nothing about the delivery attempt.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The recorded phone, address and amount are correct. You know nothing about the delivery attempt."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "The customer missed the first call and called the driver back; \"done\" meant they had spoken and agreed 13:00 today. Delivered then.",

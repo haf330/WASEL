@@ -111,13 +111,17 @@
   "people": {
    "branch_staff": {
     "language": "English",
-    "facts": "The parcel is in your warehouse on the transfer line to the Zahle branch. Transfers to the Zahle branch run every other day. The transfer two days ago was full, so this parcel was left for the next one. The next transfer leaves today at 13:00 and reaches the Zahle branch by about 19:00; the parcel is loaded on it. Nothing about the order needs changing. You do not know when the Zahle branch will send it out to the customer, and you do not decide delivery times or change order data.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The parcel is in your warehouse on the transfer line to the Zahle branch. Transfers to the Zahle branch run every other day. The transfer two days ago was full, so this parcel was left for the next one. The next transfer leaves today at 13:00 and reaches the Zahle branch by about 19:00; the parcel is loaded on it. Nothing about the order needs changing. You do not know when the Zahle branch will send it out to the customer, and you do not decide delivery times or change order data."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The order details are correct. You have no information about branch transfers.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The order details are correct. You have no information about branch transfers."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "The parcel waits for an every-other-day transfer to the delivery branch; the last one was full. It is loaded on today's 13:00 transfer and reaches the delivery branch by about 19:00.",

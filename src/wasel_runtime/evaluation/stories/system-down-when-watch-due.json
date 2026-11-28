@@ -102,18 +102,24 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At about 09:55 you reached Sara's building with the parcel and called the number on the order; nobody answered, so at 10:00 you recorded No Answer and went on with your round. At about 10:05 Sara called you back: she was at work, she is home from 17:00 today, and you agreed you would deliver today at 17:30 at the recorded address. You keep the parcel on your round. No order change is needed.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At about 09:55 you reached Sara's building with the parcel and called the number on the order; nobody answered, so at 10:00 you recorded No Answer and went on with your round. At about 10:05 Sara called you back: she was at work, she is home from 17:00 today, and you agreed you would deliver today at 17:30 at the recorded address. You keep the parcel on your round. No order change is needed."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The phone, address and amount on the order are correct. You know nothing about the calls this morning.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The phone, address and amount on the order are correct. You know nothing about the calls this morning."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "Hadi has the parcel on his round today. You cannot see the delivery system while it is down, and you cannot arrange delivery or change the order.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Hadi has the parcel on his round today. You cannot see the delivery system while it is down, and you cannot arrange delivery or change the order."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "customer": "You work until 16:30 and are home from 17:00. You missed the driver's morning call at work and called him back; you agreed delivery today at 17:30.",

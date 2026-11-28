@@ -96,12 +96,16 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when the customer will be home. If asked whether you can come after 17:00 today, say yes, at 17:30.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when the customer will be home. If asked whether you can come after 17:00 today, say yes, at 17:30."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The customer will be home after 17:00 today. The recorded phone, address and amount are correct.",
+    "knows": [
+     "The customer will be home after 17:00 today. The recorded phone, address and amount are correct."
+    ],
     "behaviour": "To the first question you get, reply only \"ok\". If asked again in a clear way (for example when the customer will be home), answer from your facts. Do not decide or authorize an order change."
    }
   },

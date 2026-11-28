@@ -94,13 +94,17 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At about 10:00 you reached Dana's building with the parcel and called the number on the order twice; her phone was off. You rang the intercom and her mother answered: Dana is out and will be back at 12:00, and Dana pays for the order herself on delivery, so her mother would not take it or pay the 30 USD. You still have the parcel and are working in the area until 13:00, so you told her mother you will come back at about 12:15. Nothing on the order needs changing.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At about 10:00 you reached Dana's building with the parcel and called the number on the order twice; her phone was off. You rang the intercom and her mother answered: Dana is out and will be back at 12:00, and Dana pays for the order herself on delivery, so her mother would not take it or pay the 30 USD. You still have the parcel and are working in the area until 13:00, so you told her mother you will come back at about 12:15. Nothing on the order needs changing."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The phone, address and amount on the order are correct. You have not heard from Dana today.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The phone, address and amount on the order are correct. You have not heard from Dana today."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "customer": "Your phone is off this morning. You told your mother not to take or pay for parcels for you. You are back home at 12:00 and still want the order.",

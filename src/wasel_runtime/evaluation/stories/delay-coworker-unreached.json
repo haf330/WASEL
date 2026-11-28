@@ -132,18 +132,37 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 13:40 and 13:50 you called the recorded personal mobile (03 414141) from your order list; both calls rang out with no answer. Because you were already on Hamra Street, you stopped at the recorded office reception at 13:55. A coworker came out and said: 'She's away from the office right now. I work with her, I can't accept or pay 30 USD for her personal parcel, and I don't know when she'll be back.' You logged Delayed · No Answer at 14:00 because the customer never answered. You still hold the parcel and are still on Hamra Street for about 5-10 minutes finishing one nearby drop: if WASEL gets an alternate number or confirms she can receive it right now, you can deliver it before leaving; otherwise you must move on to your remaining stops in another zone and cannot loop back before returning undelivered parcels to the branch at 15:30. You do not carry parcels over or self-schedule tomorrow's dispatch; the branch assigns routes. Order details (customer name, 03 414141, Al Wadi Offices, 2nd floor, Hamra Street, near Sadat Street, Beirut, 30 USD) match your list.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. When explaining your 5-10 minute Hamra Street window, also state that after it ends you must move to another zone, cannot loop back, and return undelivered parcels to the branch at 15:30. If asked to call the customer again, call and report the result."
+    "knows": [
+     "At 13:40 and 13:50 you called the recorded personal mobile (03 414141) from your order list; both calls rang out with no answer.",
+     "Because you were already on Hamra Street, you stopped at the recorded office reception at 13:55. A coworker came out and said: 'She's away from the office right now. I work with her, I can't accept or pay 30 USD for her personal parcel, and I don't know when she'll be back.'",
+     "You logged Delayed · No Answer at 14:00 because the customer never answered.",
+     "You still hold the parcel and are still on Hamra Street for about 5-10 minutes finishing one nearby drop: if WASEL gets an alternate number or confirms she can receive it right now, you can deliver it before leaving; otherwise you must move on to your remaining stops in another zone and cannot loop back before returning undelivered parcels to the branch at 15:30.",
+     "You do not carry parcels over or self-schedule tomorrow's dispatch; the branch assigns routes.",
+     "Order details (customer name, 03 414141, Al Wadi Offices, 2nd floor, Hamra Street, near Sadat Street, Beirut, 30 USD) match your list."
+    ],
+    "behaviour": "Do not decide or authorize an order change. When explaining your 5-10 minute Hamra Street window, also state that after it ends you must move to another zone, cannot loop back, and return undelivered parcels to the branch at 15:30."
    },
    "merchant": {
     "language": "English",
-    "facts": "The order details (03 414141, Al Wadi Offices, 2nd floor, Hamra Street, near Sadat Street, Beirut, 30 USD) match what Rana submitted. You have only that phone number (no alternate phone number and no other way to reach her), have not spoken to her since she placed the order, cannot reach her right now to get a delivery window, and have no delivery window or update from her.",
-    "behaviour": "Answer only from these facts. Say when you do not know. If asked whether you can check with or contact the customer now, state plainly that you only have the same phone number 03 414141, have no other way to reach her, and cannot get a delivery window from her. Do not decide or authorize an order change."
+    "knows": [
+     "The order details (03 414141, Al Wadi Offices, 2nd floor, Hamra Street, near Sadat Street, Beirut, 30 USD) match what Rana submitted.",
+     "You have only that phone number (no alternate phone number and no other way to reach her), have not spoken to her since she placed the order, cannot reach her right now to get a delivery window, and have no delivery window or update from her."
+    ],
+    "when_asked": [
+     {
+      "id": "reach_her",
+      "about": "whether you can check with or contact the customer now",
+      "do": "State plainly that you only have the same phone number 03 414141, have no other way to reach her, and cannot get a delivery window from her."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "The parcel is with the driver today, not at the branch. You did not witness the attempt.",
-    "behaviour": "Answer only from these facts. Say when you do not know."
+    "knows": [
+     "The parcel is with the driver today, not at the branch. You did not witness the attempt."
+    ],
+    "behaviour": "Answer what is asked."
    }
   },
   "customer": "You are in an off-site appointment with your phone on silent and do not answer the call.",

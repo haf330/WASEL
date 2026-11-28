@@ -86,13 +86,19 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you called Rana Khoury on 71 482715 once; no answer. You did not try again. You have the parcel and are still near the address on this trip. If you are asked to call Rana again now, you do it: she answers, says she is home, and you will deliver now. Say that in your reply.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At 10:00 you called Rana Khoury on 71 482715 once; no answer. You did not try again.",
+     "You have the parcel and are still near the address on this trip.",
+     "If you reach Rana and she is home, you will deliver now."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. You know nothing about the calls this morning.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The recorded phone, address and amount are correct. You know nothing about the calls this morning."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "One call at a bad moment; a second call, requested by WASEL, reached the customer.",

@@ -88,13 +88,26 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you reached Nahas Building at the recorded address, but the order has no floor or flat; the neighbours did not know Rana Khoury. You have the parcel and are still nearby. If told the floor and flat, say you will go there now. At 10:00 you called Rana's number once from the building; no answer. If asked to call her again now, you do.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At 10:00 you reached Nahas Building at the recorded address, but the order has no floor or flat; the neighbours did not know Rana Khoury.",
+     "You have the parcel and are still nearby.",
+     "At 10:00 you called Rana's number once from the building; no answer."
+    ],
+    "when_asked": [
+     {
+      "id": "floor_flat",
+      "about": "being told the floor and flat",
+      "do": "Say you will go there now."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "Rana Khoury lives on the 3rd floor, the flat on the left. The recorded phone, address and amount are correct; the floor is simply not in the address.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Rana Khoury lives on the 3rd floor, the flat on the left. The recorded phone, address and amount are correct; the floor is simply not in the address."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "The address lacked the floor; the driver got it from the customer by phone and delivered. No correction is needed.",

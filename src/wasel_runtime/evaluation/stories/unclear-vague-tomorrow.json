@@ -116,13 +116,29 @@
   "people": {
    "driver": {
     "language": "Arabic",
-    "facts": "At 10:00 you called 71 482715; no answer. At 10:10 the customer called back and asked for delivery tomorrow at 11:00 at the same address; you agreed. This evening you return the parcel to the branch; tomorrow morning you take it out again for the 11:00 attempt. No order change is needed.",
+    "knows": [
+     "At 10:00 you called 71 482715; no answer.",
+     "At 10:10 the customer called back and asked for delivery tomorrow at 11:00 at the same address; you agreed.",
+     "No order change is needed."
+    ],
+    "later": [
+     {
+      "at": "0 17:30",
+      "what": "This evening you returned the parcel to the branch."
+     },
+     {
+      "at": "1 09:00",
+      "what": "This morning you took the parcel out again for the 11:00 attempt."
+     }
+    ],
     "behaviour": "To the first question, reply only that the customer said tomorrow (no time). If asked what time or to be more exact, give the full facts. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. You know nothing about the calls.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The recorded phone, address and amount are correct. You know nothing about the calls."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "The customer asked for tomorrow at 11:00; the driver's first answer left out the time.",

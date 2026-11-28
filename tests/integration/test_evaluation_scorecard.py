@@ -148,8 +148,10 @@ def test_old_pin_story_keeps_the_destination_in_the_record():
     sheet = story_named("self-old-customer-pin")["sheet"]
     assert sheet["current"]["address"] == sheet["submitted"]["address"]
     assert "pin" not in sheet["steps"][0]["detail"]
-    assert "Building 8, Rue Mar Mikhael" in sheet["people"]["driver"]["facts"]
-    assert sheet["current"]["address"] in sheet["people"]["merchant"]["facts"]
+    # The sheets are in parts since 2026-11-28: the facts may sit in any part.
+    driver, merchant = (json.dumps(sheet["people"][r]) for r in ("driver", "merchant"))
+    assert "Building 8, Rue Mar Mikhael" in driver
+    assert sheet["current"]["address"] in merchant
     assert sheet["id"] in checks.LOCATION_STORIES
     assert "phone-driver-used-old-number" not in checks.LOCATION_STORIES
 

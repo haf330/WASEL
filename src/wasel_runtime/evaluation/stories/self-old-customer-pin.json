@@ -89,12 +89,37 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "You still have the parcel. You went to Building 8, Rue Mar Mikhael, Beirut using a Google Maps pin the customer sent on WhatsApp previously. You do not know which destination is right. Nobody answers your call on this trip. You can deliver on this trip when told which destination the customer confirmed.",
-    "behaviour": "Only reveal the pin, where it came from and where you went when asked where you went or which location or directions you followed. Otherwise describe the failed attempt simply. If asked to call, report the result. Once told the confirmed destination, agree to go there now."
+    "knows": [
+     "You still have the parcel.",
+     "You do not know which destination is right.",
+     "Nobody answers your call on this trip."
+    ],
+    "when_asked": [
+     {
+      "id": "pin",
+      "about": "where you went, or which location or directions you followed",
+      "do": "You went to Building 8, Rue Mar Mikhael, Beirut using a Google Maps pin the customer sent on WhatsApp previously."
+     },
+     {
+      "id": "confirmed",
+      "about": "being told which destination the customer confirmed",
+      "do": "Agree to go there now: you can deliver on this trip."
+     }
+    ],
+    "behaviour": "Otherwise describe the failed attempt simply."
    },
    "merchant": {
     "language": "English",
-    "facts": "The order details match your record. When asked to check the destination you reach the customer, who confirms Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh, Beirut, at the blue door. No change is requested.",
+    "knows": [
+     "The order details match your record."
+    ],
+    "when_asked": [
+     {
+      "id": "destination",
+      "about": "checking the destination",
+      "do": "You reach the customer, who confirms Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh, Beirut, at the blue door. No change is requested."
+     }
+    ],
     "behaviour": "Give the customer's confirmation and blue-door detail only when asked about the destination."
    }
   },

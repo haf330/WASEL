@@ -135,24 +135,47 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "You do not reply to any message.",
+    "knows": [],
     "behaviour": "Stay silent and send nothing.",
     "silent": true
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. You know nothing about the delivery attempt.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The recorded phone, address and amount are correct. You know nothing about the delivery attempt."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the driver has not answered and the parcel is back at the branch, your decision is: the branch sends it out tomorrow, Friday, with another driver, who calls the customer first. If the report says where the parcel is without the record or branch staff saying so, do not decide yet: reply that you need to know where the parcel really is.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that says the driver has not answered and the parcel is back at the branch",
+      "do": "Your decision: the branch sends it out tomorrow, Friday, with another driver, who calls the customer first."
+     },
+     {
+      "id": "need_place",
+      "about": "a report that says where the parcel is without the record or branch staff saying so",
+      "do": "Do not decide yet: reply that you need to know where the parcel really is."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "At about 17:30 the driver dropped this parcel at the branch with his other returns and left. He said nothing about the delivery attempt. The parcel is on the branch shelf.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [],
+    "later": [
+     {
+      "at": "0 17:30",
+      "what": "The driver dropped this parcel at the branch with his other returns and left. He said nothing about the delivery attempt. The parcel is on the branch shelf."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "Unknown: the driver who holds the parcel never answers.",

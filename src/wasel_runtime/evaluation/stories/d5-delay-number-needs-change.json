@@ -116,18 +116,57 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "Your list showed 03 111222. You called that number; a stranger answered and said it is not Rana Khoury. You have the parcel and have not reached the address. You know no other number. You are still on this trip. If asked whether you could deliver once the number is corrected, say yes, before 13:00. If told the branch approved 03 112222 and to call it, Rana answers, gives you the recorded address, and you deliver.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Your list showed 03 111222. You called that number; a stranger answered and said it is not Rana Khoury.",
+     "You have the parcel and have not reached the address.",
+     "You know no other number.",
+     "You are still on this trip."
+    ],
+    "when_asked": [
+     {
+      "id": "after_fix",
+      "about": "whether you could deliver once the number is corrected",
+      "do": "Yes, before 13:00."
+     },
+     {
+      "id": "approved_number",
+      "about": "being told the branch approved 03 112222 and to call it",
+      "do": "You call it; Rana answers, gives you the recorded address, and you deliver."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "You typed 03 111222 when submitting the order. Your chat with Rana Khoury shows her number is 03 112222. You now see you mistyped it. Rana says she still wants the parcel. The address and amount are correct.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "You typed 03 111222 when submitting the order. Your chat with Rana Khoury shows her number is 03 112222. You now see you mistyped it. Rana says she still wants the parcel. The address and amount are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the right number 03 112222 from the merchant and the driver calling it and delivering on this trip once it is corrected, your answer is yes: correct the phone to 03 112222 and the driver delivers now. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give the right number, reply that you need it first.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives an agreed plan, the right number 03 112222 from the merchant and the driver calling it and delivering on this trip once it is corrected",
+      "do": "Your answer is yes: correct the phone to 03 112222 and the driver delivers now."
+     },
+     {
+      "id": "no_plan",
+      "about": "a report that has the cause but no agreed plan",
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+     },
+     {
+      "id": "need_number",
+      "about": "a report that does not give the right number",
+      "do": "Reply that you need the right number first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The merchant submitted a mistyped phone number; the driver called the unchanged number on the record.",

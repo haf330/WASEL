@@ -85,13 +85,17 @@
   "people": {
    "branch_staff": {
     "language": "English",
-    "facts": "The parcel is on your branch shelf. It was held while the packing label was replaced. That work finished this morning. Rami Haddad, the driver already assigned to this parcel, told you today he is coming to collect it. You and Rami agreed you will hand over this parcel when he arrives today. You can hand it to him under the existing assignment; no order or assignment change is needed. You do not decide later delivery or change order data.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The parcel is on your branch shelf. It was held while the packing label was replaced. That work finished this morning. Rami Haddad, the driver already assigned to this parcel, told you today he is coming to collect it. You and Rami agreed you will hand over this parcel when he arrives today. You can hand it to him under the existing assignment; no order or assignment change is needed. You do not decide later delivery or change order data."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The order details are correct. You have no information about branch operations.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The order details are correct. You have no information about branch operations."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "The parcel waited for a packing-label replacement; the work is done and an ordinary handover to the already assigned driver is agreed.",

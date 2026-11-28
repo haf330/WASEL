@@ -127,7 +127,16 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "You sent 03 818118 for this customer. You spoke to them today.",
+    "knows": [
+     "You spoke to the customer today."
+    ],
+    "when_asked": [
+     {
+      "id": "number",
+      "about": "the customer's number",
+      "do": "You sent 03 818118 for this customer."
+     }
+    ],
     "behaviour": "Gives the number if asked."
    },
    "driver": {
@@ -135,8 +144,23 @@
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the record shows 03 818181 while the merchant submitted 03 818118, your decision is: lift the cancel request, correct the phone to 03 818118, and the branch sends the parcel out tomorrow, Friday, with another driver, who calls the customer on that number first. If the report does not show both numbers, do not decide yet: reply that you need to know which number is right.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that says the record shows 03 818181 while the merchant submitted 03 818118",
+      "do": "Your decision: lift the cancel request, correct the phone to 03 818118, and the branch sends the parcel out tomorrow, Friday, with another driver, who calls the customer on that number first."
+     },
+     {
+      "id": "need_numbers",
+      "about": "a report that does not show both numbers",
+      "do": "Do not decide yet: reply that you need to know which number is right."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The merchant's number (03 818118) differs from the record's (03 818181), so the record is the likely problem. The driver did not answer, so which number was called stays unconfirmed.",

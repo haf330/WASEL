@@ -82,13 +82,17 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you went to the recorded address, Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh. You rang the bell twice and called 71 482715 twice; nobody answered. You still have the parcel. You are sure you were at the right building.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At 10:00 you went to the recorded address, Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh. You rang the bell twice and called 71 482715 twice; nobody answered. You still have the parcel. You are sure you were at the right building."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. The customer wrote to you at 10:10 that they were home all morning, nobody rang, and their phone shows no missed call. They still want the parcel. You cannot check who is right.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The recorded phone, address and amount are correct. The customer wrote to you at 10:10 that they were home all morning, nobody rang, and their phone shows no missed call. They still want the parcel. You cannot check who is right."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "Unknown: the driver and the customer (through the merchant) give opposite accounts and nobody reachable can settle it.",

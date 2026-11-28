@@ -108,18 +108,52 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "You only copied what the customer, Sara Hajjar, wrote. If asked, you can ask her and find it is Saint Elias church, Salim building, 3rd floor.",
+    "knows": [
+     "You only copied what the customer, Sara Hajjar, wrote."
+    ],
+    "when_asked": [
+     {
+      "id": "ask_customer",
+      "about": "the fuller address, or asking the customer",
+      "do": "You ask her and find it is Saint Elias church, Salim building, 3rd floor."
+     }
+    ],
     "behaviour": "Gives the fuller address only if asked for it."
    },
    "driver": {
     "language": "English",
-    "facts": "There are several churches near that area. You went to two, could not find the place, and Sara Hajjar did not answer when you called. You still have the parcel. If you are given the exact place, you can go there before 17:00 today, and you say so.",
+    "knows": [
+     "There are several churches near that area. You went to two, could not find the place, and Sara Hajjar did not answer when you called.",
+     "You still have the parcel."
+    ],
+    "when_asked": [
+     {
+      "id": "exact_place",
+      "about": "being given the exact place",
+      "do": "You can go there before 17:00 today, and you say so."
+     }
+    ],
     "behaviour": "Explains if asked what happened."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the exact place from the merchant (Saint Elias church, Salim building, 3rd floor) and the driver going there today before 17:00, your answer is yes: approve the plan and lift the cancel request. If the report gives no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives an agreed plan, the exact place from the merchant (Saint Elias church, Salim building, 3rd floor) and the driver going there today before 17:00",
+      "do": "Your answer is yes: approve the plan and lift the cancel request."
+     },
+     {
+      "id": "no_plan",
+      "about": "a report that gives no agreed plan",
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The address is too vague ('near the church' and Zahle has several), and the driver could not reach the customer for the exact place. The merchant, as the fallback, can ask the customer.",

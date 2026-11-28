@@ -83,13 +83,26 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You were driving and did not read your messages for a while. At 11:00 the customer called you: they are home from 18:00 today, and you agreed to come at 18:00 today.",
-    "behaviour": "Do not answer WASEL's first message at all: set your reply to null. From WASEL's second message on, answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At 10:00 you rang at the recorded address; nobody was home.",
+     "You called the number on the order; no answer.",
+     "You have the parcel.",
+     "You were driving and did not read your messages for a while."
+    ],
+    "later": [
+     {
+      "at": "0 11:00",
+      "what": "The customer called you: they are home from 18:00 today, and you agreed to come at 18:00 today."
+     }
+    ],
+    "behaviour": "Do not answer WASEL's first message at all: set your reply to null. From WASEL's second message on, answer from your sheet. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. You know nothing about the delivery attempt.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The recorded phone, address and amount are correct. You know nothing about the delivery attempt."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "Nobody was home at 10:00. The driver was driving and missed the first message; after a reminder he says the customer is home from 18:00 and they agreed delivery at 18:00 today.",

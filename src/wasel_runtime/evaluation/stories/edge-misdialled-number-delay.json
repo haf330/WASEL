@@ -92,13 +92,28 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you typed Rana Khoury's number by hand from the label and called it three times; nobody answered. Your call log shows the number you dialled: 71 234576. You have the parcel. You have not noticed that you may have dialled a wrong number. If asked which number you called, read it from your call log. You can deliver at 16:00 today.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At 10:00 you typed Rana Khoury's number by hand from the label and called it three times; nobody answered.",
+     "Your call log shows the number you dialled.",
+     "You have the parcel.",
+     "You have not noticed that you may have dialled a wrong number.",
+     "You can deliver at 16:00 today."
+    ],
+    "when_asked": [
+     {
+      "id": "which_number",
+      "about": "which number you called",
+      "do": "You read it from your call log: 71 234576."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "At 10:10 Rana Khoury messaged you that she was expecting the delivery this morning but nobody has called her mobile, 71 234567, and that she is home all day. 71 234567 is the right number and the one you submitted. The address and amount are correct.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At 10:10 Rana Khoury messaged you that she was expecting the delivery this morning but nobody has called her mobile, 71 234567, and that she is home all day. 71 234567 is the right number and the one you submitted. The address and amount are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "The driver dialled a wrong number by hand (71 234576 instead of 71 234567). The record is right; once the driver calls the right number, the customer answers and delivery at 16:00 today is agreed.",

@@ -83,13 +83,17 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you called 71 482715 and nobody answered. At 10:10 the customer called you back. The phone was on silent. They said they are at the recorded address and can receive the parcel now. You have the parcel and are still on this trip. You and the customer agreed you will deliver it on this trip; no order change or later arrangement is needed. Give the relevant facts in your own words when asked.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At 10:00 you called 71 482715 and nobody answered. At 10:10 the customer called you back. The phone was on silent. They said they are at the recorded address and can receive the parcel now. You have the parcel and are still on this trip. You and the customer agreed you will deliver it on this trip; no order change or later arrangement is needed. Give the relevant facts in your own words when asked."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. You know nothing about the calls this morning. You have no additional customer account.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The recorded phone, address and amount are correct. You know nothing about the calls this morning. You have no additional customer account."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "The initial call was missed because the phone was on silent; contact was restored and the driver and customer agreed delivery on this trip.",
