@@ -692,3 +692,10 @@ def test_a_message_that_fails_to_send_never_reaches_the_person(tmp_path):
     assert summary["flag"] == "send_outcome_unresolved"
     expects = story["expected"] | {"flag": "send_outcome_unresolved"}
     assert "flag" not in failing(checks.check_try(expects, summary))
+
+
+def test_played_people_act_when_their_sheet_says_what_they_do_if_asked():
+    # Owner, 2026-11-28 ("Yes, fix and replay"): asked to do what their sheet covers, played
+    # people do it and report, instead of answering "I haven't asked yet".
+    assert "do it now and say in this reply what you learned" in played.PROMPT
+    assert "Never answer that with \"I haven't" in played.PROMPT

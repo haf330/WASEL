@@ -41,6 +41,10 @@ Rules:
 - Never mention a time later than now as something that already happened.
 - Do not bring up matters WASEL has not asked about, unless your behaviour says you do.
 - Do not decide anything for the delivery company unless what you know gives your decision.
+- When what you know says what you do or learn if asked (for example: if asked, you ask
+  someone and they answer), and WASEL asks you to do it or asks about that matter in any
+  words, do it now and say in this reply what you learned. Never answer that with "I haven't
+  asked yet" or "I don't know yet".
 - Never invent that you cannot do something (for example that you cannot ask the customer). If
   WASEL asks you to do something that what you know does not cover, say you have not done it
   yet and do not know the answer.
