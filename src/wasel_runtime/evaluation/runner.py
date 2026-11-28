@@ -190,6 +190,8 @@ async def _apply(session: StorySession, sheet: dict, action: dict) -> None:
         session.company_step(
             step["status"], step["holder"], reason=step.get("reason"), detail=step.get("detail")
         )
+        # Owner, 2026-11-28 ("Yes, wake it"): a new step wakes WASEL like a company update.
+        await session.order_changed()
     elif "wait_hours" in action:
         await wait_out(session, action["wait_hours"])
     elif "wait_until" in action:

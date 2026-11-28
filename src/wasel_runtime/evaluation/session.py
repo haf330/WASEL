@@ -377,8 +377,13 @@ class StorySession:
         if not self.case_ids:
             raise ValueError("The story produced no due opening trigger.")
 
+    async def order_changed(self) -> None:
+        """Tell WASEL the order changed, as a company update would (owner, 2026-11-28)."""
+        await self.coordinator().wake_for_order_change(self.merchant, self.number)
+
     def company_step(self, status, holder, *, reason=None, detail=None) -> None:
-        """Record a simulated company step. It wakes nobody by itself."""
+        """Record a simulated company step. It wakes nobody by itself; a story's scripted step
+        is followed by `order_changed`."""
         self.company.coordination.add_step(
             self.number,
             status,

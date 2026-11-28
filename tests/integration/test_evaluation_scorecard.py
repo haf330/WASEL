@@ -649,6 +649,24 @@ def test_a_watched_case_waits_flagged_while_the_record_is_down_and_assumes_nothi
     assert summary["flag"] is None and summary["hours"] >= 11.75
 
 
+def test_a_scripted_step_wakes_the_case_like_a_company_update(tmp_path):
+    """Owner, 2026-11-28 ("Yes, wake it"): a step a story adds later wakes WASEL at once, as a
+    company update would, instead of waiting for the next planned check."""
+    story = story_named("d5-first-delay-driver-resolves")
+    line = "I called again at 10:12 and reached them; I will deliver on this trip."
+    delivered = {"wait_until": {"day": 0, "time": "10:40"}}
+    story = story | {
+        "expected": story["expected"]
+        | {"script": [{"when": "watching", "do": [delivered, {"step": "company_observation"}]}]}
+    }
+    session, summary = _played(
+        story, story["sheet"], tmp_path, watching_models(line), People({"Parcel holder": line})
+    )
+    assert summary["phase"] == "closed" and summary["closed_on_status"] == "Delivered"
+    # Closed right after the 10:40 step, not at the next planned check about ten hours later.
+    assert summary["hours"] < 1
+
+
 def test_a_company_read_failure_never_ends_in_giving_up(tmp_path):
     """M218: repeated read failures keep the case flagged and retrying, more slowly, instead of
     stopping after three tries as other wake failures do."""

@@ -615,15 +615,10 @@ class CaseCoordinator:
                     "opened" if await self._accept_delay(delay, defer_wake=defer_wake) else "known"
                 )
         elif event.kind == CompanyEventKind.ORDER_CHANGED:
-            outcome = "no_open_case"
-            for case in self.store.cases_for_order(merchant, event.company_order_number):
-                if case.is_open and self._can_wake(case):
-                    marker = self._wake_marker(case, WakeReason.ORDER_CHANGED)
-                    if defer_wake is not None:
-                        defer_wake.append((case, WakeReason.ORDER_CHANGED, marker))
-                    else:
-                        await self._wake(case, WakeReason.ORDER_CHANGED, marker)
-                    outcome = "woke_case"
+            woke = await self.wake_for_order_change(
+                merchant, event.company_order_number, defer_wake=defer_wake
+            )
+            outcome = "woke_case" if woke else "no_open_case"
         self.store.record_feed_event(
             merchant,
             event.event_id,
@@ -633,6 +628,23 @@ class CaseCoordinator:
             at=self.clock(),
         )
         return outcome
+
+    async def wake_for_order_change(
+        self, merchant_id: str, company_order_number: str, *, defer_wake: list | None = None
+    ) -> bool:
+        """The company says an order changed (a new step, for example): wake each open case on
+        it to look afresh, so WASEL acts on something new it did not expect instead of waiting
+        for its next planned check (owner, 2026-11-28). Returns whether any case woke."""
+        woke = False
+        for case in self.store.cases_for_order(merchant_id, company_order_number):
+            if case.is_open and self._can_wake(case):
+                marker = self._wake_marker(case, WakeReason.ORDER_CHANGED)
+                if defer_wake is not None:
+                    defer_wake.append((case, WakeReason.ORDER_CHANGED, marker))
+                else:
+                    await self._wake(case, WakeReason.ORDER_CHANGED, marker)
+                woke = True
+        return woke
 
     async def check_clocks(
         self,
