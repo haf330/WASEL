@@ -54,6 +54,7 @@
    "merchant": 0,
    "branch_staff": 0
   },
+  "budget_gates": true,
   "closed_on": "Delivered",
   "must_say": [
    {

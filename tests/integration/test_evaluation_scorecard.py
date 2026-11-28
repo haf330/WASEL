@@ -457,6 +457,13 @@ def test_the_question_budget_ends_at_the_first_watch():
     report = SimpleNamespace(created_at=datetime(2026, 11, 26, 8, 2, tzinfo=UTC))
     assert runner.asked_before_budget_ends(trace, (report,)) == ["driver"]
     assert len(runner.asked_before_budget_ends(trace[:2] + trace[3:], ())) == 3
+    late_report = SimpleNamespace(created_at=datetime(2026, 11, 26, 8, 10, tzinfo=UTC))
+    trace.append(event("open_asked", 11, to="merchant"))
+    assert runner.asked_before_budget_ends(trace, (late_report,), stop_at_watch=False) == [
+        "driver",
+        "driver",
+        "driver",
+    ]
 
 
 def test_a_scripted_wait_ends_just_before_the_record_check():

@@ -62,6 +62,30 @@ def test_each_check_catches_its_own_failure():
     assert failing(checks.check_try(quiet, tried())) == {"not_contacted"}
 
 
+def test_only_story_16_fails_when_its_question_budget_is_exceeded():
+    from wasel_runtime.evaluation import runner
+
+    story_id = "rejected-cancel-complete-reason-fast-report"
+    (fast_report,) = [
+        story for story in runner.load_stories() if story["expected"].get("budget_gates")
+    ]
+    assert fast_report["story"] == story_id
+    expected = fast_report["expected"]
+    within = tried(
+        phase="closed",
+        decided=True,
+        closed=True,
+        closed_on_step=True,
+        closed_on_status="Delivered",
+        questions_to={"driver": 2, "merchant": 1},
+        questions_before_report={"driver": 1},
+    )
+    assert failing(checks.check_try(expected, within)) == set()
+    for counts in ({"driver": 2}, {"driver": 1, "merchant": 1}, {"driver": 1, "branch_staff": 1}):
+        over = within | {"questions_to": counts, "questions_before_report": counts}
+        assert failing(checks.check_try(expected, over)) == {"question_budget"}
+
+
 def test_the_rules_catch_ids_letters_labels_and_the_manager_in_third_person():
     def broken(to, text):
         return checks.check_try(EXPECTED, tried(messages=[{"to": to, "text": text}]))

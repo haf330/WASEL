@@ -215,7 +215,7 @@ async def play_story(
     finally:
         if tracing is not None:
             tracing.stop()
-    return summarise(session)
+    return summarise(session, stop_budget_at_watch=not story["expected"].get("budget_gates", False))
 
 
 async def _play(session: StorySession, story: dict, people) -> None:
@@ -251,14 +251,15 @@ async def _play(session: StorySession, story: dict, people) -> None:
         await session.wait(max(hours, 0) + 0.02)
 
 
-def asked_before_budget_ends(trace, proposals) -> list[str]:
-    """Who was asked before the question budget ends: at the first report or, since M186 (owner,
-    2026-11-24), at the first watched agreed step, as the follow-up after a watch is a new
-    conversation (M163). A try-again request is not counted (owner, 2026-11-24: "Yes, stop
-    counting it"): it asks the driver to act, not for a fact, as the agent's own limits treat it."""
-    ends = [p.created_at for p in proposals] + [
-        e.recorded_at for e in trace if e.kind == "delay_agreed"
-    ]
+def asked_before_budget_ends(trace, proposals, *, stop_at_watch: bool = True) -> list[str]:
+    """Count investigative questions before the first report, or the first watch under M186.
+
+    Story 16's gating budget runs all the way to the first report. A try-again request asks the
+    driver to act and does not count as a question.
+    """
+    ends = [p.created_at for p in proposals]
+    if stop_at_watch:
+        ends.extend(e.recorded_at for e in trace if e.kind == "delay_agreed")
     cutoff = min(ends, default=None)
     return [
         ASKED.get(e.data.get("to"), e.data.get("to"))
@@ -269,7 +270,7 @@ def asked_before_budget_ends(trace, proposals) -> list[str]:
     ]
 
 
-def summarise(session: StorySession) -> dict:
+def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> dict:
     """A plain summary of one try: what the code checks read."""
     merchant = session.merchant
     case = session.store.load_case(merchant, session.case_id) if session.case_id else None
@@ -288,7 +289,9 @@ def summarise(session: StorySession) -> dict:
         if e.kind == "open_asked"
     ]
     asked = [question["to"] for question in questions]
-    asked_before_report = asked_before_budget_ends(trace, proposals)
+    asked_before_report = asked_before_budget_ends(
+        trace, proposals, stop_at_watch=stop_budget_at_watch
+    )
     rounds = report_rounds(proposals)
     return {
         "phase": phase(session),
