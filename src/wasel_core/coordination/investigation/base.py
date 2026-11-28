@@ -1169,6 +1169,7 @@ class InvestigatorBase(CaseAgentBase):
                 "In Return",
                 "Returned",
                 "Delivered",
+                "Delivered & Return",
             )
         ):
             return False

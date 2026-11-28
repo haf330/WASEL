@@ -44,7 +44,8 @@ def test_a_second_or_later_delay_or_no_delay_is_high(reasons):
 
 
 def test_the_table_is_data_and_lists_do_not_overlap():
-    data = json.loads((triage.Path(triage.__file__).parent / "delay_risk.json").read_text())
+    path = triage.Path(triage.__file__).parent / "delay_risk.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
     assert set(data["low_risk_first_delay"]).isdisjoint(data["high_risk_examples"])
     assert data["quiet_watch_hours"] == 48
 
@@ -54,7 +55,7 @@ def test_every_approved_delay_story_still_opens_with_an_investigation():
     folder = triage.Path(triage.__file__).parents[3] / "wasel_runtime" / "evaluation" / "stories"
     checked = 0
     for path in sorted(folder.glob("*.json")):
-        story = json.loads(path.read_text())
+        story = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(story, dict) or not story.get("approved"):
             continue
         sheet = story.get("sheet") or {}

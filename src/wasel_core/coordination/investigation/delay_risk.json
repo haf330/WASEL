@@ -6,8 +6,11 @@
     "Transfer تحويل لمنطقة اخرى"
   ],
   "quiet_watch_hours": 48,
-  "ends_quiet_watch": ["Delayed", "Delay", "Request Cancel"],
-  "closes_quiet_watch": ["Delivered"],
+  "quiet_extension_note": "Owner, 2026-11-28 (\"Yes, 24 h once\"), from the September evaluation: if a new delivery attempt (status Picked Up with detail To Be Delivered) is recorded when the quiet watch ends, watch 24 hours more, once per case, then investigate. Of 386 such September orders, 242 settled by an event within 24 h and 144 reached the re-check (32 later canceled).",
+  "quiet_extension_hours": 24,
+  "new_attempt_step": {"status": "Picked Up", "detail": "To Be Delivered"},
+  "ends_quiet_watch": ["Delayed", "Delay", "Request Cancel", "Cancel Confirmed"],
+  "closes_quiet_watch": ["Delivered", "Delivered & Return"],
   "high_risk_examples": [
     "No Answer لم يرد",
     "لم يرد اكثر من مرة",

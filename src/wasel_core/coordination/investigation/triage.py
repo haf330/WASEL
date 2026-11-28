@@ -1,8 +1,15 @@
 """Delay triage (owner, 2026-11-28, order export proposal 5, option A).
 
-A low-risk first delay gets a quiet watch: no questions for up to 48 hours. Delivered closes the
-case in code; a new delay, a cancel request or the end of the 48 hours starts the investigation.
-Everything else is high risk and is investigated at once, as before. Deterministic: no model.
+A low-risk first delay gets a quiet watch: no questions for up to 48 hours. Delivered (or
+Delivered & Return, a completed exchange) closes the case in code; a new delay, a cancel request
+or the end of the 48 hours starts the investigation. If a new delivery attempt is recorded when
+the 48 hours end, the watch runs 24 hours more, once per case, then investigates (owner,
+2026-11-28, "Yes, 24 h once"). Everything else is high risk and is investigated at once, as
+before. Deterministic: no model.
+
+Status and detail are read separately, as the company records them: a `Picked Up` step whose
+detail says `Delayed` is not a delay, and only `Picked Up` with detail `To Be Delivered` counts
+as a new attempt (September evaluation, 2026-11-28).
 """
 
 import json
@@ -13,11 +20,13 @@ from wasel_core.coordination.tools import AgentAction
 from wasel_core.coordination.watching import is_cancellation
 from wasel_core.domain.coordination import CaseTrigger, DelayWatch
 
-RISK = json.loads((Path(__file__).parent / "delay_risk.json").read_text())
+RISK = json.loads((Path(__file__).parent / "delay_risk.json").read_text(encoding="utf-8"))
 LOW_RISK = frozenset(RISK["low_risk_first_delay"])
 QUIET_HOURS = RISK["quiet_watch_hours"]
 ENDS_QUIET = frozenset(RISK["ends_quiet_watch"])
 CLOSES_QUIET = frozenset(RISK["closes_quiet_watch"])
+EXTENSION_HOURS = RISK["quiet_extension_hours"]
+NEW_ATTEMPT = RISK["new_attempt_step"]
 DELAY_STATUSES = ("Delayed", "Delay")
 
 # The made-up English labels older stories still use, read as the company's own labels until
@@ -61,9 +70,21 @@ def case_rank(store, case) -> int:
 
 
 def quiet_started(store, case) -> bool:
-    return any(
-        e.kind == "quiet_watch_started" for e in store.case_trace(case.merchant_id, case.case_id)
-    )
+    return _traced(store, case, "quiet_watch_started")
+
+
+def quiet_extended(store, case) -> bool:
+    return _traced(store, case, "quiet_watch_extended")
+
+
+def _traced(store, case, kind) -> bool:
+    return any(e.kind == kind for e in store.case_trace(case.merchant_id, case.case_id))
+
+
+def is_new_attempt(step) -> bool:
+    """A recorded new delivery attempt: the raw status and the detail, with any note removed."""
+    detail = (step.detail or "").split(" | Note:")[0].strip()
+    return step.status == NEW_ATTEMPT["status"] and detail == NEW_ATTEMPT["detail"]
 
 
 async def quiet_first_move(case, tools, trace) -> str | None:
@@ -112,15 +133,29 @@ async def quiet_first_move(case, tools, trace) -> str | None:
                 thought="quiet watch",
                 tool="close_case",
                 basis="company_step",
-                reason="Delivered during the quiet watch of a low-risk first delay",
+                reason=f"{tools.history.current_step.status} during the quiet watch of a "
+                "low-risk first delay",
                 step_sequence=tools.history.current_step.sequence,
             )
         )
         trace("quiet_watch_closed", step=tools.history.current_step.sequence)
         return "closed"
     if watch.check_at is not None and now >= watch.check_at:
+        attempt = next((s for s in reversed(newer) if is_new_attempt(s)), None)
+        later = watch.check_at + timedelta(hours=EXTENSION_HOURS)
+        if attempt is not None and not quiet_extended(store, case) and now < later:
+            longer = watch.model_copy(update={"latest_at": later, "check_at": later})
+            store.watch_delay(tools.merchant_id, case.case_id, longer, at=now)
+            trace(
+                "quiet_watch_extended",
+                step=attempt.sequence,
+                hours=EXTENSION_HOURS,
+                until=str(later),
+            )
+            return "watching"
         store.end_quiet_watch(tools.merchant_id, case.case_id)
-        trace("quiet_watch_ended", why="timeout", hours=QUIET_HOURS)
+        extra = EXTENSION_HOURS if quiet_extended(store, case) else 0
+        trace("quiet_watch_ended", why="timeout", hours=QUIET_HOURS + extra)
         return None
     return "watching"
 

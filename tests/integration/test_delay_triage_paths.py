@@ -144,3 +144,97 @@ def test_forty_eight_quiet_hours_end_the_watch_and_investigate(staff_case):
 def test_competing_wakes_put_high_risk_first(staff_case, reason, rank):
     company, store, number, models, messaging, coord, case = open_delay(staff_case, reason)
     assert triage.case_rank(store, case) == rank
+
+
+# One 24-hour extension when a new attempt is recorded (owner, 2026-11-28, "Yes, 24 h once").
+
+
+def attempt(company, number, detail="To Be Delivered"):
+    company.coordination.add_step(
+        number, "Picked Up", holder=DRIVER, branch_id="current", detail=detail
+    )
+
+
+def trace_of(store, case, kind):
+    return [e for e in store.case_trace(MERCHANT, case.case_id) if e.kind == kind]
+
+
+def test_a_new_attempt_at_hour_48_extends_the_watch_once_and_hour_72_investigates(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(30 * 3600)
+    attempt(company, number, "To Be Delivered | Note: second try")
+    changed(coord, store, case)
+    company.state.advance(19 * 3600)
+    asyncio.run(coord.run_due())
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.delay_watch is not None and current.delay_watch.quiet
+    (extended,) = trace_of(store, case, "quiet_watch_extended")
+    assert extended.data["hours"] == 24
+    assert not models.m["decide"].seen and not store.case_messages(MERCHANT, case.case_id)
+    # A second attempt inside the extra 24 hours does not extend it again.
+    company.state.advance(10 * 3600)
+    attempt(company, number)
+    changed(coord, store, case)
+    company.state.advance(15 * 3600)
+    asyncio.run(coord.run_due())
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.delay_watch is None and current.delay_report_required is None
+    assert len(trace_of(store, case, "quiet_watch_extended")) == 1
+    assert trace_of(store, case, "quiet_watch_ended")[-1].data == {"why": "timeout", "hours": 72}
+    assert models.m["decide"].seen
+
+
+def test_without_a_recorded_new_attempt_hour_48_investigates_as_before(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(30 * 3600)
+    attempt(company, number, "In Transit")  # a Picked Up step that is not a new attempt
+    changed(coord, store, case)
+    company.state.advance(19 * 3600)
+    asyncio.run(coord.run_due())
+    assert store.load_case(MERCHANT, case.case_id).delay_watch is None
+    assert not trace_of(store, case, "quiet_watch_extended")
+    assert models.m["decide"].seen
+
+
+def test_delivery_during_the_extension_closes_in_code(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(40 * 3600)
+    attempt(company, number)
+    changed(coord, store, case)
+    company.state.advance(9 * 3600)
+    asyncio.run(coord.run_due())
+    assert trace_of(store, case, "quiet_watch_extended")
+    company.state.advance(5 * 3600)
+    company.coordination.add_step(number, "Delivered", holder=DRIVER, branch_id="current")
+    changed(coord, store, case)
+    assert not store.load_case(MERCHANT, case.case_id).is_open
+    assert not any(m.seen for m in models.m.values())
+
+
+def test_a_completed_exchange_closes_the_quiet_watch(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(20 * 3600)
+    company.coordination.add_step(number, "Delivered & Return", holder=DRIVER, branch_id="current")
+    changed(coord, store, case)
+    closed = store.load_case(MERCHANT, case.case_id)
+    assert not closed.is_open and "Delivered & Return" in closed.closure_reason
+    assert not any(m.seen for m in models.m.values())
+
+
+def test_a_picked_up_step_with_detail_delayed_is_not_a_new_delay(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(20 * 3600)
+    attempt(company, number, "Delayed")
+    changed(coord, store, case)
+    current = store.load_case(MERCHANT, case.case_id)
+    assert current.delay_watch is not None and current.delay_watch.quiet
+    assert not models.m["decide"].seen
+
+
+def test_cancel_confirmed_ends_the_quiet_watch(staff_case):
+    company, store, number, models, messaging, coord, case = open_delay(staff_case, POSTPONE)
+    company.state.advance(20 * 3600)
+    company.coordination.add_step(number, "Cancel Confirmed", holder=DRIVER, branch_id="current")
+    changed(coord, store, case)
+    assert store.load_case(MERCHANT, case.case_id).delay_watch is None
+    assert models.m["decide"].seen

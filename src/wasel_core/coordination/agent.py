@@ -1365,9 +1365,13 @@ class CaseCoordinator:
         )
 
     def _followed_up(self, case) -> bool:
-        """Whether the current agreement was already followed up once (SV37)."""
+        """Whether the current agreement was already followed up once (SV37).
+
+        A quiet watch's one extension (delay triage) counts as a new check time, so its end
+        still wakes the case instead of being rescheduled forever."""
         trace = self.store.case_trace(case.merchant_id, case.case_id)
-        agreed = max((i for i, e in enumerate(trace) if e.kind == "delay_agreed"), default=-1)
+        starts = ("delay_agreed", "quiet_watch_extended")
+        agreed = max((i for i, e in enumerate(trace) if e.kind in starts), default=-1)
         return any(e.kind == "agreed_step_followup" for e in trace[agreed + 1 :])
 
     def _schedule_timeline_check(self, case) -> None:

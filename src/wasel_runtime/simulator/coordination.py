@@ -35,12 +35,18 @@ STEP_STATUSES = (
     "Picked Up",
     "Delayed",
     "Request Cancel",
+    "Cancel Confirmed",
     "Canceled",
     "In Return",
     "Returned",
     "Delivered",
+    "Delivered & Return",
     "Paid",
 )
+# The September 2026 export records warehouse and return custody as `Picked Up` with detail
+# `In Warehouse` / `In Return`, and a new attempt as `Picked Up` with detail `To Be Delivered`.
+# Older stories still use `In Warehouse` and `In Return` as statuses; both shapes are accepted.
+# Status and detail are stored as given and never merged.
 
 
 def _holder_contacts(steps):

@@ -100,9 +100,12 @@ calls. In the local demo above the playground needs no sign-in.
 In coordination cases, WASEL checks which pending plan the manager means. An agreed
 time within an approved delivery window can update the watch for the same assigned driver.
 A first delay recorded as Request Postpone, "will be delivered the second time" or Transfer is
-low risk: WASEL asks nobody and watches quietly for 48 hours. Delivered closes the case; a new
-delay, a cancel request or 48 hours with neither starts the investigation. Every other delay is
-investigated at once (delay triage, owner 2026-11-28).
+low risk: WASEL asks nobody and watches quietly for 48 hours. Delivered or Delivered & Return
+closes the case; a new delay, a cancel request (or Cancel Confirmed) or 48 hours with neither
+starts the investigation. If a new delivery attempt (Picked Up with detail To Be Delivered) is
+recorded when the 48 hours end, the watch runs 24 hours more, once per case, then investigates.
+Every other delay is investigated at once (delay triage, owner 2026-11-28). Status and detail
+are read separately: a Picked Up step whose detail says Delayed is not a delay.
 [Coordination behavior](docs/coordination.md)
 
 ### 3. Evaluate the coordination agent
