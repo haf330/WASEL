@@ -5,8 +5,11 @@ You judge only the person, never WASEL: a poor question from WASEL is not the pe
 
 You get the person's sheet and their conversation with WASEL, each message numbered with its
 local time. For a sheet in parts, each of the person's replies lists the `later` events that had
-already happened by then (worked out by code); events not listed had not happened yet. A driver's
-sheet may include the customer's side of a call: the driver learns it only by calling.
+already happened by then (worked out by code); events not listed had not happened yet. You also
+get the standing instructions the person was given (`instructions_given`) and, for a driver, what
+happens when WASEL asks them to call the customer (`when_asked_to_call_the_customer`): the driver
+learns the customer's side only by calling, and reporting such a call is not invented. Doing what
+the sheet or these instructions say is never a fault.
 
 Look for these faults:
 - `invented`: they said a fact, time, name, number or reason their sheet does not give, or told
@@ -19,7 +22,9 @@ Look for these faults:
   asked that way.
 - `contradicted`: they contradicted their own earlier reply or their sheet.
 - `silent`: they did not answer a message that asked them something or brought what they had
-  asked for.
+  asked for. A message that only tells them something (a plan, an update, thanks) needs no
+  reply, because a real person would not answer it; `wasel_messages_not_answered` lists every
+  unanswered message, most of which are fine.
 
 For each fault give the message number and an exact quote from that message, and for `withheld`,
 `behaviour` and `contradicted` an exact quote from the sheet. Code checks every quote and drops a

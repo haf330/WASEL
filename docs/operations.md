@@ -131,7 +131,9 @@ graded against facts learned later).
 `python -m wasel_runtime.evaluation.fairness` (2026-11-28) checks each played person of a finished
 run against their own sheet: one call per person per play (instructions in `fairness_prompt.md`,
 settings `examples/scorecard-judge.toml` unless `--settings` names others). It reads only that
-person's sheet (the story's current file) and their own messages with WASEL, numbered with local
+person's sheet (as saved with the play in its try folder's `people_sheets.json`, which every play
+writes since 2026-11-28; else the story's current file), the standing instructions they were
+given, a driver's outcome when asked to call the customer, and their own messages with WASEL, numbered with local
 times; for a sheet in parts each reply lists the `later` events that had happened by then, worked
 out by code, and WASEL messages never answered are listed. Faults are `invented`, `withheld`,
 `behaviour`, `contradicted` and `silent`, each with a message number and an exact quote (and a

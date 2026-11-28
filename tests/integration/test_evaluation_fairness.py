@@ -131,3 +131,48 @@ def test_listing_a_run_makes_no_calls(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "2 played people would be checked" in out and "Nothing was sent" in out
     assert not (tmp_path / "fairness.json").exists()
+
+
+def test_the_check_sees_the_call_and_rules_the_person_was_given():
+    """2026-11-28 first check: a driver's reported call was marked invented because the check saw
+    only the raw sheet, and "The details match." because it did not know people are told to
+    confirm unchanged details."""
+    from wasel_runtime.evaluation import people
+
+    phone = story_named("phone-label-wrong-nobody-answers")
+    transcript = [
+        {"at": "2026-12-03T09:00:00+00:00", "who": "To Parcel holder", "text": "Call again?"},
+        {"at": "2026-12-03T09:00:30+00:00", "who": "Parcel holder said", "text": "No answer."},
+        {"at": "2026-12-03T09:00:10+00:00", "who": "To Merchant", "text": "Details ok?"},
+    ]
+    items = {i["role"]: i["payload"] for i in fairness.person_items(phone, 1, transcript)}
+    call = items["driver"]["when_asked_to_call_the_customer"]
+    assert call.startswith("You call them now.") and "morning call goes unanswered" in call
+    assert "when_asked_to_call_the_customer" not in items["merchant"]
+    assert "plays_driver" not in items["driver"]["sheet"]
+    assert "check order details" in items["merchant"]["instructions_given"]
+    assert items["merchant"]["instructions_given"] == people.instructions_given(
+        phone["sheet"]["people"]["merchant"]
+    )
+    # A customer part in parts gives only what the customer knows from the start.
+    jad = story_named(STORY)
+    driver = next(i for i in fairness.person_items(jad, 1, TRANSCRIPT) if i["role"] == "driver")
+    outcome = driver["payload"]["when_asked_to_call_the_customer"]
+    assert "16:30" in outcome and "pharmacy" not in outcome
+
+
+def test_sheets_saved_with_a_play_are_checked_instead_of_the_current_story(tmp_path):
+    results = [{"story": STORY, "tries": [{"summary": {"transcript": TRANSCRIPT}}]}]
+    (tmp_path / "results.json").write_text(json.dumps(results), encoding="utf-8")
+    played = tmp_path / STORY / "try-1"
+    played.mkdir(parents=True)
+    old = {"driver": {"language": "English", "facts": "Old facts.", "behaviour": "Short."}}
+    (played / runner.PEOPLE_SHEETS).write_text(json.dumps(old), encoding="utf-8")
+    items = fairness.load_run(tmp_path)
+    assert [i["role"] for i in items] == ["driver"]
+    assert items[0]["payload"]["sheet"]["facts"] == "Old facts."
+
+
+def test_silence_after_a_message_that_only_informs_is_not_a_fault_by_the_instructions():
+    assert "A message that only tells them something" in fairness.SYSTEM_PROMPT
+    assert "reporting such a call is not invented" in fairness.SYSTEM_PROMPT

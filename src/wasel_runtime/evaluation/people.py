@@ -212,6 +212,29 @@ def layered_prompt(role, sheet, now, known_on, done=()) -> str:
     )
 
 
+def instructions_given(sheet: dict) -> str:
+    """The standing rules a played person is given with this sheet, for a check that grades
+    them: the fairness check must not fault what these rules tell them to do."""
+    if layered(sheet):
+        return LAYERED_PROMPT[LAYERED_PROMPT.index("How to answer:") :]
+    return PROMPT[PROMPT.index("Rules:") :]
+
+
+def call_outcome(sheet: dict) -> str | None:
+    """What a played driver is told happens when WASEL asks them to call the customer; None
+    when the sheet gives them no such instruction. A customer part in parts gives what the
+    customer knows from the start (its later events count from their time)."""
+    if layered(sheet):
+        if not sheet.get("plays_driver"):
+            return None
+        customer = sheet.get("customer")
+        if isinstance(customer, dict):
+            sheet = sheet | {"customer": " ".join(customer.get("knows", ()))}
+        call = next(i for i in offered_items(sheet) if i["id"] == CALL_CUSTOMER)
+        return call["do"]
+    return _customer_on_call(sheet).strip() or None
+
+
 def _customer_on_call(sheet: dict) -> str:
     """Owner, 2026-11-24 ("Yes, draft them"): a story may say what the customer says when the
     driver calls them. Without it the driver still says they have not called (rule below)."""

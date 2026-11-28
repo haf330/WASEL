@@ -61,6 +61,9 @@ def toml_string(text: str) -> str:
     return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
+PEOPLE_SHEETS = "people_sheets.json"
+
+
 def settings_copy(base: Path, folder: Path, name: str) -> Path:
     """A copy of model settings `base` whose usage ledger and diagnostics live in `folder`, so a
     test run never writes to the service's own ledger. Everything else stays as configured."""
@@ -208,6 +211,10 @@ async def play_story(
     `people_for(folder)` gives the played people once the try's folder exists; `traced(folder,
     story)`, if given, starts tracing and returns an object with `stop()`."""
     session = StorySession(story["sheet"], folder, factory, base_settings)
+    # The people's sheets as played, so a later check reads them even if the story changes.
+    (folder / PEOPLE_SHEETS).write_text(
+        json.dumps(session.sheets(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+    )
     people = people_for(folder)
     tracing = traced(folder, story["story"]) if traced else None
     try:

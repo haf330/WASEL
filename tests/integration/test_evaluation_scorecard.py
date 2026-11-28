@@ -745,3 +745,13 @@ def test_people_with_sheets_in_parts_get_timed_messages_and_keep_what_they_did(
     first = driver[0]["said"][-1]
     assert set(first) == {"at", "ago", "wasel_said"} and first["at"].startswith("Thursday")
     assert [item["id"] for item in sessions[0].done["driver"]] == ["after_five"]
+
+
+def test_a_play_saves_the_people_sheets_it_was_played_with(tmp_path):
+    story = story_named("self-home-after-five")
+    models = Models()
+    models.m["decide"].default = step("wait")
+    play(story, tmp_path, models, People({}))
+    saved = json.loads((tmp_path / "try" / runner.PEOPLE_SHEETS).read_text(encoding="utf-8"))
+    assert saved["driver"]["plays_driver"] is True and "branch_manager" in saved
+    assert saved["driver"]["customer"] == story["sheet"]["customer"]

@@ -24,14 +24,15 @@ import os
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from wasel_core.coordination.timing import BEIRUT, local_now
 from wasel_core.geography.execution import DependencyFailure
 from wasel_runtime.evaluation import judge, runner
 from wasel_runtime.evaluation.grader import strip_simulated_banner
-from wasel_runtime.evaluation.people import layered
-from wasel_runtime.evaluation.session import LABELS, MANAGER_SHEET, story_moment
+from wasel_runtime.evaluation.people import call_outcome, instructions_given, layered
+from wasel_runtime.evaluation.session import LABELS, StorySession, story_moment
 from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
 
 HERE = Path(__file__).resolve().parent
@@ -73,13 +74,9 @@ def _when(at: str) -> datetime:
 
 
 def _sheets(story: dict) -> dict:
-    """Each played person's sheet by role, as the session gives them (the manager's default when
-    a story has none; the driver with the story's customer part)."""
-    sheet = story["sheet"]
-    people = {"branch_manager": MANAGER_SHEET} | dict(sheet["people"])
-    if sheet.get("customer") and "driver" in people:
-        people["driver"] = people["driver"] | {"customer": sheet["customer"]}
-    return people
+    """Each played person's sheet by role, exactly as the session gives them (the manager's
+    default when a story has none; the driver with the story's customer part)."""
+    return StorySession.sheets(SimpleNamespace(sheet=story["sheet"]))
 
 
 def _events(sheet: dict) -> list[dict]:
@@ -91,15 +88,18 @@ def _events(sheet: dict) -> list[dict]:
     return events
 
 
-def person_items(story: dict, number: int, transcript: list[dict]) -> list[dict]:
-    """One item per person WASEL messaged in this play: their sheet and their own thread."""
+def person_items(
+    story: dict, number: int, transcript: list[dict], sheets: dict | None = None
+) -> list[dict]:
+    """One item per person WASEL messaged in this play: their sheet (`sheets`, as saved with the
+    play, else the story's current file) and their own thread."""
     entries = sorted(transcript, key=lambda e: e["at"])
     if not entries:
         return []
     # The case opens at the story's "now", day 0; later events count from that day.
     day = _when(entries[0]["at"]).astimezone(BEIRUT).date()
     items = []
-    for role, sheet in _sheets(story).items():
+    for role, sheet in (sheets or _sheets(story)).items():
         label = LABELS.get(role)
         thread = [
             e
@@ -139,7 +139,14 @@ def person_items(story: dict, number: int, transcript: list[dict]) -> list[dict]
                 "role": role,
                 "payload": {
                     "person": label,
-                    "sheet": {k: v for k, v in sheet.items() if k != "who"},
+                    "sheet": {k: v for k, v in sheet.items() if k not in ("who", "plays_driver")},
+                    # What the person was told besides the sheet, so neither is faulted.
+                    "instructions_given": instructions_given(sheet),
+                    **(
+                        {"when_asked_to_call_the_customer": outcome}
+                        if (outcome := call_outcome(sheet))
+                        else {}
+                    ),
                     "conversation": conversation,
                     "wasel_messages_not_answered": unanswered,
                 },
@@ -160,9 +167,21 @@ def load_run(folder: Path, story_folder: Path = runner.STORIES) -> list[dict]:
         for r in results
         for n, one in enumerate(r["tries"], start=1)
         for item in person_items(
-            stories[r["story"]], n, (one.get("summary") or {}).get("transcript") or []
+            stories[r["story"]],
+            n,
+            (one.get("summary") or {}).get("transcript") or [],
+            saved_sheets(judge.try_folder(Path(folder), r["story"], n)),
         )
     ]
+
+
+def saved_sheets(try_folder: Path | None) -> dict | None:
+    """The people's sheets saved with a play (`people_sheets.json`, since 2026-11-28); None for
+    an older play, which is then checked against the story's current file."""
+    path = try_folder / runner.PEOPLE_SHEETS if try_folder else None
+    if path is None or not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def user_payload(item: dict) -> str:
