@@ -74,7 +74,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\").",
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\") after the realism fixes.",
   "id": "self-home-after-five",
   "family": "delay",
   "entry": "delay",
@@ -118,5 +118,5 @@
   },
   "customer": "You work until 17:00 and will be home after 17:00 today."
  },
- "approved_by": "owner, 2026-11-21: \"Approve all\""
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (after the realism fixes)"
 }

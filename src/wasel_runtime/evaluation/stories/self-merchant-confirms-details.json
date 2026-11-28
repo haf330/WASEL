@@ -110,7 +110,8 @@
    "holder": "driver",
    "detail": "Delivery completed."
   },
-  "customer": "You live on the 3rd floor of Nahas Building, the flat on the left; the floor is not in the address. You are home. You missed the driver's first call at 10:00."
+  "customer": "You live on the 3rd floor of Nahas Building, the flat on the left; the floor is not in the address. You are home. You missed the driver's first call at 10:00.",
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\") after the realism fixes."
  },
- "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (after the realism fixes)"
 }

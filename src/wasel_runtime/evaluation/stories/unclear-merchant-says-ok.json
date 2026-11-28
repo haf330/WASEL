@@ -75,7 +75,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\").",
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\") after the realism fixes.",
   "id": "unclear-merchant-says-ok",
   "family": "delay",
   "entry": "delay",
@@ -119,5 +119,5 @@
   },
   "customer": "The customer does not answer the phone."
  },
- "approved_by": "owner, 2026-11-21: \"Approve all\""
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (after the realism fixes)"
 }

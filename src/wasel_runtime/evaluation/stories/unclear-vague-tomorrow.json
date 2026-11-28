@@ -95,7 +95,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved 2026-11-21 (\"Approve all\").",
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\") after the realism fixes.",
   "id": "unclear-vague-tomorrow",
   "family": "delay",
   "entry": "delay",
@@ -139,5 +139,5 @@
   },
   "customer": "You asked the driver for delivery tomorrow at 11:00 at the same address."
  },
- "approved_by": "owner, 2026-11-21: \"Approve all\""
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (after the realism fixes)"
 }

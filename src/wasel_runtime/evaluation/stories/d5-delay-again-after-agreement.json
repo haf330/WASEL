@@ -110,7 +110,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved (2026-11-15).",
+  "approval": "Owner-approved 2026-11-28 (\"Approve all five\") after the realism fixes.",
   "id": "d5-delay-again-after-agreement",
   "family": "delay",
   "entry": "delay",
@@ -151,5 +151,5 @@
   "company_observation": null,
   "play_script": "After the agreement is saved: `wait --hours 23`, then `step Delayed --holder driver --reason \"No Answer\" --detail \"Called at the agreed time; no answer.\"` and `poll`."
  },
- "approved_by": "owner, 2026-11-21: \"approved endings\""
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (after the realism fixes)"
 }
