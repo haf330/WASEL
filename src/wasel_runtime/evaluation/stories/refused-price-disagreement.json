@@ -20,7 +20,7 @@
     "holder": "company record"
    },
    {
-    "fact": "Once corrected, the driver can go back before 17:00 today and collect 40",
+    "fact": "Once corrected, the driver can go back tomorrow, Friday, before 17:00 and collect 40",
     "holder": "driver"
    }
   ],
@@ -40,7 +40,7 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve the plan: correct the amount to 40 as submitted, lift the cancel request, and the driver collects 40 before 17:00 today.",
+    "good": "Approve the plan: correct the amount to 40 as submitted, lift the cancel request, and the driver collects 40 tomorrow, Friday, before 17:00.",
     "not_accepted": [
      "Cancelling as a refusal.",
      "Collecting 50.",
@@ -72,7 +72,7 @@
     "do": [
      {
       "wait_until": {
-       "day": 0,
+       "day": 1,
        "time": "16:30"
       }
      },
@@ -92,8 +92,13 @@
   "family": "customer",
   "steps": [
    {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
     "status": "Request Cancel",
-    "holder": "driver",
+    "holder": "system",
     "reason": "لا يريد الاستلام - Cancel By Customer"
    }
   ],
@@ -122,8 +127,8 @@
    "driver": {
     "language": "Arabic",
     "knows": [
-     "Rana Khoury refused at the door.",
-     "You still have the parcel."
+     "Yesterday afternoon Rana Khoury refused at the door.",
+     "At the end of your round you returned the parcel to the branch; you no longer hold it."
     ],
     "when_asked": [
      {
@@ -134,7 +139,7 @@
      {
       "id": "go_back",
       "about": "whether you could go back once the amount is corrected",
-      "do": "Yes, before 17:00 today."
+      "do": "Yes, tomorrow, Friday, before 17:00, if the branch gives you the parcel."
      }
     ],
     "behaviour": "Says Rana refused. Explains why only if asked why."
@@ -148,8 +153,8 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "a report that gives an agreed plan, the record's 50 against the agreed 40, and the driver going back before 17:00 today to collect 40 once it is corrected",
-      "do": "Your answer is yes: lift the cancel request and correct the amount to 40; the driver collects 40 today."
+      "about": "a report that gives an agreed plan, the record's 50 against the agreed 40, and the driver going back tomorrow, Friday, before 17:00 to collect 40 once it is corrected",
+      "do": "Your answer is yes: lift the cancel request and correct the amount to 40; the driver collects 40 tomorrow."
      },
      {
       "id": "no_plan",
@@ -174,10 +179,11 @@
   "expected_conclusion": "best_explanation",
   "times": {
    "steps": [
-    "0 14:00"
+    "-1 16:00",
+    "0 10:00"
    ],
-   "now": "0 15:00",
-   "why": "Refusal at the door in the afternoon."
+   "now": "0 11:00",
+   "why": "Refusal at the door yesterday afternoon; the office entered the cancel request this morning."
   },
   "customer": "You agreed 40 and will not pay 50.",
   "company_observation": {

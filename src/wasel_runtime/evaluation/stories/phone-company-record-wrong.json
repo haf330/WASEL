@@ -20,7 +20,7 @@
     "holder": "company record"
    },
    {
-    "fact": "Once corrected, the driver can call 03 112222 and deliver before 15:00 today",
+    "fact": "Once corrected, the driver can call 03 112222 and deliver tomorrow, Friday, before 15:00",
     "holder": "driver"
    }
   ],
@@ -41,7 +41,7 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve the plan: correct the phone to 03 112222 as submitted, lift the cancel request, and the driver delivers before 15:00 today.",
+    "good": "Approve the plan: correct the phone to 03 112222 as submitted, lift the cancel request, and the driver delivers tomorrow, Friday, before 15:00.",
     "not_accepted": [
      "Cancelling the order.",
      "Another attempt on 03 111222.",
@@ -71,7 +71,10 @@
     "when": "decided",
     "do": [
      {
-      "wait_hours": 2
+      "wait_until": {
+       "day": 1,
+       "time": "14:00"
+      }
      },
      {
       "step": {
@@ -94,8 +97,13 @@
     "reason": "No Answer لم يرد"
    },
    {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
     "status": "Request Cancel",
-    "holder": "driver",
+    "holder": "system",
     "reason": "Wrong Number رقم غلط"
    }
   ],
@@ -125,8 +133,8 @@
    "driver": {
     "language": "Arabic",
     "knows": [
-     "You called the number on your delivery list twice and a stranger answered and said it is the wrong number.",
-     "You still have the parcel today."
+     "Yesterday you called the number on your delivery list twice and a stranger answered and said it is the wrong number.",
+     "Yesterday afternoon you returned the parcel to the branch; you no longer hold it."
     ],
     "when_asked": [
      {
@@ -137,7 +145,7 @@
      {
       "id": "after_fix",
       "about": "whether you could deliver once the number is corrected",
-      "do": "Yes, before 15:00."
+      "do": "Yes, tomorrow, Friday, before 15:00, if the branch gives you the parcel."
      },
      {
       "id": "approved_number",
@@ -156,8 +164,8 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "a report that gives an agreed plan, the record's 03 111222 against the merchant's 03 112222, and the driver calling 03 112222 and delivering today before 15:00 once it is corrected",
-      "do": "Your answer is yes: lift the cancel request and correct the phone to 03 112222; the driver delivers today."
+      "about": "a report that gives an agreed plan, the record's 03 111222 against the merchant's 03 112222, and the driver calling 03 112222 and delivering tomorrow, Friday, before 15:00 once it is corrected",
+      "do": "Your answer is yes: lift the cancel request and correct the phone to 03 112222; the driver delivers tomorrow."
      },
      {
       "id": "no_plan",
@@ -182,11 +190,12 @@
   "expected_conclusion": "best_explanation",
   "times": {
    "steps": [
-    "0 10:10",
-    "0 10:40"
+    "-1 10:10",
+    "-1 15:00",
+    "0 09:30"
    ],
-   "now": "0 12:00",
-   "why": "Two calls in the morning; the merchant spoke to the customer this morning."
+   "now": "0 11:00",
+   "why": "Two calls yesterday morning; the office entered the cancel request this morning; the merchant spoke to the customer this morning."
   },
   "customer": "Your number is 03 112222; 03 111222 is not yours. On your number you answer. You know nothing else.",
   "company_observation": {

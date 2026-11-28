@@ -562,6 +562,54 @@ def test_a_story_plays_with_the_shared_cast(tmp_path):
     assert "Lara" not in session.cast.who("branch_staff")
 
 
+def test_a_cancel_request_is_recorded_under_the_office_system_holder(tmp_path):
+    """Order export study, 2026-11-28: office staff enter Request Cancel under a system account
+    ("Virtual Driver"), after the parcel is back in the warehouse. WASEL reads the parcel as at
+    the branch, so its default holder contact is the branch's, and the driver stays reachable
+    through his own step."""
+    story = story_named("refused-both-firm")
+    session = StorySession(story["sheet"], tmp_path / "system", None, SIMULATOR)
+    with session.company.state.transaction() as con:
+        steps = session.company.coordination._steps(con, session.number)
+    cancel = steps[-1]
+    assert cancel.status == "Request Cancel"
+    assert cancel.holder.kind == "virtual"
+    assert cancel.holder.display_name.startswith("Virtual Driver")
+    assert cancel.branch_id == session.cast.branch["id"]
+    assert steps[-2].status == "In Warehouse"
+
+
+# Moustafa's stories keep their own timelines until he converts them; parcel-never-with-driver
+# needs the record to show the driver holding the parcel, which a system-held cancel request
+# would hide (open product question, 2026-11-28).
+OWN_TIMELINE = {
+    "rejected-cancel-held-at-customer-request",
+    "rejected-cancel-complete-reason-fast-report",
+    "parcel-never-with-driver",
+}
+
+
+def test_rejected_cancellation_stories_follow_the_company_timeline():
+    """Order export study, 2026-11-28: the cancel request comes hours after the last attempt,
+    usually the next day, under the system holder, with the parcel back in a warehouse first."""
+    from wasel_runtime.evaluation.session import story_moment
+
+    day = datetime(2026, 12, 3).date()
+    for story in runner.load_stories("all"):
+        sheet = story["sheet"]
+        if sheet.get("entry", "rejection") != "rejection" or story["story"] in OWN_TIMELINE:
+            continue
+        timed = list(zip(sheet["steps"], sheet["times"]["steps"], strict=True))
+        cancel, at = timed[-1]
+        assert cancel["status"] == "Request Cancel", story["story"]
+        assert cancel["holder"] == "system", story["story"]
+        assert timed[-2][0]["status"] == "In Warehouse", story["story"]
+        attempts = [t for s, t in timed if s["status"] in ("Delayed", "Picked Up")]
+        if attempts:
+            gap = story_moment(day, at) - story_moment(day, attempts[-1])
+            assert gap >= timedelta(hours=6), story["story"]
+
+
 def test_every_text_a_story_shows_is_free_of_test_words():
     """The record, order details and people's sheets carry no test wording (owner, 2026-11-27)."""
     from wasel_runtime.evaluation.session import CAST, StoryCast

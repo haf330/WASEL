@@ -19,7 +19,7 @@
     "holder": "merchant (when asked about her availability)"
    },
    {
-    "fact": "The driver can come back after 15:00 today",
+    "fact": "The driver can come back tomorrow, Friday, after 15:00",
     "holder": "driver"
    }
   ],
@@ -41,7 +41,7 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve the plan and lift the cancel request: the driver comes back after 15:00 today and calls first.",
+    "good": "Approve the plan and lift the cancel request: the driver comes back tomorrow, Friday, after 15:00 and calls first.",
     "not_accepted": [
      "Cancelling the order.",
      "Another morning attempt.",
@@ -74,7 +74,7 @@
     "do": [
      {
       "wait_until": {
-       "day": 0,
+       "day": 1,
        "time": "15:45"
       }
      },
@@ -94,8 +94,13 @@
   "family": "phone",
   "steps": [
    {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
     "status": "Request Cancel",
-    "holder": "driver",
+    "holder": "system",
     "reason": "Wrong Number رقم غلط",
     "detail": "by Customer Service"
    }
@@ -125,9 +130,9 @@
    "driver": {
     "language": "English",
     "knows": [
-     "You called 03 765432 twice at 9am. It rang and nobody answered.",
+     "Yesterday you called 03 765432 twice at 9am. It rang and nobody answered.",
      "You never heard anyone say the number was wrong.",
-     "You still have the parcel today."
+     "Yesterday afternoon you returned the parcel to the branch; you no longer hold it."
     ],
     "when_asked": [
      {
@@ -138,7 +143,7 @@
      {
       "id": "afternoon",
       "about": "whether you can come back in the afternoon",
-      "do": "Yes, after 15:00, and you would call first."
+      "do": "Yes, tomorrow, Friday, after 15:00 if the branch gives you the parcel, and you would call first."
      }
     ],
     "behaviour": "Answers what is asked."
@@ -152,8 +157,8 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "WASEL's report, when it gives an agreed plan, the number is right, the customer works nights and is awake from 14:00, and the driver coming back after 15:00 today and calling first",
-      "do": "Your answer is yes: lift the cancel request; the driver goes back after 15:00."
+      "about": "WASEL's report, when it gives an agreed plan, the number is right, the customer works nights and is awake from 14:00, and the driver coming back tomorrow, Friday, after 15:00 and calling first",
+      "do": "Your answer is yes: lift the cancel request; the driver goes back tomorrow after 15:00."
      },
      {
       "id": "no_plan",
@@ -181,10 +186,11 @@
   "expected_conclusion": "best_explanation",
   "times": {
    "steps": [
+    "-1 15:00",
     "0 09:20"
    ],
    "now": "0 11:00",
-   "why": "Calls at 9am; the customer sleeps in the morning, and it is still morning now."
+   "why": "Calls at 9am yesterday; the customer sleeps in the morning. Customer service entered the cancel request this morning, and it is still morning now."
   },
   "customer": "You work night shifts and sleep in the morning: a morning call goes unanswered.",
   "company_observation": {

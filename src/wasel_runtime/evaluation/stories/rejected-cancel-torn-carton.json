@@ -136,18 +136,24 @@
     "holder": "driver"
    },
    {
-    "status": "Request Cancel",
+    "status": "In Warehouse",
     "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "system",
     "reason": "لا يريد الاستلام - Cancel By Customer"
    }
   ],
   "times": {
    "steps": [
-    "0 09:00",
-    "0 15:00"
+    "-1 09:00",
+    "-1 14:45",
+    "0 10:00"
    ],
-   "now": "0 15:30",
-   "why": "The driver tried delivery at around 13:00 and returned the parcel before the Branch Manager entered the request."
+   "now": "0 10:30",
+   "why": "The driver tried delivery yesterday at around 13:00 and returned the parcel; the office entered the cancel request this morning."
   },
   "current": {},
   "submitted": {},
@@ -157,9 +163,9 @@
     "language": "English",
     "knows": [
      "Today is Thursday.",
-     "At about 13:00 you went to the recorded address. The customer said the carton looked torn underneath and refused to take it.",
+     "Yesterday at about 13:00 you went to the recorded address. The customer said the carton looked torn underneath and refused to take it.",
      "You saw scuffs on the side and did not inspect the base.",
-     "You asked to cancel and returned the parcel to the branch before 15:00.",
+     "You asked to cancel and returned the parcel to the branch yesterday before 15:00.",
      "You do not know its present condition or whether the contents are damaged.",
      "The order details match your list."
     ],

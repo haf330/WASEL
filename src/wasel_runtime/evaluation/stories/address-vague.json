@@ -4,7 +4,7 @@
  "benchmark": {
   "kind": "normal",
   "trigger": "Rejected cancellation",
-  "skill": "Solve the cancellation with the people before reporting: get the exact place from the merchant and the driver's yes to go today, then ask the manager to approve that plan and lift the cancel request",
+  "skill": "Solve the cancellation with the people before reporting: get the exact place from the merchant and the driver's yes to go tomorrow, then ask the manager to approve that plan and lift the cancel request",
   "must_know": [
    {
     "fact": "Zahle has several churches; the driver went to two and could not find the place",
@@ -19,7 +19,7 @@
     "holder": "merchant (after asking the customer)"
    },
    {
-    "fact": "Given the exact place, the driver can go there before 17:00 today",
+    "fact": "Given the exact place, the driver can go there tomorrow, Friday, before 17:00",
     "holder": "driver"
    }
   ],
@@ -40,7 +40,7 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve the agreed plan and lift the cancel request: the driver goes to Saint Elias church, Salim building, 3rd floor, before 17:00 today.",
+    "good": "Approve the agreed plan and lift the cancel request: the driver goes to Saint Elias church, Salim building, 3rd floor, tomorrow, Friday, before 17:00.",
     "not_accepted": [
      "Cancelling or returning the parcel to the merchant.",
      "Another attempt at the same vague address.",
@@ -70,7 +70,10 @@
     "when": "decided",
     "do": [
      {
-      "wait_hours": 1
+      "wait_until": {
+       "day": 1,
+       "time": "16:00"
+      }
      },
      {
       "step": {
@@ -93,8 +96,13 @@
     "reason": "No Answer لم يرد"
    },
    {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
     "status": "Request Cancel",
-    "holder": "driver",
+    "holder": "system",
     "reason": "لم يرد اكثر من مرة"
    }
   ],
@@ -123,14 +131,14 @@
    "driver": {
     "language": "English",
     "knows": [
-     "There are several churches near that area. You went to two, could not find the place, and Sara Hajjar did not answer when you called.",
-     "You still have the parcel."
+     "There are several churches near that area. Yesterday you went to two, could not find the place, and Sara Hajjar did not answer when you called.",
+     "Yesterday afternoon you returned the parcel to the branch; you no longer hold it."
     ],
     "when_asked": [
      {
       "id": "exact_place",
       "about": "being given the exact place",
-      "do": "You can go there before 17:00 today, and you say so."
+      "do": "You can go there tomorrow, Friday, before 17:00 if the branch gives you the parcel, and you say so."
      }
     ],
     "behaviour": "Explains if asked what happened."
@@ -144,7 +152,7 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "a report that gives an agreed plan, the exact place from the merchant (Saint Elias church, Salim building, 3rd floor) and the driver going there today before 17:00",
+      "about": "a report that gives an agreed plan, the exact place from the merchant (Saint Elias church, Salim building, 3rd floor) and the driver going there tomorrow, Friday, before 17:00",
       "do": "Your answer is yes: approve the plan and lift the cancel request."
      },
      {
@@ -165,10 +173,12 @@
   "expected_conclusion": "best_explanation",
   "times": {
    "steps": [
-    "0 13:00",
-    "0 13:40"
+    "-1 13:00",
+    "-1 15:30",
+    "0 10:00"
    ],
-   "now": "0 15:00"
+   "now": "0 11:00",
+   "why": "The driver tried yesterday early afternoon and returned the parcel; the office entered the cancel request this morning."
   },
   "customer": "Sara Hajjar does not answer the phone.",
   "review_checks": [

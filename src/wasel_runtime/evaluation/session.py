@@ -106,6 +106,14 @@ class StoryCast:
                 reference=f"line-{self.picked['branch']}-{self.picked['delivery_branch']}",
                 display_name=line,
             ),
+            # Order export study, 2026-11-28: office staff enter Request Cancel and Canceled
+            # under a system account the record calls "Virtual Driver", never the driver's.
+            # Simulated: the reference and wording are ours.
+            "system": ParcelHolder(
+                kind="virtual",
+                reference=f"virtual-driver-{self.picked['branch']}",
+                display_name="Virtual Driver (office account)",
+            ),
         }
 
     def branch_of(self, holder: str) -> str:

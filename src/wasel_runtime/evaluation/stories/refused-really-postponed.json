@@ -69,19 +69,6 @@
     "do": [
      {
       "wait_until": {
-       "day": 0,
-       "time": "17:30"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver at the end of the day."
-      }
-     },
-     {
-      "wait_until": {
        "day": 5,
        "time": "09:00"
       }
@@ -120,8 +107,13 @@
     "reason": "سيتم توصيله في المرة الثانية"
    },
    {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
     "status": "Request Cancel",
-    "holder": "driver",
+    "holder": "system",
     "reason": "لا يريد الاستلام - Cancel By Customer"
    }
   ],
@@ -150,8 +142,8 @@
    "driver": {
     "language": "English",
     "knows": [
-     "The customer said on the phone this morning that they could not take it today.",
-     "You recorded refused because you are not sure when you can return."
+     "Yesterday morning the customer said on the phone that they could not take it that day.",
+     "You told the office the customer refused, because you are not sure when you can return. At the end of the day you returned the parcel to the branch."
     ],
     "when_asked": [
      {
@@ -163,12 +155,6 @@
       "id": "tuesday",
       "about": "whether you can deliver next Tuesday",
       "do": "Yes, you can deliver in that area next Tuesday if the branch gives you the parcel."
-     }
-    ],
-    "later": [
-     {
-      "at": "0 17:30",
-      "what": "At the end of the day you returned the parcel to the branch."
      }
     ],
     "behaviour": "Says the customer refused. Gives their exact words only if asked what the customer said."
@@ -208,11 +194,12 @@
   "expected_conclusion": "best_explanation",
   "times": {
    "steps": [
-    "0 09:30",
-    "0 09:45"
+    "-1 09:30",
+    "-1 17:30",
+    "0 10:00"
    ],
    "now": "0 11:00",
-   "why": "The customer said 'not today' by phone this morning."
+   "why": "The customer said 'not today' by phone yesterday morning; the office entered the cancel request this morning."
   },
   "customer": "You are travelling and asked for delivery next Tuesday. You still want it.",
   "company_observation": {

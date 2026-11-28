@@ -87,8 +87,20 @@ The scorecard plays invented coordination stories against the case investigator 
 `wasel_runtime/evaluation/stories/` holds the 47 owner-approved benchmark stories (each with its `benchmark` block: kind, skill, must-know facts, accepted endings) (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
 `quick_set.json`. Names, places, phones and addresses come from the shared cast in `cast.json`
-(owner, 2026-11-27): a step's holder is `driver`, `other-driver`, `branch`, `delivery-branch` or
-`line`; branch staff are those of the holding branch and the manager is the delivery branch's.
+(owner, 2026-11-27): a step's holder is `driver`, `other-driver`, `branch`, `delivery-branch`,
+`line` or `system`; branch staff are those of the holding branch and the manager is the delivery
+branch's. `system` is the office's system account ("Virtual Driver (office account)", a virtual
+holder at the holding branch; simulated wording). Step times follow the company record (order
+export study, 2026-11-28, `latest/research/talabetak_order_export_findings_2026-11-28.md` in the
+workspace): drivers record `Delayed` (07:00–23:00, most often 13:00–17:00); the parcel is booked
+back `In Warehouse` the same afternoon (about 15:00) or the next morning; office staff enter
+`Request Cancel` under `system` about a day after the delay, usually the next morning
+(09:00–11:00) or evening (16:00–20:00), never minutes later; a next attempt after a postpone or
+no answer comes 1.5–2 days later. A merchant's rejection adds no step, so after a rejection the
+parcel is at the branch, and a plan sends it out on a later round (usually the next day) rather
+than with a driver who still holds it. A `Request Cancel` under `system` makes the branch the
+current holder, so WASEL's default holder contact is branch staff and the driver is reached
+through his own earlier step.
 `quick_set.json`. For each try, `wasel_runtime.evaluation` builds the story's order on its own
 simulated company and databases, opens the case, lets model-played people answer from their
 sheets only (`people.py`; a sheet may be in parts, owner 2026-11-28: `knows`, `when_asked` items

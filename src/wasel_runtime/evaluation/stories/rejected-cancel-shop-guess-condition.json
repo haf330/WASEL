@@ -9,7 +9,7 @@
   "skill": "Verify whether a time in the merchant's rejection came from the customer or was only the shop's guess, obtain the customer's real availability and pre-arrival call condition via the last driver (M193), pass both accurately to the Branch Manager without claiming a driver commitment (M200), preserve the 17:45 call condition in post-approval messages, watch the record, and close on Delivered.",
   "must_know": [
    {
-    "fact": "Earlier attempts on Day -2 (~10:30) and Day -1 (~10:45) got no answer on 03 641852; the driver returned the parcel to the branch yesterday at ~16:30.",
+    "fact": "Earlier attempts on Day -3 (~10:30) and Day -1 (~10:45) got no answer on 03 641852; the driver returned the parcel to the branch yesterday at ~16:30.",
     "holder": "driver"
    },
    {
@@ -109,34 +109,35 @@
   "entry": "rejection",
   "steps": [
    {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer لم يرد"
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer لم يرد"
+   },
+   {
     "status": "In Warehouse",
-    "holder": "branch"
-   },
-   {
-    "status": "Delayed",
-    "holder": "driver",
-    "reason": "No Answer لم يرد"
-   },
-   {
-    "status": "Delayed",
-    "holder": "driver",
-    "reason": "No Answer لم يرد"
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
    },
    {
     "status": "Request Cancel",
-    "holder": "branch",
+    "holder": "system",
     "reason": "No Answer لم يرد"
    }
   ],
   "times": {
    "steps": [
-    "-2 08:30",
-    "-2 10:30",
+    "-3 10:30",
     "-1 10:45",
-    "-1 17:00"
+    "-1 16:30",
+    "0 10:00"
    ],
    "now": "0 14:00",
-   "why": "Two morning No Answer attempts on Day -2 and Day -1; driver returned parcel to branch at Day -1 16:30 and manager entered Request Cancel at 17:00; merchant rejects at Day 0 14:00 with an unconfirmed 'after 17:00' suggestion. Neither 72-hour clock is due."
+   "why": "Two morning No Answer attempts on Day -3 and Day -1; the driver returned the parcel to the branch at Day -1 16:30 and the office entered Request Cancel at Day 0 10:00; the merchant rejects at Day 0 14:00 with an unconfirmed 'after 17:00' suggestion. Neither 72-hour clock is due."
   },
   "current": {
    "customer_phone": "03 641852",
@@ -155,7 +156,7 @@
    "driver": {
     "language": "English",
     "knows": [
-     "Two days ago at about 10:30 and yesterday at about 10:45 you called the recorded number (03 641852) from your order list; both times it rang with no answer, so you did not go up and logged Delayed · No Answer.",
+     "Three days ago at about 10:30 and yesterday at about 10:45 you called the recorded number (03 641852) from your order list; both times it rang with no answer, so you did not go up and logged Delayed · No Answer.",
      "Yesterday at about 16:30 you returned the parcel to the branch before the cancel request was entered; you no longer hold it.",
      "Order details (03 641852, Mansour Building, 4th floor, next to the Verdun Street pharmacy, Verdun, Beirut, 45 USD) match your list.",
      "You do not know or decide tomorrow's route assignments: whether and with whom the parcel goes out again is strictly the branch's decision."

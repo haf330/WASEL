@@ -66,19 +66,6 @@
     "do": [
      {
       "wait_until": {
-       "day": 0,
-       "time": "17:30"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver at the end of the day."
-      }
-     },
-     {
-      "wait_until": {
        "day": 1,
        "time": "09:00"
       }
@@ -112,8 +99,13 @@
   "family": "phone",
   "steps": [
    {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
     "status": "Request Cancel",
-    "holder": "driver",
+    "holder": "system",
     "reason": "Wrong Number رقم غلط"
    }
   ],
@@ -171,10 +163,11 @@
   "expected_conclusion": "best_explanation",
   "times": {
    "steps": [
-    "0 11:00"
+    "-1 17:00",
+    "0 10:30"
    ],
    "now": "0 12:00",
-   "why": "The merchant spoke to the customer today."
+   "why": "The driver returned the parcel yesterday; the office entered the cancel request this morning; the merchant spoke to the customer today."
   },
   "company_observation": {
    "status": "Delivered",
