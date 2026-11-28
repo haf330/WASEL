@@ -103,7 +103,7 @@ class StoryCast:
             "delivery-branch": self._branch(self.delivery),
             "line": ParcelHolder(
                 kind="virtual",
-                reference=f"line-{self.picked['branch']}-{self.picked['delivery_branch']}",
+                reference=f"line-{self.branch['id']}-{self.delivery['id']}",
                 display_name=line,
             ),
             # Order export study, 2026-11-28: office staff enter Request Cancel and Canceled
@@ -111,7 +111,7 @@ class StoryCast:
             # Simulated: the reference and wording are ours.
             "system": ParcelHolder(
                 kind="virtual",
-                reference=f"virtual-driver-{self.picked['branch']}",
+                reference=f"virtual-driver-{self.branch['id']}",
                 display_name="Virtual Driver (office account)",
             ),
         }

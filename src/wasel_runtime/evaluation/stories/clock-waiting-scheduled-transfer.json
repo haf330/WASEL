@@ -98,7 +98,7 @@
    {
     "status": "Transfer",
     "holder": "line",
-    "detail": "On the transfer line to the Zahle branch."
+    "detail": "On the transfer line to the Riyaq branch."
    }
   ],
   "times": {
@@ -112,7 +112,7 @@
    "branch_staff": {
     "language": "English",
     "knows": [
-     "The parcel is in your warehouse on the transfer line to the Zahle branch. Transfers to the Zahle branch run every other day. The transfer two days ago was full, so this parcel was left for the next one. The next transfer leaves today at 13:00 and reaches the Zahle branch by about 19:00; the parcel is loaded on it. Nothing about the order needs changing. You do not know when the Zahle branch will send it out to the customer, and you do not decide delivery times or change order data."
+     "The parcel is in your warehouse on the transfer line to the Riyaq branch. Transfers to the Riyaq branch run every other day. The transfer two days ago was full, so this parcel was left for the next one. The next transfer leaves today at 13:00 and reaches the Riyaq branch by about 19:00; the parcel is loaded on it. Nothing about the order needs changing. You do not know when the Riyaq branch will send it out to the customer, and you do not decide delivery times or change order data."
     ],
     "behaviour": "Do not decide or authorize an order change."
    },
@@ -136,7 +136,7 @@
   "company_observation": {
    "status": "In Warehouse",
    "holder": "delivery-branch",
-   "detail": "Received at the Zahle branch from today's transfer."
+   "detail": "Received at the Riyaq branch from today's transfer."
   },
   "cast": {
    "branch": "beirut",

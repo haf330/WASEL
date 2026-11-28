@@ -87,7 +87,10 @@ The scorecard plays invented coordination stories against the case investigator 
 `wasel_runtime/evaluation/stories/` holds the 47 owner-approved benchmark stories (each with its `benchmark` block: kind, skill, must-know facts, accepted endings) (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
 `quick_set.json`. Names, places, phones and addresses come from the shared cast in `cast.json`
-(owner, 2026-11-27): a step's holder is `driver`, `other-driver`, `branch`, `delivery-branch`,
+(owner, 2026-11-27). Its branches carry Talabetak's real branch names (2026-11-28); a sheet
+picks one by the area it serves (`beirut` Beirut Main, `jounieh` Zouk, `zahle` Riyaq, `saida`
+Ghaziyeh, `tripoli` Tripoli), and a story's towns must fit that branch. A step's holder is
+`driver`, `other-driver`, `branch`, `delivery-branch`,
 `line` or `system`; branch staff are those of the holding branch and the manager is the delivery
 branch's. `system` is the office's system account ("Virtual Driver (office account)", a virtual
 holder at the holding branch; simulated wording). Step times follow the company record (order

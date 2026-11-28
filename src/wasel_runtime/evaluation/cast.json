@@ -1,5 +1,5 @@
 {
- "about": "The shared simulated cast every story plays with (owner, 2026-11-27). All names, numbers and addresses are made up; none is a real person, shop or customer. A story picks its people and places in its sheet's `cast`; whatever it leaves out uses `defaults`.",
+ "about": "The shared simulated cast every story plays with (owner, 2026-11-27). Branch names are Talabetak's real branches (owner, 2026-11-28); each key names the area the branch serves. All people, shops, numbers and addresses are made up; none is a real person, shop or customer. A story picks its people and places in its sheet's `cast`; whatever it leaves out uses `defaults`.",
  "defaults": {
   "branch": "beirut",
   "delivery_branch": "beirut",
@@ -10,26 +10,26 @@
  },
  "branches": {
   "beirut": {
-   "id": "branch-beirut",
-   "name": "Beirut warehouse",
+   "id": "branch-beirut-main",
+   "name": "Beirut Main branch",
    "manager": {"name": "Karim Azar", "reference": "synthetic:manager-beirut"},
    "staff": {"name": "Nour Harb", "reference": "synthetic:staff-beirut"}
   },
   "jounieh": {
-   "id": "branch-jounieh",
-   "name": "Jounieh branch",
+   "id": "branch-zouk",
+   "name": "Zouk branch",
    "manager": {"name": "Samir Aoun", "reference": "synthetic:manager-jounieh"},
    "staff": {"name": "Joelle Azzi", "reference": "synthetic:staff-jounieh"}
   },
   "zahle": {
-   "id": "branch-zahle",
-   "name": "Zahle branch",
+   "id": "branch-riyaq",
+   "name": "Riyaq branch",
    "manager": {"name": "Ziad Nassar", "reference": "synthetic:manager-zahle"},
    "staff": {"name": "Lara Abi Rached", "reference": "synthetic:staff-zahle"}
   },
   "saida": {
-   "id": "branch-saida",
-   "name": "Saida branch",
+   "id": "branch-ghaziyeh",
+   "name": "Ghaziyeh branch",
    "manager": {"name": "Hiba Sleiman", "reference": "synthetic:manager-saida"},
    "staff": {"name": "Nadim Bechara", "reference": "synthetic:staff-saida"}
   },

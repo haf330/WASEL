@@ -545,17 +545,17 @@ def test_a_story_plays_with_the_shared_cast(tmp_path):
     with session.company.state.transaction() as con:
         steps = session.company.coordination._steps(con, session.number)
     assert [s.holder.display_name for s in steps] == [
-        "Beirut warehouse",
-        "Beirut warehouse to Zahle branch transfer line",
+        "Beirut Main branch",
+        "Beirut Main branch to Riyaq branch transfer line",
     ]
-    assert {s.branch_id for s in steps} == {"branch-beirut"}
+    assert {s.branch_id for s in steps} == {"branch-beirut-main"}
     contacts = session.cast.contacts()
     assert (
-        session.policy.branch_staff_for("branch-beirut").recipient_reference
+        session.policy.branch_staff_for("branch-beirut-main").recipient_reference
         == (contacts["branch_staff"])
     )
     assert (
-        session.policy.branch_manager_for("branch-zahle").recipient_reference
+        session.policy.branch_manager_for("branch-riyaq").recipient_reference
         == (contacts["branch_manager"])
     )
     assert session.cast.details()["customer_name"] == "Sara Hajjar"

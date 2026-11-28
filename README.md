@@ -95,8 +95,9 @@ calls. In the local demo above the playground needs no sign-in.
 The scorecard plays 47 invented stories (late deliveries, refusals, wrong numbers, delays)
 against the agent, with model-played people who answer only from their private story sheet,
 and checks how each case ended and how it got there.
-Every story uses one shared, made-up cast (`src/wasel_runtime/evaluation/cast.json`): five
-branches, each with a manager and a staff contact, six drivers, three shops and six customers,
+Every story uses one shared cast (`src/wasel_runtime/evaluation/cast.json`): five of
+Talabetak's real branches (Beirut Main, Zouk, Riyaq, Ghaziyeh, Tripoli), each with a made-up
+manager and staff contact, six drivers, three shops and six customers,
 so the record reads like a normal case. A story picks its people and places in its sheet's
 `cast` (`branch`, `delivery_branch`, `driver`, `other_driver`, `customer`, `merchant`); anything
 left out uses the Beirut defaults.
