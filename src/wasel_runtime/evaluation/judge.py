@@ -727,11 +727,11 @@ def main(argv=None) -> int:
         if args.command == "grade":
             print("Nothing was sent. Add --live to make the paid calls.")
         return 0
-    settings.require_live_ready()
     if args.env_file.is_file():
         from wasel_runtime.geography.settings import load_credentials_file
 
         load_credentials_file(args.env_file)
+    settings.require_live_ready()
     if not os.environ.get("OPENROUTER_API_KEY"):
         raise SystemExit("Missing OPENROUTER_API_KEY (set it or pass --env-file).")
     output = args.output or _base(args.run)
