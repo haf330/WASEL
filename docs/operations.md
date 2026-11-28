@@ -125,6 +125,20 @@ never part of pass/fail. A story's `must_say` and `must_not_say` points are plai
 message to the manager) or `{"report": n, "say": ...}` (only report n, so a first report is not
 graded against facts learned later).
 
+### Played-people fairness check (informational)
+
+`python -m wasel_runtime.evaluation.fairness` (2026-11-28) checks each played person of a finished
+run against their own sheet: one call per person per play (instructions in `fairness_prompt.md`,
+settings `examples/scorecard-judge.toml` unless `--settings` names others). It reads only that
+person's sheet (the story's current file) and their own messages with WASEL, numbered with local
+times; for a sheet in parts each reply lists the `later` events that had happened by then, worked
+out by code, and WASEL messages never answered are listed. Faults are `invented`, `withheld`,
+`behaviour`, `contradicted` and `silent`, each with a message number and an exact quote (and a
+sheet quote for `withheld`, `behaviour` and `contradicted`); code drops a fault whose quote is not
+there. A kept critical fault makes the person, and the play, `unfair`. `list` and `check` without
+`--live` show the people and an upper-bound cost and make no calls; `check --live` writes
+`fairness.json` and `fairness_summary.md` to the run folder. Never gating.
+
 ### Checklist judge (informational)
 
 `python -m wasel_runtime.evaluation.judge` grades a finished run's plays against the owner's

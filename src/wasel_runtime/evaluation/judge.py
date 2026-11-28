@@ -341,6 +341,9 @@ class ChecklistJudge:
     """Grades saved plays via OpenRouter, or an injected stand-in model for tests
     (`model_fn(system, user) -> (raw, cost_usd, usage)`)."""
 
+    schema = JUDGE_SCHEMA
+    schema_name = "play_grade"
+
     def __init__(
         self,
         settings: GeoSettings,
@@ -406,7 +409,11 @@ class ChecklistJudge:
             trust_env=False, follow_redirects=False, transport=self.transport
         ) as client:
             model = OpenRouterModel(
-                JsonHTTP(client), key, self.endpoint, schema=JUDGE_SCHEMA, schema_name="play_grade"
+                JsonHTTP(client),
+                key,
+                self.endpoint,
+                schema=self.schema,
+                schema_name=self.schema_name,
             )
             raw = await model.complete(
                 [{"role": "system", "content": system}, {"role": "user", "content": user}],

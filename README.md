@@ -123,6 +123,16 @@ uv run python -m wasel_runtime.evaluation.judge grade data/evaluation/<run> --li
 uv run python -m wasel_runtime.evaluation.judge compare --human human.md --judge judge_grades.json
 ```
 
+The fairness check reads one played person at a time against their sheet and marks a play
+unfair (replay it, do not count it) when a person made up a fact, held back what the sheet gives,
+broke their behaviour or went silent. It is informational too; `list` and `check` without `--live`
+are free:
+
+```sh
+uv run python -m wasel_runtime.evaluation.fairness list data/evaluation/<run>
+uv run python -m wasel_runtime.evaluation.fairness check data/evaluation/<run> --live
+```
+
 `--story-folder <dir>` plays sheets from another folder. `--saved-order` is an experiment
 switch, off by default. It lets the agent's order-details read also show WASEL's saved order
 from the sheet's `saved_order`, labelled as not proof. `--saved-order at-start` also puts it in
