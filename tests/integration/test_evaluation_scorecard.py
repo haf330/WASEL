@@ -51,10 +51,12 @@ class People:
     def can_reply(self):
         return self.replies < self.max_replies
 
-    async def answer(self, role, sheet, conversation, now, known_on=None):
+    async def answer(self, role, sheet, conversation, now, known_on=None, done=()):
         self.replies += 1
         self.roles.append(role)
-        self.seen.append({"role": role, "now": now, "known_on": known_on})
+        self.seen.append(
+            {"role": role, "now": now, "known_on": known_on, "done": done, "said": conversation}
+        )
         return self.lines.get(role)
 
 
@@ -699,3 +701,39 @@ def test_played_people_act_when_their_sheet_says_what_they_do_if_asked():
     # people do it and report, instead of answering "I haven't asked yet".
     assert "do it now and say in this reply what you learned" in played.PROMPT
     assert "Never answer that with \"I haven't" in played.PROMPT
+
+
+def test_people_with_sheets_in_parts_get_timed_messages_and_keep_what_they_did(
+    tmp_path, monkeypatch
+):
+    """Loop rework (owner, 2026-11-28: "Yes, start with 5"): code keeps what a played person has
+    done and gives each message its time, so the model need not work either out."""
+    story = story_named("self-home-after-five")
+    sessions = []
+
+    class Kept(runner.StorySession):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            sessions.append(self)
+
+    class InParts(People):
+        last_used = ()
+
+        async def answer(self, role, sheet, conversation, now, known_on=None, done=()):
+            self.last_used = ("after_five",) if role == "Parcel holder" else ()
+            return await super().answer(role, sheet, conversation, now, known_on, done)
+
+    monkeypatch.setattr(runner, "StorySession", Kept)
+    models = Models()
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("parcel_holder", "Can you come after 17:00?")]),
+    )
+    models.m["decide"].default = step("wait")
+    people = InParts({"Parcel holder": "Yes, at 17:30 today."})
+    play(story, tmp_path, models, people)
+    driver = [seen for seen in people.seen if seen["role"] == "Parcel holder"]
+    assert driver[0]["done"] == ()
+    first = driver[0]["said"][-1]
+    assert set(first) == {"at", "ago", "wasel_said"} and first["at"].startswith("Thursday")
+    assert sessions[0].done == {"driver": ["after_five"]}

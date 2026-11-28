@@ -320,6 +320,29 @@ class StoryMessaging(RecordingMessagingAdapter):
         )
 
 
+def _said(message, now: datetime, *, timed: bool) -> dict:
+    """One message as a played person reads it. For a sheet in parts each carries its local time
+    and how long ago it was, worked out by code."""
+    inbound = isinstance(message, InboundMessage)
+    entry = {"you_said": message.text} if inbound else {"wasel_said": message.request.text}
+    if timed:
+        at = message.received_at if inbound else message.claimed_at
+        entry = {"at": local_now(at), "ago": _ago(now - at)} | entry
+    return entry
+
+
+def _ago(gap: timedelta) -> str:
+    minutes = max(int(gap.total_seconds() // 60), 0)
+    if minutes < 1:
+        return "just now"
+    hours, minutes = divmod(minutes, 60)
+    days, hours = divmod(hours, 24)
+    parts = (
+        [f"{days}d"] * bool(days) + [f"{hours}h"] * bool(hours) + [f"{minutes}m"] * bool(minutes)
+    )
+    return " ".join(parts) + " ago"
+
+
 class StorySession:
     """One story's simulated company, case store and message threads.
 
@@ -344,6 +367,8 @@ class StorySession:
         self.replies: list[dict] = []
         self.people_cost = Decimal(0)
         self.people_replies = 0
+        # What each played person has done in this play: the `when_asked` ids of a sheet in parts.
+        self.done: dict[str, list[str]] = {}
 
     @property
     def case_id(self) -> UUID | None:
@@ -468,7 +493,23 @@ class StorySession:
         # what the customer says when the driver calls; the customer is never a contact.
         if self.sheet.get("customer") and "driver" in people:
             people["driver"] = people["driver"] | {"customer": self.sheet["customer"]}
+        if "driver" in people and "knows" in people["driver"]:
+            people["driver"] = people["driver"] | {"plays_driver": True}
         return {"branch_manager": MANAGER_SHEET} | people
+
+    def sheet_now(self, sheet: dict, now: datetime) -> dict:
+        """A sheet in parts as the person holds it at `now`: only the `later` events whose time
+        has come, each with its local time. Code works out time, so the played person never
+        reads a future event or guesses whether it has happened (loop rework, 2026-11-28)."""
+        if "knows" not in sheet:
+            return sheet
+        day = self.started.astimezone(BEIRUT).date()
+        happened = []
+        for event in sheet.get("later", ()):
+            moment = story_moment(day, event["at"])
+            if moment <= now:
+                happened.append({"at": local_now(moment), "what": event["what"]})
+        return sheet | {"later": happened}
 
     def waiting_for(self):
         """(role, messages) for each person whose latest thread message is WASEL's and not yet
@@ -499,19 +540,23 @@ class StorySession:
             self.handled.add(last)
             if sheet is None or sheet.get("silent"):
                 continue
-            conversation = [
-                {"you_said": m.text}
-                if isinstance(m, InboundMessage)
-                else {"wasel_said": m.request.text}
-                for m in messages
-            ]
+            now = self.company.state.now()
+            layered = "knows" in sheet
+            conversation = [_said(m, now, timed=layered) for m in messages]
+            extra = {"done": tuple(self.done.get(role, ()))} if layered else {}
             text = await people.answer(
                 LABELS[role],
-                sheet | {"who": self.cast.who(role)},
+                self.sheet_now(sheet, now) | {"who": self.cast.who(role)},
                 conversation,
-                local_now(self.company.state.now()),
+                local_now(now),
                 known_on=local_now(self.started),
+                **extra,
             )
+            if layered:
+                used = getattr(people, "last_used", ())
+                self.done.setdefault(role, []).extend(
+                    i for i in used if i not in self.done.get(role, ())
+                )
             self.people_replies = people.replies
             self.people_cost += people.cost
             people.cost = Decimal(0)

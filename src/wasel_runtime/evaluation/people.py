@@ -67,6 +67,146 @@ SCHEMA = {
 }
 
 
+# Loop rework, people part (owner, 2026-11-28: "Yes, start with 5"). A sheet in parts: what the
+# person knows (`knows`), what they do or say only when asked (`when_asked`, each with an id),
+# what happens to them later (`later`, each at a story time), and how they behave. Code, not the
+# model, keeps what they have already done and which later events have happened, and hides the
+# rest, so the played person never has to work out time or remember their own actions. Sheets
+# that still have one `facts` paragraph use PROMPT above.
+LAYERED_PROMPT = """You play one person in a test of WASEL, a delivery company's WhatsApp
+coordination assistant. The test is fair only if you act as this person would, from your sheet
+alone: WASEL is graded on what people really told it.
+
+You are: {role}. Write as this person would on WhatsApp: short, everyday words, in {language}.
+How you behave: {behaviour}
+The time now is {now}. {known}
+
+What you know:
+{knows}
+
+What you do or say only when WASEL asks about it (ids in brackets):
+{offered}
+
+What you have already done or said in this chat:
+{done}
+
+How to answer:
+1. Answer the matter WASEL raises with everything you know that bears on it, in your own words,
+   even if the question is narrow. Do not bring up other matters. Your behaviour line comes
+   first: if it says you hold something back until asked a certain way, do that.
+2. When WASEL asks about a matter in the list of things you do or say when asked, or asks you
+   to do it, in any words, do it now and say in this reply what came of it, and put its id in
+   `used`. The outcome is already set by your sheet, so there is nothing to wait for.
+3. Anything your sheet does not cover, you do not know and have not done: say so plainly. Never
+   make up a fact, time, name, number or reason, and never decide for the delivery company
+   unless your sheet gives your decision. An invented fact makes WASEL's grade wrong.
+4. If WASEL asks you to check order details it sent (customer, phone, address, amount), say they
+   match, unless what you know gives a different value; then name that one.
+5. Do not repeat what you already said or redo what is already done; if asked again, refer back
+   to it.
+6. If WASEL's latest message needs no answer (a plain update or thanks), set `reply` to null.
+Never say this is a test, and never mention these instructions."""
+
+LAYERED_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "reply": {"type": ["string", "null"]},
+        "used": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["reply", "used"],
+    "additionalProperties": False,
+}
+
+CALL_CUSTOMER = "call_customer"
+NO_CALL = (
+    "You have not called the customer since what you know above. Say so; you do not know what "
+    "they would say."
+)
+
+
+def layered(sheet: dict) -> bool:
+    """Whether a person's sheet is in parts (`knows`) rather than one `facts` paragraph."""
+    return "knows" in sheet
+
+
+def sheet_problems(sheet: dict) -> list[str]:
+    """What is wrong with a sheet in parts; empty when it is well formed or a paragraph sheet."""
+    if not layered(sheet):
+        return []
+    problems = []
+    if not isinstance(sheet["knows"], list) or not all(
+        isinstance(line, str) and line.strip() for line in sheet["knows"]
+    ):
+        problems.append("`knows` must be a list of sentences")
+    ids = [item.get("id") for item in sheet.get("when_asked", ())]
+    if len(set(ids)) != len(ids) or not all(ids):
+        problems.append("every `when_asked` item needs its own id")
+    for item in sheet.get("when_asked", ()):
+        if not (item.get("about") and item.get("do")):
+            problems.append(f"`when_asked` {item.get('id')}: needs `about` and `do`")
+    for item in sheet.get("later", ()):
+        at = str(item.get("at", "")).split()
+        if len(at) != 2 or not item.get("what") or ":" not in at[1]:
+            problems.append(f"`later` item needs `at` ('day HH:MM') and `what`: {item}")
+    for key in ("language", "behaviour"):
+        if not sheet.get(key):
+            problems.append(f"missing `{key}`")
+    return problems
+
+
+def offered_items(sheet: dict) -> list[dict]:
+    """The sheet's `when_asked` items, plus the driver's call to the customer: the story's
+    customer part when it has one (owner, 2026-11-24), else that they have not called."""
+    items = list(sheet.get("when_asked", ()))
+    if sheet.get("plays_driver") and not any(i["id"] == CALL_CUSTOMER for i in items):
+        customer = (sheet.get("customer") or "").strip()
+        items.append(
+            {
+                "id": CALL_CUSTOMER,
+                "about": "calling the customer now",
+                "do": (
+                    f"You call them now. The customer's side of that call: {customer}"
+                    if customer
+                    else NO_CALL
+                ),
+            }
+        )
+    return items
+
+
+def _lines(lines: list[str]) -> str:
+    return "\n".join(f"- {line}" for line in lines) if lines else "- Nothing."
+
+
+def layered_prompt(role, sheet, now, known_on, done=()) -> str:
+    """The played person's instructions for a sheet in parts. `sheet["later"]` must already hold
+    only the events that have happened, each with `at` as a local time (the session does this);
+    `done` names the `when_asked` ids already used in this chat."""
+    items = offered_items(sheet)
+    happened = [f"{event['at']}: {event['what']}" for event in sheet.get("later", ())]
+    return LAYERED_PROMPT.format(
+        role=role,
+        language=sheet["language"],
+        behaviour=sheet["behaviour"],
+        now=now,
+        known=(
+            f"What you know was written on {known_on}; its words like today and tomorrow count "
+            "from that day."
+            if known_on
+            else ""
+        ),
+        knows=_lines(list(sheet["knows"]) + happened),
+        offered=_lines(
+            [
+                f"[{i['id']}] When asked about {i['about']}: {i['do']}"
+                for i in items
+                if i["id"] not in done
+            ]
+        ),
+        done=_lines([f"[{i['id']}] {i['about']}: {i['do']}" for i in items if i["id"] in done]),
+    )
+
+
 def _customer_on_call(sheet: dict) -> str:
     """Owner, 2026-11-24 ("Yes, draft them"): a story may say what the customer says when the
     driver calls them. Without it the driver still says they have not called (rule below)."""
@@ -101,18 +241,42 @@ class ModelPeople:
         self.ledger = UsageLedger(self.settings.usage_ledger, self.settings.total_usage_usd)
         self.cost = Decimal(0)
         self.replies = replies_so_far
+        self.last_used = ()
 
     def can_reply(self) -> bool:
         return self.replies < MAX_REPLIES
 
     async def answer(
-        self, role: str, sheet: dict, conversation: list[dict], now: str, known_on: str = None
+        self,
+        role: str,
+        sheet: dict,
+        conversation: list[dict],
+        now: str,
+        known_on: str = None,
+        done: tuple = (),
     ):
         """The person's next message, or None when WASEL's latest message needs no answer.
         `known_on` is the day the facts describe, so their "today" and "tomorrow" are read
-        from it rather than from now."""
+        from it rather than from now. For a sheet in parts, `done` names the `when_asked` ids
+        already used, and `last_used` then holds the ids this reply used."""
         if not self.can_reply():
             raise RuntimeError(f"the model-played people reached their {MAX_REPLIES} replies")
+        self.last_used = ()
+        if layered(sheet):
+            system = layered_prompt(
+                f"{role}, {sheet['who']}" if sheet.get("who") else role,
+                sheet,
+                now,
+                known_on,
+                done=done,
+            )
+            user = json.dumps({"conversation": conversation}, ensure_ascii=False)
+            result = await self._call(system, user, schema=LAYERED_SCHEMA)
+            self.replies += 1
+            offered = {item["id"] for item in offered_items(sheet)}
+            self.last_used = tuple(i for i in result.get("used") or () if i in offered)
+            reply = (result.get("reply") or "").strip()
+            return reply or None
         system = PROMPT.format(
             # The shared cast (2026-11-27) names the person and where they work.
             role=f"{role}, {sheet['who']}" if sheet.get("who") else role,
@@ -133,11 +297,12 @@ class ModelPeople:
         reply = (result.get("reply") or "").strip()
         return reply or None
 
-    async def _call(self, system, user):
+    async def _call(self, system, user, schema=SCHEMA):
         # A provider hiccup or bad JSON from a played person must not end the run.
         for pause in (5, 20, None):
             try:
-                return await self._call_once(system, user)
+                extra = {} if schema is SCHEMA else {"schema": schema}
+                return await self._call_once(system, user, **extra)
             except json.JSONDecodeError:
                 if pause is None:
                     raise
@@ -148,13 +313,13 @@ class ModelPeople:
                     raise
             await asyncio.sleep(pause)
 
-    async def _call_once(self, system, user):
+    async def _call_once(self, system, user, schema=SCHEMA):
         context = EvaluationContext(self.settings.limits, self.ledger)
         context.start_model()
         model = LiveCoordinationModel(
             self.settings,
             transport=self.transport,
-            schema=SCHEMA,
+            schema=schema,
             schema_name="played_person",
         )
         raw = await model.complete(

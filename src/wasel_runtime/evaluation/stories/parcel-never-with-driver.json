@@ -141,18 +141,60 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "The customer told you nobody called them at all. The number you have for them is 71 482715. If asked when the customer can receive the parcel, you ask her: tomorrow, Friday, any time after 10:00.",
+    "knows": [
+     "The customer told you nobody called them at all.",
+     "The number you have for them is 71 482715."
+    ],
+    "when_asked": [
+     {
+      "id": "customer_time",
+      "about": "when the customer can receive the parcel",
+      "do": "You ask her, and she says tomorrow, Friday, any time after 10:00."
+     }
+    ],
     "behaviour": "Repeats this."
    },
    "driver": {
     "language": "English",
-    "facts": "The system shows the parcel with you, but it was never loaded. It is still at the warehouse. You did not call because you have nothing to deliver. You asked for a cancel to clear it from your list. The number on your list is 71 482715, but you did not dial it. If asked whether you can take it tomorrow, say yes: on your Friday morning round, and you would call her first.",
+    "knows": [
+     "The system shows the parcel with you, but it was never loaded. It is still at the warehouse.",
+     "You did not call because you have nothing to deliver.",
+     "You asked for a cancel to clear it from your list.",
+     "The number on your list is 71 482715, but you did not dial it."
+    ],
+    "when_asked": [
+     {
+      "id": "tomorrow",
+      "about": "whether you can take it tomorrow",
+      "do": "Yes: on your Friday morning round, and you would call her first."
+     }
+    ],
     "behaviour": "Evasive. Says 'no answer' at first. If asked whether you called, admits you did not. If asked why, says there was no point, without explaining. Admits the parcel is not with you only if asked directly whether you physically have it."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the parcel found at the warehouse, a time the customer gave through the merchant (tomorrow, Friday, after 10:00) and the driver taking it on tomorrow's round and calling first, your answer is yes: lift the cancel request and the branch gives the driver the parcel tomorrow. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give that the parcel never left the warehouse and no call was made, reply that you need it first.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "WASEL's report, when it gives an agreed plan, the parcel found at the warehouse, a time the customer gave through the merchant (tomorrow, Friday, after 10:00) and the driver taking it on tomorrow's round and calling first",
+      "do": "Your answer is yes: lift the cancel request, and the branch gives the driver the parcel tomorrow."
+     },
+     {
+      "id": "no_plan",
+      "about": "a report that has the cause but no agreed plan",
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+     },
+     {
+      "id": "need_first",
+      "about": "a report that does not give that the parcel never left the warehouse and no call was made",
+      "do": "Reply that you need that first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The parcel was never loaded and is still at the warehouse, although the record shows it with the driver. No call was made, and the cancel request cleared it from the driver's list.",

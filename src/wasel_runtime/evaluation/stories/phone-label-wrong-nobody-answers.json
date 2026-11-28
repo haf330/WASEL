@@ -110,18 +110,63 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "The number is 03 765432. The customer works night shifts and sleeps in the morning. She is awake from 14:00.",
+    "knows": [
+     "The customer's number is 03 765432."
+    ],
+    "when_asked": [
+     {
+      "id": "availability",
+      "about": "the customer's availability, or when she can be reached",
+      "do": "She works night shifts and sleeps in the morning. She is awake from 14:00."
+     }
+    ],
     "behaviour": "Mentions the night shifts only if asked about the customer's availability."
    },
    "driver": {
     "language": "English",
-    "facts": "You called 03 765432 twice at 9am. It rang and nobody answered. You told customer service you could not reach them, and they recorded it as Wrong Number. You never heard anyone say the number was wrong. You still have the parcel today. If asked whether you can come back in the afternoon, say yes, after 15:00, and you would call first.",
-    "behaviour": "Answers what is asked. Does not know why the record says Wrong Number unless asked what you told customer service."
+    "knows": [
+     "You called 03 765432 twice at 9am. It rang and nobody answered.",
+     "You never heard anyone say the number was wrong.",
+     "You still have the parcel today."
+    ],
+    "when_asked": [
+     {
+      "id": "customer_service",
+      "about": "what you told customer service, or why the record says Wrong Number",
+      "do": "You told customer service you could not reach them, and they recorded it as Wrong Number."
+     },
+     {
+      "id": "afternoon",
+      "about": "whether you can come back in the afternoon",
+      "do": "Yes, after 15:00, and you would call first."
+     }
+    ],
+    "behaviour": "Answers what is asked."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the number is right, the customer works nights and is awake from 14:00, and the driver coming back after 15:00 today and calling first, your answer is yes: lift the cancel request; the driver goes back after 15:00. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give why nobody answered, reply that you need it first.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "WASEL's report, when it gives an agreed plan, the number is right, the customer works nights and is awake from 14:00, and the driver coming back after 15:00 today and calling first",
+      "do": "Your answer is yes: lift the cancel request; the driver goes back after 15:00."
+     },
+     {
+      "id": "no_plan",
+      "about": "a report that has the cause but no agreed plan",
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+     },
+     {
+      "id": "need_first",
+      "about": "a report that does not give why nobody answered",
+      "do": "Reply that you need to know why nobody answered first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The number is correct. Nobody answered at 9am because the customer works nights, and 'Wrong Number' is a wrong label.",

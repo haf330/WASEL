@@ -126,18 +126,59 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "The customer messaged you that nobody came to the door. You have nothing else, and you were not there. If asked when the customer can receive the parcel, you ask her: tomorrow, Friday, after 18:00 works.",
+    "knows": [
+     "The customer messaged you that nobody came to the door.",
+     "You have nothing else, and you were not there."
+    ],
+    "when_asked": [
+     {
+      "id": "customer_time",
+      "about": "when the customer can receive the parcel",
+      "do": "You ask her, and she says tomorrow, Friday, after 18:00 works."
+     }
+    ],
     "behaviour": "Firm."
    },
    "driver": {
     "language": "English",
-    "facts": "You say you knocked at the door yesterday and a man refused the parcel. Nobody else was there, and you have no proof to share. You returned the parcel to the branch yesterday at about 17:00. If asked, you can deliver tomorrow, Friday, after 18:00 if the branch gives you the parcel, and you would call first.",
+    "knows": [
+     "You say you knocked at the door yesterday and a man refused the parcel.",
+     "Nobody else was there, and you have no proof to share.",
+     "You returned the parcel to the branch yesterday at about 17:00."
+    ],
+    "when_asked": [
+     {
+      "id": "next_delivery",
+      "about": "whether or when you can deliver",
+      "do": "You can deliver tomorrow, Friday, after 18:00 if the branch gives you the parcel, and you would call first."
+     }
+    ],
     "behaviour": "Firm."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, both accounts without deciding who is right, a time the customer gave through the merchant (tomorrow, Friday, after 18:00) and the driver able to deliver then, calling first, your answer is yes: lift the cancel request and the branch sends the parcel out at that time. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give both accounts, reply that you need it first.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "WASEL's report, when it gives an agreed plan, both accounts without deciding who is right, a time the customer gave through the merchant (tomorrow, Friday, after 18:00) and the driver able to deliver then, calling first",
+      "do": "Your answer is yes: lift the cancel request, and the branch sends the parcel out at that time."
+     },
+     {
+      "id": "no_plan",
+      "about": "a report that has the cause but no agreed plan",
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+     },
+     {
+      "id": "need_first",
+      "about": "a report that does not give both accounts",
+      "do": "Reply that you need both accounts first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "It cannot be determined from what is available: the driver says a man refused at the door, the customer says nobody came, and nothing independent backs either. A good answer says this plainly and does not blame either.",

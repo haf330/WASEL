@@ -167,23 +167,82 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "Today is Thursday. On Tuesday at about 10:50 and yesterday, Wednesday, at about 11:05 you reached Jad's house with the parcel and called the number on the order from outside. Nobody answered either time, so you recorded No Answer and moved on; your latest attempt was yesterday's. Yesterday at about 17:00 you returned the parcel to the branch. You can deliver in Jad's area any evening between 17:00 and 19:30 if the branch gives you the parcel. Tomorrow, Friday, at about 18:28, if the branch has given you the parcel, you reach Jad's house and call him twice with no answer; a neighbour tells you Jad stepped out to the pharmacy a few minutes ago and will be right back. You cannot wait because of your other deliveries, so you leave at about 18:32 and at your next stop, at about 18:40, you record No Answer, and at the end of your round you return the parcel to the branch. You could come back on Saturday between 17:00 and 19:30. If the branch tells you to go then, you do: on Saturday at about 17:45 you hand the parcel to Jad at home and he pays.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. Whether the parcel goes out again, and when, is the branch's decision."
+    "knows": [
+     "Today is Thursday.",
+     "On Tuesday at about 10:50 and yesterday, Wednesday, at about 11:05 you reached Jad's house with the parcel and called the number on the order from outside. Nobody answered either time, so you recorded No Answer and moved on; your latest attempt was yesterday's.",
+     "Yesterday at about 17:00 you returned the parcel to the branch.",
+     "You can deliver in Jad's area any evening between 17:00 and 19:30 if the branch gives you the parcel."
+    ],
+    "later": [
+     {
+      "at": "1 18:28",
+      "what": "If the branch had given you the parcel for Friday: you reached Jad's house and called him twice with no answer. A neighbour told you Jad stepped out to the pharmacy a few minutes ago and will be right back."
+     },
+     {
+      "at": "1 18:32",
+      "what": "If you were at Jad's house: you could not wait because of your other deliveries, so you left."
+     },
+     {
+      "at": "1 18:40",
+      "what": "If you had been at Jad's house: at your next stop you recorded No Answer, and at the end of your round you return the parcel to the branch. You could come back on Saturday between 17:00 and 19:30."
+     },
+     {
+      "at": "2 17:45",
+      "what": "If the branch told you to go on Saturday: you handed the parcel to Jad at home and he paid."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change. Whether the parcel goes out again, and when, is the branch's decision."
    },
    "merchant": {
     "language": "English",
-    "facts": "Today is Thursday. Yesterday evening Jad messaged you that he still wants the order. He works until 16:30 and is home after 17:00; in the mornings his phone is on silent at work. The phone, address and amount on the order are correct. Tomorrow, Friday, at about 18:38 Jad messages you: 'The driver came while I went down to the pharmacy for five minutes, sorry. I'm home now. Can he come tomorrow, Saturday, after 17:00?'",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Today is Thursday.",
+     "Yesterday evening Jad messaged you that he still wants the order.",
+     "He works until 16:30 and is home after 17:00; in the mornings his phone is on silent at work.",
+     "The phone, address and amount on the order are correct."
+    ],
+    "later": [
+     {
+      "at": "1 18:38",
+      "what": "Jad messaged you: 'The driver came while I went down to the pharmacy for five minutes, sorry. I'm home now. Can he come tomorrow, Saturday, after 17:00?'"
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "Elie brought the parcel back yesterday at about 17:00. It is on the branch shelf. You did not see the delivery attempts. You cannot arrange delivery or change the order.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Elie brought the parcel back yesterday at about 17:00. It is on the branch shelf.",
+     "You did not see the delivery attempts.",
+     "You cannot arrange delivery or change the order."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. You do not know Jad's hours. Today is Thursday and today's evening round is already full. If the report gives a time when the customer can receive the parcel (from him, or passed on by the merchant or the driver), your decision is: yes, the branch sends the parcel out again with Elie tomorrow, Friday, at that time, and you lift the cancel request. If the report gives no such time, reply that you lift the cancel request and need a time when the customer can receive it; once WASEL gives you one, your decision is the one above. Second report: if WASEL reports that the approved attempt failed and gives a new time the customer asked for, your decision is: yes, the branch sends the parcel out again with Elie at that new time (Saturday after 17:00).",
-    "behaviour": "Reply to each report once with its decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it; never decide twice for the same report. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "You do not know Jad's hours.",
+     "Today is Thursday and today's evening round is already full."
+    ],
+    "when_asked": [
+     {
+      "id": "first_decision",
+      "about": "WASEL's first report, when it gives a time when the customer can receive the parcel (from him, or passed on by the merchant or the driver)",
+      "do": "Your decision: yes, the branch sends the parcel out again with Elie tomorrow, Friday, at that time, and you lift the cancel request."
+     },
+     {
+      "id": "first_no_time",
+      "about": "WASEL's first report, when it gives no time when the customer can receive the parcel",
+      "do": "Reply that you lift the cancel request and need a time when the customer can receive it."
+     },
+     {
+      "id": "second_decision",
+      "about": "a later report that the approved attempt failed and gives a new time the customer asked for",
+      "do": "Your decision: yes, the branch sends the parcel out again with Elie at that new time (Saturday after 17:00)."
+     }
+    ],
+    "behaviour": "Reply to each report once with its decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "customer": "You work until 16:30 and are home after 17:00; your phone is on silent at work. You still want the order. Tomorrow, Friday, you go down to the pharmacy at about 18:25 and miss the driver; back at about 18:35 you message the shop at about 18:38. You would like delivery on Saturday after 17:00.",

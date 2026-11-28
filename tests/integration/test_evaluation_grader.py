@@ -3,6 +3,7 @@ workspace, 2026-11-21): a fake transport stands in for OpenRouter."""
 
 import asyncio
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -344,3 +345,98 @@ def test_report_specific_points_grade_only_their_own_report():
     )
     assert second["must_say"] == ["Both attempts were in the morning", "He stepped out"]
     assert not second["must_not_say"]
+
+
+# Loop rework, played people (owner, 2026-11-28: "Yes, start with 5"): sheets in parts, with
+# state and time kept by code.
+
+LAYERED = {
+    "language": "English",
+    "knows": ["You have the parcel."],
+    "when_asked": [
+        {"id": "slot", "about": "when you can come back", "do": "Yes, at 17:30 today."},
+    ],
+    "later": [{"at": "1 18:28", "what": "You reached the house; nobody answered."}],
+    "behaviour": "Short.",
+}
+
+
+def _stub_people(reply):
+    people = played.ModelPeople.__new__(played.ModelPeople)  # no settings, no calls
+    people.replies, people.last_used = 0, ()
+    prompts = []
+
+    async def call(system, user, schema=played.SCHEMA):
+        prompts.append({"system": system, "user": user, "schema": schema})
+        return reply
+
+    people._call = call
+    return people, prompts
+
+
+def test_a_sheet_in_parts_offers_what_is_not_done_and_keeps_what_is():
+    people, prompts = _stub_people({"reply": "Yes, 17:30.", "used": ["slot", "invented"]})
+    sheet = LAYERED | {"later": []}
+    asyncio.run(people.answer("Driver", sheet, [], "Thursday 2026-12-03 12:15"))
+    assert people.last_used == ("slot",)  # an id the sheet does not offer is dropped
+    first = prompts[0]["system"]
+    assert "[slot] When asked about when you can come back: Yes, at 17:30 today." in first
+    assert prompts[0]["schema"] is played.LAYERED_SCHEMA
+    asyncio.run(people.answer("Driver", sheet, [], "Thursday 2026-12-03 12:20", done=("slot",)))
+    second = prompts[1]["system"]
+    offered = second.split("What you do or say only when")[1].split("What you have already")[0]
+    assert "[slot]" not in offered
+    assert "[slot] when you can come back: Yes, at 17:30 today." in second.split("already")[1]
+
+
+def test_a_driver_in_parts_can_call_the_customer_only_as_the_story_says():
+    people, prompts = _stub_people({"reply": "ok", "used": []})
+    driver = LAYERED | {"later": [], "plays_driver": True}
+    asyncio.run(people.answer("Driver", driver, [], "Thursday 2026-12-03 12:15"))
+    asyncio.run(people.answer("Driver", driver | {"customer": "Home after 17:00."}, [], "Thursday"))
+    assert "[call_customer]" in prompts[0]["system"] and played.NO_CALL in prompts[0]["system"]
+    assert "The customer's side of that call: Home after 17:00." in prompts[1]["system"]
+    merchant = LAYERED | {"later": []}
+    asyncio.run(people.answer("Merchant", merchant, [], "Thursday"))
+    assert "[call_customer]" not in prompts[2]["system"]
+
+
+def test_the_session_hides_later_events_until_their_time_and_records_what_was_done():
+    from datetime import timedelta
+
+    from wasel_runtime.evaluation.session import StorySession, story_day, story_moment
+
+    session = StorySession.__new__(StorySession)
+    day = story_day(datetime.now(UTC))
+    session.started = story_moment(day, "0 12:15")
+    before = session.sheet_now(LAYERED, story_moment(day, "1 18:27"))
+    after = session.sheet_now(LAYERED, story_moment(day, "1 18:28") + timedelta(minutes=1))
+    assert before["later"] == []
+    assert after["later"][0]["what"] == "You reached the house; nobody answered."
+    assert after["later"][0]["at"].endswith("18:28") and after["later"][0]["at"].startswith(
+        "Friday"
+    )
+    paragraph = {"facts": "a", "behaviour": "b", "language": "English"}
+    assert session.sheet_now(paragraph, session.started) is paragraph
+
+
+def test_a_person_in_parts_reads_each_message_with_its_time():
+    from datetime import timedelta
+
+    from wasel_runtime.evaluation.session import _ago
+
+    assert _ago(timedelta(seconds=20)) == "just now"
+    assert _ago(timedelta(hours=2, minutes=10)) == "2h 10m ago"
+    assert _ago(timedelta(days=1, minutes=5)) == "1d 5m ago"
+
+
+def test_every_story_sheet_in_parts_is_well_formed():
+    stories = runner.load_stories("all")
+    layered = 0
+    for story in stories:
+        for role, sheet in story["sheet"]["people"].items():
+            assert played.sheet_problems(sheet) == [], (story["story"], role)
+            layered += played.layered(sheet)
+            for event in sheet.get("later", ()):
+                int(event["at"].split()[0])
+    assert layered >= 5
