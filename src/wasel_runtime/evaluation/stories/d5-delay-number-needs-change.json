@@ -95,7 +95,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved under M91.",
+  "approval": "Owner-approved 2026-11-28 (\"Approve all ten\") after the continuation rework.",
   "id": "d5-delay-number-needs-change",
   "family": "delay",
   "entry": "delay",
@@ -145,5 +145,5 @@
   },
   "customer": "Your number is 03 112222; 03 111222 is not yours. On your number: you still want the parcel. You know nothing else."
  },
- "approved_by": "owner, 2026-11-21: \"approved endings\""
+ "approved_by": "owner, 2026-11-28: \"Approve all ten\" (continued to the decision and delivery; WASEL agrees the plan first)"
 }

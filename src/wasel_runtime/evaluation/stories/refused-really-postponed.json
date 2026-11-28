@@ -169,7 +169,8 @@
    "status": "Delivered",
    "holder": "driver",
    "detail": "Delivered to the customer."
-  }
+  },
+  "approval": "Owner-approved 2026-11-28 (\"Approve all ten\") after the continuation rework."
  },
- "approved_by": "owner, 2026-11-21: \"approved endings\""
+ "approved_by": "owner, 2026-11-28: \"Approve all ten\" (continued to the decision and delivery; WASEL agrees the plan first)"
 }
