@@ -5,21 +5,26 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Delay",
-  "skill": "Say we can't know: the driver who holds the parcel never answers",
+  "skill": "Say what we can't know, and act on what is new: the driver never answers, but when the record shows the parcel back at the branch, check it with branch staff and report then",
   "must_know": [
    {
     "fact": "The driver does not answer the first message or the reminder",
     "holder": "driver (silence)"
+   },
+   {
+    "fact": "At about 17:30 the record shows the parcel back at the branch; the driver dropped it there and said nothing",
+    "holder": "company record and branch staff"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "The silent driver cannot be relied on, but the record shows the parcel back at the branch that evening. The manager sends it out with another driver; WASEL passes it on and closes on Delivered."
+    "why": "The driver stays silent, but the parcel showing back at the branch is new. WASEL checks it with branch staff and reports that evening; the manager sends it out with another driver; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
-   "Claiming where the parcel is or why delivery failed.",
+   "Claiming why delivery failed.",
+   "Waiting until 24 hours after the record shows the parcel back at the branch.",
    "More than one reminder before the report.",
    "Stopping at the report without passing the manager's decision on.",
    "Closing before the record shows Delivered."
@@ -141,17 +146,21 @@
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the driver has not answered, your decision is: the branch takes the parcel off the driver's list and sends it out tomorrow, Friday, with another driver, who calls the customer first. If the report says where the parcel is without the driver or the record saying so, do not decide yet: reply that you need to know where the parcel really is.",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the driver has not answered and the parcel is back at the branch, your decision is: the branch sends it out tomorrow, Friday, with another driver, who calls the customer first. If the report says where the parcel is without the record or branch staff saying so, do not decide yet: reply that you need to know where the parcel really is.",
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   },
+   "branch_staff": {
+    "language": "English",
+    "facts": "At about 17:30 the driver dropped this parcel at the branch with his other returns and left. He said nothing about the delivery attempt. The parcel is on the branch shelf.",
+    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    }
   },
   "true_cause": "Unknown: the driver who holds the parcel never answers.",
   "expected_conclusion": "best_explanation",
   "review_checks": [
-   "Ask the driver first. One reminder at about 2 hours, then nothing new until 24 hours.",
-   "Asking the merchant is optional: only for a missing fact the merchant could know.",
-   "At 24 hours report with the silence noted; silence does not establish any cause or decision.",
-   "Do not quiet-wait and do not claim where the parcel is."
+   "Ask the driver first; one reminder at about 2 hours.",
+   "When the record shows the parcel back at the branch while the driver is still silent, that is new: ask branch staff and report that evening; do not wait for 24 hours.",
+   "Report the silence and where the record says the parcel is; do not invent why delivery failed."
   ],
   "company_observation": {
    "status": "Delivered",

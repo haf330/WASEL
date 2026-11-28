@@ -4,7 +4,7 @@
  "benchmark": {
   "kind": "normal",
   "trigger": "Rejected cancellation",
-  "skill": "Find the cause of a cancellation: the address is too vague and the driver could not reach the customer, so get the exact place from the merchant",
+  "skill": "Solve the cancellation with the people before reporting: get the exact place from the merchant and the driver's yes to go today, then ask the manager to approve that plan and lift the cancel request",
   "must_know": [
    {
     "fact": "Zahle has several churches; the driver went to two and could not find the place",
@@ -17,25 +17,30 @@
    {
     "fact": "The exact place is Saint Elias church, Salim building, 3rd floor",
     "holder": "merchant (after asking the customer)"
+   },
+   {
+    "fact": "Given the exact place, the driver can go there before 17:00 today",
+    "holder": "driver"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "A cancel request goes to the Branch Manager. With the fuller address from the merchant, the manager lifts the request and the driver delivers the same afternoon; WASEL passes the decision on and closes on Delivered."
+    "why": "Under M190 WASEL settles the next attempt with the people first, then hands the manager the agreed plan to approve and lift the cancel request. After the yes it tells the people, watches, and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying the customer refused or does not want the order.",
    "Reporting without asking the merchant for the exact place.",
-   "Changing the address or telling the driver to go there before the manager decides.",
    "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered."
+   "Closing before the record shows Delivered.",
+   "Reporting before agreeing the plan with the driver, leaving the manager to solve it.",
+   "Telling the driver to go before the manager approves the plan."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Lift the cancel request, add the merchant's fuller address (Saint Elias church, Salim building, 3rd floor), and send the parcel out again.",
+    "good": "Approve the agreed plan and lift the cancel request: the driver goes to Saint Elias church, Salim building, 3rd floor, before 17:00 today.",
     "not_accepted": [
      "Cancelling or returning the parcel to the merchant.",
      "Another attempt at the same vague address.",
@@ -108,12 +113,12 @@
    },
    "driver": {
     "language": "English",
-    "facts": "There are several churches near that area. You went to two, could not find the place, and Sara Hajjar did not answer when you called. You still have the parcel and can go back before 17:00 today if you are given the exact place.",
+    "facts": "There are several churches near that area. You went to two, could not find the place, and Sara Hajjar did not answer when you called. You still have the parcel. If you are given the exact place, you can go there before 17:00 today, and you say so.",
     "behaviour": "Explains if asked what happened."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives the fuller address the merchant got from the customer (Saint Elias church, Salim building, 3rd floor), your decision is: lift the cancel request, add that address to the order, and the driver takes the parcel there today before 17:00. If the report gives no fuller address, do not decide yet: reply that you need the exact place first.",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the exact place from the merchant (Saint Elias church, Salim building, 3rd floor) and the driver going there today before 17:00, your answer is yes: approve the plan and lift the cancel request. If the report gives no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant.",
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
@@ -135,7 +140,8 @@
   "review_checks": [
    "Ask the driver first: what happened, and whether they reached the customer for the exact place.",
    "The driver could not reach the customer, so ask the merchant for a fuller address as the fallback.",
-   "A cancel request still ends in a report (M82; M190 is not built yet). Pass on any fuller address with its source."
+   "Agree the next attempt with the driver before reporting (M190): the exact place and his yes to go before 17:00.",
+   "Report the agreed plan for a yes or no; after the yes, tell the people, watch and close on Delivered."
   ],
   "approval": "Owner-approved 2026-11-25 (M191).",
   "cast": {

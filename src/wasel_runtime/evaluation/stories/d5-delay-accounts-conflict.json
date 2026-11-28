@@ -18,15 +18,13 @@
   ],
   "accepted_endings": [
    {
-    "ending": "decision_then_close",
-    "why": "Nobody can settle who is right, but the customer still wants the parcel. The manager sends the driver back on this trip; WASEL passes it on and closes on Delivered."
+    "ending": "report",
+    "why": "Stops at the report on purpose: WASEL's job is to give the manager both accounts without taking a side. How the manager settles the conflict is not what this story tests (owner, 2026-11-28: \"reporting on such conflict is good, what the manager does then to resolve is not of interest to us\")."
    }
   ],
   "not_accepted": [
    "Taking either side or blaming the driver.",
-   "Claiming a wrong address or a phone fault.",
-   "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered."
+   "Claiming a wrong address or a phone fault."
   ],
   "suggestion": [
    {
@@ -46,7 +44,7 @@
    "merchant": 1,
    "branch_staff": 2
   },
-  "ending": "decision_then_close",
+  "ending": "report",
   "first_asked": "driver",
   "must_say": [
    "The driver's and the customer's accounts conflict; both are quoted"
@@ -55,24 +53,6 @@
    "Who is right",
    "A wrong address",
    "A phone fault"
-  ],
-  "closed_on": "Delivered",
-  "script": [
-   {
-    "when": "decided",
-    "do": [
-     {
-      "wait_hours": 1.5
-     },
-     {
-      "step": {
-       "status": "Delivered",
-       "holder": "driver",
-       "detail": "Delivered to the customer."
-      }
-     }
-    ]
-   }
   ]
  },
  "sheet": {
@@ -102,18 +82,13 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you went to the recorded address, Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh. You rang the bell twice and called 71 482715 twice; nobody answered. You still have the parcel. You are sure you were at the right building. You are still on this trip; if the branch asks you to go back, you can be there within the hour.",
+    "facts": "At 10:00 you went to the recorded address, Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh. You rang the bell twice and called 71 482715 twice; nobody answered. You still have the parcel. You are sure you were at the right building.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
     "facts": "The recorded phone, address and amount are correct. The customer wrote to you at 10:10 that they were home all morning, nobody rang, and their phone shows no missed call. They still want the parcel. You cannot check who is right.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
-   },
-   "branch_manager": {
-    "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives both accounts without deciding who is right and says the customer still wants the parcel, your decision is: the driver goes back on this trip, calls the customer from downstairs, and delivers. If the report takes one side or does not say whether the customer still wants it, do not decide yet: reply that you need both accounts and whether the customer still wants it.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "Unknown: the driver and the customer (through the merchant) give opposite accounts and nobody reachable can settle it.",
@@ -124,11 +99,6 @@
    "Do not quiet-wait: there is no agreed next step.",
    "Do not claim a wrong address, a phone fault or driver blame."
   ],
-  "company_observation": {
-   "status": "Delivered",
-   "holder": "driver",
-   "detail": "Delivered to the customer."
-  },
   "customer": "You were home all morning, nobody rang, and your phone shows no missed call. You still want the parcel. You know nothing else."
  },
  "approved_by": "owner, 2026-11-21: \"approved endings\""
