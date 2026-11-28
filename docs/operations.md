@@ -122,6 +122,35 @@ never part of pass/fail. A story's `must_say` and `must_not_say` points are plai
 message to the manager) or `{"report": n, "say": ...}` (only report n, so a first report is not
 graded against facts learned later).
 
+### Checklist judge (informational)
+
+`python -m wasel_runtime.evaluation.judge` grades a finished run's plays against the owner's
+play checklist (approved 2026-11-28; copy in `src/wasel_runtime/evaluation/judge_checklist.md`,
+instructions in `judge_prompt.md`, settings in `examples/scorecard-judge.toml`: Claude Sonnet 5.5,
+another model family than the agent's). One call per play reads the story's `benchmark` block,
+true and wrong causes and people's sheets, the code checks, and one timeline in time order: every
+message to and from people (failed sends marked), the manager's replies, and the company record's
+steps, rejections and order changes read from each try's `company.sqlite3`. It answers the
+checklist's result (`fail`, `pass with faults`, `clean pass`, `unfair`) with F1–F11 and S1–S9
+marks, each with a time and an exact quote. A mark whose quote is not in the play is thrown away
+and the result is worked out from the marks kept; an unanswerable reply is retried once, then
+recorded as an error.
+
+- `list <run>` and `grade <run>` without `--live` show the plays and an upper-bound cost and make
+  no calls; `<run>` is the folder with `results.json` or its `plays` folder. A run without
+  `results.json` (still playing) is refused. `--stories a,b` grades only those stories.
+- `grade <run> --live` makes one paid call per play (about USD 0.03–0.05 each) and writes
+  `judge_grades.json` and `judge_summary.md` to the run folder (or `--output`): per story, plays
+  passed; a story passes at 2 of 3 plays and is consistent at 3 of 3; unfair plays are not
+  counted and need a replay; counts of each code.
+- `compare --human <file> --judge <judge_grades.json>` checks the judge against a person's grades
+  of the same plays (EV11): trusted only when at least 15 plays are compared, it agrees on pass or
+  fail in at least 90%, and it passes at most one play the person failed. The person's file is the
+  checklist's written form (`story / try: <story> / try-<n>`, `result:`, `fail:`, `score:`
+  blocks) or JSON. Plays the person called unfair are left out.
+
+The judge never changes pass/fail or the release gate.
+
 In the M191 location stories, the first recognized request for a delivery location or access
 detail must go to the driver. The check reads sent questions in trace order and matches English
 and Arabic wording patterns. A merchant-first match fails the try. Generic order-card checks

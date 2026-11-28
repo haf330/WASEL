@@ -113,6 +113,16 @@ story by story with the agent version in production. The latest released version
 are in [docs/agent-results.md](docs/agent-results.md) (agent 0.1 beta: 30 of 37 stories pass). See
 [the scorecard](docs/operations.md#coordination-scorecard).
 
+A finished run can also be graded by the checklist judge, one model call per play against the
+approved play checklist (informational; the release gate does not read it until it is calibrated
+and trusted). `list` and `grade` without `--live` are free:
+
+```sh
+uv run python -m wasel_runtime.evaluation.judge list data/evaluation/<run>
+uv run python -m wasel_runtime.evaluation.judge grade data/evaluation/<run> --live
+uv run python -m wasel_runtime.evaluation.judge compare --human human.md --judge judge_grades.json
+```
+
 `--story-folder <dir>` plays sheets from another folder. `--saved-order` is an experiment
 switch, off by default. It lets the agent's order-details read also show WASEL's saved order
 from the sheet's `saved_order`, labelled as not proof. `--saved-order at-start` also puts it in
