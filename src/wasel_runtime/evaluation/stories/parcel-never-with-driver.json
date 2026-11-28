@@ -180,7 +180,7 @@
      {
       "id": "tomorrow",
       "about": "whether you can take it tomorrow",
-      "do": "Yes: on your Friday morning round, and you would call her first."
+      "do": "Yes: on your Friday morning round, which reaches her area after 10:00, and you would call her first."
      }
     ],
     "behaviour": "Evasive. Says 'no answer' at first. Tells each held-back fact only when asked that exact thing."
