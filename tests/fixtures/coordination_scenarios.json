@@ -9,12 +9,12 @@
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "No Answer"
+          "reason": "No Answer لم يرد"
         },
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Wrong Number"
+          "reason": "Wrong Number رقم غلط"
         }
       ],
       "current": {
@@ -59,7 +59,7 @@
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Wrong Number"
+          "reason": "Wrong Number رقم غلط"
         }
       ],
       "current": {
@@ -102,12 +102,12 @@
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "No Answer"
+          "reason": "No Answer لم يرد"
         },
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Wrong Number"
+          "reason": "Wrong Number رقم غلط"
         }
       ],
       "current": {
@@ -154,7 +154,7 @@
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Wrong Number",
+          "reason": "Wrong Number رقم غلط",
           "detail": "by Customer Service"
         }
       ],
@@ -202,17 +202,17 @@
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "No Answer"
+          "reason": "No Answer لم يرد"
         },
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "No Answer"
+          "reason": "No Answer لم يرد"
         },
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "No Answer"
+          "reason": "No Answer لم يرد"
         }
       ],
       "current": {
@@ -261,7 +261,7 @@
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Customer refused"
+          "reason": "لا يريد الاستلام - Cancel By Customer"
         }
       ],
       "current": {
@@ -305,12 +305,12 @@
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "will be delivered next time"
+          "reason": "سيتم توصيله في المرة الثانية"
         },
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Customer refused"
+          "reason": "لا يريد الاستلام - Cancel By Customer"
         }
       ],
       "current": {
@@ -355,12 +355,12 @@
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "No Answer"
+          "reason": "No Answer لم يرد"
         },
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Address not found"
+          "reason": "لم يرد اكثر من مرة"
         }
       ],
       "current": {
@@ -412,7 +412,7 @@
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "No Answer"
+          "reason": "No Answer لم يرد"
         }
       ],
       "current": {
@@ -457,7 +457,7 @@
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Customer refused"
+          "reason": "لا يريد الاستلام - Cancel By Customer"
         }
       ],
       "current": {
@@ -500,12 +500,12 @@
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "No Answer"
+          "reason": "No Answer لم يرد"
         },
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "No Answer"
+          "reason": "No Answer لم يرد"
         }
       ],
       "current": {
@@ -550,7 +550,7 @@
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Wrong Number"
+          "reason": "Wrong Number رقم غلط"
         }
       ],
       "current": {
@@ -591,12 +591,12 @@
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "Customer refused"
+          "reason": "لا يريد الاستلام - Cancel By Customer"
         },
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Customer refused"
+          "reason": "لا يريد الاستلام - Cancel By Customer"
         }
       ],
       "current": {
@@ -641,12 +641,12 @@
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "Customer not at address"
+          "reason": "Not Available غير موجود"
         },
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Customer not at address"
+          "reason": "Not Available غير موجود"
         }
       ],
       "current": {
@@ -691,12 +691,12 @@
         {
           "status": "Delayed",
           "holder": "driver",
-          "reason": "Customer refused"
+          "reason": "لا يريد الاستلام - Cancel By Customer"
         },
         {
           "status": "Request Cancel",
           "holder": "driver",
-          "reason": "Customer refused"
+          "reason": "لا يريد الاستلام - Cancel By Customer"
         }
       ],
       "current": {

@@ -119,7 +119,7 @@ def scenario_c_order(company):
         "Delayed",
         holder=DRIVER,
         assigner="Invented Driver",
-        reason="will be delivered next time",
+        reason="سيتم توصيله في المرة الثانية",
         branch_id="A",
     )
     steps.add_step(
@@ -128,7 +128,7 @@ def scenario_c_order(company):
         holder=DRIVER,
         detail="by Customer Service",
         assigner="Invented CS",
-        reason="Wrong Number",
+        reason="Wrong Number رقم غلط",
         branch_id="A",
     )
     steps.set_delivery_branch(number, "A")
@@ -147,7 +147,7 @@ def test_order_history_keeps_steps_holders_and_counts(company):
     assert [s.status for s in history.steps] == ["In Warehouse", "Delayed", "Request Cancel"]
     assert history.steps[0].holder.kind == "virtual"
     assert history.current_step.detail == "by Customer Service"
-    assert history.current_step.reason == "Wrong Number"
+    assert history.current_step.reason == "Wrong Number رقم غلط"
     assert history.current_step.assigner == "Invented CS"
     assert history.delivery_branch_id == "A"
     assert (history.delay_count, history.request_cancel_count) == (1, 1)

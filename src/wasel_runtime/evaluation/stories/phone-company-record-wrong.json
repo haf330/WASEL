@@ -91,12 +91,12 @@
    {
     "status": "Delayed",
     "holder": "driver",
-    "reason": "No Answer"
+    "reason": "No Answer لم يرد"
    },
    {
     "status": "Request Cancel",
     "holder": "driver",
-    "reason": "Wrong Number"
+    "reason": "Wrong Number رقم غلط"
    }
   ],
   "current": {

@@ -96,6 +96,12 @@ cancellation; the delay report or watch rules for a delay). Test ids are unique 
 point's id (the address tests are `L1`–`L3`); a reason may carry `advice` (No Answer does); the
 wording is neutral. `tests/unit/test_playbook_structure.py` checks all of this.
 
+Reasons are keyed by the exact bilingual labels the company system writes (2026-11-28, from the
+September order export): `No Answer لم يرد`, `Wrong Number رقم غلط`,
+`لا يريد الاستلام - Cancel By Customer`, `Not Available غير موجود` and `لم يرد اكثر من مرة`
+(no answer several times: the No Answer causes plus the address tests). Stories not yet converted
+still use made-up English labels; `OLD_LABELS` in `agent.py` reads them as the company label.
+
 **When to report.** Once each reachable person has given their own account and either the accounts explain
 the failure or what remains can only be settled by the Branch Manager or someone unreachable. An unexplained
 "I cannot" is asked about first. A report is refused while someone owes a reply, until their silence deadline.
@@ -453,7 +459,7 @@ is what the company lists, not proof of where the parcel is.
 ### Simulator behaviour (our assumptions, not company rules)
 
 ```bash
-python -m wasel_runtime --settings examples/simulator.toml sim-order-step --number NUMBER --status "Request Cancel" --holder-kind person --holder-reference driver-1 --reason "Wrong Number" --branch BRANCH
+python -m wasel_runtime --settings examples/simulator.toml sim-order-step --number NUMBER --status "Request Cancel" --holder-kind person --holder-reference driver-1 --reason "Wrong Number رقم غلط" --branch BRANCH
 python -m wasel_runtime --settings examples/simulator.toml sim-delivery-branch --number NUMBER --branch BRANCH
 python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --number NUMBER --reply "Keep it, the customer is home" --contact fixture-merchant-sender
 ```
@@ -679,11 +685,12 @@ reported as a gap. Company availability of this contact is unverified under T009
 `delay_playbook.json` is a draft for the company (T009), used in the simulated plays R150–R158 on
 the owner's go-ahead (M159). The delay view has the same parts as the cancellation view (first,
 checks, customer side, causes, after the cause), built as data: its own first step and note, the
-matching cancellation reason causes from `playbook.json` (No Answer, Wrong Number, Customer
-refused, Address not found and Customer not at address) with the delay's next step, and these
+matching cancellation reason causes from `playbook.json` (the five labels above) with the
+delay's next step, and these
 delay-only aids (tests `D1`, `D2`):
 
-- **Postponed / will be delivered next time**, also matching Pattern D's Numerous Postpone:
+- **Postponed / `سيتم توصيله في المرة الثانية`**, also matching
+  `Numerous Postpone تأجيل أكثر من مرة`:
   find what prevented the attempt and what next step was already agreed. Preserve volunteered
   limits. A later arrangement/order change needs the manager; only a voluntary step needing no
   order change can be watched. A postponement label alone establishes no cause.

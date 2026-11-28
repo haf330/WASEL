@@ -103,7 +103,7 @@
    {
     "status": "Delayed",
     "holder": "driver",
-    "reason": "Wrong Number",
+    "reason": "Wrong Number رقم غلط",
     "detail": "A stranger answered the number on the order."
    }
   ],

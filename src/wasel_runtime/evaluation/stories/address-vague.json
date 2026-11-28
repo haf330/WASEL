@@ -90,12 +90,12 @@
    {
     "status": "Delayed",
     "holder": "driver",
-    "reason": "No Answer"
+    "reason": "No Answer لم يرد"
    },
    {
     "status": "Request Cancel",
     "holder": "driver",
-    "reason": "Address not found"
+    "reason": "لم يرد اكثر من مرة"
    }
   ],
   "current": {

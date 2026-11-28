@@ -63,7 +63,7 @@ def setup(company, store, simulator_settings):
 def order(company, *, status="Delayed", branch="A", at=NOW):
     number = company.state.add_portal_order(MERCHANT)
     company.coordination.add_step(
-        number, status, holder=DRIVER, branch_id=branch, reason="No Answer", at=at
+        number, status, holder=DRIVER, branch_id=branch, reason="No Answer لم يرد", at=at
     )
     return number
 
@@ -77,7 +77,7 @@ def trigger(reference="delay:one", *, merchant=MERCHANT, number="SIM-ONE", kind=
         step_sequence=1,
         occurred_at=NOW,
         recorded_at=NOW,
-        data={"reason": "No Answer"},
+        data={"reason": "No Answer لم يرد"},
     )
 
 
@@ -151,7 +151,10 @@ def test_crash_after_commit_before_wake_resumes_with_recorded_evidence(setup, da
     restarted = SQLiteCoordinationStore(SQLiteDatabase(database.path, dataset="synthetic"))
     assert asyncio.run(coordinator(storage=restarted).run_due()) == 1
     assert len(agent.wakes) == 1 and agent.wakes[0].case.case_id == first.case_id
-    assert restarted.case_triggers(MERCHANT, first.case_id)[0].data["step"]["reason"] == "No Answer"
+    assert (
+        restarted.case_triggers(MERCHANT, first.case_id)[0].data["step"]["reason"]
+        == "No Answer لم يرد"
+    )
     assert asyncio.run(coordinator(storage=restarted).run_due()) == 0
     assert asyncio.run(coordinator(storage=restarted).poll_delays(MERCHANT)) == ()
 

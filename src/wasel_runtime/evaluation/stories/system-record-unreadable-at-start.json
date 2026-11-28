@@ -73,7 +73,7 @@
    {
     "status": "Delayed",
     "holder": "driver",
-    "reason": "No Answer",
+    "reason": "No Answer لم يرد",
     "detail": "Called the number on the order; no answer."
    }
   ],

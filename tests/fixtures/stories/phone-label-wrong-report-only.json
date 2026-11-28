@@ -63,7 +63,7 @@
    {
     "status": "Request Cancel",
     "holder": "driver",
-    "reason": "Wrong Number",
+    "reason": "Wrong Number رقم غلط",
     "detail": "by Customer Service"
    }
   ],

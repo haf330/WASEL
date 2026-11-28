@@ -237,7 +237,7 @@ def test_questions_go_out_as_the_decider_wrote_them(tmp_path, models):
     assert "ترجمة" in holder
     seen = models.m["decide"].seen
     assert (
-        seen[0]["playbook"]["recorded_reason"] == "No Answer"
+        seen[0]["playbook"]["recorded_reason"] == "No Answer لم يرد"
         and "order_details" in seen[1]["tool_results"]
     )
     assert [q["id"] for q in seen[-1]["questions_asked"]] == ["Q1", "Q2"]
@@ -268,11 +268,11 @@ def test_the_playbook_is_cause_based_and_readable(reason):
     assert not ({"C2", "H3", "E6", "F1", "F3", "F4", "F5", "F6", "F7"} & asked)
     assert [topic["id"] for topic in book["report_topics_only"]] == ["C2"]
     assert sorted(inv.PLAYBOOK["reasons"]) == [
-        "Address not found",
-        "Customer not at address",
-        "Customer refused",
-        "No Answer",
-        "Wrong Number",
+        "No Answer لم يرد",
+        "Not Available غير موجود",
+        "Wrong Number رقم غلط",
+        "لا يريد الاستلام - Cancel By Customer",
+        "لم يرد اكثر من مرة",
     ]
 
 
@@ -659,7 +659,9 @@ def test_closing_messages_do_not_close_while_someone_else_must_act(tmp_path, mod
     assert (
         'Questions are not requests: if WASEL only asked questions, write "None"' in report
     )  # R144
-    [hour] = [c for c in inv.playbook_for("No Answer")["possible_causes"] if c["id"] == "C_HOUR"]
+    [hour] = [
+        c for c in inv.playbook_for("No Answer لم يرد")["possible_causes"] if c["id"] == "C_HOUR"
+    ]
     assert (
         "Ask the driver once whether they can come at a time the customer said"
         in hour["when_established"]

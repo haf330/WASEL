@@ -125,7 +125,7 @@ def test_detail_reads_messages_company_steps_decisions_and_reports_in_time_order
     step = {
         "sequence": 1,
         "status": "Delayed",
-        "reason": "No Answer",
+        "reason": "No Answer لم يرد",
         "occurred_at": NOW.isoformat(),
     }
     saved.store.trace(saved.case, "open_check", NOW, tool="order_steps", result={"steps": [step]})
@@ -154,7 +154,7 @@ def test_detail_reads_messages_company_steps_decisions_and_reports_in_time_order
     url = f"/operations/cases/{saved.case.case_id}"
     before = saved.store.case_trace(*saved.key)
     page = saved.client.get(url).text
-    assert page.index("No Answer") < page.index("Ask Merchant") < page.index("&lt;reply&gt;")
+    assert page.index("No Answer لم يرد") < page.index("Ask Merchant") < page.index("&lt;reply&gt;")
     assert "Review report" in page and "Manager report prepared" in page
     # The timeline has no forms; forms are the staff actions above it and the ratings after it.
     timeline = page.split("<ol class='timeline'>")[1].split("</ol>")[0]

@@ -24,7 +24,7 @@ CORE_IDS = {pid for kind in case_points.CORE.values() for pid, _, _ in kind} | {
 }
 # Reasons the stories play that only the general causes cover, until the company says what its
 # reasons mean (T009; P9: no new reasons now).
-GENERAL_ONLY = {"Numerous Postpone"}
+GENERAL_ONLY = {"Numerous Postpone تأجيل أكثر من مرة"}
 REASONS = [None, *inv.PLAYBOOK["reasons"]]
 
 
@@ -92,7 +92,7 @@ def test_the_delay_view_has_the_same_parts_and_no_rewritten_text():
             assert delay[part] == cancellation[part]
         text = json.dumps(delay)
         assert "then report" not in text.lower().replace("then report it", "")
-    postponed = inv.delay_playbook_for("Numerous Postpone")
+    postponed = inv.delay_playbook_for("Numerous Postpone تأجيل أكثر من مرة")
     assert "D_POSTPONED" in [cause["id"] for cause in postponed["possible_causes"]]
     clock = inv.delay_playbook_for(None)
     assert "D2" in case_points.catalogue("delay", clock)
@@ -118,9 +118,17 @@ def test_every_reason_the_stories_play_is_covered_or_listed():
         for cause in inv.DELAY_PLAYBOOK["additional_causes"]
         for match in cause["matches"]
     }
-    for reason in played:
+    for played_label in played:
+        reason = inv.OLD_LABELS.get(played_label, played_label)
         assert (
             reason in inv.PLAYBOOK["reasons"]
             or reason.casefold() in delay_matches
             or reason in GENERAL_ONLY
         ), reason
+
+
+def test_an_old_story_label_gets_the_company_label_playbook():
+    """2026-11-28: stories not yet converted keep the playbook of the company's own label."""
+    for old, label in inv.OLD_LABELS.items():
+        for view in (inv.playbook_for, inv.delay_playbook_for):
+            assert view(old)["possible_causes"] == view(label)["possible_causes"], old

@@ -48,7 +48,7 @@ def test_delay_cursor_keeps_exact_step_and_survives_restart(company, simulator_s
     number = scenario_c_order(company)
     first = delays(company).events[0]
     assert first.company_order_number == number
-    assert first.step.reason == "will be delivered next time"
+    assert first.step.reason == "سيتم توصيله في المرة الثانية"
     assert first.step.holder == DRIVER
     assert first.step.branch_id == "A" and first.step.sequence == 2
     assert first.source_reference == "simulator:order-steps"
@@ -58,7 +58,7 @@ def test_delay_cursor_keeps_exact_step_and_survives_restart(company, simulator_s
         "Delayed",
         holder=TRANSFER,
         detail="تفصيل كما ورد",
-        reason="No Answer",
+        reason="No Answer لم يرد",
         branch_id="B",
     )
     restarted = SimulatedCompany(simulator_settings)
@@ -66,7 +66,7 @@ def test_delay_cursor_keeps_exact_step_and_survives_restart(company, simulator_s
     (second,) = delays(restarted, after=first.sequence).events
     assert second.sequence > first.sequence and second.event_reference != first.event_reference
     assert second.step.detail == "تفصيل كما ورد" and second.step.holder == TRANSFER
-    assert second.step.reason == "No Answer" and second.step.branch_id == "B"
+    assert second.step.reason == "No Answer لم يرد" and second.step.branch_id == "B"
     assert second.step.sequence == 4
 
 

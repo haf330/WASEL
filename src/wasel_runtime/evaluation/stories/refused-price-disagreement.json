@@ -94,7 +94,7 @@
    {
     "status": "Request Cancel",
     "holder": "driver",
-    "reason": "Customer refused"
+    "reason": "لا يريد الاستلام - Cancel By Customer"
    }
   ],
   "current": {

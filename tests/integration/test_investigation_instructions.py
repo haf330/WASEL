@@ -167,8 +167,8 @@ def test_reason_advice_is_in_the_playbook_for_both_designs(tmp_path):
     models = Models()
     opened(tmp_path, models, STAFF)
     playbook = models.m["decide"].seen[0]["playbook"]
-    assert playbook["recorded_reason"] == "No Answer"
-    assert playbook["advice"] == inv.PLAYBOOK["reasons"]["No Answer"]["advice"]
+    assert playbook["recorded_reason"] == "No Answer لم يرد"
+    assert playbook["advice"] == inv.PLAYBOOK["reasons"]["No Answer لم يرد"]["advice"]
     notes = Models()
     opened(
         tmp_path / "notes",
@@ -189,9 +189,9 @@ def test_points_address_advice_distinguishes_a_detail_from_a_record_change(playb
             if cause["id"] == "C_ADDRESS_INCOMPLETE"
         )
 
-    assert "same address" in missing_address_action(playbook("Address not found", points=True))
+    assert "same address" in missing_address_action(playbook("لم يرد اكثر من مرة", points=True))
     assert "A corrected address is an order change" in missing_address_action(
-        playbook("Address not found")
+        playbook("لم يرد اكثر من مرة")
     )
 
 

@@ -125,7 +125,7 @@
    {
     "status": "Delayed",
     "holder": "driver",
-    "reason": "No Answer",
+    "reason": "No Answer لم يرد",
     "detail": "Could not reach the customer."
    }
   ],

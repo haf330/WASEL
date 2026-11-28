@@ -733,13 +733,25 @@ POINTS_PLAYBOOK_NOTE = (
 POINTS_TRIP_NOTE = "Check a remaining condition only if it could change a feasible next action."
 
 
+# The made-up English labels older stories still use, read as the company's own labels until
+# those stories are converted (2026-11-28, order export findings, proposal 1).
+OLD_LABELS = {
+    "No Answer": "No Answer لم يرد",
+    "Customer not at address": "Not Available غير موجود",
+    "Customer refused": "لا يريد الاستلام - Cancel By Customer",
+    "will be delivered next time": "سيتم توصيله في المرة الثانية",
+    "Wrong Number": "Wrong Number رقم غلط",
+    "Numerous Postpone": "Numerous Postpone تأجيل أكثر من مرة",
+}
+
+
 def playbook_for(reason: str | None, *, points: bool = False) -> dict:
     """The cause-based playbook for the recorded reason: possible causes, the questions that test
     each and when they apply, and what to do once one is established (owner, 2026-11-13). Help,
     not a script; drafts, not company rules (T009). Built from playbook.json.
     """
     general = PLAYBOOK["general"]
-    specific = PLAYBOOK["reasons"].get(reason, {})
+    specific = PLAYBOOK["reasons"].get(OLD_LABELS.get(reason, reason), {})
     book = {
         "recorded_reason": reason,
         "note": POINTS_PLAYBOOK_NOTE if points else PLAYBOOK["note"],
@@ -768,11 +780,12 @@ def delay_playbook_for(reason, *, points: bool = False):
     """The same parts as the cancellation playbook, with the delay's first step, note and next
     step, plus the delay-only causes for the reason, all as data (M159 P3)."""
     general = PLAYBOOK["general"]
-    specific = PLAYBOOK["reasons"].get(reason, {})
+    label = OLD_LABELS.get(reason, reason)
+    specific = PLAYBOOK["reasons"].get(label, {})
     extra = [
         cause
         for cause in DELAY_PLAYBOOK["additional_causes"]
-        if (reason or "no reason").casefold() in [r.casefold() for r in cause["matches"]]
+        if (label or "no reason").casefold() in [r.casefold() for r in cause["matches"]]
     ]
     book = {
         "recorded_reason": reason,

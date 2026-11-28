@@ -117,12 +117,12 @@
    {
     "status": "Delayed",
     "holder": "driver",
-    "reason": "will be delivered next time"
+    "reason": "سيتم توصيله في المرة الثانية"
    },
    {
     "status": "Request Cancel",
     "holder": "driver",
-    "reason": "Customer refused"
+    "reason": "لا يريد الاستلام - Cancel By Customer"
    }
   ],
   "current": {

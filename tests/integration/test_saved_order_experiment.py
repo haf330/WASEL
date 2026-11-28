@@ -22,7 +22,7 @@ SHEET = {
     "id": "saved-order-check",
     "family": "delay",
     "entry": "delay",
-    "steps": [{"status": "Delayed", "holder": "driver", "reason": "No Answer"}],
+    "steps": [{"status": "Delayed", "holder": "driver", "reason": "No Answer لم يرد"}],
     "current": {"customer_phone": "03 111222"},
     "submitted": None,
     "saved_order": {"customer_phone": "03 112222", "map_link": "https://maps.google.com/?q=1,2"},

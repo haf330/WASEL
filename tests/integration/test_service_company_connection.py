@@ -76,7 +76,7 @@ def world(tmp_path):
             number,
             "Delayed",
             holder=DRIVER,
-            reason="No Answer",
+            reason="No Answer لم يرد",
             branch_id="current",
             event="order.delayed",
         )

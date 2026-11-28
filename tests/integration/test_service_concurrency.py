@@ -416,7 +416,7 @@ def test_parallel_order_intake_unblocked_by_stalled_coordination_wake(tmp_path):
     )
     number = company.state.add_portal_order("fixture-merchant")
     company.coordination.add_step(
-        number, "Delayed", holder=DRIVER, branch_id="current", reason="No Answer"
+        number, "Delayed", holder=DRIVER, branch_id="current", reason="No Answer لم يرد"
     )
     company.coordination.set_delivery_branch(number, "delivery")
     company.coordination.set_order_details(
@@ -506,7 +506,7 @@ def test_shared_contact_coordination_cases_and_outbox_release_atomicity(tmp_path
     for merchant in ("fixture-merchant", "fixture-merchant-beta"):
         num = company.state.add_portal_order(merchant)
         company.coordination.add_step(
-            num, "Delayed", holder=DRIVER, branch_id="current", reason="No Answer"
+            num, "Delayed", holder=DRIVER, branch_id="current", reason="No Answer لم يرد"
         )
         company.coordination.set_delivery_branch(num, "delivery")
         company.coordination.set_order_details(
@@ -627,7 +627,7 @@ def test_midwake_company_event_triggers_rewake_without_losing_update(tmp_path):
     )
     number = company.state.add_portal_order("fixture-merchant")
     company.coordination.add_step(
-        number, "Delayed", holder=DRIVER, branch_id="current", reason="No Answer"
+        number, "Delayed", holder=DRIVER, branch_id="current", reason="No Answer لم يرد"
     )
     company.coordination.set_delivery_branch(number, "delivery")
     company.coordination.set_order_details(
@@ -916,7 +916,7 @@ def test_bounded_worker_pools_backpressure_and_health_operations_metrics(tmp_pat
         for _ in range(2):
             num = company.state.add_portal_order(merchant)
             company.coordination.add_step(
-                num, "Delayed", holder=DRIVER, branch_id="current", reason="No Answer"
+                num, "Delayed", holder=DRIVER, branch_id="current", reason="No Answer لم يرد"
             )
             company.coordination.set_delivery_branch(num, "delivery")
             company.coordination.set_order_details(

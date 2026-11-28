@@ -76,7 +76,7 @@
    {
     "status": "Delayed",
     "holder": "driver",
-    "reason": "Customer not at address",
+    "reason": "Not Available غير موجود",
     "detail": "I'm here and I can't find the customer."
    }
   ],

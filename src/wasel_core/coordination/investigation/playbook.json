@@ -91,7 +91,7 @@
   ]
  },
  "reasons": {
-  "No Answer": {
+  "No Answer لم يرد": {
    "causes": [
     {
      "id": "C_NUMBER",
@@ -150,7 +150,7 @@
     "A reply that only repeats \"No answer\" is tested directly: whether they called and which number, or whether the parcel is with them now."
    ]
   },
-  "Wrong Number": {
+  "Wrong Number رقم غلط": {
    "causes": [
     {
      "id": "C_CALLED_OTHER",
@@ -205,7 +205,7 @@
     }
    ]
   },
-  "Customer refused": {
+  "لا يريد الاستلام - Cancel By Customer": {
    "causes": [
     {
      "id": "C_DOES_NOT_WANT",
@@ -283,8 +283,59 @@
     }
    ]
   },
-  "Address not found": {
+  "لم يرد اكثر من مرة": {
    "causes": [
+    {
+     "id": "C_NUMBER",
+     "cause": "The number called was not the number on the order",
+     "tests": [
+      {
+       "id": "K1",
+       "question": "Which number the driver called",
+       "who": "parcel_holder",
+       "only_when": "the customer's side says nobody called, or something else suggests they dialled another number"
+      },
+      {
+       "id": "K2",
+       "question": "Where they took that number from: the order list or their own phone",
+       "who": "parcel_holder",
+       "only_when": "the customer's side says nobody called, or something else suggests they dialled another number"
+      }
+     ],
+     "when_established": "Ask the driver to call the number on the order and tell you the result."
+    },
+    {
+     "id": "C_HOUR",
+     "cause": "The calls came at a time the customer could not answer",
+     "tests": [
+      {
+       "id": "N5",
+       "question": "At what time of day they called",
+       "who": "parcel_holder",
+       "only_when": "they called"
+      },
+      {
+       "id": "C1",
+       "question": "What the customer says happened, through the merchant",
+       "who": "merchant",
+       "only_when": "the customer's account is not already known"
+      }
+     ],
+     "when_established": "Ask the driver once whether they can come at a time the customer said they can answer or receive it, judging today from the current time."
+    },
+    {
+     "id": "C_PHONE",
+     "cause": "The customer's phone was off, busy or out of service",
+     "tests": [
+      {
+       "id": "K3",
+       "question": "What happened on the call: rang with no answer, switched off, busy, or out of service",
+       "who": "parcel_holder",
+       "only_when": "they called and the customer's side does not already explain the missed call"
+      }
+     ],
+     "when_established": ""
+    },
     {
      "id": "C_ADDRESS_INCOMPLETE",
      "cause": "The address is incomplete or unclear",
@@ -322,9 +373,13 @@
      ],
      "when_established": ""
     }
+   ],
+   "advice": [
+    "Calling the customer is part of trying to deliver; it does not show the driver reached the address. When failed contact already explains why they did not go, whether they went changes nothing.",
+    "A reply that only repeats \"No answer\" is tested directly: whether they called and which number, or whether the parcel is with them now."
    ]
   },
-  "Customer not at address": {
+  "Not Available غير موجود": {
    "causes": [
     {
      "id": "C_OTHER_PLACE",

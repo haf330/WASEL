@@ -93,17 +93,17 @@
    {
     "status": "Delayed",
     "holder": "driver",
-    "reason": "will be delivered next time"
+    "reason": "سيتم توصيله في المرة الثانية"
    },
    {
     "status": "Delayed",
     "holder": "driver",
-    "reason": "will be delivered next time"
+    "reason": "سيتم توصيله في المرة الثانية"
    },
    {
     "status": "Request Cancel",
     "holder": "branch",
-    "reason": "Numerous Postpone"
+    "reason": "Numerous Postpone تأجيل أكثر من مرة"
    }
   ],
   "times": {

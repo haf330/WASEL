@@ -299,7 +299,7 @@ def test_a_follow_up_closes_when_the_record_shows_the_step_happened_late(tmp_pat
 def test_a_setback_step_goes_to_the_manager_and_never_closes(tmp_path):
     models, play = decided_and_promised(tmp_path)
     play.company.coordination.add_step(
-        play.number, "Delayed", holder=BRANCH_HOLDER, reason="No Answer"
+        play.number, "Delayed", holder=BRANCH_HOLDER, reason="No Answer لم يرد"
     )
     before = len(models.m["read_decision_step"].seen)
     models.m["decide"].default = step("ask", ask=[ask("merchant", "What happened?")])
@@ -317,7 +317,8 @@ def test_a_setback_step_goes_to_the_manager_and_never_closes(tmp_path):
     )
     notices = [e["text"] for e in play.transcript() if e["who"] == "To Branch Manager"]
     assert any(
-        "A newer company step shows Delayed (No Answer) after the decision" in n for n in notices
+        "A newer company step shows Delayed (No Answer لم يرد) after the decision" in n
+        for n in notices
     )
 
 
@@ -362,7 +363,7 @@ def test_reports_show_earlier_delays_and_cancellations_on_the_order():
         history=SimpleNamespace(
             steps=[
                 company_step(1, "Out For Delivery", 11),
-                company_step(2, "Delayed", 12, "No Answer"),
+                company_step(2, "Delayed", 12, "No Answer لم يرد"),
                 company_step(3, "Request Cancel", 14),
                 company_step(4, "Delayed", 15),
                 company_step(5, "Delayed", 16, "Customer Postponed"),
@@ -372,7 +373,7 @@ def test_reports_show_earlier_delays_and_cancellations_on_the_order():
     )
     line = inv.InvestigationReportTools._order_history(tools)
     assert line == (
-        "Earlier on this order: delayed 2 times (12 Nov, No Answer; 15 Nov); cancellation "
+        "Earlier on this order: delayed 2 times (12 Nov, No Answer لم يرد; 15 Nov); cancellation "
         "requested once (14 Nov); earlier WASEL delay case on 12 Nov, closed: Delivered records "
         "the agreed delivery"
     )
@@ -411,7 +412,7 @@ def test_an_earlier_decision_check_waits_while_a_new_report_is_with_the_manager(
     models, play = decided_and_promised(tmp_path)
     (check,) = deadlines(play, DeadlineKind.DECISION_NOT_SEEN)
     play.company.coordination.add_step(
-        play.number, "Delayed", holder=BRANCH_HOLDER, reason="No Answer"
+        play.number, "Delayed", holder=BRANCH_HOLDER, reason="No Answer لم يرد"
     )
     models.m["decide"].default = step("wait")
     models.queue("decide", step("ask", ask=[ask("merchant", "What happened?")]))

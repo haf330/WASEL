@@ -1,20 +1,20 @@
 {
   "status": "Draft investigation aids, not company rules (T009). Used in the simulated plays R150-R158 on the owner's go-ahead; still a draft for the company. Fixed under M159 (owner, 2026-11-22).",
   "matching_cancellation_reasons": [
-    "No Answer",
-    "Wrong Number",
-    "Customer refused",
-    "Address not found",
-    "Customer not at address",
-    "Numerous Postpone"
+    "No Answer لم يرد",
+    "Wrong Number رقم غلط",
+    "لا يريد الاستلام - Cancel By Customer",
+    "لم يرد اكثر من مرة",
+    "Not Available غير موجود",
+    "Numerous Postpone تأجيل أكثر من مرة"
   ],
   "additional_causes": [
     {
       "id": "D_POSTPONED",
       "matches": [
-        "Numerous Postpone",
+        "Numerous Postpone تأجيل أكثر من مرة",
         "postponed",
-        "will be delivered next time"
+        "سيتم توصيله في المرة الثانية"
       ],
       "cause": "An attempt was postponed or a later delivery was mentioned; this does not establish why.",
       "tests": [

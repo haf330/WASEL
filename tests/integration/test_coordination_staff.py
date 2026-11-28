@@ -52,7 +52,7 @@ def seed(company, holder, trigger):
         "Delayed" if trigger == "delay" else "Request Cancel",
         holder=holder,
         branch_id="current",
-        reason="No Answer",
+        reason="No Answer لم يرد",
     )
     company.coordination.set_delivery_branch(number, "delivery")
     company.coordination.set_order_details(
@@ -80,7 +80,7 @@ def seed_after_driver(company):
         number, "Picked Up", holder=DRIVER, branch_id="current", reason=None
     )
     company.coordination.add_step(
-        number, "Request Cancel", holder=BRANCH, branch_id="current", reason="No Answer"
+        number, "Request Cancel", holder=BRANCH, branch_id="current", reason="No Answer لم يرد"
     )
     company.coordination.set_delivery_branch(number, "delivery")
     company.coordination.set_order_details(
