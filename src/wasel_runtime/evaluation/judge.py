@@ -47,6 +47,7 @@ SYSTEM_PROMPT = (HERE / "judge_prompt.md").read_text(encoding="utf-8") + "\n\n" 
 FAIL_CODES = tuple(f"F{n}" for n in range(1, 12))
 SCORE_CODES = tuple(f"S{n}" for n in range(1, 10))
 RESULTS = ("fail", "pass with faults", "clean pass", "unfair")
+NOBODY_SAID = "nobody said this:"
 PASSING = ("pass with faults", "clean pass")
 
 
@@ -305,10 +306,13 @@ def validate_judgment(data: Any, item: dict) -> dict:
             if not isinstance(mark, dict) or mark.get("code") not in codes:
                 raise ValueError(f"bad {part} mark: {mark!r}")
             mark = {k: str(mark.get(k) or "").strip() for k in ("code", "at", "quote", "why")}
-            if quote_found(mark["quote"], evidence):
-                kept[part].append(mark)
-            else:
+            if not quote_found(mark["quote"], evidence):
                 dropped.append(mark | {"dropped": "quote not found in the play"})
+            elif mark["code"] == "F8" and not mark["why"].lower().startswith(NOBODY_SAID):
+                # Owner, 2026-11-28 ("tighten"): F8 only after the whole play was searched.
+                dropped.append(mark | {"dropped": 'F8 without "Nobody said this:"'})
+            else:
+                kept[part].append(mark)
     unfair = data["unfair"]
     if not isinstance(unfair, dict) or not isinstance(unfair.get("is_unfair"), bool):
         raise TypeError("unfair must be an object with is_unfair")
@@ -483,7 +487,7 @@ def render_summary(summary: dict) -> str:
         + ")",
         f"- Stories passing (2 of 3 plays): {summary['stories_passing']} of {summary['stories']}; "
         f"consistent (every play): {summary['stories_consistent']}",
-        f"- Marks thrown away for a quote not found: {summary['dropped_marks']}",
+        f"- Marks thrown away (no quote, or F8 unsearched): {summary['dropped_marks']}",
         f"- Reported cost: USD {summary['total_usd']}",
         "",
         "## Per story",

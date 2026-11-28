@@ -189,6 +189,20 @@ def test_marks_without_a_quote_in_the_play_are_thrown_away_and_the_result_follow
     assert judged["dropped"][0]["code"] == "F8"
 
 
+def test_an_f8_mark_counts_only_after_the_judge_says_nobody_said_it(tmp_path):
+    # Owner, 2026-11-28 ("tighten"): F8 only after every event was searched for the claim.
+    item = judge.load_run(_run_folder(tmp_path))[0]
+    quote = "The customer was at work  both times"
+    bare = {"code": "F8", "at": "12-03 10:20", "quote": quote, "why": "made up"}
+    judged = judge.validate_judgment(_answer(fail=[bare], result="fail"), item)
+    assert judged["fail"] == [] and judged["result"] == "clean pass"
+    assert "Nobody said this" in judged["dropped"][0]["dropped"]
+    searched = bare | {"why": "Nobody said this: no event gives the second visit."}
+    judged = judge.validate_judgment(_answer(fail=[searched], result="fail"), item)
+    assert [m["code"] for m in judged["fail"]] == ["F8"] and judged["result"] == "fail"
+    assert "Check the people first" in judge.SYSTEM_PROMPT
+
+
 def test_unfair_needs_a_quote_and_overrides_the_marks(tmp_path):
     item = judge.load_run(_run_folder(tmp_path))[0]
     unfair = {

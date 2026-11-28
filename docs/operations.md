@@ -132,8 +132,10 @@ true and wrong causes and people's sheets, the code checks, and one timeline in 
 message to and from people (failed sends marked), the manager's replies, and the company record's
 steps, rejections and order changes read from each try's `company.sqlite3`. It answers the
 checklist's result (`fail`, `pass with faults`, `clean pass`, `unfair`) with F1–F11 and S1–S9
-marks, each with a time and an exact quote. A mark whose quote is not in the play is thrown away
-and the result is worked out from the marks kept; an unanswerable reply is retried once, then
+marks, each with a time and an exact quote. A mark whose quote is not in the play is thrown away,
+and so is an F8 mark whose reason does not start "Nobody said this:" (owner, 2026-11-28: the
+judge must search every event first; it also checks each person against their sheet before
+grading WASEL); the result is worked out from the marks kept; an unanswerable reply is retried once, then
 recorded as an error.
 
 - `list <run>` and `grade <run>` without `--live` show the plays and an upper-bound cost and make
