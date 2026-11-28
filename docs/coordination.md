@@ -438,6 +438,31 @@ Evidence so far, on invented scenarios only: a 12-point question set graded 36 o
 samples per point, and owner-played plays reached the true cause in the scenarios tried. These are the
 team's own scenarios and grading, not a pass mark or a reliability claim.
 
+## Case file for the reworked agent (in progress, 2026-11-28)
+
+A rework of the coordination loop is under way (one case agent per order that decides and
+writes in the same step, with the hard limits in code). Its first part exists but **no agent
+uses it yet**; the investigator above is unchanged.
+
+`wasel_core.coordination.case_file.build_case_file(store, case, history, now)` builds the
+case's working memory from saved records on every call and writes nothing, so it can always be
+rebuilt. It holds the company steps with Beirut time and how long ago; each person's whole
+conversation (in a long case the oldest messages that no fact cites are dropped first), their
+state (not contacted, we wait for them and for how long, they wait for us, nothing owed) and
+pace counts (WASEL's messages since their last reply, a new company step or a manager decision;
+messages since local midnight); facts with the message they came from; a question log with
+the reply each message expects; numbered plans, a pending one marked out of date once a newer
+plan or a company step follows it; pending timers; the agent's latest note; earlier cases on
+the order; and what changed since the last finished wake. The new agent will add
+`fact_recorded`, `fact_replaced`, `message_purpose`, `reply_judged` and `note_written` trace
+events; older cases contribute their settled points as facts.
+
+`wasel_core.coordination.time_labels` gives plain time words ("2 h 10 min ago", "passed 1 h
+ago") and a "within / longer than usual" label for the company's current wait after a delay
+or an open cancel request. The usual times come from aggregates of Talabetak's September 2026
+export in `coordination/usual_times.json`; the label never shows those numbers. They are
+starting values. Tests: `tests/integration/test_case_file.py`, `tests/unit/test_time_labels.py`.
+
 ## Company reads
 
 `CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has five reads, implemented

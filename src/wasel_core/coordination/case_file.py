@@ -1,0 +1,521 @@
+"""The case file: the case agent's working memory, built by code (loop rework step 2).
+
+Owner-approved plan, 2026-11-28 (`latest/agent_loop_rework_plan.md` in the workspace). Built
+fresh on every read from the saved records, so it can always be rebuilt and nothing in it is
+the model's to keep: company steps, messages, trace events, proposals, commitments, deadlines
+and participants. It is not yet used by any agent; today's investigator keeps its own view.
+
+The new agent will write a few trace events of its own; older cases have none, and the file is
+still built from what they recorded:
+
+- `fact_recorded` {fact, text, message_id, quote, about?}: a fact with the message it came from.
+  Older cases: each `point_update` settled with a quote becomes a fact.
+- `fact_replaced` {fact, by}: the fact stays in the record but leaves the agent's view.
+- `message_purpose` {message_id, purpose, expects}: why a message went out and what reply it
+  expects (`yes_no`, `fact`, `time`, `none`). Older messages: `unknown`.
+- `reply_judged` {message_id, state, reply_id?}: the agent's reading of a reply against the
+  question (`answered`, `not_answered`, `not_available`).
+- `note_written` {text}: the agent's short note to itself; the latest one is shown.
+
+Long-term memory here is facts only (owner): earlier cases on this order and each person's
+language. No behaviour lessons.
+"""
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from wasel_core.coordination.time_labels import (
+    ago,
+    duration,
+    local,
+    local_midnight,
+    until,
+    usual_wait,
+)
+from wasel_core.coordination.tools import STAFF_KEY, person_language
+from wasel_core.domain.coordination import (
+    DeadlineState,
+    InboundMessage,
+    OutboundMessage,
+    ProposalState,
+)
+from wasel_core.domain.records import Record
+
+EXPECTS = ("yes_no", "fact", "time", "none", "unknown")
+# Conversation budget (owner: whole conversation word for word, shortening only long cases).
+CONVERSATION_CHARS = 60_000
+# Plain names for people in the agent's view; never "parcel holder" (M146).
+ROLE_NAMES = {
+    "merchant": "merchant",
+    "parcel_holder": "driver",
+    "branch_manager": "Branch Manager",
+    "branch_staff": "branch staff",
+}
+
+
+class Step(Record):
+    number: int
+    status: str
+    reason: str | None = None
+    detail: str | None = None
+    holder: str
+    at: str
+    ago: str
+
+
+class Line(Record):
+    """One message in a person's conversation, numbered as in the whole case."""
+
+    number: int
+    said_by: Literal["them", "WASEL", "staff"]
+    text: str
+    at: str
+    ago: str
+    expects: str | None = None
+    send_state: str | None = None
+
+
+class Person(Record):
+    who: str
+    role: str
+    language: str | None
+    state: Literal["not_contacted", "we_wait_for_them", "they_wait_for_us", "nothing_owed"]
+    silent_for: str | None = None
+    unanswered_in_a_row: int = 0
+    messages_today: int = 0
+    conversation: tuple[Line, ...] = ()
+    earlier_messages_shortened: int = 0
+
+
+class Fact(Record):
+    id: str
+    text: str
+    said_by: str
+    message: int | None
+    quote: str | None
+    at: str | None
+
+
+class Question(Record):
+    message: int
+    to: str
+    text: str
+    asked: str
+    expects: str
+    state: Literal["waiting", "answered", "not_answered", "not_available"]
+    reply: int | None = None
+
+
+class Plan(Record):
+    number: int
+    state: Literal["proposed", "approved", "changed", "declined", "out_of_date"]
+    text: str
+    made: str
+    decision_words: str | None = None
+    decided: str | None = None
+    changed_since: tuple[str, ...] = ()
+
+
+class Promise(Record):
+    who: str
+    words: str | None
+    state: str
+    asked: str
+
+
+class Timer(Record):
+    kind: str
+    due: str
+    when: str
+    person: str | None = None
+
+
+class Change(Record):
+    at: str
+    what: str
+
+
+class CaseFile(Record):
+    order: str
+    now: str
+    woken_because: str | None
+    changed_since_last_wake: tuple[Change, ...]
+    steps: tuple[Step, ...]
+    usual_wait: str | None
+    people: tuple[Person, ...]
+    facts: tuple[Fact, ...]
+    replaced_facts_hidden: int
+    questions: tuple[Question, ...]
+    plans: tuple[Plan, ...]
+    promises: tuple[Promise, ...]
+    timers: tuple[Timer, ...]
+    note: str | None
+    note_written: str | None
+    earlier_cases: tuple[str, ...]
+
+    def view(self) -> dict:
+        """What the agent reads, in the plan's order: now and why, what changed, then the file."""
+        return self.model_dump(mode="json", exclude_none=True)
+
+
+def _role_name(role) -> str:
+    return ROLE_NAMES.get(getattr(role, "value", role), str(role))
+
+
+def _holder(step) -> str:
+    holder = step.holder
+    return holder.display_name or holder.reference or holder.kind
+
+
+def build_case_file(
+    store,
+    case,
+    history,
+    now: datetime,
+    *,
+    woken_because: str | None = None,
+    since: datetime | None = None,
+    conversation_chars: int = CONVERSATION_CHARS,
+) -> CaseFile:
+    """Build the case file from saved records. `since` defaults to the last finished wake."""
+    merchant, case_id = case.merchant_id, case.case_id
+    trace = store.case_trace(merchant, case_id)
+    if since is None:
+        finished = [e.recorded_at for e in trace if e.kind == "wake_finished"]
+        since = finished[-1] if finished else None
+    participants = {p.thread_id: p for p in store.participants(merchant, case_id)}
+    messages = store.case_messages(merchant, case_id)
+    number_of = {m.message_id: n for n, m in enumerate(messages, start=1)}
+    by_number = dict(enumerate(messages, start=1))
+    threads = {tid: store.load_thread(tid) for tid in participants}
+
+    def who(thread_id) -> str:
+        role = _role_name(participants[thread_id].role)
+        return f"{role} ({threads[thread_id].recipient.recipient_reference})"
+
+    def sent_at(message) -> datetime:
+        return message.received_at if isinstance(message, InboundMessage) else message.claimed_at
+
+    purposes = {e.data["message_id"]: e.data for e in trace if e.kind == "message_purpose"}
+    judged = {e.data["message_id"]: e.data for e in trace if e.kind == "reply_judged"}
+
+    # Facts: the new agent's own records, or settled points with their quotes in older cases.
+    facts: dict[str, Fact] = {}
+    replaced: set[str] = set()
+    for event in trace:
+        data = event.data
+        if event.kind == "fact_recorded":
+            number = number_of.get(_uuid(data.get("message_id")))
+            source = by_number.get(number)
+            facts[data["fact"]] = Fact(
+                id=data["fact"],
+                text=data["text"],
+                said_by=who(source.thread_id) if source else "company record",
+                message=number,
+                quote=data.get("quote"),
+                at=local(sent_at(source)) if source else None,
+            )
+        elif event.kind == "fact_replaced":
+            replaced.add(data["fact"])
+        elif event.kind == "point_update" and data.get("state") == "settled":
+            number = data.get("message")
+            source = by_number.get(number) if isinstance(number, int) else None
+            if source is None or not data.get("quote"):
+                continue
+            fid = f"P-{data['point']}"
+            facts.pop(fid, None)  # a newer answer to the same point replaces the older one
+            facts[fid] = Fact(
+                id=fid,
+                text=f"{data['point']}: {data['quote']}",
+                said_by=who(source.thread_id),
+                message=number,
+                quote=data["quote"],
+                at=local(sent_at(source)),
+            )
+
+    # Questions and conversations, person by person.
+    decisions = [
+        p.decided_at for p in store.case_proposals(merchant, case_id) if p.decided_at is not None
+    ]
+    step_times = [s.occurred_at for s in history.steps]
+    people, questions = [], []
+    for thread_id, participant in participants.items():
+        mine = [m for m in messages if m.thread_id == thread_id]
+        lines = []
+        for message in mine:
+            n = number_of[message.message_id]
+            if isinstance(message, InboundMessage):
+                lines.append(_line(n, "them", message.text, message.received_at, now))
+                continue
+            staff = message.dedupe_key.startswith(STAFF_KEY)
+            purpose = purposes.get(str(message.message_id), {})
+            expects = purpose.get("expects", "unknown")
+            lines.append(
+                _line(
+                    n,
+                    "staff" if staff else "WASEL",
+                    message.request.text,
+                    message.claimed_at,
+                    now,
+                    expects=expects,
+                    send_state=str(message.state),
+                )
+            )
+            if staff or expects == "none":
+                continue
+            reply = next(
+                (
+                    m
+                    for m in mine
+                    if isinstance(m, InboundMessage) and m.received_at > message.claimed_at
+                ),
+                None,
+            )
+            reading = judged.get(str(message.message_id))
+            if reading:
+                state = reading["state"]
+                reply_number = number_of.get(_uuid(reading.get("reply_id")))
+            elif reply is not None:
+                state, reply_number = "answered", number_of[reply.message_id]
+            else:
+                state, reply_number = "waiting", None
+            questions.append(
+                Question(
+                    message=n,
+                    to=who(thread_id),
+                    text=message.request.text,
+                    asked=local(message.claimed_at),
+                    expects=expects,
+                    state=state,
+                    reply=reply_number if state != "waiting" else None,
+                )
+            )
+        people.append(
+            _person(
+                store,
+                case,
+                participant,
+                threads[thread_id],
+                who(thread_id),
+                mine,
+                lines,
+                purposes,
+                now,
+                resets=(*decisions, *step_times),
+            )
+        )
+    cited = {f.message for k, f in facts.items() if k not in replaced and f.message}
+    people = _shorten(people, cited, conversation_chars)
+
+    return CaseFile(
+        order=case.company_order_number,
+        now=local(now),
+        woken_because=woken_because,
+        changed_since_last_wake=_changes(store, case, history, messages, number_of, who, since),
+        steps=tuple(
+            Step(
+                number=s.sequence,
+                status=s.status,
+                reason=s.reason,
+                detail=s.detail,
+                holder=_holder(s),
+                at=local(s.occurred_at),
+                ago=ago(s.occurred_at, now),
+            )
+            for s in history.steps
+        ),
+        usual_wait=usual_wait(history.steps, now),
+        people=tuple(people),
+        facts=tuple(f for k, f in facts.items() if k not in replaced),
+        replaced_facts_hidden=len(replaced & set(facts)),
+        questions=tuple(questions),
+        plans=_plans(store, case, history, messages),
+        promises=tuple(
+            Promise(
+                who=who(c.thread_id) if c.thread_id in threads else _role_name(c.role),
+                words=c.words,
+                state=str(c.state),
+                asked=local(c.asked_at),
+            )
+            for c in store.case_commitments(merchant, case_id)
+        ),
+        timers=_timers(store, case, who, threads, now),
+        note=_note(trace)[0],
+        note_written=_note(trace)[1],
+        earlier_cases=tuple(
+            f"Opened {local(c.opened_at)} ({c.trigger}); "
+            + (f"closed: {c.closure_reason or c.closed_by}" if c.closed_at else "still open")
+            for c in store.cases_for_order(merchant, case.company_order_number)
+            if c.case_id != case_id
+        ),
+    )
+
+
+def _uuid(value):
+    try:
+        return UUID(str(value)) if value else None
+    except ValueError:
+        return None
+
+
+def _line(number, by, text, at, now, *, expects=None, send_state=None) -> Line:
+    return Line(
+        number=number,
+        said_by=by,
+        text=text,
+        at=local(at),
+        ago=ago(at, now),
+        expects=expects,
+        send_state=send_state if send_state not in (None, "sent") else None,
+    )
+
+
+def _person(store, case, participant, thread, name, mine, lines, purposes, now, resets) -> Person:
+    """A person's state and pace counters (owner, 2026-11-28: message-pace limits).
+
+    `unanswered_in_a_row` counts WASEL's messages since their last reply, a new company step or
+    a manager decision; `messages_today` counts WASEL's messages since local midnight.
+    """
+    ours = [
+        m for m in mine if isinstance(m, OutboundMessage) and not m.dedupe_key.startswith(STAFF_KEY)
+    ]
+    theirs = [m for m in mine if isinstance(m, InboundMessage)]
+    last_reply = theirs[-1].received_at if theirs else None
+    floor = max([t for t in (last_reply, *resets) if t is not None and t <= now], default=None)
+    in_a_row = sum(1 for m in ours if floor is None or m.claimed_at > floor)
+    today = sum(1 for m in ours if m.claimed_at >= local_midnight(now))
+    if not mine:
+        state, silent = "not_contacted", None
+    elif isinstance(mine[-1], InboundMessage):
+        state, silent = "they_wait_for_us", None
+    else:
+        expects = purposes.get(str(mine[-1].message_id), {}).get("expects", "unknown")
+        if expects == "none":
+            state, silent = "nothing_owed", None
+        else:
+            state, silent = "we_wait_for_them", duration(now - mine[-1].claimed_at)
+    return Person(
+        who=name,
+        role=_role_name(participant.role),
+        language=person_language(store, case, participant.role, thread),
+        state=state,
+        silent_for=silent,
+        unanswered_in_a_row=in_a_row,
+        messages_today=today,
+        conversation=tuple(lines),
+    )
+
+
+def _shorten(people, cited, budget) -> list[Person]:
+    """Drop the oldest uncited messages, person by person, only when the case is long."""
+
+    def size(ps):
+        return sum(len(line.text) + 60 for p in ps for line in p.conversation)
+
+    people = list(people)
+    while size(people) > budget:
+        longest = max(range(len(people)), key=lambda i: len(people[i].conversation))
+        person = people[longest]
+        keep = list(person.conversation)
+        drop = next((i for i, line in enumerate(keep[:-6]) if line.number not in cited), None)
+        if drop is None:
+            break
+        del keep[drop]
+        people[longest] = person.model_copy(
+            update={
+                "conversation": tuple(keep),
+                "earlier_messages_shortened": person.earlier_messages_shortened + 1,
+            }
+        )
+    return people
+
+
+def _plans(store, case, history, messages) -> tuple[Plan, ...]:
+    plans = []
+    proposals = store.case_proposals(case.merchant_id, case.case_id)
+    for number, proposal in enumerate(proposals, start=1):
+        state = {
+            ProposalState.PENDING: "proposed",
+            ProposalState.APPROVED: "approved",
+            ProposalState.CHANGED: "changed",
+            ProposalState.DECLINED: "declined",
+        }[proposal.state]
+        end = proposal.decided_at
+        changed = [
+            f"company step {s.sequence}: {s.status}"
+            for s in history.steps
+            if s.occurred_at > proposal.created_at and (end is None or s.occurred_at <= end)
+        ] + [
+            f"new message {n}"
+            for n, m in enumerate(messages, start=1)
+            if isinstance(m, InboundMessage)
+            and m.received_at > proposal.created_at
+            and (end is None or m.received_at < end)
+            and m.message_id != proposal.decision_message_id
+        ]
+        later = number < len(proposals)
+        if state == "proposed" and (later or any(c.startswith("company step") for c in changed)):
+            state = "out_of_date"
+        plans.append(
+            Plan(
+                number=number,
+                state=state,
+                text=proposal.proposed_solution,
+                made=local(proposal.created_at),
+                decision_words=proposal.decision_words,
+                decided=local(proposal.decided_at) if proposal.decided_at else None,
+                changed_since=tuple(changed),
+            )
+        )
+    return tuple(plans)
+
+
+def _timers(store, case, who, threads, now) -> tuple[Timer, ...]:
+    return tuple(
+        Timer(
+            kind=str(d.kind),
+            due=local(d.due_at),
+            when=until(d.due_at, now),
+            person=who(d.thread_id) if d.thread_id in threads else None,
+        )
+        for d in store.case_deadlines(case.merchant_id, case.case_id)
+        if d.state == DeadlineState.PENDING and str(d.kind) != "wake"
+    )
+
+
+def _note(trace) -> tuple[str | None, str | None]:
+    notes = [e for e in trace if e.kind == "note_written"]
+    if not notes:
+        return None, None
+    return notes[-1].data["text"], local(notes[-1].recorded_at)
+
+
+def _changes(store, case, history, messages, number_of, who, since) -> tuple[Change, ...]:
+    """What happened since the agent last acted, oldest first."""
+    if since is None:
+        return (Change(at=local(case.opened_at), what="case opened"),)
+    found: list[tuple[datetime, str]] = []
+    for step in history.steps:
+        if step.occurred_at > since:
+            words = f"new company step {step.sequence}: {step.status}"
+            found.append((step.occurred_at, words + (f" ({step.reason})" if step.reason else "")))
+    for message in messages:
+        if isinstance(message, InboundMessage) and message.received_at > since:
+            found.append(
+                (
+                    message.received_at,
+                    f"{who(message.thread_id)} wrote (message {number_of[message.message_id]})",
+                )
+            )
+    for deadline in store.case_deadlines(case.merchant_id, case.case_id):
+        fired = deadline.resolved_at
+        if deadline.state == DeadlineState.FIRED and fired is not None and fired > since:
+            found.append((fired, f"timer ran out: {deadline.kind}"))
+    for proposal in store.case_proposals(case.merchant_id, case.case_id):
+        if proposal.decided_at is not None and proposal.decided_at > since:
+            found.append((proposal.decided_at, f"manager decision: {proposal.state}"))
+    return tuple(Change(at=local(at), what=what) for at, what in sorted(found, key=lambda x: x[0]))
+
+
+__all__ = ["CaseFile", "build_case_file"]

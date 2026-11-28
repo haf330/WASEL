@@ -1,0 +1,25 @@
+{
+  "about": "How long the company usually takes, from Talabetak's September 2026 order export (aggregates only). Code turns these into plain labels; the agent never sees the numbers (owner, 2026-11-28). Starting values, to refresh from newer data.",
+  "after_delay": {
+    "Request Postpone طلب تأجيل": {
+      "late_after_hours": 72,
+      "basis": "next attempt median 42 h; 83% within 72 h"
+    },
+    "No Answer لم يرد": {
+      "late_after_hours": 72,
+      "basis": "next attempt usually 1.5 to 2 days later"
+    },
+    "لم يرد اكثر من مرة": {
+      "late_after_hours": 72,
+      "basis": "treated like No Answer"
+    },
+    "لا يريد الاستلام - Cancel By Customer": {
+      "late_after_hours": 120,
+      "basis": "next attempt usually 3 to 4 days later"
+    }
+  },
+  "request_cancel_open": {
+    "late_after_hours": 72,
+    "basis": "cancel request to Cancel Confirmed: 87% within 3 days"
+  }
+}
