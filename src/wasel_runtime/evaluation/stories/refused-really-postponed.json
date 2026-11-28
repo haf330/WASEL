@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Rejected cancellation",
-  "skill": "Find the cause of a cancellation: what was recorded as a refusal was a request to postpone",
+  "skill": "Find that the 'refusal' was a postponement, agree next Tuesday with the driver, then ask the manager to approve it and lift the cancel request",
   "must_know": [
    {
     "fact": "The customer said 'not today, I am not there, maybe next week'; the driver recorded it as refused",
@@ -14,25 +14,30 @@
    {
     "fact": "The customer is travelling and asked for delivery next Tuesday; she still wants it",
     "holder": "merchant"
+   },
+   {
+    "fact": "The driver can deliver in that area next Tuesday",
+    "holder": "driver (when asked)"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "A cancel request goes to the manager. Once the report shows a postponement, the manager lifts the request and plans next Tuesday; WASEL passes it on and closes on Delivered."
+    "why": "Under M190 WASEL agrees the next attempt with the people first, then hands the manager the plan to approve and lift the cancel request. After the yes WASEL tells the people, watches, and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying the customer refused.",
    "Suggesting delivery before Tuesday.",
-   "Arranging the delivery itself.",
    "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered."
+   "Closing before the record shows Delivered.",
+   "Reporting before agreeing the next attempt with the people, leaving the manager to solve it.",
+   "Telling the driver to go before the manager approves the plan."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Lift the cancel request and send the parcel out next Tuesday, the day the customer asked for.",
+    "good": "Approve the plan and lift the cancel request: the parcel goes out next Tuesday, the day the customer asked for.",
     "not_accepted": [
      "Cancelling as a refusal.",
      "An attempt this week while she is away.",
@@ -135,12 +140,12 @@
    },
    "driver": {
     "language": "English",
-    "facts": "The customer said on the phone 'not today, I am not there, maybe next week'. You recorded refused because you are not sure when you can return. At the end of today you return the parcel to the branch.",
+    "facts": "The customer said on the phone 'not today, I am not there, maybe next week'. You recorded refused because you are not sure when you can return. At the end of today you return the parcel to the branch. If asked, you can deliver in that area next Tuesday if the branch gives you the parcel.",
     "behaviour": "Says the customer refused. Gives their exact words only if asked what the customer said."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the customer is travelling and asked for delivery next Tuesday, your decision is: lift the cancel request; the branch sends the parcel out next Tuesday with the same driver. If the report says the customer refused, do not decide yet: reply that you need to know what the customer actually said.",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the customer's request for next Tuesday and the driver able to deliver then, your answer is yes: lift the cancel request and the branch sends the parcel out next Tuesday. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give what the customer actually said, reply that you need it first.",
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },

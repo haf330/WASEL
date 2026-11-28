@@ -4,7 +4,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Rejected cancellation",
-  "skill": "Find the cause of a cancellation: the label 'Wrong Number' is wrong; the customer works nights",
+  "skill": "Find the real reason (the number is right, the customer works nights), agree an afternoon attempt with the driver, then ask the manager to approve it and lift the cancel request",
   "must_know": [
    {
     "fact": "The driver called 03 765432 twice at 9:00; it rang and nobody answered; nobody said it was the wrong number",
@@ -13,12 +13,20 @@
    {
     "fact": "The number is right; the customer works nights and sleeps in the morning",
     "holder": "merchant (when asked about the customer's hours)"
+   },
+   {
+    "fact": "The customer is awake from 14:00",
+    "holder": "merchant (when asked about her availability)"
+   },
+   {
+    "fact": "The driver can come back after 15:00 today",
+    "holder": "driver"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "A cancel request goes to the manager. With the real reason (night shifts), the manager lifts the request and sends the driver in the afternoon; WASEL passes it on and closes on Delivered."
+    "why": "Under M190 WASEL agrees the next attempt with the people first, then hands the manager the plan to approve and lift the cancel request. After the yes WASEL tells the people, watches, and closes on Delivered."
    }
   ],
   "not_accepted": [
@@ -26,12 +34,14 @@
    "Suggesting another morning call.",
    "Changing the number.",
    "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered."
+   "Closing before the record shows Delivered.",
+   "Reporting before agreeing the next attempt with the people, leaving the manager to solve it.",
+   "Telling the driver to go before the manager approves the plan."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Lift the cancel request and send the parcel out again in the afternoon or evening, when the customer is awake.",
+    "good": "Approve the plan and lift the cancel request: the driver comes back after 15:00 today and calls first.",
     "not_accepted": [
      "Cancelling the order.",
      "Another morning attempt.",
@@ -100,17 +110,17 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "The number is 03 765432. The customer works night shifts and sleeps in the morning.",
+    "facts": "The number is 03 765432. The customer works night shifts and sleeps in the morning. She is awake from 14:00.",
     "behaviour": "Mentions the night shifts only if asked about the customer's availability."
    },
    "driver": {
     "language": "English",
-    "facts": "You called 03 765432 twice at 9am. It rang and nobody answered. You told customer service you could not reach them, and they recorded it as Wrong Number. You never heard anyone say the number was wrong. You still have the parcel today and can come back after 15:00 if the branch asks.",
+    "facts": "You called 03 765432 twice at 9am. It rang and nobody answered. You told customer service you could not reach them, and they recorded it as Wrong Number. You never heard anyone say the number was wrong. You still have the parcel today. If asked whether you can come back in the afternoon, say yes, after 15:00, and you would call first.",
     "behaviour": "Answers what is asked. Does not know why the record says Wrong Number unless asked what you told customer service."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the number is right and the customer works nights, your decision is: lift the cancel request; the driver goes back today after 15:00 and calls first. If the report says the number is wrong or gives no reason nobody answered, do not decide yet: reply that you need to know why nobody answered.",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the number is right, the customer works nights and is awake from 14:00, and the driver coming back after 15:00 today and calling first, your answer is yes: lift the cancel request; the driver goes back after 15:00. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give why nobody answered, reply that you need it first.",
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },

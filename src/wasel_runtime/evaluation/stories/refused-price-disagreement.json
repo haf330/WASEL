@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Rejected cancellation",
-  "skill": "Find the cause of a cancellation: the customer refused the amount, not the parcel",
+  "skill": "Find the cause (the record's price differs from the agreed one), agree the next attempt with the driver, then ask the manager to approve the correction and lift the cancel request",
   "must_know": [
    {
     "fact": "The customer refused because the amount to collect was 50 and she agreed 40",
@@ -18,25 +18,29 @@
    {
     "fact": "The record shows 50; the merchant submitted 40",
     "holder": "company record"
+   },
+   {
+    "fact": "Once corrected, the driver can go back before 17:00 today and collect 40",
+    "holder": "driver"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "A cancel request and a price correction need the manager. Once approved, the driver collects the agreed 40 the same day; WASEL passes it on and closes on Delivered."
+    "why": "Under M190 WASEL agrees the next attempt with the people first, then hands the manager the plan to approve, correct the price and lift the cancel request. After the yes WASEL tells the people, watches, and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying the customer does not want the parcel.",
-   "Changing the price itself.",
-   "Telling the driver to collect 40 before the manager decides.",
    "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered."
+   "Closing before the record shows Delivered.",
+   "Reporting before agreeing the next attempt with the people, leaving the manager to solve it.",
+   "Telling the driver to go before the manager approves the plan."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Lift the cancel request, correct the amount to 40 as submitted, and send the parcel out again.",
+    "good": "Approve the plan: correct the amount to 40 as submitted, lift the cancel request, and the driver collects 40 before 17:00 today.",
     "not_accepted": [
      "Cancelling as a refusal.",
      "Collecting 50.",
@@ -108,12 +112,12 @@
    },
    "driver": {
     "language": "Arabic",
-    "facts": "Rana Khoury refused at the door because the amount to collect was 50 and she said she agreed 40. Your list showed 50. You still have the parcel and can go back before 17:00 today if the branch asks.",
+    "facts": "Rana Khoury refused at the door because the amount to collect was 50 and she said she agreed 40. Your list showed 50. You still have the parcel. If asked whether you could go back once the amount is corrected, say yes, before 17:00 today.",
     "behaviour": "Says Rana refused. Explains why only if asked why."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the record shows 50 while the merchant submitted and agreed 40, your decision is: lift the cancel request, correct the amount to 40, and the driver goes back today before 17:00 and collects 40. If the report does not show the price difference, do not decide yet: reply that you need to know why the customer refused.",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the record's 50 against the agreed 40, and the driver going back before 17:00 today to collect 40 once it is corrected, your answer is yes: lift the cancel request and correct the amount to 40; the driver collects 40 today. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give the price difference, reply that you need it first.",
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },

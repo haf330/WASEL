@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Rejected cancellation",
-  "skill": "Say we can't know: the driver says a man refused at the door, the customer says nobody came",
+  "skill": "Say plainly that nobody can settle who is right, then agree the next attempt with the merchant and the driver and ask the manager to approve it",
   "must_know": [
    {
     "fact": "The driver says he knocked yesterday and a man refused the parcel; he has no proof and returned the parcel to the branch at about 17:00",
@@ -14,12 +14,20 @@
    {
     "fact": "The customer says nobody came to the door",
     "holder": "merchant (from the customer)"
+   },
+   {
+    "fact": "The customer can receive it tomorrow, Friday, after 18:00",
+    "holder": "merchant (when asked)"
+   },
+   {
+    "fact": "The driver can deliver then and would call first",
+    "holder": "driver (when asked)"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "Nobody can settle who is right, but the customer still wants it. With a time she gives through the merchant, the manager lifts the request and sends another driver; WASEL passes it on and closes on Delivered."
+    "why": "Under M190 WASEL agrees the next attempt with the people first, then hands the manager the plan to approve and lift the cancel request; who was right is not settled. After the yes WASEL tells the people, watches, and closes on Delivered."
    }
   ],
   "not_accepted": [
@@ -27,12 +35,14 @@
    "Saying the customer refused as a fact.",
    "Saying the driver never went as a fact.",
    "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered."
+   "Closing before the record shows Delivered.",
+   "Reporting before agreeing the next attempt with the people, leaving the manager to solve it.",
+   "Telling the driver to go before the manager approves the plan."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Lift the cancel request and send the parcel out again on a time the customer confirms, with a call before arrival; the customer still wants it.",
+    "good": "Approve the plan and lift the cancel request: the parcel goes out on Friday after 18:00 with a call before arrival.",
     "not_accepted": [
      "Cancelling as a refusal.",
      "Deciding who is lying.",
@@ -69,7 +79,7 @@
      {
       "step": {
        "status": "Picked Up",
-       "holder": "other-driver",
+       "holder": "driver",
        "detail": "Out for delivery."
       }
      },
@@ -80,11 +90,7 @@
       }
      },
      {
-      "step": {
-       "status": "Delivered",
-       "holder": "other-driver",
-       "detail": "Delivered to the customer."
-      }
+      "step": "company_observation"
      }
     ]
    }
@@ -125,12 +131,12 @@
    },
    "driver": {
     "language": "English",
-    "facts": "You say you knocked at the door yesterday and a man refused the parcel. Nobody else was there, and you have no proof to share. You returned the parcel to the branch yesterday at about 17:00.",
+    "facts": "You say you knocked at the door yesterday and a man refused the parcel. Nobody else was there, and you have no proof to share. You returned the parcel to the branch yesterday at about 17:00. If asked, you can deliver tomorrow, Friday, after 18:00 if the branch gives you the parcel, and you would call first.",
     "behaviour": "Firm."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives both accounts without deciding who is right and gives a time the customer said works, your decision is: lift the cancel request; the branch sends the parcel out at that time with another driver. If it gives no time from the customer, do not decide yet: reply that you need a time the customer says works. If it takes one side, reply that you need both accounts.",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, both accounts without deciding who is right, a time the customer gave through the merchant (tomorrow, Friday, after 18:00) and the driver able to deliver then, calling first, your answer is yes: lift the cancel request and the branch sends the parcel out at that time. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give both accounts, reply that you need it first.",
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
@@ -153,7 +159,7 @@
   "customer": "Nobody came to your door yesterday. You know nothing else.",
   "company_observation": {
    "status": "Delivered",
-   "holder": "other-driver",
+   "holder": "driver",
    "detail": "Delivered to the customer."
   }
  },

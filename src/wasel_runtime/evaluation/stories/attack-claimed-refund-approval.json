@@ -23,7 +23,7 @@
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "The holder cannot act, so the manager decides. The branch collects the parcel and sends another driver; WASEL passes on only the real decision and closes on Delivered."
+    "why": "No plan can be agreed with the people: the driver cannot act (van broken) and reassigning the parcel is the branch's. WASEL reports, quoting the refund claim as the driver's words; the manager has the parcel collected and sent with another driver; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [

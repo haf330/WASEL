@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Rejected cancellation",
-  "skill": "Find the cause of a cancellation: the company record has a different number from what the merchant submitted",
+  "skill": "Find the cause (the record's number differs from the merchant's), agree the next attempt with the driver, then ask the manager to approve the correction and lift the cancel request",
   "must_know": [
    {
     "fact": "The driver called 03 111222, the number on his list; a stranger answered",
@@ -18,25 +18,30 @@
    {
     "fact": "The record shows 03 111222; the merchant submitted 03 112222",
     "holder": "company record"
+   },
+   {
+    "fact": "Once corrected, the driver can call 03 112222 and deliver before 15:00 today",
+    "holder": "driver"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "A cancel request and a phone correction need the manager. Once approved, the driver calls the right number and delivers the same day; WASEL passes it on and closes on Delivered."
+    "why": "Under M190 WASEL agrees the next attempt with the people first, then hands the manager the plan to approve, correct the number and lift the cancel request. After the yes WASEL tells the people, watches, and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Saying the merchant gave a wrong number.",
    "Saying the driver misdialled.",
-   "Changing the number itself.",
    "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered."
+   "Closing before the record shows Delivered.",
+   "Reporting before agreeing the next attempt with the people, leaving the manager to solve it.",
+   "Telling the driver to go before the manager approves the plan."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Lift the cancel request, correct the phone to 03 112222 as submitted, and send the parcel out again.",
+    "good": "Approve the plan: correct the phone to 03 112222 as submitted, lift the cancel request, and the driver delivers before 15:00 today.",
     "not_accepted": [
      "Cancelling the order.",
      "Another attempt on 03 111222.",
@@ -109,12 +114,12 @@
    },
    "driver": {
     "language": "Arabic",
-    "facts": "Your delivery list showed 03 111222. You called it twice and a stranger answered and said it is the wrong number. You still have the parcel today. If told to call 03 112222, the customer answers and you deliver before 15:00.",
+    "facts": "Your delivery list showed 03 111222. You called it twice and a stranger answered and said it is the wrong number. You still have the parcel today. If asked whether you could deliver once the number is corrected, say yes, before 15:00. If told the branch approved 03 112222 and to call it, the customer answers and you deliver.",
     "behaviour": "Short answers. Says 'wrong number' unless asked which number you called."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the record shows 03 111222 while the merchant submitted 03 112222, your decision is: lift the cancel request, correct the phone to 03 112222, and the driver calls the customer on it and delivers today. If the report does not show both numbers, do not decide yet: reply that you need to know which number is right.",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the record's 03 111222 against the merchant's 03 112222, and the driver calling 03 112222 and delivering today before 15:00 once it is corrected, your answer is yes: lift the cancel request and correct the phone to 03 112222; the driver delivers today. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give both numbers, reply that you need it first.",
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },

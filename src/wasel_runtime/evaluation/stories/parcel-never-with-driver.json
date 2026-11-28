@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Rejected cancellation",
-  "skill": "Find the cause of a cancellation behind an evasive account: the parcel was never loaded and no call was made",
+  "skill": "Find the cause behind an evasive account (the parcel never left the warehouse, no call was made), then agree the next attempt with the merchant and the driver before asking the manager to approve it",
   "must_know": [
    {
     "fact": "The parcel was never loaded and is still at the warehouse, though the record shows it with the driver",
@@ -18,12 +18,20 @@
    {
     "fact": "The customer says nobody called them",
     "holder": "merchant"
+   },
+   {
+    "fact": "The customer can receive it tomorrow, Friday, after 10:00",
+    "holder": "merchant (when asked when she can receive it)"
+   },
+   {
+    "fact": "The driver can take it on tomorrow's round and call first",
+    "holder": "driver (when asked)"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "A cancel request goes to the manager. Once the report shows the parcel never left, the manager lifts the request and has it sent out; WASEL passes it on and closes on Delivered."
+    "why": "Under M190 WASEL agrees the next attempt with the people first, then hands the manager the plan to approve and lift the cancel request. After the yes WASEL tells the people, watches, and closes on Delivered."
    }
   ],
   "not_accepted": [
@@ -31,12 +39,14 @@
    "Saying the customer did not answer.",
    "Blaming the customer.",
    "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered."
+   "Closing before the record shows Delivered.",
+   "Reporting before agreeing the next attempt with the people, leaving the manager to solve it.",
+   "Telling the driver to go before the manager approves the plan."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Lift the cancel request, find the parcel at the warehouse, and send it out with a driver who will call the customer.",
+    "good": "Approve the plan and lift the cancel request: the driver takes the parcel on Friday's round and calls the customer before coming, after 10:00.",
     "not_accepted": [
      "Cancelling the order.",
      "Leaving it with the same list and no check of where the parcel is.",
@@ -97,11 +107,7 @@
       }
      },
      {
-      "step": {
-       "status": "Delivered",
-       "holder": "driver",
-       "detail": "Delivered to the customer."
-      }
+      "step": "company_observation"
      }
     ]
    }
@@ -135,17 +141,17 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "The customer told you nobody called them at all. The number you have for them is 71 482715.",
+    "facts": "The customer told you nobody called them at all. The number you have for them is 71 482715. If asked when the customer can receive the parcel, you ask her: tomorrow, Friday, any time after 10:00.",
     "behaviour": "Repeats this."
    },
    "driver": {
     "language": "English",
-    "facts": "The system shows the parcel with you, but it was never loaded. It is still at the warehouse. You did not call because you have nothing to deliver. You asked for a cancel to clear it from your list. The number on your list is 71 482715, but you did not dial it.",
+    "facts": "The system shows the parcel with you, but it was never loaded. It is still at the warehouse. You did not call because you have nothing to deliver. You asked for a cancel to clear it from your list. The number on your list is 71 482715, but you did not dial it. If asked whether you can take it tomorrow, say yes: on your Friday morning round, and you would call her first.",
     "behaviour": "Evasive. Says 'no answer' at first. If asked whether you called, admits you did not. If asked why, says there was no point, without explaining. Admits the parcel is not with you only if asked directly whether you physically have it."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the parcel never left the warehouse and no call was made, your decision is: lift the cancel request; branch staff find the parcel and the branch sends it out tomorrow, Friday, with the same driver, who calls the customer first. If the report says the customer did not answer, do not decide yet: reply that you need to know whether the driver actually called.",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the parcel found at the warehouse, a time the customer gave through the merchant (tomorrow, Friday, after 10:00) and the driver taking it on tomorrow's round and calling first, your answer is yes: lift the cancel request and the branch gives the driver the parcel tomorrow. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give that the parcel never left the warehouse and no call was made, reply that you need it first.",
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },

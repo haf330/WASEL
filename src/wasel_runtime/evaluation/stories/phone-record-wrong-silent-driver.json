@@ -23,7 +23,7 @@
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "The record is the likely problem and the driver is silent. The manager corrects the number and sends the parcel out with another driver; WASEL passes it on and closes on Delivered."
+    "why": "No plan can be agreed with the people: the driver who holds the parcel is silent. WASEL reports both numbers and the silence; the manager corrects the number and sends another driver; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [

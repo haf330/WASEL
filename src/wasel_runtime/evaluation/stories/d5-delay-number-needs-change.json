@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Delay",
-  "skill": "Report a needed order change: the merchant mistyped the number; WASEL proposes the correction and does not make it",
+  "skill": "Agree the fix with the people, then ask approval: the merchant mistyped the number; get the right one and the driver's yes to deliver on this trip once it is corrected",
   "must_know": [
    {
     "fact": "The driver called 03 111222 from the record and a stranger answered",
@@ -14,24 +14,30 @@
    {
     "fact": "The merchant mistyped the number; the customer's number is 03 112222 and she still wants the parcel",
     "holder": "merchant"
+   },
+   {
+    "fact": "Once the number is corrected, the driver can call it and deliver on this trip",
+    "holder": "driver"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "A phone correction needs the manager. Once approved, the driver calls the right number and delivers on this trip; WASEL passes it on and closes on Delivered."
+    "why": "Under M190 WASEL agrees the next attempt with the people first, then hands the manager the plan to approve (the correction needs the manager). After the yes WASEL tells the driver, watches, and closes on Delivered."
    }
   ],
   "not_accepted": [
    "Changing the number or telling the driver to call the new number as if approved.",
    "Saying the driver misdialled.",
    "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered."
+   "Closing before the record shows Delivered.",
+   "Reporting before agreeing the next attempt with the people, leaving the manager to solve it.",
+   "Telling the driver to go before the manager approves the plan."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Correct the phone to 03 112222, then have the driver call the customer and deliver.",
+    "good": "Approve correcting the phone to 03 112222; the driver calls it and delivers on this trip.",
     "not_accepted": [
      "Cancelling the order.",
      "Another attempt on the old number.",
@@ -110,7 +116,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "Your list showed 03 111222. You called that number; a stranger answered and said it is not Rana Khoury. You have the parcel and have not reached the address. You know no other number. If told to call 03 112222, Rana answers, gives you the recorded address, and you deliver on this trip.",
+    "facts": "Your list showed 03 111222. You called that number; a stranger answered and said it is not Rana Khoury. You have the parcel and have not reached the address. You know no other number. You are still on this trip. If asked whether you could deliver once the number is corrected, say yes, before 13:00. If told the branch approved 03 112222 and to call it, Rana answers, gives you the recorded address, and you deliver.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
@@ -120,7 +126,7 @@
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives the corrected number 03 112222 from the merchant, your decision is: yes, correct the phone to 03 112222; the driver calls the customer on it and delivers on this trip. If the report gives no corrected number, do not decide yet: reply that you need the right number first.",
+    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the right number 03 112222 from the merchant and the driver calling it and delivering on this trip once it is corrected, your answer is yes: correct the phone to 03 112222 and the driver delivers now. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give the right number, reply that you need it first.",
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
