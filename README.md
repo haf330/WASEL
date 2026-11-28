@@ -90,6 +90,10 @@ the agent, release a version, staff actions) are not shown to it. Each sign-in g
 shop, so graders do not see each other's chats. The agent's replies are real, paid model
 calls. In the local demo above the playground needs no sign-in.
 
+In coordination cases, WASEL checks which pending plan the manager means. An agreed
+time within an approved delivery window can update the watch for the same assigned driver.
+[Coordination behavior](docs/coordination.md)
+
 ### 3. Evaluate the coordination agent
 
 The scorecard plays 47 invented stories (late deliveries, refusals, wrong numbers, delays)

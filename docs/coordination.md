@@ -153,6 +153,15 @@ the manager to decide. While the manager has the report, the previous check does
 follow-up. Recording an approval retires the previous check, and the driver's confirmation
 of the replacement sets the new one. This reply path has been checked with scripted models.
 
+**Approval scope.** While a revised proposal is pending, a reply tied to an earlier
+report or naming only a distinguishing detail of the old plan prompts a question about
+the current plan. The reply does not change either proposal. For an approved delivery
+with a clear single-day window, the assigned driver can report a time the customer and
+driver agreed within that window. WASEL keeps the original approval, records the driver's
+words, and moves the company check to the agreed time. A new driver or a time outside
+the authorization follows the usual report path. Completion still comes from the company
+record.
+
 **Working hours (M142).** Reminders, silence deadlines and repeat timeline checks that would fall
 due between `working_day_end_hour` (21) and `working_day_start_hour` (8), Beirut, move to the next
 opening. Replies and company events are still handled at once.

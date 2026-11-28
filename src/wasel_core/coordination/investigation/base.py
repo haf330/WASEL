@@ -19,6 +19,11 @@ from pydantic import Field, model_validator
 from wasel_core import tracing
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.agent import CaseAgentBase, CaseCoordinator, WakeOutcome
+from wasel_core.coordination.investigation.plan_authority import (
+    agreed_delivery_time,
+    delivery_window,
+    earlier_plan_reply,
+)
 from wasel_core.coordination.messages import BANNER, SEPARATOR
 from wasel_core.coordination.timing import (
     BEIRUT,
@@ -44,6 +49,7 @@ from wasel_core.domain.coordination import (
     CommitmentState,
     CoordinationRole,
     DeadlineKind,
+    DeadlineState,
     InboundMessage,
     OutboundMessage,
     OutboundState,
@@ -352,6 +358,7 @@ class FollowThroughRead(Record):
     # it comes from. Null when no time is given.
     latest: str | None = Field(default=None, max_length=16)
     time_words: str | None = Field(default=None, max_length=300)
+    delivery_agreement: str | None = Field(default=None, max_length=500)
 
 
 class CommitmentRead(Record):
@@ -479,6 +486,8 @@ class InvestigatorBase(CaseAgentBase):
                     or tools.wake.reason in (WakeReason.ORDER_CHANGED, WakeReason.TRIGGER_RECEIVED)
                 ):
                     return outcome
+            if watch is not None and await self._coordinate_approved_time(case, tools, proposal):
+                return WakeOutcome("waiting")
             return await self._steps(case, tools, self._decided_stage(tools))
         return await self._steps(case, tools, "investigating")
 
@@ -490,7 +499,7 @@ class InvestigatorBase(CaseAgentBase):
             (
                 i
                 for i, e in enumerate(trace)
-                if e.kind == "decision_watch_started"
+                if e.kind in ("decision_watch_started", "authorized_delivery_time")
                 and e.data.get("proposal_id") == str(proposal.proposal_id)
             ),
             default=None,
@@ -896,12 +905,22 @@ class InvestigatorBase(CaseAgentBase):
                 "now_local": local_now(tools.clock()),
             },
         )
-        if read.kind == "unclear":
-            ask = Message(
-                role=CoordinationRole.BRANCH_MANAGER,
-                kind="question",
-                need=read.question_to_manager or "Ask what should happen.",
-            )
+        stale = read.kind in ("approve", "change", "decline") and earlier_plan_reply(
+            message,
+            proposal,
+            tools.store.case_proposals(tools.merchant_id, case.case_id)[:-1],
+            tools._messages(),
+            [s.holder.display_name for s in tools.history.steps if s.holder.kind == "person"],
+        )
+        if read.kind == "unclear" or stale:
+            question = read.question_to_manager or "Ask what should happen."
+            if stale:
+                self._trace(case, "superseded_plan_reply", message_id=str(message.message_id))
+                question = (
+                    "That reply refers to an earlier plan. Do you approve the current plan? "
+                    f"{proposal.proposed_solution}"
+                )
+            ask = Message(role=CoordinationRole.BRANCH_MANAGER, kind="question", need=question)
             problems = await self._deliver(
                 case, tools, ask, "The manager's reply did not settle what should happen."
             )
@@ -1126,6 +1145,113 @@ class InvestigatorBase(CaseAgentBase):
             latest, words = self._decision_window(tools, proposal, tools.clock())
             self._start_decision_watch(case, tools, proposal, latest, words)
         return handled
+
+    async def _coordinate_approved_time(self, case, tools, proposal) -> bool:
+        """Adopt a confirmed timing change under the same branch authorization."""
+        role = CoordinationRole.PARCEL_HOLDER
+        if (
+            tools.wake.reason != reply_from(role)
+            or proposal.decided_at_step is None
+            or proposal.state not in (ProposalState.APPROVED, ProposalState.CHANGED)
+        ):
+            return False
+        holder = tools.history.current_step.holder
+        route = tools.holder_route()
+        if (
+            holder.kind != "person"
+            or route.role != role
+            or route.contact is None
+            or tools.history.current_step.status
+            in (
+                "Request Cancel",
+                "Cancel Confirmed",
+                "Canceled",
+                "In Return",
+                "Returned",
+                "Delivered",
+            )
+        ):
+            return False
+        _, reply = self._latest_from(tools, role)
+        messages = tools._messages()
+        manager = next((m for m in messages if m.message_id == proposal.decision_message_id), None)
+        if (
+            reply is None
+            or reply.received_at < proposal.decided_at
+            or tools.store.load_thread(reply.thread_id).recipient != route.contact
+            or not isinstance(manager, InboundMessage)
+        ):
+            return False
+        original_holder = next(
+            (s.holder for s in tools.history.steps if s.sequence == proposal.decided_at_step), None
+        )
+        same_holder = (
+            original_holder is not None
+            and original_holder.kind == "person"
+            and original_holder.reference == holder.reference
+        )
+        window = delivery_window(
+            proposal, manager.text, holder.display_name, same_holder=same_holder
+        )
+        if window is None:
+            return False
+        deadline = next(
+            (
+                d
+                for d in tools.store.case_deadlines(tools.merchant_id, case.case_id)
+                if d.kind == DeadlineKind.DECISION_NOT_SEEN and d.state == DeadlineState.PENDING
+            ),
+            None,
+        )
+        if any(
+            e.data["message_id"] == str(reply.message_id)
+            for e in self._events(tools, "authorized_delivery_time")
+        ):
+            return False
+        read = await self._call(
+            tools,
+            "read_follow_through",
+            {
+                "decision": manager.text,
+                "approved_delivery_window": [t.isoformat() for t in window],
+                "reply": reply.text,
+                "now_local": local_now(tools.clock()),
+            },
+        )
+        words = read.delivery_agreement
+        if read.answer != "will_apply" or not words or words not in reply.text:
+            return False
+        agreed = agreed_delivery_time(words, reply.received_at, window)
+        now = tools.clock()
+        if agreed is None or agreed <= now:
+            return False
+        try:
+            await tools._require_unchanged()
+        except ToolRefused:
+            return False
+        due = check_time(agreed, now, tools.policy.coordination_timings)
+        if deadline is None:
+            tools.store.schedule_deadline(
+                tools.merchant_id,
+                CaseDeadline(
+                    case_id=case.case_id,
+                    kind=DeadlineKind.DECISION_NOT_SEEN,
+                    due_at=due,
+                    created_at=now,
+                ),
+            )
+        else:
+            tools.store.move_deadline(tools.merchant_id, deadline.deadline_id, due_at=due, at=now)
+        self._trace(
+            case,
+            "authorized_delivery_time",
+            proposal_id=str(proposal.proposal_id),
+            message_id=str(reply.message_id),
+            agreement=words,
+            latest=agreed.isoformat(),
+            check_at=due.isoformat(),
+        )
+        return True
 
     def _start_decision_watch(self, case, tools, proposal, latest, words) -> None:
         """M131/M142/M147: watch the record from the current step; check after the latest time."""

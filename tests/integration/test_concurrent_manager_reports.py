@@ -130,7 +130,7 @@ class Reports:
         assert sent.state == "sent"
         assert self.store.message_case_ids(sent.message_id) == {case.case_id}
 
-    async def reply(self, text, *, target=None, held=None, read=None):
+    async def reply(self, text, *, target=None, held=None, read=None, reply_to=None):
         routing_reply = {"unclear": target is None, "spans": []}
         if target is not None:
             routing_reply["spans"].append(
@@ -147,7 +147,7 @@ class Reports:
         if read is not None:
             self.models.queue("read_decision", read)
         dedupe = str(uuid4())
-        result = await self.coordinator.receive(MANAGER, text, dedupe_key=dedupe)
+        result = await self.coordinator.receive(MANAGER, text, dedupe_key=dedupe, reply_to=reply_to)
         (message,) = [
             message
             for message in self.store.thread_messages(self.thread.thread_id)
@@ -157,7 +157,7 @@ class Reports:
         assert result.status == ("which_order" if target is None else "attached")
         assert result.case_ids == expected
         assert self.store.message_case_ids(message.message_id) == set(expected)
-        assert message.reply_to is None and message.choice is None
+        assert message.reply_to == reply_to and message.choice is None
         assert not self.models.m["read_decision"].replies
         return message
 
@@ -201,7 +201,7 @@ class Reports:
         assert self.closed() == (False, False, False)
         return decision
 
-    async def approve_first_and_revise(self, *, held=None):
+    async def approve_first_and_revise(self, *, held=None, revision=REVISION):
         number = self.numbers[0]
         self.move_to("0 10:33")
         old = await self.approve(
@@ -210,7 +210,7 @@ class Reports:
         assert self.states() == (("approved",), ("pending",), ("pending",))
         self.move_to("0 11:15")
         await self.report(
-            0, REVISION, "Hassan cannot do 17:00. Ali and the customer confirmed 18:00."
+            0, revision, "Hassan cannot take the parcel. Ali and the customer confirmed a retry."
         )
         assert self.states() == (("approved", "pending"), ("pending",), ("pending",))
         assert self.proposals(0)[0] == old
@@ -324,34 +324,34 @@ def test_three_reports_follow_plain_text_approvals_with_scripted_model_reads(rep
     asyncio.run(exercise())
 
 
-class SupersededPlanApproved(AssertionError):
-    """The wrong approval was recorded despite explicit words about the old plan."""
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=SupersededPlanApproved,
-    reason="The decision tool checks reply time and exact quote but does not verify plan identity.",
+@pytest.mark.parametrize(
+    "reference", ["words", "reply-to", "driver"], ids=["words", "whatsapp", "driver"]
 )
-def test_explicit_old_plan_cannot_approve_a_revision_even_if_the_reader_is_wrong(reports):
+def test_explicit_old_plan_cannot_approve_a_revision_even_if_the_reader_is_wrong(
+    reports, reference
+):
     async def exercise():
-        old = await reports.approve_first_and_revise()
+        revision = REVISION.replace("18:00", "17:00") if reference == "driver" else REVISION
+        old = await reports.approve_first_and_revise(revision=revision)
         before = reports.notices()
-        stale = f"Yes to Hassan at 17:00 on {reports.numbers[0]}."
-        message = await reports.reply(stale, target=0, read=approval_read(stale, REVISION))
-        assert reports.proposals(0)[0] == old
-        assert reports.states()[1:] == (("pending",), ("pending",))
-        latest = reports.proposals(0)[-1]
-        reader = reports.models.m["read_decision"].seen[-1]
-        assert reader["manager_reply"] == stale and REVISION in reader["report"]
-        after = reports.notices()
-        assert after[1:] == before[1:]
-        if latest.state == "approved" and latest.decision_message_id == message.message_id:
-            sent = after[0][len(before[0]) :]
-            raise SupersededPlanApproved(
-                f"The original 17:00 reply approved Ali at 18:00 and sent {len(sent)} notices."
+        reply_to = None
+        if reference == "reply-to":
+            sent = reports.store.outbound_by_key(
+                reports.thread.thread_id, f"proposal:{old.proposal_id}"
             )
-        assert latest.state == "pending"
-        assert after == before
+            reply_to = sent.send_result.provider_reference
+            stale = "Yes."
+        elif reference == "driver":
+            stale = f"Yes to Hassan on {reports.numbers[0]}."
+        else:
+            stale = f"Yes to Hassan at 17:00 on {reports.numbers[0]}."
+        await reports.reply(stale, target=0, read=approval_read(stale, revision), reply_to=reply_to)
+        assert reports.proposals(0)[0] == old
+        assert reports.states() == (("approved", "pending"), ("pending",), ("pending",))
+        reader = reports.models.m["read_decision"].seen[-1]
+        assert reader["manager_reply"] == stale and revision in reader["report"]
+        assert reports.notices() == before
+        clarification = reports.store.thread_messages(reports.thread.thread_id)[-1].request.text
+        assert "earlier plan" in clarification and revision in clarification
 
     asyncio.run(exercise())

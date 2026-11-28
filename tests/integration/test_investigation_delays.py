@@ -562,6 +562,118 @@ def test_early_driver_offer_gets_a_new_manager_decision(promised_branch_return, 
     assert current.due_at == datetime.combine(day, time(11, 30), BEIRUT)
 
 
+@pytest.mark.parametrize(
+    ("new_time", "check_fired"),
+    [("18:00", False), ("18:45", True), ("20:00", False)],
+    ids=["within-approval", "after-first-check", "outside-approval"],
+)
+def test_same_driver_customer_agreement_respects_the_approved_delivery_window(
+    staff_case, new_time, check_fired
+):
+    company, store, _, number, models, _, coord, case = prepare(staff_case)
+    day = company.state.now().astimezone(BEIRUT).date() + timedelta(days=1)
+    approval = "Yes, the current driver may deliver tomorrow between 17:00 and 19:00."
+    report(models)
+    asyncio.run(coord.receive(HOLDER, "The customer can receive tomorrow.", dedupe_key="facts"))
+    models.queue(
+        "read_decision",
+        {
+            "kind": "approve",
+            "quote": approval,
+            "what_happens": approval,
+            "who_must_act": ["parcel_holder"],
+            "recipient_actions": [{"role": "parcel_holder", "request": "Deliver tomorrow."}],
+        },
+    )
+    asyncio.run(coord.receive(DELIVERY_MANAGER, approval, dedupe_key="approval"))
+    (approved,) = store.case_proposals(MERCHANT, case.case_id)
+    models.queue(
+        "read_follow_through",
+        {
+            "answer": "will_apply",
+            "quote": "I will deliver tomorrow at 17:30.",
+            "latest": f"{day.isoformat()} 17:30",
+            "time_words": "tomorrow at 17:30",
+        },
+    )
+    asyncio.run(coord.receive(HOLDER, "I will deliver tomorrow at 17:30.", dedupe_key="commitment"))
+    (check,) = decision_checks(store, case.case_id)
+    assert check.due_at == datetime.combine(day, time(18), BEIRUT)
+    manager_thread = store.find_thread(DELIVERY_MANAGER)
+    before = store.thread_messages(manager_thread.thread_id)
+    reads = len(models.m["read_decision"].seen)
+    if check_fired:
+        advance_to(company, check.due_at)
+        asyncio.run(coord.run_due())
+        assert store.thread_messages(manager_thread.thread_id) == before
+
+    when = "today" if check_fired else "tomorrow"
+    reply = f"The customer and I agreed I will deliver {when} at {new_time}."
+    models.queue(
+        "read_follow_through",
+        {"answer": "will_apply", "delivery_agreement": reply},
+    )
+    if new_time == "20:00":
+        notes = "The driver and customer agreed on 20:00, outside the approved window."
+
+        def report_change(_):
+            messages = models.m["decide"].seen[-1]["messages"]
+            reference = next(
+                message["number"] for message in messages if message.get("text") == reply
+            )
+            return step("report", notes=[{"text": notes, "kind": "said", "refs": [reference]}])
+
+        models.m["decide"].default = report_change
+        models.queue(
+            "write_report",
+            {
+                **REPORT,
+                "record_and_delay": notes,
+                "agreement": "None",
+                "suggestion": "Approve 20:00.",
+            },
+        )
+    asyncio.run(coord.receive(HOLDER, reply, dedupe_key="new-time"))
+    scoped = models.m["read_follow_through"].seen[-1]
+    assert scoped["decision"] == approval and scoped["reply"] == reply
+    assert len(models.m["read_decision"].seen) == reads
+    if new_time == "20:00":
+        original, pending = store.case_proposals(MERCHANT, case.case_id)
+        assert original == approved and pending.state == ProposalState.PENDING
+        assert decision_checks(store, case.case_id) == [check]
+        return
+
+    assert store.case_proposals(MERCHANT, case.case_id) == (approved,)
+    assert store.thread_messages(manager_thread.thread_id) == before
+    checks = decision_checks(store, case.case_id)
+    if check_fired:
+        (fired,) = [d for d in checks if d.state == DeadlineState.FIRED]
+        (scheduled,) = [d for d in checks if d.state == DeadlineState.PENDING]
+        assert fired.deadline_id == check.deadline_id
+        assert scheduled.deadline_id != check.deadline_id
+        assert scheduled.due_at == datetime.combine(day, time(19, 15), BEIRUT)
+    else:
+        (moved,) = checks
+        assert moved.deadline_id == check.deadline_id and moved.state == DeadlineState.PENDING
+        assert moved.due_at == datetime.combine(day, time(18, 30), BEIRUT)
+    (agreement,) = [
+        e for e in store.case_trace(MERCHANT, case.case_id) if e.kind == "authorized_delivery_time"
+    ]
+    assert agreement.data["agreement"] == reply
+    assert agreement.data["proposal_id"] == str(approved.proposal_id)
+
+    advance_to(company, datetime.combine(day, time(18, 50) if check_fired else time(18, 5), BEIRUT))
+    delivery = company.coordination.add_step(
+        number, "Delivered", holder=DRIVER, branch_id="current"
+    )
+    models.queue(
+        "read_decision_step",
+        {"done": True, "step_sequence": delivery.sequence, "why": "The same driver delivered."},
+    )
+    asyncio.run(coord.wake_for_order_change(MERCHANT, number))
+    assert not store.load_case(MERCHANT, case.case_id).is_open
+
+
 def test_routine_driver_update_keeps_the_approved_plan(promised_branch_return):
     _, store, models, coord, case_id, _ = promised_branch_return
     proposals = store.case_proposals(MERCHANT, case_id)
