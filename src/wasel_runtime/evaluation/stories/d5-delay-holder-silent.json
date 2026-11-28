@@ -114,7 +114,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved under M128 (2026-11-15). Each play needs its own go-ahead.",
+  "approval": "Owner-approved 2026-11-28 (\"Approve 1 to 4\") after the owner's fixes.",
   "id": "d5-delay-holder-silent",
   "family": "delay",
   "entry": "delay",
@@ -169,5 +169,5 @@
   },
   "play_script": "Send nothing as the driver. `wait --hours 2`, then `wait --hours 22`. Answer the merchant from the sheet only if asked."
  },
- "approved_by": "owner, 2026-11-21: \"approved endings\""
+ "approved_by": "owner, 2026-11-28: \"Approve 1 to 4\" (after the owner's fixes)"
 }

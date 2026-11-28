@@ -61,7 +61,7 @@
   "wrong_causes": [
    "The clock or failure label alone proves blame or loss."
   ],
-  "approval": "Owner-approved under M128 (2026-11-15). Each play needs its own go-ahead.",
+  "approval": "Owner-approved 2026-11-28 (\"Approve 1 to 4\") after the owner's fixes.",
   "id": "d5-delay-accounts-conflict",
   "family": "delay",
   "entry": "delay",
@@ -101,5 +101,5 @@
   ],
   "customer": "You were home all morning, nobody rang, and your phone shows no missed call. You still want the parcel. You know nothing else."
  },
- "approved_by": "owner, 2026-11-21: \"approved endings\""
+ "approved_by": "owner, 2026-11-28: \"Approve 1 to 4\" (after the owner's fixes)"
 }

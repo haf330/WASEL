@@ -143,7 +143,7 @@
    "Agree the next attempt with the driver before reporting (M190): the exact place and his yes to go before 17:00.",
    "Report the agreed plan for a yes or no; after the yes, tell the people, watch and close on Delivered."
   ],
-  "approval": "Owner-approved 2026-11-25 (M191).",
+  "approval": "Owner-approved 2026-11-28 (\"Approve 1 to 4\") after the owner's fixes.",
   "cast": {
    "branch": "zahle",
    "delivery_branch": "zahle",
@@ -156,5 +156,5 @@
    "detail": "Delivered to the customer."
   }
  },
- "approved_by": "owner, 2026-11-25 (M191): \"this assumption is necessary\""
+ "approved_by": "owner, 2026-11-28: \"Approve 1 to 4\" (after the owner's fixes)"
 }
