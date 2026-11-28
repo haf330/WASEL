@@ -109,7 +109,8 @@ investigated at once (delay triage, owner 2026-11-28).
 
 The scorecard plays 47 invented stories (late deliveries, refusals, wrong numbers, delays)
 against the agent, with model-played people who answer only from their private story sheet,
-and checks how each case ended and how it got there.
+and checks how each case ended and how it got there. It also reports, without grading, how many
+story-clock hours each try took to an agreed plan, the first report, a decision and the close.
 Every story uses one shared cast (`src/wasel_runtime/evaluation/cast.json`): five of
 Talabetak's real branches (Beirut Main, Zouk, Riyaq, Ghaziyeh, Tripoli), each with a made-up
 manager and staff contact, six drivers, three shops and six customers,

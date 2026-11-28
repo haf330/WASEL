@@ -274,6 +274,7 @@ def _run(stories, args) -> int:
     print(f"Saved as run {run_id}.")
     passed = sum(r["pass_all"] for r in results)
     print(f"Stories passing every try: {passed} of {len(results)}. Report: {output / 'report.md'}")
+    print("Speed on the story clock (reported only). " + runner.speed_lines(results)[-1])
     return 0
 
 

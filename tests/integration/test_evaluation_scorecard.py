@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from test_investigation_agent import REPORT, Models, ask, step
 
-from wasel_core.evaluation import checks
+from wasel_core.evaluation import checks, scoring
 from wasel_runtime.evaluation import __main__ as command
 from wasel_runtime.evaluation import grader as wording
 from wasel_runtime.evaluation import people as played
@@ -222,6 +222,14 @@ def test_a_report_story_stops_at_the_report_and_is_scored(tmp_path):
     scored = runner.score(story, [summary])
     assert "ending" not in scored["failed_checks"] and "first_asked" not in scored["failed_checks"]
     assert "Stories passing every try:" in runner.report([scored], draft=False)
+    # Speed is reported from the record: a first report, no decision or close.
+    speed = summary["speed"]
+    assert speed["first_report"] is not None and speed["first_report"] >= 0
+    assert speed["decision"] is None and speed["close"] is None
+    assert scored["speed"]["first_report"]["reached"] == 1
+    text = runner.report([scored], draft=False)
+    assert "## Speed (story clock, reported only" in text
+    assert "first report 1 stories" in text and "close none" in text
 
 
 def test_a_solve_it_yourself_story_watches_quietly_and_closes_on_the_step(tmp_path):
@@ -255,6 +263,9 @@ def test_a_solve_it_yourself_story_watches_quietly_and_closes_on_the_step(tmp_pa
     assert summary["phase"] == "closed" and summary["closed_on_step"] and summary["watched"]
     assert summary["reports"] == 0 and set(summary["messages_to"]) == {"driver"}
     assert failing(checks.check_try(story["expected"], summary)) == set()
+    speed = summary["speed"]
+    assert speed["first_report"] is None and speed["decision"] is None
+    assert 0 <= speed["plan"] <= speed["close"] <= summary["hours"]
 
 
 def test_a_decision_story_runs_past_the_report_to_the_close(tmp_path):
@@ -335,6 +346,42 @@ def test_scoring_gives_every_try_once_and_consistency():
     assert mixed["failed_checks"] == ["ending", "first_asked"]
     steady = runner.score(story, [good, good, good])
     assert steady["pass_all"] and steady["consistency"] == 1.0
+
+
+def test_speed_is_reported_per_story_and_across_stories_and_never_gates():
+    base = {
+        "phase": "closed",
+        "reports": 1,
+        "watched": False,
+        "decided": True,
+        "closed": True,
+        "closed_on_step": True,
+        "flag": None,
+        "asked": ["driver"],
+        "questions_to": {"driver": 1},
+        "messages_to": {"driver": 1, "branch_manager": 1},
+        "messages": [],
+        "agent_usd": "0",
+        "people_usd": "0",
+    }
+    fast = base | {"speed": {"plan": None, "first_report": 2.0, "decision": 3.0, "close": 20.0}}
+    slow = base | {"speed": {"plan": None, "first_report": 6.5, "decision": None, "close": None}}
+    old = dict(base)  # a saved try from before the measure
+    story = {"story": "s", "expected": {"ending": "report", "budget": {"driver": 2}}}
+    one = runner.score(story, [fast, slow, old])
+    assert one["speed"]["first_report"] == {"hours": [2.0, 6.5], "reached": 2}
+    assert one["speed"]["close"] == {"hours": [20.0, 20.0], "reached": 1}
+    assert one["speed"]["plan"] == {"hours": [], "reached": 0}
+    same = runner.score(story | {"story": "t"}, [base | {"speed": {**fast["speed"], "close": 9}}])
+    totals = scoring.speed_totals([one, same])
+    assert totals["first_report"] == {"stories": 2, "sum_hours": 8.5, "median_hours": 4.25}
+    assert totals["plan"] == {"stories": 0, "sum_hours": 0, "median_hours": None}
+    # Speed never changes pass or fail: the same tries without it score the same.
+    bare = runner.score(story, [base, base, base])
+    assert [t["passed"] for t in bare["tries"]] == [t["passed"] for t in one["tries"]]
+    text = runner.report([one, same], draft=False)
+    assert "| s | - | 2.0–6.5 h (2/3) | 3.0 h (1/3) | 20.0 h (1/3) |" in text
+    assert "first report 2 stories, median 4.25 h, total 8.5 h" in text
 
 
 def test_story_times_count_from_the_start_day_and_waits_run_their_full_length(monkeypatch):

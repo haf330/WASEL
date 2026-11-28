@@ -277,6 +277,33 @@ def asked_before_budget_ends(trace, proposals, *, stop_at_watch: bool = True) ->
     ]
 
 
+PLAN_KINDS = ("plan_agreed", "delay_agreed")
+
+
+def speed(case, proposals, trace) -> dict:
+    """Story-clock hours from the case opening to each point the try reached (None if not):
+    `plan` (a plan agreed with the people, before a report or as a watch), `first_report` (the
+    first report to the manager), `decision` (the manager's first decision) and `close`.
+    Reported only (proposal 6, 2026-11-28): no threshold is set, so it never fails a story."""
+    if case is None:
+        return dict.fromkeys(scoring.SPEED_POINTS)
+
+    def hours(at):
+        return None if at is None else round((at - case.opened_at).total_seconds() / 3600, 2)
+
+    return {
+        "plan": hours(min((e.recorded_at for e in trace if e.kind in PLAN_KINDS), default=None)),
+        "first_report": hours(min((p.created_at for p in proposals), default=None)),
+        "decision": hours(
+            min(
+                (p.decided_at for p in proposals if p.decided_at and str(p.state) in DECIDED),
+                default=None,
+            )
+        ),
+        "close": hours(case.closed_at),
+    }
+
+
 def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> dict:
     """A plain summary of one try: what the code checks read."""
     merchant = session.merchant
@@ -332,6 +359,7 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
             and not e.data.get("refused")
         ),
         "hours": round((session.company.state.now() - session.started).total_seconds() / 3600, 2),
+        "speed": speed(case, proposals, trace),
     }
 
 
@@ -441,6 +469,58 @@ def _wording_lines(results: list[dict], summary: dict) -> list[str]:
     return lines
 
 
+SPEED_LABELS = {
+    "plan": "Agreed plan",
+    "first_report": "First report",
+    "decision": "Decision",
+    "close": "Close",
+}
+
+
+def speed_cell(found: dict, tries: int) -> str:
+    """`fastest–slowest h (reached/tries)`, or `-` when no try reached the point."""
+    if not found or not found.get("hours"):
+        return "-"
+    low, high = found["hours"]
+    hours = f"{low} h" if low == high else f"{low}–{high} h"
+    return f"{hours} ({found['reached']}/{tries})"
+
+
+def speed_lines(results: list[dict]) -> list[str]:
+    """Proposal 6: story-clock hours from the case opening, per story and across stories."""
+    lines = [
+        "",
+        "## Speed (story clock, reported only: never decides pass or fail)",
+        "",
+        "Hours from the case opening to each point, fastest–slowest over the tries that reached "
+        "it (tries reaching it / tries).",
+        "",
+        "| Story | " + " | ".join(SPEED_LABELS.values()) + " |",
+        "| --- |" + " --- |" * len(SPEED_LABELS),
+    ]
+    for r in results:
+        found = r.get("speed") or {}
+        # A scored result keeps its tries as a list; a saved run's story has their number.
+        tries = r.get("tries") or 0
+        tries = len(tries) if isinstance(tries, list) else tries
+        cells = (speed_cell(found.get(point), tries) for point in SPEED_LABELS)
+        lines.append(f"| {r['story']} | " + " | ".join(cells) + " |")
+    totals = scoring.speed_totals(results)
+    lines += [
+        "",
+        "Across stories (slowest try of each story that reached the point): "
+        + "; ".join(
+            f"{SPEED_LABELS[point].lower()} {t['stories']} stories, median {t['median_hours']} h, "
+            f"total {t['sum_hours']} h"
+            if t["stories"]
+            else f"{SPEED_LABELS[point].lower()} none"
+            for point, t in totals.items()
+        )
+        + ".",
+    ]
+    return lines
+
+
 def comparison_lines(compared: dict | None) -> list[str]:
     """AV6: the run against the version in production, for `report.md`."""
     if not compared:
@@ -493,6 +573,7 @@ def report(
             f"| {r['story']} | {every} | {once} | {r['consistency']} | {r['questions']} "
             f"| {r['usd']} | {', '.join(r['failed_checks'])} |"
         )
+    lines += speed_lines(results)
     if wording_summary is not None:
         lines += _wording_lines(results, wording_summary)
     return "\n".join(lines) + "\n"

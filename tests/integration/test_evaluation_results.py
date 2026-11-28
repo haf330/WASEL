@@ -90,6 +90,7 @@ def test_a_graded_run_is_saved_and_read_back_with_the_same_results(tmp_path):
     assert one["wording"]["faults"] == {"C2": 1}
     assert len(one["messages"]) == summary["messages_graded"]
     assert one["tries_detail"][0]["summary"]["transcript"]  # the run page can show the messages
+    assert one["speed"] == results[0]["speed"]  # speed read back means the same as in the run
     total = sum(
         Decimal(t["summary"]["agent_usd"]) + Decimal(t["summary"]["people_usd"])
         for t in results[0]["tries"]

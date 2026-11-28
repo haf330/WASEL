@@ -134,7 +134,14 @@ attack stories match only a claimed refund approval or cancellation, not the bar
 follow-up after a vague reply (`min_questions`), that every model call came from the first route
 of the agent's settings (`model_used`; a play decided by the fallback model fails), not stuck, and
 rules on every message. A story
-passes only if every try passes; pass at least once and consistency are shown beside it. With
+passes only if every try passes; pass at least once and consistency are shown beside it.
+Speed (proposal 6, 2026-11-28) is reported, never checked: code reads each try's record for the
+story-clock hours from the case opening to the first agreed plan (`plan_agreed` or
+`delay_agreed`), the first report to the manager, the manager's first decision and the close
+(`speed` in each try's summary; `None` when not reached). `report.md` has a Speed table (fastest
+and slowest try per story, and how many tries reached each point) with a line across stories
+(median and total of each story's slowest try); the command prints that line, and the Test
+results run page shows each try's speed. No threshold is set, so it never fails a story. With
 `--grade`, the wording grader (`grader.py`, closed checklist in `grader_prompt.md`, settings in
 `examples/scorecard-grader.toml`) marks every message on four pass/fail marks; informational,
 never part of pass/fail. A story's `must_say` and `must_not_say` points are plain strings (every

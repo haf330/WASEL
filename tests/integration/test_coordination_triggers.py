@@ -312,6 +312,33 @@ def test_per_branch_clocks_cross_once_and_inactivity_restarts_on_new_step(
     assert len(records) == 3 and records[-1].data["clock"]["step_sequence"] == current.sequence + 1
 
 
+@pytest.mark.parametrize(
+    ("status", "detail"),
+    [("Picked Up", None), ("In Warehouse", "To Be Delivered")],
+)
+def test_a_parcel_silent_72_hours_with_a_driver_opens_a_no_action_case(setup, status, detail):
+    """Proposal 6 (2026-11-28): the September record had 937 open orders silent over 72 hours
+    while with a driver. The existing no-action clock already covers them, whatever the status
+    reads: it counts from the last step at the current branch, with the 72-hour default. The
+    company's own 72-hour rules are unanswered (T009); this is WASEL's working assumption."""
+    company, store, agent, coordinator = setup
+    dispatched = datetime(2026, 11, 10, 10, tzinfo=LOCAL)
+    number = company.state.add_portal_order(MERCHANT)
+    company.coordination.add_step(
+        number, status, holder=DRIVER, detail=detail, branch_id="A", at=dispatched
+    )
+    early = dispatched + timedelta(hours=71, minutes=59)
+    assert asyncio.run(coordinator(at=early).check_clocks(MERCHANT)) == ()
+    due = dispatched + timedelta(hours=72)
+    changed = asyncio.run(coordinator(at=due).check_clocks(MERCHANT))
+    assert {case.company_order_number for case in changed} == {number}
+    records = store.case_triggers(MERCHANT, changed[0].case_id)
+    silent = next(r for r in records if r.trigger == "no_action_limit")
+    assert silent.data["clock"]["limit_hours"] == 72
+    assert silent.data["current_step"]["holder"]["reference"] == DRIVER.reference
+    assert agent.wakes  # the case wakes the agent, which opens with the holder's account (M69)
+
+
 def test_missing_late_inputs_do_not_block_no_action_and_missing_both_are_logged(setup, database):
     company, store, agent, coordinator = setup
     number = order(company, status="Picked Up", branch="A", at=NOW - timedelta(hours=100))

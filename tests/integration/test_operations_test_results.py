@@ -59,6 +59,8 @@ def test_a_run_page_shows_each_try_its_messages_checks_and_wording(world, tmp_pa
     assert "Simulated test stories, not real cases" in text and story["story"] in text
     assert "Try 1:" in text and "To Branch Manager" in text and "Parcel holder said" in text
     assert "C2" in text and "all four marks pass" in text  # each message's wording marks
+    # Speed on the story clock, read back from the saved try (reported only, never graded).
+    assert "Speed (reported only): first report +" in text
     assert "href='/operations/testing#test-results'>Back to Testing" in text
 
     assert local.get(f"/operations/test-runs/{uuid4()}").status_code == 404

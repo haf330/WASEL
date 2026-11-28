@@ -237,6 +237,15 @@ def section(results: dict | None) -> str:
     return "".join(parts)
 
 
+# Proposal 6: story-clock hours from the case opening, shown and never graded.
+SPEED = {
+    "plan": "agreed plan",
+    "first_report": "first report",
+    "decision": "decision",
+    "close": "close",
+}
+
+
 def _try(number: int, one: dict, marks: dict[int, dict]) -> str:
     summary = one["summary"]
     failed = [c for c in one["checks"] if c["gating"] and not c["passed"]]
@@ -246,6 +255,13 @@ def _try(number: int, one: dict, marks: dict[int, dict]) -> str:
         f"{_t(ENDINGS.get(summary['phase'], summary['phase']))}"
         f" · {_t(summary.get('hours'))} h on the story clock</h3>",
     ]
+    reached = [
+        f"{label} +{summary['speed'][point]} h"
+        for point, label in SPEED.items()
+        if (summary.get("speed") or {}).get(point) is not None
+    ]
+    if reached:
+        parts.append(f"<p>Speed (reported only): {_t(' · '.join(reached))}</p>")
     if failed:
         parts.append(
             "<p>Failed checks: "

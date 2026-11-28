@@ -515,7 +515,10 @@ python -m wasel_runtime --settings examples/simulator.toml sim-order-details --n
 `no_action_limit_hours`. `CompanyPolicy.coordination_limits_for(branch)` returns them, using
 72 hours for anything left out. 72 is a starting value to tune, not a confirmed company rule.
 `check_clocks` uses the delivery branch's late limit from first registration and the current
-branch's no-action limit from the latest step. A new step restarts inactivity. A clock expiring
+branch's no-action limit from the latest step, whatever the status or holder, so a parcel left
+with a driver and silent for 72 hours opens a no-action case (the September record had 937 such
+gaps "To Be Delivered" with a driver; a test covers it, 2026-11-28). That 72 hours is WASEL's
+working assumption from the export, not a company rule (T009). A new step restarts inactivity. A clock expiring
 from 21:00 inclusive to 08:00 exclusive Beirut time becomes due at the next local 08:00,
 including across daylight-saving changes. Delay events have no night deferral.
 

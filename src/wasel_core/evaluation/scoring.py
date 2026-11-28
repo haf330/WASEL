@@ -19,6 +19,43 @@ def _share(values) -> float:
     return Counter(values).most_common(1)[0][1] / len(values)
 
 
+# Story-clock hours from the case opening (proposal 6, 2026-11-28). Reported only, never gating.
+SPEED_POINTS = ("plan", "first_report", "decision", "close")
+
+
+def speed_result(summaries: list[dict]) -> dict:
+    """Per speed point: `[fastest, slowest]` hours over the tries that reached it, and how many
+    did. Saved runs from before the measure have no `speed` and count as not reached."""
+    found = {}
+    for point in SPEED_POINTS:
+        values = [
+            s["speed"][point] for s in summaries if (s.get("speed") or {}).get(point) is not None
+        ]
+        found[point] = {
+            "hours": [min(values), max(values)] if values else [],
+            "reached": len(values),
+        }
+    return found
+
+
+def speed_totals(results: list[dict]) -> dict:
+    """Across stories, per speed point: the stories that reached it in some try, the sum of
+    their slowest hours, and the median of those slowest hours. Reported only."""
+    totals = {}
+    for point in SPEED_POINTS:
+        slowest = [
+            r["speed"][point]["hours"][1]
+            for r in results
+            if (r.get("speed") or {}).get(point, {}).get("hours")
+        ]
+        totals[point] = {
+            "stories": len(slowest),
+            "sum_hours": round(sum(slowest), 2),
+            "median_hours": round(statistics.median(slowest), 2) if slowest else None,
+        }
+    return totals
+
+
 def story_result(story: str, tries: list[dict]) -> dict:
     """pass^k (every try), pass@k (at least one try), consistency across the tries (same
     ending, same first person asked, same people contacted), and the ranges."""
@@ -41,6 +78,7 @@ def story_result(story: str, tries: list[dict]) -> dict:
         "same": same,
         "questions": [min(questions), max(questions)] if questions else [],
         "usd": [str(min(costs)), str(max(costs))] if costs else [],
+        "speed": speed_result(summaries),
         "failed_checks": sorted(
             {c["check"] for t in tries for c in t["checks"] if c["gating"] and not c["passed"]}
         ),
