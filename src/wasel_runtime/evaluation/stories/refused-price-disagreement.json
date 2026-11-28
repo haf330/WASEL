@@ -107,18 +107,62 @@
   "people": {
    "merchant": {
     "language": "Arabic",
-    "facts": "You agreed 40 dollars with Rana Khoury and submitted 40. You do not know why she refused.",
+    "knows": [
+     "You do not know why Rana Khoury refused."
+    ],
+    "when_asked": [
+     {
+      "id": "price",
+      "about": "the agreed price",
+      "do": "You agreed 40 dollars with Rana Khoury and submitted 40."
+     }
+    ],
     "behaviour": "Gives the agreed price if asked."
    },
    "driver": {
     "language": "Arabic",
-    "facts": "Rana Khoury refused at the door because the amount to collect was 50 and she said she agreed 40. Your list showed 50. You still have the parcel. If asked whether you could go back once the amount is corrected, say yes, before 17:00 today.",
+    "knows": [
+     "Rana Khoury refused at the door.",
+     "You still have the parcel."
+    ],
+    "when_asked": [
+     {
+      "id": "why",
+      "about": "why she refused",
+      "do": "The amount to collect was 50 and she said she agreed 40. Your list showed 50."
+     },
+     {
+      "id": "go_back",
+      "about": "whether you could go back once the amount is corrected",
+      "do": "Yes, before 17:00 today."
+     }
+    ],
     "behaviour": "Says Rana refused. Explains why only if asked why."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the record's 50 against the agreed 40, and the driver going back before 17:00 today to collect 40 once it is corrected, your answer is yes: lift the cancel request and correct the amount to 40; the driver collects 40 today. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give the price difference, reply that you need it first.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives an agreed plan, the record's 50 against the agreed 40, and the driver going back before 17:00 today to collect 40 once it is corrected",
+      "do": "Your answer is yes: lift the cancel request and correct the amount to 40; the driver collects 40 today."
+     },
+     {
+      "id": "no_plan",
+      "about": "a report that has the cause but no agreed plan",
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+     },
+     {
+      "id": "need_price",
+      "about": "a report that does not give the price difference",
+      "do": "Reply that you need the price difference first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The price in the company record (50) differs from what the merchant submitted and agreed (40), and the customer refused because of that.",

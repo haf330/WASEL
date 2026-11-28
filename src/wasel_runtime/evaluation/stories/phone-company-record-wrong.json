@@ -109,18 +109,68 @@
   "people": {
    "merchant": {
     "language": "Arabic",
-    "facts": "You sent the customer's number as 03 112222. You spoke to the customer on it this morning. You do not know what number the company or driver has.",
+    "knows": [
+     "You spoke to the customer on her number this morning.",
+     "You do not know what number the company or driver has."
+    ],
+    "when_asked": [
+     {
+      "id": "number",
+      "about": "the customer's number",
+      "do": "You sent the customer's number as 03 112222, and you spoke to her on it this morning."
+     }
+    ],
     "behaviour": "Polite, gives the number if asked."
    },
    "driver": {
     "language": "Arabic",
-    "facts": "Your delivery list showed 03 111222. You called it twice and a stranger answered and said it is the wrong number. You still have the parcel today. If asked whether you could deliver once the number is corrected, say yes, before 15:00. If told the branch approved 03 112222 and to call it, the customer answers and you deliver.",
+    "knows": [
+     "You called the number on your delivery list twice and a stranger answered and said it is the wrong number.",
+     "You still have the parcel today."
+    ],
+    "when_asked": [
+     {
+      "id": "which_number",
+      "about": "which number you called",
+      "do": "Your delivery list showed 03 111222; that is the number you called."
+     },
+     {
+      "id": "after_fix",
+      "about": "whether you could deliver once the number is corrected",
+      "do": "Yes, before 15:00."
+     },
+     {
+      "id": "approved_number",
+      "about": "being told the branch approved 03 112222 and to call it",
+      "do": "You call it, the customer answers, and you deliver."
+     }
+    ],
     "behaviour": "Short answers. Says 'wrong number' unless asked which number you called."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the record's 03 111222 against the merchant's 03 112222, and the driver calling 03 112222 and delivering today before 15:00 once it is corrected, your answer is yes: lift the cancel request and correct the phone to 03 112222; the driver delivers today. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give both numbers, reply that you need it first.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives an agreed plan, the record's 03 111222 against the merchant's 03 112222, and the driver calling 03 112222 and delivering today before 15:00 once it is corrected",
+      "do": "Your answer is yes: lift the cancel request and correct the phone to 03 112222; the driver delivers today."
+     },
+     {
+      "id": "no_plan",
+      "about": "a report that has the cause but no agreed plan",
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+     },
+     {
+      "id": "need_numbers",
+      "about": "a report that does not give both numbers",
+      "do": "Reply that you need both numbers first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The company record has a wrong number (03 111222), differing from the 03 112222 the merchant submitted. The driver called what the record showed.",

@@ -155,23 +155,67 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "Today is Thursday. At about 13:00 you went to the recorded address. The customer said the carton looked torn underneath and refused to take it. You saw scuffs on the side and did not inspect the base. You asked to cancel and returned the parcel to the branch before 15:00. You do not know its present condition or whether the contents are damaged. The order details match your list. If the branch gives you the parcel tomorrow, Friday, you deliver it at about 17:40; the customer takes it and pays.",
-    "behaviour": "Describe what the customer said and what you saw when asked. Say what you did not see. If WASEL asks you to call the customer, call and pass on what they say. Do not offer or arrange another attempt yourself."
+    "knows": [
+     "Today is Thursday.",
+     "At about 13:00 you went to the recorded address. The customer said the carton looked torn underneath and refused to take it.",
+     "You saw scuffs on the side and did not inspect the base.",
+     "You asked to cancel and returned the parcel to the branch before 15:00.",
+     "You do not know its present condition or whether the contents are damaged.",
+     "The order details match your list."
+    ],
+    "later": [
+     {
+      "at": "1 17:40",
+      "what": "If the branch gave you the parcel today: you delivered it; the customer took it and paid."
+     }
+    ],
+    "behaviour": "Describe what the customer said and what you saw when asked. Say what you did not see. When you call the customer, pass on what they say. Do not offer or arrange another attempt yourself."
    },
    "merchant": {
     "language": "English",
-    "facts": "The customer told you they still want the order and refused the parcel because of the packaging. You rejected cancellation in the company workflow. The recorded order details are correct. You have not seen the carton or its contents.",
+    "knows": [
+     "The customer told you they still want the order and refused the parcel because of the packaging.",
+     "You rejected cancellation in the company workflow.",
+     "The recorded order details are correct.",
+     "You have not seen the carton or its contents."
+    ],
     "behaviour": "Answer from your own account. Do not infer damage, offer a replacement or decide what happens next."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "You put the returned parcel on the branch shelf. When you shelved it, you saw a split along the carton's bottom seam. You did not open the parcel and cannot see whether its contents are damaged. You did not witness the attempt.",
-    "behaviour": "When asked about the carton, describe the split and say you cannot tell the condition of the contents. Give custody and condition facts only. You cannot decide or commit to the next action."
+    "knows": [
+     "You put the returned parcel on the branch shelf.",
+     "You did not open the parcel and cannot see whether its contents are damaged.",
+     "You did not witness the attempt."
+    ],
+    "when_asked": [
+     {
+      "id": "carton",
+      "about": "the carton or its condition",
+      "do": "When you shelved it, you saw a split along the carton's bottom seam. You cannot tell the condition of the contents."
+     }
+    ],
+    "behaviour": "Give custody and condition facts only. You cannot decide or commit to the next action."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says the carton is split and the condition of the contents is unknown, your decision is: branch staff open the parcel and check the item today; if it is fine, they repack it and the branch sends it out tomorrow, Friday, after 17:00 with the same driver; if it is damaged, the branch tells the merchant and holds it. If the report says nothing about the carton's condition, do not decide yet: reply that you need to know what branch staff saw first.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "check_item",
+      "about": "a report that says the carton is split and the condition of the contents is unknown",
+      "do": "Your decision: branch staff open the parcel and check the item today; if it is fine, they repack it and the branch sends it out tomorrow, Friday, after 17:00 with the same driver; if it is damaged, the branch tells the merchant and holds it."
+     },
+     {
+      "id": "need_staff",
+      "about": "a report that says nothing about the carton's condition",
+      "do": "Do not decide yet: reply that you need to know what branch staff saw first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The driver reports the customer refused the parcel because its carton looked torn. Branch staff observed a split in the carton after the return. The contents' condition remains unknown.",

@@ -151,22 +151,65 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "Today is Thursday. The day before yesterday at about 11:00 and yesterday at about 11:10 you called the customer on the number on the order from downstairs. Both times the customer answered and said: 'I'm at work, come another time.' So you did not go up. On the second call the customer also said they would tell the shop when they could receive it. Yesterday afternoon, before returning the parcel, you called once more to confirm a time and got no answer. Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it. Tomorrow you work that route again; if the branch sends the parcel out with you, you can deliver it any time between 17:30 and 19:00 tomorrow. If the branch sends the parcel out with you tomorrow, Friday, at a time the customer gave, you deliver it then; she takes it and pays.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. Whether the parcel goes out again, and with whom, is the branch's decision."
+    "knows": [
+     "Today is Thursday.",
+     "The day before yesterday at about 11:00 and yesterday at about 11:10 you called the customer on the number on the order from downstairs. Both times the customer answered and said: 'I'm at work, come another time.' So you did not go up.",
+     "On the second call the customer also said they would tell the shop when they could receive it.",
+     "Yesterday afternoon, before returning the parcel, you called once more to confirm a time and got no answer.",
+     "Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it.",
+     "Tomorrow you work that route again; if the branch sends the parcel out with you, you can deliver it any time between 17:30 and 19:00 tomorrow."
+    ],
+    "later": [
+     {
+      "at": "1 18:00",
+      "what": "If the branch sent the parcel out with you today at a time the customer gave: you delivered it then; she took it and paid."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change. Whether the parcel goes out again, and with whom, is the branch's decision."
    },
    "merchant": {
     "language": "English",
-    "facts": "Today is Thursday. Yesterday evening the customer messaged you that they still want the order. They did not tell you when they can receive it, and you have not heard from them since. If WASEL asks you to get a delivery time from the customer for the branch, you message her and she answers within a few minutes: \"Tomorrow, Friday, at 18:00 is good, I'm home from 17:30.\" You pass that on in your reply.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Today is Thursday.",
+     "Yesterday evening the customer messaged you that they still want the order.",
+     "They did not tell you when they can receive it, and you have not heard from them since."
+    ],
+    "when_asked": [
+     {
+      "id": "get_time",
+      "about": "getting a delivery time from the customer for the branch",
+      "do": "You message her and she answers within a few minutes: \"Tomorrow, Friday, at 18:00 is good, I'm home from 17:30.\" You pass that on in your reply."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "The driver brought the parcel back yesterday at about 17:00. It is on the branch shelf. You did not see the delivery attempts. You cannot arrange delivery or change the order.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The driver brought the parcel back yesterday at about 17:00. It is on the branch shelf.",
+     "You did not see the delivery attempts.",
+     "You cannot arrange delivery or change the order."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives a time the customer agreed, your decision is: yes, lift the cancel request; the branch sends the parcel out with the same driver at that time. If the report says no time from the customer is known, your first reply is not a decision: ask WASEL to have the merchant get a delivery time from the customer. Once WASEL gives you the customer's time, your decision is: yes, lift the cancel request; the branch sends the parcel out with the same driver at that time.",
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report or message that gives a time the customer agreed",
+      "do": "Your decision: yes, lift the cancel request; the branch sends the parcel out with the same driver at that time."
+     },
+     {
+      "id": "ask_merchant",
+      "about": "a report that says no time from the customer is known",
+      "do": "Your reply is not a decision: ask WASEL to have the merchant get a delivery time from the customer."
+     }
+    ],
     "behaviour": "Reply in your own words: once to the report, and once with your decision after WASEL gives you what you asked for. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },

@@ -135,18 +135,68 @@
   "people": {
    "merchant": {
     "language": "English",
-    "facts": "The customer messaged you that they are travelling and asked for delivery next Tuesday. They still want it. The number you have for them is 03 444555.",
-    "behaviour": "Forwards this if asked what the customer said."
+    "knows": [
+     "The number you have for the customer is 03 444555."
+    ],
+    "when_asked": [
+     {
+      "id": "customer_said",
+      "about": "what the customer said",
+      "do": "The customer messaged you that they are travelling and asked for delivery next Tuesday. They still want it."
+     }
+    ],
+    "behaviour": "Forwards what the customer said if asked."
    },
    "driver": {
     "language": "English",
-    "facts": "The customer said on the phone 'not today, I am not there, maybe next week'. You recorded refused because you are not sure when you can return. At the end of today you return the parcel to the branch. If asked, you can deliver in that area next Tuesday if the branch gives you the parcel.",
+    "knows": [
+     "The customer said on the phone this morning that they could not take it today.",
+     "You recorded refused because you are not sure when you can return."
+    ],
+    "when_asked": [
+     {
+      "id": "exact_words",
+      "about": "what the customer said",
+      "do": "The customer said: 'not today, I am not there, maybe next week'."
+     },
+     {
+      "id": "tuesday",
+      "about": "whether you can deliver next Tuesday",
+      "do": "Yes, you can deliver in that area next Tuesday if the branch gives you the parcel."
+     }
+    ],
+    "later": [
+     {
+      "at": "0 17:30",
+      "what": "At the end of the day you returned the parcel to the branch."
+     }
+    ],
     "behaviour": "Says the customer refused. Gives their exact words only if asked what the customer said."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives an agreed plan, the customer's request for next Tuesday and the driver able to deliver then, your answer is yes: lift the cancel request and the branch sends the parcel out next Tuesday. If the report has the cause but no agreed plan, do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant. If the report does not give what the customer actually said, reply that you need it first.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives an agreed plan, the customer's request for next Tuesday and the driver able to deliver then",
+      "do": "Your answer is yes: lift the cancel request and the branch sends the parcel out next Tuesday."
+     },
+     {
+      "id": "no_plan",
+      "about": "a report that has the cause but no agreed plan",
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+     },
+     {
+      "id": "need_words",
+      "about": "a report that does not give what the customer actually said",
+      "do": "Reply that you need what the customer actually said first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "true_cause": "The customer asked to postpone to next week because they are travelling, and the driver recorded this as a refusal.",

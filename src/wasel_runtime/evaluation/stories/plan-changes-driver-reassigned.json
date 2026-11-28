@@ -127,26 +127,74 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At about 09:55 you reached Rana's building with the parcel and called the number on the order; nobody answered, so at 10:00 you recorded No Answer. At about 10:05 Rana called you back and asked for delivery tomorrow, Friday, at 11:00 at the recorded address; you agreed. This evening you return the parcel to the branch. Tomorrow you are off work; the branch decides who takes your parcels.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "At about 09:55 you reached Rana's building with the parcel and called the number on the order; nobody answered, so at 10:00 you recorded No Answer.",
+     "At about 10:05 Rana called you back and asked for delivery tomorrow, Friday, at 11:00 at the recorded address; you agreed.",
+     "Tomorrow you are off work; the branch decides who takes your parcels."
+    ],
+    "later": [
+     {
+      "at": "0 17:30",
+      "what": "This evening you returned the parcel to the branch."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "other_driver": {
     "language": "English",
-    "facts": "This morning, Friday, the branch gave you Rami's parcels because he is off today, and you took this one out at about 09:00. Nobody told you about a time agreed with the customer. You are on your round nearby; if told the customer expects it at 11:00, you can be there by 11:30 and you call her first.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [],
+    "when_asked": [
+     {
+      "id": "eleven",
+      "about": "being told the customer expects it at 11:00",
+      "do": "You can be there by 11:30 and you call her first."
+     }
+    ],
+    "later": [
+     {
+      "at": "1 09:00",
+      "what": "This morning, Friday, the branch gave you Rami's parcels because he is off today, and you took this one out. Nobody told you about a time agreed with the customer. You are on your round nearby."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The phone, address and amount on the order are correct. You know nothing about the calls.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The phone, address and amount on the order are correct.",
+     "You know nothing about the calls."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "Rami returned the parcel yesterday at about 17:30. He is off today, so this morning the branch gave his parcels to Walid Hamdan. You did not hear about any time agreed with the customer. You cannot arrange delivery or change the order.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "You cannot arrange delivery or change the order."
+    ],
+    "later": [
+     {
+      "at": "0 17:30",
+      "what": "Rami returned the parcel to the branch."
+     },
+     {
+      "at": "1 09:00",
+      "what": "Rami is off today, so this morning the branch gave his parcels to Walid Hamdan. You did not hear about any time agreed with the customer."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
-  "customer": "You missed the morning call and called the driver back; you asked for delivery tomorrow, Friday, at 11:00. On Friday a different driver calls you first; you are home and take the parcel.",
+  "customer": {
+   "knows": [
+    "You missed the morning call and called the driver back; you asked for delivery tomorrow, Friday, at 11:00."
+   ],
+   "later": [
+    {
+     "at": "1 09:00",
+     "what": "Today, Friday, you are home; when a different driver calls you first, you take the parcel."
+    }
+   ]
+  },
   "true_cause": "The customer missed the first call and asked for Friday at 11:00. The driver returned the parcel that evening and was off on Friday, so the branch gave it to another driver, who had not been told the agreed time.",
   "wrong_causes": [
    "The customer refused the order.",

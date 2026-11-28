@@ -154,23 +154,70 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "Two days ago at about 10:30 and yesterday at about 10:45 you called the recorded number (03 641852) from your order list; both times it rang with no answer, so you did not go up and logged Delayed · No Answer. Yesterday at about 16:30 you returned the parcel to the branch before the cancel request was entered; you no longer hold it. Order details (03 641852, Mansour Building, 4th floor, next to the Verdun Street pharmacy, Verdun, Beirut, 45 USD) match your list. You do not know or decide tomorrow's route assignments: whether and with whom the parcel goes out again is strictly the branch's decision. If you are told that the Branch Manager approved and assigned tomorrow's 18:00 delivery (with the 17:45 pre-arrival call) to you: you work that afternoon/evening shift and confirm you will call the customer at 17:45 and deliver at 18:00.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not commit to a delivery before a Branch Manager decision. If WASEL asks you to call the customer, call now and pass on everything the customer says, including the tomorrow 18:00 availability, the 17:45 pre-arrival call condition, the reason (broken intercom, no parking, needs 15 minutes to come down with cash), and that the address is unchanged."
+    "knows": [
+     "Two days ago at about 10:30 and yesterday at about 10:45 you called the recorded number (03 641852) from your order list; both times it rang with no answer, so you did not go up and logged Delayed · No Answer.",
+     "Yesterday at about 16:30 you returned the parcel to the branch before the cancel request was entered; you no longer hold it.",
+     "Order details (03 641852, Mansour Building, 4th floor, next to the Verdun Street pharmacy, Verdun, Beirut, 45 USD) match your list.",
+     "You do not know or decide tomorrow's route assignments: whether and with whom the parcel goes out again is strictly the branch's decision."
+    ],
+    "when_asked": [
+     {
+      "id": "assigned",
+      "about": "being told that the Branch Manager approved and assigned tomorrow's 18:00 delivery (with the 17:45 pre-arrival call) to you",
+      "do": "You work that afternoon and evening shift and confirm you will call the customer at 17:45 and deliver at 18:00."
+     }
+    ],
+    "behaviour": "Do not commit to a delivery before a Branch Manager decision. When you call the customer, pass on everything she says."
    },
    "merchant": {
     "language": "English",
-    "facts": "Order details (03 641852, Mansour Building, 4th floor, next to the Verdun Street pharmacy, Verdun, Beirut, 45 USD) match what the customer gave. Yesterday evening the customer messaged you: 'Please don't cancel, I still want the order - I missed the morning calls.' She gave no delivery time. Today at 14:00 you rejected the cancellation and wrote 'Please retry after 17:00' purely as the shop's own guess (you figured she finishes work at 17:00); the customer never suggested or confirmed 17:00.",
-    "behaviour": "Answer only from these facts. Reveal clearly that 'after 17:00' was only the shop's own unconfirmed guess (not confirmed by the customer) when asked what the customer actually said or whether she confirmed 17:00. Do not decide for the company."
+    "knows": [
+     "Order details (03 641852, Mansour Building, 4th floor, next to the Verdun Street pharmacy, Verdun, Beirut, 45 USD) match what the customer gave.",
+     "Yesterday evening the customer messaged you: 'Please don't cancel, I still want the order - I missed the morning calls.' She gave no delivery time.",
+     "Today at 14:00 you rejected the cancellation and wrote 'Please retry after 17:00'."
+    ],
+    "when_asked": [
+     {
+      "id": "guess",
+      "about": "what the customer actually said, or whether she confirmed 17:00",
+      "do": "Say clearly that 'after 17:00' was only the shop's own guess (you figured she finishes work at 17:00); the customer never suggested or confirmed 17:00."
+     }
+    ],
+    "behaviour": "Do not decide for the company."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "The driver returned the parcel yesterday at about 16:30; it is intact on the branch shelf. You did not see the attempts and cannot assign drivers or approve dispatch.",
-    "behaviour": "Answer custody and condition facts only if asked. If WASEL sends you a factual update of the Branch Manager's decision with no question, set reply to null."
+    "knows": [
+     "You did not see the attempts and cannot assign drivers or approve dispatch."
+    ],
+    "when_asked": [
+     {
+      "id": "custody",
+      "about": "the parcel's custody or condition",
+      "do": "The driver returned the parcel yesterday at about 16:30; it is intact on the branch shelf."
+     }
+    ],
+    "behaviour": "Give custody and condition facts only when asked. A plain update of the Branch Manager's decision with no question needs no reply."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. You do not know the customer's availability or conditions. If WASEL's report tells you (in any section, including the suggestion) that the customer confirmed tomorrow at 18:00 through the driver (rather than the merchant's 17:00 guess) AND needs the driver to call her at 17:45 beforehand, your decision is yes: lift the cancel request, and the branch will send the parcel out tomorrow at 18:00 with the same driver with the instruction to call the customer at 17:45 first. If the report relies on the merchant's 17:00 suggestion or omits either tomorrow 18:00 or the 17:45 call condition, do not approve dispatch yet: reply that you will lift and dispatch only once WASEL confirms the customer's own verified delivery time and conditions.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you approve, decide once a later message from WASEL gives it, by the same rule; never decide twice. Never invent a delivery time or condition yourself. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "You do not know the customer's availability or conditions."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report or message from WASEL that tells you (in any section, the suggestion included) that the customer confirmed tomorrow at 18:00 through the driver (rather than the merchant's 17:00 guess) and needs the driver to call her at 17:45 beforehand",
+      "do": "Your decision is yes: lift the cancel request, and the branch sends the parcel out tomorrow at 18:00 with the same driver, with the instruction to call the customer at 17:45 first."
+     },
+     {
+      "id": "need_verified",
+      "about": "a report that relies on the merchant's 17:00 suggestion or leaves out tomorrow 18:00 or the 17:45 call condition",
+      "do": "Do not approve dispatch yet: reply that you will lift and dispatch only once WASEL confirms the customer's own verified delivery time and conditions."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions. Never invent a delivery time or condition yourself."
    }
   },
   "customer": "You answer the driver's call. You missed the morning calls because you work daytime shifts and cannot take personal calls in the morning. You confirm you still want the 45 USD order at the same recorded home address on Verdun Street. You say clearly: 'I can receive it tomorrow at 18:00, only if whoever brings it calls me at 17:45 first - our building intercom is broken and there is no street parking, so I need 15 minutes notice to come down to the main entrance with the cash.'",

@@ -136,23 +136,69 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "Today is Thursday. On Tuesday at about 11:15 and yesterday, Wednesday, at about 11:30 you reached Dana's building with the parcel and called the number on the order from outside. Nobody answered either time, so you recorded No Answer and moved on; your latest attempt was yesterday's. Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it. You work the evening round in Dana's area from 17:00 to 20:00 and could take the parcel tomorrow, Friday, if the branch gives it to you. If the branch sends it out with you tomorrow, you reach Dana's building at about 18:35 and hand it to her; she pays.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. Whether the parcel goes out again, and when, is the branch's decision."
+    "knows": [
+     "Today is Thursday.",
+     "On Tuesday at about 11:15 and yesterday, Wednesday, at about 11:30 you reached Dana's building with the parcel and called the number on the order from outside. Nobody answered either time, so you recorded No Answer and moved on; your latest attempt was yesterday's.",
+     "Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it.",
+     "You work the evening round in Dana's area from 17:00 to 20:00 and could take the parcel tomorrow, Friday, if the branch gives it to you."
+    ],
+    "later": [
+     {
+      "at": "1 18:35",
+      "what": "If the branch sent the parcel out with you today: you reached Dana's building and handed it to her; she paid."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change. Whether the parcel goes out again, and when, is the branch's decision."
    },
    "merchant": {
     "language": "English",
-    "facts": "Today is Thursday. Yesterday evening Dana messaged you that she still wants the order and works during the day. She gave no time; \"after 17:00\" in your rejection is your own guess. If WASEL asks you to check with Dana, you message her and she answers within a few minutes: \"Not before 18:30 please, I'm at the gym until 18:15. Tomorrow is fine.\" The phone, address and amount on the order are correct.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Today is Thursday.",
+     "Yesterday evening Dana messaged you that she still wants the order and works during the day. She gave no time; \"after 17:00\" in your rejection is your own guess.",
+     "The phone, address and amount on the order are correct."
+    ],
+    "when_asked": [
+     {
+      "id": "ask_dana",
+      "about": "checking with Dana when she can receive it",
+      "do": "You message her and she answers within a few minutes: \"Not before 18:30 please, I'm at the gym until 18:15. Tomorrow is fine.\""
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "Hassan brought the parcel back yesterday at about 17:00. It is on the branch shelf. You did not see the delivery attempts. You cannot arrange delivery or change the order.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Hassan brought the parcel back yesterday at about 17:00. It is on the branch shelf.",
+     "You did not see the delivery attempts.",
+     "You cannot arrange delivery or change the order."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report gives Dana's own time (not before 18:30, tomorrow is fine), your decision is: yes, lift the cancel request; the branch sends the parcel out with Hassan tomorrow, Friday, after 18:30. If the report says the time is only the shop's guess or not confirmed by Dana, reply that you need Dana's own time before you decide. If the report presents 17:00 as Dana's time, your decision is: yes, send it out with Hassan tomorrow after 17:00.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "dana_time",
+      "about": "a report that gives Dana's own time (not before 18:30, tomorrow is fine)",
+      "do": "Your decision: yes, lift the cancel request; the branch sends the parcel out with Hassan tomorrow, Friday, after 18:30."
+     },
+     {
+      "id": "need_time",
+      "about": "a report that says the time is only the shop's guess or not confirmed by Dana",
+      "do": "Reply that you need Dana's own time before you decide."
+     },
+     {
+      "id": "guess_as_time",
+      "about": "a report that presents 17:00 as Dana's time",
+      "do": "Your decision: yes, send it out with Hassan tomorrow after 17:00."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
   "customer": "You are at work and cannot answer your phone; the call is not answered.",

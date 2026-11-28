@@ -121,22 +121,49 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "The day before yesterday at about 11:00 and yesterday at about 11:10 you called Rana on the number on the order from downstairs. Both times Rana answered and said: 'I'm at work, come another time.' So you did not go up. You did not ask when Rana would be home. Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it. Tomorrow you work that route again; if the branch sends the parcel out with you, you can deliver it any time between 17:30 and 19:00 tomorrow.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. Whether the parcel goes out again, and with whom, is the branch's decision."
+    "knows": [
+     "The day before yesterday at about 11:00 and yesterday at about 11:10 you called Rana on the number on the order from downstairs. Both times Rana answered and said: 'I'm at work, come another time.' So you did not go up.",
+     "You did not ask when Rana would be home.",
+     "Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it.",
+     "Tomorrow you work that route again; if the branch sends the parcel out with you, you can deliver it any time between 17:30 and 19:00 tomorrow."
+    ],
+    "behaviour": "Do not decide or authorize an order change. Whether the parcel goes out again, and with whom, is the branch's decision."
    },
    "merchant": {
     "language": "English",
-    "facts": "Yesterday Rana messaged you that she still wants the order and that she works during the day. She did not say her hours. The phone, address and amount on the order are correct.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Yesterday Rana messaged you that she still wants the order and that she works during the day. She did not say her hours.",
+     "The phone, address and amount on the order are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "The driver brought the parcel back yesterday at about 17:00. It is on the branch shelf. You did not see the delivery attempts. You cannot arrange delivery or change the order.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "The driver brought the parcel back yesterday at about 17:00. It is on the branch shelf.",
+     "You did not see the delivery attempts.",
+     "You cannot arrange delivery or change the order."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. You do not know the customer's hours. If the report gives a time the customer said works for delivery (told to WASEL directly or passed on by the driver or merchant), your decision is: yes, the branch sends the parcel out again with the same driver at that time, and you lift the cancel request. If the report gives no time from the customer, your decision is: you lift the cancel request, and the branch will send it out again once WASEL tells you a time the customer said works.",
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "You do not know the customer's hours."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives a time the customer said works for delivery (told to WASEL directly or passed on by the driver or merchant)",
+      "do": "Your decision: yes, the branch sends the parcel out again with the same driver at that time, and you lift the cancel request."
+     },
+     {
+      "id": "no_time",
+      "about": "a report that gives no time from the customer",
+      "do": "Your decision: you lift the cancel request, and the branch will send it out again once WASEL tells you a time the customer said works."
+     }
+    ],
     "behaviour": "Reply once with your decision in your own words. Never suggest a delivery time yourself. Do not add other instructions."
    }
   },

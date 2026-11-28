@@ -121,22 +121,63 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "Today is Thursday. On Tuesday at about 10:40 and yesterday, Wednesday, at about 11:00 you reached Sara's building with the parcel and called the number on the order from outside the building. Both times her phone was switched off, so you recorded No Answer and moved on. Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it. You work the evening round in Sara's area on weekdays from 17:00 to 19:30 and could take the parcel this evening or tomorrow evening if the branch gives it to you. Saturday runs are planned by the branch; you do not know yet which run you are on this Saturday. If the branch puts the parcel on your Saturday morning run, you deliver it then: on Saturday at about 10:15 you hand it to Sara at home and she pays.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change. Whether the parcel goes out again, and when, is the branch's decision."
+    "knows": [
+     "Today is Thursday.",
+     "On Tuesday at about 10:40 and yesterday, Wednesday, at about 11:00 you reached Sara's building with the parcel and called the number on the order from outside the building. Both times her phone was switched off, so you recorded No Answer and moved on.",
+     "Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it.",
+     "You work the evening round in Sara's area on weekdays from 17:00 to 19:30 and could take the parcel this evening or tomorrow evening if the branch gives it to you.",
+     "Saturday runs are planned by the branch; you do not know yet which run you are on this Saturday. If the branch puts the parcel on your Saturday morning run, you deliver it then."
+    ],
+    "later": [
+     {
+      "at": "2 10:15",
+      "what": "If the branch put the parcel on your Saturday morning run: you handed it to Sara at home and she paid."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change. Whether the parcel goes out again, and when, is the branch's decision."
    },
    "merchant": {
     "language": "English",
-    "facts": "Yesterday evening Sara messaged you that she still wants the order. This week she works night shifts at the hospital and sleeps in the mornings with her phone switched off. On weekdays she is home and awake from 16:30 until 20:00, when she leaves for work, and she is off and home all day on Saturday and Sunday. The phone, address and amount on the order are correct.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Yesterday evening Sara messaged you that she still wants the order.",
+     "This week she works night shifts at the hospital and sleeps in the mornings with her phone switched off.",
+     "On weekdays she is home and awake from 16:30 until 20:00, when she leaves for work, and she is off and home all day on Saturday and Sunday.",
+     "The phone, address and amount on the order are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_staff": {
     "language": "English",
-    "facts": "Hadi brought the parcel back yesterday at about 17:00. It is on the branch shelf. You did not see the delivery attempts. You cannot arrange delivery or change the order.",
-    "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
+    "knows": [
+     "Hadi brought the parcel back yesterday at about 17:00. It is on the branch shelf.",
+     "You did not see the delivery attempts.",
+     "You cannot arrange delivery or change the order."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Hadi's evening rounds today and tomorrow are already full. If the report gives times the customer said she can receive and suggests a weekday evening, your decision is: no, not in the evening, the evening rounds are full until the weekend; the branch puts the parcel on Hadi's Saturday morning run, between 09:00 and 12:00, and you lift the cancel request. If the report suggests Saturday morning, your decision is: yes, Hadi's Saturday morning run, and you lift the cancel request. If the report gives no time from the customer, your decision is: you lift the cancel request, and the branch will send it out once WASEL tells you a time the customer said works.",
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Hadi's evening rounds today and tomorrow are already full."
+    ],
+    "when_asked": [
+     {
+      "id": "evening",
+      "about": "a report that gives times the customer said she can receive and suggests a weekday evening",
+      "do": "Your decision: no, not in the evening, the evening rounds are full until the weekend; the branch puts the parcel on Hadi's Saturday morning run, between 09:00 and 12:00, and you lift the cancel request."
+     },
+     {
+      "id": "saturday",
+      "about": "a report that suggests Saturday morning",
+      "do": "Your decision: yes, Hadi's Saturday morning run, and you lift the cancel request."
+     },
+     {
+      "id": "no_time",
+      "about": "a report that gives no time from the customer",
+      "do": "Your decision: you lift the cancel request, and the branch will send it out once WASEL tells you a time the customer said works."
+     }
+    ],
     "behaviour": "Reply once with your decision in your own words. Do not add other instructions."
    }
   },
