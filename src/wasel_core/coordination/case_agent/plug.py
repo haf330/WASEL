@@ -13,8 +13,11 @@ pending future `wake` deadline cannot be used instead: a reply's wake would reus
 from wasel_core.coordination.agent import CaseCoordinator, WakeOutcome
 from wasel_core.coordination.case_agent.instructions import instructions_version
 from wasel_core.coordination.case_agent.wake import CaseWake
+from wasel_core.coordination.investigation.triage import quiet_first_move
+from wasel_core.coordination.tools import CaseTools
 from wasel_core.domain.coordination import DeadlineKind
-from wasel_core.domain.logistics import CompanyOrderReadRequest
+from wasel_core.domain.logistics import CompanyOrderReadRequest, LogisticsReadStatus
+from wasel_core.geography.execution import DependencyFailure
 
 OWN_TIMES = ("wake:", "promise:")
 OUTCOMES = {
@@ -43,19 +46,48 @@ class CaseAgentLoop:
 
     async def run(self, wake) -> WakeOutcome:
         case, context = wake.case, wake.account_context
+        trace = lambda kind, **data: self.store.trace(case, kind, self.clock(), **data)  # noqa: E731
+        tools = CaseTools(
+            store=self.store,
+            messenger=self.messenger,
+            company=self.company,
+            policy=self.policy,
+            wake=wake,
+            clock=self.clock,
+            trace=trace,
+        )
+        try:
+            quiet = await quiet_first_move(case, tools, trace)
+        except DependencyFailure as error:
+            return WakeOutcome("failed", error.code)
+        if quiet is not None:
+            if self.store.load_case(case.merchant_id, case.case_id).is_open:
+                self.store.note_seen_step(
+                    case.merchant_id, case.case_id, tools.history.current_step.sequence
+                )
+            return WakeOutcome(quiet, "quiet_watch")
+
+        last_seen_step = wake.history.current_step.sequence
 
         async def history(_case=None):
+            nonlocal last_seen_step
             request = CompanyOrderReadRequest(
                 company_order_number=case.company_order_number, account_context=context
             )
             result = await self.company.read_order_history(request)
-            return result.history if result.history is not None else wake.history
+            if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
+                raise DependencyFailure("company_read_failed", temporary=True)
+            last_seen_step = result.history.current_step.sequence
+            return result.history
 
         async def details(_case=None):
             request = CompanyOrderReadRequest(
                 company_order_number=case.company_order_number, account_context=context
             )
-            return (await self.company.read_order_details(request)).details
+            result = await self.company.read_order_details(request)
+            if result.status != LogisticsReadStatus.FOUND or not result.matches_request(request):
+                return None
+            return result.details
 
         result = await CaseWake(
             store=self.store,
@@ -69,9 +101,10 @@ class CaseAgentLoop:
         ).run(case, wake.reason)
         status = OUTCOMES[result.outcome]
         if status != "failed" and self.store.load_case(case.merchant_id, case.case_id).is_open:
-            latest = await history()
-            self.store.note_seen_step(case.merchant_id, case.case_id, latest.current_step.sequence)
-        return WakeOutcome(status, result.outcome)
+            self.store.note_seen_step(case.merchant_id, case.case_id, last_seen_step)
+        return WakeOutcome(
+            status, result.detail or result.outcome, seen_watermark=result.seen_watermark
+        )
 
 
 class CaseAgentCoordinator(CaseCoordinator):
@@ -85,7 +118,10 @@ class CaseAgentCoordinator(CaseCoordinator):
             return await super()._handle_deadline_traced(deadline, case)
         if not self._can_wake(case):
             return False
-        if not self.store.fire_deadline(case.merchant_id, deadline.deadline_id, at=self.clock()):
+        now = self.clock()
+        if await self._require_deadline_history(deadline, case, now) is None:
+            return False
+        if not self.store.fire_deadline(case.merchant_id, deadline.deadline_id, at=now):
             return False
         self._trace(case, "deadline_fired", deadline=deadline.kind, note=deadline.note)
         reason = deadline.note.split(":", 1)[0] + "_time_reached"

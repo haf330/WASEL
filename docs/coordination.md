@@ -571,8 +571,12 @@ new agent with the same triggers, reply routing, timers and played people:
 `python -m wasel_runtime.evaluation run --case-agent ...` (`live_case_coordinator`). The
 coordinator wakes a case on a timeline check only while the old agent's watch is set, so
 `CaseAgentCoordinator` wakes the case itself on the agent's own times (notes "wake:" and
-"promise:"). The service still runs the investigator. Test:
-`tests/integration/test_case_agent_plays.py` (scripted model).
+"promise:"), checking company readability first (M218). `CaseAgentLoop` runs `quiet_first_move`
+for low-risk first delays before waking the model, raises `company_read_failed` on unread or
+mismatched company history instead of using stale snapshots, and reports consumed mid-wake news
+to avoid redundant `reply` wakes. The service still runs the investigator. Tests:
+`tests/integration/test_case_agent_plays.py` and `tests/integration/test_case_agent_boundaries.py`
+(scripted model).
 
 ## Company reads
 

@@ -41,6 +41,7 @@ from wasel_core.coordination.time_labels import local
 from wasel_core.domain.coordination import CaseTrigger, InboundMessage, ProposalState
 from wasel_core.domain.logistics import detail_label
 from wasel_core.domain.records import Record
+from wasel_core.geography.execution import DependencyFailure
 
 MAX_STEPS = 8
 REFUSALS_BEFORE_STAFF = 3
@@ -69,6 +70,8 @@ class WakeResult(Record):
     steps: int
     sent: int
     resumed: bool = False
+    detail: str | None = None
+    seen_watermark: tuple[int, int, int] | None = None
 
 
 class CaseWake:
@@ -178,6 +181,19 @@ class CaseWake:
         )
         return inbound, history.current_step.sequence
 
+    def _failed_read(
+        self, case, wake_id: str, steps: int, state: Wake, resumed_id: str | None, error
+    ) -> WakeResult:
+        self._trace(case, "case_wake_failed", wake=wake_id, error=error.code)
+        return WakeResult(
+            wake=wake_id,
+            outcome="failed",
+            steps=steps,
+            sent=len(state.sent),
+            resumed=bool(resumed_id),
+            detail=error.code,
+        )
+
     async def run(self, case, reason: str) -> WakeResult:
         resumed_id = self._unfinished(case)
         wake_id = resumed_id or uuid4().hex[:12]
@@ -187,7 +203,16 @@ class CaseWake:
         self._trace(
             case, "case_wake_started", wake=wake_id, reason=reason, resumed=bool(resumed_id)
         )
-        history, people, file = await self._file(case, reason)
+        state = Wake()
+        initial_inbound, initial_triggers, initial_feed = self.store.case_watermark(
+            case.merchant_id, case.case_id
+        )
+        pending_inbound, pending_feed = initial_inbound, initial_feed
+        consumed_inbound, consumed_feed = initial_inbound, initial_feed
+        try:
+            history, people, file = await self._file(case, reason)
+        except DependencyFailure as error:
+            return self._failed_read(case, wake_id, 0, state, resumed_id, error)
         messages = [
             {"role": "system", "content": self.charter or instructions_for(case, file)},
             {"role": "user", "content": json.dumps(file.view(), ensure_ascii=False)},
@@ -205,7 +230,6 @@ class CaseWake:
                     + ("; ".join(done) or "nothing"),
                 }
             )
-        state = Wake()
         self._rejected: dict[str, int] = {}  # second-reader rejections per person, this wake
         seen = self._seen(case, history)
         refusals = news = steps = 0
@@ -224,6 +248,8 @@ class CaseWake:
                     sent=len(state.sent),
                     resumed=bool(resumed_id),
                 )
+            # Everything up to pending_* was rendered into `messages` and seen by this model turn.
+            consumed_inbound, consumed_feed = pending_inbound, pending_feed
             messages.append(
                 {
                     "role": "assistant",
@@ -231,11 +257,19 @@ class CaseWake:
                     "calls": [c.model_dump() for c in turn.calls],
                 }
             )
-            history, people, file = await self._file(case, reason)
+            wm_now = self.store.case_watermark(case.merchant_id, case.case_id)
+            try:
+                history, people, file = await self._file(case, reason)
+            except DependencyFailure as error:
+                return self._failed_read(case, wake_id, steps, state, resumed_id, error)
             now_seen = self._seen(case, history)
             fresh = now_seen != seen and news < NEWS_PER_WAKE
             if fresh:
                 news += 1
+                if now_seen[0] > seen[0]:
+                    pending_inbound = max(pending_inbound, wm_now[0])
+                if now_seen[1] > seen[1] and wm_now[1] == initial_triggers:
+                    pending_feed = max(pending_feed, wm_now[2])
                 changes = build_case_file(
                     self.store, case, history, self.clock(), since=started, reachable=people
                 ).changed_since_last_wake
@@ -296,7 +330,10 @@ class CaseWake:
                 elif call.name == "wake_me":
                     outcome = "waiting"
                 # Later calls in the same step see this one's records.
-                history, people, file = await self._file(case, reason)
+                try:
+                    history, people, file = await self._file(case, reason)
+                except DependencyFailure as error:
+                    return self._failed_read(case, wake_id, steps, state, resumed_id, error)
                 gates = Gates(
                     file, self.clock(), wake=state, progress_step=self._progress_step(case, history)
                 )
@@ -340,6 +377,7 @@ class CaseWake:
             steps=steps,
             sent=len(state.sent),
             resumed=bool(resumed_id),
+            seen_watermark=(consumed_inbound, initial_triggers, consumed_feed),
         )
 
     async def _check_draft(self, case, wake_id, tool, call, gates):

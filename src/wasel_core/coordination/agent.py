@@ -142,6 +142,7 @@ class WakeOutcome:
     # waiting, closed or flagged end the wake; stalled ran out of steps; failed may retry.
     status: str
     detail: str | None = None
+    seen_watermark: tuple[int, int, int] | None = None
 
 
 class CaseAgent(Protocol):
@@ -1207,19 +1208,9 @@ class CaseCoordinator:
             await self._wake(case, deadline.note or "resumed", deadline)
             return True
         # Re-read first. If the read fails the deadline stays due, and nothing goes out.
-        context = await self._context(merchant)
-        history = await self._history(case, context) if context else None
+        history = await self._require_deadline_history(deadline, case, now)
         if history is None:
-            # M218: a due time while the record is unreadable is flagged and nothing is assumed;
-            # the same check is tried again after the retry spacing.
-            self.store.flag_case(merchant, case.case_id, reason=COMPANY_DOWN, at=now)
-            self._trace(case, "deadline_blocked", deadline=deadline.kind)
-            later = now + timedelta(minutes=self.policy.coordination_timings.retry_minutes)
-            self.store.move_deadline(merchant, deadline.deadline_id, due_at=later, at=now)
             return False
-        if case.flag_reason == COMPANY_DOWN:
-            self.store.clear_flag(merchant, case.case_id)
-            self._trace(case, "company_back")
         if silence_recipient is not None:
             with self.person_locks.hold(person_key(silence_recipient)):
                 if self.holding is not None and self.holding(silence_recipient):
@@ -1516,6 +1507,9 @@ class CaseCoordinator:
                     current = self.store.load_case(merchant, case.case_id)
                     after_watermark = self.store.case_watermark(merchant, case.case_id)
                     if outcome.status == "failed":
+                        if outcome.detail == "company_read_failed":
+                            self._wait_for_company(case, current_marker)
+                            return
                         if current.is_open and after_watermark != before_watermark:
                             self.store.cancel_deadline(
                                 merchant, current_marker.deadline_id, at=self.clock()
@@ -1532,11 +1526,37 @@ class CaseCoordinator:
                     self.store.cancel_deadline(
                         merchant, current_marker.deadline_id, at=self.clock()
                     )
-                    if current.is_open and after_watermark != before_watermark:
-                        current_reason = self._next_wake_reason(before_watermark, after_watermark)
+                    effective_before = (
+                        (
+                            max(before_watermark[0], outcome.seen_watermark[0]),
+                            before_watermark[1],
+                            max(before_watermark[2], outcome.seen_watermark[2]),
+                        )
+                        if outcome.seen_watermark is not None
+                        else before_watermark
+                    )
+                    if current.is_open and after_watermark != effective_before:
+                        current_reason = self._next_wake_reason(effective_before, after_watermark)
                         current_marker = self._wake_marker(current, current_reason)
                         case = current
                         continue
+                    if current.is_open and effective_before != before_watermark:
+                        now = self.clock()
+                        for pending in self.store.case_deadlines(merchant, case.case_id):
+                            if (
+                                pending.state != DeadlineState.PENDING
+                                or pending.kind != DeadlineKind.WAKE
+                            ):
+                                continue
+                            note = pending.note or ""
+                            if (
+                                effective_before[0] > before_watermark[0]
+                                and note.startswith(REPLY_FROM)
+                            ) or (
+                                effective_before[2] > before_watermark[2]
+                                and note == WakeReason.ORDER_CHANGED
+                            ):
+                                self.store.cancel_deadline(merchant, pending.deadline_id, at=now)
                     if outcome.status == "stalled":
                         self.store.flag_case(
                             merchant, case.case_id, reason="agent_stalled", at=self.clock()
@@ -1611,6 +1631,24 @@ class CaseCoordinator:
         tools.saved_orders = getattr(self.agent, "saved_orders", None)
         tools.saved_order_at_start = getattr(self.agent, "saved_order_at_start", False)
         await send_proposal(tools, proposal, contact)
+
+    async def _require_deadline_history(
+        self, deadline: CaseDeadline, case: CoordinationCase, now
+    ) -> CompanyOrderHistory | None:
+        """M218: verify the company record is readable before firing a due deadline."""
+        context = await self._context(case.merchant_id)
+        history = await self._history(case, context) if context else None
+        if history is None:
+            self.store.flag_case(case.merchant_id, case.case_id, reason=COMPANY_DOWN, at=now)
+            extra = {"note": deadline.note} if deadline.note else {}
+            self._trace(case, "deadline_blocked", deadline=deadline.kind, **extra)
+            later = now + timedelta(minutes=self.policy.coordination_timings.retry_minutes)
+            self.store.move_deadline(case.merchant_id, deadline.deadline_id, due_at=later, at=now)
+            return None
+        if case.flag_reason == COMPANY_DOWN:
+            self.store.clear_flag(case.merchant_id, case.case_id)
+            self._trace(case, "company_back")
+        return history
 
     async def _context(self, merchant_id: str) -> AccountContext | None:
         result = await self.company.resolve_account_context(
