@@ -1,5 +1,6 @@
 """Preserve synthetic Arabic settings and admin results on legacy Windows systems."""
 
+import ast
 import io
 import json
 from pathlib import Path
@@ -61,6 +62,42 @@ def test_runtime_files_preserve_arabic(tmp_path, boundary, legacy_file_encoding)
     else:
         value = load_catalogs(settings)[1].scenarios[0].description
     assert value == ARABIC
+
+
+def _text_calls_without_encoding(tree):
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        keywords = {keyword.arg for keyword in node.keywords}
+        func = node.func
+        if isinstance(func, ast.Attribute) and func.attr in ("read_text", "write_text"):
+            positional = 0 if func.attr == "read_text" else 1
+            if "encoding" not in keywords and len(node.args) <= positional:
+                yield node.lineno
+            continue
+        builtin = isinstance(func, ast.Name) and func.id == "open"
+        method = isinstance(func, ast.Attribute) and func.attr == "open"
+        if not (builtin or method) or "encoding" in keywords:
+            continue
+        args = node.args[1:] if builtin else node.args
+        mode = args[0] if args else next(
+            (keyword.value for keyword in node.keywords if keyword.arg == "mode"), None
+        )
+        if isinstance(mode, ast.Constant) and isinstance(mode.value, str):
+            if "b" not in mode.value:
+                yield node.lineno
+        elif builtin and mode is None:
+            yield node.lineno
+
+
+def test_source_text_files_name_their_encoding():
+    # Windows defaults to cp1252, which cannot read the Arabic in prompts and playbooks.
+    missing = [
+        f"{path.as_posix()}:{line}"
+        for path in sorted(Path("src").rglob("*.py"))
+        for line in _text_calls_without_encoding(ast.parse(path.read_text(encoding="utf-8")))
+    ]
+    assert missing == []
 
 
 def test_admin_console_preserves_arabic_without_reporting_failure(tmp_path, monkeypatch, capsys):

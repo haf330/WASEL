@@ -75,7 +75,7 @@ CORE = {
     path.stem: path.read_text(encoding="utf-8") for path in sorted((HERE / "prompts").glob("*.md"))
 }
 CARDS = {
-    card: json.loads((HERE / "prompts" / f"{card}.json").read_text())
+    card: json.loads((HERE / "prompts" / f"{card}.json").read_text(encoding="utf-8"))
     for card in ("cancellation", "delay")
 }
 
@@ -762,7 +762,7 @@ def playbook_for(reason: str | None, *, points: bool = False) -> dict:
     return book
 
 
-DELAY_PLAYBOOK = json.loads((HERE / "delay_playbook.json").read_text())
+DELAY_PLAYBOOK = json.loads((HERE / "delay_playbook.json").read_text(encoding="utf-8"))
 
 
 def delay_playbook_for(reason, *, points: bool = False):
