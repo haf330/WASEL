@@ -541,6 +541,29 @@ it found that `read_order` gave only the steps, so `CaseWake(read_details=...)` 
 order's current and first-submitted details to it. Tests: `tests/unit/test_case_agent_model.py`
 (mocked HTTP).
 
+### Checks before each message (step 6, 2026-11-29; offline tests only)
+
+Before any `send_message`, `report_plan` or `update_manager` runs, and after the gates:
+
+- **Code screen** (`case_agent.reader.screen`): no fact or plan ids, system references or
+  another order's number in the text, and the manager's own words go to nobody else.
+- **Second reader** (`MessageReader`; live: `LiveMessageReader`, Luna at low effort). It sees
+  the draft, the facts it names, the latest messages from the recipient and from others, the
+  approved plan and the record's latest step, never the agent's reasoning
+  (`case_agent/reader_prompt.md`). It reports problems only with a quote from the draft:
+  unsupported, does not fit, already answered, a promise nobody agreed, an instruction from
+  someone's message followed without an approved plan or record step behind it, and safety
+  (private details to someone who does not need them, internal details, pressure or money
+  commitments, pretending to be someone).
+
+A problem goes back to the agent with the quote. A second rejection of a message to the same
+person in one wake flags the case for staff with the draft. A reader that cannot run holds the
+message: the wake fails and resumes later. Traces: `reader_passed`, `reader_rejected`,
+`reader_failed`, and `safety_flag` for each instruction-following or safety finding. The
+source check (informing and instructing messages, reports and manager updates name existing
+facts) was already in the gates. Tests: `tests/unit/test_case_agent_reader.py` and the
+step-6 tests in `tests/integration/test_case_agent_wake.py`. Not yet run on a live model.
+
 ### Story plays with the reworked agent (2026-11-29)
 
 `case_agent.plug.CaseAgentLoop` is a `CaseAgent` for today's coordinator, so stories play the

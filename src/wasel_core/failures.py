@@ -422,6 +422,10 @@ REFUSAL_CODES = {
     "pace_unanswered": "The person already has the allowed unanswered messages in a row.",
     "pace_daily": "The person already had the allowed messages today.",
     "close_without_outcome": "A close named a step that does not show how the case ended.",
+    # Loop rework step 6 (owner, 2026-11-29): checks before a message is sent.
+    "screened": "Code found an internal id, another order or the manager's own words in the text.",
+    "reader_rejected": "The second reader found a problem in the draft.",
+    "reader_rejected_twice": "The second reader rejected a message to this person twice.",
 }
 _ENTRIES += tuple(
     _F(f"action.{code}", sentence, False, Who.NOBODY) for code, sentence in REFUSAL_CODES.items()

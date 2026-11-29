@@ -26,10 +26,17 @@ from pydantic import ValidationError
 
 from wasel_core.coordination.case_agent import tools as t
 from wasel_core.coordination.case_agent.act import Actions, result_text
-from wasel_core.coordination.case_agent.gates import Gates, Wake
+from wasel_core.coordination.case_agent.gates import Gates, Wake, _person
 from wasel_core.coordination.case_agent.instructions import instructions_for, instructions_version
 from wasel_core.coordination.case_agent.people import reachable
+from wasel_core.coordination.case_agent.reader import (
+    REJECTIONS_BEFORE_STAFF,
+    SAFETY,
+    brief_for,
+    screen,
+)
 from wasel_core.coordination.case_file import build_case_file
+from wasel_core.coordination.investigation.actions import refuse
 from wasel_core.coordination.time_labels import local
 from wasel_core.domain.coordination import InboundMessage
 from wasel_core.domain.records import Record
@@ -75,6 +82,7 @@ class CaseWake:
         clock,
         charter=None,
         read_details=None,
+        reader=None,
     ):
         self.store, self.messenger, self.model, self.policy = store, messenger, model, policy
         self.read_history, self.clock, self.charter = read_history, clock, charter
@@ -82,6 +90,8 @@ class CaseWake:
         # `read_order`; the 2026-11-29 smoke play asked a driver three times for a phone the
         # order already held.
         self.read_details = read_details
+        # Step 6: the second reader (`reader.MessageReader`); None skips it (offline tests).
+        self.reader = reader
 
     def _trace(self, case, kind, **data):
         self.store.trace(case, kind, self.clock(), **data)
@@ -149,6 +159,7 @@ class CaseWake:
                 }
             )
         state = Wake()
+        self._rejected: dict[str, int] = {}  # second-reader rejections per person, this wake
         seen = self._seen(case, history)
         refusals = news = steps = 0
         nudged = False
@@ -206,7 +217,19 @@ class CaseWake:
             )
             for call in turn.calls:
                 result = await self._one(case, wake_id, call, gates, actions, held=fresh)
+                if result.get("reader_failed"):
+                    # A message nobody could check is held: the wake fails and is resumed.
+                    return WakeResult(
+                        wake=wake_id,
+                        outcome="failed",
+                        steps=steps,
+                        sent=len(state.sent),
+                        resumed=bool(resumed_id),
+                    )
                 messages.append({"role": "tool", "id": call.id, "content": result_text(result)})
+                if result.get("staff"):
+                    outcome = "staff"
+                    break
                 if result.get("refused"):
                     refusals += 1
                     if refusals >= REFUSALS_BEFORE_STAFF:
@@ -267,6 +290,80 @@ class CaseWake:
             resumed=bool(resumed_id),
         )
 
+    async def _check_draft(self, case, wake_id, tool, call, gates):
+        """Code's screen, then the second reader. A refusal, a result dict that ends the
+        message's tries (staff or a held message), or None when the draft may go."""
+        file = gates.file
+        recipient = _person(file, call.to) if tool == "send_message" else None
+        to_manager = recipient is None or recipient.role == "Branch Manager"
+        text = (
+            f"{call.what_happened} {call.plan} {call.decision_needed}"
+            if tool == "report_plan"
+            else call.text
+        )
+        manager_words = [
+            line.text
+            for p in file.people
+            if p.role == "Branch Manager"
+            for line in p.conversation
+            if line.said_by == "them"
+        ]
+        reason = screen(
+            text,
+            to_manager=to_manager,
+            other_orders=self.store.order_numbers_except(case.company_order_number),
+            manager_words=manager_words,
+        )
+        if reason:
+            return refuse("screened", reason)
+        if self.reader is None:
+            return None
+        brief = brief_for(file, tool=tool, call=call, recipient=recipient)
+        try:
+            verdict = await self.reader.read(brief)
+        except Exception as error:  # the reader's provider retries ran inside it
+            self._trace(case, "reader_failed", wake=wake_id, tool=tool, error=type(error).__name__)
+            return {"reader_failed": True}
+        if not verdict.problems:
+            self._trace(case, "reader_passed", wake=wake_id, tool=tool)
+            return None
+        problems = [p.model_dump() for p in verdict.problems]
+        self._trace(
+            case,
+            "reader_rejected",
+            wake=wake_id,
+            tool=tool,
+            draft=brief["draft"][:600],
+            problems=problems,
+        )
+        for problem in verdict.problems:
+            if problem.kind in SAFETY:
+                self._trace(
+                    case,
+                    "safety_flag",
+                    wake=wake_id,
+                    tool=tool,
+                    problem=problem.kind,
+                    quote=problem.quote,
+                    why=problem.why,
+                )
+        key = recipient.id if recipient else "manager"
+        self._rejected[key] = self._rejected.get(key, 0) + 1
+        if self._rejected[key] >= REJECTIONS_BEFORE_STAFF:
+            self.store.flag_case(
+                case.merchant_id,
+                case.case_id,
+                reason=f"second reader rejected a message twice: {brief['draft'][:150]}",
+                at=self.clock(),
+            )
+            return {"refused": "reader_rejected_twice", "staff": True}
+        return refuse(
+            "reader_rejected",
+            "Not sent. A second reader found: "
+            + " ".join(f'[{p.kind}] "{p.quote}": {p.why}' for p in verdict.problems)
+            + " Fix the cause, or drop the message.",
+        )
+
     async def _one(self, case, wake_id, call, gates, actions, *, held) -> dict:
         try:
             parsed = t.parse(call.name, call.arguments)
@@ -280,6 +377,10 @@ class CaseWake:
         if held and call.name in t.SENDS:
             return {"held": "New news arrived before this was sent; see it and decide again."}
         refusal = gates.check(call.name, parsed)
+        if refusal is None and call.name in t.SENDS:
+            refusal = await self._check_draft(case, wake_id, call.name, parsed, gates)
+            if isinstance(refusal, dict):
+                return refusal
         if refusal is not None:
             self._trace(case, "case_tool_refused", wake=wake_id, tool=call.name, code=refusal.code)
             return {"refused": refusal.code, "reason": str(refusal)}

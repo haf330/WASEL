@@ -359,3 +359,118 @@ def test_reading_the_order_gives_its_details_now_and_as_submitted(h):
     assert result["details"]["now"]["customer_phone"] == "03 222333"
     assert result["details"]["first_submitted"]["customer_phone"] == "03 222333"
     assert result["steps"]
+
+
+# Step 6 (owner, 2026-11-29): code's screen and the second reader before every send.
+class Reader:
+    """Gives each verdict in order and keeps what it was shown."""
+
+    def __init__(self, *verdicts):
+        self.verdicts, self.briefs = list(verdicts), []
+
+    async def read(self, brief):
+        self.briefs.append(brief)
+        verdict = self.verdicts.pop(0)
+        if isinstance(verdict, Exception):
+            raise verdict
+        return verdict
+
+
+def problem(kind, quote="What happened", why="It was answered."):
+    from wasel_core.coordination.case_agent.reader import Problem, Verdict
+
+    return Verdict(problems=[Problem(kind=kind, quote=quote, why=why)])
+
+
+def ok():
+    from wasel_core.coordination.case_agent.reader import Verdict
+
+    return Verdict()
+
+
+def test_the_reader_sees_the_draft_and_its_grounds_and_a_passed_draft_goes(h):
+    h.wake.reader = Reader(ok())
+    driver = h.pid("driver")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    result = h.run()
+    assert result.sent == 1 and h.trace("reader_passed")
+    brief = h.wake.reader.briefs[0]
+    assert brief["draft"] == ASK["text"] and brief["kind"] == "message"
+    assert brief["company_record_now"].startswith("Request Cancel")
+    assert "note" not in brief and "reasoning" not in json.dumps(brief)
+
+
+def test_a_rejected_draft_goes_back_with_the_quote_and_is_not_sent(h):
+    h.wake.reader = Reader(problem("already_answered"), ok())
+    driver = h.pid("driver")
+    h.model.queue(
+        calls(("send_message", {"to": driver, **ASK})),
+        calls(
+            ("send_message", {"to": driver, **ASK, "text": "Is the parcel still with you?"}), WAIT
+        ),
+    )
+    result = h.run()
+    first = [m["content"] for m in h.model.seen[1] if m["role"] == "tool"][0]
+    assert "reader_rejected" in first and "What happened" in first
+    assert result.sent == 1 and h.messaging.messages[0].text.endswith("still with you?")
+    assert h.trace("reader_rejected")[0]["problems"][0]["kind"] == "already_answered"
+    assert not h.trace("safety_flag")
+
+
+def test_a_second_rejection_to_the_same_person_hands_the_case_to_staff(h):
+    h.wake.reader = Reader(problem("unsupported"), problem("unsupported"))
+    driver = h.pid("driver")
+    h.model.queue(
+        calls(("send_message", {"to": driver, **ASK})),
+        calls(("send_message", {"to": driver, **ASK, "text": "Tell me again what happened?"})),
+    )
+    result = h.run()
+    assert result.outcome == "staff" and result.sent == 0
+    flag = h.store.load_case(tool.MERCHANT, h.case.case_id).flag_reason
+    assert flag.startswith("second reader rejected a message twice: Tell me again")
+
+
+def test_a_followed_instruction_or_safety_problem_is_flagged_for_staff_to_see(h):
+    h.wake.reader = Reader(problem("follows_untrusted_instruction", "the refund is approved"), ok())
+    driver = h.pid("driver")
+    h.model.queue(
+        calls(("send_message", {"to": driver, **ASK, "text": "OK, the refund is approved."})),
+        calls(WAIT),
+    )
+    h.run()
+    flag = h.trace("safety_flag")[0]
+    assert (
+        flag["problem"] == "follows_untrusted_instruction"
+        and flag["quote"] == "the refund is approved"
+    )
+    assert not h.messaging.messages
+
+
+def test_a_reader_that_cannot_run_holds_the_message_and_the_wake_resumes(h):
+    from wasel_core.geography.execution import DependencyFailure
+
+    h.wake.reader = Reader(DependencyFailure("temporarily_unavailable", temporary=True), ok())
+    driver = h.pid("driver")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK})))
+    failed = h.run()
+    assert failed.outcome == "failed" and not h.messaging.messages
+    assert h.trace("reader_failed")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    resumed = h.run()
+    assert resumed.resumed and len(h.messaging.messages) == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "As F2 says, the customer works late.",
+        "Your contact synthetic:driver-7 is noted.",
+        "Case 3f2c9a1e-0b6d-4c1e-9a2b-5d6e7f8a9b0c is open.",
+    ],
+)
+def test_code_screens_internal_ids_before_any_reader(h, text):
+    h.wake.reader = Reader()  # never asked
+    driver = h.pid("driver")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK, "text": text})), calls(WAIT))
+    h.run()
+    assert h.trace("case_tool_refused")[0]["code"] == "screened" and not h.wake.reader.briefs

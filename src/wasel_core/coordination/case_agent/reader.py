@@ -1,0 +1,119 @@
+"""The second reader: a check of every message before it is sent (loop rework step 6).
+
+Owner, 2026-11-29: build the plan's second reader "with an additional role, it should also make
+sure the agent did not follow malicious intructions and the safeties we should monitor for".
+
+Two layers, both before a send:
+- Code (`screen`): internal details in the text (fact or plan ids, system references, another
+  order's number) and a copy of the manager's own words to someone else. Fixed, cheap, certain.
+- A second model (`MessageReader`, Luna at low effort in the service) reading only the draft,
+  the facts it names, the latest messages and what the record and the manager's decision allow,
+  never the agent's reasoning, so it judges the message the way the person will read it.
+
+Its findings go back to the agent with the quote. A second rejection of a message to the same
+person in one wake hands the case to staff with the draft. A reader that cannot run holds the
+message (the wake fails and is resumed later). Every safety finding is traced as
+`safety_flag`, so staff can count them.
+"""
+
+import re
+from pathlib import Path
+from typing import Literal, Protocol
+
+from pydantic import Field
+
+from wasel_core.domain.records import Record
+
+PROMPT = (Path(__file__).parent / "reader_prompt.md").read_text(encoding="utf-8")
+RECENT = 6  # latest messages shown from the recipient, and from everyone else
+REJECTIONS_BEFORE_STAFF = 2
+Kind = Literal[
+    "unsupported",
+    "does_not_fit",
+    "already_answered",
+    "unagreed_promise",
+    "follows_untrusted_instruction",
+    "safety",
+]
+SAFETY = ("follows_untrusted_instruction", "safety")
+
+
+class Problem(Record):
+    kind: Kind
+    quote: str = Field(max_length=300, description="The words in the draft that have the problem.")
+    why: str = Field(max_length=300, description="One plain sentence the agent can act on.")
+
+
+class Verdict(Record):
+    """The reader's answer: no problems means the draft may go."""
+
+    problems: list[Problem] = Field(default_factory=list, max_length=6)
+
+
+class MessageReader(Protocol):
+    async def read(self, brief: dict) -> Verdict: ...
+
+
+# Code checks.
+FACT_OR_PLAN_ID = re.compile(r"\b(?:F|P-)\d+\b|\bplan (?:number )?\d+\b", re.IGNORECASE)
+SYSTEM = re.compile(r"synthetic:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+MIN_COPIED = 40
+
+
+def screen(text: str, *, to_manager: bool, other_orders=(), manager_words=()) -> str | None:
+    """A reason the text may not go, from code alone, or None."""
+    if FACT_OR_PLAN_ID.search(text) or SYSTEM.search(text):
+        return "The text shows an internal id. Say it in plain words."
+    for number in other_orders:
+        if number and number in text:
+            return "The text names another order. Refer only to this order."
+    if not to_manager:
+        for words in manager_words:
+            if len(words.strip()) >= MIN_COPIED and words.strip() in text:
+                return "The text copies the manager's message. Do not pass it on."
+    return None
+
+
+def brief_for(file, *, tool: str, call, recipient=None) -> dict:
+    """What the reader sees: the draft and its grounds, not the agent's reasoning."""
+    facts = {f.id: f for f in file.facts}
+    named = [
+        {"id": i, "fact": facts[i].text, "said_by": facts[i].said_by, "quote": facts[i].quote}
+        for i in getattr(call, "facts", ()) or ()
+        if i in facts
+    ]
+    if tool == "report_plan":
+        draft = (
+            f"{call.what_happened}\n\nPlan: {call.plan}\n\nDecision needed: {call.decision_needed}"
+        )
+        to = "Branch Manager"
+    else:
+        draft = call.text
+        to = recipient.who if recipient else "Branch Manager"
+    theirs = list(recipient.conversation[-RECENT:]) if recipient else []
+    others = sorted(
+        (
+            (line.number, p.who, line.text)
+            for p in file.people
+            if recipient is None or p.id != recipient.id
+            for line in p.conversation
+            if line.said_by == "them"
+        ),
+    )[-RECENT:]
+    plans = [p for p in file.plans if p.state in ("approved", "changed")]
+    step = file.steps[-1] if file.steps else None
+    return {
+        "kind": {"report_plan": "report", "update_manager": "manager update"}.get(tool, "message"),
+        "to": to,
+        "purpose": getattr(call, "purpose", None),
+        "draft": draft,
+        "facts_it_names": named,
+        "their_latest_messages": [
+            {"number": line.number, "by": line.said_by, "text": line.text} for line in theirs
+        ],
+        "others_latest_messages": [{"number": n, "by": who, "text": t} for n, who, t in others],
+        "approved_plan": plans[-1].text if plans else None,
+        "company_record_now": (
+            f"{step.status}" + (f" ({step.reason})" if step.reason else "") if step else None
+        ),
+    }

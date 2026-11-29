@@ -19,6 +19,8 @@ import httpx
 
 from wasel_core import tracing
 from wasel_core.coordination.case_agent.plug import CaseAgentCoordinator, CaseAgentLoop
+from wasel_core.coordination.case_agent.reader import PROMPT as READER_PROMPT
+from wasel_core.coordination.case_agent.reader import Verdict
 from wasel_core.coordination.case_agent.wake import ModelTurn, ToolCall
 from wasel_core.coordination.routing import ReplyRouter, RoutingDecision
 from wasel_core.domain.records import utc_now
@@ -192,6 +194,53 @@ class LiveCaseModel:
         raise DependencyFailure("temporarily_unavailable", temporary=True)
 
 
+READER_EFFORT = "low"  # owner-approved plan: the second reader is Luna at low effort
+READER_MAX_OUTPUT_TOKENS = 3000
+
+
+class LiveMessageReader:
+    """The second reader on the live model (step 6). Its cost is added to `counter.cost`, so
+    a wake's recorded cost includes its checks."""
+
+    def __init__(self, settings: GeoSettings, *, allowance=None, transport=None, counter=None):
+        low = settings.model_copy(
+            update={
+                "candidates": tuple(
+                    e.model_copy(
+                        update={
+                            "reasoning_effort": READER_EFFORT,
+                            "max_output_tokens": READER_MAX_OUTPUT_TOKENS,
+                        }
+                    )
+                    for e in settings.candidates
+                )
+            }
+        )
+        self.model = LiveCoordinationModel(
+            low,
+            transport=transport,
+            schema=Verdict.model_json_schema(),
+            schema_name="case_reader",
+        )
+        self.limits, self.allowance, self.counter = settings.limits, allowance, counter
+
+    async def read(self, brief: dict) -> Verdict:
+        context = EvaluationContext(self.limits, self.allowance)
+        context.start_model()
+        try:
+            raw = await self.model.complete(
+                [
+                    {"role": "system", "content": READER_PROMPT},
+                    {"role": "user", "content": json.dumps(brief, ensure_ascii=False)},
+                ],
+                context,
+            )
+        finally:
+            if self.counter is not None:
+                self.counter._count(context)
+        return Verdict.model_validate_json(raw)
+
+
 def live_case_coordinator(
     store,
     messaging,
@@ -238,6 +287,7 @@ def live_case_coordinator(
         allowance=ledger,
     )
     model = LiveCaseModel(settings, allowance=ledger, transport=transport)
+    reader = LiveMessageReader(settings, allowance=ledger, transport=transport, counter=model)
     timing = {"clock": clock} if clock else {}
     return CaseAgentCoordinator(
         store,
@@ -245,7 +295,7 @@ def live_case_coordinator(
         company,
         policy,
         lambda messenger: CaseAgentLoop(
-            store, messenger, company, policy, model, clock=clock or utc_now
+            store, messenger, company, policy, model, clock=clock or utc_now, reader=reader
         ),
         actor_reference=actor_reference,
         router=router,

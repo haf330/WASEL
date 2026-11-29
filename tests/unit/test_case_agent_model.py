@@ -139,3 +139,34 @@ def test_references_are_written_out():
         next(s for s in tool_specs() if s["name"] == "watch_promise")["parameters"]
     )
     assert schema["properties"]["by"]["properties"]["kind"]["enum"]
+
+
+def test_the_live_reader_asks_luna_at_low_effort_and_counts_its_cost(monkeypatch):
+    from wasel_runtime.case_agent_model import LiveMessageReader
+
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        verdict = {"problems": [{"kind": "safety", "quote": "03 222333", "why": "Private."}]}
+        return httpx.Response(
+            200, json=reply({"role": "assistant", "content": json.dumps(verdict)})
+        )
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "SECRET-ROUTER-KEY")
+    settings = load_geo_settings(SETTINGS)
+    counter = LiveCaseModel(settings, allowance=UsageAllowance())
+    reader = LiveMessageReader(
+        settings,
+        allowance=UsageAllowance(),
+        transport=httpx.MockTransport(handler),
+        counter=counter,
+    )
+    verdict = asyncio.run(reader.read({"draft": "Call 03 222333."}))
+    assert verdict.problems[0].kind == "safety"
+    body = seen[0]
+    assert (
+        body["reasoning"] == {"effort": "low"} and body["response_format"]["type"] == "json_schema"
+    )
+    assert body["messages"][0]["content"].startswith("You check one message from WASEL")
+    assert counter.cost > 0
