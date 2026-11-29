@@ -29,6 +29,7 @@ from wasel_core.coordination.case_file import CaseFile
 from wasel_core.coordination.investigation.actions import Refusal, refuse
 from wasel_core.coordination.investigation.base import odd_letters
 from wasel_core.coordination.investigation.points import normalize
+from wasel_core.coordination.messages import _without_label
 
 UNANSWERED_IN_A_ROW = 2
 MESSAGES_PER_DAY = 5
@@ -181,7 +182,7 @@ class Gates:
 
     def _pace(self, pid: str, text: str, person, *, exempt: bool):
         if any(p == pid and normalize(x) == normalize(text) for p, x in self.wake.sent) or any(
-            line.said_by == "WASEL" and normalize(line.text) == normalize(text)
+            line.said_by == "WASEL" and normalize(_without_label(line.text)) == normalize(text)
             for line in person.conversation
         ):
             return refuse("already_sent", "This exact message already went to them.")

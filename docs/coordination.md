@@ -489,6 +489,29 @@ word for word.
 allows 30 minutes, "morning" ends at noon, "in an hour" counts from when it was said. There is
 no general calculator. Tests: `tests/unit/test_case_agent_gates.py`.
 
+### One wake of the reworked agent (step 3, 2026-11-29; not used yet)
+
+`case_agent.wake.CaseWake.run(case, reason)` runs one wake against a model port (`CaseModel`,
+tested offline with a scripted model only). Each step is one model call that may make several
+tool calls; each is checked by the gates and carried out by `case_agent.act.Actions` on the
+saved records (messages through `CaseMessenger`, plans as proposals, decisions with
+`decide_proposal`, promises and wake times as deadlines, staff hand-over as a flag, close only
+on an outcome step). `case_agent.people.reachable` lists who may be contacted: the merchant,
+holders with a company contact, branch staff or manager for a parcel at a branch, and the
+delivery branch's manager; never a customer.
+
+- At most 8 steps a wake; two capped wakes in a row flag the case for staff.
+- A refusal's reason goes back to the agent; 3 in a row flag the case.
+- An unknown tool or bad arguments go back with the error.
+- No tool chosen: asked once, then the wake ends.
+- New message or company step while the model was thinking: that step's messages are held,
+  the news is added, and the agent decides again (at most 3 times a wake).
+- A wake that failed halfway is resumed with the same id; the agent is told what it already
+  did, and sends keep their keys, so nothing is sent twice.
+
+A manager's question or task is not a decision: the plan stays waiting. Tests:
+`tests/integration/test_case_agent_wake.py`.
+
 ## Company reads
 
 `CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has five reads, implemented

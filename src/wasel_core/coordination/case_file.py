@@ -180,8 +180,12 @@ def build_case_file(
     woken_because: str | None = None,
     since: datetime | None = None,
     conversation_chars: int = CONVERSATION_CHARS,
+    reachable=(),
 ) -> CaseFile:
-    """Build the case file from saved records. `since` defaults to the last finished wake."""
+    """Build the case file from saved records. `since` defaults to the last finished wake.
+
+    `reachable` is (role, recipient) for people the case may contact; those not yet in the
+    case appear as `not_contacted`."""
     merchant, case_id = case.merchant_id, case.case_id
     trace = store.case_trace(merchant, case_id)
     if since is None:
@@ -306,6 +310,20 @@ def build_case_file(
                 purposes,
                 now,
                 resets=(*decisions, *step_times),
+            )
+        )
+    joined = {threads[tid].recipient.recipient_reference for tid in participants}
+    for role, recipient in reachable:
+        if recipient.recipient_reference in joined:
+            continue
+        joined.add(recipient.recipient_reference)
+        people.append(
+            Person(
+                id=recipient.recipient_reference,
+                who=f"{_role_name(role)} ({recipient.recipient_reference})",
+                role=_role_name(role),
+                language=None,
+                state="not_contacted",
             )
         )
     cited = {f.message for k, f in facts.items() if k not in replaced and f.message}

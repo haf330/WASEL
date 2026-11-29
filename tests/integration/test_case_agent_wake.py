@@ -1,0 +1,327 @@
+"""Loop rework step 3 (owner, 2026-11-28): one wake of the case agent, offline.
+
+A scripted model stands in for the real one; it checks mechanics only (steps, gates, sends,
+refusals, held messages, resuming), not reasoning. Synthetic order and people.
+"""
+
+import asyncio
+from uuid import uuid4
+
+import investigation_support as tool
+import pytest
+
+from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
+from wasel_core.coordination.case_agent.wake import CaseWake, ModelTurn, ToolCall
+from wasel_core.coordination.case_file import build_case_file
+from wasel_core.coordination.messages import CaseMessenger
+from wasel_core.domain.accounts import AccountContextRequest
+from wasel_core.domain.coordination import CoordinationCase
+from wasel_core.domain.logistics import CompanyOrderReadRequest
+from wasel_core.memory.coordination import SQLiteCoordinationStore
+from wasel_core.memory.database import SQLiteDatabase
+from wasel_runtime.settings import FilePolicy
+from wasel_runtime.simulator.company import SimulatedCompany
+from wasel_runtime.simulator.state import SimulatorState
+
+
+class Scripted:
+    """Gives each turn in order; a callable turn is called with the messages first."""
+
+    def __init__(self):
+        self.turns, self.seen = [], []
+
+    def queue(self, *turns):
+        self.turns.extend(turns)
+
+    async def step(self, messages, tools):
+        self.seen.append(list(messages))
+        self.last = messages  # the wake's whole list, read after it ends
+        turn = self.turns.pop(0)
+        if callable(turn):
+            turn = turn(messages)
+        if isinstance(turn, Exception):
+            raise turn
+        return turn
+
+
+def calls(*pairs):
+    return ModelTurn(
+        calls=tuple(ToolCall(id=str(i), name=n, arguments=a) for i, (n, a) in enumerate(pairs))
+    )
+
+
+class Harness:
+    def __init__(self, folder):
+        folder.mkdir(parents=True)
+        settings = tool.settings_in(folder)
+        SimulatorState.initialize(settings.simulator_database)
+        self.company = SimulatedCompany(settings)
+        self.number = tool.add_order(self.company, tool.find_case("no-answer-bad-hour"))
+        SQLiteDatabase.initialize(settings.application_database, dataset="synthetic")
+        self.policy = FilePolicy(settings).get_policy()
+        self.store = SQLiteCoordinationStore(
+            SQLiteDatabase(settings.application_database, dataset="synthetic")
+        )
+        self.messaging = RecordingMessagingAdapter()
+        self.messenger = CaseMessenger(self.store, self.messaging, clock=self.company.state.now)
+        self.case, _ = self.store.open_case(
+            CoordinationCase(
+                merchant_id=tool.MERCHANT,
+                company_order_number=self.number,
+                trigger="rejected_cancellation",
+                trigger_reference=f"sim-crm:{uuid4()}",
+                opened_at=self.company.state.now(),
+            )
+        )
+        self.model = Scripted()
+        self.wake = CaseWake(
+            store=self.store,
+            messenger=self.messenger,
+            model=self.model,
+            policy=self.policy,
+            read_history=self.history,
+            clock=self.company.state.now,
+            charter="Scripted charter.",
+        )
+
+    async def history(self, case=None):
+        context = (
+            await self.company.resolve_account_context(
+                AccountContextRequest(
+                    actor_reference=tool.ACTOR, source_channel="whatsapp", merchant_id=tool.MERCHANT
+                )
+            )
+        ).context
+        request = CompanyOrderReadRequest(company_order_number=self.number, account_context=context)
+        return (await self.company.read_order_history(request)).history
+
+    def file(self):
+        history = asyncio.run(self.history())
+        from wasel_core.coordination.case_agent.people import reachable
+
+        case = self.store.load_case(tool.MERCHANT, self.case.case_id)
+        people = reachable(self.store, case, history, self.policy)
+        return build_case_file(
+            self.store, case, history, self.company.state.now(), reachable=people
+        )
+
+    def pid(self, role):
+        return next(p.id for p in self.file().people if p.role == role)
+
+    def run(self, reason="case_opened"):
+        case = self.store.load_case(tool.MERCHANT, self.case.case_id)
+        return asyncio.run(self.wake.run(case, reason))
+
+    def reply(self, role, text):
+        thread = self.store.find_thread(tool.person(role))
+        message, _ = self.store.record_inbound(
+            thread.thread_id, text, dedupe_key=str(uuid4()), at=self.company.state.now()
+        )
+        self.store.attach_inbound(tool.MERCHANT, self.case.case_id, message.message_id)
+        return message
+
+    def trace(self, kind):
+        return [
+            e.data
+            for e in self.store.case_trace(tool.MERCHANT, self.case.case_id)
+            if e.kind == kind
+        ]
+
+    def results(self):
+        """Every tool result of the last wake, in order."""
+        return [m for m in self.model.last if m["role"] == "tool"]
+
+
+@pytest.fixture
+def h(tmp_path):
+    return Harness(tmp_path / "case")
+
+
+ASK = {"purpose": "ask", "expects": "fact", "text": "What happened when you tried to deliver?"}
+WAIT = (
+    "wake_me",
+    {"why": "waiting for the driver", "on_reply_from": None, "at": {"kind": "in", "minutes": 120}},
+)
+
+
+def test_the_people_the_case_may_contact_are_listed_before_anyone_is_messaged(h):
+    roles = {p.role: p.state for p in h.file().people}
+    assert roles == {
+        "merchant": "not_contacted",
+        "driver": "not_contacted",
+        "Branch Manager": "not_contacted",
+    }
+
+
+def test_a_step_asks_then_the_wake_waits(h):
+    driver = h.pid("driver")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    result = h.run()
+    assert (result.outcome, result.steps, result.sent) == ("waiting", 1, 1)
+    assert len(h.messaging.messages) == 1 and h.number in h.messaging.messages[0].text
+    purpose = h.trace("message_purpose")[0]
+    assert purpose["purpose"] == "ask" and purpose["expects"] == "fact"
+    question = h.file().questions[0]
+    assert question.state == "waiting" and question.expects == "fact"
+    assert h.trace("wake_finished")[-1]["outcome"] == "waiting"
+
+
+def test_three_refusals_in_a_row_hand_the_case_to_staff(h):
+    bad = ("send_message", {"to": "03 222333", **ASK})
+    h.model.queue(calls(bad), calls(bad), calls(bad))
+    result = h.run()
+    assert result.outcome == "staff" and result.sent == 0
+    assert h.store.load_case(tool.MERCHANT, h.case.case_id).flag_reason == "three refusals in a row"
+    assert [r["code"] for r in h.trace("case_tool_refused")] == ["unknown_person"] * 3
+
+
+def test_a_broken_call_returns_its_error_and_the_wake_goes_on(h):
+    driver = h.pid("driver")
+    h.model.queue(
+        calls(("call_customer", {}), ("send_message", {"to": driver, "text": ""})),
+        calls(("send_message", {"to": driver, **ASK}), WAIT),
+    )
+    result = h.run()
+    errors = [m["content"] for m in h.model.seen[1] if m["role"] == "tool"]
+    assert "no tool named call_customer" in errors[0] and "Arguments do not fit" in errors[1]
+    assert result.outcome == "waiting" and result.sent == 1
+
+
+def test_no_tool_is_asked_once_then_the_wake_ends(h):
+    h.model.queue(ModelTurn(text="Thinking."), ModelTurn(text="Still thinking."))
+    result = h.run()
+    assert result.outcome == "no_action" and result.steps == 2
+    assert h.model.seen[1][-1]["content"].startswith("Choose a tool")
+
+
+def test_the_step_limit_ends_the_wake_and_twice_hands_it_to_staff(h):
+    h.model.queue(*[calls(("read_order", {}))] * 16)
+    assert h.run().outcome == "step_cap"
+    assert h.run().outcome == "staff"
+    assert (
+        h.store.load_case(tool.MERCHANT, h.case.case_id).flag_reason
+        == "two wakes hit the step limit"
+    )
+
+
+def test_news_during_a_step_holds_its_message_and_the_agent_decides_again(h):
+    driver = h.pid("driver")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    h.run()
+
+    def driver_writes_meanwhile(messages):
+        h.reply("driver", "I am at the door now, she is answering.")
+        return calls(
+            (
+                "send_message",
+                {"to": driver, "purpose": "remind", "expects": "fact", "text": "Any news?"},
+            )
+        )
+
+    h.model.queue(
+        driver_writes_meanwhile,
+        calls(
+            (
+                "send_message",
+                {"to": driver, "purpose": "answer", "expects": "none", "text": "Thank you, good."},
+            ),
+            WAIT,
+        ),
+    )
+    result = h.run("reply_from_parcel_holder")
+    assert "held" in h.results()[0]["content"]
+    news = h.model.seen[-1][-1]["content"]
+    assert news.startswith("New since you began this wake") and "driver" in news and "wrote" in news
+    texts = [m.text for m in h.messaging.messages]
+    assert not any(t.endswith("Any news?") for t in texts) and texts[-1].endswith(
+        "Thank you, good."
+    )
+    assert result.outcome == "waiting"
+
+
+def test_a_wake_that_failed_halfway_resumes_and_never_sends_twice(h):
+    driver = h.pid("driver")
+    send = ("send_message", {"to": driver, **ASK})
+    h.model.queue(calls(send), RuntimeError("provider down"))
+    failed = h.run()
+    assert failed.outcome == "failed" and len(h.messaging.messages) == 1
+    h.model.queue(calls(send, WAIT))
+    resumed = h.run()
+    assert resumed.resumed and resumed.wake == failed.wake
+    note = next(
+        m["content"] for m in h.model.seen[-1] if m["content"] and "resuming" in m["content"]
+    )
+    assert "send_message" in note
+    assert len(h.messaging.messages) == 1  # the same key: refused as already sent, never resent
+    assert "already_sent" in h.results()[0]["content"]
+
+
+def test_report_decision_and_an_approved_instruction(h):
+    driver, manager = h.pid("driver"), h.pid("Branch Manager")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    h.run()
+    h.reply("driver", "Nobody answered, she works until 5pm.")
+    number = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(
+        calls(
+            (
+                "record_fact",
+                {"text": "Customer works until 5", "message": number, "quote": "works until 5pm"},
+            ),
+        ),
+        calls(
+            (
+                "report_plan",
+                {
+                    "what_happened": "No answer; the customer works until 5.",
+                    "plan": "Deliver after 5 pm today.",
+                    "decision_needed": "Approve delivery after 5.",
+                    "facts": ["F1"],
+                },
+            ),
+            (
+                "send_message",
+                {
+                    "to": driver,
+                    "purpose": "instruct",
+                    "expects": "yes_no",
+                    "text": "Please go after 5",
+                    "facts": ["F1"],
+                    "for_plan": 1,
+                },
+            ),
+            WAIT,
+        ),
+    )
+    h.run("reply_from_parcel_holder")
+    assert "plan_not_approved" in h.results()[2]["content"]
+    h.reply("branch_manager", "Approved, go after 5.")
+    decision = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(
+        calls(
+            (
+                "record_decision",
+                {"plan": 1, "message": decision, "quote": "Approved", "decision": "approved"},
+            ),
+            (
+                "send_message",
+                {
+                    "to": driver,
+                    "purpose": "instruct",
+                    "expects": "yes_no",
+                    "text": "The branch approved: please deliver after 5 pm today.",
+                    "facts": ["F1"],
+                    "for_plan": 1,
+                },
+            ),
+            ("close_case", {"step": 1}),
+            WAIT,
+        ),
+    )
+    result = h.run("reply_from_branch_manager")
+    contents = [m["content"] for m in h.results()]
+    assert "approved" in contents[0] and '"message"' in contents[1]
+    assert "close_without_outcome" in contents[2]
+    assert result.outcome == "waiting"
+    assert h.file().plans[0].state == "approved"
+    assert manager in {p.id for p in h.file().people if p.state != "not_contacted"}

@@ -133,12 +133,13 @@ class UpdateManager(Record):
 
 # Decisions and time.
 class RecordDecision(Record):
-    """Save the manager's decision on a plan, quoting their words."""
+    """Save the manager's decision on a plan, quoting their words. A question or a task from the
+    manager is not a decision: the plan stays waiting while you work on it."""
 
     plan: int = Field(gt=0)
     message: int = Field(gt=0)
     quote: str = Field(min_length=1, max_length=400)
-    decision: Literal["approved", "changed", "declined", "task"]
+    decision: Literal["approved", "changed", "declined"]
     change: str | None = Field(default=None, max_length=400, description="What they changed.")
 
 

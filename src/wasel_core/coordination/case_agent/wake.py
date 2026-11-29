@@ -1,0 +1,268 @@
+"""One wake of the case agent (loop rework step 3; owner decisions 2026-11-28).
+
+A wake runs steps until the agent waits, closes or hands over. Each step is one model call
+that may make several tool calls; code checks each (`gates`) and carries it out (`act`).
+
+- **Steps**: at most 8 a wake. At the cap the wake ends and saves; two capped wakes in a row
+  hand the case to staff.
+- **Refusals**: the reason goes back to the agent; 3 in a row hand the case to staff.
+- **Broken calls**: unknown tools or bad arguments go back with the error.
+- **No tool chosen**: asked once to choose; then the wake ends.
+- **New events mid-wake** (owner's idea): before carrying out a step's calls, code looks at the
+  record again. If a message or company step arrived, the step's messages are held, the news
+  is added, and the agent decides again with it. At most 3 such additions a wake.
+- **Resuming**: every carried-out call is traced with the wake id. A wake that failed halfway
+  (no `wake_finished`) is resumed with the same id; the agent is told what it already did, and
+  sends keep their keys, so nothing goes out twice.
+
+The model is a port (`CaseModel`); this step tests it with a scripted model only.
+"""
+
+import json
+from typing import Literal, Protocol
+from uuid import uuid4
+
+from pydantic import ValidationError
+
+from wasel_core.coordination.case_agent import tools as t
+from wasel_core.coordination.case_agent.act import Actions, result_text
+from wasel_core.coordination.case_agent.gates import Gates, Wake
+from wasel_core.coordination.case_agent.people import reachable
+from wasel_core.coordination.case_file import build_case_file
+from wasel_core.coordination.time_labels import local
+from wasel_core.domain.coordination import InboundMessage
+from wasel_core.domain.records import Record
+
+MAX_STEPS = 8
+REFUSALS_BEFORE_STAFF = 3
+NEWS_PER_WAKE = 3
+ENDS = ("close_case", "hand_to_staff")
+
+
+class ToolCall(Record):
+    id: str
+    name: str
+    arguments: dict
+
+
+class ModelTurn(Record):
+    text: str | None = None
+    calls: tuple[ToolCall, ...] = ()
+
+
+class CaseModel(Protocol):
+    async def step(self, messages: list[dict], tools: tuple[dict, ...]) -> ModelTurn: ...
+
+
+class WakeResult(Record):
+    wake: str
+    outcome: Literal["waiting", "closed", "staff", "step_cap", "no_action", "failed"]
+    steps: int
+    sent: int
+    resumed: bool = False
+
+
+class CaseWake:
+    def __init__(self, *, store, messenger, model, policy, read_history, clock, charter=""):
+        self.store, self.messenger, self.model, self.policy = store, messenger, model, policy
+        self.read_history, self.clock, self.charter = read_history, clock, charter
+
+    def _trace(self, case, kind, **data):
+        self.store.trace(case, kind, self.clock(), **data)
+
+    def _events(self, case):
+        return self.store.case_trace(case.merchant_id, case.case_id)
+
+    def _unfinished(self, case) -> str | None:
+        """The id of a wake that started and never finished, to resume it."""
+        open_wake = None
+        for event in self._events(case):
+            if event.kind == "case_wake_started":
+                open_wake = event.data["wake"]
+            elif event.kind == "wake_finished" and event.data.get("wake") == open_wake:
+                open_wake = None
+        return open_wake
+
+    async def _file(self, case, reason, *, since=None):
+        history = await self.read_history(case)
+        people = reachable(self.store, case, history, self.policy)
+        file = build_case_file(
+            self.store,
+            case,
+            history,
+            self.clock(),
+            woken_because=reason,
+            since=since,
+            reachable=people,
+        )
+        return history, people, file
+
+    def _seen(self, case, history) -> tuple[int, int]:
+        inbound = sum(
+            1
+            for m in self.store.case_messages(case.merchant_id, case.case_id)
+            if isinstance(m, InboundMessage)
+        )
+        return inbound, history.current_step.sequence
+
+    async def run(self, case, reason: str) -> WakeResult:
+        resumed_id = self._unfinished(case)
+        wake_id = resumed_id or uuid4().hex[:12]
+        started = self.clock()
+        self._trace(
+            case, "case_wake_started", wake=wake_id, reason=reason, resumed=bool(resumed_id)
+        )
+        history, people, file = await self._file(case, reason)
+        messages = [
+            {"role": "system", "content": self.charter},
+            {"role": "user", "content": json.dumps(file.view(), ensure_ascii=False)},
+        ]
+        if resumed_id:
+            done = [
+                f"{e.data['tool']}: {e.data['result']}"
+                for e in self._events(case)
+                if e.kind == "case_tool_done" and e.data.get("wake") == wake_id
+            ]
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "This wake stopped halfway and is resuming. Already done in it: "
+                    + ("; ".join(done) or "nothing"),
+                }
+            )
+        state = Wake()
+        seen = self._seen(case, history)
+        refusals = news = steps = 0
+        nudged = False
+        outcome = None
+        while steps < MAX_STEPS and outcome is None:
+            steps += 1
+            try:
+                turn = await self.model.step(messages, t.tool_specs())
+            except Exception as error:  # the provider's own retries ran inside the model
+                self._trace(case, "case_wake_failed", wake=wake_id, error=type(error).__name__)
+                return WakeResult(
+                    wake=wake_id,
+                    outcome="failed",
+                    steps=steps,
+                    sent=len(state.sent),
+                    resumed=bool(resumed_id),
+                )
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": turn.text,
+                    "calls": [c.model_dump() for c in turn.calls],
+                }
+            )
+            history, people, file = await self._file(case, reason)
+            now_seen = self._seen(case, history)
+            fresh = now_seen != seen and news < NEWS_PER_WAKE
+            if fresh:
+                news += 1
+                changes = build_case_file(
+                    self.store, case, history, self.clock(), since=started, reachable=people
+                ).changed_since_last_wake
+                seen = now_seen
+            if not turn.calls:
+                if nudged:
+                    outcome = "no_action"
+                    break
+                nudged = True
+                messages.append(
+                    {"role": "user", "content": "Choose a tool: act, or wait with wake_me."}
+                )
+                continue
+            gates = Gates(file, self.clock(), wake=state)
+            actions = Actions(
+                store=self.store,
+                messenger=self.messenger,
+                case=case,
+                history=history,
+                file=file,
+                now=self.clock(),
+                reachable=people,
+                wake_id=wake_id,
+                wake=state,
+            )
+            for call in turn.calls:
+                result = await self._one(case, wake_id, call, gates, actions, held=fresh)
+                messages.append({"role": "tool", "id": call.id, "content": result_text(result)})
+                if result.get("refused"):
+                    refusals += 1
+                    if refusals >= REFUSALS_BEFORE_STAFF:
+                        await actions.hand_to_staff(t.HandToStaff(reason="three refusals in a row"))
+                        outcome = "staff"
+                        break
+                    continue
+                if result.get("held") or result.get("error"):
+                    continue
+                refusals = 0
+                if call.name == "close_case":
+                    outcome = "closed"
+                elif call.name == "hand_to_staff":
+                    outcome = "staff"
+                elif call.name == "wake_me":
+                    outcome = "waiting"
+                # Later calls in the same step see this one's records.
+                history, people, file = await self._file(case, reason)
+                gates = Gates(file, self.clock(), wake=state)
+                actions.file = file
+                if outcome:
+                    break
+            if fresh and outcome is None:
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": "New since you began this wake, so any message you were "
+                        "about to send was held: "
+                        + "; ".join(f"{c.at}: {c.what}" for c in changes)
+                        + ". Decide again with this: send, change or drop it.",
+                    }
+                )
+        if outcome is None:
+            outcome = "step_cap"
+            capped = [e for e in self._events(case) if e.kind == "wake_finished"]
+            if capped and capped[-1].data.get("outcome") == "step_cap":
+                self.store.flag_case(
+                    case.merchant_id,
+                    case.case_id,
+                    reason="two wakes hit the step limit",
+                    at=self.clock(),
+                )
+                outcome = "staff"
+        self._trace(case, "wake_finished", wake=wake_id, outcome=outcome, steps=steps)
+        return WakeResult(
+            wake=wake_id,
+            outcome=outcome,
+            steps=steps,
+            sent=len(state.sent),
+            resumed=bool(resumed_id),
+        )
+
+    async def _one(self, case, wake_id, call, gates, actions, *, held) -> dict:
+        try:
+            parsed = t.parse(call.name, call.arguments)
+        except KeyError:
+            return {"error": f"There is no tool named {call.name}."}
+        except ValidationError as error:
+            problems = "; ".join(
+                f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in error.errors()
+            )
+            return {"error": f"Arguments do not fit {call.name}: {problems}"}
+        if held and call.name in t.SENDS:
+            return {"held": "New news arrived before this was sent; see it and decide again."}
+        refusal = gates.check(call.name, parsed)
+        if refusal is not None:
+            self._trace(case, "case_tool_refused", wake=wake_id, tool=call.name, code=refusal.code)
+            return {"refused": refusal.code, "reason": str(refusal)}
+        result = await actions.run(call.name, parsed)
+        self._trace(
+            case,
+            "case_tool_done",
+            wake=wake_id,
+            tool=call.name,
+            result=result_text(result)[:300],
+            at_local=local(self.clock()),
+        )
+        return result
