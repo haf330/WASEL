@@ -11,6 +11,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, Sp
 
 from wasel_core import tracing
 from wasel_runtime.tracing.store import SpanStore, StoreExporter, first_cause, tree_text
+from wasel_runtime.tracing.trim import LangfuseTrim
 
 __all__ = [
     "Tracing",
@@ -22,6 +23,7 @@ __all__ = [
     "CountingBatch",
     "CountingExporter",
     "langfuse_exporter",
+    "LangfuseTrim",
 ]
 
 
@@ -192,6 +194,7 @@ def configure(
     sender = None
     if export is not None:  # 2h: a second, separate batch so a slow service never delays the store
         sender = CountingExporter(export)
-        provider.add_span_processor(CountingBatch(sender) if batch else SimpleSpanProcessor(sender))
+        inner = CountingBatch(sender) if batch else SimpleSpanProcessor(sender)
+        provider.add_span_processor(LangfuseTrim(inner))  # 2026-11-29: fewer spans to Langfuse
     tracing.use_provider(provider, record_content=record_content, stamp=stamp)
     return Tracing(provider, store, exporter, processor, sender)

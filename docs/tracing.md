@@ -127,7 +127,7 @@ Refusals are counted but are not failures to chase.
 ## Langfuse (step 2h)
 
 With `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set (in `.env`, which `serve` reads for these
-names, or the container environment), the service also sends every span to Langfuse's EU cloud
+names, or the container environment), the service also sends spans to Langfuse's EU cloud
 (`LANGFUSE_HOST`, default `https://cloud.langfuse.com`) over OpenTelemetry HTTP at
 `/api/public/otel/v1/traces`, with the keys as Basic auth. Without both keys nothing is sent;
 `[service] tracing_langfuse = false` turns it off even with keys. Spans still go to the local store
@@ -136,3 +136,11 @@ service or the store. Batches Langfuse does not accept are counted (`/health` â†
 `tracing.langfuse_failures`; operations page "Langfuse: sending (batches not accepted: N)").
 Model inputs and outputs also carry `langfuse.observation.input` / `output` so Langfuse shows
 them. Tested against a local stand-in only; not yet against Langfuse itself (needs the keys).
+
+**What Langfuse gets (2026-11-29, owner: "Yes, trim it").** Langfuse's free plan counts every
+span, and each model call was four nested spans. `LangfuseTrim` (`wasel_runtime.tracing.trim`)
+sends one: the `model_call:*` span, with the token use, cost and provider of its successful
+`model_try` copied onto it. Successful `model_request:*`, `model_route` and `model_try` spans are
+not sent; failed ones are, so retries stay visible. A trace's first span is always sent, and a
+child of a span not sent hangs under the nearest ancestor that is. The local store keeps every
+span. On November's recorded runs this sends 46% fewer spans. Checked offline only.
