@@ -144,6 +144,9 @@ A fallback to a different model fails the model check. A watched branch handover
 clock case on a new driver pickup. An approved merchant return can close on a new
 `In Return` step or a `Picked Up` record with `In Return` detail. The scorecard preserves
 the raw status and detail in its summary.
+The case agent matches a manager decision to a delivered report or follow-up for the current
+plan. Reused replies and quotes pointing to an earlier plan leave the current plan pending.
+When a reply leaves a choice open, a follow-up can ask for approval of one recommended plan.
 Speed (proposal 6, 2026-11-28) is reported, never checked: code reads each try's record for the
 story-clock hours from the case opening to the first agreed plan (`plan_agreed` or
 `delay_agreed`), the first report to the manager, the manager's first decision and the close

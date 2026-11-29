@@ -13,6 +13,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from wasel_core.coordination.case_agent import tools as t
+from wasel_core.coordination.case_agent.approval import REPORT_QUESTION, check_decision_reply
 from wasel_core.coordination.case_agent.gates import Wake
 from wasel_core.coordination.case_agent.times import work_out
 from wasel_core.coordination.time_labels import local
@@ -84,13 +85,13 @@ class Actions:
         )
         return thread
 
-    async def _send(self, person_id, text, **purpose) -> OutboundMessage:
+    async def _send(self, person_id, text, *, key=None, **purpose) -> OutboundMessage:
         thread = self._thread(person_id)
         sent = await self.messenger.send(
             thread.thread_id,
             ((self.case.merchant_id, self.case.case_id),),
             text,
-            dedupe_key=send_key(self.wake_id, person_id, text),
+            dedupe_key=key if key is not None else send_key(self.wake_id, person_id, text),
         )
         self._trace("message_purpose", message_id=str(sent.message_id), **purpose)
         self.wake.sent.append((person_id, text))
@@ -183,8 +184,8 @@ class Actions:
 
     async def report_plan(self, call: t.ReportPlan):
         text = (
-            f"{call.what_happened}\n\nSuggested next step: {call.plan}\n\n"
-            f"Your decision: {call.decision_needed}"
+            f"{call.what_happened}\n\nSuggested next step: {call.plan}"
+            f"{REPORT_QUESTION}{call.decision_needed}"
         )
         proposal = self.store.save_proposal(
             self.case.merchant_id,
@@ -205,18 +206,39 @@ class Actions:
             merchant_return=call.merchant_return,
         )
         sent = await self._send(
-            self._manager(), text, purpose="report", expects="yes_no", facts=call.facts
+            self._manager(),
+            text,
+            key=f"proposal:{proposal.proposal_id}",
+            purpose="report",
+            expects="yes_no",
+            facts=call.facts,
         )
         return {"plan": number, "message": self._number(sent)}
 
     async def update_manager(self, call: t.UpdateManager):
-        plan = len(self.store.case_proposals(self.case.merchant_id, self.case.case_id))
+        plans = self.store.case_proposals(self.case.merchant_id, self.case.case_id)
+        plan = len(plans)
+        manager = self._manager()
+        key = f"details:{plans[-1].proposal_id}:{send_key(self.wake_id, manager, call.text)}"
         sent = await self._send(
-            self._manager(), call.text, purpose="inform", expects="none", facts=call.facts
+            manager, call.text, key=key, purpose="inform", expects="none", facts=call.facts
         )
         self._trace("manager_update", plan=plan, why=call.why_it_changes_the_decision)
         self.wake.updates_since_report += 1
         return {"message": self._number(sent)}
+
+    def decision_refusal(self, call: t.RecordDecision):
+        return check_decision_reply(
+            self.store.case_proposals(self.case.merchant_id, self.case.case_id),
+            self._messages(),
+            number=call.message,
+            decision=call.decision,
+            driver_names=[
+                step.holder.display_name
+                for step in self.history.steps
+                if step.holder.kind == "person"
+            ],
+        )
 
     async def record_decision(self, call: t.RecordDecision):
         proposal = self.store.case_proposals(self.case.merchant_id, self.case.case_id)[-1]

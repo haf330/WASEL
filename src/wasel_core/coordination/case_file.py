@@ -39,6 +39,7 @@ from wasel_core.domain.coordination import (
     DeadlineState,
     InboundMessage,
     OutboundMessage,
+    OutboundState,
     ProposalState,
 )
 from wasel_core.domain.records import Record
@@ -75,6 +76,7 @@ class Line(Record):
     ago: str
     expects: str | None = None
     send_state: str | None = None
+    reply_to: int | None = None
 
 
 class Person(Record):
@@ -250,11 +252,25 @@ def build_case_file(
     for thread_id, participant in participants.items():
         mine = [m for m in messages if m.thread_id == thread_id]
         lines = []
+        quoted = {}
         for message in mine:
             n = number_of[message.message_id]
             if isinstance(message, InboundMessage):
-                lines.append(_line(n, "them", message.text, message.received_at, now))
+                lines.append(
+                    _line(
+                        n,
+                        "them",
+                        message.text,
+                        message.received_at,
+                        now,
+                        reply_to=quoted.get(message.reply_to),
+                    )
+                )
                 continue
+            if message.state == OutboundState.SENT and message.send_result is not None:
+                reference = message.send_result.provider_reference
+                if reference is not None:
+                    quoted[reference] = n
             staff = message.dedupe_key.startswith(STAFF_KEY)
             purpose = purposes.get(str(message.message_id), {})
             expects = purpose.get("expects", "unknown")
@@ -380,7 +396,7 @@ def _uuid(value):
         return None
 
 
-def _line(number, by, text, at, now, *, expects=None, send_state=None) -> Line:
+def _line(number, by, text, at, now, *, expects=None, send_state=None, reply_to=None) -> Line:
     return Line(
         number=number,
         said_by=by,
@@ -389,6 +405,7 @@ def _line(number, by, text, at, now, *, expects=None, send_state=None) -> Line:
         ago=ago(at, now),
         expects=expects,
         send_state=send_state if send_state not in (None, "sent") else None,
+        reply_to=reply_to,
     )
 
 

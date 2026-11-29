@@ -429,6 +429,8 @@ class CaseWake:
         if held and call.name in t.SENDS:
             return {"held": "New news arrived before this was sent; see it and decide again."}
         refusal = gates.check(call.name, parsed)
+        if refusal is None and call.name == "record_decision":
+            refusal = actions.decision_refusal(parsed)
         if refusal is None and call.name in t.SENDS:
             refusal = await self._check_draft(case, wake_id, call.name, parsed, gates)
             if isinstance(refusal, dict):

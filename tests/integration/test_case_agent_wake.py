@@ -125,10 +125,14 @@ class Harness:
         case = self.store.load_case(tool.MERCHANT, self.case.case_id)
         return asyncio.run(self.wake.run(case, reason))
 
-    def reply(self, role, text):
+    def reply(self, role, text, *, reply_to=None):
         thread = self.store.find_thread(tool.person(role))
         message, _ = self.store.record_inbound(
-            thread.thread_id, text, dedupe_key=str(uuid4()), at=self.company.state.now()
+            thread.thread_id,
+            text,
+            dedupe_key=str(uuid4()),
+            at=self.company.state.now(),
+            reply_to=reply_to,
         )
         self.store.attach_inbound(tool.MERCHANT, self.case.case_id, message.message_id)
         return message
@@ -394,6 +398,147 @@ def test_report_decision_and_an_approved_instruction(h):
     assert result.outcome == "waiting"
     assert h.file().plans[0].state == "approved"
     assert manager in {p.id for p in h.file().people if p.state != "not_contacted"}
+
+
+@pytest.mark.parametrize(
+    ("scenario", "refused"),
+    [
+        ("vague", "decision_unclear"),
+        ("choice_yes", "decision_unclear"),
+        ("choice_changed", "decision_unclear"),
+        ("focused_yes", None),
+        ("quoted_choice", "decision_unclear"),
+        ("different_day", "decision_unclear"),
+        ("reused_yes", "decision_wrong_plan"),
+        ("quoted_old", "decision_wrong_plan"),
+        ("quoted_current", None),
+    ],
+)
+def test_manager_reply_must_settle_the_current_plan(h, scenario, refused):
+    def message_number(message):
+        messages = h.store.case_messages(tool.MERCHANT, h.case.case_id)
+        return next(
+            i for i, item in enumerate(messages, 1) if item.message_id == message.message_id
+        )
+
+    def report(plan, question):
+        h.model.queue(
+            calls(
+                (
+                    "report_plan",
+                    {
+                        "what_happened": "Nobody answered.",
+                        "plan": plan,
+                        "decision_needed": question,
+                        "facts": ["F1"],
+                    },
+                ),
+                WAIT,
+            )
+        )
+        h.run("reply_from_branch_manager")
+        return h.store.case_messages(tool.MERCHANT, h.case.case_id)[-1]
+
+    def decision(plan, message, quote):
+        return (
+            "record_decision",
+            {
+                "plan": plan,
+                "message": message_number(message),
+                "quote": quote,
+                "decision": "changed" if scenario == "choice_changed" else "approved",
+            },
+        )
+
+    driver = h.pid("driver")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    h.run()
+    fact = h.reply("driver", "Nobody answered.")
+    h.model.queue(
+        calls(
+            (
+                "record_fact",
+                {
+                    "text": fact.text,
+                    "message": message_number(fact),
+                    "quote": fact.text,
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run("reply_from_parcel_holder")
+
+    plan, instruction = 1, "Deliver Friday at 18:00."
+    quote = "Yes."
+    if scenario in {"reused_yes", "quoted_old", "quoted_current"}:
+        old_report = report(instruction, "Do you approve Friday?")
+        earlier_yes = h.reply("branch_manager", quote)
+        h.model.queue(calls(decision(1, earlier_yes, quote), WAIT))
+        h.run("reply_from_branch_manager")
+        plan, instruction = 2, "Deliver Saturday at 18:00."
+        new_report = report(instruction, "Do you approve Saturday?")
+        if scenario == "reused_yes":
+            reply = earlier_yes
+        else:
+            quoted = old_report if scenario == "quoted_old" else new_report
+            reply = h.reply("branch_manager", quote, reply_to=quoted.send_result.provider_reference)
+            manager = next(p for p in h.file().people if p.role == "Branch Manager")
+            assert manager.conversation[-1].reply_to == message_number(quoted)
+    else:
+        choice_report = report(
+            instruction + " Saturday at 18:00 is the fallback.", "Which slot should we use?"
+        )
+        if scenario in {"focused_yes", "different_day", "quoted_choice"}:
+            h.reply("branch_manager", "Ok, sort it out.")
+            day = "Saturday" if scenario == "different_day" else "Friday"
+            h.model.queue(
+                calls(
+                    (
+                        "update_manager",
+                        {
+                            "text": f"Should the driver deliver {day} at 18:00?",
+                            "why_it_changes_the_decision": "Ask about one dispatch slot.",
+                            "facts": ["F1"],
+                        },
+                    ),
+                    WAIT,
+                )
+            )
+            h.run("reply_from_branch_manager")
+        text = "Ok, sort it out." if scenario == "vague" else quote
+        reply_to = (
+            choice_report.send_result.provider_reference if scenario == "quoted_choice" else None
+        )
+        reply = h.reply("branch_manager", text, reply_to=reply_to)
+        if scenario == "vague":
+            quote = "Ok"  # An excerpt of the reply cannot turn delegation into approval.
+
+    before = len(h.messaging.messages)
+    h.model.queue(
+        calls(
+            decision(plan, reply, quote),
+            (
+                "send_message",
+                {
+                    "to": driver,
+                    "text": instruction,
+                    "purpose": "instruct",
+                    "expects": "none",
+                    "facts": ["F1"],
+                    "for_plan": plan,
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run("reply_from_branch_manager")
+    results = [json.loads(item["content"]) for item in h.results()]
+    assert results[0].get("refused") == refused
+    assert h.file().plans[-1].state == ("proposed" if refused else "approved")
+    assert len(h.messaging.messages) - before == (0 if refused else 1)
+    if refused:
+        assert results[1]["refused"] == "plan_not_approved"
 
 
 def test_without_a_given_charter_the_wake_reads_the_instructions_and_guides(h):

@@ -414,6 +414,8 @@ REFUSAL_CODES = {
     "plan_not_approved": "An instruction named a plan the manager has not approved.",
     "plan_pending": "A new report while the last plan still waits for the manager.",
     "plan_decided": "A decision was recorded for a plan that is already decided.",
+    "decision_wrong_plan": "The manager reply is not tied to the current plan.",
+    "decision_unclear": "The reply leaves the manager's decision open.",
     "no_plan": "A manager update with no report waiting for a decision.",
     "manager_updates": "The manager already had the allowed updates before deciding.",
     "repeat_question": "A question repeats one the person already answered.",
