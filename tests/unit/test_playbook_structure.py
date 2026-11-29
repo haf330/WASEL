@@ -25,6 +25,7 @@ CORE_IDS = {pid for kind in case_points.CORE.values() for pid, _, _ in kind} | {
 # Reasons the stories play that only the general causes cover, until the company says what its
 # reasons mean (T009; P9: no new reasons now).
 GENERAL_ONLY = {
+    "No Reason لا يوجد سبب",
     "Numerous Postpone تأجيل أكثر من مرة",
     # The six real-reason stories (owner, 2026-11-29); the case agent has its own reason guides.
     "Request Postpone طلب تأجيل",
