@@ -141,35 +141,7 @@ class OpenRouterModel:
             Decimal(input_bound) * self.endpoint.input_usd_per_million
             + self.endpoint.max_output_tokens * self.endpoint.output_usd_per_million
         ) / Decimal(1_000_000)
-        payload = {
-            "model": self.endpoint.model,
-            "messages": messages,
-            self.endpoint.token_parameter: self.endpoint.max_output_tokens,
-            "provider": {
-                "only": [self.endpoint.provider],
-                "allow_fallbacks": False,
-                "require_parameters": True,
-                **(
-                    {"data_collection": "deny", "zdr": True}
-                    if self.endpoint.zero_data_retention
-                    else {}
-                ),
-                "max_price": {
-                    "prompt": float(self.endpoint.input_usd_per_million),
-                    "completion": float(self.endpoint.output_usd_per_million),
-                },
-            },
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": self.schema_name,
-                    "strict": True,
-                    "schema": self.schema,
-                },
-            },
-        }
-        if self.endpoint.reasoning_effort is not None:
-            payload["reasoning"] = {"effort": self.endpoint.reasoning_effort}
+        payload = self._payload(messages)
         # Tracing step 2b: one step per call, one child step per try.
         with tracing.step(
             f"model_call:{self.schema_name}",
@@ -234,6 +206,39 @@ class OpenRouterModel:
                     context.start_model()
                     context.record("model_retry", code="temporary_transport_failure")
 
+    def _payload(self, messages: list[dict]) -> dict:
+        """The request body; a subclass may ask for something other than one JSON answer."""
+        payload = {
+            "model": self.endpoint.model,
+            "messages": messages,
+            self.endpoint.token_parameter: self.endpoint.max_output_tokens,
+            "provider": {
+                "only": [self.endpoint.provider],
+                "allow_fallbacks": False,
+                "require_parameters": True,
+                **(
+                    {"data_collection": "deny", "zdr": True}
+                    if self.endpoint.zero_data_retention
+                    else {}
+                ),
+                "max_price": {
+                    "prompt": float(self.endpoint.input_usd_per_million),
+                    "completion": float(self.endpoint.output_usd_per_million),
+                },
+            },
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": self.schema_name,
+                    "strict": True,
+                    "schema": self.schema,
+                },
+            },
+        }
+        if self.endpoint.reasoning_effort is not None:
+            payload["reasoning"] = {"effort": self.endpoint.reasoning_effort}
+        return payload
+
     def _content(self, reply: dict, context: EvaluationContext, elapsed: float) -> str:
         try:
             if "error" in reply:
@@ -259,9 +264,7 @@ class OpenRouterModel:
                 raise DependencyFailure("invalid_model_response")
             if message.get("refusal"):
                 raise DependencyFailure("model_refusal")
-            content = message["content"]
-            if not isinstance(content, str) or not content.strip():
-                raise DependencyFailure("invalid_model_response")
+            content = self._answer(message)
             usage = reply.get("usage") or {}
             if not isinstance(usage, dict):
                 raise DependencyFailure("invalid_usage_metadata")
@@ -295,3 +298,10 @@ class OpenRouterModel:
             return content
         except (KeyError, IndexError, TypeError, InvalidOperation):
             raise DependencyFailure("invalid_model_response") from None
+
+    def _answer(self, message: dict) -> str:
+        """What the call returns from the model's message: here its one JSON answer."""
+        content = message["content"]
+        if not isinstance(content, str) or not content.strip():
+            raise DependencyFailure("invalid_model_response")
+        return content

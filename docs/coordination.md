@@ -525,6 +525,19 @@ typical durations, no capital-letter commands and no assumed gender; a test chec
 without their own guide (for example Change Address or Wrong Item) get `reasons/other.md`. Tests:
 `tests/unit/test_case_agent_instructions.py`.
 
+### Live model for the reworked agent (step 5, 2026-11-29; offline tests only)
+
+`wasel_runtime.case_agent_model.LiveCaseModel(settings)` is the `CaseModel` port on OpenRouter
+with built-in tool calling, at high reasoning effort. It uses the investigator's settings
+(`examples/coordination-decision.toml`): the same usage ledger, retries and provider order
+(OpenAI, then Azure, then Claude Haiku). Each request sends the 15 tools with `$ref`s written
+out and length caps removed, `tool_choice: auto`, and no single-answer format. A reply may hold
+text, tool calls or both; arguments that are not readable JSON go back to the agent as an
+error; an empty reply is a model failure. OpenRouter's public endpoint list (checked
+2026-11-29) shows all three routes accept tools and reasoning. It is not wired into the
+service, and no real call has been made yet. Tests: `tests/unit/test_case_agent_model.py`
+(mocked HTTP).
+
 ## Company reads
 
 `CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has five reads, implemented
