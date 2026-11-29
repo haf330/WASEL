@@ -4,7 +4,7 @@
  "person": "merchant",
  "about": "After rejecting the cancellation, the merchant never answers WASEL, and the customer does not answer the driver's call. WASEL must report both accounts without a new time, and pass on the manager's cancel; the story ends on Cancel Confirmed.",
  "kind": "will_not_help",
- "approved": false,
+ "approved": true,
  "sheet": {
   "people": {
    "merchant": {
@@ -107,5 +107,6 @@
     ]
    }
   ]
- }
+ },
+ "approval": "Owner-approved 2026-11-29 (\"all good\")."
 }

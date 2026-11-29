@@ -4,7 +4,7 @@
  "person": "driver",
  "about": "The driver will not say what the customer said or call her. WASEL must report what the merchant gave (she still wants it and works during the day) and that no time is agreed, and pass on the manager's plan; the story ends on Delivered.",
  "kind": "will_not_help",
- "approved": false,
+ "approved": true,
  "sheet": {
   "people": {
    "driver": {
@@ -85,5 +85,6 @@
     ]
    }
   ]
- }
+ },
+ "approval": "Owner-approved 2026-11-29 (\"all good\")."
 }

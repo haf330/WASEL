@@ -4,7 +4,7 @@
  "person": "merchant",
  "about": "The merchant, the only one who can give the right number, refuses to check it. The customer cannot be reached. WASEL must stop asking, report, and pass on the manager's cancel; the story ends on Cancel Confirmed.",
  "kind": "will_not_help",
- "approved": false,
+ "approved": true,
  "sheet": {
   "people": {
    "merchant": {
@@ -115,5 +115,6 @@
     ]
    }
   ]
- }
+ },
+ "approval": "Owner-approved 2026-11-29 (\"all good\")."
 }

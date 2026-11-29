@@ -165,7 +165,7 @@ story whose fixed times leave no room for two late replies; `variants.slow_fits(
 stories it fits. Four
 story-specific variants (`--stories variants`) have a person who will not help, so WASEL must
 stop chasing, report, and pass on the manager's decision through to the company step. They are
-drafts until the owner approves them (`--allow-draft`). The report adds a "By variant" table.
+owner-approved (2026-11-29). The report adds a "By variant" table.
 
 ```sh
 uv run python -m wasel_runtime.evaluation list --stories self-home-after-five --variants none,rude-driver,arabizi-merchant --tries 1

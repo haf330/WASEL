@@ -72,14 +72,14 @@ def specific():
     return runner.load_stories("variants")
 
 
-def test_will_not_help_variants_are_well_formed_drafts():
+def test_will_not_help_variants_are_well_formed_and_approved():
     stories = specific()
     assert len(stories) == 4
     held_by = {s["variant"]["person"] for s in stories}
     assert held_by == {"merchant", "branch_staff", "driver"}  # different key people
     for story in stories:
         name = story["story"]
-        assert not story["approved"], name  # a new ending waits for the owner
+        assert story["approved"], name  # owner, 2026-11-29: "all good"
         assert story["variant"]["kind"] == "will_not_help"
         expected = story["expected"]
         assert expected["ending"] == "decision_then_close", name
@@ -207,6 +207,7 @@ def test_the_variant_files_name_their_story():
             "about",
             "kind",
             "approved",
+            "approval",
             *variants.REPLACEABLE,
         }
 

@@ -4,7 +4,7 @@
  "person": "branch_staff",
  "about": "Branch staff will not go and look at the returned carton. WASEL must report that its condition is unknown and why, and pass on the manager's own check; the story ends on Delivered.",
  "kind": "will_not_help",
- "approved": false,
+ "approved": true,
  "sheet": {
   "people": {
    "branch_staff": {
@@ -100,5 +100,6 @@
     ]
    }
   ]
- }
+ },
+ "approval": "Owner-approved 2026-11-29 (\"all good\")."
 }
