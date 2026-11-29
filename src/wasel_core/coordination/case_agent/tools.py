@@ -121,6 +121,9 @@ class ReportPlan(Record):
     plan: str = Field(max_length=800, description="The move itself and what follows it.")
     decision_needed: str = Field(max_length=400)
     facts: list[str] = Field(min_length=1)
+    merchant_return: bool = Field(
+        default=False, description="True only when the plan sends the parcel back to the merchant."
+    )
 
 
 class UpdateManager(Record):
@@ -151,6 +154,10 @@ class WatchPromise(Record):
     message: int = Field(gt=0)
     quote: str = Field(min_length=1, max_length=400)
     by: When
+    branch_pickup: bool = Field(
+        default=False,
+        description="True only for a clock case watching a driver collect a branch-held parcel.",
+    )
 
 
 class WakeMe(Record):

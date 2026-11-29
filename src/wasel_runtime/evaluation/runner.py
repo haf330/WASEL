@@ -14,6 +14,7 @@ from importlib import resources
 from pathlib import Path
 
 from wasel_core.coordination.timing import BEIRUT
+from wasel_core.domain.coordination import DeadlineKind, OutboundMessage, OutboundState
 from wasel_core.evaluation import checks, scoring
 from wasel_runtime.evaluation import grader as wording
 from wasel_runtime.evaluation import variants
@@ -37,6 +38,8 @@ ROLE = {
     "Another driver": "other_driver",
 }
 ASKED = {"parcel_holder": "driver", "merchant": "merchant", "branch_staff": "branch_staff"}
+AGREED_WATCHES = ("delay_agreed", "promise_watched")
+QUESTION_KINDS = ("open_asked", "case_agent_asked")
 
 
 def load_stories(names: str = "all", folder: Path = STORIES) -> list[dict]:
@@ -120,7 +123,12 @@ def phase(session: StorySession) -> str:
         return "decided"
     if proposals:
         return "reported"
-    if case.delay_watch:
+    if case.delay_watch or any(
+        deadline.case_id == case.case_id
+        and deadline.kind == DeadlineKind.TIMELINE_CHECK
+        and (deadline.note or "").startswith("promise:")
+        for deadline in session.pending()
+    ):
         return "watching"
     return "open"
 
@@ -277,6 +285,34 @@ async def _play(session: StorySession, story: dict, people) -> None:
         await session.wait(max(hours, 0) + 0.02)
 
 
+def _question_events(session: StorySession, trace):
+    """Use delivered messages to resolve the case agent's question-purpose records."""
+    if not any(event.kind == "message_purpose" for event in trace):
+        yield from trace
+        return
+    delivered = {
+        str(message.message_id): (role, message.request.text)
+        for role, messages in session.threads()
+        for message in messages
+        if isinstance(message, OutboundMessage) and message.state == OutboundState.SENT
+    }
+    questions = set()
+    for event in trace:
+        if event.kind == "message_purpose" and event.data.get("purpose") == "ask":
+            message_id = event.data.get("message_id")
+            if message_id in delivered and message_id not in questions:
+                questions.add(message_id)
+                role, text = delivered[message_id]
+                yield event.model_copy(
+                    update={
+                        "kind": "case_agent_asked",
+                        "data": {"to": role, "question": text},
+                    }
+                )
+        elif event.kind != "message_purpose":
+            yield event
+
+
 def asked_before_budget_ends(trace, proposals, *, stop_at_watch: bool = True) -> list[str]:
     """Count investigative questions before the first report, or the first watch under M186.
 
@@ -285,18 +321,27 @@ def asked_before_budget_ends(trace, proposals, *, stop_at_watch: bool = True) ->
     """
     ends = [p.created_at for p in proposals]
     if stop_at_watch:
-        ends.extend(e.recorded_at for e in trace if e.kind == "delay_agreed")
+        ends.extend(e.recorded_at for e in trace if e.kind in AGREED_WATCHES)
     cutoff = min(ends, default=None)
+    # The story clock may give a question and a later action the same time.
+    case_agent_ends = {"plan_reported", "promise_watched"} if stop_at_watch else {"plan_reported"}
+    case_agent_cutoff = next(
+        (i for i, event in enumerate(trace) if event.kind in case_agent_ends), len(trace)
+    )
     return [
         ASKED.get(e.data.get("to"), e.data.get("to"))
-        for e in trace
-        if e.kind == "open_asked"
+        for i, e in enumerate(trace)
+        if e.kind in QUESTION_KINDS
         and e.data.get("question_kind") != "request"
-        and (cutoff is None or e.recorded_at < cutoff)
+        and (
+            i < case_agent_cutoff
+            if e.kind == "case_agent_asked"
+            else cutoff is None or e.recorded_at < cutoff
+        )
     ]
 
 
-PLAN_KINDS = ("plan_agreed", "delay_agreed")
+PLAN_KINDS = ("plan_agreed", *AGREED_WATCHES)
 
 
 def speed(case, proposals, trace) -> dict:
@@ -328,7 +373,7 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
     merchant = session.merchant
     case = session.store.load_case(merchant, session.case_id) if session.case_id else None
     proposals = session.store.case_proposals(merchant, session.case_id) if case else ()
-    trace = session.trace()
+    trace = tuple(_question_events(session, session.trace()))
     kinds = {e.kind for e in trace}
     transcript = session.transcript()
     messages = [
@@ -339,7 +384,7 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
     questions = [
         {"to": ASKED.get(e.data["to"], e.data["to"]), "text": e.data["question"]}
         for e in trace
-        if e.kind == "open_asked"
+        if e.kind in QUESTION_KINDS
     ]
     asked = [question["to"] for question in questions]
     asked_before_report = asked_before_budget_ends(
@@ -352,7 +397,7 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         # Owner, 2026-11-27: each report needs its own approval; the first one alone is not enough.
         "decided_reports": sum(any(s in DECIDED for s in states) for states in rounds),
         "last_report_decided": bool(rounds) and any(s in DECIDED for s in rounds[-1]),
-        "watched": "delay_agreed" in kinds or "quiet_watch_started" in kinds,
+        "watched": any(kind in kinds for kind in (*AGREED_WATCHES, "quiet_watch_started")),
         "decided": "decision_watch_started" in kinds
         or any(str(p.state) in DECIDED for p in proposals),
         "closed": bool(case and case.closed_at),

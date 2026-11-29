@@ -157,6 +157,8 @@ def model_used(tried: dict) -> dict:
     (a scripted offline play) is not checked."""
     used, expected = tried.get("models"), tried.get("expected_model")
     if not used or not expected:
+        if tried.get("model_attribution_required"):
+            return result("model_used", False, "case-agent model not recorded")
         return result("model_used", True, "not recorded", gating=False)
     others = sorted(name for name in used if name != expected)
     detail = (

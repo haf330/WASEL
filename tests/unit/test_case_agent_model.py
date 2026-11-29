@@ -46,12 +46,13 @@ CALL = {
 }
 
 
-def step(handler, monkeypatch, messages=None):
+def step(handler, monkeypatch, messages=None, *, on_model=None):
     monkeypatch.setenv("OPENROUTER_API_KEY", "SECRET-ROUTER-KEY")
     model = LiveCaseModel(
         load_geo_settings(SETTINGS),
         allowance=UsageAllowance(),
         transport=httpx.MockTransport(handler),
+        on_model=on_model,
     )
     messages = messages or [
         {"role": "system", "content": "charter"},
@@ -105,6 +106,7 @@ def test_an_empty_answer_is_a_model_failure(monkeypatch):
 
 def test_a_failing_provider_falls_back_in_the_owners_order(monkeypatch):
     providers = []
+    used = []
 
     def handler(request):
         provider = json.loads(request.content)["provider"]["only"][0]
@@ -113,8 +115,9 @@ def test_a_failing_provider_falls_back_in_the_owners_order(monkeypatch):
             return httpx.Response(200, json=reply(CALL, "Anthropic", "anthropic/claude-haiku-5.5"))
         return httpx.Response(403, json={"error": {"code": 403, "message": "denied"}})
 
-    turn, model = step(handler, monkeypatch)
+    turn, model = step(handler, monkeypatch, on_model=used.append)
     assert providers == ["openai", "azure", "anthropic"] and turn.calls
+    assert used == ["anthropic/claude-haiku-5.5"]
     assert "SECRET" not in json.dumps(model.last_context.events)
 
 

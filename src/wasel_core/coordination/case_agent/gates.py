@@ -85,9 +85,11 @@ class Gates:
         wake: Wake | None = None,
         customers: frozenset[str] = frozenset(),
         day_end_hour: int = 21,
+        progress_step: int | None = None,
     ):
         self.file, self.now, self.wake = file, now, wake or Wake()
         self.customers, self.day_end_hour = customers, day_end_hour
+        self.progress_step = progress_step
         self.said = _said(file)
         self.fact_ids = {f.id for f in file.facts}
 
@@ -274,6 +276,8 @@ class Gates:
     # Finish.
     def _close_case(self, call: t.CloseCase):
         step = next((s for s in self.file.steps if s.number == call.step), None)
+        if step is not None and step.number == self.progress_step:
+            return None
         if step is None or step.status not in OUTCOMES:
             return refuse(
                 "close_without_outcome",

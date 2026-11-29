@@ -198,10 +198,15 @@ class Actions:
             ),
         )
         number = len(self.store.case_proposals(self.case.merchant_id, self.case.case_id))
+        self._trace(
+            "plan_reported",
+            plan=number,
+            proposal=str(proposal.proposal_id),
+            merchant_return=call.merchant_return,
+        )
         sent = await self._send(
             self._manager(), text, purpose="report", expects="yes_no", facts=call.facts
         )
-        self._trace("plan_reported", plan=number, proposal=str(proposal.proposal_id))
         return {"plan": number, "message": self._number(sent)}
 
     async def update_manager(self, call: t.UpdateManager):
@@ -246,7 +251,14 @@ class Actions:
             ),
             replace_pending=True,
         )
-        self._trace("promise_watched", person=call.person, step=call.step, quote=call.quote)
+        self._trace(
+            "promise_watched",
+            person=call.person,
+            step=call.step,
+            quote=call.quote,
+            branch_pickup=call.branch_pickup,
+            after_step=self.history.current_step.sequence,
+        )
         return {"check_at": local(due)}
 
     async def wake_me(self, call: t.WakeMe):

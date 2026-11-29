@@ -16,7 +16,7 @@ from wasel_core.coordination.case_agent.wake import CaseWake, ModelTurn, ToolCal
 from wasel_core.coordination.case_file import build_case_file
 from wasel_core.coordination.messages import CaseMessenger
 from wasel_core.domain.accounts import AccountContextRequest
-from wasel_core.domain.coordination import CoordinationCase
+from wasel_core.domain.coordination import CaseProposal, CoordinationCase, ProposalState
 from wasel_core.domain.logistics import CompanyOrderReadRequest
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import SQLiteDatabase
@@ -155,6 +155,52 @@ WAIT = (
     "wake_me",
     {"why": "waiting for the driver", "on_reply_from": None, "at": {"kind": "in", "minutes": 120}},
 )
+
+
+@pytest.mark.parametrize(
+    ("merchant_return", "new_after_approval", "outcome"),
+    [(True, True, "closed"), (False, True, "waiting"), (True, False, "waiting")],
+)
+def test_return_custody_closes_only_a_newly_executed_return_plan(
+    h, merchant_return, new_after_approval, outcome
+):
+    current = asyncio.run(h.history()).current_step
+    now = h.company.state.now()
+    proposal = h.store.save_proposal(
+        tool.MERCHANT,
+        CaseProposal(
+            case_id=h.case.case_id,
+            text="Please approve this return.",
+            what_happened="The shop packed the wrong item.",
+            proposed_solution="Return the parcel to the merchant.",
+            claim_ids=(),
+            created_at=now,
+        ),
+    )
+    h.store.trace(
+        h.case,
+        "plan_reported",
+        now,
+        proposal=str(proposal.proposal_id),
+        merchant_return=merchant_return,
+    )
+    returned = h.company.coordination.add_step(
+        h.number, "In Return", holder=current.holder, detail="On the way back to the merchant."
+    )
+    h.store.decide_proposal(
+        tool.MERCHANT,
+        proposal.proposal_id,
+        state=ProposalState.APPROVED,
+        decided_by="branch_manager",
+        decision_message_id=None,
+        decision_words="Yes, return it.",
+        decided_at_step=current.sequence if new_after_approval else returned.sequence,
+        at=now,
+        heard_by_phone=True,
+        recorded_by="Test staff",
+    )
+    h.model.queue(calls(("close_case", {"step": returned.sequence})), calls(WAIT))
+    assert h.run().outcome == outcome
 
 
 def test_the_people_the_case_may_contact_are_listed_before_anyone_is_messaged(h):

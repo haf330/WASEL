@@ -38,7 +38,7 @@ from wasel_core.coordination.case_agent.reader import (
 from wasel_core.coordination.case_file import build_case_file
 from wasel_core.coordination.investigation.actions import refuse
 from wasel_core.coordination.time_labels import local
-from wasel_core.domain.coordination import InboundMessage
+from wasel_core.domain.coordination import CaseTrigger, InboundMessage, ProposalState
 from wasel_core.domain.records import Record
 
 MAX_STEPS = 8
@@ -98,6 +98,52 @@ class CaseWake:
 
     def _events(self, case):
         return self.store.case_trace(case.merchant_id, case.case_id)
+
+    def _progress_step(self, case, history) -> int | None:
+        """A new company step can complete the specific work this case was waiting for."""
+        current = history.current_step
+        if current.status not in ("Picked Up", "In Return"):
+            return None
+        proposals = self.store.case_proposals(case.merchant_id, case.case_id)
+        events = self._events(case)
+        if current.status == "In Return":
+            if not proposals:
+                return None
+            plan = proposals[-1]
+            if (
+                plan.state == ProposalState.APPROVED
+                and plan.decided_at_step is not None
+                and current.sequence > plan.decided_at_step
+                and any(
+                    event.kind == "plan_reported"
+                    and event.data.get("proposal") == str(plan.proposal_id)
+                    and event.data.get("merchant_return") is True
+                    for event in events
+                )
+            ):
+                return current.sequence
+            return None
+        if (
+            proposals
+            or case.trigger not in (CaseTrigger.LATE_LIMIT, CaseTrigger.NO_ACTION_LIMIT)
+            or current.holder.kind != "person"
+            or (current.detail or "").partition(" | Note:")[0].strip()
+            in ("In Return", "In Warehouse", "Delayed")
+        ):
+            return None
+        watch = next((event for event in reversed(events) if event.kind == "promise_watched"), None)
+        if (
+            watch is not None
+            and watch.data.get("branch_pickup") is True
+            and any(
+                step.sequence == watch.data.get("after_step")
+                and step.sequence < current.sequence
+                and step.holder.kind == "branch"
+                for step in history.steps
+            )
+        ):
+            return current.sequence
+        return None
 
     def _unfinished(self, case) -> str | None:
         """The id of a wake that started and never finished, to resume it."""
@@ -202,7 +248,9 @@ class CaseWake:
                     {"role": "user", "content": "Choose a tool: act, or wait with wake_me."}
                 )
                 continue
-            gates = Gates(file, self.clock(), wake=state)
+            gates = Gates(
+                file, self.clock(), wake=state, progress_step=self._progress_step(case, history)
+            )
             actions = Actions(
                 store=self.store,
                 messenger=self.messenger,
@@ -248,8 +296,11 @@ class CaseWake:
                     outcome = "waiting"
                 # Later calls in the same step see this one's records.
                 history, people, file = await self._file(case, reason)
-                gates = Gates(file, self.clock(), wake=state)
+                gates = Gates(
+                    file, self.clock(), wake=state, progress_step=self._progress_step(case, history)
+                )
                 actions.file = file
+                actions.history = history
                 if outcome:
                     break
             if fresh and outcome is None:

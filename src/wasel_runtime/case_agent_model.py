@@ -12,6 +12,7 @@ story plays (`python -m wasel_runtime.evaluation run --case-agent`).
 
 import json
 import os
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 
@@ -142,7 +143,15 @@ class ToolCallingModel(OpenRouterModel):
 class LiveCaseModel:
     """The `CaseModel` port on OpenRouter, trying the settings' providers in order."""
 
-    def __init__(self, settings: GeoSettings, *, allowance=None, transport=None, effort=None):
+    def __init__(
+        self,
+        settings: GeoSettings,
+        *,
+        allowance=None,
+        transport=None,
+        effort=None,
+        on_model: Callable[[str], None] | None = None,
+    ):
         effort = effort or CASE_AGENT_EFFORT
         self.endpoints = tuple(
             e.model_copy(update={"reasoning_effort": effort}) for e in settings.candidates
@@ -150,6 +159,7 @@ class LiveCaseModel:
         self.limits, self.allowance, self.transport = settings.limits, allowance, transport
         self.last_context: EvaluationContext | None = None
         self.cost = Decimal(0)  # reported cost of every call so far
+        self.on_model = on_model
 
     def _count(self, context) -> None:
         for event in context.events:
@@ -166,6 +176,10 @@ class LiveCaseModel:
             return await self._step(context, key, messages, tools)
         finally:
             self._count(context)
+            if self.on_model is not None:
+                for event in context.events:
+                    if event.get("kind") == "model" and event.get("model"):
+                        self.on_model(event["model"])
 
     async def _step(self, context, key, messages, tools) -> ModelTurn:
         chat, specs = provider_messages(messages), provider_tools(tools)
@@ -251,6 +265,7 @@ def live_case_coordinator(
     actor_reference: str,
     clock=None,
     transport: httpx.AsyncBaseTransport | None = None,
+    on_model: Callable[[str], None] | None = None,
 ) -> CaseAgentCoordinator:
     """Today's coordinator and reply router with the case agent plugged in (story plays).
 
@@ -286,7 +301,7 @@ def live_case_coordinator(
         limits=settings.limits,
         allowance=ledger,
     )
-    model = LiveCaseModel(settings, allowance=ledger, transport=transport)
+    model = LiveCaseModel(settings, allowance=ledger, transport=transport, on_model=on_model)
     reader = LiveMessageReader(settings, allowance=ledger, transport=transport, counter=model)
     timing = {"clock": clock} if clock else {}
     return CaseAgentCoordinator(

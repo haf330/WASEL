@@ -10,7 +10,9 @@ change to the agent's model never changes who it talks to.
 
 import asyncio
 import json
+from collections import Counter
 from pathlib import Path
+from threading import Lock
 
 from wasel_runtime.evaluation import runner
 
@@ -71,6 +73,12 @@ def one(work: dict) -> dict:
     from wasel_runtime.evaluation.session import ACTOR, SheetSavedOrders
 
     agent, people = Path(work["agent_settings"]), Path(work["people_settings"])
+    case_models: Counter[str] = Counter()
+    model_lock = Lock()
+
+    def record_model(model: str) -> None:
+        with model_lock:
+            case_models[model] += 1
 
     def factory(store, messaging, company, policy, clock):
         folder = company.settings.application_database.parent
@@ -85,6 +93,7 @@ def one(work: dict) -> dict:
                 agent_copy(agent, folder),
                 actor_reference=ACTOR,
                 clock=clock,
+                on_model=record_model,
             )
         coordinator = live_coordinator(
             store,
@@ -116,7 +125,11 @@ def one(work: dict) -> dict:
     )
     # Owner, 2026-11-26: a play decided by the fallback model grades the wrong model, so each
     # try records which models made its calls and the `model_used` check fails any other.
-    summary["models"] = models_used(Path(work["folder"]))
+    if work.get("case_agent"):
+        summary["models"] = dict(case_models)
+        summary["model_attribution_required"] = True
+    else:
+        summary["models"] = models_used(Path(work["folder"]))
     summary["expected_model"] = first_model(agent)
     return summary
 

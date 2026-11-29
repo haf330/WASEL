@@ -85,7 +85,8 @@ See `docs/tracing.md`.
 
 ## Coordination scorecard
 
-The scorecard plays invented coordination stories against the case investigator and scores them.
+The scorecard plays invented coordination stories against the case investigator or, with
+`--case-agent`, the reworked case agent.
 `wasel_runtime/evaluation/stories/` holds the 53 owner-approved benchmark stories (each with its `benchmark` block: kind, skill, must-know facts, accepted endings) (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
 `quick_set.json`. Names, places, phones and addresses come from the shared cast in `cast.json`
@@ -137,6 +138,10 @@ follow-up after a vague reply (`min_questions`), that every model call came from
 of the agent's settings (`model_used`; a play decided by the fallback model fails), not stuck, and
 rules on every message. A story
 passes only if every try passes; pass at least once and consistency are shown beside it.
+With `--case-agent`, delivered messages marked as questions count toward the score. A pending
+promise check starts the story's watching phase. Each live try must record its decision model.
+A fallback to a different model fails the model check. A watched branch handover can close a
+clock case on a new driver pickup. An approved merchant return can close on a new `In Return` step.
 Speed (proposal 6, 2026-11-28) is reported, never checked: code reads each try's record for the
 story-clock hours from the case opening to the first agreed plan (`plan_agreed` or
 `delay_agreed`), the first report to the manager, the manager's first decision and the close

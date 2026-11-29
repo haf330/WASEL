@@ -77,6 +77,9 @@ you can take another way.
   again when they reply, the record moves or the manager decides. The manager gets one report and
   at most two updates before deciding.
 - Close only on a company step that shows how the case ended.
+  A clock case waiting on a branch handover can close on a new pickup by the driver.
+  Set branch_pickup when watching that promise. A new In Return step can close an
+  approved return to the merchant. Mark that plan with merchant_return when reporting.
 - Never send the same message twice, and at most three messages in one wake.
 - A message that informs or instructs names the facts it rests on, and they must be saved facts.
 

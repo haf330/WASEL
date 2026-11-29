@@ -252,6 +252,8 @@ def test_a_try_decided_by_the_fallback_model_fails_the_model_check():
     # A scripted offline play records no models: the check does not gate it.
     unrecorded = next(c for c in checks.check_try(EXPECTED, tried()) if c["check"] == "model_used")
     assert unrecorded["passed"] and not unrecorded["gating"]
+    missing_live = tried(expected_model=luna, model_attribution_required=True)
+    assert failing(checks.check_try(EXPECTED, missing_live)) == {"model_used"}
 
 
 def test_the_old_pin_stories_are_checked_for_driver_first_location():
