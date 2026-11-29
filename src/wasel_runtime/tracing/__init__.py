@@ -1,6 +1,7 @@
 """Turning tracing on (tracing step 2a). The service wires this in later (step 2d)."""
 
 import threading
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -84,28 +85,49 @@ class CountingBatch(SpanProcessor):
 
 
 LANGFUSE_EU = "https://cloud.langfuse.com"
+# 2026-11-29: smaller batches for Langfuse, so one send carries less (model inputs and outputs
+# make spans large), and two more tries after these pauses before a batch counts as failed.
+EXPORT_BATCH = 128
+EXPORT_PAUSES = (2.0, 6.0)
 
 
 class CountingExporter(SpanExporter):
-    """Sends spans to an outside service (Langfuse, 2h); a failed send is counted, never raised."""
+    """Sends spans to an outside service (Langfuse, 2h); a failed send is counted, never raised.
 
-    def __init__(self, inner):
-        self.inner, self.failures = inner, 0
+    A failed batch is sent again after each pause in `pauses` (2026-11-29: Langfuse timed out on
+    a few batches in every paid run, and those spans never reached it). The library's own retries
+    share one deadline, so a slow answer used them all up; each try here has the full timeout.
+    It runs on the sender's own thread, never on the request path."""
+
+    def __init__(self, inner, *, pauses: tuple[float, ...] = (), sleep=time.sleep):
+        self.inner, self.pauses, self.sleep = inner, tuple(pauses), sleep
+        self.failures = 0
+        self.retried = 0  # batches that needed more than one try
 
     def export(self, spans):
-        try:
-            outcome = self.inner.export(spans)
-        except Exception:  # noqa: BLE001  sending traces must never stop the work
-            outcome = SpanExportResult.FAILURE
+        outcome = self._once(spans)
+        if outcome != SpanExportResult.SUCCESS and self.pauses:
+            self.retried += 1
+        for pause in self.pauses:
+            if outcome == SpanExportResult.SUCCESS:
+                break
+            self.sleep(pause)
+            outcome = self._once(spans)
         if outcome != SpanExportResult.SUCCESS:
             self.failures += 1
         return outcome
+
+    def _once(self, spans):
+        try:
+            return self.inner.export(spans)
+        except Exception:  # noqa: BLE001  sending traces must never stop the work
+            return SpanExportResult.FAILURE
 
     def shutdown(self) -> None:
         self.inner.shutdown()
 
 
-def langfuse_exporter(environ=None, *, timeout: float = 10):
+def langfuse_exporter(environ=None, *, timeout: float = 30):
     """Tracing 2h (owner: Langfuse's free EU cloud): an OpenTelemetry HTTP export to Langfuse,
     or None while `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are not both set."""
     import base64
@@ -183,6 +205,7 @@ def configure(
     stamp: dict | None = None,
     batch: bool = True,
     export=None,
+    export_pauses: tuple[float, ...] = EXPORT_PAUSES,
 ) -> Tracing:
     """Record WASEL's spans in the local store. `batch=False` writes each span at once (tests
     and short commands); the service batches them off the request path."""
@@ -193,8 +216,8 @@ def configure(
     provider.add_span_processor(processor)
     sender = None
     if export is not None:  # 2h: a second, separate batch so a slow service never delays the store
-        sender = CountingExporter(export)
-        inner = CountingBatch(sender) if batch else SimpleSpanProcessor(sender)
+        sender = CountingExporter(export, pauses=export_pauses)
+        inner = CountingBatch(sender, batch=EXPORT_BATCH) if batch else SimpleSpanProcessor(sender)
         provider.add_span_processor(LangfuseTrim(inner))  # 2026-11-29: fewer spans to Langfuse
     tracing.use_provider(provider, record_content=record_content, stamp=stamp)
     return Tracing(provider, store, exporter, processor, sender)

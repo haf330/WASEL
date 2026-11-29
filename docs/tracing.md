@@ -144,3 +144,11 @@ sends one: the `model_call:*` span, with the token use, cost and provider of its
 not sent; failed ones are, so retries stay visible. A trace's first span is always sent, and a
 child of a span not sent hangs under the nearest ancestor that is. The local store keeps every
 span. On November's recorded runs this sends 46% fewer spans. Checked offline only.
+
+**Slow answers (2026-11-29, owner: "now fix the timeout issue too").** A few batches in every
+paid run timed out and never reached Langfuse: the OpenTelemetry library does not retry a
+timeout. Now Langfuse batches hold at most 128 spans (`EXPORT_BATCH`; the store keeps 512),
+each send may take 30 s, and a failed batch is sent again after 2 s and then 6 s
+(`EXPORT_PAUSES`) before it counts as not accepted. Retries run on the sender's own thread, so
+the service never waits for them; a batch that Langfuse refuses outright (bad keys) is also tried
+three times. Checked offline against a slow stand-in.

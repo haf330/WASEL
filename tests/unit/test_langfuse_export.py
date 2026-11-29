@@ -3,7 +3,8 @@ OpenTelemetry HTTP only when both keys are set; a refused batch is counted, neve
 
 import base64
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -14,13 +15,15 @@ from wasel_runtime.tracing import configure, langfuse_exporter
 class StandInLangfuse:
     """A local stand-in for Langfuse's OpenTelemetry endpoint."""
 
-    def __init__(self, status=200):
-        self.requests, self.status = [], status
+    def __init__(self, status=200, delays=()):
+        self.requests, self.status, self.delays = [], status, list(delays)
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
+                if outer.delays:
+                    time.sleep(outer.delays.pop(0))  # answers too late for this try
                 outer.requests.append(
                     (self.path, {k.lower(): v for k, v in self.headers.items()}, body)
                 )
@@ -30,7 +33,7 @@ class StandInLangfuse:
             def log_message(self, *args):
                 return None
 
-        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}"
 
@@ -86,6 +89,7 @@ def test_a_refused_batch_is_counted_and_the_work_goes_on(tmp_path):
             tmp_path / "spans.sqlite3",
             batch=False,
             export=langfuse_exporter(keys(refusing.url), timeout=2),
+            export_pauses=(0.01, 0.01),
         )
         with tracing.step("turn", layer="conversation"):
             pass
@@ -93,7 +97,27 @@ def test_a_refused_batch_is_counted_and_the_work_goes_on(tmp_path):
     finally:
         refusing.close()
     assert handle.export_failures == 1 and handle.recording_failures == 0
+    assert len(refusing.requests) == 3  # tried again twice before counting it
     assert handle.store.recent()[0]["name"] == "turn"
+
+
+def test_a_batch_that_times_out_once_is_sent_again(tmp_path):
+    """2026-11-29: a slow Langfuse answer used to lose the batch for good."""
+    slow = StandInLangfuse(delays=[1.5])
+    try:
+        handle = configure(
+            tmp_path / "spans.sqlite3",
+            batch=False,
+            export=langfuse_exporter(keys(slow.url), timeout=0.5),
+            export_pauses=(0.01, 0.01),
+        )
+        with tracing.step("turn", layer="conversation"):
+            pass
+        handle.stop()
+    finally:
+        slow.close()
+    assert handle.export_failures == 0 and handle.sender.retried == 1
+    assert b"turn" in slow.requests[-1][2]
 
 
 def test_serve_reads_only_the_langfuse_names_from_the_credentials_file(tmp_path, monkeypatch):
