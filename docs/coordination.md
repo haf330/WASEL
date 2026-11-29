@@ -512,6 +512,19 @@ delivery branch's manager; never a customer.
 A manager's question or task is not a decision: the plan stays waiting. Tests:
 `tests/integration/test_case_agent_wake.py`.
 
+### Instructions for the reworked agent (step 4, 2026-11-29; awaiting the owner's reading)
+
+`case_agent/instructions/charter.md` is the always-on part: purpose, the owner's 11 goals with
+their reasons, the people, the limits code holds, how the agent works and writes, and five
+worked examples of reasoning. `case_agent.instructions.instructions_for(case, file)` adds the
+guide for the case's kind (`kinds/`: rejected cancellation or delay), its latest recorded reason
+(`reasons/`, keyed by the company's labels; old story labels are read as company labels) and its
+stage (`stages/`: finding the cause, waiting for the manager, after the decision). The extras
+the agent opens itself are in `case_agent/skills/`. The guides carry no September numbers or
+typical durations, no capital-letter commands and no assumed gender; a test checks this. Labels
+without their own guide (for example Change Address or Wrong Item) get `reasons/other.md`. Tests:
+`tests/unit/test_case_agent_instructions.py`.
+
 ## Company reads
 
 `CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has five reads, implemented

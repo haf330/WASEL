@@ -27,6 +27,7 @@ from pydantic import ValidationError
 from wasel_core.coordination.case_agent import tools as t
 from wasel_core.coordination.case_agent.act import Actions, result_text
 from wasel_core.coordination.case_agent.gates import Gates, Wake
+from wasel_core.coordination.case_agent.instructions import instructions_for
 from wasel_core.coordination.case_agent.people import reachable
 from wasel_core.coordination.case_file import build_case_file
 from wasel_core.coordination.time_labels import local
@@ -63,7 +64,7 @@ class WakeResult(Record):
 
 
 class CaseWake:
-    def __init__(self, *, store, messenger, model, policy, read_history, clock, charter=""):
+    def __init__(self, *, store, messenger, model, policy, read_history, clock, charter=None):
         self.store, self.messenger, self.model, self.policy = store, messenger, model, policy
         self.read_history, self.clock, self.charter = read_history, clock, charter
 
@@ -114,7 +115,7 @@ class CaseWake:
         )
         history, people, file = await self._file(case, reason)
         messages = [
-            {"role": "system", "content": self.charter},
+            {"role": "system", "content": self.charter or instructions_for(case, file)},
             {"role": "user", "content": json.dumps(file.view(), ensure_ascii=False)},
         ]
         if resumed_id:

@@ -325,3 +325,14 @@ def test_report_decision_and_an_approved_instruction(h):
     assert result.outcome == "waiting"
     assert h.file().plans[0].state == "approved"
     assert manager in {p.id for p in h.file().people if p.state != "not_contacted"}
+
+
+def test_without_a_given_charter_the_wake_reads_the_instructions_and_guides(h):
+    h.wake.charter = None
+    h.model.queue(calls(WAIT))
+    h.run()
+    system = h.model.seen[0][0]["content"]
+    assert system.startswith("# WASEL case agent")
+    assert "# This case: a rejected cancellation" in system
+    assert "# Why it failed: nobody answered" in system
+    assert "# Stage: finding the cause" in system
