@@ -101,6 +101,9 @@ def brief_for(file, *, tool: str, call, recipient=None) -> dict:
         ),
     )[-RECENT:]
     plans = [p for p in file.plans if p.state in ("approved", "changed")]
+    cited = getattr(call, "for_plan", None)
+    plan = next((p for p in plans if p.number == cited), None) if cited else None
+    plan = plan or (plans[-1] if plans else None)
     step = file.steps[-1] if file.steps else None
     return {
         "kind": {"report_plan": "report", "update_manager": "manager update"}.get(tool, "message"),
@@ -112,7 +115,18 @@ def brief_for(file, *, tool: str, call, recipient=None) -> dict:
             {"number": line.number, "by": line.said_by, "text": line.text} for line in theirs
         ],
         "others_latest_messages": [{"number": n, "by": who, "text": t} for n, who, t in others],
-        "approved_plan": plans[-1].text if plans else None,
+        # What the manager approved: the proposal and their own reply, which wins when they
+        # changed it (a changed plan's proposal text still says the old day or time).
+        "approved_plan": (
+            {
+                "proposed": plan.text,
+                "manager_decision": plan.state,
+                "manager_reply": plan.decision_words,
+                "this_message_carries_it_out": cited == plan.number,
+            }
+            if plan
+            else None
+        ),
         "company_record_now": (
             f"{step.status}" + (f" ({step.reason})" if step.reason else "") if step else None
         ),

@@ -147,6 +147,9 @@ the raw status and detail in its summary.
 The case agent matches a manager decision to a delivered report or follow-up for the current
 plan. Reused replies and quotes pointing to an earlier plan leave the current plan pending.
 When a reply leaves a choice open, a follow-up can ask for approval of one recommended plan.
+An instruction citing an approved plan passes the code gate on the plan's number and state
+alone; the second reader checks its content and sees the proposal with the manager's own reply,
+which wins when they changed the plan.
 Speed (proposal 6, 2026-11-28) is reported, never checked: code reads each try's record for the
 story-clock hours from the case opening to the first agreed plan (`plan_agreed` or
 `delay_agreed`), the first report to the manager, the manager's first decision and the close

@@ -675,3 +675,65 @@ def test_code_screens_internal_ids_before_any_reader(h, text):
     h.model.queue(calls(("send_message", {"to": driver, **ASK, "text": text})), calls(WAIT))
     h.run()
     assert h.trace("case_tool_refused")[0]["code"] == "screened" and not h.wake.reader.briefs
+
+
+@pytest.mark.parametrize("decision", ["approved", "changed"])
+def test_the_reader_sees_what_the_manager_approved_for_a_plan_instruction(h, decision):
+    """The code gate checks only the plan's number and state, so the reader must see the
+    manager's own reply: a changed plan's proposal still says the old day (audit 2026-11-29)."""
+    h.wake.reader = Reader(*[ok() for _ in range(4)])
+    driver = h.pid("driver")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    h.run()
+    h.reply("driver", "Nobody answered, she is home after 4.")
+    number = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    plan = "Deliver Friday between 16:00 and 18:00."
+    h.model.queue(
+        calls(("record_fact", {"text": "Home after 4", "message": number, "quote": "after 4"})),
+        calls(
+            (
+                "report_plan",
+                {
+                    "what_happened": "No answer; she is home after 4.",
+                    "plan": plan,
+                    "decision_needed": "Do you approve Friday 16:00-18:00?",
+                    "facts": ["F1"],
+                },
+            ),
+            WAIT,
+        ),
+    )
+    h.run("reply_from_parcel_holder")
+    words = "Approved." if decision == "approved" else "Yes but make it Saturday, same hours."
+    h.reply("branch_manager", words)
+    reply = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    text = "Please deliver Saturday between 16:00 and 18:00."
+    h.model.queue(
+        calls(
+            (
+                "record_decision",
+                {"plan": 1, "message": reply, "quote": words, "decision": decision},
+            ),
+            (
+                "send_message",
+                {
+                    "to": driver,
+                    "purpose": "instruct",
+                    "expects": "yes_no",
+                    "text": text,
+                    "facts": ["F1"],
+                    "for_plan": 1,
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run("reply_from_branch_manager")
+    brief = h.wake.reader.briefs[-1]
+    assert brief["draft"] == text
+    assert brief["approved_plan"] == {
+        "proposed": plan,
+        "manager_decision": decision,
+        "manager_reply": words,
+        "this_message_carries_it_out": True,
+    }
