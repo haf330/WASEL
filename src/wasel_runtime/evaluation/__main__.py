@@ -25,7 +25,7 @@ from wasel_core.memory.database import SQLiteDatabase
 from wasel_core.memory.errors import MemoryFailure
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_runtime.evaluation import grader as wording
-from wasel_runtime.evaluation import play, runner
+from wasel_runtime.evaluation import play, runner, variants
 from wasel_runtime.geography.settings import load_credentials_file, load_geo_settings
 
 GRADE_ESTIMATE_USD = "0.01"
@@ -39,6 +39,12 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--stories", default="quick", help="'quick', 'all' or a comma list")
         command.add_argument("--tries", type=int, default=3)
         command.add_argument("--grade", action="store_true", help="grade each message (PAID)")
+        command.add_argument(
+            "--variants",
+            default=None,
+            help="play each story as these variants, a comma list such as 'none,rude-driver' "
+            "('none' is the story as written; see evaluation/variants.py)",
+        )
         command.add_argument(
             "--story-folder", type=Path, default=None, help="read stories from this folder"
         )
@@ -271,6 +277,10 @@ def _run(stories, args) -> int:
         results,
         graded,
     )
+    by_variant = variants.report_lines(results)
+    if by_variant:
+        with (output / "report.md").open("a", encoding="utf-8") as handle:
+            handle.write("\n".join(by_variant) + "\n")
     # AV6: the run against the version in production, once it is saved and can be read back.
     from wasel_runtime import releases
 
@@ -296,6 +306,7 @@ def main(argv=None) -> int:
             if args.story_folder
             else runner.load_stories(args.stories)
         )
+        stories = variants.expand(stories, args.variants)
     except ValueError as error:
         raise SystemExit(str(error)) from None
     return _list(stories, args) if args.command == "list" else _run(stories, args)

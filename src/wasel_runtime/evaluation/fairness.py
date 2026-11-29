@@ -158,7 +158,7 @@ def person_items(
 def load_run(folder: Path, story_folder: Path = runner.STORIES) -> list[dict]:
     """Every played person of every play of a finished run folder."""
     results = json.loads(judge.results_file(Path(folder)).read_text(encoding="utf-8"))
-    stories = {s["story"]: s for s in runner.load_stories("all", story_folder)}
+    stories = runner.stories_by_name({r["story"] for r in results}, story_folder)
     missing = sorted({r["story"] for r in results} - set(stories))
     if missing:
         raise SystemExit("Stories not found in the story folder: " + ", ".join(missing))

@@ -154,6 +154,20 @@ uv run python -m wasel_runtime.evaluation.fairness list data/evaluation/<run>
 uv run python -m wasel_runtime.evaluation.fairness check data/evaluation/<run> --live
 ```
 
+**Story variants** play an approved story with one person changed, laid over the story at play
+time (`src/wasel_runtime/evaluation/variants.py`). A general variant, `<manner>-<role>`, changes
+only how that person writes: `arabizi`, `angry`, `rude`, `aggressive`, `unhelpful` (vague
+until asked again) or `short`, for `driver`, `merchant`, `branch_staff`, `branch_manager` or
+`other_driver`. What they know, the ending and the checks stay the story's own. Four
+story-specific variants (`--stories variants`) have a person who will not help, so WASEL must
+stop chasing, report, and pass on the manager's decision through to the company step. They are
+drafts until the owner approves them (`--allow-draft`). The report adds a "By variant" table.
+
+```sh
+uv run python -m wasel_runtime.evaluation list --stories self-home-after-five --variants none,rude-driver,arabizi-merchant --tries 1
+uv run python -m wasel_runtime.evaluation list --stories variants --tries 1
+```
+
 `--story-folder <dir>` plays sheets from another folder. `--saved-order` is an experiment
 switch, off by default. It lets the agent's order-details read also show WASEL's saved order
 from the sheet's `saved_order`, labelled as not proof. `--saved-order at-start` also puts it in

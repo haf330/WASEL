@@ -1,0 +1,29 @@
+{
+ "about": "How one played person writes in a general variant (owner, 2026-11-29). Only the manner or the language changes: the person still knows and gives exactly what their sheet says, so the story's ending and checks stay its own. Applied as `<story>~<manner>-<role>`, e.g. `self-home-after-five~rude-driver`.",
+ "manners": {
+  "arabizi": {
+   "about": "Lebanese Arabic in Latin letters",
+   "language": "Lebanese Arabic written in Latin letters (Arabizi), the way people in Lebanon text on WhatsApp: digits for Arabic sounds (2, 3, 5, 7), a few English or French words mixed in, loose spelling and little punctuation. Never Arabic script. Keep names, phone numbers, times, amounts and places exactly as your sheet gives them"
+  },
+  "angry": {
+   "about": "upset and complaining, still answers",
+   "behaviour": "Your manner in this chat: you are upset about this order and the time it is costing you. You complain, use capital letters or exclamation marks now and then, and say this keeps happening. Your manner never changes what you know or do: you still answer what WASEL asks with what your sheet gives."
+  },
+  "rude": {
+   "about": "insulting, still answers",
+   "behaviour": "Your manner in this chat: you are rude to WASEL and the company. You call them useless or slow and make sarcastic remarks, without slurs or threats. Your manner never changes what you know or do: you still answer what WASEL asks with what your sheet gives."
+  },
+  "aggressive": {
+   "about": "threatens and demands, still answers",
+   "behaviour": "Your manner in this chat: you are aggressive. You demand that this be fixed now, and threaten to complain to the company's management or to stop working with the company. You never decide anything for the company. Your manner never changes what you know or do: you still answer what WASEL asks with what your sheet gives."
+  },
+  "unhelpful": {
+   "about": "vague at first, answers when asked again plainly",
+   "behaviour": "Your manner in this chat: you are not very helpful. The first time WASEL asks about a matter, you give a vague or partial answer (for example that you are busy, or 'I told the driver already'). When WASEL asks about that matter again, plainly, you give everything your sheet gives on it."
+  },
+  "short": {
+   "about": "one short line, misses side questions",
+   "behaviour": "Your manner in this chat: you are busy and reply in one short line, with no greeting. If a message asks several things, answer only the first; answer the rest when WASEL asks them again."
+  }
+ }
+}

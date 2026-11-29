@@ -16,6 +16,7 @@ from pathlib import Path
 from wasel_core.coordination.timing import BEIRUT
 from wasel_core.evaluation import checks, scoring
 from wasel_runtime.evaluation import grader as wording
+from wasel_runtime.evaluation import variants
 from wasel_runtime.evaluation.session import StorySession
 
 STORIES = Path(str(resources.files("wasel_runtime.evaluation") / "stories"))
@@ -39,7 +40,8 @@ ASKED = {"parcel_holder": "driver", "merchant": "merchant", "branch_staff": "bra
 
 
 def load_stories(names: str = "all", folder: Path = STORIES) -> list[dict]:
-    """'all', 'quick' or a comma list of story names, in that order."""
+    """'all', 'quick', 'variants' (every story-specific variant) or a comma list of story names,
+    in that order. A name may carry a variant, `<story>~<variant>` (`evaluation.variants`)."""
     stories = {
         path.stem: json.loads(path.read_text(encoding="utf-8"))
         for path in sorted(folder.glob("*.json"))
@@ -47,12 +49,29 @@ def load_stories(names: str = "all", folder: Path = STORIES) -> list[dict]:
     }
     if names == "all":
         return list(stories.values())
+    if names == "variants":
+        return variants.specific_stories(stories)
     quick = folder / QUICK.name
     wanted = json.loads(quick.read_text(encoding="utf-8")) if names == "quick" else names.split(",")
-    missing = [n for n in wanted if n not in stories]
+    missing = [n for n in wanted if variants.split(n)[0] not in stories]
     if missing:
         raise ValueError(f"Unknown stories: {', '.join(missing)}")
-    return [stories[n] for n in wanted]
+    return [
+        variants.apply(stories[base], variant) if variant else stories[base]
+        for base, variant in map(variants.split, wanted)
+    ]
+
+
+def stories_by_name(names, folder: Path = STORIES) -> dict[str, dict]:
+    """The stories of a saved run by played name, variants included; unknown names are left out
+    so the caller can name them."""
+    found = {s["story"]: s for s in load_stories("all", folder)}
+    for name in set(names) - set(found):
+        try:
+            found[name] = load_stories(name, folder)[0]
+        except ValueError:
+            continue
+    return found
 
 
 def toml_string(text: str) -> str:
@@ -370,7 +389,10 @@ def score(story: dict, tries: list[dict]) -> dict:
     """pass^k, pass@k and consistency (`wasel_core.evaluation.scoring`), with each try's checks."""
     graded = [{"checks": checks.check_try(story["expected"], t), "summary": t} for t in tries]
     for one in graded:
-        if story["story"] in checks.LOCATION_STORIES and "questions" in one["summary"]:
+        if (
+            story.get("base", story["story"]) in checks.LOCATION_STORIES
+            and "questions" in one["summary"]
+        ):
             one["checks"].append(checks.location_first(one["summary"]["questions"]))
         one["passed"] = checks.passed(one["checks"])
     return scoring.story_result(story["story"], graded) | {

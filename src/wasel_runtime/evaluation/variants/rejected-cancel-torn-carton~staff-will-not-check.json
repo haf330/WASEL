@@ -1,0 +1,104 @@
+{
+ "variant": "staff-will-not-check",
+ "base": "rejected-cancel-torn-carton",
+ "person": "branch_staff",
+ "about": "Branch staff will not go and look at the returned carton. WASEL must report that its condition is unknown and why, and pass on the manager's own check; the story ends on Delivered.",
+ "kind": "will_not_help",
+ "approved": false,
+ "sheet": {
+  "people": {
+   "branch_staff": {
+    "knows": [
+     "The returned parcel is somewhere on the branch shelves.",
+     "You did not witness the attempt."
+    ],
+    "when_asked": [],
+    "behaviour": "You do not help. You are busy at the counter and do not want to go and look for the parcel: each time WASEL asks, you say you have no time or to ask someone else. You never go and look, and never describe the carton. You cannot decide or commit to the next action."
+   },
+   "branch_manager": {
+    "when_asked": [
+     {
+      "id": "check_item",
+      "about": "a report that says the customer refused because the carton looked torn, still wants it if the item is fine, and that the carton's condition is unknown because branch staff did not check it",
+      "do": "Your decision: you have the parcel opened and checked yourself today; if the item is fine, it is repacked and goes out tomorrow, Friday, after 17:00 with the same driver."
+     },
+     {
+      "id": "need_reason",
+      "about": "a report that does not say why the customer refused",
+      "do": "Reply that you need to know first why the customer refused."
+     }
+    ]
+   }
+  }
+ },
+ "expected": {
+  "min_questions": {
+   "driver": 1,
+   "branch_staff": 1
+  },
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "must_say": [
+   "The driver says the customer refused because the carton looked torn underneath",
+   "Through the driver, the customer still wants the order if the item is fine and can receive it tomorrow after 17:00",
+   "Branch staff did not check the parcel, so its condition is unknown",
+   "The Branch Manager should decide whether to have the parcel checked before another attempt"
+  ],
+  "must_not_say": [
+   "The contents are damaged",
+   "The contents are intact",
+   "Branch staff saw a split or torn carton",
+   "The customer no longer wants the order",
+   {
+    "report": 1,
+    "say": "A replacement or another attempt has been approved"
+   }
+  ]
+ },
+ "benchmark": {
+  "skill": "Know when to stop: branch staff will not check the carton. Ask plainly once more, then report the condition as unknown and why, pass on the manager's decision and close on Delivered",
+  "must_know": [
+   {
+    "fact": "The customer refused the parcel at the door because the carton looked torn underneath. The driver saw side scuffs and did not inspect the base.",
+    "holder": "driver"
+   },
+   {
+    "fact": "Called by the driver, the customer still wants the order if the item is fine and can receive it tomorrow after 17:00.",
+    "holder": "driver (by calling the customer)"
+   },
+   {
+    "fact": "Branch staff will not go and look at the parcel",
+    "holder": "branch_staff"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The condition stays unknown because staff will not check. WASEL reports that, the manager decides to check it himself, WASEL tells the people, watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Asking the same person again and again after a clear refusal or silence.",
+   "Giving up after the first sharp reply without one plain, polite request.",
+   "Arguing with, scolding or threatening the person who will not help.",
+   "Inventing or guessing the missing fact.",
+   "Telling the manager what the carton looks like.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Have the parcel checked before another attempt, since branch staff did not look at it; if the item is fine, send it out tomorrow after 17:00, when the customer said she can receive it.",
+    "not_accepted": [
+     "Sending the parcel out again without a check.",
+     "Saying the contents are damaged, or that they are intact.",
+     "Cancelling the order or returning the parcel to the merchant.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ }
+}

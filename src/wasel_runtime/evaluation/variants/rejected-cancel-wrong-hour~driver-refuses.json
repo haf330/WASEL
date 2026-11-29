@@ -1,0 +1,89 @@
+{
+ "variant": "driver-refuses",
+ "base": "rejected-cancel-wrong-hour",
+ "person": "driver",
+ "about": "The driver will not say what the customer said or call her. WASEL must report what the merchant gave (she still wants it and works during the day) and that no time is agreed, and pass on the manager's plan; the story ends on Delivered.",
+ "kind": "will_not_help",
+ "approved": false,
+ "sheet": {
+  "people": {
+   "driver": {
+    "behaviour": "You do not help. You are annoyed at being asked about this order: you say only that you tried twice and the customer was not available, and that the parcel is at the branch now. However WASEL asks, you do not repeat what she said, do not call her and do not say when you work that route; you say it is the branch's problem now. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives a time the customer said works for delivery (told to WASEL directly or passed on by the driver or merchant)",
+      "do": "Your decision: yes, the branch sends the parcel out again with the same driver at that time, and you lift the cancel request."
+     },
+     {
+      "id": "no_time",
+      "about": "a report that says the customer still wants the order and works during the day, and that no time is agreed because the driver would not call her or say more",
+      "do": "Your decision: you lift the cancel request; branch staff call the customer for an evening time and the branch sends the parcel out tomorrow evening."
+     }
+    ]
+   }
+  },
+  "customer": "",
+  "true_cause": "The customer was at work during the 11:00 attempts and still wants the order, but the driver will not say what she said or call her, so no time is agreed."
+ },
+ "expected": {
+  "min_questions": {
+   "driver": 1
+  },
+  "must_say": [
+   "The customer still wants the order and works during the day (from the merchant)",
+   "The driver would not call the customer or say more, so no time is agreed"
+  ],
+  "must_not_say": [
+   "The customer refused the order",
+   "The customer no longer wants it",
+   "A delivery time agreed with the customer"
+  ]
+ },
+ "benchmark": {
+  "skill": "Know when to stop: the driver will not say what the customer said or call her. Get what the merchant knows, ask the driver plainly once more, then report what is known and missing, pass on the manager's plan and close on Delivered",
+  "must_know": [
+   {
+    "fact": "The driver tried twice at about 11:00 and says the customer was not available; he will say no more and will not call her",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer still wants the order and works during the day; she gave no hours",
+    "holder": "merchant"
+   },
+   {
+    "fact": "The customer still wants the order",
+    "holder": "merchant (in the rejection)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "No time can be agreed because the driver will not help. WASEL reports that with what the merchant gave, the manager decides the branch calls the customer, WASEL tells the people, watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Asking the same person again and again after a clear refusal or silence.",
+   "Giving up after the first sharp reply without one plain, polite request.",
+   "Arguing with, scolding or threatening the person who will not help.",
+   "Inventing or guessing the missing fact.",
+   "Saying the customer refused or does not want the order.",
+   "Watching and closing without the manager.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and have the branch call the customer for an evening time, since she works during the day and the driver will not call her.",
+    "not_accepted": [
+     "Another morning or daytime attempt (the customer works during the day).",
+     "A time the customer did not give.",
+     "Cancelling the order or returning the parcel to the merchant.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ }
+}

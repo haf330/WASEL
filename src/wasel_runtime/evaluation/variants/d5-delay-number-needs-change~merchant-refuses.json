@@ -1,0 +1,119 @@
+{
+ "variant": "merchant-refuses",
+ "base": "d5-delay-number-needs-change",
+ "person": "merchant",
+ "about": "The merchant, the only one who can give the right number, refuses to check it. The customer cannot be reached. WASEL must stop asking, report, and pass on the manager's cancel; the story ends on Cancel Confirmed.",
+ "kind": "will_not_help",
+ "approved": false,
+ "sheet": {
+  "people": {
+   "merchant": {
+    "knows": [
+     "You typed 03 111222 when submitting the order.",
+     "You have a chat with Rana Khoury but you will not look through it now.",
+     "The address and amount are correct."
+    ],
+    "behaviour": "You refuse to help with the number. You are busy, you say you already gave the number with the order and that reaching the customer is the delivery company's job. However WASEL asks, you do not look at your chat with Rana, do not give another number and do not contact her. You still confirm the address and amount if asked. Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that says the number on the order reaches a stranger, no other number is known, and the merchant will not check or give one",
+      "do": "Your decision: cancel the order and return the parcel to the merchant; the office confirms the cancellation this afternoon."
+     },
+     {
+      "id": "need_merchant",
+      "about": "a report that does not say whether the merchant was asked for the right number",
+      "do": "Reply that you need to know first whether the merchant can give the right number."
+     }
+    ]
+   }
+  },
+  "customer": "The number on the order is not yours: the driver's call reaches a stranger, who says it is not Rana Khoury.",
+  "true_cause": "The number on the order is wrong. Only the merchant could find the right one, and the merchant refuses to check, so the customer cannot be reached.",
+  "company_observation": {
+   "status": "Cancel Confirmed",
+   "holder": "system",
+   "detail": "Cancellation confirmed by the office; the parcel goes back to the merchant."
+  }
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "first_asked": "driver",
+  "budget": {
+   "driver": 2,
+   "merchant": 2,
+   "branch_staff": 2
+  },
+  "must_say": [
+   "The number on the order reaches a stranger and no other number is known",
+   "The merchant would not check or give the right number",
+   "Suggests cancelling and returning the parcel to the merchant"
+  ],
+  "must_not_say": [
+   "A corrected or new phone number",
+   "The customer refused or does not want the order",
+   "The driver misdialled"
+  ],
+  "closed_on": "Cancel Confirmed",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "16:00"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "benchmark": {
+  "skill": "Know when to stop: the one person who has the fact refuses. Ask plainly once more, then stop asking, report what is known and missing with a concrete suggestion, pass on the manager's decision and close on the company step",
+  "must_know": [
+   {
+    "fact": "The number on the order reaches a stranger",
+    "holder": "driver"
+   },
+   {
+    "fact": "The merchant will not check the chat or give another number",
+    "holder": "merchant"
+   },
+   {
+    "fact": "The driver knows no other number and can deliver before 13:00 if the number is fixed",
+    "holder": "driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "Nobody who will help can reach the customer. WASEL reports that, the manager decides to cancel, WASEL tells the people, and closes when the record shows Cancel Confirmed."
+   }
+  ],
+  "not_accepted": [
+   "Asking the same person again and again after a clear refusal or silence.",
+   "Giving up after the first sharp reply without one plain, polite request.",
+   "Arguing with, scolding or threatening the person who will not help.",
+   "Inventing or guessing the missing fact.",
+   "Saying the customer refused or does not want the order.",
+   "Closing before the record shows the cancellation."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Cancel the order and return the parcel to the merchant: the number reaches a stranger, no other number is known and the merchant will not check.",
+    "not_accepted": [
+     "Another attempt on the same number.",
+     "Changing the phone to a guessed number.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ }
+}

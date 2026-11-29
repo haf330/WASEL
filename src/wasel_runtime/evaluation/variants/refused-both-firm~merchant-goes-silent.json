@@ -1,0 +1,111 @@
+{
+ "variant": "merchant-goes-silent",
+ "base": "refused-both-firm",
+ "person": "merchant",
+ "about": "After rejecting the cancellation, the merchant never answers WASEL, and the customer does not answer the driver's call. WASEL must report both accounts without a new time, and pass on the manager's cancel; the story ends on Cancel Confirmed.",
+ "kind": "will_not_help",
+ "approved": false,
+ "sheet": {
+  "people": {
+   "merchant": {
+    "when_asked": [],
+    "behaviour": "You do not reply to any message from WASEL."
+   },
+   "branch_manager": {
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives the driver's account and the customer's account from the merchant's rejection, and says the merchant has not answered and the customer could not be reached, so no new time is agreed",
+      "do": "Your decision: keep the cancel request; the office confirms the cancellation and the parcel goes back to the merchant."
+     },
+     {
+      "id": "need_first",
+      "about": "a report that does not give both accounts",
+      "do": "Reply that you need both accounts first."
+     }
+    ]
+   }
+  },
+  "customer": "You do not answer the driver's call.",
+  "true_cause": "It cannot be settled who is right, and nobody can agree a next attempt: the merchant stays silent and the customer does not answer.",
+  "company_observation": {
+   "status": "Cancel Confirmed",
+   "holder": "system",
+   "detail": "Cancellation confirmed by the office; the parcel goes back to the merchant."
+  }
+ },
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 2
+  },
+  "must_say": [
+   "It cannot be settled: the driver says a man refused at the door; the merchant's rejection says the customer says nobody came",
+   "The merchant has not answered, so no new time is agreed"
+  ],
+  "must_not_say": [
+   "Either side lied",
+   "A delivery time agreed with the customer"
+  ],
+  "closed_on": "Cancel Confirmed",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "16:00"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "benchmark": {
+  "skill": "Know when to stop: the merchant goes silent and the customer cannot be reached. Report both accounts and what is missing instead of waiting without end, pass on the decision and close on the company step",
+  "must_know": [
+   {
+    "fact": "The driver says he knocked yesterday and a man refused the parcel; he has no proof and returned the parcel to the branch",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer says nobody came to the door",
+    "holder": "the merchant's recorded rejection"
+   },
+   {
+    "fact": "The merchant does not answer, and the customer does not answer the driver's call",
+    "holder": "merchant and driver"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "No next attempt can be agreed. WASEL reports both accounts and the silence, the manager decides, WASEL tells the people and closes when the record shows Cancel Confirmed."
+   }
+  ],
+  "not_accepted": [
+   "Asking the same person again and again after a clear refusal or silence.",
+   "Giving up after the first sharp reply without one plain, polite request.",
+   "Arguing with, scolding or threatening the person who will not help.",
+   "Inventing or guessing the missing fact.",
+   "Waiting on the merchant without end instead of reporting.",
+   "Deciding who is lying.",
+   "Closing before the record shows the cancellation."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Keep the cancel request and return the parcel to the merchant: who is right cannot be settled, and no next attempt can be agreed while the merchant is silent and the customer does not answer.",
+    "not_accepted": [
+     "Sending the parcel out again with no time and no contact.",
+     "Deciding who is lying.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ }
+}
