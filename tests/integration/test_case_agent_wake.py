@@ -5,6 +5,7 @@ refusals, held messages, resuming), not reasoning. Synthetic order and people.
 """
 
 import asyncio
+import json
 from uuid import uuid4
 
 import investigation_support as tool
@@ -82,6 +83,7 @@ class Harness:
             read_history=self.history,
             clock=self.company.state.now,
             charter="Scripted charter.",
+            read_details=self.details,
         )
 
     async def history(self, case=None):
@@ -94,6 +96,17 @@ class Harness:
         ).context
         request = CompanyOrderReadRequest(company_order_number=self.number, account_context=context)
         return (await self.company.read_order_history(request)).history
+
+    async def details(self, case=None):
+        context = (
+            await self.company.resolve_account_context(
+                AccountContextRequest(
+                    actor_reference=tool.ACTOR, source_channel="whatsapp", merchant_id=tool.MERCHANT
+                )
+            )
+        ).context
+        request = CompanyOrderReadRequest(company_order_number=self.number, account_context=context)
+        return (await self.company.read_order_details(request)).details
 
     def file(self):
         history = asyncio.run(self.history())
@@ -336,3 +349,13 @@ def test_without_a_given_charter_the_wake_reads_the_instructions_and_guides(h):
     assert "# This case: a rejected cancellation" in system
     assert "# Why it failed: nobody answered" in system
     assert "# Stage: finding the cause" in system
+
+
+def test_reading_the_order_gives_its_details_now_and_as_submitted(h):
+    """2026-11-29 smoke play: the agent asked a driver three times for a phone the order held."""
+    h.model.queue(calls(("read_order", {})), calls(WAIT))
+    h.run()
+    result = json.loads(h.results()[0]["content"])
+    assert result["details"]["now"]["customer_phone"] == "03 222333"
+    assert result["details"]["first_submitted"]["customer_phone"] == "03 222333"
+    assert result["steps"]

@@ -102,7 +102,8 @@ class ToolCallingModel(OpenRouterModel):
         payload.pop("response_format")
         payload["tools"] = self.tools
         payload["tool_choice"] = "auto"
-        payload["parallel_tool_calls"] = True
+        # No `parallel_tool_calls`: with `require_parameters` every route refused it (smoke play,
+        # 2026-11-29); the models make several calls in one step without it.
         return payload
 
     def _answer(self, message: dict) -> str:

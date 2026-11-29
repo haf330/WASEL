@@ -41,7 +41,21 @@ def send_key(wake_id: str, person: str, text: str) -> str:
 
 
 class Actions:
-    def __init__(self, *, store, messenger, case, history, file, now, reachable, wake_id, wake):
+    def __init__(
+        self,
+        *,
+        store,
+        messenger,
+        case,
+        history,
+        file,
+        now,
+        reachable,
+        wake_id,
+        wake,
+        read_details=None,
+    ):
+        self.read_details = read_details
         self.store, self.messenger, self.case = store, messenger, case
         self.history, self.file, self.now = history, file, now
         self.reachable = {r.recipient_reference: (role, r) for role, r in reachable}
@@ -90,7 +104,20 @@ class Actions:
         return await getattr(self, name)(call)
 
     async def read_order(self, call):
-        return {"steps": [s.model_dump(mode="json") for s in self.file.steps]}
+        """The steps, and the order's details now and as first submitted. A record can be
+        wrong; a difference between the two shows where a wrong value came from."""
+        found = await self.read_details(self.case) if self.read_details else None
+        details = "not available"
+        if found is not None:
+            details = {
+                "now": found.current.model_dump(mode="json", exclude_none=True),
+                "first_submitted": (
+                    found.originally_submitted.model_dump(mode="json", exclude_none=True)
+                    if found.originally_submitted
+                    else "not saved"
+                ),
+            }
+        return {"steps": [s.model_dump(mode="json") for s in self.file.steps], "details": details}
 
     async def read_earlier_cases(self, call):
         return {"earlier_cases": list(self.file.earlier_cases) or "none"}

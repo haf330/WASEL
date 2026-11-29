@@ -533,9 +533,12 @@ with built-in tool calling, at high reasoning effort. It uses the investigator's
 (OpenAI, then Azure, then Claude Haiku). Each request sends the 15 tools with `$ref`s written
 out and length caps removed, `tool_choice: auto`, and no single-answer format. A reply may hold
 text, tool calls or both; arguments that are not readable JSON go back to the agent as an
-error; an empty reply is a model failure. OpenRouter's public endpoint list (checked
+error; an empty reply is a model failure. `parallel_tool_calls` is not sent: every route
+refused it under `require_parameters` (first smoke play, 2026-11-29). OpenRouter's public endpoint list (checked
 2026-11-29) shows all three routes accept tools and reasoning. It is not wired into the
-service, and no real call has been made yet. Tests: `tests/unit/test_case_agent_model.py`
+service. One paid smoke play ran on 2026-11-29 (`no-answer-bad-hour`, about USD 0.01);
+it found that `read_order` gave only the steps, so `CaseWake(read_details=...)` now passes the
+order's current and first-submitted details to it. Tests: `tests/unit/test_case_agent_model.py`
 (mocked HTTP).
 
 ## Company reads

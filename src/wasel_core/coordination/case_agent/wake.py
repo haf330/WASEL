@@ -64,9 +64,24 @@ class WakeResult(Record):
 
 
 class CaseWake:
-    def __init__(self, *, store, messenger, model, policy, read_history, clock, charter=None):
+    def __init__(
+        self,
+        *,
+        store,
+        messenger,
+        model,
+        policy,
+        read_history,
+        clock,
+        charter=None,
+        read_details=None,
+    ):
         self.store, self.messenger, self.model, self.policy = store, messenger, model, policy
         self.read_history, self.clock, self.charter = read_history, clock, charter
+        # The order's current and first-submitted details (customer, phone, address) for
+        # `read_order`; the 2026-11-29 smoke play asked a driver three times for a phone the
+        # order already held.
+        self.read_details = read_details
 
     def _trace(self, case, kind, **data):
         self.store.trace(case, kind, self.clock(), **data)
@@ -185,6 +200,7 @@ class CaseWake:
                 reachable=people,
                 wake_id=wake_id,
                 wake=state,
+                read_details=self.read_details,
             )
             for call in turn.calls:
                 result = await self._one(case, wake_id, call, gates, actions, held=fresh)

@@ -70,6 +70,7 @@ def test_the_request_carries_the_tools_at_high_effort(monkeypatch):
     turn, _ = step(handler, monkeypatch)
     body = seen[0]
     assert "response_format" not in body and body["tool_choice"] == "auto"
+    assert "parallel_tool_calls" not in body
     assert body["reasoning"] == {"effort": "high"}
     assert body["provider"]["only"] == ["openai"] and body["provider"]["require_parameters"]
     names = [t["function"]["name"] for t in body["tools"]]
