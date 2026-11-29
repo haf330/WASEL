@@ -71,7 +71,8 @@ by side: the shop owner, the driver, the branch manager and branch staff. Write 
 chat lights up when the agent writes to that person, and a line above the chats says what to
 try next. Three stories start with one click: place an order, a late parcel, and a cancel the
 company refused. **Handle now**, **+1 hour** and **+1 day** move the pretend company along;
-**Start fresh** gives you a clean shop. Below the chats, "What happened in your shop" lists
+**Start fresh** asks first, then gives you a clean shop. The story you started is marked
+**Playing**. Below the chats, "What happened in your shop" lists
 the company's steps and the agent's cases, each with a link to its case page.
 
 On the hosted service the shop sits in a pretend company shaped like the real one: 7 branches

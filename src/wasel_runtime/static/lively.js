@@ -251,7 +251,7 @@
                 opacity: 0.2,
               },
             ],
-            { duration: 850, easing: "ease-in", fill: "forwards" },
+            { duration: 850, easing: "cubic-bezier(.77,0,.175,1)", fill: "forwards" },
           );
         } else {
           el.classList.add("closing");

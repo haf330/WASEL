@@ -142,7 +142,7 @@ border:1px solid var(--edge);border-radius:999px;background:var(--paper);color:v
 box-shadow:var(--raised-sm);display:inline-flex;align-items:center;gap:.4rem}
 button:hover{box-shadow:var(--raised);transform:translateY(-1px)}
 button:active,button[aria-pressed='true']{box-shadow:var(--inset);
-  transform:translateY(0) scale(.98)}
+  transform:translateY(0) scale(.97)}
 button.primary{background:var(--primary);color:#fff;border-color:var(--primary)}
 button.primary:hover{background:#305447}
 button[aria-busy='true']{cursor:progress;color:var(--muted);box-shadow:var(--inset)}
@@ -258,7 +258,7 @@ html:not(.calm) button{transition:box-shadow .18s var(--ease),transform .18s var
 html:not(.calm) button[aria-busy='true']::before{animation:spin .8s linear infinite}
 html:not(.calm) .case-filters a{transition:box-shadow .2s var(--ease),color .2s}
 @keyframes spin{to{transform:rotate(360deg)}}
-html:not(.calm) .closing{animation:closing .9s ease-in forwards}
+html:not(.calm) .closing{animation:closing .9s var(--ease) forwards}
 html:not(.calm) .bump{animation:pop .7s ease-out}
 html:not(.calm) .moment{animation:moment 2.4s ease-out}
 @keyframes closing{0%{box-shadow:0 0 0 0 #35604980}40%{box-shadow:0 0 0 6px #35604940}

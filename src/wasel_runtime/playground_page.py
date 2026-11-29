@@ -29,20 +29,34 @@ vertical-align:baseline;margin:0 .1rem}
 .pg-pick{display:flex;gap:8px;align-items:center}
 .pg-stories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}
 .pg-story{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
-padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+padding:14px 16px;display:flex;flex-direction:column;gap:6px;outline:2px solid transparent;
+outline-offset:-2px}
+.pg-story[aria-current]{outline-color:var(--accent)}
 .pg-story h3{margin:0;font-size:15.5px;display:flex;gap:.55rem;align-items:center}
+.pg-story .on{display:none;margin-left:auto;padding:0 .55rem;border-radius:999px;
+background:var(--accent-soft);color:var(--accent-ink);font-size:12px;font-weight:800;
+line-height:1.4rem}
+.pg-story[aria-current] .on{display:inline-block}
 .pg-story .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:999px;
 box-shadow:var(--inset);font-size:13px;color:var(--accent-ink);font-weight:800;flex:none}
 .pg-story p{margin:0;color:var(--muted);font-size:13.5px}
 .pg-story button{margin-top:auto;align-self:flex-start}
 .pg-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 14px;
 border-radius:var(--radius);box-shadow:var(--inset);margin-bottom:14px}
-.pg-guide{flex:1 1 380px;display:flex;gap:.6rem;align-items:center;font-weight:650;margin:0}
+.pg-guide{flex:1 1 380px;display:flex;gap:.6rem;align-items:center;font-weight:650;margin:0;
+font-size:15.5px;text-wrap:pretty}
 .pg-guide .icon{color:var(--accent);flex:none}
-.pg-clock{font-variant-numeric:tabular-nums;font-weight:750;white-space:nowrap}
+.pg-time{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pg-time .lbl{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+color:var(--label)}
+.pg-clock{font-variant-numeric:tabular-nums;font-weight:750;white-space:nowrap;margin-right:4px}
 .pg-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#pg-fresh{color:var(--muted);border-style:dashed;margin-left:6px}
 .pg-status{flex-basis:100%;min-height:1.2em;font-size:13px;margin:0;color:var(--muted)}
+.pg-status:empty{display:none}
 .pg-status.wrong{color:var(--red);font-weight:650}
+.pg-note{display:flex;gap:.5rem;align-items:center;margin:8px 0 0;font-size:13.5px;
+color:var(--amber);font-weight:650}
 .pg-threads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .pg-thread{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
 display:flex;flex-direction:column;min-width:0;outline:2px solid transparent;
@@ -63,6 +77,14 @@ color:var(--ink);font-size:12px;font-weight:800;line-height:1.4rem}
 .pg-thread .new:empty{display:none}
 .pg-log{height:300px;overflow-y:auto;padding:6px 14px 10px;display:flex;flex-direction:column;
 gap:8px;box-shadow:var(--inset);margin:0 10px;border-radius:14px}
+.pg-log:has(>.pg-empty:only-child){height:150px}
+html:not(.calm) .pg-log{transition:height .25s var(--ease)}
+html:not(.calm) .pg-msg.in{animation:pg-in .22s var(--ease) both}
+@keyframes pg-in{from{opacity:0;transform:translateY(6px)}}
+html:not(.calm) .pg-events li.in{animation:pg-in .22s var(--ease) both}
+html:not(.calm) .pg-typing{animation:pg-in .22s var(--ease) both,
+pg-wait 1.6s ease-in-out .22s infinite alternate}
+@keyframes pg-wait{to{opacity:.55}}
 .pg-msg{max-width:88%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;
 overflow-wrap:anywhere;font-size:14px}
 .pg-msg.wasel{align-self:flex-start;background:var(--paper);box-shadow:var(--raised-sm);
@@ -199,7 +221,8 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
             "<button type='submit'>Open</button></form>"
         )
     stories = "".join(
-        f"<article class='pg-story'><h3><span class='n'>{n}</span>{escape(title)}</h3>"
+        f"<article class='pg-story' data-story='{key}'><h3><span class='n'>{n}</span>"
+        f"{escape(title)}<span class='on'>Playing</span></h3>"
         f"<p>{escape(text)}</p><button type='button' class='{'primary' if n == 1 else ''}' "
         f"data-start='{key}'>{escape(label)}</button></article>"
         for n, (key, title, text, label) in enumerate(STORIES, start=1)
@@ -207,8 +230,8 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
     note = (
         ""
         if coordination
-        else "<p class='pg-status wrong'>The coordination agent is off in this service, so "
-        "stories 2 and 3 are recorded in the simulator only.</p>"
+        else f"<p class='pg-note'>{icon('triangle-alert')}The coordination agent is off in this "
+        "service, so stories 2 and 3 are recorded in the simulator only.</p>"
     )
     cast = shop.people()
     threads = "".join(
@@ -230,11 +253,14 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
         f"<section class='pg-stories' aria-label='Stories to try'>{stories}</section>"
         "<div class='pg-bar'><p class='pg-guide' id='pg-guide' aria-live='polite'>"
         f"{icon('circle-help')}<span id='pg-guide-text'></span></p>"
+        "<div class='pg-time' role='group' aria-label='Shop time'>"
+        "<span class='lbl'>Shop time</span>"
         "<span class='pg-clock' id='pg-clock' title='Simulator time'></span>"
         "<div class='pg-controls'><button type='button' id='pg-run'>Handle now</button>"
         "<button type='button' data-hours='1'>+1 hour</button>"
         "<button type='button' data-hours='24'>+1 day</button>"
-        "<button type='button' id='pg-fresh'>Start fresh</button></div>"
+        f"<button type='button' id='pg-fresh'>{icon('rotate-ccw')}Start fresh</button>"
+        "</div></div>"
         "<p class='pg-status' id='pg-status' role='status'></p></div>"
         f"<div class='pg-threads'>{threads}</div>"
         "<div class='pg-lower'><section class='pg-card' aria-labelledby='pg-events-title'>"
@@ -260,8 +286,21 @@ const threads = {};  // by role; a role's person (the driver) may change between
 for (const box of document.querySelectorAll(".pg-thread"))
   threads[box.dataset.role] = {box, log: box.querySelector(".pg-log"),
     badge: box.querySelector(".new"), who: box.querySelector(".who"),
-    text: box.querySelector("textarea"), sender: box.dataset.sender || null, key: "", seen: null};
-let busy = false, view = null, working = null, wasel = 0;
+    text: box.querySelector("textarea"), sender: box.dataset.sender || null, key: "", seen: null,
+    drawn: null};
+let busy = false, view = null, working = null, wasel = 0, eventsDrawn = null;
+// The story being played, kept for this tab only; the page works the same without it.
+const remember = (key, value) => { try {
+  if (value === undefined) return sessionStorage.getItem(key);
+  if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value);
+} catch (error) { return null; } };
+function playing(story) {
+  if (story !== undefined) remember("pg-story:" + SHOP.shop, story);
+  const now = remember("pg-story:" + SHOP.shop);
+  for (const card of document.querySelectorAll(".pg-story"))
+    card.toggleAttribute("aria-current", card.dataset.story === now);
+}
+playing();
 function status(message, wrong) {
   // Order numbers as people say them (the simulator's "SIM-…-000001" is "#000001").
   $("pg-status").textContent = (message || "").replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1");
@@ -310,13 +349,17 @@ function drawThread(t, thread) {
   const key = JSON.stringify(thread.messages) + typing;
   if (key === t.key) return;
   t.key = key; t.log.textContent = "";
+  // Only messages that arrived since the last drawing fade in; the first drawing is still.
+  const before = t.drawn === null ? thread.messages.length : t.drawn;
+  t.drawn = thread.messages.length;
   if (!thread.messages.length && !typing) t.log.append(node("p", thread.role === "Shop owner"
     ? "Nothing yet. Pick a story above, or press New order below."
     : !thread.sender ? "A story's order goes to the driver of the route covering the "
       + "customer's area. That driver's chat appears here."
     : "Nothing yet. The agent writes here when it needs this person.", "pg-empty"));
-  for (const entry of thread.messages) {
-    const box = document.createElement("div"); box.className = "pg-msg " + entry.who;
+  for (const [index, entry] of thread.messages.entries()) {
+    const box = document.createElement("div");
+    box.className = "pg-msg " + entry.who + (index >= before ? " in" : "");
     const lines = entry.text.split("\\n");
     if (entry.who === "wasel" && lines.length > 1)
       box.append(node("span", lines[0], "label"),
@@ -364,8 +407,11 @@ function side() {
   $("pg-clock").textContent = short(p.simulator_time);
   const events = $("pg-events"); events.textContent = "";
   if (!view.events.length) events.append(node("li", "Nothing yet."));
-  for (const e of [...view.events].reverse()) {
+  const shown = eventsDrawn === null ? view.events.length : eventsDrawn;
+  eventsDrawn = view.events.length;
+  for (const [index, e] of view.events.map((e, i) => [i, e]).reverse()) {
     const li = document.createElement("li"); const at = node("time", short(e.at));
+    if (index >= shown) li.className = "in";
     at.dateTime = e.at; const text = node("span", e.text + " ");
     if (e.case) {
       const a = node("a", "Open the case"); a.href = "/operations/cases/" + e.case;
@@ -430,12 +476,18 @@ for (const b of document.querySelectorAll("[data-hours]"))
   b.onclick = () => act("/test-chat/control", {action: "advance", hours: Number(b.dataset.hours)},
     "Moving the clock…");
 $("pg-fresh").onclick = async () => {
+  if (!confirm("Start fresh? You get a new shop; the chats and orders here are cleared."))
+    return;
   status("Starting fresh…");
-  try { await post("/operations/playground/fresh", {}); location.reload(); }
+  try {
+    await post("/operations/playground/fresh", {}); remember("pg-story:" + SHOP.shop, null);
+    location.reload();
+  }
   catch (error) { status(error.message, true); }
 };
 for (const b of document.querySelectorAll("[data-start]")) b.onclick = () => {
   const story = b.dataset.start;
+  playing(story);
   if (story === "order") return say("Shop owner", "menu", {menu: "order"});
   return act("/test-chat/control", {action: "scenario", name: story}, "Setting up the story…",
     story === "late" ? "Driver" : "Shop owner");
