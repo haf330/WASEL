@@ -272,7 +272,15 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
     app = create_app(service, secret=SECRET, channel=channel, manage=False, test_chat=True)
     local = TestClient(app, base_url="http://127.0.0.1:8780", client=("127.0.0.1", 5))
     page = local.get("/operations/playground").text
-    for part in ("Your move", "id='pg-steps'", "id='pg-end'", "class='pg-meter'", "Your turn"):
+    for part in (
+        "Your move",
+        "id='pg-steps'",
+        "id='pg-end'",
+        "class='pg-meter'",
+        "Your turn",
+        "Take the tour",
+        "role='dialog' aria-modal='true'",
+    ):
         assert part in page
     assert page.count("data-start=") == 3 + 8 and "Surprise me" in page
     assert "__ICONS__" not in page and "__SITUATIONS__" not in page

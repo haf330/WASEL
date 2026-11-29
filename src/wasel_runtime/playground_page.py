@@ -213,6 +213,37 @@ font-size:11.5px;font-weight:800;line-height:1.35rem;pointer-events:none}
 .pg-brief:empty{display:none}
 .pg-brief b{color:var(--accent-ink)}
 @media(max-width:1100px){.pg-stories,.pg-move{grid-template-columns:1fr}}
+.pg-tour-open{margin-left:auto}
+.pg-tour[hidden]{display:none}
+.pg-tour-block{position:fixed;inset:0;z-index:40}
+.pg-tour-hole{position:fixed;z-index:41;border-radius:20px;pointer-events:none;
+box-shadow:0 0 0 200vmax rgba(14,26,20,.7),0 0 0 3px var(--accent)}
+.pg-tour-hole.none{box-shadow:0 0 0 200vmax rgba(14,26,20,.7)}
+/* The spotlight jumps between parts: a moving 200vmax shadow did not always repaint. */
+.pg-tour-card{position:fixed;z-index:42;box-sizing:border-box;width:min(380px,calc(100vw - 24px));
+padding:18px 18px 14px;border-radius:18px;background:var(--paper);color:var(--ink);
+box-shadow:0 16px 48px rgba(10,20,15,.45),0 2px 6px rgba(10,20,15,.25)}
+.pg-tour-card:focus{outline:none}
+html:not(.calm) .pg-tour-card.in{animation:pg-tour-in .22s cubic-bezier(.23,1,.32,1) both}
+@keyframes pg-tour-in{from{opacity:0;transform:translateY(6px) scale(.97)}}
+.pg-tour-card .tour-count{margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:.08em;
+text-transform:uppercase;color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.pg-tour-card h2{margin:0 0 6px;font-size:18px;letter-spacing:-.01em;text-transform:none;
+color:var(--ink)}
+.pg-tour-card p.text{margin:0;color:var(--muted);font-size:14.5px;line-height:1.5;
+text-wrap:pretty}
+.pg-tour-dots{display:flex;gap:5px;margin:14px 0 12px}
+.pg-tour-dots i{width:7px;height:7px;border-radius:99px;background:var(--lo)}
+.pg-tour-dots i.on{background:var(--accent);width:18px}
+html:not(.calm) .pg-tour-dots i{transition:width .2s cubic-bezier(.23,1,.32,1),background-color .2s}
+.pg-tour-row{display:flex;gap:8px;align-items:center}
+.pg-tour-row .skip{border:0;box-shadow:none;background:none;color:var(--muted);padding:6px 4px;
+font-weight:650}
+.pg-tour-row .skip:hover{box-shadow:none;transform:none;text-decoration:underline}
+.pg-tour-row .gap{flex:1}
+.pg-tour-row button[hidden]{display:none}
+@media(max-width:700px){.pg-tour-card{left:12px!important;right:12px;bottom:12px;top:auto!important;
+width:auto}}
 @media(max-width:900px){.pg-threads,.pg-lower{grid-template-columns:1fr}.pg-log{height:260px}}
 """
 
@@ -507,7 +538,9 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
         f"invented shop.{branch} Play every person in it, chapter by chapter: follow the "
         "hints or write whatever you like, and watch the agent coordinate. Its replies are "
         "real language model calls, so they take a few seconds.</p></div>"
-        f"{picker}<span class='pg-score' id='pg-score' aria-live='polite'></span></div>{note}"
+        f"{picker}<span class='pg-score' id='pg-score' aria-live='polite'></span>"
+        f"<button type='button' class='pg-tour-open' id='pg-tour-open'>{icon('circle-help')}"
+        f"Take the tour</button></div>{note}"
         f"<section class='pg-stories' aria-label='Chapters'>{stories}</section>"
         f"{library}<section class='pg-end' id='pg-end' hidden aria-live='polite'></section>"
         "<section class='pg-move'><div class='pg-card pg-yours'>"
@@ -537,6 +570,15 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
         "<h2 id='pg-orders-title'>Your shop's orders</h2><ul class='pg-orders' id='pg-orders'>"
         "</ul><dl class='pg-facts' id='pg-facts'></dl></section></div>"
         "<p class='pg-company' id='pg-company'></p></main>"
+        "<div class='pg-tour' id='pg-tour' hidden><div class='pg-tour-block'></div>"
+        "<div class='pg-tour-hole' id='pg-tour-hole'></div>"
+        "<div class='pg-tour-card' id='pg-tour-card' role='dialog' aria-modal='true' "
+        "aria-labelledby='pg-tour-title' aria-describedby='pg-tour-text' tabindex='-1'>"
+        "<p class='tour-count' id='pg-tour-count'></p><h2 id='pg-tour-title'></h2>"
+        "<p class='text' id='pg-tour-text'></p><div class='pg-tour-dots' id='pg-tour-dots'></div>"
+        "<div class='pg-tour-row'><button type='button' class='skip' id='pg-tour-skip'>Skip tour"
+        "</button><span class='gap'></span><button type='button' id='pg-tour-back'>Back</button>"
+        "<button type='button' class='primary' id='pg-tour-next'>Next</button></div></div></div>"
         + SCRIPT.replace("__TOKEN__", _js(token))
         .replace("__SHOP__", _js(data))
         .replace("__ICONS__", _js({name: icon(name) for name in JOURNEY_ICONS}))
@@ -1023,6 +1065,127 @@ function surprise() {
   card.querySelector("[data-start]").click();
 }
 $("pg-surprise").onclick = surprise;
+// The tour (owner, 2026-11-29): dims the page and lights one part at a time. Short (a welcome
+// and five steps), shown once per browser, replayed from "Take the tour"; a step whose part is
+// missing is skipped; the dimmed page cannot be clicked; focus stays in the tour card, Escape
+// closes it and focus returns to where it was.
+const TOUR = [
+  {title: "Welcome to the playground", text: "You run an invented shop and play every person "
+    + "in it: the shop owner, the driver, the branch manager and staff. The agent coordinates "
+    + "them through WhatsApp. This tour takes about 30 seconds."},
+  {at: ".pg-stories", title: "Start with a chapter", text: "Three short chapters walk you "
+    + "through what the agent does. Their steps tick off only when they really happen in your "
+    + "shop."},
+  {at: ".pg-yours", title: "Your move", text: "This card always says what to do next and who "
+    + "you are right now. Reply ideas fill the message box for you to edit, or write anything "
+    + "you like."},
+  {at: ".pg-threads", title: "One chat per person", text: "Each box is one person's WhatsApp "
+    + "chat. The chat the agent is waiting on shows Your turn. The agent's replies are real "
+    + "model calls, so they take a few seconds."},
+  {at: ".pg-bar", title: "Move the clock", text: "The pretend company keeps its own time. Press "
+    + "+1 hour or +1 day to see what the agent does when nobody answers. Start fresh gives you "
+    + "a clean shop."},
+  {at: ".pg-extra", title: "More to try", text: "Eight more situations sit in this menu, "
+    + "including two where you try to trick the agent. Surprise me picks one for you."},
+];
+const TOUR_SEEN = "pg-tour-seen";
+const keep = (key, value) => { try {
+  if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value);
+} catch (error) { return null; } };
+let tourAt = -1, tourBack = null, tourSteps = [];
+function tourPlace() {
+  if (tourAt < 0) return;
+  const step = tourSteps[tourAt], hole = $("pg-tour-hole"), card = $("pg-tour-card");
+  const target = step.at && document.querySelector(step.at);
+  const pad = 8;
+  if (!target) {
+    hole.classList.add("none");
+    Object.assign(hole.style, {top: innerHeight / 2 + "px", left: innerWidth / 2 + "px",
+      width: "0px", height: "0px"});
+    Object.assign(card.style, {top: Math.max(12, (innerHeight - card.offsetHeight) / 2) + "px",
+      left: Math.max(12, (innerWidth - card.offsetWidth) / 2) + "px"});
+    return;
+  }
+  hole.classList.remove("none");
+  const r = target.getBoundingClientRect();
+  const h = card.offsetHeight, w = card.offsetWidth, gap = 14;
+  const top = Math.max(r.top - pad, 4);
+  let bottom = Math.min(r.bottom + pad, innerHeight - 4), y = bottom + gap;
+  if (y + h > innerHeight - 12) y = top - gap - h;
+  // No room below or above (a phone, or a part taller than the screen): the card sits at the
+  // bottom and the light stops above it.
+  if (innerWidth <= 700 || y < 12) {
+    y = innerHeight - h - 12; bottom = Math.min(bottom, y - 10);
+  }
+  Object.assign(hole.style, {top: top + "px", left: r.left - pad + "px",
+    width: r.width + pad * 2 + "px", height: Math.max(bottom - top, 0) + "px"});
+  const x = Math.min(Math.max(12, r.left), innerWidth - w - 12);
+  Object.assign(card.style, {top: y + "px", left: x + "px"});
+}
+// Bring a part into view with room for the card under it. An instant jump: smooth scrolling
+// did not always run, and queued smooth scrolls overshot.
+function tourReveal(target) {
+  const r = target.getBoundingClientRect(), phone = innerWidth <= 700;
+  if (r.top >= (phone ? 12 : 70) && r.bottom <= innerHeight - (phone ? 300 : 240)) return;
+  const room = innerHeight - 300;
+  scrollTo(0, Math.max(0, scrollY + r.top - (phone ? 16 : r.height < room ? 110 : 20)));
+}
+function tourShow(i) {
+  tourAt = i;
+  const step = tourSteps[i], card = $("pg-tour-card");
+  $("pg-tour-count").textContent = (i + 1) + " of " + tourSteps.length;
+  $("pg-tour-title").textContent = step.title;
+  $("pg-tour-text").textContent = step.text;
+  const dots = $("pg-tour-dots"); dots.textContent = "";
+  tourSteps.forEach((_, n) => dots.append(node("i", "", n === i ? "on" : "")));
+  $("pg-tour-back").hidden = i === 0;
+  const last = i === tourSteps.length - 1;
+  $("pg-tour-next").textContent = i === 0 ? "Show me" : last
+    ? (J.done.length || J.chapter ? "Done" : "Start chapter 1") : "Next";
+  $("pg-tour-skip").textContent = last ? "Close" : "Skip tour";
+  const target = step.at && document.querySelector(step.at);
+  if (target) tourReveal(target);
+  card.classList.remove("in"); void card.offsetWidth; card.classList.add("in");
+  tourPlace();
+  card.focus({preventScroll: true});
+}
+function tourStart() {
+  tourSteps = TOUR.filter(s => !s.at || document.querySelector(s.at));
+  tourBack = document.activeElement;
+  $("pg-more").open = false;
+  $("pg-tour").hidden = false;
+  tourShow(0);
+}
+function tourEnd(startChapter) {
+  if (tourAt < 0) return;
+  tourAt = -1; keep(TOUR_SEEN, "1"); $("pg-tour").hidden = true;
+  if (startChapter) CARDS[0].querySelector("button").click();
+  else if (tourBack && tourBack.focus) tourBack.focus({preventScroll: true});
+}
+$("pg-tour-open").onclick = tourStart;
+$("pg-tour-skip").onclick = () => tourEnd(false);
+$("pg-tour-back").onclick = () => { if (tourAt > 0) tourShow(tourAt - 1); };
+$("pg-tour-next").onclick = () => {
+  if (tourAt < tourSteps.length - 1) return tourShow(tourAt + 1);
+  tourEnd(!(J.done.length || J.chapter));
+};
+document.addEventListener("keydown", (e) => {
+  if (tourAt < 0) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); tourEnd(false); }
+  else if (e.key === "ArrowRight") $("pg-tour-next").click();
+  else if (e.key === "ArrowLeft" && tourAt > 0) tourShow(tourAt - 1);
+  else if (e.key === "Tab") {
+    const parts = [...$("pg-tour-card").querySelectorAll("button:not([hidden])")];
+    const first = parts[0], last = parts[parts.length - 1], now = document.activeElement;
+    if (e.shiftKey && (now === first || now === $("pg-tour-card"))) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && now === last) { e.preventDefault(); first.focus(); }
+  }
+}, true);
+addEventListener("resize", tourPlace);
+addEventListener("scroll", tourPlace, {passive: true});
+if (!keep(TOUR_SEEN)) setTimeout(tourStart, 600);
+
 // The situations menu closes after a pick, on a click outside it and on Escape.
 const more = $("pg-more");
 for (const card of SITS)
