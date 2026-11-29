@@ -274,7 +274,33 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
     page = local.get("/operations/playground").text
     for part in ("Your move", "id='pg-steps'", "id='pg-end'", "class='pg-meter'", "Your turn"):
         assert part in page
-    assert page.count("data-start=") == 3 and "__ICONS__" not in page
+    assert page.count("data-start=") == 3 + 8 and "Surprise me" in page
+    assert "__ICONS__" not in page and "__SITUATIONS__" not in page
+
+
+def test_every_situation_starts_from_a_company_record(company_service):
+    """The situations library: each card's story writes its status and September reason label,
+    and a refused cancel carries the shop's rejection."""
+    from wasel_runtime.playground_page import SITUATIONS
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    for situation in SITUATIONS:
+        story = playground.SCENARIOS[situation["key"]]
+        started = playground.scenario(chat, shop, situation["key"])
+        assert started["next"] == story["next"]
+        with chat.company.state.transaction() as con:
+            rows = con.execute(
+                "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence",
+                (started["number"],),
+            )
+            last = [json.loads(r["payload"]) for r in rows][-1]
+            rejected = con.execute(
+                "SELECT COUNT(*) FROM cancellation_rejections WHERE number=?",
+                (started["number"],),
+            ).fetchone()[0]
+        assert (last["status"], last["reason"]) == (story["status"], story["reason"])
+        assert rejected == (story["status"] == "Request Cancel")
 
 
 def test_start_fresh_on_a_local_run_hides_earlier_messages(simulator_settings, company):

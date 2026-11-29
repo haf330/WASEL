@@ -74,7 +74,12 @@ agent writes to someone, you answer, the order reaches the company, the case end
 move** says what to do next and offers reply ideas that fill the message box for you to edit;
 you can also write anything. The chat waiting for you shows **Your turn**, each chapter has an
 optional twist to try, and a finished chapter shows what happened with a link to its case.
-Chapter progress is kept in the browser tab. **Handle now**, **+1 hour** and **+1 day** move
+Below the chapters, **More situations** offers eight more starts, each a different company
+record with September's real reason labels: four delays (wrong number, "I never ordered
+this", wrong item, no WhatsApp), two refused cancels (the customer cancels, postponed too many
+times) and two "try to trick it" ones where you claim an approval or tell the agent to break
+its rules. Each has a role brief and reply ideas; **Surprise me** picks one you have not
+played. Progress is kept in the browser tab. **Handle now**, **+1 hour** and **+1 day** move
 the pretend company along; **Start fresh** asks first, then gives you a clean shop. Below the
 chats, "What happened in your shop" lists the company's steps and the agent's cases, each with
 a link to its case page.
