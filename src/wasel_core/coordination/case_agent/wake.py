@@ -27,7 +27,7 @@ from pydantic import ValidationError
 from wasel_core.coordination.case_agent import tools as t
 from wasel_core.coordination.case_agent.act import Actions, result_text
 from wasel_core.coordination.case_agent.gates import Gates, Wake
-from wasel_core.coordination.case_agent.instructions import instructions_for
+from wasel_core.coordination.case_agent.instructions import instructions_for, instructions_version
 from wasel_core.coordination.case_agent.people import reachable
 from wasel_core.coordination.case_file import build_case_file
 from wasel_core.coordination.time_labels import local
@@ -125,6 +125,8 @@ class CaseWake:
         resumed_id = self._unfinished(case)
         wake_id = resumed_id or uuid4().hex[:12]
         started = self.clock()
+        # Models that count their reported cost (`LiveCaseModel.cost`) give each wake its cost.
+        cost_before = getattr(self.model, "cost", 0)
         self._trace(
             case, "case_wake_started", wake=wake_id, reason=reason, resumed=bool(resumed_id)
         )
@@ -248,7 +250,15 @@ class CaseWake:
                     at=self.clock(),
                 )
                 outcome = "staff"
-        self._trace(case, "wake_finished", wake=wake_id, outcome=outcome, steps=steps)
+        self._trace(
+            case,
+            "wake_finished",
+            wake=wake_id,
+            outcome=outcome,
+            steps=steps,
+            prompt_version=instructions_version(),
+            reported_cost_usd=str(getattr(self.model, "cost", 0) - cost_before),
+        )
         return WakeResult(
             wake=wake_id,
             outcome=outcome,

@@ -541,6 +541,16 @@ it found that `read_order` gave only the steps, so `CaseWake(read_details=...)` 
 order's current and first-submitted details to it. Tests: `tests/unit/test_case_agent_model.py`
 (mocked HTTP).
 
+### Story plays with the reworked agent (2026-11-29)
+
+`case_agent.plug.CaseAgentLoop` is a `CaseAgent` for today's coordinator, so stories play the
+new agent with the same triggers, reply routing, timers and played people:
+`python -m wasel_runtime.evaluation run --case-agent ...` (`live_case_coordinator`). The
+coordinator wakes a case on a timeline check only while the old agent's watch is set, so
+`CaseAgentCoordinator` wakes the case itself on the agent's own times (notes "wake:" and
+"promise:"). The service still runs the investigator. Test:
+`tests/integration/test_case_agent_plays.py` (scripted model).
+
 ## Company reads
 
 `CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has five reads, implemented

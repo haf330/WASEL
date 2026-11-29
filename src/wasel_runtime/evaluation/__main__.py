@@ -55,6 +55,11 @@ def parser() -> argparse.ArgumentParser:
         help="experiment: WASEL's saved order from the sheet, in the agent's order-details "
         "read (on-read) or also in its opening view (at-start); default off",
     )
+    run.add_argument(
+        "--case-agent",
+        action="store_true",
+        help="play the reworked case agent (loop rework) instead of the investigator",
+    )
     run.add_argument("--simulator-settings", type=Path, default=Path("examples/demo.toml"))
     run.add_argument(
         "--agent-settings", type=Path, default=Path("examples/coordination-decision.toml")

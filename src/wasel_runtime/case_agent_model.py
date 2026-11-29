@@ -6,21 +6,33 @@ OpenRouter, which turns each provider's tool calls into one format. Checked 2026
 OpenRouter's public endpoint list: all three routes accept `tools`, `tool_choice` and
 `reasoning`. The case agent runs at high reasoning effort (owner, 2026-11-28).
 
-Not wired into the service: step 5 runs it on its own for a smoke play.
+Not wired into the service. `live_case_coordinator` plugs it into today's coordinator for
+story plays (`python -m wasel_runtime.evaluation run --case-agent`).
 """
 
 import json
 import os
+from decimal import Decimal
+from pathlib import Path
 
 import httpx
 
 from wasel_core import tracing
+from wasel_core.coordination.case_agent.plug import CaseAgentCoordinator, CaseAgentLoop
 from wasel_core.coordination.case_agent.wake import ModelTurn, ToolCall
+from wasel_core.coordination.routing import ReplyRouter, RoutingDecision
+from wasel_core.domain.records import utc_now
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
-from wasel_runtime.coordination_agent import without_length_caps
+from wasel_runtime.coordination_agent import (
+    ROUTER_AGREEING_TRIES,
+    ROUTER_MAX_OUTPUT_TOKENS,
+    LiveCoordinationModel,
+    without_length_caps,
+)
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel, next_route_may_help
-from wasel_runtime.geography.settings import GeoSettings
+from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
+from wasel_runtime.geography.usage import UsageLedger
 
 CASE_AGENT_EFFORT = "high"
 
@@ -135,6 +147,12 @@ class LiveCaseModel:
         )
         self.limits, self.allowance, self.transport = settings.limits, allowance, transport
         self.last_context: EvaluationContext | None = None
+        self.cost = Decimal(0)  # reported cost of every call so far
+
+    def _count(self, context) -> None:
+        for event in context.events:
+            if event.get("kind") == "model" and event.get("reported_cost_usd"):
+                self.cost += Decimal(event["reported_cost_usd"])
 
     async def step(self, messages, tools) -> ModelTurn:
         key = os.environ.get("OPENROUTER_API_KEY")
@@ -142,6 +160,12 @@ class LiveCaseModel:
             raise DependencyFailure("missing_credentials")
         context = EvaluationContext(self.limits, self.allowance)
         self.last_context = context
+        try:
+            return await self._step(context, key, messages, tools)
+        finally:
+            self._count(context)
+
+    async def _step(self, context, key, messages, tools) -> ModelTurn:
         chat, specs = provider_messages(messages), provider_tools(tools)
         async with httpx.AsyncClient(
             trust_env=False, follow_redirects=False, transport=self.transport
@@ -166,3 +190,64 @@ class LiveCaseModel:
                     if number == len(self.endpoints) - 1 or not next_route_may_help(failure):
                         raise
         raise DependencyFailure("temporarily_unavailable", temporary=True)
+
+
+def live_case_coordinator(
+    store,
+    messaging,
+    company,
+    policy,
+    settings_path: Path,
+    *,
+    actor_reference: str,
+    clock=None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> CaseAgentCoordinator:
+    """Today's coordinator and reply router with the case agent plugged in (story plays).
+
+    The router is the investigator's (Luna, low reasoning, three agreeing tries); both it and
+    the case agent reserve every call in the settings' usage ledger."""
+    settings = load_geo_settings(settings_path)
+    if settings.pricing_checked_at is None or not settings.provider_terms_checked:
+        raise ValueError("coordination model pricing and provider terms must be verified")
+    if not os.environ.get("OPENROUTER_API_KEY"):
+        raise ValueError("missing_credentials: OPENROUTER_API_KEY required")
+    ledger = UsageLedger(settings.usage_ledger, settings.total_usage_usd)
+    router_settings = settings.model_copy(
+        update={
+            "candidates": tuple(
+                e.model_copy(
+                    update={
+                        "max_output_tokens": ROUTER_MAX_OUTPUT_TOKENS,
+                        "reasoning_effort": "low",
+                    }
+                )
+                for e in settings.candidates
+            )
+        }
+    )
+    router = ReplyRouter(
+        LiveCoordinationModel(
+            router_settings,
+            transport=transport,
+            schema=RoutingDecision.model_json_schema(),
+            schema_name="coordination_reply_route",
+        ),
+        agreeing_tries=ROUTER_AGREEING_TRIES,
+        limits=settings.limits,
+        allowance=ledger,
+    )
+    model = LiveCaseModel(settings, allowance=ledger, transport=transport)
+    timing = {"clock": clock} if clock else {}
+    return CaseAgentCoordinator(
+        store,
+        messaging,
+        company,
+        policy,
+        lambda messenger: CaseAgentLoop(
+            store, messenger, company, policy, model, clock=clock or utc_now
+        ),
+        actor_reference=actor_reference,
+        router=router,
+        **timing,
+    )

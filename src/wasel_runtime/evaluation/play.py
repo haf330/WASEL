@@ -56,6 +56,8 @@ def job(story: dict, number: int, output: Path, args) -> dict:
         "people_settings": str(Path(args.people_settings).resolve()),
         "simulator_settings": str(Path(args.simulator_settings).resolve()),
         "saved_order": getattr(args, "saved_order", None),
+        # Loop rework (2026-11-29): play the reworked case agent instead of the investigator.
+        "case_agent": getattr(args, "case_agent", False),
     }
 
 
@@ -69,6 +71,18 @@ def one(work: dict) -> dict:
 
     def factory(store, messaging, company, policy, clock):
         folder = company.settings.application_database.parent
+        if work.get("case_agent"):
+            from wasel_runtime.case_agent_model import live_case_coordinator
+
+            return live_case_coordinator(
+                store,
+                messaging,
+                company,
+                policy,
+                agent_copy(agent, folder),
+                actor_reference=ACTOR,
+                clock=clock,
+            )
         coordinator = live_coordinator(
             store,
             messaging,
