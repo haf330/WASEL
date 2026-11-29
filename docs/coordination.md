@@ -463,6 +463,32 @@ or an open cancel request. The usual times come from aggregates of Talabetak's S
 export in `coordination/usual_times.json`; the label never shows those numbers. They are
 starting values. Tests: `tests/integration/test_case_file.py`, `tests/unit/test_time_labels.py`.
 
+### Tools and gates for the reworked agent (step 3, 2026-11-29; not used yet)
+
+`wasel_core.coordination.case_agent.tools` lists 15 tools for the model's built-in tool
+calling (look up: `read_order`, `read_earlier_cases`, `read_conversation`, `open_skill`,
+`work_out_time`; remember: `record_fact`, `write_note`; talk: `send_message` with a purpose
+and the reply it expects, `report_plan`, `update_manager`; decisions and time:
+`record_decision`, `watch_promise`, `wake_me`; finish: `hand_to_staff`, `close_case`). The
+full list goes with every call in the same order, so the provider can cache it; `tools_version()`
+names it. What is not allowed now is refused by code, not left out.
+
+`case_agent.gates.Gates(case_file, now)` checks each call before it runs and returns a fixed
+refusal code (`wasel_core.failures.REFUSAL_CODES`) with a plain reason. It enforces the
+owner's seven hard limits: no customer contact; branch actions only on the current approved
+plan, while a small fix on this trip (driver or merchant) needs none; no repeat of an answered
+question to the same person; at most 2 unanswered messages in a row and 5 a day per person
+(never applied to an approved-plan instruction); one report then at most 2 manager updates
+before a decision; close only on Delivered, Delivered & Return, Canceled, Cancel Confirmed or
+Returned; never the same message twice; and informing or instructing names facts that exist.
+Plus 3 messages per wake. Facts, decisions and promises must quote the right person's message
+word for word.
+
+`case_agent.times.work_out(when, now)` turns what people said into a deadline in code: "by
+17:00" is 17:00, "after 17:00" and "any time" run to the end of the working day, "around 18:00"
+allows 30 minutes, "morning" ends at noon, "in an hour" counts from when it was said. There is
+no general calculator. Tests: `tests/unit/test_case_agent_gates.py`.
+
 ## Company reads
 
 `CompanyCoordinationPort` (`wasel_core/ports/coordination.py`) has five reads, implemented

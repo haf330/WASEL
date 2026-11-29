@@ -1,0 +1,282 @@
+"""Code gates for the case agent's tools (owner-approved hard limits, 2026-11-28).
+
+Each tool call is checked against the case file before anything happens. A refusal carries a
+fixed code from the failure catalogue and a plain reason the agent reads next step. The seven
+hard limits:
+
+1. Never message a customer.
+2. Branch actions only on an approved, current plan; small fixes on this trip need none, and
+   an instruction names either "this trip" or the plan it carries out.
+3. Don't ask what was already answered.
+4. Message pace: at most 2 unanswered messages in a row and about 5 a day per person; the
+   manager gets one report and at most 2 updates before deciding. Approved-plan instructions
+   are never held by pace.
+5. Close only on a company step that shows the outcome.
+6. Never send the same message twice.
+7. Every message names the facts it rests on, and those facts must exist.
+
+Plus about 3 messages per wake. Judgement (who to ask, when to report, wording) stays with the
+agent; the second reader (step 6) checks that a message fits its label and facts.
+"""
+
+import difflib
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from wasel_core.coordination.case_agent import tools as t
+from wasel_core.coordination.case_agent.times import work_out
+from wasel_core.coordination.case_file import CaseFile
+from wasel_core.coordination.investigation.actions import Refusal, refuse
+from wasel_core.coordination.investigation.base import odd_letters
+from wasel_core.coordination.investigation.points import normalize
+
+UNANSWERED_IN_A_ROW = 2
+MESSAGES_PER_DAY = 5
+MANAGER_UPDATES = 2
+MESSAGES_PER_WAKE = 3
+REPEAT_SIMILARITY = 0.85
+OUTCOMES = (
+    "Delivered",
+    "Delivered & Return",
+    "Canceled",
+    "Cancel Confirmed",
+    "Returned",
+)
+MANAGER = "Branch Manager"
+CAN_DO_THIS_TRIP = ("driver", "merchant")
+
+
+@dataclass
+class Wake:
+    """What this wake already did, for the per-wake cap and duplicate sends."""
+
+    sent: list[tuple[str, str]] = field(default_factory=list)  # (person id, text)
+    updates_since_report: int = 0
+
+
+def _said(file: CaseFile) -> dict[int, tuple[str, str, str]]:
+    """Case message number to (person id, who wrote it, text)."""
+    found = {}
+    for person in file.people:
+        for line in person.conversation:
+            found[line.number] = (person.id, line.said_by, line.text)
+    return found
+
+
+def _person(file: CaseFile, pid: str):
+    return next((p for p in file.people if p.id == pid), None)
+
+
+def _latest_plan(file: CaseFile):
+    return file.plans[-1] if file.plans else None
+
+
+def _quote_in(quote: str, text: str) -> bool:
+    return bool(quote.strip()) and normalize(quote) in normalize(text)
+
+
+class Gates:
+    def __init__(
+        self,
+        file: CaseFile,
+        now: datetime,
+        *,
+        wake: Wake | None = None,
+        customers: frozenset[str] = frozenset(),
+        day_end_hour: int = 21,
+    ):
+        self.file, self.now, self.wake = file, now, wake or Wake()
+        self.customers, self.day_end_hour = customers, day_end_hour
+        self.said = _said(file)
+        self.fact_ids = {f.id for f in file.facts}
+
+    def check(self, name: str, call) -> Refusal | None:
+        """None when the call may go ahead; otherwise the refusal to show the agent."""
+        if name in t.READS or name in ("write_note", "hand_to_staff"):
+            return None
+        return getattr(self, f"_{name}")(call)
+
+    # Remember.
+    def _record_fact(self, call: t.RecordFact):
+        said = self.said.get(call.message)
+        if said is None or said[1] == "WASEL":
+            return refuse("not_their_message", f"Message {call.message} is not from a person.")
+        if not _quote_in(call.quote, said[2]):
+            return refuse("quote_not_found", f"The quote is not in message {call.message}.")
+        if call.replaces and call.replaces not in self.fact_ids:
+            return refuse("fact_unknown", f"There is no current fact {call.replaces}.")
+        return None
+
+    # Talk.
+    def _facts(self, ids, needed: bool):
+        missing = [f for f in ids if f not in self.fact_ids]
+        if missing:
+            return refuse("fact_unknown", f"No current fact {', '.join(missing)} in the case file.")
+        if needed and not ids:
+            return refuse("facts_needed", "Name the facts this message rests on.")
+        return None
+
+    def _send_message(self, call: t.SendMessage):
+        if call.to in self.customers:
+            return refuse("customer_contact", "WASEL never messages a customer.")
+        person = _person(self.file, call.to)
+        if person is None:
+            return refuse("unknown_person", f"{call.to} is not a person in this case.")
+        if odd_letters(call.text):
+            return refuse("bad_text", "Write in English or Arabic letters only.")
+        if person.role == MANAGER and call.purpose != "answer":
+            return refuse(
+                "manager_channel",
+                "Reach the Branch Manager with report_plan or update_manager; send_message "
+                "only answers their question.",
+            )
+        refusal = self._facts(call.facts, needed=call.purpose in ("inform", "instruct"))
+        if refusal:
+            return refusal
+        approved = None
+        if call.purpose == "instruct":
+            refusal, approved = self._instruction(call, person)
+            if refusal:
+                return refusal
+        if call.purpose == "ask":
+            refusal = self._repeat(call, person)
+            if refusal:
+                return refusal
+        return self._pace(call.to, call.text, person, exempt=approved)
+
+    def _instruction(self, call: t.SendMessage, person):
+        if call.for_plan is None and not call.this_trip:
+            return refuse(
+                "plan_needed",
+                "An instruction is either a small fix on this trip or carries out an approved "
+                "plan; say which.",
+            ), False
+        if call.for_plan is None:
+            if person.role not in CAN_DO_THIS_TRIP:
+                return refuse(
+                    "this_trip_role", "Only the driver or merchant gets a this-trip fix."
+                ), False
+            return None, False
+        plan = _latest_plan(self.file)
+        if plan is None or plan.number != call.for_plan:
+            return refuse(
+                "plan_out_of_date", f"Plan {call.for_plan} is not the current plan."
+            ), False
+        if plan.state not in ("approved", "changed"):
+            return refuse("plan_not_approved", f"Plan {plan.number} is not approved."), False
+        return None, True
+
+    def _repeat(self, call: t.SendMessage, person):
+        asked = normalize(call.text)
+        for q in self.file.questions:
+            if person.id not in q.to or q.state != "answered":
+                continue
+            ratio = difflib.SequenceMatcher(None, asked, normalize(q.text)).ratio()
+            if ratio >= REPEAT_SIMILARITY:
+                return refuse(
+                    "repeat_question",
+                    f"Message {q.message} already asked this and message {q.reply} answered it.",
+                )
+        return None
+
+    def _pace(self, pid: str, text: str, person, *, exempt: bool):
+        if any(p == pid and normalize(x) == normalize(text) for p, x in self.wake.sent) or any(
+            line.said_by == "WASEL" and normalize(line.text) == normalize(text)
+            for line in person.conversation
+        ):
+            return refuse("already_sent", "This exact message already went to them.")
+        if len(self.wake.sent) >= MESSAGES_PER_WAKE:
+            return refuse("wake_message_cap", "Three messages already went out this wake.")
+        if exempt:
+            return None
+        in_a_row = person.unanswered_in_a_row + sum(1 for p, _ in self.wake.sent if p == pid)
+        if in_a_row >= UNANSWERED_IN_A_ROW:
+            return refuse(
+                "pace_unanswered",
+                f"{person.who} has {in_a_row} unanswered messages; wait for them or for news.",
+            )
+        today = person.messages_today + sum(1 for p, _ in self.wake.sent if p == pid)
+        if today >= MESSAGES_PER_DAY:
+            return refuse("pace_daily", f"{person.who} already had {today} messages today.")
+        return None
+
+    def _report_plan(self, call: t.ReportPlan):
+        plan = _latest_plan(self.file)
+        if plan is not None and plan.state == "proposed":
+            return refuse(
+                "plan_pending",
+                f"Plan {plan.number} still waits for the manager; use update_manager.",
+            )
+        manager = next((p for p in self.file.people if p.role == MANAGER), None)
+        if manager is None:
+            return refuse("no_contact", "No Branch Manager can be reached for this case.")
+        return self._facts(call.facts, needed=True) or self._pace(
+            manager.id, call.plan, manager, exempt=True
+        )
+
+    def _update_manager(self, call: t.UpdateManager):
+        plan = _latest_plan(self.file)
+        if plan is None or plan.state not in ("proposed", "out_of_date"):
+            return refuse("no_plan", "There is no report waiting for the manager's decision.")
+        updates = plan.manager_updates + self.wake.updates_since_report
+        if updates >= MANAGER_UPDATES:
+            return refuse(
+                "manager_updates", "The manager already had two updates; wait for their decision."
+            )
+        manager = next(p for p in self.file.people if p.role == MANAGER)
+        return self._facts(call.facts, needed=True) or self._pace(
+            manager.id, call.text, manager, exempt=True
+        )
+
+    # Decisions and time.
+    def _record_decision(self, call: t.RecordDecision):
+        plan = _latest_plan(self.file)
+        if plan is None or plan.number != call.plan:
+            return refuse("plan_out_of_date", f"Plan {call.plan} is not the current plan.")
+        if plan.state == "out_of_date":
+            return refuse(
+                "plan_out_of_date",
+                f"Plan {plan.number} is out of date ({'; '.join(plan.changed_since)}); report "
+                "again before acting on a decision.",
+            )
+        if plan.state != "proposed":
+            return refuse("plan_decided", f"Plan {plan.number} is already {plan.state}.")
+        said = self.said.get(call.message)
+        manager = next((p for p in self.file.people if p.role == MANAGER), None)
+        if said is None or manager is None or said[0] != manager.id or said[1] != "them":
+            return refuse("not_their_message", f"Message {call.message} is not the manager's.")
+        if not _quote_in(call.quote, said[2]):
+            return refuse("quote_not_found", f"The quote is not in message {call.message}.")
+        return None
+
+    def _watch_promise(self, call: t.WatchPromise):
+        said = self.said.get(call.message)
+        if said is None or said[0] != call.person or said[1] != "them":
+            return refuse("not_their_message", f"Message {call.message} is not {call.person}'s.")
+        if not _quote_in(call.quote, said[2]):
+            return refuse("quote_not_found", f"The quote is not in message {call.message}.")
+        return self._time(call.by)
+
+    def _wake_me(self, call: t.WakeMe):
+        if call.at is None and call.on_reply_from is None:
+            return refuse("wait_refused", "Say when to wake, or whose reply to wait for.")
+        if call.on_reply_from and _person(self.file, call.on_reply_from) is None:
+            return refuse("unknown_person", f"{call.on_reply_from} is not in this case.")
+        return self._time(call.at) if call.at else None
+
+    def _time(self, when: t.When):
+        worked = work_out(when, self.now, day_end_hour=self.day_end_hour)
+        if worked.problem:
+            return refuse("bad_time", f"That time cannot be used: {worked.problem}.")
+        return None
+
+    # Finish.
+    def _close_case(self, call: t.CloseCase):
+        step = next((s for s in self.file.steps if s.number == call.step), None)
+        if step is None or step.status not in OUTCOMES:
+            return refuse(
+                "close_without_outcome",
+                f"Step {call.step} does not show how the case ended; close only on "
+                f"{', '.join(OUTCOMES)}.",
+            )
+        return None

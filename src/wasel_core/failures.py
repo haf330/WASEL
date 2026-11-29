@@ -401,6 +401,27 @@ REFUSAL_CODES = {
     "watch_refused": "Watching the agreed step was refused by its rule.",
     "wait_refused": "Waiting was refused by its rule.",
     "close_refused": "Closing the case was refused by its rule.",
+    # The reworked case agent's gates (loop rework step 3, owner 2026-11-28).
+    "not_their_message": "A cited message is not from the person the call names.",
+    "fact_unknown": "A message or fact named a fact the case file does not hold.",
+    "facts_needed": "A message that informs or instructs named no facts it rests on.",
+    "customer_contact": "The agent tried to message a customer.",
+    "unknown_person": "The call named someone who is not in the case.",
+    "manager_channel": "A plain message to the Branch Manager that is not an answer.",
+    "plan_needed": "An instruction named neither this trip nor an approved plan.",
+    "this_trip_role": "A this-trip fix went to someone other than the driver or merchant.",
+    "plan_out_of_date": "The plan named is not the current plan or is out of date.",
+    "plan_not_approved": "An instruction named a plan the manager has not approved.",
+    "plan_pending": "A new report while the last plan still waits for the manager.",
+    "plan_decided": "A decision was recorded for a plan that is already decided.",
+    "no_plan": "A manager update with no report waiting for a decision.",
+    "manager_updates": "The manager already had the allowed updates before deciding.",
+    "repeat_question": "A question repeats one the person already answered.",
+    "already_sent": "The same message already went to that person.",
+    "wake_message_cap": "The wake already sent its allowed messages.",
+    "pace_unanswered": "The person already has the allowed unanswered messages in a row.",
+    "pace_daily": "The person already had the allowed messages today.",
+    "close_without_outcome": "A close named a step that does not show how the case ended.",
 }
 _ENTRIES += tuple(
     _F(f"action.{code}", sentence, False, Who.NOBODY) for code, sentence in REFUSAL_CODES.items()

@@ -16,6 +16,7 @@ still built from what they recorded:
 - `reply_judged` {message_id, state, reply_id?}: the agent's reading of a reply against the
   question (`answered`, `not_answered`, `not_available`).
 - `note_written` {text}: the agent's short note to itself; the latest one is shown.
+- `manager_update` {plan}: an update sent to the manager while that plan waits.
 
 Long-term memory here is facts only (owner): earlier cases on this order and each person's
 language. No behaviour lessons.
@@ -77,6 +78,7 @@ class Line(Record):
 
 
 class Person(Record):
+    id: str  # how tools name this person: their contact reference
     who: str
     role: str
     language: str | None
@@ -115,6 +117,7 @@ class Plan(Record):
     decision_words: str | None = None
     decided: str | None = None
     changed_since: tuple[str, ...] = ()
+    manager_updates: int = 0  # `manager_update` trace events for this plan
 
 
 class Promise(Record):
@@ -330,7 +333,7 @@ def build_case_file(
         facts=tuple(f for k, f in facts.items() if k not in replaced),
         replaced_facts_hidden=len(replaced & set(facts)),
         questions=tuple(questions),
-        plans=_plans(store, case, history, messages),
+        plans=_plans(store, case, history, messages, trace),
         promises=tuple(
             Promise(
                 who=who(c.thread_id) if c.thread_id in threads else _role_name(c.role),
@@ -396,6 +399,7 @@ def _person(store, case, participant, thread, name, mine, lines, purposes, now, 
         else:
             state, silent = "we_wait_for_them", duration(now - mine[-1].claimed_at)
     return Person(
+        id=thread.recipient.recipient_reference,
         who=name,
         role=_role_name(participant.role),
         language=person_language(store, case, participant.role, thread),
@@ -431,7 +435,7 @@ def _shorten(people, cited, budget) -> list[Person]:
     return people
 
 
-def _plans(store, case, history, messages) -> tuple[Plan, ...]:
+def _plans(store, case, history, messages, trace) -> tuple[Plan, ...]:
     plans = []
     proposals = store.case_proposals(case.merchant_id, case.case_id)
     for number, proposal in enumerate(proposals, start=1):
@@ -466,6 +470,9 @@ def _plans(store, case, history, messages) -> tuple[Plan, ...]:
                 decision_words=proposal.decision_words,
                 decided=local(proposal.decided_at) if proposal.decided_at else None,
                 changed_since=tuple(changed),
+                manager_updates=sum(
+                    1 for e in trace if e.kind == "manager_update" and e.data.get("plan") == number
+                ),
             )
         )
     return tuple(plans)
