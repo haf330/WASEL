@@ -95,6 +95,19 @@
      {
       "wait_until": {
        "day": 1,
+       "time": "17:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
        "time": "18:40"
       }
      },
@@ -111,6 +124,32 @@
     "when": "decided",
     "reports": 2,
     "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "20:00"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver at the end of the round."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 2,
+       "time": "17:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
      {
       "wait_until": {
        "day": 2,

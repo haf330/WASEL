@@ -93,6 +93,19 @@
      {
       "wait_until": {
        "day": 1,
+       "time": "16:30"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
        "time": "18:10"
       }
      },
