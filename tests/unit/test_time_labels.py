@@ -10,13 +10,14 @@ DRIVER = ParcelHolder(kind="person", reference="driver-7", display_name="Invente
 LINE = ParcelHolder(kind="virtual", reference="warehouse-3", display_name="Warehouse line")
 
 
-def step(n, status, hours_ago, reason=None, holder=DRIVER):
+def step(n, status, hours_ago, reason=None, holder=DRIVER, *, detail=None):
     return OrderStep(
         sequence=n,
         status=status,
         holder=holder,
         occurred_at=NOW - timedelta(hours=hours_ago),
         reason=reason,
+        detail=detail,
     )
 
 
@@ -57,6 +58,14 @@ def test_no_label_after_a_new_attempt_or_for_an_unknown_reason():
     tried = [step(1, "Delayed", 90, "No Answer لم يرد"), step(2, "Out For Delivery", 10)]
     assert usual_wait(tried, NOW) is None
     assert usual_wait([step(1, "Delayed", 90, "Some new label")], NOW) is None
+
+
+def test_raw_dispatch_clears_the_wait_label_while_custody_does_not():
+    delay = step(1, "Delayed", 90, "No Answer لم يرد")
+    for detail in ("To Be Delivered", "To Be Delivered | Note: loaded for the retry"):
+        assert usual_wait([delay, step(2, "Picked Up", 10, detail=detail)], NOW) is None
+    for detail in ("In Warehouse", "In Return", "Delayed", "Note mentions To Be Delivered"):
+        assert "No new attempt" in usual_wait([delay, step(2, "Picked Up", 10, detail=detail)], NOW)
 
 
 def test_an_open_cancel_request_gets_its_own_label():

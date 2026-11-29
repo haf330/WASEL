@@ -10,11 +10,12 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from wasel_core.coordination.investigation.triage import is_new_attempt
 from wasel_core.coordination.timing import BEIRUT
 
 USUAL = json.loads((Path(__file__).parent / "usual_times.json").read_text(encoding="utf-8"))
 # Steps that show the parcel was tried again or the case moved on; "In Warehouse" does not.
-NEW_ATTEMPT = ("To Be Delivered", "Out For Delivery", "Delayed", "Delivered")
+ATTEMPT_STATUSES = ("To Be Delivered", "Out For Delivery", "Delayed", "Delivered")
 
 
 def local(moment: datetime) -> str:
@@ -70,7 +71,11 @@ def usual_wait(steps, now: datetime) -> str | None:
     if not delays:
         return None
     last = delays[-1]
-    if any(s.status in NEW_ATTEMPT for s in steps if s.sequence > last.sequence):
+    if any(
+        (s.status in ATTEMPT_STATUSES or is_new_attempt(s))
+        for s in steps
+        if s.sequence > last.sequence
+    ):
         return None
     rule = USUAL["after_delay"].get(last.reason or "")
     if rule is None:

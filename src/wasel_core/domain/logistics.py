@@ -76,6 +76,11 @@ class OrderStep(Record):
     branch_id: Text | None = None
 
 
+def detail_label(detail: str | None) -> str:
+    """Read the company's detail label without the optional free-text note."""
+    return (detail or "").partition(" | Note:")[0].strip()
+
+
 class HolderContact(Record):
     reference: Text
     recipient: MessageRecipient

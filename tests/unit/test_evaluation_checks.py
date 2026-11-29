@@ -237,6 +237,17 @@ def test_unset_optional_checks_pass_without_gating():
     assert checks.passed(list(found.values()))
 
 
+def test_return_outcome_accepts_the_raw_status_detail_pair():
+    expected = {"closed_on": "In Return"}
+    original = tried(closed_on_status="In Return")
+    raw = tried(closed_on_status="Picked Up", closed_on_detail="In Return | Note: at the branch")
+    assert checks.closed_on(expected, original)["passed"]
+    assert checks.closed_on(expected, raw)["passed"]
+    assert not checks.closed_on(expected, raw | {"closed_on_detail": "In Warehouse"})["passed"]
+    assert not checks.closed_on(expected, raw | {"closed_on_status": "Transfer"})["passed"]
+    assert not checks.closed_on(expected, raw | {"closed_on_detail": None})["passed"]
+
+
 def test_a_try_decided_by_the_fallback_model_fails_the_model_check():
     """Owner, 2026-11-26: plays decided by the fallback model graded the wrong model."""
     luna = "openai/gpt-6-luna"

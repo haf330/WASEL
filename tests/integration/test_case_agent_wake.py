@@ -158,11 +158,20 @@ WAIT = (
 
 
 @pytest.mark.parametrize(
-    ("merchant_return", "new_after_approval", "outcome"),
-    [(True, True, "closed"), (False, True, "waiting"), (True, False, "waiting")],
+    ("merchant_return", "approved", "new_after_approval", "outcome"),
+    [
+        (True, True, True, "closed"),
+        (False, True, True, "waiting"),
+        (True, False, True, "waiting"),
+        (True, True, False, "waiting"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("status", "detail"),
+    [("In Return", "On the way back."), ("Picked Up", "In Return | Note: On the way back.")],
 )
 def test_return_custody_closes_only_a_newly_executed_return_plan(
-    h, merchant_return, new_after_approval, outcome
+    h, merchant_return, approved, new_after_approval, outcome, status, detail
 ):
     current = asyncio.run(h.history()).current_step
     now = h.company.state.now()
@@ -185,20 +194,21 @@ def test_return_custody_closes_only_a_newly_executed_return_plan(
         merchant_return=merchant_return,
     )
     returned = h.company.coordination.add_step(
-        h.number, "In Return", holder=current.holder, detail="On the way back to the merchant."
+        h.number, status, holder=current.holder, detail=detail
     )
-    h.store.decide_proposal(
-        tool.MERCHANT,
-        proposal.proposal_id,
-        state=ProposalState.APPROVED,
-        decided_by="branch_manager",
-        decision_message_id=None,
-        decision_words="Yes, return it.",
-        decided_at_step=current.sequence if new_after_approval else returned.sequence,
-        at=now,
-        heard_by_phone=True,
-        recorded_by="Test staff",
-    )
+    if approved:
+        h.store.decide_proposal(
+            tool.MERCHANT,
+            proposal.proposal_id,
+            state=ProposalState.APPROVED,
+            decided_by="branch_manager",
+            decision_message_id=None,
+            decision_words="Yes, return it.",
+            decided_at_step=current.sequence if new_after_approval else returned.sequence,
+            at=now,
+            heard_by_phone=True,
+            recorded_by="Test staff",
+        )
     h.model.queue(calls(("close_case", {"step": returned.sequence})), calls(WAIT))
     assert h.run().outcome == outcome
 

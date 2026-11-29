@@ -19,6 +19,7 @@ from pathlib import Path
 from wasel_core.coordination.tools import AgentAction
 from wasel_core.coordination.watching import is_cancellation
 from wasel_core.domain.coordination import CaseTrigger, DelayWatch
+from wasel_core.domain.logistics import detail_label
 
 RISK = json.loads((Path(__file__).parent / "delay_risk.json").read_text(encoding="utf-8"))
 LOW_RISK = frozenset(RISK["low_risk_first_delay"])
@@ -83,8 +84,9 @@ def _traced(store, case, kind) -> bool:
 
 def is_new_attempt(step) -> bool:
     """A recorded new delivery attempt: the raw status and the detail, with any note removed."""
-    detail = (step.detail or "").split(" | Note:")[0].strip()
-    return step.status == NEW_ATTEMPT["status"] and detail == NEW_ATTEMPT["detail"]
+    return (
+        step.status == NEW_ATTEMPT["status"] and detail_label(step.detail) == NEW_ATTEMPT["detail"]
+    )
 
 
 async def quiet_first_move(case, tools, trace) -> str | None:

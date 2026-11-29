@@ -39,6 +39,7 @@ from wasel_core.coordination.case_file import build_case_file
 from wasel_core.coordination.investigation.actions import refuse
 from wasel_core.coordination.time_labels import local
 from wasel_core.domain.coordination import CaseTrigger, InboundMessage, ProposalState
+from wasel_core.domain.logistics import detail_label
 from wasel_core.domain.records import Record
 
 MAX_STEPS = 8
@@ -104,9 +105,10 @@ class CaseWake:
         current = history.current_step
         if current.status not in ("Picked Up", "In Return"):
             return None
+        detail = detail_label(current.detail)
         proposals = self.store.case_proposals(case.merchant_id, case.case_id)
         events = self._events(case)
-        if current.status == "In Return":
+        if current.status == "In Return" or detail == "In Return":
             if not proposals:
                 return None
             plan = proposals[-1]
@@ -127,8 +129,7 @@ class CaseWake:
             proposals
             or case.trigger not in (CaseTrigger.LATE_LIMIT, CaseTrigger.NO_ACTION_LIMIT)
             or current.holder.kind != "person"
-            or (current.detail or "").partition(" | Note:")[0].strip()
-            in ("In Return", "In Warehouse", "Delayed")
+            or detail in ("In Warehouse", "Delayed")
         ):
             return None
         watch = next((event for event in reversed(events) if event.kind == "promise_watched"), None)

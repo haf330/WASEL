@@ -10,6 +10,7 @@ to run later on real cases.
 import re
 
 from wasel_core.coordination.investigation.base import odd_letters
+from wasel_core.domain.logistics import detail_label
 
 PEOPLE = ("driver", "merchant", "branch_staff")
 UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
@@ -140,13 +141,15 @@ def reports(expected: dict, tried: dict) -> dict:
 
 
 def closed_on(expected: dict, tried: dict) -> dict:
-    """The case closed on a company step with this status, such as Delivered (owner,
-    2026-11-27)."""
+    """Match the expected company outcome, including the raw merchant-return pair."""
     wanted = expected.get("closed_on")
     if not wanted:
         return result("closed_on", True, "not set", gating=False)
     got = tried.get("closed_on_status")
-    return result("closed_on", got == wanted, f"closed on {got or 'no company step'}")
+    detail = detail_label(tried.get("closed_on_detail"))
+    raw_return = wanted == "In Return" and got == "Picked Up" and detail == "In Return"
+    observed = f"{got} / {detail}" if raw_return else (got or "no company step")
+    return result("closed_on", got == wanted or raw_return, f"closed on {observed}")
 
 
 def model_used(tried: dict) -> dict:

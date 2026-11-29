@@ -15,6 +15,7 @@ from pathlib import Path
 
 from wasel_core.coordination.timing import BEIRUT
 from wasel_core.domain.coordination import DeadlineKind, OutboundMessage, OutboundState
+from wasel_core.domain.logistics import OrderStep
 from wasel_core.evaluation import checks, scoring
 from wasel_runtime.evaluation import grader as wording
 from wasel_runtime.evaluation import variants
@@ -152,14 +153,14 @@ def _reports(session: StorySession) -> int:
     return len(report_rounds(session.store.case_proposals(session.merchant, session.case_id)))
 
 
-def _closed_on_status(session: StorySession, case) -> str | None:
-    """The status of the company step the case closed on, if it closed on one."""
+def _closed_on_step(session: StorySession, case) -> OrderStep | None:
+    """The company step the case closed on, if it closed on one."""
     found = re.search(r"company step (\d+)", (case.closure_reason or "") if case else "")
     if not found:
         return None
     with session.company.state.transaction() as con:
         steps = session.company.coordination._steps(con, session.number)
-    return next((str(s.status) for s in steps if s.sequence == int(found.group(1))), None)
+    return next((s for s in steps if s.sequence == int(found.group(1))), None)
 
 
 def _stop(expected: dict, now: str, reports: int = 0) -> bool:
@@ -391,6 +392,7 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         trace, proposals, stop_at_watch=stop_budget_at_watch
     )
     rounds = report_rounds(proposals)
+    closed_step = _closed_on_step(session, case)
     return {
         "phase": phase(session),
         "reports": len(rounds),
@@ -402,7 +404,8 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         or any(str(p.state) in DECIDED for p in proposals),
         "closed": bool(case and case.closed_at),
         "closed_on_step": bool(case and "company step" in (case.closure_reason or "")),
-        "closed_on_status": _closed_on_status(session, case),
+        "closed_on_status": closed_step.status if closed_step else None,
+        "closed_on_detail": closed_step.detail if closed_step else None,
         "flag": case.flag_reason if case else None,
         "asked": asked,
         "questions": questions,

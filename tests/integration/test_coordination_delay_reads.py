@@ -70,16 +70,23 @@ def test_delay_cursor_keeps_exact_step_and_survives_restart(company, simulator_s
     assert second.step.sequence == 4
 
 
-def test_active_inputs_use_first_registration_and_latest_branch_not_creation(company):
+@pytest.mark.parametrize(
+    ("warehouse_status", "warehouse_detail"),
+    [("In Warehouse", None), ("Picked Up", "In Warehouse | Note: recorded at the branch")],
+)
+def test_active_inputs_use_first_registration_and_latest_branch_not_creation(
+    company, warehouse_status, warehouse_detail
+):
     number = company.state.add_portal_order(MERCHANT)
-    for status, branch, at in (
-        ("Transfer", "A", NOW),
-        ("In Warehouse", "B", NOW + timedelta(hours=2)),
-        ("In Warehouse", "C", NOW + timedelta(hours=4)),
-        ("Picked Up", "D", NOW + timedelta(hours=5)),
+    for status, branch, at, detail in (
+        ("Transfer", "A", NOW, "In Warehouse"),
+        ("Picked Up", "A", NOW + timedelta(hours=1), "To Be Delivered"),
+        (warehouse_status, "B", NOW + timedelta(hours=2), warehouse_detail),
+        (warehouse_status, "C", NOW + timedelta(hours=4), warehouse_detail),
+        ("Picked Up", "D", NOW + timedelta(hours=5), None),
     ):
         last = company.coordination.add_step(
-            number, status, holder=TRANSFER, branch_id=branch, at=at
+            number, status, holder=TRANSFER, branch_id=branch, at=at, detail=detail
         )
     company.coordination.set_delivery_branch(number, "E")
     (order,) = active(company).orders

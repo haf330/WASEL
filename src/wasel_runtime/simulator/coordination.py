@@ -26,6 +26,7 @@ from wasel_core.domain.logistics import (
     CompanyOrderHistoryResult,
     OrderDetails,
     OrderStep,
+    detail_label,
 )
 
 STEP_STATUSES = (
@@ -397,7 +398,7 @@ class SimulatedCoordination:
                 )
 
     def active_orders(self, request, scenario):
-        """Our assumptions: first In Warehouse registers; terminal status ends clock checks.
+        """Our assumptions: first warehouse custody registers; terminal status ends clocks.
 
         Paid is bookkeeping, not delivery: inspect the latest non-Paid status for
         completion. No step/branch means missing clock inputs, never a guessed value.
@@ -440,7 +441,17 @@ class SimulatedCoordination:
                     )
                     if last_status in ("Delivered", "Returned", "Canceled"):
                         continue
-                    registered = next((s for s in steps if s.status == "In Warehouse"), None)
+                    registered = next(
+                        (
+                            s
+                            for s in steps
+                            if s.status == "In Warehouse"
+                            or (
+                                s.status == "Picked Up" and detail_label(s.detail) == "In Warehouse"
+                            )
+                        ),
+                        None,
+                    )
                     orders.append(
                         ActiveCoordinationOrder(
                             company_order_number=order["number"],
