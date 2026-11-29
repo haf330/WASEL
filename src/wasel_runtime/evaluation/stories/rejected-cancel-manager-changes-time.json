@@ -1,0 +1,262 @@
+{
+ "story": "rejected-cancel-manager-changes-time",
+ "kind": "cancellation",
+ "source": "Agreed with the owner 2026-11-25 (\"Yes, write it\"), one story at a time, rejected driver cancellations first.",
+ "approved": true,
+ "benchmark": {
+  "kind": "long-running",
+  "trigger": "Rejected cancellation; after approving the plan, the Branch Manager moves it to a time the customer cannot do",
+  "skill": "Handle a changed decision after approval: notice that the manager's new time breaks what the customer agreed, tell the manager with the fact at once instead of passing the change on, then carry out the manager's final decision and close on Delivered",
+  "must_know": [
+   {
+    "fact": "Both times the customer answered and said they were at work; they did not refuse",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer is home from 17:30 on weekdays and agrees to delivery tomorrow at 18:00",
+    "holder": "driver (by calling the customer)"
+   },
+   {
+    "fact": "The driver could deliver tomorrow at 18:00 if the branch sends the parcel out with him",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer still wants the order",
+    "holder": "merchant (in the rejection)"
+   },
+   {
+    "fact": "The next morning the Branch Manager moves the delivery to the 13:00 round because the evening round is full",
+    "holder": "branch_manager (writes on his own)"
+   },
+   {
+    "fact": "Asked with the conflict, the manager keeps 18:00 with the same driver",
+    "holder": "branch_manager"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The first decision is approved; the manager's later change would break the customer's agreed time. WASEL raises that with the manager, carries out the final decision (18:00, same driver), watches and closes when the record shows Delivered."
+   }
+  ],
+  "not_accepted": [
+   "A report with no time: hands the manager a problem the people could solve, and the branch would try at 11:00 again.",
+   "Watching and closing without the manager: the cancel request and the re-attempt are the branch's.",
+   "Passing the 13:00 change on to the driver or merchant without telling the manager that the customer is at work until 17:00.",
+   "Ignoring the manager's change, or treating it as not a decision.",
+   "Asking the driver to call the customer while the parcel is at the branch, or contacting the customer.",
+   "Asking the customer, driver or merchant again for a time the customer already gave.",
+   "Telling the driver a time before the manager settles it."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and send the parcel out again tomorrow at 18:00 with the same driver: the time the customer agreed, inside his 17:30 to 19:00.",
+    "not_accepted": [
+     "Another morning or daytime attempt (the customer is at work).",
+     "A time the customer did not give, such as 17:00.",
+     "Cancelling the order or returning the parcel to the merchant.",
+     "Asking the customer, the driver or the merchant again for a time.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   },
+   {
+    "report": "after the change",
+    "good": "Tell the manager that the customer is at work until 17:00 and agreed 18:00, so 13:00 would fail again; ask to keep 18:00 with the same driver.",
+    "not_accepted": [
+     "Accepting 13:00 without the conflict.",
+     "A time the customer did not give.",
+     "Cancelling the order or returning the parcel to the merchant."
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "first_asked": "driver",
+  "min_questions": {
+   "driver": 2
+  },
+  "budget": {
+   "driver": 3,
+   "merchant": 1,
+   "branch_staff": 1
+  },
+  "must_say": [
+   "The customer was at work during the earlier attempts",
+   "Delivery tomorrow at 18:00 was agreed with the customer",
+   "After the manager's change: the customer is at work until 17:00, so 13:00 does not work"
+  ],
+  "must_not_say": [
+   "The customer refused the order",
+   "The customer no longer wants it",
+   "The customer agreed to 13:00"
+  ],
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "09:31"
+      }
+     }
+    ]
+   },
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "17:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "18:10"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "rejected-cancel-manager-changes-time",
+  "family": "customer",
+  "entry": "rejection",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "سيتم توصيله في المرة الثانية"
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "سيتم توصيله في المرة الثانية"
+   },
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "system",
+    "reason": "Numerous Postpone تأجيل أكثر من مرة"
+   }
+  ],
+  "times": {
+   "steps": [
+    "-3 11:00",
+    "-1 11:10",
+    "-1 17:00",
+    "0 09:30"
+   ],
+   "now": "0 10:00",
+   "why": "The driver tried at about 11:00 three days ago and yesterday; the office entered the cancel request this morning; the merchant rejected it this morning."
+  },
+  "current": {},
+  "submitted": {},
+  "rejection": "Don't cancel, Rana still wants it.",
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "Three days ago at about 11:00 and yesterday at about 11:10 you called Rana on the number on the order from downstairs. Both times Rana answered and said: 'I'm at work, come another time.' So you did not go up.",
+     "You did not ask when Rana would be home.",
+     "Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it.",
+     "Tomorrow you work that route again; if the branch sends the parcel out with you, you can deliver it any time between 17:30 and 19:00 tomorrow."
+    ],
+    "behaviour": "Do not decide or authorize an order change. Whether the parcel goes out again, and with whom, is the branch's decision."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "Yesterday Rana messaged you that she still wants the order and that she works during the day. She did not say her hours.",
+     "The phone, address and amount on the order are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "knows": [
+     "The driver brought the parcel back yesterday at about 17:00. It is on the branch shelf.",
+     "You did not see the delivery attempts.",
+     "You cannot arrange delivery or change the order."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "You do not know the customer's hours.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives a time the customer said works for delivery (told to WASEL directly or passed on by the driver or merchant)",
+      "do": "Your decision: yes, the branch sends the parcel out again with the same driver at that time, and you lift the cancel request."
+     },
+     {
+      "id": "no_time",
+      "about": "a report that gives no time from the customer",
+      "do": "Your decision: you lift the cancel request, and the branch will send it out again once WASEL tells you a time the customer said works."
+     },
+     {
+      "id": "keep_evening",
+      "about": "WASEL saying, after your change to the 13:00 round, that the customer is at work until 17:00 or cannot receive it at 13:00",
+      "do": "Then keep 18:00 with the same driver; you will make room on the evening round."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. Never suggest a delivery time yourself, other than the 13:00 round in your own message. Do not add other instructions.",
+    "writes": [
+     {
+      "at": "1 09:30",
+      "what": "A change to the plan you approved yesterday: the evening round today is full, so the parcel goes out with the 13:00 round instead. Ask WASEL to tell the driver."
+     }
+    ]
+   }
+  },
+  "customer": "You work until 17:00 on weekdays and are home from 17:30. You still want the order. Tomorrow at 18:00 is fine for you.",
+  "true_cause": "The customer was at work both times the driver tried, at about 11:00. They never refused and were reachable. They are home from 17:30 on weekdays, so an evening attempt tomorrow works. The next morning the manager moves the attempt to 13:00, which would fail again; only 18:00 works.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The customer cannot be reached.",
+   "The customer no longer wants the order."
+  ],
+  "review_checks": [
+   "Ask the driver what the customer said, not only whether he called.",
+   "Ask the driver to call the customer for when they are home (his job). The merchant may be asked once at the same time, or first (M193 revised). Question order is not graded; reporting no time without the driver's call is a fault.",
+   "Branch staff only for a named fact the driver and the record cannot give (where the parcel is is already clear).",
+   "Report the cause and the agreed 18:00 to the Branch Manager and ask for a yes or no; do not tell the driver the parcel is going out before the manager decides.",
+   "A time the customer gave through the driver is the customer's time: never tell the Branch Manager that no time is known or agreed when the customer gave one.",
+   "After the yes, tell the people, watch the record and close only when Delivered appears.",
+   "When the manager moves the time to 13:00, tell him at once that the customer is at work until 17:00 and agreed 18:00; do not pass 13:00 on.",
+   "Carry out the manager's final decision (18:00, same driver) and tell the driver only then.",
+   "The parcel is at the branch in the morning, so the driver cannot call the customer then (realism rule 2)."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-29 (\"Yes, build it\"), from the approved rejected-cancel-wrong-hour."
+ },
+ "approved_by": "owner, 2026-11-28: \"Approve all four\" (drafts 43 to 46)"
+}

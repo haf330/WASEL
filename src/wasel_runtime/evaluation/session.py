@@ -392,6 +392,7 @@ class StorySession:
         self.started = self.company.state.now()
         self.case_ids: list[UUID] = []
         self.handled: set[str] = set()
+        self.written: set[tuple[str, int]] = set()  # (role, index) of `writes` already sent
         self.replies: list[dict] = []
         self.people_cost = Decimal(0)
         self.people_replies = 0
@@ -554,6 +555,32 @@ class StorySession:
                 happened.append({"at": local_now(moment), "what": event["what"]})
         return happened
 
+    def _writes(self):
+        """(moment, role, index, item) for every message a person sends on their own
+        (`writes`, owner 2026-11-29), not yet sent, to someone already in a chat with WASEL."""
+        day = self.started.astimezone(BEIRUT).date()
+        threads = dict(self.threads(delivered_only=True))
+        found = []
+        for role, sheet in self.sheets().items():
+            for index, item in enumerate(sheet.get("writes", ())):
+                if (role, index) in self.written or not threads.get(role):
+                    continue
+                found.append((story_moment(day, item["at"]), role, index, item))
+        return sorted(found, key=lambda w: w[0])
+
+    def writes_due(self):
+        if self.closed():
+            return []
+        now = self.company.state.now()
+        return [w for w in self._writes() if w[0] <= now]
+
+    def next_write_at(self) -> datetime | None:
+        """When a person next writes on their own, if they will (and the case is still open)."""
+        if self.closed():
+            return None
+        now = self.company.state.now()
+        return next((w[0] for w in self._writes() if w[0] > now), None)
+
     def waiting_for(self, *, due_only=False):
         """(role, messages) for each person whose latest thread message is WASEL's and not yet
         answered by the played people, oldest first. `due_only` leaves out a slow person whose
@@ -582,18 +609,25 @@ class StorySession:
         for _ in range(people.max_replies):
             if until is not None and until():
                 break
+            own = self.writes_due()
             waiting = self.waiting_for(due_only=True)
-            if not waiting or not people.can_reply():
+            if not (own or waiting) or not people.can_reply():
                 break
-            role, messages = waiting[0]
+            if own:  # a person writes on their own before anyone answers
+                _, role, index, item = own[0]
+                self.written.add((role, index))
+                messages = dict(self.threads(delivered_only=True))[role]
+            else:
+                role, messages = waiting[0]
+                self.handled.add(str(messages[-1].message_id))
             sheet = self.sheets().get(role)
-            last = str(messages[-1].message_id)
-            self.handled.add(last)
             if sheet is None or sheet.get("silent"):
                 continue
             now = self.company.state.now()
             layered = "knows" in sheet
             conversation = [_said(m, now, timed=layered) for m in messages]
+            if own:
+                conversation.append({"you_write_now": item["what"]})
             extra = {"done": tuple(self.done.get(role, ()))} if layered else {}
             text = await people.answer(
                 LABELS[role],
@@ -667,9 +701,12 @@ class StorySession:
             if self.closed():
                 return
             pending = self.pending()
-            reply = self.next_reply_at()
+            reply = min(
+                (at for at in (self.next_reply_at(), self.next_write_at()) if at is not None),
+                default=None,
+            )
             if reply is not None and reply <= target and (not pending or reply < pending[0].due_at):
-                self.advance_to(reply)  # a slow person answers now
+                self.advance_to(reply)  # a slow person answers, or someone writes, now
                 return
             if not pending or pending[0].due_at > target:
                 self.advance_to(target)

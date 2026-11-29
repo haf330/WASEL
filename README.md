@@ -111,7 +111,7 @@ are read separately: a Picked Up step whose detail says Delayed is not a delay.
 
 ### 3. Evaluate the coordination agent
 
-The scorecard plays 53 invented stories (late deliveries, refusals, wrong numbers, delays)
+The scorecard plays 54 invented stories (late deliveries, refusals, wrong numbers, delays)
 against the agent, with model-played people who answer only from their private story sheet,
 and checks how each case ended and how it got there. It also reports, without grading, how many
 story-clock hours each try took to an agreed plan, the first report, a decision and the close.

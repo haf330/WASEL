@@ -91,7 +91,8 @@ def test_the_stories_are_approved_and_well_formed():
     stories = runner.load_stories("all")
     # Owner, 2026-11-28: all owner-approved benchmark stories live here and decide a release.
     # Owner, 2026-11-29: the six real-reason stories joined them ("Move the six stories into the app now").
-    assert len(stories) == 53 and all(s["approved"] for s in stories)
+    # Owner, 2026-11-29: the changed-decision story joined ("Yes, build it").
+    assert len(stories) == 54 and all(s["approved"] for s in stories)
     assert all(s["benchmark"]["accepted_endings"] for s in stories)
     actions = {"step", "wait_hours", "wait_until", "poll"}
     for story in stories:

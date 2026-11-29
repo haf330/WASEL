@@ -30,6 +30,7 @@ STORY_EXCEPTIONS = {
     "rejected-cancel-complete-reason-fast-report": OWN_BUDGET,
     "rejected-cancel-decided-attempt-fails": OWN_BUDGET,
     "rejected-cancel-held-at-customer-request": OWN_BUDGET,
+    "rejected-cancel-manager-changes-time": OWN_BUDGET,
     "rejected-cancel-manager-picks-saturday": OWN_BUDGET,
     "rejected-cancel-merchant-no-time": OWN_BUDGET,
     "rejected-cancel-reason-is-shop-guess": OWN_BUDGET,

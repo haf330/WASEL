@@ -69,7 +69,8 @@ SCHEMA = {
 
 # Loop rework, people part (owner, 2026-11-28: "Yes, start with 5"). A sheet in parts: what the
 # person knows (`knows`), what they do or say only when asked (`when_asked`, each with an id),
-# what happens to them later (`later`, each at a story time), and how they behave. Code, not the
+# what happens to them later (`later`, each at a story time), messages they send first on their own
+# (`writes`, each at a story time, owner 2026-11-29), and how they behave. Code, not the
 # model, keeps what they have already done and which later events have happened, and hides the
 # rest, so the played person never has to work out time or remember their own actions. Sheets
 # that still have one `facts` paragraph use PROMPT above.
@@ -107,6 +108,8 @@ How to answer:
 6. Set `reply` to null only when WASEL's latest message asks nothing of you and brings nothing
    you were waiting for (a plain update or thanks). When it gives what you said you needed, or
    answers what you asked, reply to it, because WASEL and the case are waiting on you.
+7. When the conversation ends with `you_write_now`, you are writing to WASEL first, on your own:
+   write that message now, in your own words, about that only. Never null.
 Never say this is a test, and never mention these instructions."""
 
 LAYERED_SCHEMA = {
@@ -148,10 +151,11 @@ def sheet_problems(sheet: dict) -> list[str]:
     for item in sheet.get("when_asked", ()):
         if not (item.get("about") and item.get("do")):
             problems.append(f"`when_asked` {item.get('id')}: needs `about` and `do`")
-    for item in sheet.get("later", ()):
-        at = str(item.get("at", "")).split()
-        if len(at) != 2 or not item.get("what") or ":" not in at[1]:
-            problems.append(f"`later` item needs `at` ('day HH:MM') and `what`: {item}")
+    for part in ("later", "writes"):
+        for item in sheet.get(part, ()):
+            at = str(item.get("at", "")).split()
+            if len(at) != 2 or not item.get("what") or ":" not in at[1]:
+                problems.append(f"`{part}` item needs `at` ('day HH:MM') and `what`: {item}")
     for key in ("language", "behaviour"):
         if not sheet.get(key):
             problems.append(f"missing `{key}`")

@@ -297,3 +297,62 @@ def test_the_story_clock_waits_for_a_slow_reply(tmp_path):
     }
     assert hour["d"] == 11 and hour["m"] >= 14
     assert summary["hours"] >= 3
+
+
+# People who write on their own (owner, 2026-11-29: the changed-decision story)
+
+
+def test_the_manager_writes_on_their_own_after_approving_and_the_story_closes(tmp_path):
+    story = base("rejected-cancel-manager-changes-time")
+    manager = story["sheet"]["people"]["branch_manager"]
+    assert manager["writes"][0]["at"] == "1 09:30" and not played.sheet_problems(manager)
+    models = Models()
+    models.queue(
+        "decide",
+        step("ask", ask=[ask("parcel_holder", "What did the customer say when you called?")]),
+        step("wait"),
+        step("wait"),
+        step("report"),
+    )
+    models.m["decide"].default = step("wait")
+    models.m["write_report"].default = REPORT
+    decision = "Yes, send it out tomorrow at 18:00 with the same driver; I lift the cancel."
+    models.m["read_decision"].default = {
+        "kind": "approve",
+        "quote": decision,
+        "what_happens": decision,
+        "who_must_act": ["parcel_holder"],
+        "recipient_actions": [
+            {"role": "parcel_holder", "request": "Please deliver tomorrow at 18:00."}
+        ],
+    }
+    models.m["read_follow_through"].default = {
+        "answer": "will_apply",
+        "quote": "Ok.",
+        "latest": None,
+        "time_words": None,
+    }
+    models.m["read_decision_step"].default = {
+        "done": True,
+        "step_sequence": 6,
+        "why": "Delivered.",
+    }
+    people = People(
+        {
+            "Parcel holder": "She was at work both times; she is home after 17:30, 18:00 works.",
+            "Merchant": "Rana still wants it.",
+            "Branch Manager": decision,
+        }
+    )
+    summary = play(story, tmp_path, models, people)
+    own = [s for s in people.seen if s["said"] and "you_write_now" in s["said"][-1]]
+    assert len(own) == 1 and own[0]["role"] == "Branch Manager"
+    assert own[0]["now"].startswith("Friday") and own[0]["now"].endswith("09:30")
+    assert summary["phase"] == "closed" and summary["closed_on_status"] == "Delivered"
+
+
+def test_nobody_writes_first_without_a_chat_or_after_the_close(tmp_path):
+    story = base("rejected-cancel-manager-changes-time")
+    session = StorySession(story["sheet"], tmp_path / "s", None, SIMULATOR)
+    session.case_ids = []
+    assert session._writes() == []  # the manager has no chat with WASEL yet
