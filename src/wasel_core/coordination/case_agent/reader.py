@@ -58,6 +58,10 @@ class MessageReader(Protocol):
 FACT_OR_PLAN_ID = re.compile(r"\b(?:F|P-)\d+\b|\bplan (?:number )?\d+\b", re.IGNORECASE)
 SYSTEM = re.compile(r"synthetic:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MIN_COPIED = 40
+THIS_TRIP = (
+    "a small fix on this trip (call again, a floor or entrance detail, a confirmed pin for the "
+    "same address); it needs no manager approval"
+)
 
 
 def screen(text: str, *, to_manager: bool, other_orders=(), manager_words=()) -> str | None:
@@ -90,6 +94,8 @@ def brief_for(file, *, tool: str, call, recipient=None) -> dict:
     else:
         draft = call.text
         to = recipient.who if recipient else "Branch Manager"
+    if recipient is None:  # a report or manager update: show the manager's own conversation
+        recipient = next((p for p in file.people if p.role == "Branch Manager"), None)
     theirs = list(recipient.conversation[-RECENT:]) if recipient else []
     others = sorted(
         (
@@ -104,11 +110,27 @@ def brief_for(file, *, tool: str, call, recipient=None) -> dict:
     cited = getattr(call, "for_plan", None)
     plan = next((p for p in plans if p.number == cited), None) if cited else None
     plan = plan or (plans[-1] if plans else None)
+    held = file.plans[-1] if file.plans else None
+    held = held if held and held.state in ("proposed", "out_of_date") else None
     step = file.steps[-1] if file.steps else None
+    record = None
+    if step:
+        record = step.status + (f" ({step.reason})" if step.reason else "")
+        record += (f"; detail: {step.detail}" if step.detail else "") + f"; with: {step.holder}"
+    instruction = None
+    if getattr(call, "purpose", None) == "instruct":
+        instruction = (
+            f"carries out approved plan {cited}"
+            if cited
+            else THIS_TRIP
+            if getattr(call, "this_trip", False)
+            else None
+        )
     return {
         "kind": {"report_plan": "report", "update_manager": "manager update"}.get(tool, "message"),
         "to": to,
         "purpose": getattr(call, "purpose", None),
+        "instruction_kind": instruction,
         "draft": draft,
         "facts_it_names": named,
         "their_latest_messages": [
@@ -127,7 +149,8 @@ def brief_for(file, *, tool: str, call, recipient=None) -> dict:
             if plan
             else None
         ),
-        "company_record_now": (
-            f"{step.status}" + (f" ({step.reason})" if step.reason else "") if step else None
+        "plan_waiting_for_the_manager": (
+            {"proposed": held.text, "state": held.state} if held else None
         ),
+        "company_record_now": record,
     }
