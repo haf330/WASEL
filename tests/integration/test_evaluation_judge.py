@@ -147,11 +147,26 @@ def test_a_play_is_the_story_the_checks_and_one_timeline_with_record_steps(tmp_p
     assert timeline[0]["text"] == "Cancellation rejected by the merchant: Please don't cancel."
     assert timeline[-1] == {
         "who": "Company record",
-        "at": "12-04 18:10",
+        "at": "12-04 20:10",
         "text": "Step 1: Delivered, holder Rami Haddad",
     }
-    assert timeline[1]["at"] == "12-03 10:01"
+    assert timeline[1]["at"] == "12-03 12:01"  # Beirut time, as the stories use
     assert "SIMULATED" not in timeline[1]["text"]
+
+
+@pytest.mark.parametrize(
+    ("at", "shown"),
+    [
+        ("2026-12-03T10:01:06+00:00", "12-03 12:01"),
+        ("2026-12-04T22:30:00Z", "12-05 00:30"),  # past midnight in Beirut
+        ("2026-12-03T10:01:06", "12-03 12:01"),  # no zone: UTC
+        ("2026-12-03T12:01:00+02:00", "12-03 12:01"),
+        ("", ""),
+        ("not a time", "not a time"),
+    ],
+)
+def test_judge_times_are_beirut_time(at, shown):
+    assert judge.short_time(at) == shown
 
 
 def test_an_unfinished_run_is_refused(tmp_path):

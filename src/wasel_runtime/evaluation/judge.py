@@ -25,12 +25,14 @@ import os
 import re
 import sqlite3
 from collections import Counter
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from wasel_core.coordination.timing import BEIRUT
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext
 from wasel_runtime.evaluation import runner
 from wasel_runtime.evaluation.grader import ROLE_LABEL, strip_simulated_banner
@@ -100,9 +102,15 @@ BYTES_PER_TOKEN = 3
 
 
 def short_time(at: str) -> str:
-    """`2026-12-03T10:01:06+00:00` as `12-03 10:01`, the story clock the checklist quotes."""
-    match = re.match(r"\d{4}-(\d\d)-(\d\d)T(\d\d):(\d\d)", at or "")
-    return f"{match[1]}-{match[2]} {match[3]}:{match[4]}" if match else str(at)
+    """`2026-12-03T10:01:06+00:00` as `12-03 12:01`: Beirut time, the story clock the stories,
+    sheets and checklist use (owner, 2026-11-28). A time without a zone is taken as UTC."""
+    try:
+        when = datetime.fromisoformat(str(at).replace("Z", "+00:00"))
+    except ValueError:
+        return str(at)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when.astimezone(BEIRUT).strftime("%m-%d %H:%M")
 
 
 def story_view(story: dict) -> dict:

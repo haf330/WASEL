@@ -191,7 +191,8 @@ instructions in `judge_prompt.md`, settings in `examples/scorecard-judge.toml`: 
 another model family than the agent's). One call per play reads the story's `benchmark` block,
 true and wrong causes and people's sheets, the code checks, and one timeline in time order: every
 message to and from people (failed sends marked), the manager's replies, and the company record's
-steps, rejections and order changes read from each try's `company.sqlite3`. It answers the
+steps, rejections and order changes read from each try's `company.sqlite3`. Timeline times are
+Beirut time (`MM-DD HH:MM`), like the stories and sheets. It answers the
 checklist's result (`fail`, `pass with faults`, `clean pass`, `unfair`) with F1–F11 and S1–S9
 marks, each with a time and an exact quote. A mark whose quote is not in the play is thrown away,
 and so is an F8 mark whose reason does not start "Nobody said this:" (owner, 2026-11-28: the
