@@ -284,9 +284,7 @@ def test_start_fresh_on_a_local_run_hides_earlier_messages(simulator_settings, c
     assert view["threads"][0]["messages"] == [] and view["events"] == []
 
 
-def test_start_fresh_hides_words_typed_after_the_clock_moved_ahead(
-    simulator_settings, company
-):
+def test_start_fresh_hides_words_typed_after_the_clock_moved_ahead(simulator_settings, company):
     SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
     channel = LocalChannel(
         SQLiteDatabase(simulator_settings.application_database, dataset="synthetic")
