@@ -157,8 +157,12 @@ uv run python -m wasel_runtime.evaluation.fairness check data/evaluation/<run> -
 **Story variants** play an approved story with one person changed, laid over the story at play
 time (`src/wasel_runtime/evaluation/variants.py`). A general variant, `<manner>-<role>`, changes
 only how that person writes: `arabizi`, `angry`, `rude`, `aggressive`, `unhelpful` (vague
-until asked again) or `short`, for `driver`, `merchant`, `branch_staff`, `branch_manager` or
-`other_driver`. What they know, the ending and the checks stay the story's own. Four
+until asked again), `short` or `slow`, for `driver`, `merchant`, `branch_staff`,
+`branch_manager` or `other_driver`. What they know, the ending and the checks stay the story's
+own. A `slow` person answers 3 hours after WASEL's first unanswered message, never between 22:00
+and 08:00 (then at 08:00), and the story clock waits for that reply. `slow` is refused on a
+story whose fixed times leave no room for two late replies; `variants.slow_fits(role)` lists the
+stories it fits. Four
 story-specific variants (`--stories variants`) have a person who will not help, so WASEL must
 stop chasing, report, and pass on the manager's decision through to the company step. They are
 drafts until the owner approves them (`--allow-draft`). The report adds a "By variant" table.

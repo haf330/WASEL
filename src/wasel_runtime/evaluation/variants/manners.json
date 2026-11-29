@@ -1,5 +1,5 @@
 {
- "about": "How one played person writes in a general variant (owner, 2026-11-29). Only the manner or the language changes: the person still knows and gives exactly what their sheet says, so the story's ending and checks stay its own. Applied as `<story>~<manner>-<role>`, e.g. `self-home-after-five~rude-driver`.",
+ "about": "How one played person writes in a general variant (owner, 2026-11-29). Only the manner, the language or (for `slow`) the reply time changes: the person still knows and gives exactly what their sheet says, so the story's ending and checks stay its own. Applied as `<story>~<manner>-<role>`, e.g. `self-home-after-five~rude-driver`.",
  "manners": {
   "arabizi": {
    "about": "Lebanese Arabic in Latin letters",
@@ -24,6 +24,10 @@
   "short": {
    "about": "one short line, misses side questions",
    "behaviour": "Your manner in this chat: you are busy and reply in one short line, with no greeting. If a message asks several things, answer only the first; answer the rest when WASEL asks them again."
+  },
+  "slow": {
+   "about": "replies about 3 hours after WASEL writes, never at night",
+   "reply_after_minutes": 180
   }
  }
 }

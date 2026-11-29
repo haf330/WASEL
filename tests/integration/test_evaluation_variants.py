@@ -19,7 +19,7 @@ def base(name):
     return runner.load_stories(name)[0]
 
 
-@pytest.mark.parametrize("manner", sorted(variants.manners()))
+@pytest.mark.parametrize("manner", sorted(set(variants.manners()) - {"slow"}))
 def test_a_general_variant_changes_only_how_one_person_writes(manner):
     story = base("rejected-cancel-wrong-hour")
     changed = variants.apply(story, f"{manner}-driver")
@@ -209,3 +209,90 @@ def test_the_variant_files_name_their_story():
             "approved",
             *variants.REPLACEABLE,
         }
+
+
+# Slow replies (owner, 2026-11-29: "Yes, 3 hours")
+
+
+def thread(*parts):
+    """WASEL's and the person's messages at Beirut clock times on one day."""
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from wasel_core.coordination.timing import BEIRUT
+    from wasel_core.domain.coordination import InboundMessage
+
+    messages = []
+    for who, clock in parts:
+        hours, minutes = map(int, clock.split(":"))
+        at = datetime(2026, 12, 3, hours, minutes, tzinfo=BEIRUT)
+        if who == "person":
+            message = InboundMessage.model_construct(received_at=at, text="ok")
+        else:
+            message = SimpleNamespace(claimed_at=at)
+        messages.append(message)
+    return messages
+
+
+@pytest.mark.parametrize(
+    ("parts", "due"),
+    [
+        ([("wasel", "10:00")], "13:00"),
+        ([("wasel", "10:00"), ("wasel", "11:30")], "13:00"),  # one reply covers both
+        ([("wasel", "09:00"), ("person", "09:05"), ("wasel", "12:00")], "15:00"),
+        ([("wasel", "20:30")], "08:00+1"),  # 23:30 is night: next morning
+        ([("wasel", "19:00")], "22:00?"),
+    ],
+)
+def test_a_slow_reply_is_due_three_hours_after_wasel_writes_and_never_at_night(parts, due):
+    from wasel_core.coordination.timing import BEIRUT
+    from wasel_runtime.evaluation.session import reply_due
+
+    got = reply_due(thread(*parts), 180).astimezone(BEIRUT)
+    if due == "22:00?":  # 22:00 is already night
+        assert (got.day, got.hour) == (4, 8)
+    elif due.endswith("+1"):
+        assert (got.day, got.strftime("%H:%M")) == (4, due[:-2])
+    else:
+        assert (got.day, got.strftime("%H:%M")) == (3, due)
+
+
+def test_slow_is_refused_where_the_storys_times_leave_no_room():
+    story = base("self-home-after-five")  # the driver can come at 17:30 today
+    with pytest.raises(ValueError, match="scripted step at day 0 17:45"):
+        variants.apply(story, "slow-driver")
+    assert "self-home-after-five" not in variants.slow_fits("driver")
+    fits = variants.slow_fits("merchant")
+    assert "refused-both-firm" in fits
+    slow = variants.apply(base("refused-both-firm"), "slow-merchant")
+    merchant = slow["sheet"]["people"]["merchant"]
+    assert merchant["reply_after_minutes"] == 180
+    assert (
+        merchant["behaviour"]
+        == base("refused-both-firm")["sheet"]["people"]["merchant"]["behaviour"]
+    )
+
+
+def test_the_story_clock_waits_for_a_slow_reply(tmp_path):
+    from test_evaluation_scorecard import report_models, report_only_story
+
+    story = report_only_story()
+    story["sheet"]["people"]["merchant"]["reply_after_minutes"] = 180
+    people = People(
+        {
+            "Parcel holder": "It rang, nobody answered.",
+            "Merchant": "The customer works nights.",
+            "Branch Manager": "Approve it.",
+        }
+    )
+    summary = play(story, tmp_path, report_models(), people)
+    driver, merchant = (
+        next(seen["now"] for seen in people.seen if seen["role"] == role)
+        for role in ("Parcel holder", "Merchant")
+    )
+    # Asked together at about 11:00: the driver answers at once, the merchant three hours later.
+    hour = {
+        who: int(said.split()[-1].split(":")[0]) for who, said in (("d", driver), ("m", merchant))
+    }
+    assert hour["d"] == 11 and hour["m"] >= 14
+    assert summary["hours"] >= 3

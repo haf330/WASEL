@@ -279,10 +279,12 @@ async def _play(session: StorySession, story: dict, people) -> None:
             for action in expected["script"][script]["do"]:
                 await _apply(session, sheet, action)
             continue
-        pending = session.pending()
-        if not pending:
+        # The next thing to happen: WASEL's next timer or a slow person's late reply.
+        upcoming = [d.due_at for d in session.pending()[:1]]
+        upcoming += [at for at in (session.next_reply_at(),) if at is not None]
+        if not upcoming:
             return
-        hours = (pending[0].due_at - session.company.state.now()).total_seconds() / 3600
+        hours = (min(upcoming) - session.company.state.now()).total_seconds() / 3600
         await session.wait(max(hours, 0) + 0.02)
 
 

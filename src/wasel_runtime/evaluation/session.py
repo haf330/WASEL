@@ -340,6 +340,25 @@ def _said(message, now: datetime, *, timed: bool) -> dict:
     return entry
 
 
+REPLY_AFTER = "reply_after_minutes"  # same key as `evaluation.variants.REPLY_AFTER`
+QUIET_FROM, QUIET_UNTIL = time(22, 0), time(8, 0)  # a late reply never lands at night
+
+
+def reply_due(messages, minutes: int) -> datetime:
+    """When a person who replies `minutes` after WASEL writes answers this thread: counted from
+    WASEL's first message since their last reply, moved to 08:00 if it falls in the night."""
+    since = 0
+    for n, message in enumerate(messages):
+        if isinstance(message, InboundMessage):
+            since = n + 1
+    due = messages[since].claimed_at + timedelta(minutes=minutes)
+    local = due.astimezone(BEIRUT)
+    if local.time() >= QUIET_FROM or local.time() < QUIET_UNTIL:
+        day = local.date() if local.time() < QUIET_UNTIL else local.date() + timedelta(days=1)
+        due = datetime.combine(day, QUIET_UNTIL, tzinfo=BEIRUT).astimezone(due.tzinfo)
+    return due
+
+
 def _ago(gap: timedelta) -> str:
     minutes = max(int(gap.total_seconds() // 60), 0)
     if minutes < 1:
@@ -535,9 +554,17 @@ class StorySession:
                 happened.append({"at": local_now(moment), "what": event["what"]})
         return happened
 
-    def waiting_for(self):
+    def waiting_for(self, *, due_only=False):
         """(role, messages) for each person whose latest thread message is WASEL's and not yet
-        answered by the played people, oldest first."""
+        answered by the played people, oldest first. `due_only` leaves out a slow person whose
+        reply is not due yet (`reply_after_minutes`, owner 2026-11-29)."""
+        if due_only:
+            now = self.company.state.now()
+            return [
+                (role, messages)
+                for role, messages in self.waiting_for()
+                if (due := self._reply_due(role, messages)) is None or due <= now
+            ]
         waiting = []
         for role, messages in self.threads(delivered_only=True):
             if not messages or isinstance(messages[-1], InboundMessage):
@@ -555,7 +582,7 @@ class StorySession:
         for _ in range(people.max_replies):
             if until is not None and until():
                 break
-            waiting = self.waiting_for()
+            waiting = self.waiting_for(due_only=True)
             if not waiting or not people.can_reply():
                 break
             role, messages = waiting[0]
@@ -592,6 +619,20 @@ class StorySession:
             await self.reply(role, text)
         return said
 
+    def _reply_due(self, role, messages) -> datetime | None:
+        minutes = (self.sheets().get(role) or {}).get(REPLY_AFTER)
+        return reply_due(messages, minutes) if minutes else None
+
+    def next_reply_at(self) -> datetime | None:
+        """When the next slow person's reply is due, if one is still to come."""
+        now = self.company.state.now()
+        due = [
+            at
+            for role, messages in self.waiting_for()
+            if (at := self._reply_due(role, messages)) is not None and at > now
+        ]
+        return min(due, default=None)
+
     # The clock
 
     def pending(self):
@@ -626,6 +667,10 @@ class StorySession:
             if self.closed():
                 return
             pending = self.pending()
+            reply = self.next_reply_at()
+            if reply is not None and reply <= target and (not pending or reply < pending[0].due_at):
+                self.advance_to(reply)  # a slow person answers now
+                return
             if not pending or pending[0].due_at > target:
                 self.advance_to(target)
                 return

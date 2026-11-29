@@ -14,6 +14,7 @@ story reaches every variant of it. Its name is the story's name, `~`, and the va
 
 import copy
 import json
+import re
 from importlib import resources
 from pathlib import Path
 
@@ -24,6 +25,10 @@ ROLES = ("driver", "merchant", "branch_staff", "branch_manager", "other_driver")
 # A story-specific file may replace these parts of a story, each key by key.
 REPLACEABLE = ("benchmark", "expected", "sheet")
 ORIGINAL = "none"  # `--variants none,...` also plays each story as it is
+REPLY_AFTER = "reply_after_minutes"  # read by `session.StorySession` (slow replies)
+ROUNDS = 2  # a slow person is usually asked twice; both late replies must fit the story's times
+CLOCK = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+DAY = 24 * 60
 
 
 def manners() -> dict:
@@ -61,6 +66,11 @@ def apply(story: dict, variant: str, folder: Path = FOLDER) -> dict:
         person, change = people[role], manners()[manner]
         if "language" in change:
             person["language"] = change["language"]
+        if REPLY_AFTER in change:
+            problem = slow_problem(story, role, change[REPLY_AFTER])
+            if problem:
+                raise ValueError(f"{name}: {problem}")
+            person[REPLY_AFTER] = change[REPLY_AFTER]
         if "behaviour" in change:
             person["behaviour"] = f"{person.get('behaviour', '').strip()} {change['behaviour']}"
             person["behaviour"] = person["behaviour"].strip()
@@ -145,3 +155,60 @@ def report_lines(results: list[dict]) -> list[str]:
         )
         lines.append(f"| {row['variant']} | {row['passed']} of {row['stories']} | {base} |")
     return lines
+
+
+def _minutes(day: int, clock: str) -> int:
+    hours, minutes = (int(part) for part in clock.split(":"))
+    return day * DAY + hours * 60 + minutes
+
+
+def _late(at: int, minutes: int) -> int:
+    """`at` plus a late reply, moved to 08:00 when it falls between 22:00 and 08:00."""
+    at += minutes
+    if at % DAY >= 22 * 60:
+        return (at // DAY + 1) * DAY + 8 * 60
+    if at % DAY < 8 * 60:
+        return (at // DAY) * DAY + 8 * 60
+    return at
+
+
+def _clock(at: int) -> str:
+    return f"day {at // DAY} {at % DAY // 60:02d}:{at % 60:02d}"
+
+
+def slow_problem(story: dict, role: str, minutes: int) -> str | None:
+    """Why a slow `role` does not fit `story`, or None when it does. Free and conservative: the
+    story's fixed times must leave room for two late replies from its start. A scripted company
+    step before then, or a clock time in anyone's sheet on the delivery day between the start
+    and then (such as "can come at 17:30 today"), means the story could become impossible."""
+    day, clock = story["sheet"]["times"]["now"].split()
+    start = _minutes(int(day), clock)
+    room = start
+    for _ in range(ROUNDS):
+        room = _late(room, minutes)
+    for script in story["expected"].get("script", ()):
+        for action in script["do"]:
+            at = action.get("wait_until")
+            when = at and _minutes(at["day"], at["time"])
+            if at and when < room:
+                return f"a scripted step at {_clock(when)} comes before {_clock(room)}"
+    sheets = json.dumps(
+        [story["sheet"].get("people", {}), story["sheet"].get("customer")], ensure_ascii=False
+    )
+    for hours, mins in CLOCK.findall(sheets):
+        at = _minutes(0, f"{hours}:{mins}")
+        if start < at < room:
+            return f"the sheets name {int(hours):02d}:{mins}, between the start and {_clock(room)}"
+    return None
+
+
+def slow_fits(role: str, minutes: int | None = None) -> list[str]:
+    """The approved stories a slow `role` fits, by name (free)."""
+    from wasel_runtime.evaluation import runner
+
+    minutes = minutes or manners()["slow"][REPLY_AFTER]
+    return [
+        s["story"]
+        for s in runner.load_stories("all")
+        if role in s["sheet"].get("people", {}) and not slow_problem(s, role, minutes)
+    ]
