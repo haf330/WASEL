@@ -508,6 +508,9 @@ delivery branch's manager; never a customer.
   the news is added, and the agent decides again (at most 3 times a wake).
 - A wake that failed halfway is resumed with the same id; the agent is told what it already
   did, and sends keep their keys, so nothing is sent twice.
+- Staff alarms (2026-11-29, plan's starting values): after a wake, a case with 20 or more
+  WASEL messages, or USD 0.30 or more of reported model cost across its wakes, flags staff once
+  for each (`staff_alarm` in the trace; an earlier flag reason stays). The agent keeps working.
 
 A manager's question or task is not a decision: the plan stays waiting. Tests:
 `tests/integration/test_case_agent_wake.py`.

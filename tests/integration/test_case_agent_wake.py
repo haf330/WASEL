@@ -737,3 +737,56 @@ def test_the_reader_sees_what_the_manager_approved_for_a_plan_instruction(h, dec
         "manager_reply": words,
         "this_message_carries_it_out": True,
     }
+
+
+# Staff alarms (plan §6; owner, 2026-11-29: "do ... the staff alarms")
+
+
+def test_twenty_messages_alert_staff_once_without_stopping_the_agent(h):
+    from wasel_core.coordination.case_agent.wake import MESSAGES_ALARM
+
+    for n in range(MESSAGES_ALARM - 1):  # earlier messages on the case
+        h.store.trace(h.case, "message_purpose", h.company.state.now(), message_id=f"m{n}")
+    h.model.queue(calls(("send_message", {"to": h.pid("driver"), **ASK}), WAIT))
+    result = h.run()
+    assert result.outcome == "waiting" and result.sent == 1  # an alarm, not a stop
+    case = h.store.load_case(tool.MERCHANT, h.case.case_id)
+    assert case.is_open and case.flag_reason == "staff alarm: 20 messages sent on this case"
+    assert [a["alarm"] for a in h.trace("staff_alarm")] == ["messages"]
+    h.model.queue(calls(WAIT))
+    h.run("reply")
+    assert len(h.trace("staff_alarm")) == 1  # raised once
+
+
+def test_model_cost_across_wakes_alerts_staff_at_the_limit(h):
+    from decimal import Decimal
+
+    def costing(amount):
+        def turn(messages):
+            h.model.cost += Decimal(amount)
+            return calls(WAIT)
+
+        return turn
+
+    h.model.cost = Decimal(0)
+    h.model.queue(costing("0.20"))
+    h.run()
+    assert h.trace("staff_alarm") == []
+    h.model.queue(costing("0.15"))
+    h.run("reply")
+    alarms = h.trace("staff_alarm")
+    assert [(a["alarm"], a["cost_usd"]) for a in alarms] == [("cost", "0.35")]
+    case = h.store.load_case(tool.MERCHANT, h.case.case_id)
+    assert case.flag_reason == "staff alarm: USD 0.35 of model cost on this case"
+
+
+def test_an_alarm_on_a_flagged_case_keeps_the_first_reason(h):
+    from wasel_core.coordination.case_agent.wake import MESSAGES_ALARM
+
+    h.store.flag_case(tool.MERCHANT, h.case.case_id, reason="earlier", at=h.company.state.now())
+    for n in range(MESSAGES_ALARM):
+        h.store.trace(h.case, "message_purpose", h.company.state.now(), message_id=f"m{n}")
+    h.model.queue(calls(WAIT))
+    h.run()
+    assert h.store.load_case(tool.MERCHANT, h.case.case_id).flag_reason == "earlier"
+    assert [a["alarm"] for a in h.trace("staff_alarm")] == ["messages"]

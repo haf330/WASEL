@@ -11,6 +11,9 @@ that may make several tool calls; code checks each (`gates`) and carries it out 
 - **New events mid-wake** (owner's idea): before carrying out a step's calls, code looks at the
   record again. If a message or company step arrived, the step's messages are held, the news
   is added, and the agent decides again with it. At most 3 such additions a wake.
+- **Staff alarms** (plan §6): when a case reaches about 20 messages from WASEL, or about USD
+  0.30 of reported model cost, staff are alerted once for each, after the wake. An alarm flags
+  the case and is traced (`staff_alarm`); it never stops the agent.
 - **Resuming**: every carried-out call is traced with the wake id. A wake that failed halfway
   (no `wake_finished`) is resumed with the same id; the agent is told what it already did, and
   sends keep their keys, so nothing goes out twice.
@@ -19,6 +22,7 @@ The model is a port (`CaseModel`); this step tests it with a scripted model only
 """
 
 import json
+from decimal import Decimal
 from typing import Literal, Protocol
 from uuid import uuid4
 
@@ -45,6 +49,8 @@ from wasel_core.geography.execution import DependencyFailure
 
 MAX_STEPS = 8
 REFUSALS_BEFORE_STAFF = 3
+MESSAGES_ALARM = 20  # plan §6 starting values, adjusted after testing
+COST_ALARM_USD = Decimal("0.30")
 NEWS_PER_WAKE = 3
 ENDS = ("close_case", "hand_to_staff")
 
@@ -102,6 +108,33 @@ class CaseWake:
 
     def _events(self, case):
         return self.store.case_trace(case.merchant_id, case.case_id)
+
+    def _alarms(self, case) -> None:
+        """Alert staff, once each, when the case has sent about 20 messages or cost about USD
+        0.30 (plan §6). The case is flagged (the first flag reason stays) and work goes on."""
+        events = self._events(case)
+        raised = {e.data.get("alarm") for e in events if e.kind == "staff_alarm"}
+        sent = len({e.data.get("message_id") for e in events if e.kind == "message_purpose"})
+        cost = sum(
+            (
+                Decimal(e.data.get("reported_cost_usd") or "0")
+                for e in events
+                if e.kind == "wake_finished"
+            ),
+            Decimal(0),
+        )
+        for alarm, reached, why in (
+            ("messages", sent >= MESSAGES_ALARM, f"{sent} messages sent"),
+            ("cost", cost >= COST_ALARM_USD, f"USD {cost:.2f} of model cost"),
+        ):
+            if reached and alarm not in raised:
+                self.store.flag_case(
+                    case.merchant_id,
+                    case.case_id,
+                    reason=f"staff alarm: {why} on this case",
+                    at=self.clock(),
+                )
+                self._trace(case, "staff_alarm", alarm=alarm, messages=sent, cost_usd=str(cost))
 
     def _progress_step(self, case, history) -> int | None:
         """A new company step can complete the specific work this case was waiting for."""
@@ -371,6 +404,8 @@ class CaseWake:
             prompt_version=instructions_version(),
             reported_cost_usd=str(getattr(self.model, "cost", 0) - cost_before),
         )
+        if outcome != "closed":
+            self._alarms(case)
         return WakeResult(
             wake=wake_id,
             outcome=outcome,
