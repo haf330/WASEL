@@ -71,6 +71,11 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("--grader-settings", type=Path, default=Path("examples/scorecard-grader.toml"))
     run.add_argument("--env-file", type=Path, default=Path(".env"))
     run.add_argument(
+        "--langfuse",
+        action="store_true",
+        help="also send this run's traces to Langfuse (off by default: free-plan limit)",
+    )
+    run.add_argument(
         "--settings",
         type=Path,
         default=Path("examples/demo.toml"),

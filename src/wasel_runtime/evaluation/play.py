@@ -15,15 +15,17 @@ from pathlib import Path
 from wasel_runtime.evaluation import runner
 
 
-def tracer(folder: Path, story: str):
-    """Each live try is traced in its folder and, with the Langfuse keys, in Langfuse."""
+def tracer(folder: Path, story: str, *, langfuse: bool = False):
+    """Each live try is traced in its folder. It also goes to Langfuse (with its keys) only when
+    the run asks for it with `--langfuse` (owner, 2026-11-29: only chosen runs, to stay on the
+    free plan)."""
     from wasel_runtime.tracing import configure, langfuse_exporter, version_stamp
 
     return configure(
         folder / "spans.sqlite3",
         record_content=True,
         stamp=version_stamp() | {"scorecard": story},
-        export=langfuse_exporter(),
+        export=langfuse_exporter() if langfuse else None,
     )
 
 
@@ -58,6 +60,7 @@ def job(story: dict, number: int, output: Path, args) -> dict:
         "saved_order": getattr(args, "saved_order", None),
         # Loop rework (2026-11-29): play the reworked case agent instead of the investigator.
         "case_agent": getattr(args, "case_agent", False),
+        "langfuse": getattr(args, "langfuse", False),
     }
 
 
@@ -106,7 +109,9 @@ def one(work: dict) -> dict:
             factory=factory,
             people_for=lambda folder: ModelPeople(people_copy(people, folder)),
             base_settings=Path(work["simulator_settings"]),
-            traced=tracer,
+            traced=lambda folder, story: tracer(
+                folder, story, langfuse=work.get("langfuse", False)
+            ),
         )
     )
     # Owner, 2026-11-26: a play decided by the fallback model grades the wrong model, so each

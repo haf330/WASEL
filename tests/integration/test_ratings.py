@@ -186,7 +186,14 @@ def test_the_grader_grades_rated_messages_once(saved, tmp_path):  # noqa: F811
     assert polite["with_grader"] == {"pairs": 1, "agree": 1, "share": 100, "kappa": None}
 
 
-def test_ratings_go_to_langfuse_as_scores_on_the_message_trace(saved):  # noqa: F811
+def langfuse_on(found, monkeypatch):
+    """The settings with `tracing_langfuse = true` (off by default since 2026-11-29)."""
+    settings = found.service.settings
+    service = settings.service.model_copy(update={"tracing_langfuse": True})
+    monkeypatch.setattr(found.service, "settings", settings.model_copy(update={"service": service}))
+
+
+def test_ratings_go_to_langfuse_as_scores_on_the_message_trace(saved, monkeypatch):  # noqa: F811
     message = sent(saved, "ORDER-1: What happened?")
     record = SQLiteRatings(saved.service.database).add(
         kind="message", subject=str(message.message_id), source="live", rater="Owner", at="x",
@@ -194,6 +201,10 @@ def test_ratings_go_to_langfuse_as_scores_on_the_message_trace(saved):  # noqa: 
                  "faults": {"right_language": "L1"}, "note": "Arabic missing"},
     )  # fmt: skip
     keys = {"LANGFUSE_PUBLIC_KEY": "pk", "LANGFUSE_SECRET_KEY": "sk", "LANGFUSE_HOST": "https://lf"}
+    assert ratings.send_to_langfuse(saved.service, record, keys) == (
+        "not sent (Langfuse off in the settings)"
+    )
+    langfuse_on(saved, monkeypatch)
     assert ratings.send_to_langfuse(saved.service, record, keys) == (
         "not sent (no trace for this message)"
     )
@@ -227,6 +238,7 @@ def test_an_unreadable_trace_store_never_fails_a_saved_rating(saved, monkeypatch
                                                  message=str(message.message_id))  # fmt: skip
     for name, value in (("LANGFUSE_PUBLIC_KEY", "pk"), ("LANGFUSE_SECRET_KEY", "sk")):
         monkeypatch.setenv(name, value)
+    langfuse_on(saved, monkeypatch)
 
     def unreadable(*_):
         raise sqlite3.OperationalError("unable to open database file")

@@ -56,6 +56,7 @@ delivery_country_source = "company"
 
 [service]
 host = "0.0.0.0"
+tracing_langfuse = true  # hosted: traces also go to Langfuse when its keys are set
 port = 8780
 log_level = "info"
 usage_directory = "/data/usage"

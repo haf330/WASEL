@@ -127,7 +127,8 @@ uv run python -m wasel_runtime.evaluation run --stories quick --tries 1 --live
 ```
 
 `list` is free. `run --live` makes paid calls (about USD 0.01–0.02 per story try; four tries
-play at once) and saves `report.md` under `data/evaluation/`. The run also appears under
+play at once) and saves `report.md` under `data/evaluation/`. Add `--langfuse` to also send the
+run's traces to Langfuse (off by default to stay within its free plan). The run also appears under
 **Test results** on <http://127.0.0.1:8780/operations/testing>, with every message, compared
 story by story with the agent version in production. The latest released version's results
 are in [docs/agent-results.md](docs/agent-results.md) (agent 0.1 beta: 30 of 37 stories pass). See

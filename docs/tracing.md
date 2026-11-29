@@ -130,7 +130,9 @@ With `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set (in `.env`, which `serv
 names, or the container environment), the service also sends spans to Langfuse's EU cloud
 (`LANGFUSE_HOST`, default `https://cloud.langfuse.com`) over OpenTelemetry HTTP at
 `/api/public/otel/v1/traces`, with the keys as Basic auth. Without both keys nothing is sent;
-`[service] tracing_langfuse = false` turns it off even with keys. Spans still go to the local store
+Since 2026-11-29 (owner: only chosen runs, to stay on the free plan) sending is off unless
+`[service] tracing_langfuse = true` (set in `deploy/service.toml` and `deploy/playground.toml`) or
+`evaluation run --langfuse`; message ratings are sent as scores only when the setting is on. Spans still go to the local store
 first; the Langfuse export has its own batch, so a slow or refusing Langfuse never delays the
 service or the store. Batches Langfuse does not accept are counted (`/health` →
 `tracing.langfuse_failures`; operations page "Langfuse: sending (batches not accepted: N)").

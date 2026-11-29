@@ -241,6 +241,8 @@ def send_to_langfuse(service, record: dict, environ=None, transport=None) -> str
     public, secret = environ.get("LANGFUSE_PUBLIC_KEY"), environ.get("LANGFUSE_SECRET_KEY")
     if not public or not secret:
         return "not sent (no Langfuse keys)"
+    if not service.settings.service.tracing_langfuse:  # 2026-11-29: its traces stay local too
+        return "not sent (Langfuse off in the settings)"
     try:
         trace = message_trace(service, record["subject"])
     except (sqlite3.Error, OSError) as error:  # the rating is saved already (review 2026-11-22)

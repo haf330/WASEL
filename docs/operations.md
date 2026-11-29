@@ -78,7 +78,9 @@ The service records by default (`usage/spans.sqlite3`): incoming messages, turns
 deadlines (linked to what scheduled them), order jobs, operations actions, model calls (each
 try, fallback, tokens, cost, finish reason), company reads, map-service calls and message sends.
 Schema 28 adds the job link. Inside the coordination agent, each answer, action and tool use is
-a step. With `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` set, spans also go to Langfuse's EU cloud.
+a step. With `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` set, spans also go to Langfuse's EU cloud,
+but only where asked (2026-11-29): `[service] tracing_langfuse = true` (on in `deploy/`) or
+`evaluation run --langfuse`.
 See `docs/tracing.md`.
 
 ## Coordination scorecard
@@ -212,7 +214,7 @@ uv run python -m wasel_runtime.evaluation run --stories quick --tries 3 --live [
 (`--people-settings`, default `examples/scorecard-people.toml`; AV5), so changing the agent's
 model never changes who it talks to. `run --live` makes paid model calls (agent, played people
 and, with `--grade`, the grader), refuses unapproved endings unless `--allow-draft`, keeps its usage ledgers
-and traces in its output folder (default `data/evaluation/<time>`, with `results.json` and
+and traces in its output folder (`--langfuse` also sends the traces to Langfuse; default `data/evaluation/<time>`, with `results.json` and
 `report.md`), and needs `OPENROUTER_API_KEY` (from `--env-file`, default `.env`). Test data only:
 the stories never touch a real service's cases. A story may add an optional `customer` line, what the customer says
 when the played driver is asked to call them; without it the driver says they have not called
@@ -498,8 +500,8 @@ can be ticked for what went wrong (asked again, asked bluntly, wrong person, rep
 facts, decision not carried out, something else with a note). Production agent and the weekly report
 count the ticks. Production agent's needs-review list shows **To rate**: up to 5 agent messages a day from cases
 closed in the last day that nobody rated, reports to the Branch Manager first, then messages that
-broke a rule check, then a steady random pick. With the Langfuse keys set, each message rating
-is also sent as four `wasel.<mark>` scores on the message's trace.
+broke a rule check, then a steady random pick. With the Langfuse keys set and
+`tracing_langfuse = true`, each message rating is also sent as four `wasel.<mark>` scores on the message's trace.
 
 `/operations/ratings` shows, per mark, how often people and the grader agree and how often people
 agree with each other, with Cohen's kappa and the disagreements; under 5 pairs is too few to
