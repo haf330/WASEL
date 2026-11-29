@@ -67,13 +67,17 @@ the driver, or requests Branch Manager approval for a changed address.
 
 The **Playground** (first page in the operations menu, `/operations/playground`) is the
 easiest way in. You get an invented shop of your own with one WhatsApp chat per person, side
-by side: the shop owner, the driver, the branch manager and branch staff. Write as anyone. A
-chat lights up when the agent writes to that person, and a line above the chats says what to
-try next. Three stories start with one click: place an order, a late parcel, and a cancel the
-company refused. **Handle now**, **+1 hour** and **+1 day** move the pretend company along;
-**Start fresh** asks first, then gives you a clean shop. The story you started is marked
-**Playing**. Below the chats, "What happened in your shop" lists
-the company's steps and the agent's cases, each with a link to its case page.
+by side: the shop owner, the driver, the branch manager and branch staff. The three stories
+are chapters: place an order, a late parcel, and a cancel the company refused. Each starts with
+one click and has a few steps that tick off only when they really happen in the shop (the
+agent writes to someone, you answer, the order reaches the company, the case ends). **Your
+move** says what to do next and offers reply ideas that fill the message box for you to edit;
+you can also write anything. The chat waiting for you shows **Your turn**, each chapter has an
+optional twist to try, and a finished chapter shows what happened with a link to its case.
+Chapter progress is kept in the browser tab. **Handle now**, **+1 hour** and **+1 day** move
+the pretend company along; **Start fresh** asks first, then gives you a clean shop. Below the
+chats, "What happened in your shop" lists the company's steps and the agent's cases, each with
+a link to its case page.
 
 On the hosted service the shop sits in a pretend company shaped like the real one: 7 branches
 (Beirut Moto, Beirut Cars, Keserwan, Jiyeh, Ghazieh, Bekaa, Tripoli), 61 routes over real

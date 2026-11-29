@@ -263,6 +263,20 @@ def test_start_fresh_gives_a_grader_a_clean_shop(hosted):
     assert after.since >= before.since and after.sim_since
 
 
+def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
+    SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
+    channel = LocalChannel(
+        SQLiteDatabase(simulator_settings.application_database, dataset="synthetic")
+    )
+    service = Service(simulator_settings, endpoint=Model(), company=company, messaging=channel)
+    app = create_app(service, secret=SECRET, channel=channel, manage=False, test_chat=True)
+    local = TestClient(app, base_url="http://127.0.0.1:8780", client=("127.0.0.1", 5))
+    page = local.get("/operations/playground").text
+    for part in ("Your move", "id='pg-steps'", "id='pg-end'", "class='pg-meter'", "Your turn"):
+        assert part in page
+    assert page.count("data-start=") == 3 and "__ICONS__" not in page
+
+
 def test_start_fresh_on_a_local_run_hides_earlier_messages(simulator_settings, company):
     SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
     channel = LocalChannel(

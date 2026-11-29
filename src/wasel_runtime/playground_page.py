@@ -27,25 +27,75 @@ border-radius:999px;box-shadow:var(--raised-sm);font-weight:700;line-height:1.6;
 vertical-align:baseline;margin:0 .1rem}
 .pg-shop .icon{color:var(--accent)}
 .pg-pick{display:flex;gap:8px;align-items:center}
+.pg-score{font-weight:750;white-space:nowrap}
 .pg-stories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}
 .pg-story{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
 padding:14px 16px;display:flex;flex-direction:column;gap:6px;outline:2px solid transparent;
 outline-offset:-2px}
 .pg-story[aria-current]{outline-color:var(--accent)}
 .pg-story h3{margin:0;font-size:15.5px;display:flex;gap:.55rem;align-items:center}
-.pg-story .on{display:none;margin-left:auto;padding:0 .55rem;border-radius:999px;
-background:var(--accent-soft);color:var(--accent-ink);font-size:12px;font-weight:800;
-line-height:1.4rem}
-.pg-story[aria-current] .on{display:inline-block}
-.pg-story .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:999px;
-box-shadow:var(--inset);font-size:13px;color:var(--accent-ink);font-weight:800;flex:none}
+.pg-story .on{margin-left:auto;padding:0 .55rem;border-radius:999px;font-size:12px;
+font-weight:800;line-height:1.4rem}
+.pg-story .on:empty{display:none}
+.pg-story[aria-current] .on{background:var(--accent-soft);color:var(--accent-ink)}
+.pg-story.done .on{background:var(--green-soft);color:var(--green)}
+.pg-story .n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:999px;
+box-shadow:var(--raised-sm);font-size:13.5px;color:var(--accent-ink);font-weight:850;flex:none}
+.pg-story.done .n{background:var(--green);color:#fff;box-shadow:none}
 .pg-story p{margin:0;color:var(--muted);font-size:13.5px}
+.pg-meter{display:flex;gap:4px;margin:4px 0 6px}
+.pg-meter i{flex:1;height:6px;border-radius:6px;box-shadow:var(--inset)}
+.pg-meter i.on{background:var(--accent);box-shadow:none}
+.pg-story.done .pg-meter i.on{background:var(--green)}
 .pg-story button{margin-top:auto;align-self:flex-start}
+.pg-end{margin:0 0 16px;background:var(--green-soft);border-radius:var(--radius);
+padding:16px 20px;box-shadow:var(--raised)}
+.pg-end[hidden]{display:none}
+html:not(.calm) .pg-end.in{animation:pg-enter .32s var(--ease) both}
+@keyframes pg-enter{from{opacity:0;transform:translateY(8px) scale(.98)}}
+.pg-end h3{margin:0 0 6px;font-size:17px;display:flex;gap:.5rem;align-items:center;
+color:var(--green)}
+.pg-end ul{margin:4px 0 12px;padding-left:1.2rem}
+.pg-end .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pg-move{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;
+margin-bottom:16px}
+.pg-yours{display:flex;flex-direction:column;gap:10px}
+.pg-yours .line{display:flex;gap:.7rem;align-items:center}
+.pg-avatar{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;flex:none;
+background:var(--accent-soft);color:var(--accent-ink)}
+.pg-guide{font-size:18px;font-weight:750;line-height:1.35;margin:0;text-wrap:pretty}
+html:not(.calm) .pg-guide.swap{animation:pg-in .24s var(--ease) both}
+.pg-ideas{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pg-ideas:empty{display:none}
+.pg-ideas .lbl{font-size:12.5px;color:var(--muted)}
+.pg-ideas button.idea{font-size:13.5px;font-weight:600;border-style:dashed;min-height:34px}
+.pg-free{font-size:13px;color:var(--muted);margin:0}
+.pg-free:empty{display:none}
+.pg-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pg-steps li{display:flex;gap:.6rem;align-items:center;font-size:14px;color:var(--muted)}
+.pg-steps .box{width:22px;height:22px;border-radius:999px;box-shadow:var(--inset);flex:none;
+display:grid;place-items:center}
+.pg-steps li.now{color:var(--ink);font-weight:750}
+.pg-steps li.now .box{box-shadow:none;outline:2px solid var(--accent);outline-offset:-2px}
+.pg-steps li.ok{color:var(--ink)}
+.pg-steps li.ok .box{background:var(--green);color:#fff;box-shadow:none}
+.pg-steps li.extra{font-style:italic}
+html:not(.calm) .pg-steps li.pop .box{animation:pg-pop .3s var(--ease) both}
+@keyframes pg-pop{from{transform:scale(.6);opacity:.4}}
+.pg-twist{margin-top:14px;padding:10px 12px;border-radius:14px;box-shadow:var(--inset);
+font-size:13.5px}
+.pg-twist b{color:var(--accent-ink)}
+.pg-twist:empty{display:none}
 .pg-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 14px;
 border-radius:var(--radius);box-shadow:var(--inset);margin-bottom:14px}
-.pg-guide{flex:1 1 380px;display:flex;gap:.6rem;align-items:center;font-weight:650;margin:0;
-font-size:15.5px;text-wrap:pretty}
-.pg-guide .icon{color:var(--accent);flex:none}
+button.nudge{outline:2px solid var(--accent);outline-offset:2px}
+.pg-thread .turn{display:none;padding:0 .6rem;border-radius:999px;background:var(--accent-ink);
+color:#fff;font-size:12px;font-weight:800;line-height:1.5rem;white-space:nowrap}
+.pg-thread.turn .turn{display:inline-block}
+.pg-thread.turn{outline-color:var(--accent)}
+.pg-thread .new:empty+.turn{margin-left:auto}
+.pg-compose textarea.filled{animation:pg-fill .4s var(--ease)}
+@keyframes pg-fill{from{background:var(--accent-soft)}}
 .pg-time{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .pg-time .lbl{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
 color:var(--label)}
@@ -102,7 +152,7 @@ color:var(--muted);font-size:13px}
 font-size:13px;color:var(--muted)}
 .pg-menu button{font-size:13px;min-height:32px}
 .pg-compose{display:flex;gap:8px;padding:10px 12px 12px}
-.pg-compose textarea{flex:1;resize:none;height:42px;font:inherit;font-size:14px;
+.pg-compose textarea{flex:1;resize:none;height:42px;font:inherit;font-size:16px;
 border-radius:12px;min-width:0}
 .pg-lower{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin-top:16px}
 .pg-card{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
@@ -120,7 +170,7 @@ font-size:13px}
 .pg-facts dt{color:var(--muted)}.pg-facts dd{margin:0;font-weight:650}
 .pg-off{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
 padding:22px;max-width:60ch}
-@media(max-width:1100px){.pg-stories{grid-template-columns:1fr}}
+@media(max-width:1100px){.pg-stories,.pg-move{grid-template-columns:1fr}}
 @media(max-width:900px){.pg-threads,.pg-lower{grid-template-columns:1fr}.pg-log{height:260px}}
 """
 
@@ -143,6 +193,17 @@ STORIES = (
         "The shop asked to cancel and the company said no. The agent takes it from there.",
         "Make a refused cancel",
     ),
+)
+
+JOURNEY_ICONS = (
+    "package",
+    "truck",
+    "flag",
+    "user-round",
+    "clock",
+    "play",
+    "circle-check",
+    "circle-help",
 )
 
 ICONS = {
@@ -191,7 +252,8 @@ def _thread(role: str, sender: str | None, n: int, name: str | None) -> str:
         f"<section class='pg-thread' id='pg-thread-{n}' data-role='{escape(role)}' "
         f"data-sender='{escape(sender or '')}' aria-labelledby='pg-role-{n}'><header>"
         f"{icon(ICONS.get(role, 'user-round'))}<h2 id='pg-role-{n}'>{escape(role)}</h2>"
-        f"<span class='who'>{escape(name or '')}</span><span class='new'></span></header>"
+        f"<span class='who'>{escape(name or '')}</span><span class='new'></span>"
+        "<span class='turn'>Your turn</span></header>"
         "<div class='pg-log'></div>"
         f"{menu}<div class='pg-compose'><textarea aria-label='Message as the {who}' "
         f"placeholder='Write as the {who}…'></textarea>"
@@ -222,9 +284,11 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
             "<button type='submit'>Open</button></form>"
         )
     stories = "".join(
-        f"<article class='pg-story' data-story='{key}'><h3><span class='n'>{n}</span>"
-        f"{escape(title)}<span class='on'>Playing</span></h3>"
-        f"<p>{escape(text)}</p><button type='button' class='{'primary' if n == 1 else ''}' "
+        f"<article class='pg-story' data-story='{key}' data-title='{escape(title)}'>"
+        f"<h3><span class='n'>{n}</span>"
+        f"{escape(title)}<span class='on'></span></h3>"
+        f"<p>{escape(text)}</p><div class='pg-meter'></div>"
+        f"<button type='button' class='{'primary' if n == 1 else ''}' "
         f"data-start='{key}'>{escape(label)}</button></article>"
         for n, (key, title, text, label) in enumerate(STORIES, start=1)
     )
@@ -247,13 +311,21 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
     return (
         _head("Playground", base_style) + "<div class='pg-head'><div><h1>Playground</h1>"
         f"<p>You run <span class='pg-shop'>{icon('package')}{escape(shop.name)}</span>, an "
-        f"invented shop.{branch} Each box below is one person's WhatsApp chat: write as anyone "
-        "and watch the agent coordinate. Its replies are real language model calls, so they "
-        "take a few seconds.</p></div>"
-        f"{picker}</div>{note}"
-        f"<section class='pg-stories' aria-label='Stories to try'>{stories}</section>"
-        "<div class='pg-bar'><p class='pg-guide' id='pg-guide' aria-live='polite'>"
-        f"{icon('circle-help')}<span id='pg-guide-text'></span></p>"
+        f"invented shop.{branch} Play every person in it, chapter by chapter: follow the "
+        "hints or write whatever you like, and watch the agent coordinate. Its replies are "
+        "real language model calls, so they take a few seconds.</p></div>"
+        f"{picker}<span class='pg-score' id='pg-score' aria-live='polite'></span></div>{note}"
+        f"<section class='pg-stories' aria-label='Chapters'>{stories}</section>"
+        "<section class='pg-end' id='pg-end' hidden aria-live='polite'></section>"
+        "<section class='pg-move'><div class='pg-card pg-yours'>"
+        "<h2 id='pg-move-title'>Your move</h2><div class='line'>"
+        f"<span class='pg-avatar' id='pg-avatar'>{icon('circle-help')}</span>"
+        "<p class='pg-guide' id='pg-guide' aria-live='polite'></p></div>"
+        "<div class='pg-ideas' id='pg-ideas'></div><p class='pg-free' id='pg-free'></p></div>"
+        "<div class='pg-card'><h2 id='pg-steps-title'>Chapter steps</h2>"
+        "<ol class='pg-steps' id='pg-steps'></ol><div class='pg-twist' id='pg-twist'></div>"
+        "</div></section>"
+        "<div class='pg-bar'>"
         "<div class='pg-time' role='group' aria-label='Shop time'>"
         "<span class='lbl'>Shop time</span>"
         "<span class='pg-clock' id='pg-clock' title='Simulator time'></span>"
@@ -271,7 +343,9 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
         "<h2 id='pg-orders-title'>Your shop's orders</h2><ul class='pg-orders' id='pg-orders'>"
         "</ul><dl class='pg-facts' id='pg-facts'></dl></section></div>"
         "<p class='pg-company' id='pg-company'></p></main>"
-        + SCRIPT.replace("__TOKEN__", _js(token)).replace("__SHOP__", _js(data))
+        + SCRIPT.replace("__TOKEN__", _js(token))
+        .replace("__SHOP__", _js(data))
+        .replace("__ICONS__", _js({name: icon(name) for name in JOURNEY_ICONS}))
         + "</body></html>"
     )
 
@@ -290,18 +364,238 @@ for (const box of document.querySelectorAll(".pg-thread"))
     text: box.querySelector("textarea"), sender: box.dataset.sender || null, key: "", seen: null,
     drawn: null};
 let busy = false, view = null, working = null, wasel = 0, eventsDrawn = null;
-// The story being played, kept for this tab only; the page works the same without it.
+const ICONS = __ICONS__;
+const ROLE_ICON = {"Shop owner": "package", "Driver": "truck", "Branch manager": "flag",
+  "Branch staff": "user-round"};
+// Chapter progress, kept for this browser tab only; the page works the same without it.
 const remember = (key, value) => { try {
   if (value === undefined) return sessionStorage.getItem(key);
   if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value);
 } catch (error) { return null; } };
-function playing(story) {
-  if (story !== undefined) remember("pg-story:" + SHOP.shop, story);
-  const now = remember("pg-story:" + SHOP.shop);
-  for (const card of document.querySelectorAll(".pg-story"))
-    card.toggleAttribute("aria-current", card.dataset.story === now);
+
+// The journey (owner, 2026-11-29): the stories are chapters. A step ticks only from what really
+// happened in the shop since its chapter began (messages in the chats, company steps, the
+// agent's cases and orders), never from a script, so the player stays free to write anything.
+const wrote = (ms) => ms.some(m => m.who === "wasel");
+const said = (ms) => ms.some(m => m.who === "person");
+const answered = (ms) => {
+  const i = ms.findIndex(m => m.who === "wasel");
+  return i !== -1 && ms.slice(i).some(m => m.who === "person");
+};
+const happened = (d, pattern) => d.events.some(e => pattern.test(e.text));
+const CASE_END = /^Case on .* (closed|needs a person)/;
+const CHAPTERS = {
+  order: {
+    steps: [["Ask the agent to send a parcel", d => said(d.msgs["Shop owner"] || [])],
+      ["Answer the agent's questions", d => answered(d.msgs["Shop owner"] || [])],
+      ["See the order reach the company", d => happened(d, /^Order .* created$/)]],
+    opening: {"Shop owner": ["I want to send a parcel", "Hi, new order please"]},
+    ideas: {"Shop owner": ["Rana Haddad, 03 123 456, Hamra near AUB",
+      "$25 to collect, a skincare set", "Yes, send it"]},
+    twist: "Before you confirm, ask the agent to change a detail and see how it handles it."},
+  late: {
+    steps: [["The agent asks the driver", d => wrote(d.msgs["Driver"] || [])],
+      ["Answer as the driver", d => answered(d.msgs["Driver"] || [])],
+      ["Answer whoever the agent asks next", d => Object.entries(d.msgs)
+        .some(([role, ms]) => role !== "Driver" && answered(ms)), true],
+      ["See how the case ends", d => happened(d, CASE_END)]],
+    ideas: {"Driver": ["The customer didn't answer, I can try tomorrow morning",
+        "The building isn't at that address", "Stuck in traffic, I'll be there by 6"],
+      "Shop owner": ["Tomorrow morning is fine", "Try her other number, 70 555 111",
+        "Please return it to the shop"],
+      "Branch manager": ["Approve another try tomorrow", "Return it to the shop"],
+      "Branch staff": ["Done, it's rescheduled for tomorrow", "We can't fit it this week"]},
+    twist: "Don't answer the agent: press +1 hour and see what it does when nobody replies."},
+  cancel: {
+    steps: [["The agent writes to someone", d => Object.values(d.msgs).some(wrote)],
+      ["Answer the agent", d => Object.values(d.msgs).some(answered)],
+      ["Help the next person it asks", d => Object.values(d.msgs).filter(answered).length > 1,
+        true],
+      ["See how the case ends", d => happened(d, CASE_END)]],
+    ideas: {"Shop owner": ["She's reachable after 5 pm on 03 999 000",
+        "Please try again Thursday afternoon", "OK, cancel it"],
+      "Driver": ["I can try again tomorrow at noon", "Her phone is off every time"],
+      "Branch manager": ["Approve one more try", "Cancel it, we tried enough"],
+      "Branch staff": ["Done, it's rescheduled for Thursday", "We can't fit it this week"]},
+    twist: "As the shop owner, say you can't reach the customer either, and see who the agent "
+      + "turns to."}
+};
+const CARDS = [...document.querySelectorAll(".pg-story")];
+const KEY = "pg-journey:" + SHOP.shop;
+const blank = () => ({chapter: null, base: null, ticked: [], done: [], finished: null});
+let J = blank();
+try { J = Object.assign(blank(), JSON.parse(remember(KEY)) || {}); } catch (error) {}
+const save = () => remember(KEY, JSON.stringify(J));
+const eventKey = (e) => e.at + "|" + e.text;
+function snapshot() {
+  return {events: view.events.map(eventKey), msgs: Object.fromEntries(view.threads.map(t =>
+    [t.role, {sender: t.sender, count: t.messages.length}]))};
 }
-playing();
+function delta() {
+  const base = J.base || {events: [], msgs: {}}, seen = new Set(base.events), msgs = {};
+  for (const t of view.threads) {
+    const was = base.msgs[t.role];
+    msgs[t.role] = t.messages.slice(was && was.sender === t.sender ? was.count : 0);
+  }
+  return {msgs, events: view.events.filter(e => !seen.has(eventKey(e)))};
+}
+function begin(story) {
+  if (!view) return;
+  J = Object.assign(J, {chapter: story, base: snapshot(), ticked: [], finished: null});
+  save(); $("pg-end").hidden = true; journey(true);
+}
+// The chat where the agent wrote last in this chapter and nobody has answered yet.
+function waiting(d) {
+  let found = null;
+  for (const t of view.threads) {
+    const mine = d.msgs[t.role] || [], last = mine[mine.length - 1];
+    if (t.sender && last && last.who === "wasel" && (!found || last.at > found.at))
+      found = {role: t.role, at: last.at};
+  }
+  return found && found.role;
+}
+function threadOf(role) { return threads[role]; }
+function bringIntoView(role) {
+  const t = threadOf(role); if (!t) return;
+  const r = t.box.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > innerHeight) t.box.scrollIntoView({block: "center",
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+}
+function useIdea(role, idea) {
+  const t = threadOf(role); if (!t || t.text.disabled) return;
+  t.text.value = idea; t.text.classList.remove("filled"); void t.text.offsetWidth;
+  t.text.classList.add("filled"); bringIntoView(role);
+  t.text.focus({preventScroll: true}); t.text.setSelectionRange(idea.length, idea.length);
+}
+let lastHint = "";
+function journey(changed) {
+  if (!view) return;
+  const chapter = J.chapter && CHAPTERS[J.chapter], d = chapter ? delta() : null;
+  const fresh = [];
+  if (chapter && J.finished !== J.chapter) {
+    chapter.steps.forEach(([, test], i) => {
+      if (!J.ticked.includes(i) && test(d)) { J.ticked.push(i); fresh.push(i); }
+    });
+    if (chapter.steps.every(([, , extra], i) => extra || J.ticked.includes(i))) {
+      J.finished = J.chapter;
+      if (!J.done.includes(J.chapter)) J.done.push(J.chapter);
+      ending(d);
+    }
+    if (fresh.length) save();
+  }
+  const playing = chapter && J.finished !== J.chapter;
+  // Your move
+  const flagged = d && [...d.events].reverse().find(e => /needs a person/.test(e.text));
+  const turn = playing && !working ? waiting(d) : null;
+  let role = null, hint, mark = "circle-help", nudge = false;
+  if (working) hint = "The agent is reading and deciding. Replies take a few seconds.";
+  else if (!chapter) {
+    hint = "Pick a chapter to begin. New here? Start with chapter 1."; mark = "play";
+  }
+  else if (!playing) { hint = "Chapter done! Pick the next one, or keep writing in any chat.";
+    mark = "circle-check"; }
+  else if (flagged) hint = "The case needs a person now. Open it from the list below to see why.";
+  else if (turn) { role = turn; hint = "The agent wrote to the " + turn.toLowerCase()
+    + ". You're the " + turn.toLowerCase() + " now: reply in their chat."; }
+  else if (J.chapter === "order" && !J.ticked.includes(0)) { role = "Shop owner";
+    hint = "Tell the agent you want to send a parcel, or press New order in the shop "
+      + "owner's chat."; }
+  else { hint = "Nothing is waiting for you. Press Handle now, +1 hour or +1 day to see what "
+    + "happens next."; mark = "clock"; nudge = true; }
+  if (role) mark = ROLE_ICON[role] || mark;
+  $("pg-avatar").innerHTML = ICONS[mark] || "";
+  const guide = $("pg-guide");
+  if (hint !== lastHint) {
+    guide.textContent = hint; lastHint = hint;
+    guide.classList.remove("swap"); void guide.offsetWidth; guide.classList.add("swap");
+  }
+  const ideas = $("pg-ideas"); ideas.textContent = "";
+  const list = role && chapter ? ((!J.ticked.includes(0) && chapter.opening
+    && chapter.opening[role]) || chapter.ideas[role] || []) : [];
+  if (list.length) ideas.append(node("span", "Ideas:", "lbl"));
+  for (const idea of list) {
+    const b = node("button", idea, "idea"); b.type = "button";
+    b.onclick = () => useIdea(role, idea); ideas.append(b);
+  }
+  if (role) {
+    const go = node("button", "Go to the " + role.toLowerCase() + "'s chat"); go.type = "button";
+    go.onclick = () => { bringIntoView(role); threadOf(role).text.focus({preventScroll: true}); };
+    ideas.append(go);
+  }
+  $("pg-free").textContent = role ? "Ideas fill the message box for you to edit. You can also "
+    + "write anything you like." : "";
+  for (const b of document.querySelectorAll("[data-hours='1'], #pg-run"))
+    b.classList.toggle("nudge", nudge);
+  for (const t of Object.values(threads))
+    t.box.classList.toggle("turn", t.box.dataset.role === turn);
+  // Steps
+  const steps = $("pg-steps"); steps.textContent = "";
+  $("pg-steps-title").textContent = chapter
+    ? "Chapter " + (CARDS.findIndex(c => c.dataset.story === J.chapter) + 1) + " steps"
+    : "Chapter steps";
+  if (!chapter) steps.append(node("li", "Pick a chapter above to see its steps."));
+  const now = chapter ? chapter.steps.findIndex(([, , extra], i) =>
+    !extra && !J.ticked.includes(i)) : -1;
+  if (chapter) chapter.steps.forEach(([label, , extra], i) => {
+    const ok = J.ticked.includes(i), li = node("li", "");
+    li.className = (ok ? "ok" : "") + (playing && i === now ? " now" : "")
+      + (extra ? " extra" : "") + (fresh.includes(i) ? " pop" : "");
+    const box = node("span", "", "box"); if (ok) box.innerHTML = ICONS["circle-check"];
+    li.append(box, label + (extra ? " (if it happens)" : "")); steps.append(li);
+  });
+  $("pg-twist").innerHTML = "";
+  if (playing && chapter.twist) $("pg-twist").append(node("b", "Try a twist: "), chapter.twist);
+  // Chapters
+  for (const [n, card] of CARDS.entries()) {
+    const key = card.dataset.story, steps = CHAPTERS[key].steps;
+    const isOn = J.chapter === key && J.finished !== key, done = J.done.includes(key);
+    card.toggleAttribute("aria-current", Boolean(isOn));
+    card.classList.toggle("done", done);
+    card.querySelector(".on").textContent = isOn ? "Playing" : done ? "Done" : "";
+    card.querySelector(".n").innerHTML = done ? ICONS["circle-check"] : String(n + 1);
+    const required = steps.filter(s => !s[2]).length;
+    const reached = J.chapter === key ? steps.filter((s, i) => !s[2] && J.ticked.includes(i)).length
+      : done ? required : 0;
+    const meter = card.querySelector(".pg-meter"); meter.textContent = "";
+    meter.setAttribute("aria-label", reached + " of " + required + " steps");
+    for (let i = 0; i < required; i++) meter.append(node("i", "", i < reached ? "on" : ""));
+    const button = card.querySelector("[data-start]");
+    button.dataset.label = button.dataset.label || button.textContent;
+    button.textContent = isOn ? "Restart chapter" : done ? "Play again" : button.dataset.label;
+  }
+  const count = J.done.length;
+  $("pg-score").textContent = count === CARDS.length ? "All chapters done"
+    : count + " of " + CARDS.length + " chapters done";
+}
+function ending(d) {
+  const end = $("pg-end"); end.textContent = "";
+  const card = CARDS.find(c => c.dataset.story === J.chapter);
+  const title = node("h3", ""); title.innerHTML = ICONS["circle-check"];
+  title.append("Chapter done: " + card.dataset.title);
+  const people = Object.entries(d.msgs).filter(([, ms]) => wrote(ms)).map(([r]) => r.toLowerCase());
+  const sent = Object.values(d.msgs)
+    .reduce((n, ms) => n + ms.filter(m => m.who === "wasel").length, 0);
+  const items = [];
+  if (sent) items.push("The agent wrote " + sent + (sent === 1 ? " message" : " messages")
+    + " to the " + people.join(", the ") + ".");
+  for (const e of d.events.filter(e => !e.case).slice(-3)) items.push(e.text);
+  const ended = [...d.events].reverse().find(e => e.case);
+  if (ended) items.push(ended.text);
+  const ul = document.createElement("ul");
+  for (const item of items) ul.append(node("li", item.replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1")));
+  const row = node("div", "", "row");
+  const next = CARDS.find(c => !J.done.includes(c.dataset.story));
+  if (next) {
+    const b = node("button", "Next: " + next.dataset.title, "primary"); b.type = "button";
+    b.onclick = () => next.querySelector("[data-start]").click(); row.append(b);
+  } else row.append(node("strong", "All chapters done. Replay any, or write freely in any chat."));
+  if (ended) {
+    const a = node("a", "Open the case"); a.href = "/operations/cases/" + ended.case;
+    a.target = "_blank"; row.append(a);
+  }
+  end.append(title, node("div", "What happened:"), ul, row);
+  end.hidden = false; end.classList.remove("in"); void end.offsetWidth; end.classList.add("in");
+}
 function status(message, wrong) {
   // Order numbers as people say them (the simulator's "SIM-…-000001" is "#000001").
   $("pg-status").textContent = (message || "").replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1");
@@ -354,7 +648,7 @@ function drawThread(t, thread) {
   const before = t.drawn === null ? thread.messages.length : t.drawn;
   t.drawn = thread.messages.length;
   if (!thread.messages.length && !typing) t.log.append(node("p", thread.role === "Shop owner"
-    ? "Nothing yet. Pick a story above, or press New order below."
+    ? "Nothing yet. Pick a chapter above, or press New order below."
     : !thread.sender ? "A story's order goes to the driver of the route covering the "
       + "customer's area. That driver's chat appears here."
     : "Nothing yet. The agent writes here when it needs this person.", "pg-empty"));
@@ -381,27 +675,12 @@ function drawThread(t, thread) {
   if (typing) t.log.append(node("div", "The agent is writing…", "pg-typing"));
   t.log.scrollTop = t.log.scrollHeight;
 }
-function guide() {
-  if (working) return "The agent is reading and deciding. Replies take a few seconds.";
-  const all = view.threads.flatMap(t => t.messages.map(m => ({...m, role: t.role})))
-    .sort((a, b) => a.at.localeCompare(b.at));
-  const flagged = [...view.events].reverse().find(e => e.text.includes("needs a person"));
-  const last = all[all.length - 1];
-  if (!last) return "Pick a story above, or press New order in the shop owner's chat.";
-  if (last.who === "wasel") {
-    const role = last.role.toLowerCase();
-    return "The agent wrote to the " + role + ". Reply as the " + role
-      + ", or press +1 hour to see what it does when nobody answers.";
-  }
-  if (flagged) return "The case needs a person. Open it from the list below.";
-  return "Waiting for the agent. Press Handle now if nothing comes.";
-}
 function paint() {
   if (!view) return;
   if (working && (wasel > working.count || Date.now() - working.at > 90000)) working = null;
   for (const thread of view.threads)
     if (threads[thread.role]) drawThread(threads[thread.role], thread);
-  $("pg-guide-text").textContent = guide();
+  journey();
 }
 function side() {
   const p = view.panel;
@@ -492,7 +771,7 @@ $("pg-fresh").onclick = async () => {
   clearTimeout(freshArmed); button.setAttribute("aria-busy", "true");
   status("Starting fresh…");
   try {
-    await post("/operations/playground/fresh", {}); remember("pg-story:" + SHOP.shop, null);
+    await post("/operations/playground/fresh", {}); remember(KEY, null);
     location.reload();
   }
   catch (error) {
@@ -502,7 +781,7 @@ $("pg-fresh").onclick = async () => {
 };
 for (const b of document.querySelectorAll("[data-start]")) b.onclick = () => {
   const story = b.dataset.start;
-  playing(story);
+  begin(story);
   if (story === "order") return say("Shop owner", "menu", {menu: "order"});
   return act("/test-chat/control", {action: "scenario", name: story}, "Setting up the story…",
     story === "late" ? "Driver" : "Shop owner");
