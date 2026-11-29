@@ -16,7 +16,7 @@ restart. WASEL's side is read from the saved channel and survives a restart.
 
 import re
 import threading
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.domain.messaging import MessageRecipient
@@ -67,7 +67,11 @@ class TestChat:
 
     def typed(self, sender: str, text: str) -> None:
         with self._lock:
-            self._typed.append({"sender": sender, "text": text, "at": self.service.clock()})
+            # The saved channel's clock (wall time), like WASEL's sent messages: the simulator
+            # clock may run ahead, which put typed words out of order and kept them past Start
+            # fresh.
+            at = getattr(self.channel, "clock", lambda: datetime.now(UTC))()
+            self._typed.append({"sender": sender, "text": text, "at": at})
 
     def conversation(self, sender: str) -> list[dict]:
         sent = self.channel.sent(recipient=f"whatsapp:{sender}", limit=500)

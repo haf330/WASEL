@@ -52,6 +52,7 @@ color:var(--label)}
 .pg-clock{font-variant-numeric:tabular-nums;font-weight:750;white-space:nowrap;margin-right:4px}
 .pg-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #pg-fresh{color:var(--muted);border-style:dashed;margin-left:6px}
+#pg-fresh.armed{color:var(--accent-ink);border-style:solid;border-color:var(--accent-ink)}
 .pg-status{flex-basis:100%;min-height:1.2em;font-size:13px;margin:0;color:var(--muted)}
 .pg-status:empty{display:none}
 .pg-status.wrong{color:var(--red);font-weight:650}
@@ -475,15 +476,29 @@ $("pg-run").onclick = () => act("/test-chat/control", {action: "run_now"}, "Hand
 for (const b of document.querySelectorAll("[data-hours]"))
   b.onclick = () => act("/test-chat/control", {action: "advance", hours: Number(b.dataset.hours)},
     "Moving the clock…");
+// Asked on the page itself: some browsers and embedded panes block confirm() pop-ups.
+let freshArmed = null;
 $("pg-fresh").onclick = async () => {
-  if (!confirm("Start fresh? You get a new shop; the chats and orders here are cleared."))
+  const button = $("pg-fresh"), label = button.lastChild;
+  if (!freshArmed) {
+    const before = label.textContent;
+    label.textContent = "Click again to clear the shop";
+    button.classList.add("armed");
+    freshArmed = setTimeout(() => {
+      label.textContent = before; button.classList.remove("armed"); freshArmed = null;
+    }, 4000);
     return;
+  }
+  clearTimeout(freshArmed); button.setAttribute("aria-busy", "true");
   status("Starting fresh…");
   try {
     await post("/operations/playground/fresh", {}); remember("pg-story:" + SHOP.shop, null);
     location.reload();
   }
-  catch (error) { status(error.message, true); }
+  catch (error) {
+    status(error.message, true); button.removeAttribute("aria-busy");
+    button.classList.remove("armed"); freshArmed = null;
+  }
 };
 for (const b of document.querySelectorAll("[data-start]")) b.onclick = () => {
   const story = b.dataset.start;

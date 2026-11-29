@@ -284,6 +284,30 @@ def test_start_fresh_on_a_local_run_hides_earlier_messages(simulator_settings, c
     assert view["threads"][0]["messages"] == [] and view["events"] == []
 
 
+def test_start_fresh_hides_words_typed_after_the_clock_moved_ahead(
+    simulator_settings, company
+):
+    SQLiteDatabase.initialize(simulator_settings.application_database, dataset="synthetic")
+    channel = LocalChannel(
+        SQLiteDatabase(simulator_settings.application_database, dataset="synthetic")
+    )
+    service = Service(simulator_settings, endpoint=Model(), company=company, messaging=channel)
+    app = create_app(service, secret=SECRET, channel=channel, manage=False, test_chat=True)
+    local = TestClient(app, base_url="http://127.0.0.1:8780", client=("127.0.0.1", 5))
+    shop = playground.shops(service)[0]
+    headers = {"X-Wasel-Token": _token(local.get("/operations/playground"))}
+    query = f"?shop={shop.merchant_id}"
+    moved = {"action": "advance", "hours": 24}
+    assert local.post("/test-chat/control" + query, json=moved, headers=headers).is_success
+    event = {"sender": shop.owner, "message_id": "m1", "kind": "text", "text": "hello"}
+    local.post("/test-chat/event" + query, json=event, headers=headers)
+    params = {"sender": shop.owner, "shop": shop.merchant_id}
+    assert local.get("/test-chat/state", params=params).json()["threads"][0]["messages"]
+    assert local.post("/operations/playground/fresh" + query, headers=headers).is_success
+    view = local.get("/test-chat/state", params=params).json()
+    assert view["threads"][0]["messages"] == []
+
+
 # GA5-GA7: the hosted pretend company.
 
 
