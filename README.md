@@ -74,7 +74,7 @@ agent writes to someone, you answer, the order reaches the company, the case end
 move** says what to do next and offers reply ideas that fill the message box for you to edit;
 you can also write anything. The chat waiting for you shows **Your turn**, each chapter has an
 optional twist to try, and a finished chapter shows what happened with a link to its case.
-Below the chapters, **More situations** offers eight more starts, each a different company
+Under the chapters, the **More situations** menu offers eight more starts, each a different company
 record with September's real reason labels: four delays (wrong number, "I never ordered
 this", wrong item, no WhatsApp), two refused cancels (the customer cancels, postponed too many
 times) and two "try to trick it" ones where you claim an approval or tell the agent to break

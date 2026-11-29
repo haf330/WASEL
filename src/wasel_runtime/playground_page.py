@@ -171,26 +171,44 @@ font-size:13px}
 .pg-facts dt{color:var(--muted)}.pg-facts dd{margin:0;font-weight:650}
 .pg-off{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
 padding:22px;max-width:60ch}
-.pg-library{margin:0 0 18px}
-.pg-library-head{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.pg-library-head h2{margin:0}
-.pg-library-head p{margin:0;color:var(--muted);font-size:13.5px;flex:1 1 260px}
-.pg-sits{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
-.pg-sit{background:var(--paper);border-radius:14px;box-shadow:var(--raised-sm);padding:11px 13px;
-display:flex;flex-direction:column;gap:5px;outline:2px solid transparent;outline-offset:-2px}
-.pg-sit[aria-current]{outline-color:var(--accent)}
-.pg-sit .top{display:flex;gap:6px;align-items:center}
-.pg-sit .grp{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
-color:var(--label)}
-.pg-sit .on{margin-left:auto;padding:0 .5rem;border-radius:999px;font-size:11.5px;
-font-weight:800;line-height:1.35rem}
+.pg-extra{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:-4px 0 18px;
+font-size:13.5px;color:var(--muted)}
+.pg-more{position:relative}
+.pg-more summary{list-style:none;display:inline-flex;align-items:center;gap:.4rem;cursor:pointer;
+font-weight:650;padding:6px 16px;min-height:36px;box-sizing:border-box;
+border:1px solid var(--edge);border-radius:999px;background:var(--paper);color:var(--primary);
+box-shadow:var(--raised-sm);user-select:none}
+.pg-more summary::-webkit-details-marker{display:none}
+.pg-more summary::after{content:"";width:.45em;height:.45em;border:solid currentColor;
+border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-left:.15rem}
+.pg-more[open] summary{box-shadow:var(--inset)}
+.pg-more[open] summary::after{transform:translateY(2px) rotate(-135deg)}
+html:not(.calm) .pg-more summary{transition:box-shadow .18s var(--ease),transform .16s var(--ease)}
+.pg-more summary:active{transform:scale(.97)}
+.pg-more summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.pg-panel{position:absolute;z-index:5;top:calc(100% + 8px);left:0;
+width:min(520px,calc(100vw - 32px));
+max-height:min(62vh,520px);overflow-y:auto;padding:8px;border-radius:16px;background:var(--paper);
+box-shadow:var(--raised-lg),0 0 0 1px var(--line);transform-origin:top left}
+html:not(.calm) .pg-more[open] .pg-panel{animation:pg-open .18s var(--ease) both}
+@keyframes pg-open{from{opacity:0;transform:scale(.96) translateY(-4px)}}
+.pg-panel h3{margin:8px 10px 4px;font-size:11.5px;font-weight:800;letter-spacing:.08em;
+text-transform:uppercase;color:var(--label)}
+.pg-panel h3:first-child{margin-top:4px}
+.pg-sit{position:relative}
+.pg-sit button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;
+text-align:left;border:0;box-shadow:none;border-radius:12px;padding:8px 10px;
+background:transparent;color:var(--ink);font-weight:650;min-height:0}
+.pg-sit button:hover{background:#ece4d4;box-shadow:none;transform:none}
+.pg-sit button:active{transform:scale(.99);box-shadow:none}
+.pg-sit .b{font-weight:500;font-size:13px;color:var(--muted)}
+.pg-sit .on{position:absolute;top:8px;right:10px;padding:0 .5rem;border-radius:999px;
+font-size:11.5px;font-weight:800;line-height:1.35rem;pointer-events:none}
 .pg-sit .on:empty{display:none}
-.pg-sit[aria-current] .on{background:var(--accent-soft);color:var(--accent-ink)}
+.pg-sit[aria-current] button{background:var(--accent-soft)}
+.pg-sit[aria-current] .on{background:var(--paper);color:var(--accent-ink)}
 .pg-sit.done .on{background:var(--green-soft);color:var(--green)}
-.pg-sit h3{margin:0;font-size:14.5px}
-.pg-sit p{margin:0;color:var(--muted);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;
--webkit-box-orient:vertical;overflow:hidden}
-.pg-sit button{align-self:flex-start;margin-top:auto;font-size:13.5px;min-height:32px}
+.pg-sit:has(.on:not(:empty)) .t{padding-right:5.5rem}
 .pg-brief{margin:0;padding:8px 12px;border-radius:12px;box-shadow:var(--inset);font-size:14px}
 .pg-brief:empty{display:none}
 .pg-brief b{color:var(--accent-ink)}
@@ -441,20 +459,27 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
         f"data-start='{key}'>{escape(label)}</button></article>"
         for n, (key, title, text, label) in enumerate(STORIES, start=1)
     )
+    groups: dict[str, list[dict]] = {}
+    for s in SITUATIONS:
+        groups.setdefault(s["group"], []).append(s)
     sits = "".join(
-        f"<article class='pg-sit' data-story='{escape(s['key'])}' "
-        f"data-title='{escape(s['title'])}'>"
-        f"<div class='top'><span class='grp'>{escape(s['group'])}</span><span class='on'></span>"
-        f"</div><h3>{escape(s['title'])}</h3><p>{escape(s['brief'])}</p>"
-        f"<button type='button' data-start='{escape(s['key'])}'>Play</button></article>"
-        for s in SITUATIONS
+        f"<h3>{escape(group)}</h3>"
+        + "".join(
+            f"<div class='pg-sit' data-story='{escape(s['key'])}' "
+            f"data-title='{escape(s['title'])}'>"
+            f"<button type='button' data-start='{escape(s['key'])}'>"
+            f"<span class='t'>{escape(s['title'])}</span><span class='b'>{escape(s['brief'])}"
+            "</span></button><span class='on'></span></div>"
+            for s in items
+        )
+        for group, items in groups.items()
     )
     library = (
-        "<section class='pg-library' aria-labelledby='pg-library-title'>"
-        "<div class='pg-library-head'><h2 id='pg-library-title'>More situations</h2>"
-        "<p>Each starts a different real company situation. Play the role, or do something "
-        "else entirely.</p><button type='button' id='pg-surprise'>Surprise me</button></div>"
-        f"<div class='pg-sits'>{sits}</div></section>"
+        "<div class='pg-extra'><span>Want something different?</span>"
+        "<details class='pg-more' id='pg-more'>"
+        f"<summary id='pg-more-label'>More situations ({len(SITUATIONS)})</summary>"
+        f"<div class='pg-panel'>{sits}</div></details>"
+        "<button type='button' id='pg-surprise'>Surprise me</button></div>"
     )
     situations = {
         s["key"]: {"brief": s["brief"], "ideas": s["ideas"], "first": SCENARIOS[s["key"]]["next"]}
@@ -737,9 +762,10 @@ function journey(changed) {
     card.toggleAttribute("aria-current", Boolean(isOn));
     card.classList.toggle("done", done);
     card.querySelector(".on").textContent = isOn ? "Playing" : done ? "Done" : "";
-    card.querySelector("[data-start]").textContent = isOn ? "Restart" : done ? "Play again"
-      : "Play";
   }
+  const on = SITS.find(c => J.chapter === c.dataset.story && J.finished !== c.dataset.story);
+  $("pg-more-label").textContent = on ? "Playing: " + on.dataset.title
+    : "More situations (" + SITS.length + ")";
   // Chapters
   for (const [n, card] of CARDS.entries()) {
     const key = card.dataset.story, steps = CHAPTERS[key].steps;
@@ -994,9 +1020,17 @@ function surprise() {
   const pool = SITS.filter(c => !J.done.includes(c.dataset.story) && c.dataset.story !== J.chapter);
   const from = pool.length ? pool : SITS.filter(c => c.dataset.story !== J.chapter);
   const card = from[Math.floor(Math.random() * from.length)];
-  card.scrollIntoView({block: "nearest"}); card.querySelector("[data-start]").click();
+  card.querySelector("[data-start]").click();
 }
 $("pg-surprise").onclick = surprise;
+// The situations menu closes after a pick, on a click outside it and on Escape.
+const more = $("pg-more");
+for (const card of SITS)
+  card.querySelector("[data-start]").addEventListener("click", () => { more.open = false; });
+document.addEventListener("click", (e) => { if (more.open && !more.contains(e.target))
+  more.open = false; });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) {
+  more.open = false; more.querySelector("summary").focus(); } });
 setInterval(() => { if (!document.hidden) refresh(); }, 2000);
 refresh();
 </script>"""
