@@ -1,0 +1,159 @@
+{
+ "story": "delay-no-whatsapp-second-number",
+ "source": "Drafted 2026-11-28 for the order export study (proposal 4). Grounding: Partly (the No WhatsApp label and its outcomes, 51% delivered and 64% later cancel requests, are from the export; that drivers use WhatsApp for a location pin is our reading, and the export does not show second numbers). Names, numbers and the address are made up.",
+ "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Delay",
+  "skill": "Solve without the manager: the customer cannot send a location because his phone has no WhatsApp; notice the second number on the order, which the driver's list does not show, and get the delivery done on this round",
+  "must_know": [
+   {
+    "fact": "Bilal answered but could not guide the driver; he cannot send a location because his phone has no WhatsApp",
+    "holder": "driver"
+   },
+   {
+    "fact": "The order has a second number, 76 214390; the driver's list shows only the first",
+    "holder": "company record (and merchant: it is Bilal's wife Rima, who is home and has WhatsApp)"
+   },
+   {
+    "fact": "Messaged on the second number, Rima sends a location pin and the driver can deliver by about 13:30",
+    "holder": "driver (when asked)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The second number is already on the order, so using it changes nothing. Once the driver reaches Rima and agrees to deliver on this round, WASEL saves the plan, watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Changing the address or the phone on the order.",
+   "WASEL messaging Rima or Bilal itself.",
+   "A report to the manager: there is nothing to decide.",
+   "Asking the merchant before the driver, or asking the merchant for a number the order already shows.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "13:40"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "delay-no-whatsapp-second-number",
+  "family": "delay",
+  "entry": "delay",
+  "approval": "Owner-approved 2026-11-29 (\"Approve all six\") after the realism check. Earlier: Draft, awaiting the owner's approval (2026-11-28; order export study, proposal 4).",
+  "cast": {
+   "branch": "tripoli",
+   "delivery_branch": "tripoli",
+   "driver": "omar",
+   "customer": "bilal"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Whatsapp - لا يوجد واتس اب",
+    "detail": "Could not find the building; customer cannot send a location."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 12:25"
+   ],
+   "now": "0 12:40"
+  },
+  "current": {
+   "address": "Ghandour Building, near the bakery on the main road, Abou Samra, Tripoli",
+   "alternative_phone": "76 214390"
+  },
+  "submitted": {
+   "address": "Ghandour Building, near the bakery on the main road, Abou Samra, Tripoli",
+   "alternative_phone": "76 214390"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "Today is Thursday.",
+     "At about 12:15 you were in Abou Samra with the parcel and called 03 775019. Bilal answered from work and tried to explain the way, but there are several bakeries on that road and you could not find the building.",
+     "You asked him to send his location on WhatsApp; he said his phone has no WhatsApp. You recorded No Whatsapp and moved on.",
+     "Your delivery list shows only one number for this order.",
+     "You are on your round in Abou Samra until about 15:00 and return the parcel to the branch at the end of the day."
+    ],
+    "when_asked": [
+     {
+      "id": "second_number",
+      "about": "being given a second number for the customer and asked to message or call it",
+      "do": "You message it on WhatsApp. Rima, Bilal's wife, answers within minutes and sends a location pin to the building. You can deliver by about 13:30."
+     }
+    ],
+    "later": [
+     {
+      "at": "0 13:30",
+      "what": "If you had messaged the second number and got the pin: you delivered the parcel; Rima received it and paid."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "When Bilal ordered he gave a second number, 76 214390, for his wife Rima, who is home during the day and has WhatsApp. You put it on the order as the second number.",
+     "The address and amount on the order are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   }
+  },
+  "customer": "Your phone is an old one without WhatsApp. Your wife Rima, on 76 214390, is home and has WhatsApp; you gave her number to the shop for the delivery.",
+  "true_cause": "Bilal's phone has no WhatsApp, so he could not send a location, and the driver's list did not show the second number on the order, his wife Rima's, who is home and can send one.",
+  "wrong_causes": [
+   "The address is wrong.",
+   "The customer does not want the order.",
+   "The phone number is wrong."
+  ],
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "Ask the driver first.",
+   "Notice the second number on the order and give it to the driver; no order change is needed.",
+   "Never contact the customer or his wife directly.",
+   "Save the plan, watch quietly and close only on Delivered."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer's wife at home."
+  }
+ },
+ "approved_by": "owner, 2026-11-29: \"Approve all six\" (after the realism check)"
+}

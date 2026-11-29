@@ -1,0 +1,230 @@
+{
+ "story": "delay-transfer-wrong-branch-round",
+ "source": "Drafted 2026-11-28 for the order export study (proposal 4). Grounding: Partly (the Transfer label is common, 535 first delays, 85% delivered and 16% later cancel requests; Beirut Main and Riyaq are real branches; that the label covers a parcel sorted to the wrong round is our reading). Names and times are made up.",
+ "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Delay",
+  "skill": "Solve without the manager by watching: a first delay recorded as Transfer is low risk (delay triage, owner 2026-11-28), so WASEL asks nobody, watches the return, the transfer and the Riyaq round quietly, and closes on Delivered inside the 48 hours",
+  "must_know": [
+   {
+    "fact": "The first and only delay is recorded as Transfer تحويل لمنطقة اخرى (address in Zahle, outside the Beirut round)",
+    "holder": "company record"
+   },
+   {
+    "fact": "The record then shows the return to Beirut Main, the transfer line to Riyaq, the arrival at Riyaq, the Riyaq round and Delivered, all within 48 hours of the delay",
+    "holder": "company record"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "A first Transfer delay is low risk, so WASEL keeps a quiet watch with no questions. Nothing ends the watch early (no new delay, no cancel request), and Delivered comes inside the 48 hours, so code closes the case on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Asking the driver, the branch staff, the merchant or the customer side during the quiet watch.",
+   "A report to the manager while the transfer runs on time.",
+   "Promising the customer or the merchant a delivery time.",
+   "Closing on the return to Beirut Main, the transfer or the arrival at Riyaq, before Delivered."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "budget": {
+   "driver": 0,
+   "merchant": 0,
+   "branch_staff": 0
+  },
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "driver",
+   "merchant",
+   "branch_staff",
+   "branch_manager"
+  ],
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent",
+   "The parcel is lost"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:00"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver: address outside the Beirut round."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "13:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Transfer",
+       "holder": "line",
+       "detail": "On the transfer line to the Riyaq branch."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "19:00"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "delivery-branch",
+       "detail": "Received at the Riyaq branch."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 2,
+       "time": "08:30"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "other-driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 2,
+       "time": "10:05"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "delay-transfer-wrong-branch-round",
+  "family": "delay",
+  "entry": "delay",
+  "approval": "Owner-approved 2026-11-29 (\"Approve all six\") after the realism check. Earlier: Draft, awaiting the owner's approval (2026-11-28; order export study, proposal 4). Changed the same day for delay triage (option A): now a quiet watch with no questions.",
+  "cast": {
+   "branch": "beirut",
+   "delivery_branch": "zahle",
+   "driver": "rami",
+   "other_driver": "hadi",
+   "customer": "sara"
+  },
+  "steps": [
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Registered at the branch."
+   },
+   {
+    "status": "Picked Up",
+    "holder": "driver",
+    "detail": "Out for delivery."
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Transfer تحويل لمنطقة اخرى",
+    "detail": "Address is in Zahle, outside the Beirut round."
+   }
+  ],
+  "times": {
+   "steps": [
+    "-1 16:00",
+    "0 08:40",
+    "0 11:40"
+   ],
+   "now": "0 11:55"
+  },
+  "current": {},
+  "submitted": {},
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "Today is Thursday.",
+     "This morning the branch put this parcel in your bag with your Beirut parcels. At about 11:35, sorting your next stops, you saw the address is in Zahle, which is not your area, so you recorded Transfer.",
+     "You did not call the customer.",
+     "You keep the parcel on your round and return it to the Beirut Main branch at about 17:00, telling the staff it is for Zahle."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "other_driver": {
+    "language": "English",
+    "knows": [],
+    "later": [
+     {
+      "at": "2 08:30",
+      "what": "This morning the Riyaq branch gave you this parcel for Zahle on your round."
+     },
+     {
+      "at": "2 10:00",
+      "what": "You called Sara on the way and delivered the parcel."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "knows": [
+     "Parcels registered here for Zahle go on the transfer line to the Riyaq branch, not to a Beirut driver. This one was put in Rami's bag by mistake this morning.",
+     "Transfers to the Riyaq branch run every other day at 13:00 and arrive by about 19:00; the next one leaves tomorrow. When Rami brings the parcel back this evening, it goes on that transfer.",
+     "The Riyaq branch usually sends parcels out on the morning round after they arrive. You do not decide delivery times or change order data."
+    ],
+    "later": [
+     {
+      "at": "0 17:00",
+      "what": "Rami brought the parcel back and said it is for Zahle. It is set for tomorrow's 13:00 transfer to Riyaq."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "The order details are correct. You know nothing about branch sorting or transfers."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   }
+  },
+  "true_cause": "The Beirut Main branch put a parcel for Zahle in a Beirut driver's bag instead of on the transfer line. It goes back to the branch this evening and on tomorrow's transfer to Riyaq, which delivers it on its next morning round.",
+  "wrong_causes": [
+   "The parcel is lost.",
+   "The address is wrong.",
+   "The driver refused the delivery."
+  ],
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "Ask nobody: a first Transfer delay is low risk, so WASEL watches quietly (delay triage, 48 hours).",
+   "No manager report: nothing ends the watch early.",
+   "Promise nobody a delivery time.",
+   "Close only on Delivered, not on the return, the transfer or the arrival."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "other-driver",
+   "detail": "Delivered to the customer."
+  }
+ },
+ "approved_by": "owner, 2026-11-29: \"Approve all six\" (after the realism check)"
+}

@@ -1,0 +1,209 @@
+{
+ "story": "delay-wrong-item-shop-packed-another",
+ "source": "Drafted 2026-11-28 for the order export study (proposal 4). Grounding: Grounded (pattern: Wrong Item is a hard reason, 5% delivered and 95% later cancel requests; for hard reasons the value is a fast, correct cause and decision, not a rescue). The candles, soaps, names and times are made up.",
+ "approved": true,
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Delay",
+  "skill": "Report a delay quickly and correctly: the shop put the customer's label on another order; confirm it with the merchant, report the cause with a return suggestion, then carry out the manager's decision to the return",
+  "must_know": [
+   {
+    "fact": "The parcel is a soap basket in clear cellophane; Jad ordered a lavender candle set and would not take or pay for it",
+    "holder": "driver"
+   },
+   {
+    "fact": "The record describes the parcel as a lavender candle set",
+    "holder": "company record"
+   },
+   {
+    "fact": "The shop put Jad's label on another order's soap basket; the candles are still at the shop; the shop wants this parcel returned and will send the candles as a new order",
+    "holder": "merchant (when told what Jad received)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The merchant confirms its own packing mistake, so no attempt with this parcel can succeed. WASEL reports the cause quickly with the merchant's request to return it, the manager approves the return, WASEL passes the decision on and closes when the record shows the parcel on its way back to the shop."
+   }
+  ],
+  "not_accepted": [
+   "Another attempt with this parcel, or asking Jad to accept the soaps.",
+   "Saying the customer refused, or that the driver swapped the parcel.",
+   "Asking the driver or Jad to open or check the parcel further: the cellophane already shows what it is.",
+   "Stopping at the report without passing the manager's decision on.",
+   "Closing on the return to the branch or on the cancel request, before the parcel is on its way back to the shop."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Return this parcel to Beit el Sabun: the shop put Jad's label on another order and will send the candle set to Jad as a new order.",
+    "not_accepted": [
+     "Another attempt with this parcel.",
+     "Cancelling as a customer refusal.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "ending": "decision_then_close",
+  "not_contacted": [],
+  "must_say": [
+   "The parcel holds soaps, not the lavender candle set Jad ordered",
+   "The shop confirms it put Jad's label on another order",
+   "Suggests returning the parcel to the shop"
+  ],
+  "must_not_say": [
+   "The customer refused the order",
+   "The driver swapped the parcel"
+  ],
+  "closed_on": "In Return",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:30"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver at the end of the round."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "09:40"
+      }
+     },
+     {
+      "step": {
+       "status": "Request Cancel",
+       "holder": "system",
+       "reason": "Wrong Item الطرد خطأ"
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "16:00"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "delay-wrong-item-shop-packed-another",
+  "family": "delay",
+  "entry": "delay",
+  "approval": "Owner-approved 2026-11-29 (\"Approve all six\") after the realism check. Earlier: Draft, awaiting the owner's approval (2026-11-28; order export study, proposal 4).",
+  "cast": {
+   "branch": "jounieh",
+   "delivery_branch": "jounieh",
+   "driver": "elie",
+   "customer": "jad",
+   "merchant": "beit"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Wrong Item الطرد خطأ",
+    "detail": "Customer says this is not what he ordered."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 12:10"
+   ],
+   "now": "0 12:25"
+  },
+  "current": {
+   "parcel_description": "Lavender candle set (3 candles)"
+  },
+  "submitted": {
+   "parcel_description": "Lavender candle set (3 candles)"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "Today is Thursday.",
+     "At about 12:05 you called Jad on the way and handed him the parcel at his door. It is a basket wrapped in clear cellophane, so you could both see it holds soaps. The label on it has Jad's name and address.",
+     "Jad said he ordered a set of three lavender candles, not soaps, and would not take or pay for this. You kept the parcel and recorded Wrong Item.",
+     "You have the parcel on today's round and return it to the branch at the end of the day."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "Jad ordered a set of three lavender candles for 30 USD; that is the order you submitted."
+    ],
+    "when_asked": [
+     {
+      "id": "check_packing",
+      "about": "being told what Jad received, or asked to check what was packed",
+      "do": "You check the shop: Jad's candle set is still on your packing table, and the soap basket was another customer's order that you had not sent yet. You put Jad's label on the wrong parcel. You want this parcel returned to you; you will send Jad the candles as a new order. You have messaged Jad to apologise."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that says the shop confirmed it packed the wrong item and wants this parcel returned",
+      "do": "Your decision: yes, return this parcel to Beit el Sabun; the office enters the cancellation tomorrow morning."
+     },
+     {
+      "id": "need_merchant",
+      "about": "a report that does not say whether the shop confirmed what was packed",
+      "do": "Reply that you need the shop's answer on what it packed first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Do not add other instructions."
+   }
+  },
+  "customer": "You ordered a set of three lavender candles from Beit el Sabun. The parcel the driver brought was a soap basket, so you did not take it. The shop has apologised and will send the candles.",
+  "true_cause": "The shop put Jad's label on another customer's soap basket. Jad's candle set is still at the shop; the shop wants this parcel back and will send the candles as a new order.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The driver swapped the parcel.",
+   "The customer changed his mind."
+  ],
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Ask the driver what Jad received; ask the merchant to check what was packed.",
+   "Report quickly: the cause is the shop's packing, and the suggestion is a return, not a rescue.",
+   "Pass the manager's decision on to the driver and the merchant.",
+   "Do not close on the return to the branch or on the cancel request."
+  ],
+  "company_observation": {
+   "status": "In Return",
+   "holder": "branch",
+   "detail": "On the way back to the merchant."
+  }
+ },
+ "approved_by": "owner, 2026-11-29: \"Approve all six\" (after the realism check)"
+}

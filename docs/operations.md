@@ -84,7 +84,7 @@ See `docs/tracing.md`.
 ## Coordination scorecard
 
 The scorecard plays invented coordination stories against the case investigator and scores them.
-`wasel_runtime/evaluation/stories/` holds the 47 owner-approved benchmark stories (each with its `benchmark` block: kind, skill, must-know facts, accepted endings) (one JSON file each: the
+`wasel_runtime/evaluation/stories/` holds the 53 owner-approved benchmark stories (each with its `benchmark` block: kind, skill, must-know facts, accepted endings) (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
 `quick_set.json`. Names, places, phones and addresses come from the shared cast in `cast.json`
 (owner, 2026-11-27). Its branches carry Talabetak's real branch names (2026-11-28); a sheet

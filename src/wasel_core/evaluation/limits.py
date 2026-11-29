@@ -38,6 +38,9 @@ STORY_EXCEPTIONS = {
     "system-driver-messages-fail": OWN_BUDGET,
     "unclear-driver-says-done": OWN_BUDGET,
     "unclear-pickup-himself": OWN_BUDGET,
+    "delay-transfer-wrong-branch-round": (
+        "a low-risk first delay is only watched, so nobody is asked (owner, 2026-11-29)"
+    ),
 }
 
 

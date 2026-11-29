@@ -50,6 +50,10 @@ def test_the_table_is_data_and_lists_do_not_overlap():
     assert data["quiet_watch_hours"] == 48
 
 
+# Written for the quiet watch itself (owner, 2026-11-28, option A; approved 2026-11-29).
+QUIET_WATCH_STORIES = {"delay-transfer-wrong-branch-round"}
+
+
 def test_every_approved_delay_story_still_opens_with_an_investigation():
     """No approved story starts on a low-risk first delay, so each plays as before the rule."""
     folder = triage.Path(triage.__file__).parents[3] / "wasel_runtime" / "evaluation" / "stories"
@@ -62,6 +66,7 @@ def test_every_approved_delay_story_still_opens_with_an_investigation():
         if sheet.get("entry") != "delay":
             continue
         reasons = [s.get("reason") for s in sheet["steps"] if s.get("status") == "Delayed"]
-        assert triage.delay_risk(reasons) == "high", path.name
+        expected = "low" if story["story"] in QUIET_WATCH_STORIES else "high"
+        assert triage.delay_risk(reasons) == expected, path.name
         checked += 1
     assert checked >= 25

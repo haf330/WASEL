@@ -758,7 +758,8 @@ For a low-risk first delay the investigator's first wake, before any model call,
 A case gets at most one quiet watch. When wakes or due deadlines compete for workers, cases are
 submitted high risk first (`case_rank`, read from the saved triggers). Rejected cancellations and
 clock cases are unchanged. Offline tests: `tests/unit/test_delay_triage.py` (labels, old labels,
-unknown labels, second delays, and that no approved story opens on a low-risk first delay) and
+unknown labels, second delays, and that no approved story opens on a low-risk first delay except
+`delay-transfer-wrong-branch-round`, written for the quiet watch) and
 `tests/integration/test_delay_triage_paths.py` (each path). Not played with a model.
 
 ### Quiet delay watching and required reports (M68, M71, M74, M82)

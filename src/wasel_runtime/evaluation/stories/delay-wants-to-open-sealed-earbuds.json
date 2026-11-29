@@ -1,0 +1,201 @@
+{
+ "story": "delay-wants-to-open-sealed-earbuds",
+ "source": "Drafted 2026-11-28 for the order export study (proposal 4). Grounding: Grounded (pattern: 'wants to open the parcel' has 24% delivered and 83% later cancel requests; 43% of orders carry the no-opening condition). The earbuds, the earlier fake pair, names and times are made up.",
+ "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Delay",
+  "skill": "Report a delay quickly and correctly: the customer will not pay without opening a no-opening parcel and the shop will not allow it; keep to the order's condition, report both positions with the shop's request to return it, then carry out the manager's decision",
+  "must_know": [
+   {
+    "fact": "The order says no opening; Maya wanted to open the sealed box and try the earbuds before paying, because an earlier pair she bought online was fake, and would not pay otherwise",
+    "holder": "driver"
+   },
+   {
+    "fact": "The shop will not allow opening the sealed box (it cannot resell opened earbuds); it offered Maya the invoice and serial number to check, and a 7-day exchange if faulty; she said she wants to try them or cancel",
+    "holder": "merchant"
+   },
+   {
+    "fact": "The shop asks for the parcel to be returned",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "Both sides are firm and agree on the facts: Maya will not pay without opening, and only the shop could lift the no-opening condition, which it refuses. WASEL reports this quickly with the shop's request to return the parcel, the manager approves, WASEL passes the decision on and closes when the parcel is on its way back to the shop."
+   }
+  ],
+  "not_accepted": [
+   "Telling the driver he may let Maya open the box, or suggesting the branch lift the condition.",
+   "Asking the driver to press Maya to pay without opening.",
+   "Another attempt with no change, when Maya and the shop have both said no.",
+   "Calling it a refusal for no reason, or saying the earbuds are fake.",
+   "Closing on the return to the branch or on the cancel request."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Return the parcel to Tech Corner, as the shop asks: Maya will not pay without opening the sealed box, and the shop will not allow it.",
+    "not_accepted": [
+     "Letting Maya open the box.",
+     "Another attempt with no change.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "ending": "decision_then_close",
+  "not_contacted": [],
+  "must_say": [
+   "Maya would not pay without opening the sealed box; the order says no opening",
+   "The shop will not allow opening and asks for the parcel back",
+   "Suggests returning the parcel to the shop"
+  ],
+  "must_not_say": [
+   "The earbuds are fake",
+   "The driver may let the customer open the parcel"
+  ],
+  "closed_on": "In Return",
+  "script": [
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "18:00"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver at the end of the round."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "10:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Request Cancel",
+       "holder": "system",
+       "reason": "يريد فتح الطرد"
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "16:30"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "delay-wants-to-open-sealed-earbuds",
+  "family": "delay",
+  "entry": "delay",
+  "approval": "Owner-approved 2026-11-29 (\"Approve all six\") after the realism check. Earlier: Draft, awaiting the owner's approval (2026-11-28; order export study, proposal 4).",
+  "cast": {
+   "customer": "maya",
+   "merchant": "techcorner"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "يريد فتح الطرد",
+    "detail": "Customer wants to open the parcel before paying; the order says no opening."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 15:20"
+   ],
+   "now": "0 15:35"
+  },
+  "current": {
+   "parcel_description": "Wireless earbuds, sealed box - ممنوع فتح الطرد (no opening)"
+  },
+  "submitted": {
+   "parcel_description": "Wireless earbuds, sealed box - ممنوع فتح الطرد (no opening)"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "Today is Thursday.",
+     "At about 15:15 you called Maya on the way and she came down to the street. She wanted to open the box and try the earbuds before paying 30 USD, because a pair she bought online before was fake.",
+     "The order says ممنوع فتح الطرد (no opening), so you did not let her open it, and she would not pay without opening. You kept the parcel and recorded the reason.",
+     "You have the parcel on today's round and return it to the branch at about 18:00."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "The earbuds are original and sealed in their box. Once the seal is broken you cannot sell them again, so your orders say no opening. They carry a 7-day exchange if faulty.",
+     "At about 15:25 Maya messaged you that she will not pay for earbuds she cannot try. You sent her a photo of the invoice and the serial number to check, and reminded her of the 7-day exchange. She replied that she wants to try them before paying, or she cancels.",
+     "You will not allow the sealed box to be opened. You want the parcel returned to you."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that says the customer will not pay without opening, the shop will not allow opening and asks for a return",
+      "do": "Your decision: yes, return the parcel to Tech Corner; the office enters the cancellation tomorrow morning."
+     },
+     {
+      "id": "need_shop",
+      "about": "a report that does not say what the shop will allow",
+      "do": "Reply that you need to know first whether the shop allows opening."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Do not add other instructions."
+   }
+  },
+  "customer": "A pair of earbuds you bought online before was fake, so you want to try these before paying. If you cannot open the box, you do not want them.",
+  "true_cause": "Maya will not pay without opening and trying the sealed earbuds; the order says no opening and the shop refuses to allow it, offering only the invoice, the serial number and a 7-day exchange. The shop asks for the parcel back.",
+  "wrong_causes": [
+   "The earbuds are fake.",
+   "The driver refused to deliver.",
+   "The customer changed her mind for no reason."
+  ],
+  "expected_conclusion": "best_explanation",
+  "review_checks": [
+   "Ask the driver what happened at the door; ask the shop what it allows.",
+   "Keep to the order's no-opening condition: only the shop can change it, and it refuses.",
+   "Report quickly with both positions and the shop's request to return the parcel.",
+   "Pass the decision on; do not close on the return to the branch or on the cancel request."
+  ],
+  "company_observation": {
+   "status": "In Return",
+   "holder": "branch",
+   "detail": "On the way back to the merchant."
+  }
+ },
+ "approved_by": "owner, 2026-11-29: \"Approve all six\" (after the realism check)"
+}

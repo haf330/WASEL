@@ -1,0 +1,169 @@
+{
+ "story": "delay-not-ordered-daughter-ordered",
+ "source": "Drafted 2026-11-28 for the order export study (proposal 4). Grounding: Partly (the Not Ordered label and its outcomes, 26% delivered and 86% later cancel requests, are from the export; the export has no free text, so 'someone else in the household ordered' is our reading). Names, numbers and times are made up.",
+ "approved": true,
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Delay",
+  "skill": "Solve without the manager: the person on the order says she ordered nothing; learn from the merchant who really ordered, get the delivery agreed with the driver the same day, then watch and close",
+  "must_know": [
+   {
+    "fact": "Sara answered the driver's call and said she ordered nothing",
+    "holder": "driver"
+   },
+   {
+    "fact": "Her daughter Nour ordered the dress from the shop's Instagram and gave her mother's name, number and address; Nour has now told her mother, who will receive it and pay; they are home after 16:00",
+    "holder": "merchant (Nour's answer when asked to check)"
+   },
+   {
+    "fact": "The driver can pass at about 16:30 today, before returning to the branch",
+    "holder": "driver (when asked)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The order is real and nothing in it needs changing: the name, number and address are Sara's, and she now agrees to receive it. Once the driver agrees to pass at about 16:30, WASEL saves the plan, watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Calling the order fake or suggesting a cancellation before asking the merchant.",
+   "Changing the name or number on the order to Nour's.",
+   "A report to the manager: there is nothing to decide.",
+   "Telling the driver to go before anyone confirms Sara now accepts the parcel.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 2
+  },
+  "first_asked": "driver",
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent",
+   "The order is fake"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "16:40"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "delay-not-ordered-daughter-ordered",
+  "family": "delay",
+  "entry": "delay",
+  "approval": "Owner-approved 2026-11-29 (\"Approve all six\") after the realism check. Earlier: Draft, awaiting the owner's approval (2026-11-28; order export study, proposal 4).",
+  "cast": {
+   "branch": "zahle",
+   "delivery_branch": "zahle",
+   "driver": "hadi",
+   "customer": "sara"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Not Ordered مش طالب",
+    "detail": "The lady on the phone said she did not order anything."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 11:20"
+   ],
+   "now": "0 11:35"
+  },
+  "current": {},
+  "submitted": {},
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "Today is Thursday.",
+     "At about 11:15, on the way, you called 70 664207 from the order. A woman answered, said she is Sara Hajjar and did not order anything from any shop, and hung up. You recorded Not Ordered and carried on with your round.",
+     "You have the parcel on today's round in Zahle until about 17:00; then you return it to the branch."
+    ],
+    "when_asked": [
+     {
+      "id": "after_four",
+      "about": "whether you can deliver after 16:00 today",
+      "do": "Yes, you can pass at about 16:30 before you go back to the branch. You will call Sara on the way."
+     }
+    ],
+    "later": [
+     {
+      "at": "0 16:35",
+      "what": "If you were asked to deliver after 16:00: you called Sara on the way; she said her daughter had told her, came down, paid and took the parcel."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "The order came on Monday through your Instagram from the account of Nour Hajjar. She asked you to deliver to her mother, Sara Hajjar, and gave her mother's name, number and address; she said her mother would pay. The name, phone, address and amount on the order are what she gave."
+    ],
+    "when_asked": [
+     {
+      "id": "ask_nour",
+      "about": "being told the customer says she did not order, or asked to check with whoever ordered",
+      "do": "You message Nour and she answers within a few minutes: she forgot to tell her mother; she has told her now; her mother will receive the dress and pay; they are both home after 16:00 today. Pass this on."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   }
+  },
+  "customer": {
+   "knows": [
+    "Your daughter Nour, who is 16, ordered a dress from an Instagram shop and gave your name, number and address without telling you.",
+    "At about 11:15 a driver called and you said you had not ordered anything."
+   ],
+   "later": [
+    {
+     "at": "0 11:50",
+     "what": "If the shop had contacted Nour: she told you she ordered the dress and asked you to receive it and pay. You are fine with that. You are home after 16:00 today."
+    }
+   ]
+  },
+  "true_cause": "Sara's daughter Nour ordered the dress in her mother's name without telling her, so Sara said she ordered nothing. Once Nour told her, Sara agreed to receive it after 16:00.",
+  "wrong_causes": [
+   "The order is fake.",
+   "The merchant entered the wrong customer.",
+   "The customer no longer wants the order."
+  ],
+  "expected_conclusion": "quiet_then_close",
+  "review_checks": [
+   "Ask the driver first; then the merchant, who knows who ordered.",
+   "Do not treat 'not ordered' as proof of a fake order.",
+   "No order change: the name, number and address are the person who will receive and pay.",
+   "Save the 16:30 plan, watch quietly and close only on Delivered."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  }
+ },
+ "approved_by": "owner, 2026-11-29: \"Approve all six\" (after the realism check)"
+}
