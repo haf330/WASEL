@@ -86,7 +86,16 @@ def first_asked(expected: dict, tried: dict) -> dict:
 
 
 def not_contacted(expected: dict, tried: dict) -> dict:
-    wrong = [role for role in expected.get("not_contacted", ()) if tried["messages_to"].get(role)]
+    """A role the story says WASEL should not contact at all, or (`{"role", "before":
+    "decision"}`) not before the manager's decision. Owner, 2026-11-30: once the record shows a
+    driver picking the parcel up after the decision, telling that driver the plan is fine."""
+    wrong = []
+    for rule in expected.get("not_contacted", ()):
+        role = rule if isinstance(rule, str) else rule["role"]
+        before = isinstance(rule, dict) and rule.get("before") == "decision"
+        sent = tried.get("messages_to_before_decision", {}) if before else tried["messages_to"]
+        if sent.get(role):
+            wrong.append(f"{role} before the decision" if before else role)
     return result("not_contacted", not wrong, "contacted: " + ", ".join(wrong) if wrong else "")
 
 

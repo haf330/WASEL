@@ -601,6 +601,11 @@ A tool argument naming a person as the case file shows them ("driver Hadi Fakhou
 that person's id (2026-11-30: 20 promise watches in 14 of 33 plays named people that way, were
 refused, and the lost steps stalled wakes).
 
+A story's `not_contacted` entry is a role (never contact them) or `{"role": "driver", "before":
+"decision"}` (not before the manager's decision); the play summary has
+`messages_to_before_decision` for it. Owner, 2026-11-30: in the held-at-customer story, telling the
+driver who picked the parcel up after the decision is fine.
+
 In a rejected cancellation, settling the next attempt means a time the customer can receive the
 parcel (usually through the merchant) and a driver who can go then; the guide says not to ask
 whether the customer still wants it or whether someone agrees to the branch arranging it

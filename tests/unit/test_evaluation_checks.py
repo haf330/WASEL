@@ -62,6 +62,12 @@ def test_each_check_catches_its_own_failure():
     assert not budget["passed"]
     quiet = EXPECTED | {"not_contacted": ["merchant"]}
     assert failing(checks.check_try(quiet, tried())) == {"not_contacted"}
+    # Owner, 2026-11-30: a driver told the plan after the decision is fine; before it is not.
+    after = EXPECTED | {"not_contacted": [{"role": "driver", "before": "decision"}]}
+    told = tried(messages_to={"driver": 2}, messages_to_before_decision={})
+    assert "not_contacted" not in failing(checks.check_try(after, told))
+    early = tried(messages_to={"driver": 2}, messages_to_before_decision={"driver": 1})
+    assert "not_contacted" in failing(checks.check_try(after, early))
 
 
 def test_only_story_16_fails_when_its_question_budget_is_exceeded():

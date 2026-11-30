@@ -84,7 +84,10 @@
    }
   ],
   "not_contacted": [
-   "driver"
+   {
+    "role": "driver",
+    "before": "decision"
+   }
   ]
  },
  "sheet": {

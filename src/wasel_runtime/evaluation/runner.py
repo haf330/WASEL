@@ -421,6 +421,14 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         for e in transcript
         if e["who"].startswith("To ")
     ]
+    decided_at = min(
+        (p.decided_at for p in proposals if p.decided_at and str(p.state) in DECIDED), default=None
+    )
+    before_decision = [
+        ROLE.get(e["who"][3:], e["who"][3:])
+        for e in transcript
+        if e["who"].startswith("To ") and (decided_at is None or e["at"] < decided_at.isoformat())
+    ]
     questions = [
         {"to": ASKED.get(e.data["to"], e.data["to"]), "text": e.data["question"]}
         for e in trace
@@ -451,6 +459,7 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         "questions_to": dict(Counter(asked)),
         "questions_before_report": dict(Counter(asked_before_report)),
         "messages_to": dict(Counter(m["to"] for m in messages)),
+        "messages_to_before_decision": dict(Counter(before_decision)),
         "messages": messages,
         # The full trace: `trace` above has the case agent's purpose records turned into questions.
         "instructions": instructions(session, session.trace(), proposals),
