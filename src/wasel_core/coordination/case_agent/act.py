@@ -277,7 +277,6 @@ class Actions:
             person=call.person,
             step=call.step,
             quote=call.quote,
-            branch_pickup=call.branch_pickup,
             after_step=self.history.current_step.sequence,
         )
         return {"check_at": local(due)}

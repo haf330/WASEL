@@ -58,7 +58,9 @@ Weigh these together. When two pull apart, the earlier one usually wins.
   merchant confirmed in the same area.
   Parcels not delivered go back to the branch at the end of the day. A driver who still has the
   parcel and agrees a later attempt with the customer, directly or through the merchant,
-  arranges it themselves; it needs no manager unless something on the order changes.
+  arranges it themselves; it needs no manager unless something on the order changes. That holds
+  when the parcel spends the nights between at the branch: the driver taking it out again on
+  their round is routine.
 - **Merchants** know the order and often what the customer told them. They can pass on details
   and reach the customer. They do not arrange deliveries.
 - **Branch staff** give facts about parcels at the branch: where a parcel is and its condition.
@@ -90,8 +92,8 @@ you can take another way.
   again when they reply, the record moves or the manager decides. The manager gets one report and
   at most two updates before deciding.
 - Close only on a company step that shows how the case ended.
-  A clock case waiting on a branch handover can close on a new pickup by the driver.
-  Set branch_pickup when watching that promise. A new In Return record can close an
+  A clock case whose branch handover you watch can close on a new pickup by the driver.
+  A new In Return record can close an
   approved return to the merchant. The company can record In Return as the detail on
   Picked Up. Mark the return plan with merchant_return when reporting.
 - Never send the same message twice, and at most three messages in one wake.

@@ -156,10 +156,6 @@ class WatchPromise(Record):
     message: int = Field(gt=0)
     quote: str = Field(min_length=1, max_length=400)
     by: When
-    branch_pickup: bool = Field(
-        default=False,
-        description="True only for a clock case watching a driver collect a branch-held parcel.",
-    )
 
 
 class WakeMe(Record):

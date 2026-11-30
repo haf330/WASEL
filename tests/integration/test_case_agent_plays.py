@@ -138,7 +138,6 @@ def test_a_case_agent_promise_triggers_the_watching_script(tmp_path, story, role
                         "message": reply["number"],
                         "quote": promise,
                         "by": {"kind": "by", "clock": "18:00"},
-                        "branch_pickup": outcome == "Picked Up",
                     },
                 )
             )

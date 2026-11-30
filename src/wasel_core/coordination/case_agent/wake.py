@@ -191,8 +191,9 @@ class CaseWake:
             return None
         watch = next((event for event in reversed(events) if event.kind == "promise_watched"), None)
         if (
+            # Any watched promise made while the parcel sat at the branch: the model does not
+            # have to mark it (run 640df685, 2026-11-30, a missed mark blocked the close).
             watch is not None
-            and watch.data.get("branch_pickup") is True
             and any(
                 step.sequence == watch.data.get("after_step")
                 and step.sequence < current.sequence
