@@ -589,6 +589,10 @@ company record's merchant contact only when no merchant is in the case yet. A me
 already wrote (a rejection) is the one the agent talks to; offering both made it write to a
 second contact that never answers.
 
+A quote that is not in the message it names (`record_fact`, `record_decision`,
+`watch_promise`) is refused with that message's exact words, so the agent can copy them
+(2026-11-30: one wake ran out of steps repeating a paraphrase).
+
 ### Story plays with the reworked agent (2026-11-29)
 
 `case_agent.plug.CaseAgentLoop` is a `CaseAgent` for today's coordinator, so stories play the

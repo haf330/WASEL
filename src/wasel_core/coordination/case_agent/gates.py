@@ -76,6 +76,16 @@ def _quote_in(quote: str, text: str) -> bool:
     return bool(quote.strip()) and normalize(quote) in normalize(text)
 
 
+def _missing_quote(number: int, text: str):
+    """The refusal shows the message's own words, so the agent can copy them (owner,
+    2026-11-30: one stall repeated a paraphrase three times without seeing them)."""
+    return refuse(
+        "quote_not_found",
+        f'The quote is not in message {number}. Its exact words are: "{text[:1000]}" '
+        "Copy the part you mean word for word.",
+    )
+
+
 class Gates:
     def __init__(
         self,
@@ -105,7 +115,7 @@ class Gates:
         if said is None or said[1] == "WASEL":
             return refuse("not_their_message", f"Message {call.message} is not from a person.")
         if not _quote_in(call.quote, said[2]):
-            return refuse("quote_not_found", f"The quote is not in message {call.message}.")
+            return _missing_quote(call.message, said[2])
         if call.replaces and call.replaces not in self.fact_ids:
             return refuse("fact_unknown", f"There is no current fact {call.replaces}.")
         return None
@@ -255,7 +265,7 @@ class Gates:
         if said is None or manager is None or said[0] != manager.id or said[1] != "them":
             return refuse("not_their_message", f"Message {call.message} is not the manager's.")
         if not _quote_in(call.quote, said[2]):
-            return refuse("quote_not_found", f"The quote is not in message {call.message}.")
+            return _missing_quote(call.message, said[2])
         return None
 
     def _watch_promise(self, call: t.WatchPromise):
@@ -263,7 +273,7 @@ class Gates:
         if said is None or said[0] != call.person or said[1] != "them":
             return refuse("not_their_message", f"Message {call.message} is not {call.person}'s.")
         if not _quote_in(call.quote, said[2]):
-            return refuse("quote_not_found", f"The quote is not in message {call.message}.")
+            return _missing_quote(call.message, said[2])
         return self._time(call.by)
 
     def _wake_me(self, call: t.WakeMe):

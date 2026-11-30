@@ -245,6 +245,9 @@ def test_facts_and_decisions_must_quote_the_right_person():
     assert code(gates, "record_fact", ok.model_copy(update={"quote": "He was rude"})) == (
         "quote_not_found"
     )
+    # Owner, 2026-11-30: the refusal shows the message's own words to copy.
+    missing = gates.check("record_fact", ok.model_copy(update={"quote": "He was rude"}))
+    assert "Nobody answered" in str(missing)
     assert code(gates, "record_fact", ok.model_copy(update={"message": 1})) == "not_their_message"
     decision = t.RecordDecision(plan=1, message=5, quote="approved", decision="approved")
     assert code(gates, "record_decision", decision) is None
