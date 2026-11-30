@@ -80,8 +80,10 @@ def _text_calls_without_encoding(tree):
         if not (builtin or method) or "encoding" in keywords:
             continue
         args = node.args[1:] if builtin else node.args
-        mode = args[0] if args else next(
-            (keyword.value for keyword in node.keywords if keyword.arg == "mode"), None
+        mode = (
+            args[0]
+            if args
+            else next((keyword.value for keyword in node.keywords if keyword.arg == "mode"), None)
         )
         if isinstance(mode, ast.Constant) and isinstance(mode.value, str):
             if "b" not in mode.value:

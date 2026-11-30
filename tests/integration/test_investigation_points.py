@@ -855,9 +855,7 @@ def test_the_report_writes_wasel_asked_not_you_asked():
     assert 'never "you asked"' in inv.prompts_for("cancellation", "points")["write_report"]
 
 
-def test_a_wait_is_still_offered_to_another_reply_while_the_step_result_wait_runs(
-    tmp_path, models
-):
+def test_a_wait_is_still_offered_to_another_reply_while_the_step_result_wait_runs(tmp_path, models):
     """Story 1 replay, 2026-11-26 (owner: "Yes, fix both"): the driver said "I'll call now", the
     one wait for the call's result began, and the merchant's reply then left no wait to offer, so
     the case reported before the call came back."""
@@ -938,7 +936,10 @@ def test_a_point_given_by_its_label_is_read_as_its_id():
     points = case_points.catalogue("delay", {})
     label = points["A1"].label
     long_label = case_points.MemoryWrite(
-        updates=[settle(f"  {label.upper()}. ", 4, "I called"), settle("A made-up name " * 4, 4, "x")]
+        updates=[
+            settle(f"  {label.upper()}. ", 4, "I called"),
+            settle("A made-up name " * 4, 4, "x"),
+        ]
     )
     fixed = case_points.with_ids(long_label, points)
     assert [u.point for u in fixed.updates] == ["A1", "A made-up name " * 4]

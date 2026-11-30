@@ -88,7 +88,7 @@ REPORT_MEMORY = {"notes": "", "points": CORE.pop("write_report_points") + "\n"}
 # (a call asked as a question included) and who has not answered. The notes design keeps its
 # frozen wording.
 REPORT_REQUESTS = {
-    "notes": 'any request WASEL itself made to someone to do something now, such as calling the '
+    "notes": "any request WASEL itself made to someone to do something now, such as calling the "
     'number on the order, and what happened; "None" if WASEL made none. Questions are not '
     'requests: if WASEL only asked questions, write "None".',
     "points": "newest first, anything WASEL itself asked someone to do now, such as calling the "
@@ -109,7 +109,7 @@ REPORT_SILENCE = {
     "through the driver or the merchant is known: give it as the customer's, passed on by that "
     "person, and never also call it unconfirmed. When the next attempt needs a destination, "
     "or another fact the case asked for, and nobody has confirmed it, say plainly that it is not "
-    "confirmed and who was asked, for example \"the delivery destination is not confirmed\"; a "
+    'confirmed and who was asked, for example "the delivery destination is not confirmed"; a '
     "pin the driver followed is only what they followed, never the confirmed destination.",
 }
 # M158 (owner, 2026-11-22): the points design's decide prompt is its own: a shared part plus the

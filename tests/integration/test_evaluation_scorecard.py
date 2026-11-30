@@ -90,7 +90,8 @@ def report_models():
 def test_the_stories_are_approved_and_well_formed():
     stories = runner.load_stories("all")
     # Owner, 2026-11-28: all owner-approved benchmark stories live here and decide a release.
-    # Owner, 2026-11-29: the six real-reason stories joined them ("Move the six stories into the app now").
+    # Owner, 2026-11-29: the six real-reason stories joined them
+    # ("Move the six stories into the app now").
     # Owner, 2026-11-29: the changed-decision story joined ("Yes, build it").
     # Owner, 2026-11-30: the second-number story joined for tuning ("Yes, for tuning").
     assert len(stories) == 55 and all(s["approved"] for s in stories)
