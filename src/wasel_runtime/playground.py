@@ -27,6 +27,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from wasel_core.domain.logistics import ParcelHolder
+from wasel_core.domain.messaging import MessageRecipient
 
 LEASE = "playground_shop"
 
@@ -244,6 +245,65 @@ def current_driver(chat, shop: Shop, since: str | None) -> str | None:
 
 def people(chat, shop: Shop, since: str | None) -> list[tuple[str, str | None]]:
     return shop.people(current_driver(chat, shop, since))
+
+
+# A case's participant roles as the case page names them, and the chat that plays each one.
+CASE_ROLES = {
+    "Parcel holder": "Driver",
+    "Merchant": "Shop owner",
+    "Branch manager": "Branch manager",
+    "Branch staff": "Branch staff",
+}
+
+
+def agent_status(chat, shop: Shop, cast: list[tuple[str, str | None]]) -> dict:
+    """Whether the agent still has work for this shop, and which of its chats it waits on.
+
+    `busy` (owner, 2026-11-30): a message from one of the shop's people not yet handled, a
+    running turn while one is held, or a due check on one of the shop's open cases (a wake is
+    saved as due before it runs and resolved after). A check due later does not count, so a
+    quiet "wait" or "watch" decision reads as done. `awaited` uses the case page's own
+    "Waiting on" list, so a closing "thanks" does not ask the player to reply. Read-only."""
+    from wasel_runtime.case_views import case_views
+
+    service = chat.service
+    senders = {sender for _, sender in cast if sender}
+    held = {person.recipient_reference for person, *_ in service.memory.pending_people()}
+    busy = bool(held & senders)
+    if not busy and service.runtime.active_turn_workers:
+        busy = any(
+            service.memory.pending(MessageRecipient(channel="whatsapp", recipient_reference=s))
+            for s in senders
+        )
+    with service.database.transaction() as db:
+        orders = {
+            row[0]
+            for row in db.execute(
+                "SELECT company_order_number FROM coordination_cases "
+                "WHERE closed_at IS NULL AND merchant_id=?",
+                (shop.merchant_id,),
+            )
+        }
+    rows = []
+    if orders and service.coordinator is not None:
+        if not busy:
+            due = service.coordinator.store.due_work(service.clock())
+            busy = any(case.merchant_id == shop.merchant_id for _, case in due)
+        rows = case_views(service)
+    return {"busy": busy, "awaited": awaited_roles(rows, orders)}
+
+
+def awaited_roles(rows, orders) -> list[str]:
+    """The chats the shop's open cases are waiting on, from case summaries' "waiting" names
+    (a name gets " · reference" when two people share a role)."""
+    found = {
+        CASE_ROLES[who.split(" · ")[0]]
+        for row in rows
+        if row["order"] in orders
+        for who in row["waiting"]
+        if who.split(" · ")[0] in CASE_ROLES
+    }
+    return sorted(found)
 
 
 def _busy_drivers(chat) -> set[str]:

@@ -735,9 +735,13 @@ function journey(changed) {
   const playing = chapter && J.finished !== J.chapter;
   // Your move
   const flagged = d && [...d.events].reverse().find(e => /needs a person/.test(e.text));
-  const turn = playing && !working ? waiting(d) : null;
+  const agent = view.agent || null, thinking = working || (playing && agent && agent.busy);
+  // The chat the agent wrote to last; it is your turn there only if the agent's case is
+  // waiting on that person (a closing "thanks" needs no reply).
+  const last = playing && !thinking ? waiting(d) : null;
+  const turn = last && (!agent || agent.awaited.includes(last)) ? last : null;
   let role = null, hint, mark = "circle-help", nudge = false;
-  if (working) hint = "The agent is reading and deciding. Replies take a few seconds.";
+  if (thinking) hint = "The agent is reading and deciding. Replies take a few seconds.";
   else if (!chapter) {
     hint = "Pick a chapter to begin. New here? Start with chapter 1."; mark = "play";
   }
@@ -750,6 +754,9 @@ function journey(changed) {
   else if (J.chapter === "order" && !J.ticked.includes(0)) { role = "Shop owner";
     hint = "Tell the agent you want to send a parcel, or press New order in the shop "
       + "owner's chat."; }
+  else if (last) { hint = "The agent wrote to the " + last.toLowerCase() + " but is not waiting "
+    + "for an answer. Press Handle now, +1 hour or +1 day to see what happens next.";
+    mark = "clock"; nudge = true; }
   else { hint = "Nothing is waiting for you. Press Handle now, +1 hour or +1 day to see what "
     + "happens next."; mark = "clock"; nudge = true; }
   if (role) mark = ROLE_ICON[role] || mark;
@@ -884,7 +891,11 @@ async function post(path, body) {
 function work(role) { working = {role, at: Date.now(), count: wasel}; paint(); }
 async function act(path, body, message, role) {
   status(message || "Working…"); work(role || null);
-  try { const data = await post(path, body); status(data.result || ""); return data; }
+  try {
+    const data = await post(path, body); status(data.result || "");
+    if (working) working.settled = Date.now();
+    return data;
+  }
   catch (error) { status(error.message, true); working = null; }
   finally { refresh(); }
 }
@@ -946,9 +957,14 @@ function drawThread(t, thread) {
   if (typing) t.log.append(node("div", "The agent is writing…", "pg-typing"));
   t.log.scrollTop = t.log.scrollHeight;
 }
-function paint() {
+function paint(asked) {
   if (!view) return;
-  if (working && (wasel > working.count || Date.now() - working.at > 90000)) working = null;
+  // Done when the agent has written, or when the server, asked after the action finished,
+  // says it has no work left for this shop (a quiet "wait" or "watch" sends nothing).
+  const idle = view.agent && !view.agent.busy && working && working.settled
+    && asked >= working.settled;
+  if (working && (wasel > working.count || idle || Date.now() - working.at > 180000))
+    working = null;
   for (const thread of view.threads)
     if (threads[thread.role]) drawThread(threads[thread.role], thread);
   journey();
@@ -991,6 +1007,7 @@ function side() {
 }
 async function refresh() {
   if (busy) return; busy = true;
+  const asked = Date.now();
   try {
     const response = await fetch("/test-chat/state?" + q + "&sender="
       + encodeURIComponent(SHOP.owner));
@@ -1000,7 +1017,7 @@ async function refresh() {
     if (response.ok) {
       view = await response.json();
       wasel = view.threads.reduce((sum, t) => sum + fromAgent(t), 0);
-      paint(); side();
+      paint(asked); side();
     }
   } finally { busy = false; }
 }

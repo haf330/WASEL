@@ -123,6 +123,7 @@ class TestChat:
             }
             for role, person in cast
         ]
+        found["agent"] = playground.agent_status(self, shop, cast)
         found["branch"] = shop.branch_name
         found["company"] = playground.company_today(self)
 

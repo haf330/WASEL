@@ -245,6 +245,7 @@ def test_the_playground_shows_every_thread_and_what_happened(hosted):
     assert any(t.startswith("Order #") and t.endswith("created") for t in texts)
     assert any("Delayed: No Answer لم يرد" in t for t in texts)
     assert view["company_orders"][0]["short"].startswith("#")
+    assert set(view["agent"]) == {"busy", "awaited"}
 
 
 def test_start_fresh_gives_a_grader_a_clean_shop(hosted):
@@ -527,3 +528,29 @@ def test_background_reasons_and_moves_follow_september():
     assert "Request Postpone طلب تأجيل" in picks and "No Answer لم يرد" in picks
     for status, (_, nexts) in playground.MOVES.items():
         assert sum(chance for _, chance in nexts) == pytest.approx(1.0, abs=0.002), status
+
+
+def test_the_playground_knows_when_the_agent_is_done_and_whom_it_waits_on(company_service):
+    """Owner, 2026-11-30: a quiet decision must not look like the agent is still writing, and
+    Your move asks for a reply only from someone a case is waiting on."""
+    from datetime import UTC, datetime
+
+    from wasel_core.domain.messaging import MessageRecipient
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    cast = shop.people()
+    assert playground.agent_status(chat, shop, cast) == {"busy": False, "awaited": []}
+    owner = MessageRecipient(channel="whatsapp", recipient_reference=shop.owner)
+    service.memory.hold_inbound(owner, "k1", "hello", None, datetime.now(UTC))
+    assert playground.agent_status(chat, shop, cast)["busy"]  # not handled yet
+    other = playground.shops(service)[2]
+    assert not playground.agent_status(chat, other, other.people())["busy"]  # another shop
+    service.memory.mark_pending_tried(owner)
+    assert not playground.agent_status(chat, shop, cast)["busy"]  # a failed turn is not work
+    rows = [
+        {"order": "A", "waiting": ["Parcel holder", "Staff"]},
+        {"order": "A", "waiting": ["Merchant · store-1", "Branch manager"]},
+        {"order": "B", "waiting": ["Branch staff"]},
+    ]
+    assert playground.awaited_roles(rows, {"A"}) == ["Branch manager", "Driver", "Shop owner"]

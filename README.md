@@ -72,7 +72,10 @@ are chapters: place an order, a late parcel, and a cancel the company refused. E
 one click and has a few steps that tick off only when they really happen in the shop (the
 agent writes to someone, you answer, the order reaches the company, the case ends). **Your
 move** says what to do next and offers reply ideas that fill the message box for you to edit;
-you can also write anything. The chat waiting for you shows **Your turn**, each chapter has an
+you can also write anything. While the agent still has work for your shop, Your move says it
+is deciding; when it decides quietly (to wait or watch the company record) the page says so
+and suggests moving the shop's time. The chat waiting for you shows **Your turn**, only when
+the agent's case is waiting on that person (a closing "thanks" needs no reply). Each chapter has an
 optional twist to try, and a finished chapter shows what happened with a link to its case.
 Under the chapters, the **More situations** menu offers eight more starts, each a different company
 record with September's real reason labels: four delays (wrong number, "I never ordered
