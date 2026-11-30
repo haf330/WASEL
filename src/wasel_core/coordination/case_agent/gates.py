@@ -55,6 +55,15 @@ class Wake:
     updates_since_report: int = 0
 
 
+def answers_manager(file: CaseFile) -> bool:
+    """The manager wrote last: an update now answers their question or task.
+
+    Owner, 2026-11-30: only unprompted updates count towards the limit; in runs 9-12 the limit
+    blocked answers to the manager's own questions in 7 plays, 6 of them failed."""
+    manager = next((p for p in file.people if p.role == MANAGER), None)
+    return bool(manager and manager.conversation and manager.conversation[-1].said_by == "them")
+
+
 def _said(file: CaseFile) -> dict[int, tuple[str, str, str]]:
     """Case message number to (person id, who wrote it, text)."""
     found = {}
@@ -238,9 +247,11 @@ class Gates:
         if plan is None or plan.state not in ("proposed", "out_of_date"):
             return refuse("no_plan", "There is no report waiting for the manager's decision.")
         updates = plan.manager_updates + self.wake.updates_since_report
-        if updates >= MANAGER_UPDATES:
+        if updates >= MANAGER_UPDATES and not answers_manager(self.file):
             return refuse(
-                "manager_updates", "The manager already had two updates; wait for their decision."
+                "manager_updates",
+                "The manager already had two updates you sent unasked; wait for their reply. "
+                "Answering their question or task does not count.",
             )
         manager = next(p for p in self.file.people if p.role == MANAGER)
         return self._facts(call.facts, needed=True) or self._pace(

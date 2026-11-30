@@ -14,7 +14,7 @@ from pathlib import Path
 
 from wasel_core.coordination.case_agent import tools as t
 from wasel_core.coordination.case_agent.approval import REPORT_QUESTION, check_decision_reply
-from wasel_core.coordination.case_agent.gates import Wake
+from wasel_core.coordination.case_agent.gates import Wake, answers_manager
 from wasel_core.coordination.case_agent.times import work_out
 from wasel_core.coordination.time_labels import local
 from wasel_core.coordination.timing import working_time
@@ -214,12 +214,16 @@ class Actions:
         plans = self.store.case_proposals(self.case.merchant_id, self.case.case_id)
         plan = len(plans)
         manager = self._manager()
+        prompted = answers_manager(self.file)
         key = f"details:{plans[-1].proposal_id}:{send_key(self.wake_id, manager, call.text)}"
         sent = await self._send(
             manager, call.text, key=key, purpose="inform", expects="none", facts=call.facts
         )
-        self._trace("manager_update", plan=plan, why=call.why_it_changes_the_decision)
-        self.wake.updates_since_report += 1
+        self._trace(
+            "manager_update", plan=plan, why=call.why_it_changes_the_decision, prompted=prompted
+        )
+        if not prompted:  # only updates sent unasked count towards the limit
+            self.wake.updates_since_report += 1
         return {"message": self._number(sent)}
 
     def decision_refusal(self, call: t.RecordDecision):

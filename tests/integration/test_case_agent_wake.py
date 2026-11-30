@@ -860,3 +860,48 @@ def test_a_person_named_as_the_case_file_shows_them_means_their_id(h):
         "step": "x",
     }
     assert _ids_for_names({"person": "someone else"}, file) == {"person": "someone else"}
+
+
+def test_an_answer_to_the_manager_does_not_count_towards_the_update_limit(h):
+    # Owner, 2026-11-30: only updates sent unasked count; answering the manager's question does not.
+    def update(text):
+        why = {"why_it_changes_the_decision": "They asked.", "facts": ["F1"]}
+        return calls(("update_manager", {"text": text} | why), WAIT)
+
+    h.model.queue(calls(("send_message", {"to": h.pid("driver"), **ASK}), WAIT))
+    h.run()
+    h.reply("driver", "Nobody answered.")
+    number = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    fact = {"text": "Nobody answered.", "message": number, "quote": "Nobody answered."}
+    h.model.queue(calls(("record_fact", fact), WAIT))
+    h.run("reply_from_parcel_holder")
+    h.model.queue(
+        calls(
+            (
+                "report_plan",
+                {
+                    "what_happened": "Nobody answered.",
+                    "plan": "Deliver Friday at 18:00.",
+                    "decision_needed": "Do you approve Friday?",
+                    "facts": ["F1"],
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run("reply_from_branch_manager")
+    answers = ("The driver called at 11.", "She was at work then.", "She is home from 17:30.")
+    for question, answer in zip(("Why?", "Where was she?", "When is she home?"), answers, strict=True):
+        h.reply("branch_manager", question)
+        h.model.queue(update(answer))
+        h.run("reply_from_branch_manager")
+    updates = h.trace("manager_update")
+    assert len(updates) == 3 and all(e["prompted"] for e in updates)
+    (plan,) = h.file().plans
+    assert plan.manager_updates == 0
+    h.model.queue(update("The merchant called back."), update("The shop opens at 9."))
+    h.model.queue(update("The road is closed on Friday morning."))
+    for _ in range(3):
+        h.run("reply_from_branch_manager")
+    assert h.file().plans[0].manager_updates == 2
+    assert '"refused": "manager_updates"' in h.results()[0]["content"]

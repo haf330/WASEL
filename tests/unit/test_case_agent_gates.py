@@ -200,8 +200,13 @@ def test_limit_4_the_manager_gets_one_report_and_two_updates():
         text="The customer can take it at 6", why_it_changes_the_decision="time", facts=["F2"]
     )
     assert code(Gates(pending, NOW), "update_manager", update) is None
-    two_sent = case_file(plans=(plan("proposed").model_copy(update={"manager_updates": 2}),))
-    assert code(Gates(two_sent, NOW), "update_manager", update) == "manager_updates"
+    two = (plan("proposed").model_copy(update={"manager_updates": 2}),)
+    quiet = person("bm", "Branch Manager", [line(4, "WASEL", "Report"), line(6, "WASEL", "News")])
+    unasked = case_file(plans=two, people=[quiet])
+    assert code(Gates(unasked, NOW), "update_manager", update) == "manager_updates"
+    # Owner, 2026-11-30: answering the manager's own question or task does not count.
+    asked = person("bm", "Branch Manager", [line(4, "WASEL", "Report"), line(6, "them", "Why?")])
+    assert code(Gates(case_file(plans=two, people=[asked]), NOW), "update_manager", update) is None
     assert code(Gates(case_file(), NOW), "update_manager", update) == "no_plan"
 
 

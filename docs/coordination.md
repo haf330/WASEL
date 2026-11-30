@@ -620,6 +620,11 @@ stories the agent called such a plan unconfirmed and the manager would not decid
 decision, the branch carries out its own part (handover, the driver on the day, lifting the cancel
 request) without being asked; the agent passes the decision on and does not ask the manager or
 staff to arrange it (2026-11-30: 2 stories).
+Only updates sent unasked count towards the manager's two updates per report; an update that
+answers the manager's latest message (they wrote last) is traced `prompted` and does not count
+(owner, 2026-11-30: the limit came from the rework plan's starting values, "updates only if they
+change the decision, about 2 before a decision", and in runs 9-12 it blocked answers to the
+manager's own questions in 7 plays, 6 of them failed).
 
 ### Story plays with the reworked agent (2026-11-29)
 

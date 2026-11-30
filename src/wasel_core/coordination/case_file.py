@@ -16,7 +16,8 @@ still built from what they recorded:
 - `reply_judged` {message_id, state, reply_id?}: the agent's reading of a reply against the
   question (`answered`, `not_answered`, `not_available`).
 - `note_written` {text}: the agent's short note to itself; the latest one is shown.
-- `manager_update` {plan}: an update sent to the manager while that plan waits.
+- `manager_update` {plan, prompted}: an update sent to the manager while that plan waits;
+  `prompted` when it answered the manager's own latest message.
 
 Long-term memory here is facts only (owner): earlier cases on this order and each person's
 language. No behaviour lessons.
@@ -119,7 +120,7 @@ class Plan(Record):
     decision_words: str | None = None
     decided: str | None = None
     changed_since: tuple[str, ...] = ()
-    manager_updates: int = 0  # `manager_update` trace events for this plan
+    manager_updates: int = 0  # unprompted `manager_update` trace events for this plan
 
 
 class Promise(Record):
@@ -538,7 +539,11 @@ def _plans(store, case, history, messages, trace) -> tuple[Plan, ...]:
                 decided=local(proposal.decided_at) if proposal.decided_at else None,
                 changed_since=tuple(changed),
                 manager_updates=sum(
-                    1 for e in trace if e.kind == "manager_update" and e.data.get("plan") == number
+                    1
+                    for e in trace
+                    if e.kind == "manager_update"
+                    and e.data.get("plan") == number
+                    and not e.data.get("prompted")
                 ),
             )
         )
