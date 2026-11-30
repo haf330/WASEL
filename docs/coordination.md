@@ -584,6 +584,11 @@ agent tells the manager what changed with `update_manager`, which brings the pla
 again (only company steps after the latest update make it out of date), and `report_plan` is
 refused while any plan is open.
 
+One merchant per case (tuning run 4, 2026-11-30): `case_agent.people.reachable` offers the
+company record's merchant contact only when no merchant is in the case yet. A merchant who
+already wrote (a rejection) is the one the agent talks to; offering both made it write to a
+second contact that never answers.
+
 ### Story plays with the reworked agent (2026-11-29)
 
 `case_agent.plug.CaseAgentLoop` is a `CaseAgent` for today's coordinator, so stories play the

@@ -814,3 +814,24 @@ def test_an_alarm_on_a_flagged_case_keeps_the_first_reason(h):
     h.run()
     assert h.store.load_case(tool.MERCHANT, h.case.case_id).flag_reason == "earlier"
     assert [a["alarm"] for a in h.trace("staff_alarm")] == ["messages"]
+
+
+def test_a_merchant_already_in_the_case_is_the_only_merchant_offered(h):
+    # Tuning run 4 (2026-11-30): the record's merchant chat number was offered beside the
+    # merchant who wrote to us, and the agent wrote to the one nobody answers.
+    from wasel_core.domain.coordination import CoordinationRole
+    from wasel_core.domain.messaging import MessageRecipient
+
+    record_merchant = [p.id for p in h.file().people if p.role == "merchant"]
+    assert len(record_merchant) == 1
+    wrote = MessageRecipient(channel="whatsapp", recipient_reference="synthetic:rejecting-merchant")
+    thread = h.store.thread_for(wrote, at=h.company.state.now())
+    h.store.add_participant(
+        tool.MERCHANT,
+        h.case.case_id,
+        thread.thread_id,
+        CoordinationRole.MERCHANT,
+        at=h.company.state.now(),
+    )
+    merchants = [p.id for p in h.file().people if p.role == "merchant"]
+    assert merchants == ["synthetic:rejecting-merchant"]
