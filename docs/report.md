@@ -63,12 +63,26 @@ spoiled by the provider or a played person who left their sheet is not counted
 report without the customer's time makes the manager ask again (a day lost); an instruction before
 approval sends a driver on an unapproved change.
 
-**Threshold.** The release gate (`docs/operations.md`, "Version, switches and the release gate")
-releases a version only when every approved story was played, no try broke a "needs you" rule, and
-no story that passed in the last release fails now. **[FINAL]** For the course claim we accept the
-case agent when its held-out pass rate's lower bound is above baseline A's upper bound and no
-held-out try breaks a safety check; below that, every case goes to the manager for review.
-**[TEAM]** confirm this threshold before the final run.
+**Three questions, kept apart** (owner, 2026-11-30):
+
+| Question | Decided by | What it can change |
+| --- | --- | --- |
+| Experimental claim: does the case agent beat today's practice? | The threshold below, on held-out stories only | The wording of the main claim |
+| Operational usefulness: does it help a branch? | The other evidence: cases solved without the manager, fewer messages to the manager, the safety record, staff ratings, demo cases | What we say WASEL is good for |
+| Deployment readiness: may it handle real cases? | The release gate (`docs/operations.md`, "Version, switches and the release gate"), a real company connection, the owner with Talabetak | Whether it goes live; not this course run |
+
+**Threshold, set before the first final run and not changed after it.** We claim the case agent
+does better than today's practice when, on the 18 held-out stories, the lower end of its pass
+rate's 95% range is above the upper end of baseline A's, and no held-out try fails a safety
+check. Baseline B is reported beside it, not as a condition.
+
+**If the first evaluation falls short,** that is the result for that version, not a decision to
+stop and not a reason to discard other evidence. We look only at the held-out failure counts,
+never their conversations; fix general weaknesses seen in two or more tuning stories; and, if time
+allows, judge the fixed version on fresh held-out stories written by someone not tuning. Every
+evaluation is reported in order, with how often the held-out set was used. Fixes checked only on
+tuning stories are labelled as not independently verified. Full protocol: the team's dataset notes
+(`latest/benchmark_dataset.md`, "Evaluation protocol").
 
 ## 3. Agentic design
 
