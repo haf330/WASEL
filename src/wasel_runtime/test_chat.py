@@ -135,8 +135,10 @@ class TestChat:
         found["company"] = playground.company_today(self)
 
         found["events"] = playground.events(self, shop, sim_since)
+        statuses = playground.latest_statuses(self, [o["number"] for o in found["company_orders"]])
         for order in found["company_orders"]:
             order["short"] = playground.short(order["number"])
+            order["status"] = statuses.get(order["number"])
         found["people"] = [
             {
                 "role": t["role"],

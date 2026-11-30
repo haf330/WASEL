@@ -564,3 +564,26 @@ def test_the_playground_knows_when_the_agent_is_done_and_whom_it_waits_on(compan
         {"order": "B", "waiting": ["Branch staff"]},
     ]
     assert playground.awaited_roles(rows, {"A"}) == ["Branch manager", "Driver", "Shop owner"]
+
+
+def test_a_grader_can_record_the_delivery_of_their_own_order(company_service):
+    """Owner, 2026-11-30: the playground plays the company too, so a delivery the driver reports
+    can reach the company record (held by that driver) and close the case."""
+    service, chat = company_service
+    shop, other = playground.shops(service)[1], playground.shops(service)[2]
+    late = playground.scenario(chat, shop, "late")
+    number = late["number"]
+    assert playground.latest_statuses(chat, [number]) == {number: "Delayed"}
+    with pytest.raises(ValueError, match="your shop's orders"):
+        playground.mark_delivered(chat, other, number)
+    done = playground.mark_delivered(chat, shop, number)
+    assert "as Delivered" in done["result"]
+    with chat.company.state.transaction() as con:
+        rows = con.execute(
+            "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence", (number,)
+        )
+        steps = [json.loads(r["payload"]) for r in rows]
+    assert [s["status"] for s in steps] == ["Picked Up", "Delayed", "Delivered"]
+    assert steps[-1]["holder"] == steps[-2]["holder"] and steps[-1]["branch_id"]
+    with pytest.raises(ValueError, match="already Delivered"):
+        playground.mark_delivered(chat, shop, number)

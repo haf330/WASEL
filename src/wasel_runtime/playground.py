@@ -243,6 +243,49 @@ def current_driver(chat, shop: Shop, since: str | None) -> str | None:
     return latest
 
 
+def latest_statuses(chat, numbers: list[str]) -> dict[str, str]:
+    """Each order's latest company step status (orders with no step are left out)."""
+    if not numbers:
+        return {}
+    marks = ",".join("?" * len(numbers))
+    found = {}
+    with chat.company.state.transaction() as con:
+        for row in con.execute(
+            f"SELECT number, payload FROM order_steps WHERE number IN ({marks}) "
+            "ORDER BY number, sequence",
+            numbers,
+        ):
+            found[row["number"]] = json.loads(row["payload"])["status"]
+    return found
+
+
+def mark_delivered(chat, shop: Shop, number: str) -> dict:
+    """The company records `Delivered` on one of the shop's orders (owner, 2026-11-30), as the
+    driver or branch staff would in the real system, so a reported delivery can close a case.
+    The step is held by the last driver who held the order, on its branch."""
+    with chat.company.state.transaction() as con:
+        order = con.execute("SELECT merchant FROM orders WHERE number=?", (number,)).fetchone()
+        steps = [
+            json.loads(row["payload"])
+            for row in con.execute(
+                "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence", (number,)
+            )
+        ]
+    if order is None or order["merchant"] != shop.merchant_id:
+        raise ValueError("Choose one of your shop's orders.")
+    if steps and steps[-1]["status"] in FINAL:
+        raise ValueError(f"Order {short(number)} is already {steps[-1]['status']}.")
+    drivers = [s["holder"] for s in steps if (s.get("holder") or {}).get("kind") == "person"]
+    if not drivers:
+        raise ValueError(f"No driver has carried order {short(number)} yet.")
+    branch = next((s["branch_id"] for s in reversed(steps) if s.get("branch_id")), None)
+    chat.company.coordination.add_step(
+        number, "Delivered", holder=ParcelHolder.model_validate(drivers[-1]), branch_id=branch
+    )
+    done = chat.control("run_now", {})
+    return {"result": f"The company recorded order {short(number)} as Delivered. {done}"}
+
+
 def people(chat, shop: Shop, since: str | None) -> list[tuple[str, str | None]]:
     return shop.people(current_driver(chat, shop, since))
 

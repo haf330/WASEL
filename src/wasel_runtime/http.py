@@ -854,6 +854,8 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
                 return {"result": chat.control(action, body)}
             if action == "scenario":
                 return playground.scenario(chat, found, str(body.get("name", "")))
+            if action == "delivered":
+                return playground.mark_delivered(chat, found, str(body.get("number", ""))[:200])
             if action not in grader_controls:
                 raise ValueError("That control is not part of the playground.")
             return {"result": chat.control(action, body)}

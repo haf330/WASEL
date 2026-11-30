@@ -165,7 +165,9 @@ font-size:13.5px}
 .pg-events time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .pg-orders{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .pg-orders li{padding:3px 10px;border-radius:999px;box-shadow:var(--inset);
-font-variant-numeric:tabular-nums;font-size:13.5px}
+font-variant-numeric:tabular-nums;font-size:13.5px;display:flex;align-items:center;gap:8px}
+.pg-orders li .st{color:var(--muted)}
+.pg-orders li button{font-size:12.5px;padding:2px 10px;white-space:nowrap}
 .pg-facts{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:10px 0 0;
 font-size:13px}
 .pg-facts dt{color:var(--muted)}.pg-facts dd{margin:0;font-weight:650}
@@ -621,6 +623,7 @@ const answered = (ms) => {
 };
 const happened = (d, pattern) => d.events.some(e => pattern.test(e.text));
 const CASE_END = /^Case on .* (closed|needs a person)/;
+const FINAL = ["Delivered", "Paid", "Returned"];
 const CHAPTERS = {
   order: {
     steps: [["Ask the agent to send a parcel", d => said(d.msgs["Shop owner"] || [])],
@@ -759,6 +762,10 @@ function journey(changed) {
     mark = "clock"; nudge = true; }
   else { hint = "Nothing is waiting for you. Press Handle now, +1 hour or +1 day to see what "
     + "happens next."; mark = "clock"; nudge = true; }
+  if (playing && !thinking && !role && !flagged && J.chapter !== "order"
+      && view.company_orders.some(o => o.status
+      && !FINAL.includes(o.status)))
+    hint += " Delivered? Press Mark delivered under Your shop's orders.";
   if (role) mark = ROLE_ICON[role] || mark;
   $("pg-avatar").innerHTML = ICONS[mark] || "";
   const guide = $("pg-guide");
@@ -990,6 +997,15 @@ function side() {
   if (!view.company_orders.length) list.append(node("li", "No orders yet"));
   for (const o of view.company_orders.slice(-10).reverse()) {
     const li = node("li", o.short); li.title = o.number; list.append(li);
+    if (o.status) li.append(node("span", o.status, "st"));
+    // Play the company too: record the delivery a driver reported (owner, 2026-11-30).
+    if (o.status && !FINAL.includes(o.status)) {
+      const b = node("button", "Mark delivered"); b.type = "button";
+      b.title = "The company records this order as Delivered";
+      b.onclick = () => act("/test-chat/control", {action: "delivered", number: o.number},
+        "Recording the delivery…");
+      li.append(b);
+    }
   }
   const facts = [["Open cases", p.open_coordination_cases ?? "coordination off"],
     ["Messages waiting", p.waiting_messages]];
