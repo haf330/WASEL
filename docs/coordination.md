@@ -614,6 +614,12 @@ parcel (usually through the merchant) and a driver who can go then; the guide sa
 whether the customer still wants it or whether someone agrees to the branch arranging it
 (2026-11-30: in 6 plays of 3 stories the agent asked that, got "I don't know", and the case
 ended with staff before a decision).
+A window the customer gave ("from 14:00", "not before 18:30") counts as that time; with a driver
+who can go within it the attempt is agreed and is reported as agreed (2026-11-30: in 3 plays of 2
+stories the agent called such a plan unconfirmed and the manager would not decide). After a
+decision, the branch carries out its own part (handover, the driver on the day, lifting the cancel
+request) without being asked; the agent passes the decision on and does not ask the manager or
+staff to arrange it (2026-11-30: 2 stories).
 
 ### Story plays with the reworked agent (2026-11-29)
 
