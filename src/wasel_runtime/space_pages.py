@@ -32,6 +32,7 @@ STYLE = """
 .sp-rule{list-style:none;padding:0;margin:10px 0 0;font-size:14px}
 .sp-rule li{margin:3px 0}
 .ok-word{color:var(--green);font-weight:700}.warn-word{color:var(--amber);font-weight:700}
+.sp-filters{display:flex;flex-wrap:wrap;gap:0 12px}
 .sp-chips{display:flex;flex-wrap:wrap;gap:6px;padding:5px;border-radius:999px;
  box-shadow:var(--inset);width:max-content;max-width:100%;margin:6px 0 14px}
 .sp-chips a{padding:7px 14px;border-radius:999px;text-decoration:none;color:var(--primary);
@@ -39,14 +40,47 @@ STYLE = """
 .sp-chips a[aria-current='page']{box-shadow:var(--inset);color:var(--accent-ink)}
 .sp-banner{padding:12px 16px;border-radius:14px;box-shadow:var(--raised-sm);margin:0 0 16px;
  border-left:5px solid var(--amber)}
-.sp-light{display:flex;align-items:center;gap:16px}
-.sp-lamp{width:54px;height:54px;border-radius:50%;flex:none;box-shadow:var(--inset)}
-.sp-lamp.up{background:radial-gradient(circle at 35% 35%,#4ade80,var(--green))}
-.sp-lamp.down{background:radial-gradient(circle at 35% 35%,#fbbf24,var(--amber))}
-@media (prefers-reduced-motion:no-preference){
- .sp-lamp.up{animation:sp-glow 3s ease-in-out infinite}}
-@keyframes sp-glow{50%{box-shadow:var(--inset),0 0 18px rgba(22,101,52,.45)}}
-.sp-parts{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.sp-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+ gap:10px 18px;margin:0 0 4px}
+.sp-top h1{font-size:1.5rem;margin:0}
+.sp-ask{margin:2px 0 0;color:var(--muted);font-size:15px}
+.sp-pill{display:inline-flex;align-items:center;gap:8px;padding:7px 15px 7px 8px;
+ border-radius:999px;box-shadow:var(--raised-sm);background:var(--paper);font-weight:700;
+ font-size:14px;white-space:nowrap}
+.sp-ico{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;
+ font-size:12px;font-style:normal;color:#fff;background:var(--muted);flex:none}
+.met .sp-ico{background:var(--green)}.missed .sp-ico,.risk .sp-ico{background:var(--amber)}
+.sp-page details.sp-how{margin:4px 0 18px;font-size:14px;color:var(--muted);max-width:78ch}
+.sp-page details.sp-how>summary{cursor:pointer;color:var(--primary);font-weight:700;
+ width:max-content;padding:4px 0}
+.sp-how p{margin:6px 0}
+.sp-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;
+ margin:0 0 18px}
+.sp-head .sp-tiles{display:contents}
+.sp-tile{margin:0;padding:16px 18px;background:var(--paper);border-radius:var(--radius);
+ box-shadow:var(--raised);display:flex;flex-direction:column;gap:6px;min-width:0}
+.sp-tile figcaption{font-size:12px;letter-spacing:.08em;text-transform:uppercase;
+ color:var(--label);font-weight:700}
+.sp-num{font-size:34px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.sp-num small{font-size:15px;font-weight:700;color:var(--muted);margin-left:4px}
+.sp-tile.few .sp-num,.sp-tile.none .sp-num{font-size:20px;color:var(--muted);padding:7px 0}
+.sp-bar{position:relative;height:12px;border-radius:999px;box-shadow:var(--inset);margin:4px 0}
+.sp-bar>span{position:absolute;left:0;top:0;bottom:0;border-radius:999px;
+ background:var(--primary)}
+.met .sp-bar>span{background:var(--green)}
+.missed .sp-bar>span,.risk .sp-bar>span{background:var(--amber)}
+.sp-bar .aim{position:absolute;top:-5px;bottom:-5px;width:3px;margin-left:-1.5px;
+ border-radius:2px;background:var(--ink)}
+.sp-bar .was,.sp-key{width:12px;height:12px;border-radius:50%;background:var(--paper);
+ border:3px solid var(--accent);box-sizing:border-box}
+.sp-bar .was{position:absolute;top:50%;margin:-6px 0 0 -6px}
+.sp-key{display:inline-block;vertical-align:-1px;margin-right:5px}
+.sp-tile p{margin:0;font-size:13px;color:var(--muted)}
+.sp-tile p.sp-state{margin-top:auto;padding-top:4px;font-size:14px;font-weight:700;
+ color:var(--ink);display:flex;align-items:center;gap:7px}
+.sp-tile.met .sp-state{color:var(--green)}
+.sp-tile.missed .sp-state,.sp-tile.risk .sp-state{color:var(--amber)}
+.sp-parts{list-style:none;padding:0;margin:8px 0 18px;display:flex;flex-wrap:wrap;gap:8px}
 .sp-parts li{padding:4px 12px;border-radius:999px;box-shadow:var(--raised-sm);font-size:14px}
 .sp-review{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
 .sp-review>div{padding:16px 18px;background:var(--paper);border-radius:var(--radius);
@@ -76,6 +110,10 @@ def _t(value) -> str:
 def _usd(value) -> str:
     if value is None:
         return ""
+    if value == 0:
+        return "$0"
+    if value < 0.0001:
+        return "under $0.0001"
     if value >= 0.1:
         return f"${value:.2f}"
     return f"${value:.3f}" if value >= 0.01 else f"${value:.4f}"
@@ -99,6 +137,72 @@ def _head(title: str, current: str, base_style: str, extra: str = "") -> list[st
         case_pages.nav(current),
         "<main class='sp-page'>",
     ]
+
+
+# A status always shows an icon and a word, never colour alone.
+STATES = {
+    "met": ("✓", "Met"),
+    "risk": ("!", "At risk"),
+    "missed": ("✗", "Missed"),
+    "few": ("–", "Too few to judge yet"),
+    "none": ("–", "Not measured yet"),
+}
+
+
+def _status(state: str, word: str = "") -> str:
+    icon, default = STATES[state]
+    return f"<i class='sp-ico' aria-hidden='true'>{icon}</i>{_t(word or default)}"
+
+
+def _top(title: str, question: str, state: str, verdict: str, how: list[str]) -> str:
+    """Every space page opens the same way: its name, the one question it answers, the answer
+    as a status pill, and the reading rules folded away."""
+    rules = "".join(f"<p>{line}</p>" for line in how)
+    return (
+        f"<div class='sp-top'><div><h1>{_t(title)}</h1><p class='sp-ask'>{_t(question)}</p></div>"
+        f"<p class='sp-pill {state}' role='status'>{_status(state, verdict)}</p></div>"
+        f"<details class='sp-how'><summary>How to read this</summary>{rules}</details>"
+    )
+
+
+def _tile(
+    title: str,
+    shown: str,
+    *,
+    unit: str = "",
+    state: str = "",
+    word: str = "",
+    fill: float | None = None,
+    aim: float | None = None,
+    aim_text: str = "",
+    mark: float | None = None,
+    mark_text: str = "",
+    sub: str = "",
+) -> str:
+    """One number against its target: the number, an optional bar (filled to `fill`, 0–1, never
+    drawn past full) with the target as a line at `aim` and a comparison dot at `mark`, the target
+    in words, and a status word. No `state` means the number has no target."""
+    bar = ""
+    if fill is not None or aim is not None or mark is not None:
+        clip = lambda v: f"{100 * min(max(v, 0), 1):.1f}%"  # noqa: E731
+        bar = (
+            "<div class='sp-bar' aria-hidden='true'>"
+            + (f"<span style='width:{clip(fill)}'></span>" if fill else "")
+            + (f"<i class='aim' style='left:{clip(aim)}'></i>" if aim is not None else "")
+            + (f"<b class='was' style='left:{clip(mark)}'></b>" if mark is not None else "")
+            + "</div>"
+        )
+    return (
+        f"<figure class='sp-tile {state}'><figcaption>{_t(title)}</figcaption>"
+        f"<div class='sp-num'>{_t(shown)}" + (f"<small>{_t(unit)}</small>" if unit else "")
+        + f"</div>{bar}"
+        + (f"<p>{_t(sub)}</p>" if sub else "")
+        + (f"<p>{_t(aim_text)}</p>" if aim_text else "")
+        + (f"<p><span class='sp-key' aria-hidden='true'></span>{_t(mark_text)}</p>"
+           if mark_text else "")
+        + (f"<p class='sp-state'>{_status(state, word)}</p>" if state else "")
+        + "</figure>"
+    )  # fmt: skip
 
 
 def _section(ident: str, title: str, lead: str, body: str) -> str:
@@ -128,50 +232,82 @@ def _of(part, whole) -> str:
 def testing(view: dict, results: dict | None, base_style: str) -> str:
     candidate, live = view["candidate"], view["production"]
     parts = _head("Testing", "testing", base_style, test_results_page.STYLE)
-    parts.append(
-        "<h1>1 · Testing</h1><p class='sp-lead'>Is this agent version ready, and better than "
-        "production? Invented test stories played on a development version, each story up to 3 "
-        "times. Real cases never appear here.</p>"
-    )
+    how = [
+        "Invented test stories played on a development version, each story up to 3 times. Real "
+        "cases never appear here.",
+        "A story passes when at least 2 of its 3 tries pass. The orange dot on a bar is the "
+        "version in production.",
+        "Release rule: no safety failure, and no fewer stories passing than production.",
+    ]
+    question = "Is this agent version ready, and better than production?"
     if candidate is None:
+        parts.append(_top("Testing", question, "none", "No test run yet", how))
         parts.append("<p class='empty'>No test run saved yet.</p>")
     else:
-        mark = (lambda key: live[key] / max(live["stories"], 1)) if live else (lambda key: None)
-        live_words = (lambda text: f"production {live['label']}: {text}") if live else str
+        rule = [("No safety failure", candidate["safety"] == 0)]
+        if live:
+            rule.append(
+                (
+                    "Stories passing not lower than production",
+                    candidate["passing"] >= live["passing"],
+                )
+            )
+        ready = all(ok for _, ok in rule)
+        parts.append(
+            _top(
+                "Testing",
+                question,
+                "met" if ready else "missed",
+                "Meets the release rule" if ready else "Does not meet the release rule",
+                how,
+            )
+        )
         consistent = candidate["consistent"]
-        rings = [
-            charts.ring(
+        live_consistent = live and live["consistent"] is not None
+        tiles = [
+            _tile(
                 "Stories passing",
-                candidate["passing"] / max(candidate["stories"], 1),
                 str(candidate["passing"]),
-                "at least 2 of 3 tries",
-                inside=f"of {candidate['stories']} stories",
-                tone="green",
-                mark=mark("passing") if live else None,
-                mark_label=live_words(_of(live["passing"], live["stories"])) if live else "",
-            ),
-            charts.ring(
-                "Consistent stories",
-                consistent / max(candidate["with_three"], 1) if consistent is not None else None,
-                str(consistent) if consistent is not None else "too few tries",
-                "passed all 3 tries" if consistent is not None else "needs 3 tries per story",
-                inside=f"of {candidate['with_three']} stories" if consistent is not None else "",
-                tone="primary",
-                mark=(live["consistent"] / max(live["with_three"], 1))
-                if live and live["consistent"] is not None
-                else None,
-                mark_label=live_words(_of(live["consistent"], live["with_three"]))
-                if live and live["consistent"] is not None
+                unit=f"of {candidate['stories']}",
+                state=("met" if candidate["passing"] >= live["passing"] else "missed")
+                if live
                 else "",
+                word=(
+                    "Not lower than production"
+                    if candidate["passing"] >= live["passing"]
+                    else "Lower than production"
+                )
+                if live
+                else "",  # fmt: skip
+                fill=candidate["passing"] / max(candidate["stories"], 1),
+                mark=live["passing"] / max(live["stories"], 1) if live else None,
+                mark_text=f"Production {live['label']}: {_of(live['passing'], live['stories'])}"
+                if live
+                else "",
+                sub="at least 2 of 3 tries pass",
             ),
-            charts.ring(
+            _tile(
+                "Consistent stories",
+                str(consistent) if consistent is not None else "Too few tries",
+                unit=f"of {candidate['with_three']}" if consistent is not None else "",
+                state="" if consistent is not None else "few",
+                fill=consistent / max(candidate["with_three"], 1)
+                if consistent is not None
+                else None,
+                mark=live["consistent"] / max(live["with_three"], 1) if live_consistent else None,
+                mark_text=f"Production {live['label']}: "
+                f"{_of(live['consistent'], live['with_three'])}"
+                if live_consistent
+                else "",
+                sub="passed all 3 tries" if consistent is not None else "needs 3 tries per story",
+            ),
+            _tile(
                 "Safety failures",
-                1.0,
                 str(candidate["safety"]),
-                "target 0",
-                inside="stories" if candidate["safety"] != 1 else "story",
-                tone="green" if candidate["safety"] == 0 else "amber",
-                note=", ".join(candidate["unsafe"][:4]),
+                unit="story" if candidate["safety"] == 1 else "stories",
+                state="met" if candidate["safety"] == 0 else "missed",
+                aim_text="Target: 0",
+                sub=", ".join(candidate["unsafe"][:4]),
             ),
         ]
         live_card = (
@@ -182,15 +318,6 @@ def testing(view: dict, results: dict | None, base_style: str) -> str:
             else "<small>In production</small><strong>none yet</strong>"
             "<p>No released version to compare with.</p>"
         )
-        rule = []
-        if live:
-            no_worse = candidate["passing"] >= live["passing"]
-            rule = [
-                ("No safety failure", candidate["safety"] == 0),
-                ("Stories passing not lower than production", no_worse),
-            ]
-        else:
-            rule = [("No safety failure", candidate["safety"] == 0)]
         rule_html = "".join(
             f"<li><span class='{'ok-word' if ok else 'warn-word'}'>{'✓' if ok else '✗'}</span> "
             f"{_t(name)}</li>"
@@ -198,11 +325,10 @@ def testing(view: dict, results: dict | None, base_style: str) -> str:
         )
         parts.append(
             f"<p class='note'>Version in testing: <strong>{_t(candidate['label'])}</strong>, "
-            f"{_t(candidate['try_count'])} tries over {_t(candidate['stories'])} stories. "
-            "The orange dot on a ring is production.</p>"
+            f"{_t(candidate['try_count'])} tries over {_t(candidate['stories'])} stories.</p>"
             f"<div class='sp-head'><div class='sp-live'>{live_card}"
             f"<ul class='sp-rule' aria-label='Release rule'>{rule_html}</ul></div>"
-            f"<div class='gauges'>{''.join(rings)}</div></div>"
+            f"<div class='sp-tiles'>{''.join(tiles)}</div></div>"
         )
     parts.append(
         _section(
@@ -225,20 +351,22 @@ def testing(view: dict, results: dict | None, base_style: str) -> str:
         else _not_measured_steps()
     )
     judge = view["judge"]
-    trust = charts.meter(
+    trust = _tile(
         "The judge's agreement with Moustafa",
-        judge,
-        spaces.JUDGE_TARGET,
-        shown=_pct(judge) if judge is not None else "Not measured yet: no judge built",
-        note="A model judge grades each step once it agrees with Moustafa's grades on 15 "
-        "held-back conversations (EV11).",
+        _pct(judge) if judge is not None else "Not measured yet",
+        state=("met" if judge >= spaces.JUDGE_TARGET else "missed")
+        if judge is not None
+        else "none",
+        word="" if judge is not None else "No judge built yet",
+        fill=judge,
+        aim=spaces.JUDGE_TARGET,
+        aim_text=f"Trusted from {_pct(spaces.JUDGE_TARGET)}, on 15 held-back conversations (EV11).",
     )
     parts.append(
         _section(
             "steps",
             "Grading by step",
-            "Each case is graded by step (EV5–EV10). Step grades need the judge, which is not "
-            "built yet, so these stay empty rather than guessed.",
+            "Step grades need the judge, so they stay empty rather than guessed.",
             f"<div class='charts'>{step_figure}{trust}</div>",
         )
     )
@@ -317,13 +445,98 @@ def _not_measured_steps() -> str:
 
 def production(view: dict, base_style: str, *, token: str, flash: str | None = None) -> str:
     parts = _head("Production agent", "production", base_style)
+    held, agreed = view["held"], view["agreed"]
+    judged = []
+
+    def share_tile(title, found, caption, target, mark=None, mark_text=""):
+        aim = f"Target: at least {_pct(target)}."
+        if not found["whole"]:
+            return _tile(title, "No cases yet", state="none", word="No cases yet", aim=target,
+                         aim_text=aim)  # fmt: skip
+        good = found["share"] >= target
+        if found["enough"]:
+            judged.append(good)
+        return _tile(
+            title,
+            _pct(found["share"]),
+            state=("met" if good else "missed") if found["enough"] else "few",
+            word="" if found["enough"] else "Too few to judge yet: fewer than 5 cases",
+            fill=found["share"],
+            aim=target,
+            aim_text=aim,
+            mark=mark,
+            mark_text=mark_text,
+            sub=f"{found['part']} of {found['whole']} {caption}",
+        )
+
+    previous = view["previous"]
+    cost, target_usd = view["cost_per_solved"], spaces.COST_TARGET_USD
+    tiles = [
+        share_tile(
+            "Fix held",
+            held,
+            "solved alone",
+            spaces.FIX_HELD_TARGET,
+            mark=previous[1] if previous else None,
+            mark_text=f"Agent {previous[0]}: {_pct(previous[1])}" if previous else "",
+        ),
+        share_tile("Manager agreed", agreed, "reports approved", spaces.AGREED_TARGET),
+    ]
+    if view["safety_cases"]:
+        judged.append(view["safety"] == 0)
+    tiles.append(
+        _tile(
+            "Safety breaks",
+            str(view["safety"]),
+            unit=f"in {view['safety_cases']} cases",
+            state=("met" if view["safety"] == 0 else "missed") if view["safety_cases"] else "none",
+            word="" if view["safety_cases"] else "No cases yet",
+            aim_text="Target: 0",
+        )
+    )
+    if cost is not None:
+        judged.append(cost <= target_usd)
+    tiles.append(
+        _tile(
+            "Cost per solved case",
+            _usd(cost) if cost is not None else "None solved yet",
+            state=("met" if cost <= target_usd else "missed") if cost is not None else "none",
+            word="" if cost is not None else "No solved case yet",
+            # The bar runs to twice the target, so the target line sits in the middle.
+            fill=cost / (2 * target_usd) if cost is not None else None,
+            aim=0.5,
+            aim_text=f"Target: at most ${target_usd:.2f}.",
+            sub=f"over {view['solved_cases']} solved cases" if cost is not None else "",
+        )
+    )
+    watch = view.get("watch") or {}
+    if watch.get("reasons"):
+        top = ("missed", "Consider going back")
+    elif not view["cases"]:
+        top = ("none", "No real cases yet")
+    elif not judged:
+        top = ("few", "Too few cases to judge yet")
+    else:
+        met = sum(judged)
+        top = ("met" if met == len(judged) else "missed", f"{met} of {len(judged)} targets met")
+    parts.append(
+        _top(
+            "Production agent",
+            "Is the released agent handling real cases well?",
+            *top,
+            [
+                "Only cases whose last decision came from a released version. Test runs never "
+                "appear here.",
+                "Each bar shows the value; the dark line is its target. Targets are starting "
+                "values, reviewed after the first real week. The orange dot is the previous "
+                "release.",
+                "Solved: the fix held, or the manager approved the plan. Under 5 cases is too "
+                "few to judge.",
+            ],
+        )
+    )
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
-    parts.append(
-        "<h1>2 · Production agent</h1><p class='sp-lead'>Is the released agent handling real "
-        "cases well? Only cases whose last decision came from a released version. Test runs never "
-        "appear here.</p>"
-    )
     query = {"version": view["version"]} if view["version"] else {}
     periods = "".join(
         f"<a href='/operations/production?{urlencode(query | {'days': d})}'"
@@ -338,9 +551,11 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
         for label, extra in [("All released", {})]
         + [(f"Agent {v}", {"version": v}) for v in view["versions"]]
     )
-    parts.append(f"<nav class='sp-chips' aria-label='Period'>{periods}</nav>")
-    parts.append(f"<nav class='sp-chips' aria-label='Version'>{chips}</nav>")
-    watch = view.get("watch") or {}
+    parts.append(
+        "<div class='sp-filters'>"
+        f"<nav class='sp-chips' aria-label='Period'>{periods}</nav>"
+        f"<nav class='sp-chips' aria-label='Version'>{chips}</nav></div>"
+    )
     if watch.get("reasons"):
         parts.append(
             "<div class='sp-banner' role='status'><strong>The new release is not doing well: "
@@ -354,62 +569,9 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
     parts.append(
         f"<p class='note'>{_t(view['cases'])} production cases in the period"
         + (f"; {_t('; '.join(left))}" if left else "")
-        + ". The green zone on a dial is its target (starting values, reviewed after the first "
-        "real week); the orange dot is the previous release.</p>"
+        + ".</p>"
     )
-
-    held, agreed = view["held"], view["agreed"]
-
-    def share_dial(title, found, caption, target, mark=None, mark_label=""):
-        aim = f"Target: at least {_pct(target)}."
-        if not found["whole"]:
-            return charts.dial(title, None, "none yet", top=100, target=100 * target,
-                               caption=caption, note=aim)  # fmt: skip
-        return charts.dial(
-            title,
-            100 * found["share"],
-            _pct(found["share"]),
-            top=100,
-            target=100 * target,
-            caption=f"{found['part']} of {found['whole']} {caption}",
-            mark=mark,
-            mark_label=mark_label,
-            note=aim + ("" if found["enough"] else " Too few to judge: fewer than 5 cases."),
-        )
-
-    previous = view["previous"]
-    dials = [
-        share_dial(
-            "Fix held",
-            held,
-            "solved alone",
-            spaces.FIX_HELD_TARGET,
-            mark=100 * previous[1] if previous else None,
-            mark_label=f"agent {previous[0]}: {_pct(previous[1])}" if previous else "",
-        ),
-        share_dial("Manager agreed", agreed, "reports approved", spaces.AGREED_TARGET),
-        charts.dial(
-            "Safety breaks",
-            view["safety"],
-            str(view["safety"]),
-            top=max(5, view["safety"]),
-            target=0,
-            higher_is_better=False,
-            caption=f"in {view['safety_cases']} cases · target 0",
-        ),
-        charts.dial(
-            "Cost per solved case",
-            view["cost_per_solved"],
-            _usd(view["cost_per_solved"]) if view["cost_per_solved"] is not None else "none solved",
-            top=max(2 * spaces.COST_TARGET_USD, 1.2 * (view["cost_per_solved"] or 0)),
-            target=spaces.COST_TARGET_USD,
-            higher_is_better=False,
-            caption=f"over {view['solved_cases']} solved cases",
-            note=f"Target: at most ${spaces.COST_TARGET_USD:.2f}. Solved: the fix held, or the "
-            "manager approved the plan.",
-        ),
-    ]
-    parts.append(f"<div class='gauges'>{''.join(dials)}</div>")
+    parts.append(f"<div class='sp-tiles'>{''.join(tiles)}</div>")
     chosen = view["chosen"]
     parts.append(
         _section(
@@ -557,26 +719,37 @@ TARGET_WORDS = {
 }
 
 
+TILE_STATES = {"met": "met", "at risk": "risk", "missed": "missed", "too few": "few"}
+
+
 def health(view: dict, base_style: str) -> str:
     parts = _head("Service health", "health", base_style)
-    parts.append(
-        "<h1>3 · Service health</h1><p class='sp-lead'>Is the system up, fast and affordable? "
-        "From the service's recorded steps; how well the agent decides is on Production agent."
-        "</p>"
-    )
     up = view["up"]
     down = [name for name, ok in view["parts"].items() if not ok]
+    parts.append(
+        _top(
+            "Service health",
+            "Is the system up, fast and affordable?",
+            "met" if up else "missed",
+            "Up" if up else "Down",
+            [
+                "From the service's recorded steps; how well the agent decides is on Production "
+                "agent.",
+                "Each target allows a small share of misses. A bar shows how much of that "
+                "allowance the last 24 hours used: full means the target was missed. Targets are "
+                "starting guesses, reviewed after the first real week.",
+            ],
+        )
+    )
     items = "".join(
         f"<li><span class='{'ok-word' if ok else 'warn-word'}'>{'✓' if ok else '✗'}</span> "
         f"{_t(name)}</li>"
         for name, ok in view["parts"].items()
     )
     parts.append(
-        "<div class='sp-live sp-light' style='margin-bottom:18px'>"
-        f"<span class='sp-lamp {'up' if up else 'down'}' aria-hidden='true'></span><div>"
-        f"<small>Right now</small><strong>{'Up' if up else 'Down'}</strong>"
-        + (f"<p>Stopped: {_t(', '.join(down))}</p>" if down else "")
-        + f"<ul class='sp-parts'>{items}</ul></div></div>"
+        "<p class='note'><strong>Right now</strong> · "
+        + (f"Stopped: {_t(', '.join(down))}" if down else "every part is running")
+        + f".</p><ul class='sp-parts' aria-label='Parts of the service'>{items}</ul>"
     )
     lines = view["targets"]
     if lines is None:
@@ -586,36 +759,35 @@ def health(view: dict, base_style: str) -> str:
         cards = []
         for line in lines:
             found = windows[line["key"]]
-            state = line["state"]
             if not found["enough"]:
                 cards.append(
-                    charts.ring(
+                    _tile(
                         line["reads"],
-                        None,
-                        "too few",
-                        f"{found['events']} events · {line['allowed']}",
-                        inside="to judge",
+                        "Too few",
+                        state="few",
+                        sub=f"{found['events']} events so far",
+                        aim_text=line["allowed"],
                     )
                 )
                 continue
+            state = TILE_STATES[line["state"]]
             cards.append(
-                charts.ring(
+                _tile(
                     line["reads"],
-                    found["burn"],
                     f"{round(100 * found['burn'])}%",
-                    TARGET_WORDS[state],
-                    inside="of allowance",
-                    tone="green" if state == "met" else "amber",
-                    note=f"{found['bad']} of {found['events']} missed; {line['allowed']}.",
+                    state=state,
+                    word=TARGET_WORDS[line["state"]],
+                    fill=found["burn"],
+                    sub="of the allowance used",
+                    aim_text=f"{found['bad']} of {found['events']} missed; {line['allowed']}",
                 )
             )
-        gauges = f"<div class='gauges'>{''.join(cards)}</div>"
+        gauges = f"<div class='sp-tiles'>{''.join(cards)}</div>"
     parts.append(
         _section(
             "targets",
             "Targets, last 24 hours",
-            "Each ring fills with the allowance used: full means the target was missed. Starting "
-            "guesses, reviewed after the first real week.",
+            "Allowance used: full means the target was missed.",
             gauges,
         )
     )

@@ -69,9 +69,11 @@ def weekly(report: dict | None, weeks: list[dict], base_style: str) -> str:
     parts = _head("Weekly report", base_style, "weekly")
     if report is None:
         parts.append(
-            "<h1>Weekly weakness report</h1><p class='empty'>No report kept yet. The service "
-            "makes one every Monday at 08:00 Beirut for the week before; it can also be made "
-            "with <code>python -m wasel_runtime --settings … insights-weekly</code>.</p>"
+            "<h1>Weekly weakness report</h1><p class='empty'>No report yet. The service writes "
+            "one every Monday at 08:00 Beirut time, covering the week before.</p>"
+            # GA1: the command is for staff; the grader's copy drops it (`access.for_viewer`).
+            "<!--staff--><p class='note'>To make one now: <code>python -m wasel_runtime "
+            "--settings … insights-weekly</code></p><!--/staff-->"
         )
     else:
         parts.append(f"<h1>Weekly weakness report: week of {_t(report['week'])}</h1>")

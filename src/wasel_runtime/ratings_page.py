@@ -9,6 +9,8 @@ from wasel_runtime.ratings import MARK_READS, PROBLEMS
 STYLE = """
 .rt-page{max-width:1100px;overflow-wrap:break-word}.rt-page th{overflow-wrap:normal}
 .rt-page h1{font-size:1.3rem}.rt-page h2{margin-top:1.8rem}.rt-page a{color:var(--link)}
+.rt-how{margin:0 0 1rem;font-size:14px;color:var(--muted);max-width:78ch}
+.rt-how>summary{cursor:pointer;color:var(--primary);font-weight:700;width:max-content}
 .rt-few{color:var(--muted);font-style:italic}.rt-page p.msg{white-space:pre-wrap;margin:.2rem 0}
 @media(max-width:700px){.rt-page table{display:block;overflow-x:auto}}
 """
@@ -86,7 +88,7 @@ def page(view: dict, base_style: str) -> str:
         case_pages.nav("ratings"),
         "<main class='rt-page'>",
         "<h1>Ratings</h1>",
-        "<details class='explain'><summary aria-label='About these numbers'>?</summary>"
+        "<details class='rt-how'><summary>How to read this</summary>"
         "<p>Agreement counts each person's latest rating. κ (kappa) is agreement "
         "beyond chance: 1 is perfect, 0 is no better than chance. Under 5 pairs is too few to "
         "judge. The grader runs on rated real messages only on demand (paid).</p></details>",

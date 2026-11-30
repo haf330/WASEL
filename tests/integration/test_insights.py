@@ -263,7 +263,7 @@ def test_the_pages_are_local_and_show_the_views(saved, world):  # noqa: F811
     health = saved.client.get("/operations/health").text
     for title in ("Top problems", "Where time goes", "Version against version"):
         assert title in health
-    assert "No report kept yet" in saved.client.get("/operations/insights/weekly").text
+    assert "No report yet" in saved.client.get("/operations/insights/weekly").text
     saved.service.weekly_once()
     weekly = saved.client.get("/operations/insights/weekly").text
     assert "Week of 2026-11-16" in weekly or "week of 2026-11-16" in weekly

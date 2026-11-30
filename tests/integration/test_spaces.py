@@ -176,3 +176,20 @@ def test_navigation_groups_operations_the_three_spaces_and_administration(world)
     order = [page.index(word) for word in words]
     assert order == sorted(order)
     assert "<a href='/operations/health' aria-current='page'>" in page
+
+
+def test_a_target_tile_says_its_status_in_words_and_never_draws_past_full():
+    over = space_pages._tile("Calls", "227%", state="missed", fill=2.27, aim_text="2% may miss")
+    assert "width:100.0%" in over and "✗</i>Missed" in over
+    few = space_pages._tile("Reads", "Too few", state="few")
+    assert "Too few to judge yet" in few and "sp-bar" not in few
+    assert space_pages._usd(0) == "$0" and space_pages._usd(0.00001) == "under $0.0001"
+
+
+def test_the_weekly_command_is_for_staff_only():
+    from wasel_runtime import access, insights_page
+
+    page = insights_page.weekly(None, [], "")
+    assert "No report yet" in page and "insights-weekly" in page
+    grader = access.Viewer(name="grader", role=access.GRADER)
+    assert "insights-weekly" not in access.for_viewer(page, grader)
