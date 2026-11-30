@@ -20,3 +20,6 @@ temporary, and who acts: `nobody` (handled as designed), `retry` (WASEL tries ag
 
 Nothing in the running service uses the catalog yet; tracing (step 2) will record the catalog
 code beside the raw one on every failed step.
+
+The coordination agent's realistic failures, with expected and seen behaviour and their
+evidence, are in `failure-matrix.md` (2026-11-30).

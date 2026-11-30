@@ -23,7 +23,8 @@ QUESTION = "What should be done with this order? Your reply goes to the driver a
 # A reply that asks for something or says the manager cannot decide is not a decision (fixed
 # 2026-11-30 after the first check play relayed "I need the customer's new address first.").
 NOT_A_DECISION = re.compile(
-    r"\?|\bneed\b|\bfirst\b|\bcan'?t\b|\bcannot\b|\bdon'?t know\b|\bnot sure\b", re.IGNORECASE
+    r"\?|\bneed\b|\bfirst\b|\bcan['’]?t\b|\bcannot\b|\bdon['’]?t know\b|\bnot sure\b",
+    re.IGNORECASE,
 )
 
 
@@ -58,7 +59,8 @@ def _reply_to_report(manager):
 
 def _relayed(driver, plan) -> bool:
     return driver is not None and any(
-        line.said_by == "WASEL" and line.text.startswith(f"Branch Manager's decision (plan {plan})")
+        # The sent text carries the order label first, so look inside it.
+        line.said_by == "WASEL" and f"Branch Manager's decision (plan {plan})" in line.text
         for line in driver.conversation
     )
 

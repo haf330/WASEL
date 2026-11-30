@@ -62,7 +62,9 @@ def test_baseline_a_reports_at_once_and_relays_the_managers_words(tmp_path):
     assert summary["closed"] and summary["closed_on_status"] == "Delivered"
 
 
-@pytest.mark.parametrize("words", ["Sort it out.", "I need the customer's new address first."])
+@pytest.mark.parametrize(
+    "words", ["Sort it out.", "I need the customer's new address first.", "I don’t know."]
+)
 def test_baseline_a_hands_a_reply_that_is_not_a_decision_to_staff(tmp_path, words):
     people = People({"Branch Manager": words})
     summary, _ = play(tmp_path, "d5-delay-number-needs-change", people, wake=ManagerFirstWake)
