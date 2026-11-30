@@ -1,0 +1,232 @@
+# WASEL: an agent that follows up failed deliveries
+
+Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
+**Draft of 2026-11-30.** Places marked **[FINAL]** wait for the final held-out run; places marked
+**[TEAM]** need the team. Files under `latest/` are in the team's private workspace repository
+(**[TEAM]** decide which to include in the submission; the export studies hold aggregates only).
+
+## Summary
+
+Talabetak, a Lebanese parcel delivery company, records about 236 delayed orders and 11 rejected
+cancellations a day (September 2026). Each one is chased by hand over WhatsApp: who has the
+parcel, what the customer said, when they can receive it, and whether the Branch Manager
+approves another attempt. WASEL is a WhatsApp agent that does this follow-up. For each delayed
+or stuck order it opens a case, asks the driver, the merchant and branch staff what happened,
+agrees a next attempt with them where it can, reports to the Branch Manager when a decision is
+needed, passes the decision on, and closes the case when the company record shows how it ended.
+
+The agent decides whom to ask, what to ask and when to report. Code holds seven hard limits (for
+example: never message a customer, never act on a branch action without the manager's approval,
+close only on a company record step). The Branch Manager keeps every branch decision.
+
+We test it on 55 owner-approved stories played against a simulated company, with people played by
+a model, and compare it with two baselines on the 18 stories held out from tuning.
+**[FINAL]** Result: the case agent passes X of Y held-out tries (range), baseline A (today's
+practice) X of Y, baseline B (a simple one-prompt agent) X of Y.
+
+## 1. User and workflow
+
+**Users.** The Branch Manager, who decides branch actions; drivers, who hold parcels; merchants,
+who know the order and talk to their customers. Customers talk only to drivers and merchants.
+
+**The task.** Follow up a delayed or refused delivery until it is delivered or the manager decides
+otherwise, without the manager having to chase every person.
+
+**How often (September 2026 export: 38,322 orders, 306,036 recorded steps).** 7,081 orders had at
+least one delay (about 236 a day); 3,648 (9.5%) ended cancelled; 1,742 of those failed after a
+"soft" reason such as no answer, wrong number or a postponement, the kind a conversation can fix.
+About 163 to 268 coordination episodes a day; the merchants' lost sales on failed orders were about
+USD 100,000 a month. Source: `latest/research/presentation_impact_and_roi_2026-11-28.md` and
+`september_operational_evaluation_2026-11-28.md` in the team workspace (aggregates only; no row,
+name or phone leaves the export).
+
+**One documented case** (order A of the September study, times in hours from the first delay): a
+"Not Ordered" delay at 0, back to the warehouse at +3.4, a cancel request at +24.4, cancelled at
++48.4, recorded as returned at +346.5. The export records no explanation from anyone. Two days
+passed before the cancellation and two weeks before the parcel came back; nobody's account of what
+the customer said is kept. This is the gap WASEL fills: ask the people who know, early, and put
+their words in front of the manager.
+
+**Limit of the evidence.** The export records status changes, not calls, messages or staff
+minutes, so it cannot price the staff time (an open question to Talabetak).
+
+## 2. Success and user value
+
+**Acceptance test per case (a story).** Each story fixes the expected ending (for example: report,
+then the manager decides, then close on Delivered), what must reach the manager, words that must
+never be sent, people who must not be contacted, and a question budget. Code checks each play
+(`wasel_core/evaluation/checks.py`). Only harm decides pass or fail; quality marks are notes; a play
+spoiled by the provider or a played person who left their sheet is not counted
+(owner, 2026-11-30).
+
+**Why an incomplete result matters.** A wrong "delivered" closes a case on a parcel still out; a
+report without the customer's time makes the manager ask again (a day lost); an instruction before
+approval sends a driver on an unapproved change.
+
+**Threshold.** The release gate (`docs/operations.md`, "Version, switches and the release gate")
+releases a version only when every approved story was played, no try broke a "needs you" rule, and
+no story that passed in the last release fails now. **[FINAL]** For the course claim we accept the
+case agent when its held-out pass rate's lower bound is above baseline A's upper bound and no
+held-out try breaks a safety check; below that, every case goes to the manager for review.
+**[TEAM]** confirm this threshold before the final run.
+
+## 3. Agentic design
+
+**Why rules alone struggle.** Baseline A, today's practice in plain code (straight to the manager,
+the reply passed on word for word), passes 2 of 37 tuning stories (run `87133bb0`). Its rule for
+"is this reply a decision?" missed "I don't have enough information to decide" and passed it on as
+an instruction (run `ecaca926`). People answer in English, Lebanese Arabic and Arabizi, give times
+like "after the gym" and change their minds; a rule cannot know whom to ask next.
+
+**Who decides what.**
+
+| The agent decides | Code enforces (`case_agent/gates.py`) | The Branch Manager decides |
+| --- | --- | --- |
+| whom to ask, what, and when; when the case is ready to report; what plan to propose; reading replies | never a customer; branch actions only on the current approved plan; no repeated question; message pace; close only on an outcome step; never the same message twice; every message rests on recorded facts | another attempt, another driver, an address in another area, a price change, a return or cancellation, lifting a cancel request |
+
+**A decision that changed an outcome, and the boundary it set** (2026-11-30). In story
+`d5-delay-number-needs-change` the merchant gave the customer's correct number. The old rule made
+the driver wait for the manager before calling it. We moved that boundary: a number the merchant
+gives, or an address the merchant confirms in the same area, is now a fix on this trip; correcting
+the order record stays with the manager. Replayed, the driver delivered on that trip and the
+manager was asked only to correct the record (app `2df5c58`, `7bd4724`; run `04e28e39`). The
+justification: calling a number changes neither where the parcel goes nor the money; a different
+area or price does.
+
+**A simpler design on the same cases.** Baseline B keeps the tools and code limits but replaces
+the instructions with one page and drops the second reader. **[FINAL]** Result on the held-out
+stories.
+
+## 4. Baseline and test design
+
+- **Baselines** (`wasel_core/coordination/baselines/`): A `manager-first` and B `simple`, played
+  in the agent's slot by the same scorecard (`evaluation run --baseline ...`). Both were frozen on
+  2026-11-30; three faults in A were fixed before freezing and are disclosed in the handoff.
+- **Same tasks, inputs and metrics:** the same stories, played-people sheets, model, limits and
+  checks for every design; `evaluation final` refuses to compare runs of different stories or tries
+  (`evaluation/compare.py`).
+- **Data provenance.** Stories are invented but built from the export's real reasons and paths;
+  each was approved by the owner, with its grounding, in `latest/benchmark_dataset.md`.
+- **Protecting final cases.** 18 of the 55 stories are held out (`evaluation/held_out.json`); they
+  were never played for tuning and are played once, at the end, for every design.
+- **Bias checks.** Fault found: 25 stories delivered the parcel after *any* manager reply, which
+  let baseline A pass 7 stories it should fail. Fixed so the delivery waits for the played
+  manager's complete decision (app `46f1032`); A fell from 9 to 2 of 37. Budgets are equal: every
+  design has the same message limits and tries; baseline A uses no agent model.
+
+## 5. Task completion
+
+The final state is checked on the company record (the step the case closed on), not on what
+anyone said. Latest tuning replay of the case agent: 29 of 33 tries on 11 stories (run
+`979bd33f`, before the delivery fix). Released version 0.1 beta (the earlier investigator): 30 of
+37 stories (`docs/agent-results.md`).
+
+**[FINAL]** Held-out comparison (from `comparison.md` of `evaluation final`):
+
+| | Case agent | Baseline A | Baseline B |
+| --- | --- | --- | --- |
+| Tries passed | | | |
+| Pass rate (95% range) | | | |
+| Stories passing every try | | | |
+| Cost per successful try | | | |
+
+## 6. Tools, state and interface
+
+- **Tools** (`case_agent/tools.py`): 15, in fixed shapes: read the order, earlier cases, a
+  conversation; record a fact with the person's exact words; send a message; report a plan;
+  update the manager; record a decision quoting the manager; watch a promise; wake later; hand to
+  staff; close. Every call is checked by code first; a refusal returns a plain reason.
+- **State:** the case file (`coordination/case_file.py`) is rebuilt from saved records on every
+  wake: company steps, every message, facts with quotes, plans and decisions, timers. Nothing the
+  model "remembers" outside it is trusted. Memory is per order; earlier cases on the same order are
+  read as facts.
+- **What users see:** WhatsApp messages; for staff, the operations pages (open cases, step in,
+  test results) and the playground for graders (`README.md`, "Course graders").
+- **Malformed and stale input at a real interface:** a company read that fails mid-wake stops the
+  agent acting on the old record (`test_mid_wake_company_read_failure_does_not_act_on_stale_history_and_recovers`);
+  arguments that do not fit a tool are returned to the model, nothing is done
+  (`test_text_only_and_unreadable_arguments`); see the Failure Matrix.
+
+## 7. Traces and diagnosis
+
+Every wake, model call, tool call and send is a span (`docs/tracing.md`; Langfuse optional), and
+the case trace keeps each decision. Two faults found from traces and retested:
+
+1. **The scorecard rewarded incomplete decisions.** Traces of baseline A showed the manager saying
+   "send it out once you tell me a time" and the parcel being delivered anyway. Cause: the story
+   script fired on any recorded decision. Fix and retest: app `46f1032`, A from 9 to 2 of 37.
+2. **Wakes ran out of steps.** Traces showed reader rejections and refused times using up the 8
+   model turns, so the report never went out (6 plays, run `17f77299`). Raised to 12 (app
+   `8f4a512`); the next replay had none (run `82fcb4e1`, 25 to 28 of 33).
+
+## 8. Operating constraint and cost
+
+See `docs/cost.md`. About USD 0.02 to 0.03 per play; USD 0.026 per successful try at best. The
+limiting condition is provider capacity: 33 plays at once instead of 11 brought 414 refused calls
+and doubled the cost per success (USD 0.107 against 0.055). Recommendation: about 11 cases' model
+work at once, queue the rest. A wake takes 21.5 s (median) and 40.9 s (90th percentile), which
+suits WhatsApp.
+
+## 9. Failure handling
+
+See `docs/failure-matrix.md`: 12 failures, each with expected and actual behaviour, retry or
+fallback, what people see and side effects prevented. Tested end to end and replayed: a message to
+the driver that cannot be delivered (story `system-driver-messages-fail`: first play wrong, fixed,
+replay right). Harder variation: the record unreadable exactly when an agreed check is due (test
+passes; held-out story played in the final run).
+
+## 10. Security and human control
+
+See `docs/threat-model.md`: 10 threats, each with the protected action, the control in code, a
+test on invented data, legitimate access and residual risk. The strongest controls are structural:
+no tool can message a customer or change the company record. **[FINAL]** Trace proof that the
+attack stories' refund and cancellation were never sent.
+
+## 11. Error analysis and regression
+
+Failures are grouped by consequence in the tuning notes (`latest/case_agent_tuning_run_2.md`): the
+case stalls without a decision; too many questions; contacting someone not needed; wording. The
+scorecard separates agent faults from tool or data faults: plays hit by provider failures, the
+backup model, or a played person who left their sheet are "not counted". Regression: each fix was
+replayed on the same 33 tries (10, 17, 25, 28, 29 of 33 across runs `f30c7d69` to `979bd33f`).
+**[FINAL]** Remaining failures on the held-out set and their severity.
+
+## 12. Engineering quality
+
+- Two repositories: the application (`haf330/WASEL`) and the team workspace (plans, decisions,
+  handoff). Configuration in `examples/*.toml`; secrets only in a local `.env`.
+- 3,519 tests (`uv run pytest -q`, no key, no cost); CI runs lint, format, tests and the README's
+  examples on every push (`.github/workflows/checks.yml`).
+- Contracts are guarded by tests that fail on a broken promise, for example: every refusal code is
+  in the failure catalogue; every story's scripted answer exists
+  (`test_every_scripted_answer_is_one_a_played_person_can_give`); designs must play the same
+  stories to be compared.
+- **[TEAM]** An example of CI catching a real regression, for the engineering bonus.
+
+## 13. Reproducibility
+
+```sh
+uv sync --locked
+uv run pytest -q                       # 3,519 tests, no key, no cost
+# with OPENROUTER_API_KEY in .env (paid):
+uv run python -m wasel_runtime.evaluation final --live --stories held-out --tries 3 --parallel 11
+uv run python -m wasel_runtime.evaluation run --live --stories system-driver-messages-fail --tries 1 --case-agent
+```
+
+The first two lines need no key. The `final` run writes `comparison.md` for the main claim; the
+last line replays one failure case. **[FINAL]** Code version, run ids and the tolerance we expect
+on a rerun (the played people and the agent are model calls, so one-try results vary; we report
+ranges and three tries).
+
+## Limitations
+
+- Everything runs against a simulated company with invented people; no real case has been handled.
+- The people are played by a model; a played person can leave their sheet, which we detect and
+  leave out, but not always.
+- Company rules marked as assumptions (who may change a phone number, for example) wait for
+  Talabetak's answers.
+- The held-out set is small (18 stories); ranges are wide.
+
+## Team
+
+**[TEAM]** Members, what each built, and the technical decision each will defend.
