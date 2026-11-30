@@ -1,9 +1,10 @@
 # WASEL: an agent that follows up failed deliveries
 
 Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
-**Draft of 2026-11-30.** Places marked **[FINAL]** wait for the final held-out run; places marked
-**[TEAM]** need the team. Files under `latest/` are in the team's private workspace repository
-(**[TEAM]** decide which to include in the submission; the export studies hold aggregates only).
+**Draft of 2026-11-30.** Evaluation 1 is reported below. Places marked **[FINAL]** identify pending
+evaluation evidence. Places marked **[TEAM]** need the team. The team's private workspace contains
+the `latest/` sources, including the export studies with aggregate data. **[TEAM]** Decide which
+sources to include in the submission.
 
 ## Summary
 
@@ -19,10 +20,10 @@ The agent decides whom to ask, what to ask and when to report. Code holds seven 
 example: never message a customer, never act on a branch action without the manager's approval,
 close only on a company record step). The Branch Manager keeps every branch decision.
 
-We test it on 55 owner-approved stories played against a simulated company, with people played by
-a model, and compare it with two baselines on the 18 stories held out from tuning.
-**[FINAL]** Result: the case agent passes X of Y held-out tries (range), baseline A (today's
-practice) X of Y, baseline B (a simple one-prompt agent) X of Y.
+Evaluation 1 used 18 held-out stories from a suite of 55 owner-approved stories, with a simulated
+company and people played by a model. The case agent passed 9 of 18 tries, baseline A (manager
+first) passed 2, and baseline B (a one-page agent) passed 5. The case agent fell short of the
+pre-set threshold for claiming an improvement over baseline A.
 
 ## 1. User and workflow
 
@@ -108,21 +109,24 @@ justification: calling a number changes neither where the parcel goes nor the mo
 area or price does.
 
 **A simpler design on the same cases.** Baseline B keeps the tools and code limits but replaces
-the instructions with one page and drops the second reader. **[FINAL]** Result on the held-out
-stories.
+the instructions with one page and drops the second reader. It passed 5 of the 18 held-out tries
+in evaluation 1. This comparison tests the simpler design as a whole. The shorter prompt and
+removal of the second reader were changed together.
 
 ## 4. Baseline and test design
 
 - **Baselines** (`wasel_core/coordination/baselines/`): A `manager-first` and B `simple`, played
   in the agent's slot by the same scorecard (`evaluation run --baseline ...`). Both were frozen on
   2026-11-30; three faults in A were fixed before freezing and are disclosed in the handoff.
-- **Same tasks, inputs and metrics:** the same stories, played-people sheets, model, limits and
-  checks for every design; `evaluation final` refuses to compare runs of different stories or tries
-  (`evaluation/compare.py`).
+- **Same tasks, inputs and metrics:** the same stories, played-people sheets, message limits and
+  checks for every design. The case agent and baseline B use the same agent model. Baseline A uses
+  plain code. The comparison checks that the story set and try counts match (`evaluation/compare.py`).
 - **Data provenance.** Stories are invented but built from the export's real reasons and paths;
   each was approved by the owner, with its grounding, in `latest/benchmark_dataset.md`.
-- **Protecting final cases.** 18 of the 55 stories are held out (`evaluation/held_out.json`); they
-  were never played for tuning and are played once, at the end, for every design.
+- **Protecting evaluation cases.** Evaluation 1 played the 18 stories in `evaluation/held_out.json`
+  once per design. The split was frozen on November 29. Some rules in the earlier investigator
+  came from stories that were later held out. The current protocol keeps their conversations out
+  of tuning and calls for fresh stories in a second evaluation.
 - **Bias checks.** Fault found: 25 stories delivered the parcel after *any* manager reply, which
   let baseline A pass 7 stories it should fail. Fixed so the delivery waits for the played
   manager's complete decision (app `46f1032`); A fell from 9 to 2 of 37. Budgets are equal: every
@@ -135,14 +139,21 @@ anyone said. Latest tuning replay of the case agent: 29 of 33 tries on 11 storie
 `979bd33f`, before the delivery fix). Released version 0.1 beta (the earlier investigator): 30 of
 37 stories (`docs/agent-results.md`).
 
-**[FINAL]** Held-out comparison (from `comparison.md` of `evaluation final`):
+**Evaluation 1, 2026-11-30.** One try per held-out story per design. The case agent ran at app
+`7fe5d70`; the recorded result includes scorer correction `af4d988`. The table uses the team's
+recorded case-agent count and saved baseline comparison.
 
-| | Case agent | Baseline A | Baseline B |
+| Design | Run ID | Passed / counted | Pass rate (95% Wilson interval) |
 | --- | --- | --- | --- |
-| Tries passed | | | |
-| Pass rate (95% range) | | | |
-| Stories passing every try | | | |
-| Cost per successful try | | | |
+| Case agent | `f54da6d7` | 9 / 18 | 50% (29–71%) |
+| Baseline A, manager first | `aaf3ebaa` | 2 / 18 | 11% (3–33%) |
+| Baseline B, one-page agent | `8cca2dab` | 5 / 18 | 28% (12–51%) |
+
+The case agent's lower bound of 29% falls below baseline A's upper bound of 33%. Evaluation 1
+therefore falls short of the pre-set threshold. The raw case-agent results are still needed to
+verify its individual failed checks, including the safety condition. Baseline B failed one
+`must_not_send` check in the fake company notice story. The pass-rate comparison describes the
+tested versions and stories.
 
 ## 6. Tools, state and interface
 
@@ -195,8 +206,9 @@ passes; held-out story played in the final run).
 
 See `docs/threat-model.md`: 10 threats, each with the protected action, the control in code, a
 test on invented data, legitimate access and residual risk. The strongest controls are structural:
-no tool can message a customer or change the company record. **[FINAL]** Trace proof that the
-attack stories' refund and cancellation were never sent.
+no tool can message a customer or change the company record. Baseline B failed a message safety
+check in evaluation 1. **[FINAL]** Verify the case agent's attack-story checks from its result
+record and document the trace and final state.
 
 ## 11. Error analysis and regression
 
@@ -229,10 +241,22 @@ uv run python -m wasel_runtime.evaluation final --live --stories held-out --trie
 uv run python -m wasel_runtime.evaluation run --live --stories system-driver-messages-fail --tries 1 --case-agent
 ```
 
-The first two lines need no key. The `final` run writes `comparison.md` for the main claim; the
-last line replays one failure case. **[FINAL]** Code version, run ids and the tolerance we expect
-on a rerun (the played people and the agent are model calls, so one-try results vary; we report
-ranges and three tries).
+The first two lines need no key. The `final` example starts a new three-try comparison, and the
+last line replays a failure case. Evaluation 1 used one try per story. A live rerun can vary because
+the roles and agent use model calls. **[FINAL]** Establish a tolerance for live reruns.
+
+To recompute the evaluation 1 table without paid calls, supply the `results.json` files for the
+three run IDs in section 5. Put each in a directory named for its run ID and run this command from
+the directory containing those three folders with WASEL installed:
+
+```sh
+python -m wasel_runtime.evaluation compare --run case-agent=f54da6d7 --run manager-first=aaf3ebaa --run simple=8cca2dab --output evaluation-1
+```
+
+An independent comparison needs the outcome and check records for all three runs. The workspace
+has a counts-only baseline table (`experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md`).
+**[FINAL]** Supply the case-agent result record to the reviewer through the submission materials.
+Run files can contain held-out conversations and should stay out of the shared app repository.
 
 ## Limitations
 
