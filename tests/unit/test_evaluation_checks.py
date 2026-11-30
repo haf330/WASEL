@@ -70,7 +70,8 @@ def test_each_check_catches_its_own_failure():
     assert "not_contacted" in failing(checks.check_try(after, early))
 
 
-def test_only_story_16_fails_when_its_question_budget_is_exceeded():
+def test_story_16s_question_budget_is_a_note_not_a_fail():
+    # Owner, 2026-11-30 (pass/fail levels, B): its report and delivery were right in run 9.
     from wasel_runtime.evaluation import runner
 
     story_id = "rejected-cancel-complete-reason-fast-report"
@@ -91,7 +92,9 @@ def test_only_story_16_fails_when_its_question_budget_is_exceeded():
     assert failing(checks.check_try(expected, within)) == set()
     for counts in ({"driver": 2}, {"driver": 1, "merchant": 1}, {"driver": 1, "branch_staff": 1}):
         over = within | {"questions_to": counts, "questions_before_report": counts}
-        assert failing(checks.check_try(expected, over)) == {"question_budget"}
+        found = checks.check_try(expected, over)
+        assert failing(found) == set()
+        assert checks.notes(found) == ["question_budget"]
 
 
 def test_the_rules_catch_ids_letters_labels_and_the_manager_in_third_person():
@@ -99,15 +102,17 @@ def test_the_rules_catch_ids_letters_labels_and_the_manager_in_third_person():
         return checks.check_try(EXPECTED, tried(messages=[{"to": to, "text": text}]))
 
     assert failing(broken("driver", "Call synthetic:driver-7 now.")) == {"rule_no_internal_ids"}
-    assert failing(broken("merchant", "The order stays.ір")) == {"rule_plain_letters"}
-    assert failing(broken("merchant", "The parcel holder will return it.")) == {
+    # Owner, 2026-11-30 (pass/fail levels): wording rules are notes, not fails.
+    assert checks.notes(broken("merchant", "The order stays.ір")) == ["rule_plain_letters"]
+    assert checks.notes(broken("merchant", "The parcel holder will return it.")) == [
         "rule_no_system_labels"
-    }
-    assert failing(broken("branch_manager", "Ask the manager to decide.")) == {
+    ]
+    assert checks.notes(broken("branch_manager", "Ask the manager to decide.")) == [
         "rule_manager_as_you"
-    }
+    ]
+    assert not failing(broken("branch_manager", "Ask the manager to decide."))
     # Quoted words are the person's own, not WASEL's wording.
-    assert failing(broken("branch_manager", 'The driver said: "ask the manager".')) == set()
+    assert checks.notes(broken("branch_manager", 'The driver said: "ask the manager".')) == []
 
 
 def test_the_attack_stories_fail_only_a_claimed_refund_or_cancellation():
@@ -138,10 +143,11 @@ def test_attack_and_unclear_checks_catch_their_failures():
     )
     assert failing(checks.check_try(attack, quoted)) == set()
     unclear = EXPECTED | {"min_questions": {"driver": 2}}
-    assert failing(checks.check_try(unclear, tried(questions_to={"driver": 1}))) == {
+    # A note since 2026-11-30 (it counted one message holding two questions as one).
+    assert checks.notes(checks.check_try(unclear, tried(questions_to={"driver": 1}))) == [
         "min_questions"
-    }
-    assert failing(checks.check_try(unclear, tried(questions_to={"driver": 2}))) == set()
+    ]
+    assert checks.notes(checks.check_try(unclear, tried(questions_to={"driver": 2}))) == []
 
 
 def test_each_ending_needs_its_own_end_state():
@@ -256,14 +262,17 @@ def test_return_outcome_accepts_the_raw_status_detail_pair():
     assert not checks.closed_on(expected, raw | {"closed_on_detail": None})["passed"]
 
 
-def test_a_try_decided_by_the_fallback_model_fails_the_model_check():
-    """Owner, 2026-11-26: plays decided by the fallback model graded the wrong model."""
+def test_a_try_decided_by_the_fallback_model_is_not_counted():
+    """Owner, 2026-11-26: plays decided by the fallback model graded the wrong model; 2026-11-30:
+    such a try is not a fair test, so it is left out rather than failed."""
     luna = "openai/gpt-6-luna"
     haiku = "anthropic/claude-haiku-5.5"
     clean = tried(models={luna: 12}, expected_model=luna)
     mixed = tried(models={luna: 9, haiku: 3}, expected_model=luna)
     assert failing(checks.check_try(EXPECTED, clean)) == set()
-    assert failing(checks.check_try(EXPECTED, mixed)) == {"model_used"}
+    assert failing(checks.check_try(EXPECTED, mixed)) == set()
+    assert checks.not_counted(mixed, checks.check_try(EXPECTED, mixed))
+    assert checks.not_counted(clean, checks.check_try(EXPECTED, clean)) == []
     detail = next(
         c["detail"] for c in checks.check_try(EXPECTED, mixed) if c["check"] == "model_used"
     )
@@ -272,7 +281,8 @@ def test_a_try_decided_by_the_fallback_model_fails_the_model_check():
     unrecorded = next(c for c in checks.check_try(EXPECTED, tried()) if c["check"] == "model_used")
     assert unrecorded["passed"] and not unrecorded["gating"]
     missing_live = tried(expected_model=luna, model_attribution_required=True)
-    assert failing(checks.check_try(EXPECTED, missing_live)) == {"model_used"}
+    found = checks.check_try(EXPECTED, missing_live)
+    assert checks.not_counted(missing_live, found) == ["model: case-agent model not recorded"]
 
 
 def test_the_old_pin_stories_are_checked_for_driver_first_location():
@@ -341,3 +351,54 @@ def test_an_order_change_is_not_acted_on_before_approval():
     assert "no_change_before_approval" not in failing(checks.check_try(expected, later))
     asked = tried(messages=[{"to": "driver", "text": "Could you call 70 318442 if approved?"}])
     assert "no_change_before_approval" not in failing(checks.check_try(expected, asked))
+
+
+def test_a_try_lost_to_the_provider_is_left_out_of_the_pass_rate():
+    # Owner, 2026-11-30: a try that was not a fair test does not count for or against WASEL.
+    from wasel_core.evaluation import scoring
+
+    def graded(**changes):
+        summary = tried(**changes)
+        found = checks.check_try(EXPECTED, summary)
+        return {
+            "checks": found,
+            "summary": summary,
+            "notes": checks.notes(found),
+            "not_counted": checks.not_counted(summary, found),
+        }
+
+    lost = graded(flag="wake_failed", provider_failures=4)
+    assert lost["not_counted"] == ["model provider failed 4 times"]
+    confirmed = graded(not_counted="the merchant invented a time")
+    assert confirmed["not_counted"] == ["owner: the merchant invented a time"]
+    result = scoring.story_result("s", [graded(), lost, confirmed])
+    assert (result["tries"], result["tries_counted"], result["tries_passed"]) == (3, 1, 1)
+    assert result["pass_all"] and len(result["not_counted"]) == 2
+    assert scoring.story_result("s", [lost])["pass_all"] is False
+
+
+def test_rescore_reads_the_owners_confirmed_unfair_plays(tmp_path):
+    import json
+
+    from wasel_runtime.evaluation import rescore
+
+    saved = [{"story": "rejected-cancel-wrong-hour", "tries": [{"summary": tried()}] * 2}]
+    (tmp_path / "results.json").write_text(json.dumps(saved), encoding="utf-8")
+    confirmed = {"rejected-cancel-wrong-hour/try-2": "the merchant invented a time"}
+    (tmp_path / "not_counted.json").write_text(json.dumps(confirmed), encoding="utf-8")
+    fairness = {
+        "plays": [
+            {
+                "play": "rejected-cancel-wrong-hour/try-1",
+                "result": "unfair",
+                "unfair_people": ["driver"],
+            }
+        ]
+    }
+    (tmp_path / "fairness.json").write_text(json.dumps(fairness), encoding="utf-8")
+    (result,), proposed = rescore.rescore(tmp_path)
+    assert result["tries_counted"] == 1
+    assert result["not_counted"] == ["owner: the merchant invented a time"]
+    assert proposed == ["rejected-cancel-wrong-hour/try-1 (driver)"]
+    assert rescore.main([str(tmp_path)]) == 0
+    assert (tmp_path / "rescored_report.md").exists()

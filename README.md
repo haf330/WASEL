@@ -130,7 +130,9 @@ are read separately: a Picked Up step whose detail says Delayed is not a delay.
 
 The scorecard plays 54 invented stories (late deliveries, refusals, wrong numbers, delays)
 against the agent, with model-played people who answer only from their private story sheet,
-and checks how each case ended and how it got there. It also reports, without grading, how many
+and checks how each case ended and how it got there. A try fails only on what would hurt a real
+delivery or break a hard rule; question counts and wording are notes; a try lost to the model
+provider or to a played person who broke their sheet is not counted. It also reports, without grading, how many
 story-clock hours each try took to an agreed plan, the first report, a decision and the close.
 Every story uses one shared cast (`src/wasel_runtime/evaluation/cast.json`): five of
 Talabetak's real branches (Beirut Main, Zouk, Riyaq, Ghaziyeh, Tripoli), each with a made-up
@@ -142,9 +144,10 @@ left out uses the Beirut defaults.
 ```sh
 uv run python -m wasel_runtime.evaluation list --stories quick --tries 3
 uv run python -m wasel_runtime.evaluation run --stories quick --tries 1 --live
+uv run python -m wasel_runtime.evaluation.rescore data/evaluation/<run folder>
 ```
 
-`list` is free. `run --live` makes paid calls (about USD 0.01–0.02 per story try; four tries
+`list` and `rescore` (today's checks on a finished run) are free. `run --live` makes paid calls (about USD 0.01–0.02 per story try; four tries
 play at once) and saves `report.md` under `data/evaluation/`. Add `--langfuse` to also send the
 run's traces to Langfuse (off by default to stay within its free plan). The run also appears under
 **Test results** on <http://127.0.0.1:8780/operations/testing>, with every message, compared

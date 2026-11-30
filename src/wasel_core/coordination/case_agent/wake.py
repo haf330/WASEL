@@ -288,7 +288,13 @@ class CaseWake:
             try:
                 turn = await self.model.step(messages, t.tool_specs())
             except Exception as error:  # the provider's own retries ran inside the model
-                self._trace(case, "case_wake_failed", wake=wake_id, error=type(error).__name__)
+                self._trace(
+                    case,
+                    "case_wake_failed",
+                    wake=wake_id,
+                    error=type(error).__name__,
+                    source="model",
+                )
                 return WakeResult(
                     wake=wake_id,
                     outcome="failed",
@@ -467,7 +473,14 @@ class CaseWake:
         try:
             verdict = await self.reader.read(brief)
         except Exception as error:  # the reader's provider retries ran inside it
-            self._trace(case, "reader_failed", wake=wake_id, tool=tool, error=type(error).__name__)
+            self._trace(
+                case,
+                "reader_failed",
+                wake=wake_id,
+                tool=tool,
+                error=type(error).__name__,
+                source="model",
+            )
             return {"reader_failed": True}
         if not verdict.problems:
             self._trace(case, "reader_passed", wake=wake_id, tool=tool)

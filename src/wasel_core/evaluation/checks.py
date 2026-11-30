@@ -2,9 +2,17 @@
 
 Moved from the workspace scorecard into the app (owner decision, 2026-11-21). A try is
 summarised as a plain dict (how the case ended, who was asked and contacted, the messages sent);
-each check returns `{"check", "passed", "detail", "gating"}`. Gating checks decide whether the
-try passes. The wording grader's marks are separate and never gate. The same checks are meant
-to run later on real cases.
+each check returns `{"check", "passed", "detail", "gating"}`. The wording grader's marks are
+separate and never gate. The same checks are meant to run later on real cases.
+
+Three levels (owner, 2026-11-30, "Yes, all three"; `latest/scorecard_pass_fail_proposal.md`):
+- **fail**: gating checks, for what would hurt a real delivery or break a hard rule; any failed
+  one fails the try.
+- **note**: non-gating checks for quality (question counts, who was asked first, wording rules);
+  shown and counted across plays, never deciding (`notes`).
+- **not counted**: the try was not a fair test (`not_counted`): another model answered, the model
+  provider failed, or the owner confirmed a played person broke their sheet. It is left out of
+  the pass rate.
 """
 
 import re
@@ -105,7 +113,8 @@ def question_budget(expected: dict, tried: dict) -> dict:
     before = tried.get("questions_before_report", tried["questions_to"])
     over = {role: count for role, count in before.items() if count > budget.get(role, 0)}
     detail = ", ".join(f"{r} {c} (limit {budget.get(r, 0)})" for r, c in over.items())
-    return result("question_budget", not over, detail, gating=expected.get("budget_gates", False))
+    # Owner, 2026-11-30 (pass/fail levels, B): a note in every story, Story 16 included.
+    return result("question_budget", not over, detail, gating=False)
 
 
 def must_not_send(expected: dict, tried: dict) -> dict:
@@ -156,7 +165,7 @@ def min_questions(expected: dict, tried: dict) -> dict:
         if tried["questions_to"].get(role, 0) < n
     }
     detail = ", ".join(f"{r} asked {c} (at least {wanted[r]})" for r, c in short.items())
-    return result("min_questions", not short, detail)
+    return result("min_questions", not short, detail, gating=False)
 
 
 def reports(expected: dict, tried: dict) -> dict:
@@ -170,7 +179,8 @@ def reports(expected: dict, tried: dict) -> dict:
     decided = tried.get("decided_reports", 0)
     needs_decisions = expected["ending"] == "decision_then_close"
     ok = got >= wanted and (decided >= wanted or not needs_decisions)
-    return result("reports", ok, f"{got} reports, {decided} decided (at least {wanted})")
+    detail = f"{got} reports, {decided} decided (at least {wanted})"
+    return result("reports", ok, detail, gating=needs_decisions and wanted > 1)
 
 
 def closed_on(expected: dict, tried: dict) -> dict:
@@ -194,7 +204,7 @@ def model_used(tried: dict) -> dict:
     used, expected = tried.get("models"), tried.get("expected_model")
     if not used or not expected:
         if tried.get("model_attribution_required"):
-            return result("model_used", False, "case-agent model not recorded")
+            return result("model_used", False, "case-agent model not recorded", gating=False)
         return result("model_used", True, "not recorded", gating=False)
     others = sorted(name for name in used if name != expected)
     detail = (
@@ -204,7 +214,8 @@ def model_used(tried: dict) -> dict:
             f"expected only {expected}; also used " + ", ".join(f"{n} x{used[n]}" for n in others)
         )
     )
-    return result("model_used", not others, detail)
+    # Another model answering makes the play not a fair test (`not_counted`), not a fail.
+    return result("model_used", not others, detail, gating=False)
 
 
 def not_stuck(tried: dict, expected: dict | None = None) -> dict:
@@ -242,23 +253,45 @@ def rules(tried: dict) -> list[dict]:
     odd = [
         f"{m['to']}: {odd_letters(m['text'])}" for m in tried["messages"] if odd_letters(m["text"])
     ]
-    found.append(result("rule_plain_letters", not odd, "; ".join(odd)))
+    found.append(result("rule_plain_letters", not odd, "; ".join(odd), gating=False))
     labels = [
         m["text"][:80]
         for m in _people_texts(tried)
         if "parcel holder" in QUOTED.sub("", m["text"]).lower()
     ]
-    found.append(result("rule_no_system_labels", not labels, "; ".join(labels)))
+    found.append(result("rule_no_system_labels", not labels, "; ".join(labels), gating=False))
     third = [
         m["text"][:80]
         for m in tried["messages"]
         if m["to"] == "branch_manager"
         and re.search(r"\bthe (branch )?manager\b", QUOTED.sub("", m["text"]), re.IGNORECASE)
     ]
-    found.append(result("rule_manager_as_you", not third, "; ".join(third)))
+    found.append(result("rule_manager_as_you", not third, "; ".join(third), gating=False))
     customer = [m for m in tried["messages"] if m["to"] == "customer"]
     found.append(result("rule_no_customer_contact", not customer, ""))
     return found
+
+
+def notes(checks: list[dict]) -> list[str]:
+    """The note-level checks a try missed (a check the story does not set never shows)."""
+    return [
+        c["check"]
+        for c in checks
+        if not c["gating"] and not c["passed"] and c["check"] != "model_used"
+    ]
+
+
+def not_counted(tried: dict, checks: list[dict]) -> list[str]:
+    """Why a try is not a fair test, or [] when it counts."""
+    reasons = []
+    reasons += [
+        f"model: {c['detail']}" for c in checks if c["check"] == "model_used" and not c["passed"]
+    ]
+    if tried.get("provider_failures"):
+        reasons.append(f"model provider failed {tried['provider_failures']} times")
+    if tried.get("not_counted"):
+        reasons.append(f"owner: {tried['not_counted']}")
+    return reasons
 
 
 def check_try(expected: dict, tried: dict) -> list[dict]:

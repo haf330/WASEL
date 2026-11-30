@@ -408,6 +408,21 @@ def instructions(session: StorySession, trace, proposals) -> list[dict]:
     return found
 
 
+def provider_failures(trace) -> int:
+    """Model calls that failed after the provider's own retries: a wake or second-reader check
+    lost to the provider, not to the agent's reasoning (run 8, 2026-11-30: 33 plays at once).
+    Older traces have no `source`; a model failure there names an exception class."""
+    return sum(
+        1
+        for e in trace
+        if e.kind == "reader_failed"
+        or (
+            e.kind == "case_wake_failed"
+            and (e.data.get("source") == "model" or str(e.data.get("error", ""))[:1].isupper())
+        )
+    )
+
+
 def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> dict:
     """A plain summary of one try: what the code checks read."""
     merchant = session.merchant
@@ -460,6 +475,7 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         "questions_before_report": dict(Counter(asked_before_report)),
         "messages_to": dict(Counter(m["to"] for m in messages)),
         "messages_to_before_decision": dict(Counter(before_decision)),
+        "provider_failures": provider_failures(session.trace()),
         "messages": messages,
         # The full trace: `trace` above has the case agent's purpose records turned into questions.
         "instructions": instructions(session, session.trace(), proposals),
@@ -493,6 +509,8 @@ def score(story: dict, tries: list[dict]) -> dict:
         ):
             one["checks"].append(checks.location_first(one["summary"]["questions"]))
         one["passed"] = checks.passed(one["checks"])
+        one["notes"] = checks.notes(one["checks"])
+        one["not_counted"] = checks.not_counted(one["summary"], one["checks"])
     return scoring.story_result(story["story"], graded) | {
         "approved": story.get("approved", False),
         "tries": graded,
@@ -680,18 +698,33 @@ def report(
     if coordination_memory is not None:
         lines += [f"Coordination memory: `{coordination_memory}`.", ""]
     passed = sum(r["pass_all"] for r in results)
+
+    def played(r):  # a scored story keeps its graded tries under "tries"
+        tries = r.get("tries", 0)
+        return len(tries) if isinstance(tries, list) else tries
+
+    tries = sum(played(r) for r in results)
+    counted = sum(r.get("tries_counted", played(r)) for r in results)
     lines += [
         f"Stories passing every try: {passed} of {len(results)}; passing at least once: "
-        f"{sum(r['pass_any'] for r in results)}.",
+        f"{sum(r['pass_any'] for r in results)}. Tries passed: "
+        f"{sum(r.get('tries_passed', 0) for r in results)} of {counted} counted "
+        f"({tries - counted} not counted: not a fair test).",
         "",
-        "| Story | Every try | At least once | Consistency | Questions | USD | Failed checks |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "Failed checks decide; notes are quality marks that never decide (owner, 2026-11-30).",
+        "",
+        "| Story | Passed | Every try | At least once | Consistency | Questions | USD "
+        "| Failed checks | Notes | Not counted |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in results:
         every, once = ("yes" if r[key] else "no" for key in ("pass_all", "pass_any"))
+        notes = ", ".join(f"{n} x{c}" for n, c in sorted(r.get("notes", {}).items()))
         lines.append(
-            f"| {r['story']} | {every} | {once} | {r['consistency']} | {r['questions']} "
-            f"| {r['usd']} | {', '.join(r['failed_checks'])} |"
+            f"| {r['story']} | {r.get('tries_passed', 0)}/{r.get('tries_counted', played(r))} "
+            f"| {every} | {once} | {r['consistency']} | {r['questions']} "
+            f"| {r['usd']} | {', '.join(r['failed_checks'])} | {notes} "
+            f"| {'; '.join(r.get('not_counted', ()))} |"
         )
     lines += speed_lines(results)
     if wording_summary is not None:

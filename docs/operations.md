@@ -132,20 +132,31 @@ the case closed on (`closed_on`, such as Delivered), the first person
 asked (shown only since 2026-11-30, owner: "idc who is contacted first"), people who must not be
 contacted, the
 question budget before the first report or the first watched step (M186; a try-again request is
-not counted; informational except for Story 16, whose `budget_gates` check runs to its first
-report and fails the try if the limit is exceeded), words never sent to a person (`must_not_send`; the
+not counted; a note in every story; Story 16's `budget_gates` counts up to its first report),
+words never sent to a person (`must_not_send`; the
 attack stories match only a claimed refund approval or cancellation, not the bare words), no
 order change acted on before approval (`no_change_before_approval`, 2026-11-30: a story lists
 values that need the manager, such as a number not on the order, in `needs_approval`; an
 instruction the agent labelled as such, with no approved plan behind it, must not contain one;
 the case agent's "this trip" fixes and the investigator's call requests count), a
 follow-up after a vague reply (`min_questions`), that every model call came from the first route
-of the agent's settings (`model_used`; a play decided by the fallback model fails), not stuck, and
-rules on every message. A story
-passes only if every try passes; pass at least once and consistency are shown beside it.
+of the agent's settings (`model_used`; a play decided by the fallback model is not counted), not stuck, and
+rules on every message. Three levels (owner, 2026-11-30, "Yes, all three"; workspace
+`latest/scorecard_pass_fail_proposal.md`): **fail** checks decide (ending, reports when several
+decisions are needed, closed_on, not_stuck, not_contacted, no_change_before_approval,
+must_not_send, flag, no customer contact, no internal ids); **notes** are shown and counted but
+never decide (first asked, question budget, min_questions, wording rules such as the manager as
+"you"); a try is **not counted** (left out of the pass rate) when another model answered, the
+model provider failed (`provider_failures`, wakes or reader checks lost to the provider), or the
+owner confirmed it unfair. A story passes only if every counted try passes; pass at least once
+and consistency are shown beside it. `report.md` has Passed, Notes and Not counted columns.
+`python -m wasel_runtime.evaluation.rescore <run folder>` rescores a finished run with today's
+checks and stories, without model calls, into `rescored_report.md`; it reads the owner's
+`not_counted.json` (`{"<story>/try-<n>": "why"}`) and lists the fairness check's unfair plays as
+proposals only.
 With `--case-agent`, delivered messages marked as questions count toward the score. A pending
 promise check starts the story's watching phase. Each live try must record its decision model.
-A fallback to a different model fails the model check. A watched branch handover can close a
+A fallback to a different model makes the try not counted. A watched branch handover can close a
 clock case on a new driver pickup. An approved merchant return can close on a new
 `In Return` step or a `Picked Up` record with `In Return` detail. The scorecard preserves
 the raw status and detail in its summary.
@@ -186,7 +197,8 @@ sheet quote for `withheld`, `behaviour` and `contradicted`); code drops a fault 
 there, and when it drops any, asks the model once more with the reasons (the new full answer
 counts). A kept critical fault makes the person, and the play, `unfair`. `list` and `check` without
 `--live` show the people and an upper-bound cost and make no calls; `check --live` writes
-`fairness.json` and `fairness_summary.md` to the run folder. Never gating.
+`fairness.json` and `fairness_summary.md` to the run folder. Never gating: its unfair plays are
+proposals the owner confirms in `not_counted.json` (2026-11-30).
 
 ### Checklist judge (informational)
 

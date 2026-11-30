@@ -67,20 +67,25 @@ def story_result(story: str, tries: list[dict]) -> dict:
     }
     questions = [sum(s["questions_to"].values()) for s in summaries]
     costs = [Decimal(s["agent_usd"]) + Decimal(s["people_usd"]) for s in summaries]
-    passed = [checks.passed(t["checks"]) for t in tries]
+    # Owner, 2026-11-30: a try that was not a fair test is left out of the pass rate.
+    fair = [t for t in tries if not t.get("not_counted")]
+    passed = [checks.passed(t["checks"]) for t in fair]
     return {
         "story": story,
         "tries": len(tries),
+        "tries_counted": len(fair),
         "tries_passed": sum(passed),
-        "pass_all": bool(tries) and all(passed),
+        "pass_all": bool(fair) and all(passed),
         "pass_any": any(passed),
+        "not_counted": [r for t in tries for r in t.get("not_counted", ())],
+        "notes": dict(Counter(n for t in fair for n in t.get("notes", ()))),
         "consistency": round(statistics.mean(same.values()), 2) if tries else 0.0,
         "same": same,
         "questions": [min(questions), max(questions)] if questions else [],
         "usd": [str(min(costs)), str(max(costs))] if costs else [],
         "speed": speed_result(summaries),
         "failed_checks": sorted(
-            {c["check"] for t in tries for c in t["checks"] if c["gating"] and not c["passed"]}
+            {c["check"] for t in fair for c in t["checks"] if c["gating"] and not c["passed"]}
         ),
     }
 
