@@ -9,6 +9,7 @@ report, a decision, a message, a close. A manager reply that is not a decision (
 it out") goes to staff, as nobody else would work the case.
 """
 
+import re
 from uuid import uuid4
 
 from wasel_core.coordination.case_agent import tools as t
@@ -19,6 +20,11 @@ from wasel_core.geography.execution import DependencyFailure
 
 VERSION = "baseline-manager-first:1"
 QUESTION = "What should be done with this order? Your reply goes to the driver as you write it."
+# A reply that asks for something or says the manager cannot decide is not a decision (fixed
+# 2026-11-30 after the first check play relayed "I need the customer's new address first.").
+NOT_A_DECISION = re.compile(
+    r"\?|\bneed\b|\bfirst\b|\bcan'?t\b|\bcannot\b|\bdon'?t know\b|\bnot sure\b", re.IGNORECASE
+)
 
 
 def _what_happened(file) -> str:
@@ -129,7 +135,7 @@ class ManagerFirstWake(CaseWake):
                 decision="changed",
                 change=reply.text[:400],
             )
-            if actions.decision_refusal(decision) is not None:
+            if NOT_A_DECISION.search(reply.text) or actions.decision_refusal(decision) is not None:
                 await actions.hand_to_staff(
                     t.HandToStaff(reason="baseline: the manager's reply is not a decision")
                 )

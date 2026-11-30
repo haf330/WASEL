@@ -133,7 +133,8 @@ def one(work: dict) -> dict:
     if work.get("case_agent"):
         summary["models"] = dict(case_models)
         summary["design"] = work.get("baseline") or "case-agent"
-        summary["model_attribution_required"] = True
+        # Baseline A calls no model for the agent, so there is no model to attribute.
+        summary["model_attribution_required"] = work.get("baseline") != "manager-first"
     else:
         summary["models"] = models_used(Path(work["folder"]))
     summary["expected_model"] = first_model(agent)

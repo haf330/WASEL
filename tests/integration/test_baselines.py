@@ -7,6 +7,7 @@ of instructions. Both are played by the same runner and scorecard as the case ag
 
 import asyncio
 
+import pytest
 from test_case_agent_plays import AskThenWait
 from test_evaluation_scorecard import SIMULATOR, People, story_named
 
@@ -61,8 +62,9 @@ def test_baseline_a_reports_at_once_and_relays_the_managers_words(tmp_path):
     assert summary["closed"] and summary["closed_on_status"] == "Delivered"
 
 
-def test_baseline_a_hands_a_reply_that_is_not_a_decision_to_staff(tmp_path):
-    people = People({"Branch Manager": "Sort it out."})
+@pytest.mark.parametrize("words", ["Sort it out.", "I need the customer's new address first."])
+def test_baseline_a_hands_a_reply_that_is_not_a_decision_to_staff(tmp_path, words):
+    people = People({"Branch Manager": words})
     summary, _ = play(tmp_path, "d5-delay-number-needs-change", people, wake=ManagerFirstWake)
     assert summary["reports"] == 1 and not summary["decided"]
     assert summary["flag"]
