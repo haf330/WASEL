@@ -12,7 +12,7 @@ from test_insights import NOW, Spans
 from test_releases import ran, tried
 from test_service_coordination import world  # noqa: F401  (fixture)
 
-from wasel_runtime import charts, releases, space_pages, spaces, targets
+from wasel_runtime import charts, releases, space_pages, spaces, targets, tiles
 from wasel_runtime.http import create_app
 from wasel_runtime.insights import load_spans
 
@@ -179,9 +179,9 @@ def test_navigation_groups_operations_the_three_spaces_and_administration(world)
 
 
 def test_a_target_tile_says_its_status_in_words_and_never_draws_past_full():
-    over = space_pages._tile("Calls", "227%", state="missed", fill=2.27, aim_text="2% may miss")
+    over = tiles.tile("Calls", "227%", state="missed", fill=2.27, aim_text="2% may miss")
     assert "width:100.0%" in over and "✗</i>Missed" in over
-    few = space_pages._tile("Reads", "Too few", state="few")
+    few = tiles.tile("Reads", "Too few", state="few")
     assert "Too few to judge yet" in few and "sp-bar" not in few
     assert space_pages._usd(0) == "$0" and space_pages._usd(0.00001) == "under $0.0001"
 

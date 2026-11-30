@@ -119,7 +119,7 @@ def test_overview_uses_saved_cases_for_the_gauge_and_seven_daily_bars(board):
     assert [entry["closed"] for entry in metrics["closure_trend"]] == [1, 0, 0, 0, 0, 0, 2]
 
     page = board.client.get("/operations").text
-    assert "class='gauge-value'>50%" in page
+    assert "class='sp-num'>50%" in page
     assert "1 of 2 cases closed today" in page
     assert "<time datetime='2026-11-21'" in page
     assert '"#overview-metrics"' in LIVELY_SCRIPT.read_text(encoding="utf-8")

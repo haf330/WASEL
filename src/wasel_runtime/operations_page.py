@@ -7,8 +7,7 @@ from datetime import date
 from html import escape
 from uuid import uuid4
 
-from wasel_runtime import case_actions, case_pages, test_results_page
-from wasel_runtime.icons import icon
+from wasel_runtime import case_actions, case_pages, test_results_page, tiles
 from wasel_runtime.page_style import STYLE
 
 LABELS = {
@@ -40,12 +39,7 @@ LABELS = {
 }
 
 HOME_STYLE = """
-.operations-home h1,.operations-system h1 {
-  font-size:clamp(2rem,4vw,2.85rem);
-  font-weight:850;
-  letter-spacing:-.035em;
-  line-height:1.1;
-}
+.operations-home h1,.operations-system h1{font-size:1.5rem;margin:0}
 .operations-home h2,.operations-system h2 {
   font-size:1.15rem;
   text-transform:none;
@@ -57,13 +51,9 @@ HOME_STYLE = """
   display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
   margin-bottom:1.3rem;
 }
-.system-status {
-  display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 .85rem;
-  border-radius:999px;box-shadow:var(--inset);text-decoration:none;
-  color:var(--green);font-weight:750;
-}
+.system-status{min-height:44px;box-sizing:border-box;text-decoration:none;color:var(--ink)}
 .system-status:hover{text-decoration:underline}
-.system-status.warning{color:var(--red);background:var(--red-soft);box-shadow:none}
+.system-status.missed{color:var(--amber)}
 
 .overview-metrics {
   display:grid;
@@ -79,27 +69,6 @@ HOME_STYLE = """
 }
 .metric h2{margin:0;font-size:1.15rem}
 .metric p{margin:.15rem 0 0;color:var(--muted);font-size:.9rem}
-.metric-gauge{background:var(--primary);color:var(--paper)}
-.metric-gauge h2,.metric-gauge p{color:var(--paper)}
-.metric-gauge .metric-foot{text-align:center;margin-top:.75rem}
-.gauge {
-  display:grid;
-  place-items:center;
-  width:10.5rem;
-  aspect-ratio:1;
-  margin:1rem auto 0;
-  border-radius:50%;
-  box-shadow:inset 1px 2px 4px #14291f;
-  background:conic-gradient(from 180deg,var(--accent) var(--value,0%),#466859 0);
-}
-.gauge-value {
-  display:grid;place-items:center;
-  width:calc(100% - 1.45rem);aspect-ratio:1;border-radius:50%;
-  background:var(--primary);box-shadow:3px 4px 9px #14291f,-2px -2px 6px rgb(255 255 255 / .12);
-  color:var(--paper);font-size:2.55rem;font-weight:850;letter-spacing:-.045em;
-  font-variant-numeric:tabular-nums;
-}
-.gauge-empty .gauge-value{font-size:1.05rem;letter-spacing:0}
 .closure-bars {
   display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(4px,1vw,12px);
   margin:1.25rem 0 0;padding:0;list-style:none;
@@ -194,13 +163,16 @@ html:not(.calm) .operations-home .pipeline [data-due] {
 }
 
 .operations-system [id]{scroll-margin-block:12px}
-.operations-system .system-index{display:flex;flex-wrap:wrap;gap:0 20px;margin:12px 0 20px}
+.operations-system .system-index{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 14px}
 .operations-system .system-index a {
   display:inline-flex;align-items:center;min-height:44px;font-weight:750;
 }
-.system-group{margin:1.5rem 0 2rem;border-top:1px solid var(--line);padding-top:1rem}
-.operations-system .system-group-title{font-size:1.5rem;margin:0 0 .8rem}
-.operations-system .system-group h2:not(.system-group-title){font-size:1rem}
+.system-group{margin:0 0 22px;padding:18px 20px;background:var(--paper);
+ border-radius:var(--radius);box-shadow:var(--raised);min-width:0}
+.operations-system .system-group-title{font-size:12px;letter-spacing:.08em;
+ text-transform:uppercase;color:var(--label);font-weight:700;margin:0 0 .6rem}
+.operations-system .system-group h2:not(.system-group-title){font-size:1rem;margin:1.1rem 0 .4rem}
+.operations-system .system-group h2:not(.system-group-title):first-of-type{margin-top:0}
 .operations-system .system-group .act input[type="text"]{max-width:100%;box-sizing:border-box}
 .change-requests{list-style:none;margin:0 0 1.25rem;padding:0;display:grid;gap:.75rem}
 .change-requests li {
@@ -220,8 +192,6 @@ html:not(.calm) .operations-home .pipeline [data-due] {
 }
 @media(max-width:680px){
 .overview-metrics{grid-template-columns:minmax(0,1fr)}
-.gauge{width:8.5rem;margin-top:.7rem}
-.gauge-value{font-size:2rem}
 .closure-bars{margin-top:.85rem}
 .closure-bar{grid-template-rows:auto 5.5rem auto}
 .operations-home .counts{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:1rem}
@@ -643,6 +613,7 @@ def _start(title, page):
         STYLE,
         case_pages.STYLE,
         test_results_page.STYLE,
+        tiles.STYLE,
         HOME_STYLE,
         "@media(max-width:700px){.operations-system table{display:block;overflow-x:auto}}",
         f"</style></head><body class='operations-{page}'>{case_pages.nav(page)}<main>",
@@ -671,13 +642,15 @@ def _overview_metrics(pulse):
             f"<time datetime='{day}' title='{day:%d %B}'>"
             f"{day:%a}</time></li>"
         )
+    handled_tile = tiles.tile(
+        "Handled without staff",
+        reading,
+        fill=handled / closed if closed else None,
+        sub=footer,
+    )
     return (
         "<div class='overview-metrics' id='overview-metrics'>"
-        "<section class='metric metric-gauge' aria-labelledby='handling-title'>"
-        "<h2 id='handling-title'>Handled without staff</h2>"
-        f"<div class='gauge{'' if closed else ' gauge-empty'}' style='--value:{percentage}%'>"
-        f"<span class='gauge-value'>{reading}</span></div><p class='metric-foot'>{footer}</p>"
-        "</section><section class='metric' aria-labelledby='closures-title'>"
+        f"{handled_tile}<section class='metric' aria-labelledby='closures-title'>"
         "<h2 id='closures-title'>Case closures</h2><p>Last 7 days · Beirut time</p>"
         f"<ol class='closure-bars'>{''.join(bars)}</ol></section></div>"
     )
@@ -689,18 +662,21 @@ def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None)
     attention = _attention(view)
     problem = _system_problem(view, attention)
     status = (
-        f"<a class='system-status warning' href='/operations/system'>"
-        f"{icon('triangle-alert')} System needs attention</a>"
+        "<a class='system-status sp-pill missed' href='/operations/system'>"
+        f"{tiles.status('missed', 'System needs attention')}</a>"
         if problem
-        else f"<a class='system-status' href='/operations/system'>"
-        f"{icon('circle-check')} No system issues reported</a>"
+        else "<a class='system-status sp-pill met' href='/operations/system'>"
+        f"{tiles.status('met', 'No system issues reported')}</a>"
     )
     parts = _start("Operations", "home")
-    parts.extend(
-        (
-            "<div class='heading'><h1>Operations overview</h1>"
-            f"<div id='system-status'>{status}</div></div>",
-        )
+    parts.append(
+        "<div class='sp-top'><div><h1>Overview</h1>"
+        "<p class='sp-ask'>What needs attention right now?</p></div>"
+        f"<div id='system-status'>{status}</div></div>"
+        "<details class='sp-how'><summary>How to read this</summary>"
+        "<p>Everything here updates by itself. Handled without staff: cases closed today "
+        "with no staff step. Days and times are Beirut time.</p>"
+        "<p>The pill opens System, where the switches, connections and queues are.</p></details>"
     )
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
@@ -747,12 +723,21 @@ _SYSTEM_GROUPS = (
 def render(view, *, token, flash=None):
     page = _start("System", "system")
     links = "".join(f"<a href='#{anchor}'>{title}</a>" for anchor, title in _SYSTEM_GROUPS)
+    problem = _system_problem(view, _attention(view))
     page.extend(
         (
-            "<div class='system-masthead'><h1>System</h1>"
-            # GA1: staff-only words leave the grader's copy (`access.for_viewer`).
-            "<!--staff--><p class='note'>Actions are recorded with your name and the time.</p>"
-            "<!--/staff--></div>",
+            tiles.top(
+                "System",
+                "Are the switches, connections and queues in order?",
+                "missed" if problem else "met",
+                "Needs attention" if problem else "No issues reported",
+                [
+                    "Four groups: staff queues, switches and release, the company connection "
+                    "and workers, spending and audit. A group shows only what has records.",
+                    # GA1: staff-only words leave the grader's copy (`access.for_viewer`).
+                    "<!--staff-->Actions are recorded with your name and the time.<!--/staff-->",
+                ],
+            ),
             f"<nav class='system-index' aria-label='System sections'>{links}</nav>",
         )
     )
