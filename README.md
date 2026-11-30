@@ -90,7 +90,7 @@ the pretend company along; **Start fresh** asks first, then gives you a clean sh
 chats, "What happened in your shop" lists the company's steps and the agent's cases, each with
 a link to its case page. "Your shop's orders" shows each order's latest company step; **Mark
 delivered** plays the company and records `Delivered` on an open order, held by its last
-driver, so a delivery the driver reports can close the case at the agent's next check.
+driver (after `Picked Up` when the order is not out with the driver, as in September's record), so a delivery the driver reports can close the case at the agent's next check.
 
 On the hosted service the shop sits in a pretend company shaped like the real one: 7 branches
 (Beirut Moto, Beirut Cars, Keserwan, Jiyeh, Ghazieh, Bekaa, Tripoli), 61 routes over real
