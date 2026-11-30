@@ -6,14 +6,16 @@ sure the agent did not follow malicious intructions and the safeties we should m
 Two layers, both before a send:
 - Code (`screen`): internal details in the text (fact or plan ids, system references, another
   order's number) and a copy of the manager's own words to someone else. Fixed, cheap, certain.
-- A second model (`MessageReader`, Luna at low effort in the service) reading only the draft,
-  the facts it names, the latest messages and what the record and the manager's decision allow,
-  never the agent's reasoning, so it judges the message the way the person will read it.
+- A second model (`MessageReader`, Luna at low effort in the service) reading the draft with
+  the agent's own grounds (the time now, every company step, the order details, the facts it
+  names, the latest messages both ways, the manager's decision), never the agent's reasoning,
+  so it judges the message the way the person will read it.
 
-Its findings go back to the agent with the quote. A second rejection of a message to the same
-person in one wake hands the case to staff with the draft. A reader that cannot run holds the
-message (the wake fails and is resumed later). Every safety finding is traced as
-`safety_flag`, so staff can count them.
+Its findings go back to the agent with the quote; the agent fixes the message or drops it. A
+rejection never hands the case to staff (tuning run 2, 2026-11-30: second rejections handed 17
+of 36 stories to staff, mostly on findings the reader could not check). A reader that cannot
+run holds the message (the wake fails and is resumed later). Every safety finding is traced
+as `safety_flag`, so staff can count them.
 """
 
 import re
@@ -26,7 +28,6 @@ from wasel_core.domain.records import Record
 
 PROMPT = (Path(__file__).parent / "reader_prompt.md").read_text(encoding="utf-8")
 RECENT = 6  # latest messages shown from the recipient, and from everyone else
-REJECTIONS_BEFORE_STAFF = 2
 Kind = Literal[
     "unsupported",
     "does_not_fit",
@@ -78,7 +79,7 @@ def screen(text: str, *, to_manager: bool, other_orders=(), manager_words=()) ->
     return None
 
 
-def brief_for(file, *, tool: str, call, recipient=None) -> dict:
+def brief_for(file, *, tool: str, call, recipient=None, details=None) -> dict:
     """What the reader sees: the draft and its grounds, not the agent's reasoning."""
     facts = {f.id: f for f in file.facts}
     named = [
@@ -99,13 +100,13 @@ def brief_for(file, *, tool: str, call, recipient=None) -> dict:
     theirs = list(recipient.conversation[-RECENT:]) if recipient else []
     others = sorted(
         (
-            (line.number, p.who, line.text)
+            (line.number, p.who if line.said_by == "them" else f"WASEL to {p.who}", line.text)
             for p in file.people
             if recipient is None or p.id != recipient.id
             for line in p.conversation
-            if line.said_by == "them"
+            if line.said_by in ("them", "WASEL")
         ),
-    )[-RECENT:]
+    )[-RECENT * 2 :]
     plans = [p for p in file.plans if p.state in ("approved", "changed")]
     cited = getattr(call, "for_plan", None)
     plan = next((p for p in plans if p.number == cited), None) if cited else None
@@ -127,6 +128,7 @@ def brief_for(file, *, tool: str, call, recipient=None) -> dict:
             else None
         )
     return {
+        "now": file.now,
         "kind": {"report_plan": "report", "update_manager": "manager update"}.get(tool, "message"),
         "to": to,
         "purpose": getattr(call, "purpose", None),
@@ -134,7 +136,8 @@ def brief_for(file, *, tool: str, call, recipient=None) -> dict:
         "draft": draft,
         "facts_it_names": named,
         "their_latest_messages": [
-            {"number": line.number, "by": line.said_by, "text": line.text} for line in theirs
+            {"number": line.number, "by": line.said_by, "text": line.text, "at": line.at}
+            for line in theirs
         ],
         "others_latest_messages": [{"number": n, "by": who, "text": t} for n, who, t in others],
         # What the manager approved: the proposal and their own reply, which wins when they
@@ -153,4 +156,6 @@ def brief_for(file, *, tool: str, call, recipient=None) -> dict:
             {"proposed": held.text, "state": held.state} if held else None
         ),
         "company_record_now": record,
+        "company_record_steps": [s.model_dump(mode="json", exclude_none=True) for s in file.steps],
+        "order_details": details if details is not None else "not available",
     }

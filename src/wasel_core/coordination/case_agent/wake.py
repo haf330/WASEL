@@ -5,7 +5,8 @@ that may make several tool calls; code checks each (`gates`) and carries it out 
 
 - **Steps**: at most 8 a wake. At the cap the wake ends and saves; two capped wakes in a row
   hand the case to staff.
-- **Refusals**: the reason goes back to the agent; 3 in a row hand the case to staff.
+- **Refusals**: the reason goes back to the agent; 3 in a row hand the case to staff. The second
+  reader's rejections go back too but never count towards staff (tuning run 2, 2026-11-30).
 - **Broken calls**: unknown tools or bad arguments go back with the error.
 - **No tool chosen**: asked once to choose; then the wake ends.
 - **New events mid-wake** (owner's idea): before carrying out a step's calls, code looks at the
@@ -29,12 +30,11 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from wasel_core.coordination.case_agent import tools as t
-from wasel_core.coordination.case_agent.act import Actions, result_text
+from wasel_core.coordination.case_agent.act import Actions, details_view, result_text
 from wasel_core.coordination.case_agent.gates import Gates, Wake, _person
 from wasel_core.coordination.case_agent.instructions import instructions_for, instructions_version
 from wasel_core.coordination.case_agent.people import reachable
 from wasel_core.coordination.case_agent.reader import (
-    REJECTIONS_BEFORE_STAFF,
     SAFETY,
     brief_for,
     screen,
@@ -330,6 +330,7 @@ class CaseWake:
                 wake_id=wake_id,
                 wake=state,
                 read_details=self.read_details,
+                timings=getattr(self.policy, "coordination_timings", None),
             )
             for call in turn.calls:
                 result = await self._one(case, wake_id, call, gates, actions, held=fresh)
@@ -346,6 +347,8 @@ class CaseWake:
                 if result.get("staff"):
                     outcome = "staff"
                     break
+                if result.get("refused") == "reader_rejected":
+                    continue  # the agent fixes or drops it; never a step towards staff
                 if result.get("refused"):
                     refusals += 1
                     if refusals >= REFUSALS_BEFORE_STAFF:
@@ -417,7 +420,7 @@ class CaseWake:
 
     async def _check_draft(self, case, wake_id, tool, call, gates):
         """Code's screen, then the second reader. A refusal, a result dict that ends the
-        message's tries (staff or a held message), or None when the draft may go."""
+        message's tries (a held message), or None when the draft may go."""
         file = gates.file
         recipient = _person(file, call.to) if tool == "send_message" else None
         to_manager = recipient is None or recipient.role == "Branch Manager"
@@ -443,7 +446,9 @@ class CaseWake:
             return refuse("screened", reason)
         if self.reader is None:
             return None
-        brief = brief_for(file, tool=tool, call=call, recipient=recipient)
+        brief = brief_for(
+            file, tool=tool, call=call, recipient=recipient, details=await self._details(case)
+        )
         try:
             verdict = await self.reader.read(brief)
         except Exception as error:  # the reader's provider retries ran inside it
@@ -474,20 +479,29 @@ class CaseWake:
                 )
         key = recipient.id if recipient else "manager"
         self._rejected[key] = self._rejected.get(key, 0) + 1
-        if self._rejected[key] >= REJECTIONS_BEFORE_STAFF:
-            self.store.flag_case(
-                case.merchant_id,
-                case.case_id,
-                reason=f"second reader rejected a message twice: {brief['draft'][:150]}",
-                at=self.clock(),
-            )
-            return {"refused": "reader_rejected_twice", "staff": True}
+        again = (
+            " This is not the first rejection of a message to them in this wake: if you cannot "
+            "fix the cause, drop the message and wait."
+            if self._rejected[key] > 1
+            else ""
+        )
         return refuse(
             "reader_rejected",
             "Not sent. A second reader found: "
             + " ".join(f'[{p.kind}] "{p.quote}": {p.why}' for p in verdict.problems)
-            + " Fix the cause, or drop the message.",
+            + " Fix the cause, or drop the message."
+            + again,
         )
+
+    async def _details(self, case):
+        """The order's details for the reader, as `read_order` shows them, or None."""
+        if self.read_details is None:
+            return None
+        try:
+            found = await self.read_details(case)
+        except Exception:  # the reader still runs; it is told the details are not available
+            return None
+        return details_view(found) if found is not None else None
 
     async def _one(self, case, wake_id, call, gates, actions, *, held) -> dict:
         try:

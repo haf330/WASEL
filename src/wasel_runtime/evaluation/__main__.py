@@ -66,6 +66,11 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="play the reworked case agent (loop rework) instead of the investigator",
     )
+    run.add_argument(
+        "--no-reader",
+        action="store_true",
+        help="with --case-agent: skip the second reader's model check (code's screen still runs)",
+    )
     run.add_argument("--simulator-settings", type=Path, default=Path("examples/demo.toml"))
     run.add_argument(
         "--agent-settings", type=Path, default=Path("examples/coordination-decision.toml")

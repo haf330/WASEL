@@ -62,6 +62,7 @@ def job(story: dict, number: int, output: Path, args) -> dict:
         "saved_order": getattr(args, "saved_order", None),
         # Loop rework (2026-11-29): play the reworked case agent instead of the investigator.
         "case_agent": getattr(args, "case_agent", False),
+        "reader": not getattr(args, "no_reader", False),
         "langfuse": getattr(args, "langfuse", False),
     }
 
@@ -94,6 +95,7 @@ def one(work: dict) -> dict:
                 actor_reference=ACTOR,
                 clock=clock,
                 on_model=record_model,
+                reader=work.get("reader", True),
             )
         coordinator = live_coordinator(
             store,

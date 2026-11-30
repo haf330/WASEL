@@ -161,7 +161,8 @@ class WatchPromise(Record):
 
 
 class WakeMe(Record):
-    """Set when to look at the case again, or wait for someone's reply."""
+    """Set when to look at the case again, or wait for someone's reply. Waiting for a reply
+    alone also wakes you after about two working hours if they have not answered."""
 
     at: When | None = None
     on_reply_from: str | None = None

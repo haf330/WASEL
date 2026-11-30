@@ -17,6 +17,7 @@ from wasel_core.coordination.case_agent.approval import REPORT_QUESTION, check_d
 from wasel_core.coordination.case_agent.gates import Wake
 from wasel_core.coordination.case_agent.times import work_out
 from wasel_core.coordination.time_labels import local
+from wasel_core.coordination.timing import working_time
 from wasel_core.domain.coordination import (
     CaseDeadline,
     CaseProposal,
@@ -26,6 +27,7 @@ from wasel_core.domain.coordination import (
     OutboundMessage,
     ProposalState,
 )
+from wasel_core.domain.policy import CoordinationTimings
 
 SKILLS = Path(__file__).parent / "skills"
 CHECK_AFTER = timedelta(minutes=30)
@@ -55,8 +57,10 @@ class Actions:
         wake_id,
         wake,
         read_details=None,
+        timings=None,
     ):
         self.read_details = read_details
+        self.timings = timings or CoordinationTimings()
         self.store, self.messenger, self.case = store, messenger, case
         self.history, self.file, self.now = history, file, now
         self.reachable = {r.recipient_reference: (role, r) for role, r in reachable}
@@ -108,16 +112,7 @@ class Actions:
         """The steps, and the order's details now and as first submitted. A record can be
         wrong; a difference between the two shows where a wrong value came from."""
         found = await self.read_details(self.case) if self.read_details else None
-        details = "not available"
-        if found is not None:
-            details = {
-                "now": found.current.model_dump(mode="json", exclude_none=True),
-                "first_submitted": (
-                    found.originally_submitted.model_dump(mode="json", exclude_none=True)
-                    if found.originally_submitted
-                    else "not saved"
-                ),
-            }
+        details = details_view(found) if found is not None else "not available"
         return {"steps": [s.model_dump(mode="json") for s in self.file.steps], "details": details}
 
     async def read_earlier_cases(self, call):
@@ -284,21 +279,30 @@ class Actions:
         return {"check_at": local(due)}
 
     async def wake_me(self, call: t.WakeMe):
+        """Wake at a time, on someone's reply, or both. A wait on a reply alone also gets a
+        time to look again (the policy's reminder hours, in working time), so a person who
+        never answers cannot leave the case waiting for ever (tuning run 2, 2026-11-30)."""
         result = {"waiting_for": call.on_reply_from}
         if call.at is not None:
             worked = work_out(call.at, self.now)
-            self.store.schedule_deadline(
-                self.case.merchant_id,
-                CaseDeadline(
-                    case_id=self.case.case_id,
-                    kind=DeadlineKind.TIMELINE_CHECK,
-                    due_at=worked.deadline,
-                    created_at=self.now,
-                    note=f"wake: {call.why}"[:200],
-                ),
-                replace_pending=True,
+            due, when, why = worked.deadline, worked.local, call.why
+        else:
+            due = working_time(
+                self.now + timedelta(hours=self.timings.reminder_hours), self.timings
             )
-            result["wake_at"] = worked.local
+            when, why = local(due), f"no reply yet: {call.why}"
+        self.store.schedule_deadline(
+            self.case.merchant_id,
+            CaseDeadline(
+                case_id=self.case.case_id,
+                kind=DeadlineKind.TIMELINE_CHECK,
+                due_at=due,
+                created_at=self.now,
+                note=f"wake: {why}"[:200],
+            ),
+            replace_pending=True,
+        )
+        result["wake_at"] = when
         self._trace("wake_set", why=call.why, **{k: v for k, v in result.items() if v})
         return result
 
@@ -318,6 +322,18 @@ class Actions:
             at=self.now,
         )
         return {"closed": True}
+
+
+def details_view(found) -> dict:
+    """The order's details now and as first submitted, as the agent and the reader see them."""
+    return {
+        "now": found.current.model_dump(mode="json", exclude_none=True),
+        "first_submitted": (
+            found.originally_submitted.model_dump(mode="json", exclude_none=True)
+            if found.originally_submitted
+            else "not saved"
+        ),
+    }
 
 
 def result_text(result: dict) -> str:

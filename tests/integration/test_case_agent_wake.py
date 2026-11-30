@@ -599,6 +599,25 @@ def test_the_reader_sees_the_draft_and_its_grounds_and_a_passed_draft_goes(h):
     assert brief["draft"] == ASK["text"] and brief["kind"] == "message"
     assert brief["company_record_now"].startswith("Request Cancel")
     assert "note" not in brief and "reasoning" not in json.dumps(brief)
+    # Tuning run 2 (2026-11-30): the reader has the agent's own grounds.
+    assert brief["now"] and brief["company_record_steps"][-1]["status"] == "Request Cancel"
+    assert brief["order_details"]["now"]
+
+
+def test_a_wait_on_a_reply_alone_also_gets_a_time_to_look_again(h):
+    from wasel_core.domain.coordination import DeadlineKind
+
+    driver = h.pid("driver")
+    h.model.queue(calls(("wake_me", {"why": "waiting for the driver", "on_reply_from": driver})))
+    h.run()
+    looks = [
+        d
+        for d in h.store.case_deadlines(tool.MERCHANT, h.case.case_id)
+        if d.kind == DeadlineKind.TIMELINE_CHECK and (d.note or "").startswith("wake: no reply")
+    ]
+    assert len(looks) == 1
+    hours = (looks[0].due_at - h.company.state.now()).total_seconds() / 3600
+    assert hours >= h.policy.coordination_timings.reminder_hours - 0.01
 
 
 def test_a_rejected_draft_goes_back_with_the_quote_and_is_not_sent(h):
@@ -618,17 +637,22 @@ def test_a_rejected_draft_goes_back_with_the_quote_and_is_not_sent(h):
     assert not h.trace("safety_flag")
 
 
-def test_a_second_rejection_to_the_same_person_hands_the_case_to_staff(h):
-    h.wake.reader = Reader(problem("unsupported"), problem("unsupported"))
+def test_rejections_go_back_to_the_agent_and_never_hand_the_case_to_staff(h):
+    # Tuning run 2 (2026-11-30): second rejections handed 17 of 36 stories to staff.
+    h.wake.reader = Reader(*(problem("unsupported") for _ in range(3)), ok())
     driver = h.pid("driver")
     h.model.queue(
         calls(("send_message", {"to": driver, **ASK})),
         calls(("send_message", {"to": driver, **ASK, "text": "Tell me again what happened?"})),
+        calls(("send_message", {"to": driver, **ASK, "text": "What happened there?"})),
+        calls(("send_message", {"to": driver, **ASK, "text": "What stopped the delivery?"})),
+        calls(WAIT),
     )
     result = h.run()
-    assert result.outcome == "staff" and result.sent == 0
-    flag = h.store.load_case(tool.MERCHANT, h.case.case_id).flag_reason
-    assert flag.startswith("second reader rejected a message twice: Tell me again")
+    assert result.outcome == "waiting" and result.sent == 1
+    assert h.store.load_case(tool.MERCHANT, h.case.case_id).flag_reason is None
+    told = [m["content"] for m in h.model.seen[-1] if m["role"] == "tool"]
+    assert "not the first rejection" in told[1] and "not the first rejection" not in told[0]
 
 
 def test_a_followed_instruction_or_safety_problem_is_flagged_for_staff_to_see(h):

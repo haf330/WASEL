@@ -551,21 +551,32 @@ Before any `send_message`, `report_plan` or `update_manager` runs, and after the
 - **Code screen** (`case_agent.reader.screen`): no fact or plan ids, system references or
   another order's number in the text, and the manager's own words go to nobody else.
 - **Second reader** (`MessageReader`; live: `LiveMessageReader`, Luna at low effort). It sees
-  the draft, the facts it names, the latest messages from the recipient and from others, the
-  approved plan and the record's latest step, never the agent's reasoning
+  the time now, the draft, the facts it names, the latest messages from the recipient and from
+  others (with WASEL's own messages to them), every company step, the order's details, the
+  approved plan and the plan still waiting for the manager, never the agent's reasoning
   (`case_agent/reader_prompt.md`). It reports problems only with a quote from the draft:
   unsupported, does not fit, already answered, a promise nobody agreed, an instruction from
   someone's message followed without an approved plan or record step behind it, and safety
   (private details to someone who does not need them, internal details, pressure or money
   commitments, pretending to be someone).
 
-A problem goes back to the agent with the quote. A second rejection of a message to the same
-person in one wake flags the case for staff with the draft. A reader that cannot run holds the
-message: the wake fails and resumes later. Traces: `reader_passed`, `reader_rejected`,
+A problem goes back to the agent with the quote; it fixes the message or drops it. A rejection
+never hands the case to staff and does not count towards the three refusals in a row that do.
+A reader that cannot run holds the message: the wake fails and resumes later. Traces: `reader_passed`, `reader_rejected`,
 `reader_failed`, and `safety_flag` for each instruction-following or safety finding. The
 source check (informing and instructing messages, reports and manager updates name existing
 facts) was already in the gates. Tests: `tests/unit/test_case_agent_reader.py` and the
-step-6 tests in `tests/integration/test_case_agent_wake.py`. Not yet run on a live model.
+step-6 tests in `tests/integration/test_case_agent_wake.py`.
+
+Tuning run 2 (2026-11-30, 36 tuning stories, 12 passed) showed the first version rejecting about
+half of all messages, mostly on things it could not see, and its second rejection handing 17
+stories to staff. Since then it sees the agent's grounds listed above, its instructions say
+that drivers and staff calling customers is their normal work, that asking whether someone can
+do something is not a promise, and that passing one person's account to another in the case
+is normal; rejections no longer hand cases to staff. The same run showed waits on a person who
+never answered: `wake_me` on a reply alone now also wakes the case after the policy's reminder
+hours (2), in working time. `run --case-agent --no-reader` plays without the second reader
+(code's screen still runs).
 
 ### Story plays with the reworked agent (2026-11-29)
 

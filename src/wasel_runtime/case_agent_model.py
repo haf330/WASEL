@@ -266,6 +266,7 @@ def live_case_coordinator(
     clock=None,
     transport: httpx.AsyncBaseTransport | None = None,
     on_model: Callable[[str], None] | None = None,
+    reader: bool = True,
 ) -> CaseAgentCoordinator:
     """Today's coordinator and reply router with the case agent plugged in (story plays).
 
@@ -302,7 +303,12 @@ def live_case_coordinator(
         allowance=ledger,
     )
     model = LiveCaseModel(settings, allowance=ledger, transport=transport, on_model=on_model)
-    reader = LiveMessageReader(settings, allowance=ledger, transport=transport, counter=model)
+    # Owner, 2026-11-30: "let's try one run without the reader" (code's screen still runs).
+    reader = (
+        LiveMessageReader(settings, allowance=ledger, transport=transport, counter=model)
+        if reader
+        else None
+    )
     timing = {"clock": clock} if clock else {}
     return CaseAgentCoordinator(
         store,

@@ -173,3 +173,13 @@ def test_the_live_reader_asks_luna_at_low_effort_and_counts_its_cost(monkeypatch
     )
     assert body["messages"][0]["content"].startswith("You check one message from WASEL")
     assert counter.cost > 0
+
+
+def test_the_runner_can_play_the_case_agent_without_the_reader(tmp_path):
+    from wasel_runtime.evaluation.__main__ import parser
+    from wasel_runtime.evaluation.play import job
+
+    args = parser().parse_args(["run", "--stories", "x", "--live", "--case-agent", "--no-reader"])
+    assert job({"story": "x"}, 1, tmp_path, args)["reader"] is False
+    args = parser().parse_args(["run", "--stories", "x", "--live", "--case-agent"])
+    assert job({"story": "x"}, 1, tmp_path, args)["reader"] is True
