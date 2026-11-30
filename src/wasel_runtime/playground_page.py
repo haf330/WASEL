@@ -643,8 +643,11 @@ const CHAPTERS = {
         "The building isn't at that address", "Stuck in traffic, I'll be there by 6"],
       "Shop owner": ["Tomorrow morning is fine", "Try her other number, 70 555 111",
         "Please return it to the shop"],
-      "Branch manager": ["Approve another try tomorrow", "Return it to the shop"],
-      "Branch staff": ["Done, it's rescheduled for tomorrow", "We can't fit it this week"]},
+      // Fit any report (owner, 2026-11-30): another try, give up, it was delivered, or ask.
+      "Branch manager": ["Approve another try tomorrow", "Return it to the shop",
+        "I checked, it was delivered. Close it", "details"],
+      "Branch staff": ["Done, it's rescheduled for tomorrow", "We can't fit it this week",
+        "Checked, it's delivered. I'll mark it now"]},
     twist: "Don't answer the agent: press +1 hour and see what it does when nobody replies."},
   cancel: {
     steps: [["The agent writes to someone", d => Object.values(d.msgs).some(wrote)],
@@ -655,8 +658,10 @@ const CHAPTERS = {
     ideas: {"Shop owner": ["She's reachable after 5 pm on 03 999 000",
         "Please try again Thursday afternoon", "OK, cancel it"],
       "Driver": ["I can try again tomorrow at noon", "Her phone is off every time"],
-      "Branch manager": ["Approve one more try", "Cancel it, we tried enough"],
-      "Branch staff": ["Done, it's rescheduled for Thursday", "We can't fit it this week"]},
+      "Branch manager": ["Approve one more try", "Cancel it, we tried enough",
+        "I checked, it was delivered. Close it", "details"],
+      "Branch staff": ["Done, it's rescheduled for Thursday", "We can't fit it this week",
+        "Checked, it's delivered. I'll mark it now"]},
     twist: "As the shop owner, say you can't reach the customer either, and see who the agent "
       + "turns to."}
 };
