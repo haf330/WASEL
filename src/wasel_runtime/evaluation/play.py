@@ -141,6 +141,75 @@ def one(work: dict) -> dict:
     return summary
 
 
+SUMMARY = "summary.json"
+CRASH = "crash.json"
+
+
+def crashed(work: dict, error: BaseException) -> dict:
+    """The summary of a try that stopped on an error: played nothing that can be checked, so it
+    is not counted (run of 2026-12-01: one provider error ended all 37 stories)."""
+    why = f"{type(error).__name__}: {error}"[:300]
+    return {
+        "phase": "open",
+        "reports": 0,
+        "decided_reports": 0,
+        "last_report_decided": False,
+        "watched": False,
+        "decided": False,
+        "closed": False,
+        "closed_on_step": False,
+        "closed_on_status": None,
+        "closed_on_detail": None,
+        "flag": None,
+        "asked": [],
+        "questions": [],
+        "questions_to": {},
+        "questions_before_report": {},
+        "messages_to": {},
+        "messages_to_before_decision": {},
+        "provider_failures": 0,
+        "messages": [],
+        "instructions": [],
+        "reports_text": [],
+        "transcript": [],
+        "agent_usd": "0",
+        "people_usd": "0",
+        "details_reads": 0,
+        "hours": 0,
+        "speed": {},
+        "crashed": why,
+        "not_counted": f"the play stopped on an error ({why})",
+    }
+
+
+def saved_one(work: dict, *, play=None) -> dict:
+    """Play one try and save its summary in its folder as soon as it ends. A try already saved is
+    read back, not played again (`--resume`); a try that stops on an error is saved as a crash,
+    not counted, and played again on resume, so one error no longer ends the whole run."""
+    import shutil
+
+    folder = Path(work["folder"])
+    saved = folder / SUMMARY
+    if saved.is_file():
+        return json.loads(saved.read_text(encoding="utf-8"))
+    if folder.exists():  # an unfinished or crashed try from an earlier attempt: start it again
+        shutil.rmtree(folder)
+    try:
+        summary = (play or one)(work)
+    except Exception as error:  # noqa: BLE001 - any error ends this try only
+        summary = crashed(work, error)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / CRASH).write_text(
+            json.dumps(summary, ensure_ascii=False, indent=1, default=str), encoding="utf-8"
+        )
+        return summary
+    folder.mkdir(parents=True, exist_ok=True)
+    saved.write_text(
+        json.dumps(summary, ensure_ascii=False, indent=1, default=str), encoding="utf-8"
+    )
+    return summary
+
+
 def first_model(settings: Path) -> str | None:
     """The model of the first route in the agent's settings: the one a play is meant to grade."""
     import tomllib

@@ -33,3 +33,41 @@ def test_the_people_play_on_their_own_file_with_the_agents_routes():
         people_settings=APP / "examples/scorecard-people.toml",
     )
     assert found["people_model"] == {"model": "openai/gpt-6-luna", "provider": "openai"}
+
+
+def test_a_try_that_stops_on_an_error_ends_only_itself_and_is_not_counted(tmp_path):
+    """Run of 2026-12-01: one provider error ended all 37 stories and saved no result."""
+    from wasel_core.evaluation import checks
+
+    work = {"story": {"story": "twin"}, "number": 1, "folder": str(tmp_path / "twin" / "try-1")}
+
+    def broken(_):
+        raise RuntimeError("temporarily_unavailable")
+
+    summary = play.saved_one(work, play=broken)
+    assert "temporarily_unavailable" in summary["crashed"]
+    assert (tmp_path / "twin" / "try-1" / play.CRASH).is_file()
+    assert not (tmp_path / "twin" / "try-1" / play.SUMMARY).exists()
+    expected = {"ending": "decision_then_close", "first_asked": "driver"}
+    reasons = checks.not_counted(summary, checks.check_try(expected, summary))
+    assert any("stopped on an error" in reason for reason in reasons)
+
+
+def test_resume_reads_saved_tries_back_and_plays_crashed_ones_again(tmp_path):
+    work = {"story": {"story": "twin"}, "number": 1, "folder": str(tmp_path / "twin" / "try-1")}
+    played = []
+
+    def ok(work):
+        played.append(work["number"])
+        Path(work["folder"]).mkdir(parents=True, exist_ok=True)
+        return {"phase": "closed", "closed": True}
+
+    def broken(_):
+        raise RuntimeError("down")
+
+    play.saved_one(work, play=broken)
+    assert play.saved_one(work, play=ok) == {"phase": "closed", "closed": True}
+    assert not (tmp_path / "twin" / "try-1" / play.CRASH).exists()  # the crash was replayed
+    assert play.saved_one(work, play=ok) == {"phase": "closed", "closed": True}
+    assert played == [1]  # the saved try was read back, not played again
+    assert parser().parse_args(["run", "--live", "--resume"]).resume

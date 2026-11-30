@@ -255,7 +255,10 @@ uv run python -m wasel_runtime.evaluation run --stories quick --tries 3 --live [
 model never changes who it talks to. `run --live` makes paid model calls (agent, played people
 and, with `--grade`, the grader), refuses unapproved endings unless `--allow-draft`, keeps its usage ledgers
 and traces in its output folder (`--langfuse` also sends the traces to Langfuse; default `data/evaluation/<time>`, with `results.json` and
-`report.md`), and needs `OPENROUTER_API_KEY` (from `--env-file`, default `.env`). Test data only:
+`report.md`), and needs `OPENROUTER_API_KEY` (from `--env-file`, default `.env`). Each try saves
+`summary.json` in its folder when it ends; a try that stops on an error saves `crash.json`, is
+not counted, and the other tries go on. `--resume` with the same `--output` continues a run:
+saved tries are read back and crashed or unfinished ones are played again. Test data only:
 the stories never touch a real service's cases. A story may add an optional `customer` line, what the customer says
 when the played driver is asked to call them; without it the driver says they have not called
 (2026-11-24). A story's `wait_until` ends one minute before the named time, so a

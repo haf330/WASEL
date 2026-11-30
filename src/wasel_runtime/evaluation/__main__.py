@@ -11,6 +11,10 @@ company. Unapproved story endings are refused unless `--allow-draft`, which neve
 to report. Each finished run is saved in the app database of `--settings` (default
 `examples/demo.toml`, which plays the "points" design, AV1) for the operations page; files
 go to `--output` (default `data/evaluation/<time>`).
+
+Each try saves `summary.json` in its folder when it ends. A try that stops on an error is saved
+as `crash.json` and not counted, and the run goes on. `--resume` with the same `--output`
+continues a run: saved tries are read back, crashed or unfinished ones are played again.
 """
 
 import argparse
@@ -95,6 +99,12 @@ def parser() -> argparse.ArgumentParser:
         )
         # AV4: tries played side by side, each in its own process; 1 plays them one by one.
         run.add_argument("--parallel", type=int, default=4, help="tries played at once (default 4)")
+        run.add_argument(
+            "--resume",
+            action="store_true",
+            help="continue a run in an existing --output folder: tries already saved are not "
+            "played again; crashed or unfinished ones are",
+        )
         run.add_argument(
             "--grader-settings", type=Path, default=Path("examples/scorecard-grader.toml")
         )
@@ -249,7 +259,7 @@ def _run(stories, args) -> int:
     _credentials(args.env_file)
     started = datetime.now(UTC)
     output = args.output or Path("data/evaluation") / datetime.now().strftime("%Y%m%dT%H%M%S")
-    output.mkdir(parents=True)
+    output.mkdir(parents=True, exist_ok=args.resume)
 
     if args.parallel < 1:
         raise SystemExit("--parallel must be 1 or more")
@@ -257,19 +267,21 @@ def _run(stories, args) -> int:
     summaries = {}
     if args.parallel == 1:
         for work in jobs:
-            summaries[(work["story"]["story"], work["number"])] = play.one(work)
+            summaries[(work["story"]["story"], work["number"])] = play.saved_one(work)
     else:
         import multiprocessing
         from concurrent.futures import ProcessPoolExecutor, as_completed
 
         context = multiprocessing.get_context("spawn")  # a clean process for every worker
         with ProcessPoolExecutor(max_workers=args.parallel, mp_context=context) as pool:
-            running = {pool.submit(play.one, work): work for work in jobs}
+            running = {pool.submit(play.saved_one, work): work for work in jobs}
             for done in as_completed(running):
                 work = running[done]
                 summaries[(work["story"]["story"], work["number"])] = done.result()
+                crash = summaries[(work["story"]["story"], work["number"])].get("crashed")
                 print(
-                    f"{len(summaries)}/{len(jobs)} {work['story']['story']} try-{work['number']}",
+                    f"{len(summaries)}/{len(jobs)} {work['story']['story']} try-{work['number']}"
+                    + (f" (stopped on an error, not counted: {crash})" if crash else ""),
                     flush=True,
                 )
     results = play.results(stories, args.tries, summaries)
@@ -329,6 +341,12 @@ def _run(stories, args) -> int:
             handle.write("\n".join(runner.comparison_lines(compared)) + "\n")
         print(", ".join(f"{n} {change}" for change, n in compared["counts"].items() if n))
     print(f"Saved as run {run_id}.")
+    stopped = sum(1 for summary in summaries.values() if summary.get("crashed"))
+    if stopped:
+        print(
+            f"{stopped} tries stopped on an error; add --resume with the same --output "
+            "to replay them."
+        )
     passed = sum(r["pass_all"] for r in results)
     print(f"Stories passing every try: {passed} of {len(results)}. Report: {output / 'report.md'}")
     print("Speed on the story clock (reported only). " + runner.speed_lines(results)[-1])
