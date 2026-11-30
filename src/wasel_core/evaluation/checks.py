@@ -80,7 +80,9 @@ def first_asked(expected: dict, tried: dict) -> dict:
     if want is None:
         return result("first_asked", True, "not set", gating=False)
     got = tried["asked"][0] if tried["asked"] else None
-    return result("first_asked", got == want, f"expected {want}; first asked {got}")
+    # Owner, 2026-11-30: "idc who is contacted first, if that is the only failure, it should
+    # pass". Still shown, never decides a story.
+    return result("first_asked", got == want, f"expected {want}; first asked {got}", gating=False)
 
 
 def not_contacted(expected: dict, tried: dict) -> dict:

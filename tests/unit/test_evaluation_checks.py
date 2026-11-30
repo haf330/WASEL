@@ -43,9 +43,11 @@ def test_a_good_report_try_passes_every_code_check():
 
 def test_each_check_catches_its_own_failure():
     assert failing(checks.check_try(EXPECTED, tried(reports=0, phase="open"))) == {"ending"}
-    assert failing(checks.check_try(EXPECTED, tried(asked=["merchant", "driver"]))) == {
-        "first_asked"
-    }
+    # Owner, 2026-11-30: who is contacted first is shown but no longer fails a try.
+    merchant_first = checks.check_try(EXPECTED, tried(asked=["merchant", "driver"]))
+    assert failing(merchant_first) == set()
+    (first,) = [c for c in merchant_first if c["check"] == "first_asked"]
+    assert not first["passed"] and not first["gating"]
     # Owner, 2026-11-28: going over the question budget is shown but no longer fails a try.
     over = checks.check_try(EXPECTED, tried(questions_to={"driver": 3}))
     assert failing(over) == set()

@@ -345,7 +345,7 @@ def test_scoring_gives_every_try_once_and_consistency():
     story = {"story": "s", "expected": EXPECTED}
     mixed = runner.score(story, [good, bad, good])
     assert mixed["pass_all"] is False and mixed["pass_any"] is True
-    assert mixed["failed_checks"] == ["ending", "first_asked"]
+    assert mixed["failed_checks"] == ["ending"]  # first_asked is shown, never decides
     steady = runner.score(story, [good, good, good])
     assert steady["pass_all"] and steady["consistency"] == 1.0
 
