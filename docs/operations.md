@@ -123,7 +123,7 @@ messages fail to send; a failed message never reaches the played person and is m
 `not_delivered` in the transcript. `expected.flag` names the flag the case must carry; a stuck
 flag it names does not fail `not_stuck`. `wasel_core.evaluation.checks`
 scores each try:
-how the case ended (report, quiet watch then close on a company step, report after a watch,
+how the case ended (report, close on a company step with no report (a quiet watch not required since 2026-11-30), report after a watch,
 manager decision then close, or a second report after the manager's decision when the decided
 step fails; "decision then close" needs the latest report decided and the case closed on a company
 step), at least the story's number of reports with, for a decision ending, a decision on each

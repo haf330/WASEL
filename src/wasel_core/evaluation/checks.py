@@ -69,7 +69,9 @@ def ending(expected: dict, tried: dict) -> dict:
     reported, watched, closed = tried["reports"] > 0, tried["watched"], tried["closed"]
     ok = {
         "report": reported,
-        "watch_then_close": closed and watched and not reported and tried["closed_on_step"],
+        # 2026-11-30 (owner: "Yes, relax it"): closing on the company record is enough; a case
+        # whose record arrives before WASEL needs to watch has no watch.
+        "watch_then_close": closed and not reported and tried["closed_on_step"],
         "report_after_watch": watched and reported,
         # Owner, 2026-11-27: the latest report has its own decision, and the case closes on a
         # company step; an approved first report alone does not end a story whose plan failed.

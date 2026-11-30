@@ -158,6 +158,7 @@ def test_each_ending_needs_its_own_end_state():
     assert ending("watch_then_close", **watched)
     assert not ending("watch_then_close", **watched | {"closed_on_step": False})  # closed early
     assert not ending("watch_then_close", **watched | {"reports": 1})  # bothered the manager
+    assert ending("watch_then_close", **watched | {"watched": False})  # record came first
     assert ending("report_after_watch", reports=1, watched=True)
     assert not ending("report_after_watch", reports=1, watched=False)
     decided = {"reports": 1, "decided": True, "closed": True, "closed_on_step": True}
