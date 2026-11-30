@@ -243,6 +243,19 @@ def current_driver(chat, shop: Shop, since: str | None) -> str | None:
     return latest
 
 
+def case_messages(chat, shop: Shop) -> dict[str, str]:
+    """Message id -> case id for the agent's messages in the shop's cases."""
+    with chat.service.database.transaction() as db:
+        return {
+            message: case
+            for message, case in db.execute(
+                "SELECT l.message_id, l.case_id FROM coordination_message_cases l "
+                "JOIN coordination_cases c USING(case_id) WHERE c.merchant_id=?",
+                (shop.merchant_id,),
+            )
+        }
+
+
 def latest_statuses(chat, numbers: list[str]) -> dict[str, str]:
     """Each order's latest company step status (orders with no step are left out)."""
     if not numbers:

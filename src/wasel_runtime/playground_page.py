@@ -857,14 +857,17 @@ function ending(d) {
   const title = node("h3", ""); title.innerHTML = ICONS["circle-check"];
   title.append((isChapter(J.chapter) ? "Chapter done: " : "Situation done: ")
     + card.dataset.title);
-  const people = Object.entries(d.msgs).filter(([, ms]) => wrote(ms)).map(([r]) => r.toLowerCase());
-  const sent = Object.values(d.msgs)
-    .reduce((n, ms) => n + ms.filter(m => m.who === "wasel").length, 0);
+  // A chapter that ended in a case counts only that case's messages, not an order chat that
+  // happened meanwhile (owner, 2026-11-30).
+  const ended = [...d.events].reverse().find(e => e.case);
+  const mine = (m) => m.who === "wasel" && (!ended || m.case === ended.case);
+  const people = Object.entries(d.msgs).filter(([, ms]) => ms.some(mine))
+    .map(([r]) => r.toLowerCase());
+  const sent = Object.values(d.msgs).reduce((n, ms) => n + ms.filter(mine).length, 0);
   const items = [];
   if (sent) items.push("The agent wrote " + sent + (sent === 1 ? " message" : " messages")
     + " to the " + people.join(", the ") + ".");
   for (const e of d.events.filter(e => !e.case).slice(-3)) items.push(e.text);
-  const ended = [...d.events].reverse().find(e => e.case);
   if (ended) items.push(ended.text);
   const ul = document.createElement("ul");
   for (const item of items) ul.append(node("li", item.replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1")));
@@ -949,11 +952,13 @@ function drawThread(t, thread) {
   for (const [index, entry] of thread.messages.entries()) {
     const box = document.createElement("div");
     box.className = "pg-msg " + entry.who + (index >= before ? " in" : "");
-    const lines = entry.text.split("\\n");
+    // Order numbers as people say them, as elsewhere on the page (display only).
+    const shown = entry.text.replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1");
+    const lines = shown.split("\\n");
     if (entry.who === "wasel" && lines.length > 1)
       box.append(node("span", lines[0], "label"),
         document.createTextNode(lines.slice(1).join("\\n")));
-    else box.textContent = MENUS[entry.text] || entry.text;
+    else box.textContent = MENUS[entry.text] || shown;
     if (entry.choices && entry.choices.length) {
       const row = document.createElement("div"); row.className = "choices";
       for (const choice of entry.choices) {

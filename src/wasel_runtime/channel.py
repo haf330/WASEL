@@ -90,6 +90,7 @@ class LocalChannel:
                         for choice in request.choices
                     ],
                     "sent_at": row["sent_at"],
+                    "message_reference": str(request.message_reference),
                 }
             )
         return messages

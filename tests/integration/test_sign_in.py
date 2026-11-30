@@ -247,6 +247,9 @@ def test_the_playground_shows_every_thread_and_what_happened(hosted):
     assert any("Delayed: No Answer لم يرد" in t for t in texts)
     assert view["company_orders"][0]["short"].startswith("#")
     assert set(view["agent"]) == {"busy", "awaited"}
+    # The order chat's messages belong to no case, so a chapter's end card leaves them out.
+    assert all(m["case"] is None for m in owner if m["who"] == "wasel")
+    assert all(m["message_reference"] for m in owner if m["who"] == "wasel")
 
 
 def test_start_fresh_gives_a_grader_a_clean_shop(hosted):

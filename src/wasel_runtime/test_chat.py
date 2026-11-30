@@ -86,6 +86,7 @@ class TestChat:
                 "text": message["text"],
                 "choices": message["choices"],
                 "reference": message["reference"],
+                "message_reference": message.get("message_reference"),
                 "at": message["sent_at"],
             }
             for message in sent
@@ -130,6 +131,13 @@ class TestChat:
             }
             for role, person in cast
         ]
+        # Which of the agent's messages belong to which case, so the page can tell a case's
+        # messages from the order chat's (owner, 2026-11-30).
+        cases = playground.case_messages(self, shop)
+        for thread in found["threads"]:
+            for message in thread["messages"]:
+                if message["who"] == "wasel":
+                    message["case"] = cases.get(message.get("message_reference"))
         found["agent"] = playground.agent_status(self, shop, cast)
         found["branch"] = shop.branch_name
         found["company"] = playground.company_today(self)
@@ -199,7 +207,8 @@ class TestChat:
                 raise ValueError(f"Move the clock by more than 0 and at most {MAX_HOURS} hours.")
             self.company.state.advance(int(timedelta(hours=hours).total_seconds()))
             due = self.service.runtime.run_due()
-            return f"Clock moved {hours:g} h; {due} timed actions. " + self._run_now()
+            timed = "1 timed action" if due == 1 else f"{due} timed actions"
+            return f"Shop time moved {hours:g} h; {timed} ran. " + self._run_now()
         if action == "website_order":
             merchant = self._merchant(values)
             number = self.company.state.add_portal_order(merchant)
@@ -286,7 +295,8 @@ class TestChat:
         handled = service.runtime.run_bursts(force=True)
         service.work_once()
         service.coordinate_once()
-        return f"Handled {handled} waiting bursts and ran background work."
+        waiting = "1 waiting message" if handled == 1 else f"{handled} waiting messages"
+        return f"The agent took {waiting} and did its due work."
 
     def _merchant(self, values) -> str:
         accounts, _ = self.company.catalogs

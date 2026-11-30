@@ -54,7 +54,7 @@ def test_an_order_runs_from_the_test_chat_through_the_service(chat):
     for _, _, text, _ in DETAILS:
         assert event(text=text).json() == {"route": "held"}
     assert view()["panel"]["waiting_messages"] == len(DETAILS)
-    assert "Handled 1 waiting bursts" in control("run_now").json()["result"]
+    assert "The agent took 1 waiting message" in control("run_now").json()["result"]
     event(text="That is all.")
     control("run_now")
     event(text="Yes")
@@ -84,7 +84,7 @@ def test_a_repeated_event_id_is_ignored_like_on_the_channel(chat):
 def test_the_clock_and_company_events_change_the_simulator(chat, company):
     _, _, _, control, view, _ = chat
     before = datetime.fromisoformat(view()["panel"]["simulator_time"])
-    assert "Clock moved 25 h" in control("advance", hours=25).json()["result"]
+    assert "Shop time moved 25 h" in control("advance", hours=25).json()["result"]
     after = datetime.fromisoformat(view()["panel"]["simulator_time"])
     assert (after - before).total_seconds() >= 25 * 3600
     assert control("advance", hours=0).status_code == 422
