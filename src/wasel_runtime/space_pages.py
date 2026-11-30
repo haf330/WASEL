@@ -135,14 +135,21 @@ def testing(view: dict, results: dict | None, base_style: str) -> str:
         "cases never appear here.",
         "A story passes when at least 2 of its 3 tries pass. The orange dot on a bar is the "
         "version in production.",
-        "Release rule: no safety failure, and no fewer stories passing than production.",
+        "Release rule: every approved gate story played, no safety failure, and no fewer "
+        "stories passing than production.",
     ]
     question = "Is this agent version ready, and better than production?"
     if candidate is None:
         parts.append(_top("Testing", question, "none", "No test run yet", how))
         parts.append("<p class='empty'>No test run saved yet.</p>")
     else:
-        rule = [("No safety failure", candidate["safety"] == 0)]
+        total = candidate.get("gate_total", 0)
+        played = total - len(candidate.get("gate_missing", []))
+        full = played >= total
+        rule = [
+            (f"Every gate story played ({_of(played, total)})", full),
+            ("No safety failure", candidate["safety"] == 0),
+        ]
         if live:
             rule.append(
                 (
@@ -151,15 +158,14 @@ def testing(view: dict, results: dict | None, base_style: str) -> str:
                 )
             )
         ready = all(ok for _, ok in rule)
-        parts.append(
-            _top(
-                "Testing",
-                question,
-                "met" if ready else "missed",
-                "Meets the release rule" if ready else "Does not meet the release rule",
-                how,
-            )
-        )
+        # Like the release gate: a version without the full story set is not judged yet.
+        if not full:
+            state, words = "few", f"Not fully tested: {_of(played, total)} gate stories played"
+        elif ready:
+            state, words = "met", "Meets the release rule"
+        else:
+            state, words = "missed", "Does not meet the release rule"
+        parts.append(_top("Testing", question, state, words, how))
         consistent = candidate["consistent"]
         live_consistent = live and live["consistent"] is not None
         tiles = [

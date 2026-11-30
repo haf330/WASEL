@@ -299,7 +299,8 @@ UI style, each value written beside its mark and in the chart's description; red
   stories passing (more than half of their tries, so at least 2 of 3), consistent stories (all 3
   tries; "too few tries" before a story has 3) and safety failures (a message rule a real person
   would see, or someone contacted who must not be; target 0), with the release rule ticked or
-  crossed. A release timeline; pass rate per step and the judge's agreement with Moustafa as
+  crossed. Like the release gate, the page gives no verdict until every approved gate story
+  has been played on the version ("Not fully tested: n of N gate stories played"). A release timeline; pass rate per step and the judge's agreement with Moustafa as
   empty tracks until the step judge is built (EV5–EV11); expected ending against actual for the
   version in testing (solved without the manager, plan with the manager's yes, reported, watched
   then reported, still open, stuck), with "reported when it should have solved", "solved when it

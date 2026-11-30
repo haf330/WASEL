@@ -200,6 +200,14 @@ def testing(database) -> dict:
                 "tries": tries,
             } | _version_numbers(tries)
     candidate = versions[-1] if versions else None
+    if candidate:
+        # AV6: the release gate first needs every owner-approved story played on the version;
+        # until then it says "not tested", and so does the page (owner, 2026-11-30).
+        wanted = releases.gate_stories()
+        candidate = candidate | {
+            "gate_total": len(wanted),
+            "gate_missing": [name for name in wanted if not candidate["tries"].get(name)],
+        }
 
     # The story-by-version grid and why tries failed, for each version shown.
     stories = sorted({story for v in versions for story in v["tries"]})

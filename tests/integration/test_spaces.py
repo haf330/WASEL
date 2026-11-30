@@ -95,6 +95,21 @@ def test_testing_puts_the_version_in_testing_beside_production(world):  # noqa: 
                  "Each story in each version", "Test results", "In production"):  # fmt: skip
         assert said in page, said
     assert "<span class='warn-word'>✗</span> No safety failure" in page
+    # The full approved set was played, with a safety failure: a verdict, and it is no.
+    total = len(releases.gate_stories())
+    assert candidate["gate_missing"] == [] and candidate["gate_total"] == total
+    assert "Does not meet the release rule" in page
+    assert f"<span class='ok-word'>✓</span> Every gate story played ({total} of {total})" in page
+    # Owner, 2026-11-30: like the release gate, a version missing an approved story gets no
+    # verdict, not "Meets the release rule".
+    original = releases.gate_stories
+    try:
+        releases.gate_stories = lambda: [*original(), "a-story-not-played-yet"]
+        partial = client(service).get("/operations/testing").text
+    finally:
+        releases.gate_stories = original
+    assert f"Not fully tested: {total} of {total + 1} gate stories played" in partial
+    assert "Meets the release rule" not in partial and "Does not meet" not in partial
     moved = client(service).get("/operations/statistics", follow_redirects=False)
     assert moved.status_code == 308 and moved.headers["location"] == "/operations/testing"
 
