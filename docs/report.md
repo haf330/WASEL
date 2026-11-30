@@ -169,6 +169,8 @@ the case trace keeps each decision. Two faults found from traces and retested:
 1. **The scorecard rewarded incomplete decisions.** Traces of baseline A showed the manager saying
    "send it out once you tell me a time" and the parcel being delivered anyway. Cause: the story
    script fired on any recorded decision. Fix and retest: app `46f1032`, A from 9 to 2 of 37.
+   The [evidence walkthrough](evaluation-evidence.md) includes the before-and-after outcomes and
+   three offline checks a reviewer can rerun.
 2. **Wakes ran out of steps.** Traces showed reader rejections and refused times using up the 8
    model turns, so the report never went out (6 plays, run `17f77299`). Raised to 12 (app
    `8f4a512`); the next replay had none (run `82fcb4e1`, 25 to 28 of 33).
