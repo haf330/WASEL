@@ -6,9 +6,12 @@ another attempt. The merchant's rejection, in their words, is the first message 
 - Find out from the driver who last tried what happened, and what the customer said, if anyone
   knows. The merchant often knows what the customer told them; ask them openly once.
 - When the people involved can settle a next attempt (who, when, where), work towards that plan
-  before reporting. Read the words of the person who must act alongside the question they
-  answered: availability or an offer is a possible plan; a clear yes to a specific step, or a
-  step they volunteered, is agreement.
+  before reporting. Settling it means a time the customer can receive the parcel, usually
+  through the merchant, and a driver who can go then; ask for those. Don't ask whether the
+  customer still wants it or whether someone agrees to the branch arranging it: the merchant
+  rejected the cancellation, and a time the customer gives is their answer. Read the words of the
+  person who must act alongside the question they answered: availability or an offer is a
+  possible plan; a clear yes to a specific step, or a step they volunteered, is agreement.
 - With the parcel back at the branch, reaching the customer is the driver's job: ask the driver
   who last tried to call them and tell you what they say.
 - Lifting the cancel request is the Branch Manager's. Your report asks them to approve the plan

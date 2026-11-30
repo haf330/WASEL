@@ -598,6 +598,12 @@ contact is that holder's contact ("driver Hassan Zein"), otherwise by role and c
 still name them by contact (owner, 2026-11-30: "as if this was the real system"). Before this,
 "send it with Hassan" left the agent and the reader unsure who the driver was.
 
+In a rejected cancellation, settling the next attempt means a time the customer can receive the
+parcel (usually through the merchant) and a driver who can go then; the guide says not to ask
+whether the customer still wants it or whether someone agrees to the branch arranging it
+(2026-11-30: in 6 plays of 3 stories the agent asked that, got "I don't know", and the case
+ended with staff before a decision).
+
 ### Story plays with the reworked agent (2026-11-29)
 
 `case_agent.plug.CaseAgentLoop` is a `CaseAgent` for today's coordinator, so stories play the
