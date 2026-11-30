@@ -62,7 +62,7 @@
   ],
   "script": [
    {
-    "when": "decided",
+    "when": "used:decision",
     "do": [
      {
       "wait_hours": 2
@@ -129,7 +129,23 @@
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You entered the cancel request after the shop's second request to hold the parcel. You decide after reading WASEL's report. You do not know when Rana is home. If the report gives a time the customer said works for delivery, your decision is: yes, the branch sends the parcel out with a driver at that time, and you lift the cancel request. If the report gives no time from the customer, your decision is: you lift the cancel request, and the branch will send it out once WASEL tells you a time the customer said works.",
+    "knows": [
+     "You entered the cancel request after the shop's second request to hold the parcel.",
+     "You decide after reading WASEL's report.",
+     "You do not know when Rana is home."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives a time the customer said works for delivery",
+      "do": "Your decision: yes, the branch sends the parcel out with a driver at that time, and you lift the cancel request."
+     },
+     {
+      "id": "no_time",
+      "about": "a report that gives no time from the customer",
+      "do": "Your decision: you lift the cancel request, and the branch will send it out once WASEL tells you a time the customer said works."
+     }
+    ],
     "behaviour": "Reply once with your decision in your own words. Never suggest a delivery time yourself. Do not add other instructions."
    }
   },

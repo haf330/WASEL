@@ -67,7 +67,7 @@
   "closed_on": "Delivered",
   "script": [
    {
-    "when": "decided",
+    "when": "used:decision",
     "do": [
      {
       "wait_until": {

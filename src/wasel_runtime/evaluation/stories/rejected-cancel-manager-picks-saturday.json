@@ -65,7 +65,7 @@
   ],
   "script": [
    {
-    "when": "decided",
+    "when": "used:evening|saturday",
     "do": [
      {
       "wait_until": {

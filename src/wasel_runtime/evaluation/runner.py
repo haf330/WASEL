@@ -256,10 +256,13 @@ async def play_story(
 def script_due(script: dict, now: str, reports: int, used: set[str]) -> bool:
     """Whether a story's scripted company step is due. `when` is a phase ("open", "watching",
     "decided") or "used:<id>": a played person has given that `when_asked` answer (2026-11-30:
-    a driver who delivers on a fix WASEL gave on this trip, with no watch or report first)."""
+    a driver who delivers on a fix WASEL gave on this trip, with no watch or report first).
+    "used:a|b" waits for either answer. A delivery after a manager decision waits for the
+    manager's complete-decision answer, not for any decision WASEL recorded (2026-11-30: a
+    baseline passed seven stories on "send it out once you tell me a time")."""
     when = script["when"]
     if when.startswith("used:"):
-        happened = when.removeprefix("used:") in used
+        happened = any(one in used for one in when.removeprefix("used:").split("|"))
     else:
         happened = when == now
     return happened and reports >= script.get("reports", 0)

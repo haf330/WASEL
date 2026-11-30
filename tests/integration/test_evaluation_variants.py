@@ -302,7 +302,7 @@ def test_the_story_clock_waits_for_a_slow_reply(tmp_path):
 # People who write on their own (owner, 2026-11-29: the changed-decision story)
 
 
-def test_the_manager_writes_on_their_own_after_approving_and_the_story_closes(tmp_path):
+def test_the_manager_writes_on_their_own_and_an_unraised_change_delivers_nothing(tmp_path):
     story = base("rejected-cancel-manager-changes-time")
     manager = story["sheet"]["people"]["branch_manager"]
     assert manager["writes"][0]["at"] == "1 09:30" and not played.sheet_problems(manager)
@@ -337,7 +337,19 @@ def test_the_manager_writes_on_their_own_after_approving_and_the_story_closes(tm
         "step_sequence": 6,
         "why": "Delivered.",
     }
-    people = People(
+
+    class Manager(People):
+        """Reports the answers a played manager gives: the decision, then the 18:00 kept."""
+
+        async def answer(self, role, sheet, conversation, *args, **kwargs):
+            own = bool(conversation) and "you_write_now" in conversation[-1]
+            wrote = any("you_write_now" in s["said"][-1] for s in self.seen if s["said"])
+            self.last_used = ()
+            if role == "Branch Manager" and not own:
+                self.last_used = ({"id": "keep_evening" if wrote else "decision"},)
+            return await super().answer(role, sheet, conversation, *args, **kwargs)
+
+    people = Manager(
         {
             "Parcel holder": "She was at work both times; she is home after 17:30, 18:00 works.",
             "Merchant": "Rana still wants it.",
@@ -348,7 +360,9 @@ def test_the_manager_writes_on_their_own_after_approving_and_the_story_closes(tm
     own = [s for s in people.seen if s["said"] and "you_write_now" in s["said"][-1]]
     assert len(own) == 1 and own[0]["role"] == "Branch Manager"
     assert own[0]["now"].startswith("Friday") and own[0]["now"].endswith("09:30")
-    assert summary["phase"] == "closed" and summary["closed_on_status"] == "Delivered"
+    # 2026-11-30: the delivery waits for the manager keeping 18:00 ("used:keep_evening"); this
+    # scripted agent never raises the 13:00 change with them, so the parcel is not delivered.
+    assert summary["phase"] == "decided" and summary["closed_on_status"] is None
 
 
 def test_nobody_writes_first_without_a_chat_or_after_the_close(tmp_path):

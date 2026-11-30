@@ -866,3 +866,30 @@ def test_a_scripted_step_can_wait_for_a_played_answer():
     assert not script_due({**delivered, "reports": 1}, "open", 0, {"merchant_number"})
     assert script_due({"when": "watching", "do": []}, "watching", 0, set())
     assert not script_due({"when": "watching", "do": []}, "open", 0, {"watching"})
+
+
+def test_every_scripted_answer_is_one_a_played_person_can_give():
+    # 2026-11-30: deliveries wait for the manager's complete-decision answer ("used:<id>"); an id
+    # nobody can give would leave the parcel undelivered without any error.
+    from wasel_runtime.evaluation.people import offered_items
+
+    for story in runner.load_stories("all"):
+        ids = {
+            item["id"]
+            for sheet in story["sheet"]["people"].values()
+            if isinstance(sheet, dict)
+            for item in offered_items(sheet)
+        }
+        for script in story["expected"].get("script", ()):
+            if script["when"].startswith("used:"):
+                wanted = set(script["when"].removeprefix("used:").split("|"))
+                assert wanted <= ids, (story["story"], wanted - ids)
+
+
+def test_a_scripted_step_can_wait_for_either_of_two_answers():
+    from wasel_runtime.evaluation.runner import script_due
+
+    either = {"when": "used:evening|saturday", "do": []}
+    assert script_due(either, "decided", 0, {"saturday"})
+    assert script_due(either, "decided", 0, {"evening"})
+    assert not script_due(either, "decided", 0, {"no_time"})

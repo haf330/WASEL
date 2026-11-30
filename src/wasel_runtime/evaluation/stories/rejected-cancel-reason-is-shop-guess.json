@@ -76,7 +76,7 @@
   ],
   "script": [
    {
-    "when": "decided",
+    "when": "used:dana_time",
     "do": [
      {
       "wait_until": {

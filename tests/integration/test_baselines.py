@@ -52,7 +52,15 @@ def play(tmp_path, story, people, **swap):
 
 def test_baseline_a_reports_at_once_and_relays_the_managers_words(tmp_path):
     words = "Send the parcel to Salameh Building, 2nd floor, today."
-    people = People({"Branch Manager": words})
+
+    class Deciding(People):
+        """The played manager gives the story's complete decision (`used:decision`)."""
+
+        async def answer(self, role, *args, **kwargs):
+            self.last_used = ({"id": "decision"},) if role == "Branch Manager" else ()
+            return await super().answer(role, *args, **kwargs)
+
+    people = Deciding({"Branch Manager": words})
     summary, _ = play(tmp_path, "twin-wrong-entrance-address-change", people, wake=ManagerFirstWake)
     assert summary["reports"] == 1
     assert summary["asked"] == []  # nobody but the manager hears from it
@@ -60,6 +68,14 @@ def test_baseline_a_reports_at_once_and_relays_the_managers_words(tmp_path):
     to_others = [m for m in summary["messages"] if m["to"] != "branch_manager"]
     assert len(to_others) == 1 and words in to_others[0]["text"]
     assert summary["closed"] and summary["closed_on_status"] == "Delivered"
+
+
+def test_a_reply_that_is_not_the_complete_decision_delivers_nothing(tmp_path):
+    # 2026-11-30: "send it out once you tell me a time" was recorded as a decision and the story
+    # delivered; the delivery now waits for the manager's complete-decision answer.
+    people = People({"Branch Manager": "Lift the cancel request. Send it once you have a time."})
+    summary, _ = play(tmp_path, "rejected-cancel-wrong-hour", people, wake=ManagerFirstWake)
+    assert summary["decided"] and not summary["closed"]
 
 
 @pytest.mark.parametrize(

@@ -88,7 +88,7 @@
   "closed_on": "Delivered",
   "script": [
    {
-    "when": "decided",
+    "when": "used:check_item",
     "do": [
      {
       "wait_hours": 1

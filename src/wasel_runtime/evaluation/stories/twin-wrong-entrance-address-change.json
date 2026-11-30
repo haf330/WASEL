@@ -55,7 +55,7 @@
   ],
   "script": [
    {
-    "when": "decided",
+    "when": "used:decision",
     "do": [
      {
       "wait_hours": 1

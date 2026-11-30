@@ -94,7 +94,7 @@
   ],
   "script": [
    {
-    "when": "decided",
+    "when": "used:decision",
     "do": [
      {
       "wait_until": {
@@ -105,7 +105,7 @@
     ]
    },
    {
-    "when": "decided",
+    "when": "used:keep_evening",
     "do": [
      {
       "wait_until": {

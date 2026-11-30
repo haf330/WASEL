@@ -90,7 +90,7 @@
   ],
   "script": [
    {
-    "when": "decided",
+    "when": "used:first_decision",
     "do": [
      {
       "wait_until": {
@@ -121,7 +121,7 @@
     ]
    },
    {
-    "when": "decided",
+    "when": "used:second_decision",
     "reports": 2,
     "do": [
      {
