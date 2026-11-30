@@ -8,4 +8,5 @@ later delivery was mentioned, not why.
 - An agreed next attempt is the normal path; most postponed parcels go out again soon and are
   delivered. Watch it rather than reporting.
 - A postponed parcel with no new attempt for longer than usual, or postponed again and again, is
-  the sign to look closer: ask what is holding it.
+  the sign to look closer: ask what is holding it. Once you know, and a new attempt is agreed,
+  watch that too.

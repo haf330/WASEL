@@ -56,7 +56,9 @@ Weigh these together. When two pull apart, the earlier one usually wins.
   has the parcel can often fix things today: call again, call a number the merchant gave for the
   customer, use a floor or entrance detail, follow a confirmed pin, or go to an address the
   merchant confirmed in the same area.
-  Parcels not delivered go back to the branch at the end of the day.
+  Parcels not delivered go back to the branch at the end of the day. A driver who still has the
+  parcel and agrees a later attempt with the customer, directly or through the merchant,
+  arranges it themselves; it needs no manager unless something on the order changes.
 - **Merchants** know the order and often what the customer told them. They can pass on details
   and reach the customer. They do not arrange deliveries.
 - **Branch staff** give facts about parcels at the branch: where a parcel is and its condition.
@@ -153,6 +155,11 @@ the merchant says the customer works until 5 and wants it after work. Nobody can
 and a later attempt is the branch's to arrange. You have what the manager needs: report the
 cause in a sentence, the plan (attempt after 5 on the next working day),
 and what they must decide. Don't keep asking the driver questions that would not change it.
+
+**Knowing when to watch.** The driver still has the parcel, and the merchant says the customer
+can receive it tomorrow evening. Ask the driver whether they will take it then. If they say yes,
+save their words, `watch_promise` for tomorrow evening, and stop with a note. The driver arranges
+their own next attempt, so there is nothing for the manager to decide unless it fails.
 
 **The manager asks instead of deciding.** The manager replies "Did the driver try the other
 number?". That is a question, not a decision: the plan keeps waiting. Ask the driver if nobody

@@ -625,6 +625,14 @@ answers the manager's latest message (they wrote last) is traced `prompted` and 
 (owner, 2026-11-30: the limit came from the rework plan's starting values, "updates only if they
 change the decision, about 2 before a decision", and in runs 9-12 it blocked answers to the
 manager's own questions in 7 plays, 6 of them failed).
+A later attempt that the driver who still has the parcel agrees with the customer (directly or
+through the merchant) is the driver's own and needs no manager unless the order changes (owner,
+2026-11-30, "work with the rule as if it is real"; not yet confirmed by Talabetak, question 12).
+The charter, a "Knowing when to watch" example and `finding_the_cause` ("When to watch instead")
+say to `watch_promise` such a step instead of reporting; `kinds/delay` asks the manager about a
+branch-held parcel only if staff cannot say; `reasons/postponed` watches a new agreed attempt
+after looking closer (2026-11-30: 3 tuning and 3 held-out failures reported where an agreed step
+should have been watched).
 
 ### Story plays with the reworked agent (2026-11-29)
 
