@@ -59,7 +59,7 @@ class ReadEarlierCases(Record):
 class ReadConversation(Record):
     """Read one person's whole conversation when the case file shortened it."""
 
-    person: str
+    person: str = Field(description="The person's id from the case file.")
 
 
 class OpenSkill(Record):
@@ -149,7 +149,7 @@ class RecordDecision(Record):
 class WatchPromise(Record):
     """Watch a step someone promised, quoting their promise; code checks the record by then."""
 
-    person: str
+    person: str = Field(description="The person's id from the case file.")
     step: str = Field(max_length=300)
     message: int = Field(gt=0)
     quote: str = Field(min_length=1, max_length=400)

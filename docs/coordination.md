@@ -597,6 +597,9 @@ People in the case file are shown under the name the company record gives a hold
 contact is that holder's contact ("driver Hassan Zein"), otherwise by role and contact; tools
 still name them by contact (owner, 2026-11-30: "as if this was the real system"). Before this,
 "send it with Hassan" left the agent and the reader unsure who the driver was.
+A tool argument naming a person as the case file shows them ("driver Hadi Fakhoury") is read as
+that person's id (2026-11-30: 20 promise watches in 14 of 33 plays named people that way, were
+refused, and the lost steps stalled wakes).
 
 In a rejected cancellation, settling the next attempt means a time the customer can receive the
 parcel (usually through the merchant) and a driver who can go then; the guide says not to ask

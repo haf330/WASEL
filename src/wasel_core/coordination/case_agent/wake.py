@@ -55,6 +55,21 @@ NEWS_PER_WAKE = 3
 ENDS = ("close_case", "hand_to_staff")
 
 
+PERSON_ARGUMENTS = ("to", "person", "on_reply_from")
+
+
+def _ids_for_names(arguments: dict, file) -> dict:
+    """A person named as the case file shows them ("driver Hadi Fakhoury") means their id.
+
+    2026-11-30: after people were shown under the record's names, 20 promise watches in 14 of 33
+    plays named the person that way and were refused, and the lost steps stalled wakes."""
+    ids = {p.who: p.id for p in file.people}
+    return {
+        key: ids.get(value, value) if key in PERSON_ARGUMENTS and isinstance(value, str) else value
+        for key, value in arguments.items()
+    }
+
+
 class ToolCall(Record):
     id: str
     name: str
@@ -505,7 +520,7 @@ class CaseWake:
 
     async def _one(self, case, wake_id, call, gates, actions, *, held) -> dict:
         try:
-            parsed = t.parse(call.name, call.arguments)
+            parsed = t.parse(call.name, _ids_for_names(call.arguments, gates.file))
         except KeyError:
             return {"error": f"There is no tool named {call.name}."}
         except ValidationError as error:

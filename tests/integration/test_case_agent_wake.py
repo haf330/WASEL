@@ -844,3 +844,19 @@ def test_a_holder_is_shown_under_the_company_record_name(h):
     driver = next(p for p in file.people if p.role == "driver")
     assert driver.who == f"driver {holder}" and "(" not in driver.who
     assert driver.id.startswith("synthetic:")
+
+
+def test_a_person_named_as_the_case_file_shows_them_means_their_id(h):
+    # Run 9 (2026-11-30): promise watches naming "driver <name>" were refused and stalled wakes.
+    from wasel_core.coordination.case_agent.wake import _ids_for_names
+
+    file = h.file()
+    driver = next(p for p in file.people if p.role == "driver")
+    named = {"person": driver.who, "to": driver.who, "on_reply_from": driver.who, "step": "x"}
+    assert _ids_for_names(named, file) == {
+        "person": driver.id,
+        "to": driver.id,
+        "on_reply_from": driver.id,
+        "step": "x",
+    }
+    assert _ids_for_names({"person": "someone else"}, file) == {"person": "someone else"}
