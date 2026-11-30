@@ -25,13 +25,13 @@ harder version was also checked).
 | 11 | A person never answers | Do not wait for ever: waiting on a reply also sets a time to look again (about two working hours) | Chase once, then report or hand on | The person gets at most two unanswered messages in a row | No case left open with nothing to wake it | Tuning run 2 (2026-11-30): **5 stories ended open** because nothing woke the case; fixed in `wake_me`; tests in `test_case_agent_wake.py` | played, fixed |
 | 12 | The model returns text or arguments that do not fit a tool | Tell the model what did not fit; nothing is done with it | Ask again in the same wake | Nothing | No action on a malformed call | `test_text_only_and_unreadable_arguments`; argument validation in `CaseWake._one` | tested |
 
-## Seen but not fixed
+## Found in the scorecard and fixed
 
-- **The scorecard rewards any manager decision in some cancellation stories** (found 2026-11-30
-  with baseline A). The story script delivers the parcel after any decision, even one with no
-  time agreed, so a design that asks nobody can still pass. Baseline A, which asks nobody, passed
-  7 of the 9 cancellation tuning stories this way (runs `46590ac1`, `ecaca926`). Reported to the
-  team; not changed.
+- **Stories delivered after any manager decision** (found 2026-11-30 with baseline A, which asks
+  nobody): a reply like "send it out once you tell me a time" still delivered the parcel, so A
+  passed 7 of the 9 cancellation tuning stories (run `ecaca926`). Since app `46f1032` the delivery
+  waits for the played manager's complete decision; A's rerun passes 2 of 37 (run `87133bb0`),
+  the two it should. Six stories with a one-block manager sheet still deliver on any decision.
 
 ## Not covered yet
 
