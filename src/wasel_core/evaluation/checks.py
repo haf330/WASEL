@@ -202,10 +202,12 @@ def model_used(tried: dict) -> dict:
 
     The decision route falls back to a different model family when the first routes refuse a
     call, and plays decided by the fallback graded the wrong model. A try that records no models
-    (a scripted offline play) is not checked."""
+    (a scripted offline play) is not checked, nor a live try whose agent made no model call
+    (2026-11-30: a quiet first-delay watch closed on Delivered at no cost and was voided)."""
     used, expected = tried.get("models"), tried.get("expected_model")
     if not used or not expected:
-        if tried.get("model_attribution_required"):
+        spent = float(tried.get("agent_usd") or 0) > 0
+        if tried.get("model_attribution_required") and spent:
             return result("model_used", False, "case-agent model not recorded", gating=False)
         return result("model_used", True, "not recorded", gating=False)
     others = sorted(name for name in used if name != expected)

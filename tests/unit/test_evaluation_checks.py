@@ -281,7 +281,9 @@ def test_a_try_decided_by_the_fallback_model_is_not_counted():
     # A scripted offline play records no models: the check does not gate it.
     unrecorded = next(c for c in checks.check_try(EXPECTED, tried()) if c["check"] == "model_used")
     assert unrecorded["passed"] and not unrecorded["gating"]
-    missing_live = tried(expected_model=luna, model_attribution_required=True)
+    quiet = tried(expected_model=luna, model_attribution_required=True, agent_usd="0")
+    assert checks.not_counted(quiet, checks.check_try(EXPECTED, quiet)) == []
+    missing_live = tried(expected_model=luna, model_attribution_required=True, agent_usd="0.02")
     found = checks.check_try(EXPECTED, missing_live)
     assert checks.not_counted(missing_live, found) == ["model: case-agent model not recorded"]
 
