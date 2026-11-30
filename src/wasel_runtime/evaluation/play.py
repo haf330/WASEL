@@ -61,7 +61,9 @@ def job(story: dict, number: int, output: Path, args) -> dict:
         "simulator_settings": str(Path(args.simulator_settings).resolve()),
         "saved_order": getattr(args, "saved_order", None),
         # Loop rework (2026-11-29): play the reworked case agent instead of the investigator.
-        "case_agent": getattr(args, "case_agent", False),
+        "case_agent": getattr(args, "case_agent", False) or bool(getattr(args, "baseline", None)),
+        # Course baselines (owner, 2026-11-30): played in the case agent's slot.
+        "baseline": getattr(args, "baseline", None),
         "reader": not getattr(args, "no_reader", False),
         "langfuse": getattr(args, "langfuse", False),
     }
@@ -96,6 +98,7 @@ def one(work: dict) -> dict:
                 clock=clock,
                 on_model=record_model,
                 reader=work.get("reader", True),
+                baseline=work.get("baseline"),
             )
         coordinator = live_coordinator(
             store,
@@ -129,6 +132,7 @@ def one(work: dict) -> dict:
     # try records which models made its calls and the `model_used` check fails any other.
     if work.get("case_agent"):
         summary["models"] = dict(case_models)
+        summary["design"] = work.get("baseline") or "case-agent"
         summary["model_attribution_required"] = True
     else:
         summary["models"] = models_used(Path(work["folder"]))

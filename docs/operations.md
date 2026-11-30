@@ -86,8 +86,13 @@ See `docs/tracing.md`.
 ## Coordination scorecard
 
 The scorecard plays invented coordination stories against the case investigator or, with
-`--case-agent`, the reworked case agent.
-`wasel_runtime/evaluation/stories/` holds the 54 owner-approved benchmark stories (each with its `benchmark` block: kind, skill, must-know facts, accepted endings) (one JSON file each: the
+`--case-agent`, the reworked case agent. Course baselines (owner, 2026-11-30) play in the case
+agent's slot with `--baseline manager-first` (today's practice in plain code, no model: the record
+straight to the Branch Manager, the reply word for word to the driver, close on the record; a reply
+that is not a decision goes to staff) or `--baseline simple` (the case agent's loop, tools and
+code limits with one page of instructions, `wasel_core/coordination/baselines/simple.md`, and no
+second reader). Each try's summary names its `design`.
+`wasel_runtime/evaluation/stories/` holds the 55 owner-approved benchmark stories (each with its `benchmark` block: kind, skill, must-know facts, accepted endings) (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
 `quick_set.json`. Names, places, phones and addresses come from the shared cast in `cast.json`
 (owner, 2026-11-27). Its branches carry Talabetak's real branch names (2026-11-28); a sheet

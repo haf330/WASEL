@@ -67,6 +67,13 @@ def parser() -> argparse.ArgumentParser:
         help="play the reworked case agent (loop rework) instead of the investigator",
     )
     run.add_argument(
+        "--baseline",
+        choices=("manager-first", "simple"),
+        default=None,
+        help="play a course baseline in the case agent's slot: manager-first (today's practice, "
+        "no model) or simple (one page of instructions, no reader)",
+    )
+    run.add_argument(
         "--no-reader",
         action="store_true",
         help="with --case-agent: skip the second reader's model check (code's screen still runs)",

@@ -38,8 +38,22 @@ class CaseAgentLoop:
     saved_order_at_start = False
     version: str | None = None
 
-    def __init__(self, store, messenger, company, policy, model, *, clock, reader=None):
-        self.reader = reader
+    def __init__(
+        self,
+        store,
+        messenger,
+        company,
+        policy,
+        model,
+        *,
+        clock,
+        reader=None,
+        charter=None,
+        wake=None,
+    ):
+        # Course baselines (2026-11-30): `charter` replaces the instructions (baseline B) and
+        # `wake` replaces the model's wake (baseline A); both None plays the case agent.
+        self.reader, self.charter, self.wake_class = reader, charter, wake or CaseWake
         self.store, self.messenger, self.company = store, messenger, company
         self.policy, self.model, self.clock = policy, model, clock
         self.prompt_version = instructions_version()
@@ -89,7 +103,7 @@ class CaseAgentLoop:
                 return None
             return result.details
 
-        result = await CaseWake(
+        result = await self.wake_class(
             store=self.store,
             messenger=self.messenger,
             model=self.model,
@@ -98,6 +112,7 @@ class CaseAgentLoop:
             clock=self.clock,
             read_details=details,
             reader=self.reader,
+            charter=self.charter,
         ).run(case, wake.reason)
         status = OUTCOMES[result.outcome]
         if status != "failed" and self.store.load_case(case.merchant_id, case.case_id).is_open:

@@ -19,6 +19,7 @@ from pathlib import Path
 import httpx
 
 from wasel_core import tracing
+from wasel_core.coordination.baselines import SIMPLE, ManagerFirstWake
 from wasel_core.coordination.case_agent.plug import CaseAgentCoordinator, CaseAgentLoop
 from wasel_core.coordination.case_agent.reader import PROMPT as READER_PROMPT
 from wasel_core.coordination.case_agent.reader import Verdict
@@ -267,6 +268,7 @@ def live_case_coordinator(
     transport: httpx.AsyncBaseTransport | None = None,
     on_model: Callable[[str], None] | None = None,
     reader: bool = True,
+    baseline: str | None = None,
 ) -> CaseAgentCoordinator:
     """Today's coordinator and reply router with the case agent plugged in (story plays).
 
@@ -306,9 +308,17 @@ def live_case_coordinator(
     # Owner, 2026-11-30: "let's try one run without the reader" (code's screen still runs).
     reader = (
         LiveMessageReader(settings, allowance=ledger, transport=transport, counter=model)
-        if reader
+        if reader and baseline is None
         else None
     )
+    # Course baselines (owner, 2026-11-30): same coordinator, tools and limits; no reader.
+    swap = {}
+    if baseline == "simple":
+        swap = {"charter": SIMPLE}
+    elif baseline == "manager-first":
+        swap = {"wake": ManagerFirstWake}
+    elif baseline is not None:
+        raise ValueError(f"unknown baseline: {baseline}")
     timing = {"clock": clock} if clock else {}
     return CaseAgentCoordinator(
         store,
@@ -316,7 +326,14 @@ def live_case_coordinator(
         company,
         policy,
         lambda messenger: CaseAgentLoop(
-            store, messenger, company, policy, model, clock=clock or utc_now, reader=reader
+            store,
+            messenger,
+            company,
+            policy,
+            model,
+            clock=clock or utc_now,
+            reader=reader,
+            **swap,
         ),
         actor_reference=actor_reference,
         router=router,

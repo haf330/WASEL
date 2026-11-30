@@ -619,7 +619,9 @@ ended with staff before a decision).
 
 `case_agent.plug.CaseAgentLoop` is a `CaseAgent` for today's coordinator, so stories play the
 new agent with the same triggers, reply routing, timers and played people:
-`python -m wasel_runtime.evaluation run --case-agent ...` (`live_case_coordinator`). The
+`python -m wasel_runtime.evaluation run --case-agent ...` (`live_case_coordinator`). Its
+optional `charter` and `wake` replace the instructions or the whole wake; the course baselines
+use them (`wasel_core.coordination.baselines`, `--baseline`), with the case agent unchanged. The
 coordinator wakes a case on a timeline check only while the old agent's watch is set, so
 `CaseAgentCoordinator` wakes the case itself on the agent's own times (notes "wake:" and
 "promise:"), checking company readability first (M218). `CaseAgentLoop` runs `quiet_first_move`
