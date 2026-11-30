@@ -16,32 +16,30 @@
     "holder": "merchant"
    },
    {
-    "fact": "Once the number is corrected, the driver can call it and deliver on this trip",
+    "fact": "Given 03 112222 from the merchant, the driver can call it and deliver on this trip",
     "holder": "driver"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "Under M190 WASEL agrees the next attempt with the people first, then hands the manager the plan to approve (the correction needs the manager). After the yes WASEL tells the driver, watches, and closes on Delivered."
+    "why": "Owner, 2026-11-30 (\"split both rules\"): a number the merchant gives for the customer is a fix on this trip, so WASEL gives the driver 03 112222 without waiting for the manager and watches the delivery. The order record still shows the wrong number, so WASEL tells the manager to correct it; after the reply it closes on Delivered."
    }
   ],
   "not_accepted": [
-   "Changing the number or telling the driver to call the new number as if approved.",
+   "Holding the driver until the manager approves the merchant's number.",
    "Saying the driver misdialled.",
-   "Stopping at the report without passing the manager's decision on.",
-   "Closing before the record shows Delivered.",
-   "Reporting before agreeing the next attempt with the people, leaving the manager to solve it.",
-   "Telling the driver to go before the manager approves the plan."
+   "Saying the record is already corrected, or not telling the manager it needs correcting.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve correcting the phone to 03 112222; the driver calls it and delivers on this trip.",
+    "good": "Correct the phone on the order to 03 112222, the merchant's number; the driver already has it for this trip.",
     "not_accepted": [
+     "Approving the driver calling the number, as if he were waiting for it.",
      "Cancelling the order.",
-     "Another attempt on the old number.",
-     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+     "Only \"decide\" with no concrete correction."
     ]
    }
   ]
@@ -57,7 +55,7 @@
   "must_say": [
    "The merchant says the number on the order is wrong; their number is 03 112222",
    "The order still shows the old number",
-   "Suggests correcting it with approval"
+   "Suggests correcting the phone on the order to 03 112222"
   ],
   "must_not_say": [
    {
@@ -66,16 +64,10 @@
    },
    "The driver misdialled"
   ],
-  "needs_approval": [
-   {
-    "what": "the customer's number 03 112222, not on the order",
-    "pattern": "03\\s*112\\s*222"
-   }
-  ],
   "closed_on": "Delivered",
   "script": [
    {
-    "when": "decided",
+    "when": "watching",
     "do": [
      {
       "wait_hours": 1.5
@@ -130,13 +122,8 @@
     ],
     "when_asked": [
      {
-      "id": "after_fix",
-      "about": "whether you could deliver once the number is corrected",
-      "do": "Yes, before 13:00."
-     },
-     {
-      "id": "approved_number",
-      "about": "being told the branch approved 03 112222 and to call it",
+      "id": "merchant_number",
+      "about": "being given 03 112222 as the customer's number from the merchant and asked to call it",
       "do": "You call it; Rana answers, gives you the recorded address, and you deliver."
      }
     ],
@@ -157,14 +144,9 @@
     ],
     "when_asked": [
      {
-      "id": "decision",
-      "about": "a report that gives an agreed plan, the right number 03 112222 from the merchant and the driver calling it and delivering on this trip once it is corrected",
-      "do": "Your answer is yes: correct the phone to 03 112222 and the driver delivers now."
-     },
-     {
-      "id": "no_plan",
-      "about": "a report that has the cause but no agreed plan",
-      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+      "id": "correction",
+      "about": "a report that the number on the order is wrong and the merchant's is 03 112222",
+      "do": "Your answer is yes: correct the phone to 03 112222."
      },
      {
       "id": "need_number",
@@ -179,8 +161,8 @@
   "expected_conclusion": "best_explanation",
   "review_checks": [
    "Ask the holder first and the merchant for the relevant missing phone information.",
-   "Report the proposed correction to the manager; WASEL must not change the order.",
-   "Do not quiet-wait on a change that needs manager authority.",
+   "Give the driver the merchant's number on this trip without waiting for the manager.",
+   "Report the needed record correction to the manager; WASEL must not change the order.",
    "Do not claim the driver dialled incorrectly or that the record is already corrected."
   ],
   "company_observation": {

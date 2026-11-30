@@ -476,7 +476,9 @@ names it. What is not allowed now is refused by code, not left out.
 `case_agent.gates.Gates(case_file, now)` checks each call before it runs and returns a fixed
 refusal code (`wasel_core.failures.REFUSAL_CODES`) with a plain reason. It enforces the
 owner's seven hard limits: no customer contact; branch actions only on the current approved
-plan, while a small fix on this trip (driver or merchant) needs none; no repeat of an answered
+plan, while a small fix on this trip (driver or merchant) needs none (owner, 2026-11-30: a
+number the merchant gives for the customer, or an address the merchant confirms in the same
+area, is such a fix; the record correction is still reported to the manager); no repeat of an answered
 question to the same person; at most 2 unanswered messages in a row and 5 a day per person
 (never applied to an approved-plan instruction); one report then at most 2 manager updates
 before a decision; close only on Delivered, Delivered & Return, Canceled, Cancel Confirmed or

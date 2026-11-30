@@ -11,7 +11,9 @@ The driver recorded that the customer did not answer. What usually lies behind i
 - **The phone was off, busy or out of service.** Ask the driver what happened when they called.
 - When the label says "no answer several times", also consider the address: an incomplete or
   unclear address, the driver looking in the wrong place, or no way to reach the customer for
-  directions. Ask which part could not be found. A corrected address is the manager's.
+  directions. Ask which part could not be found. An address in another area is the manager's.
+- **The merchant offers another number for the customer.** Give it to a driver who still has
+  the parcel as a fix on this trip, as the merchant said it.
 
 Calling the customer is part of trying to deliver; it does not show the driver reached the
 address. When failed calls already explain why they did not go, whether they went changes

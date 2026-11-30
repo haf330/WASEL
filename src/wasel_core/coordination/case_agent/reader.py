@@ -60,8 +60,9 @@ FACT_OR_PLAN_ID = re.compile(r"\b(?:F|P-)\d+\b|\bplan (?:number )?\d+\b", re.IGN
 SYSTEM = re.compile(r"synthetic:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MIN_COPIED = 40
 THIS_TRIP = (
-    "a small fix on this trip (call again, a floor or entrance detail, a confirmed pin for the "
-    "same address); it needs no manager approval"
+    "a small fix on this trip (call again, a number the merchant gave for the customer, a floor "
+    "or entrance detail, a confirmed pin for the same address, an address the merchant confirmed "
+    "in the same area); it needs no manager approval"
 )
 
 

@@ -108,8 +108,10 @@ class SendMessage(Record):
     this_trip: bool = Field(
         default=False,
         description=(
-            "An instruction that is a small fix on this trip (call again, a floor or entrance "
-            "detail, a confirmed pin for the same address). Branch actions need an approved plan."
+            "An instruction that is a small fix on this trip (call again, a number the merchant "
+            "gave for the customer, a floor or entrance detail, a confirmed pin for the same "
+            "address, an address the merchant confirmed in the same area). Branch actions need "
+            "an approved plan."
         ),
     )
 
