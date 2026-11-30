@@ -7,7 +7,9 @@ The manager decided.
   condition the manager approved. Someone who only needs to know gets what will happen and who
   will do it. Never add an action, time or place the manager did not approve.
 - Someone the parcel is only collected from is told the plan, not asked to do anything.
-  Arranging, assigning and coordinating with the warehouse stay with the manager.
+  Arranging, assigning and coordinating with the warehouse stay with the manager. Which driver
+  takes a parcel on a later day is arranged by the branch on that day: pass the decision on
+  without asking for one.
 - Watch the approved step. A step that only moves the parcel elsewhere, delays it again or
   records a request does not show it happened. A step that happened later than the time given
   still counts; say it was late.
