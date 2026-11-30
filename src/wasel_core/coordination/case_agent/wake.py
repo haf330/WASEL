@@ -47,7 +47,9 @@ from wasel_core.domain.logistics import detail_label
 from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure
 
-MAX_STEPS = 8
+# Owner, 2026-11-30: 12 (was 8). In run 17f77299, 6 of 8 failures were wakes that spent their
+# turns on refusals (reader rejections, unsettable times) and ran out before setting a wake time.
+MAX_STEPS = 12
 REFUSALS_BEFORE_STAFF = 3
 MESSAGES_ALARM = 20  # plan §6 starting values, adjusted after testing
 COST_ALARM_USD = Decimal("0.30")

@@ -502,7 +502,8 @@ on an outcome step). `case_agent.people.reachable` lists who may be contacted: t
 holders with a company contact, branch staff or manager for a parcel at a branch, and the
 delivery branch's manager; never a customer.
 
-- At most 8 steps a wake; two capped wakes in a row flag the case for staff.
+- At most 12 steps a wake (8 until 2026-11-30: refusals used the turns and 6 of 8 failures in one
+  replay ran out); two capped wakes in a row flag the case for staff.
 - A refusal's reason goes back to the agent; 3 in a row flag the case.
 - An unknown tool or bad arguments go back with the error.
 - No tool chosen: asked once, then the wake ends.

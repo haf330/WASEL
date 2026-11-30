@@ -12,7 +12,7 @@ import investigation_support as tool
 import pytest
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
-from wasel_core.coordination.case_agent.wake import CaseWake, ModelTurn, ToolCall
+from wasel_core.coordination.case_agent.wake import MAX_STEPS, CaseWake, ModelTurn, ToolCall
 from wasel_core.coordination.case_file import build_case_file
 from wasel_core.coordination.messages import CaseMessenger
 from wasel_core.domain.accounts import AccountContextRequest
@@ -268,7 +268,7 @@ def test_no_tool_is_asked_once_then_the_wake_ends(h):
 
 
 def test_the_step_limit_ends_the_wake_and_twice_hands_it_to_staff(h):
-    h.model.queue(*[calls(("read_order", {}))] * 16)
+    h.model.queue(*[calls(("read_order", {}))] * 2 * MAX_STEPS)
     assert h.run().outcome == "step_cap"
     assert h.run().outcome == "staff"
     assert (
