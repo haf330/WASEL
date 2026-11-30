@@ -373,6 +373,41 @@ def speed(case, proposals, trace) -> dict:
     }
 
 
+def instructions(session: StorySession, trace, proposals) -> list[dict]:
+    """Every message the agent itself labelled an instruction (asking someone to act), and whether
+    a manager's approval stood behind it (owner, 2026-11-30, `no_change_before_approval`).
+
+    Case agent: `message_purpose` with purpose "instruct"; code lets `for_plan` name only an
+    approved current plan, so an instruction without it (a "this trip" fix) has none.
+    Investigator: a `request_call` step; approved when a report was decided before it."""
+    sent = {
+        str(message.message_id): (role, message.request.text)
+        for role, messages in session.threads()
+        for message in messages
+        if isinstance(message, OutboundMessage)
+    }
+    decided = sorted(p.decided_at for p in proposals if p.decided_at and str(p.state) in DECIDED)
+    found = []
+    for event in trace:
+        data = event.data
+        if event.kind == "message_purpose" and data.get("purpose") == "instruct":
+            role, text = sent.get(str(data.get("message_id")), (None, ""))
+            if role is not None:
+                found.append(
+                    {"to": role, "text": text, "approved": data.get("for_plan") is not None}
+                )
+        elif event.kind == "open_step" and (data.get("step") or {}).get("next") == "request_call":
+            action = data["step"].get("action") or {}
+            found.append(
+                {
+                    "to": "driver",
+                    "text": action.get("request") or "",
+                    "approved": any(at <= event.recorded_at for at in decided),
+                }
+            )
+    return found
+
+
 def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> dict:
     """A plain summary of one try: what the code checks read."""
     merchant = session.merchant
@@ -417,6 +452,8 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         "questions_before_report": dict(Counter(asked_before_report)),
         "messages_to": dict(Counter(m["to"] for m in messages)),
         "messages": messages,
+        # The full trace: `trace` above has the case agent's purpose records turned into questions.
+        "instructions": instructions(session, session.trace(), proposals),
         "reports_text": [m["text"] for m in messages if m["to"] == "branch_manager"],
         "transcript": transcript,
         "agent_usd": str(session.cost()),

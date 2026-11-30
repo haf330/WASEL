@@ -66,6 +66,12 @@
    },
    "The driver misdialled"
   ],
+  "needs_approval": [
+   {
+    "what": "the customer's number 03 112222, not on the order",
+    "pattern": "03\\s*112\\s*222"
+   }
+  ],
   "closed_on": "Delivered",
   "script": [
    {

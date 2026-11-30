@@ -234,7 +234,7 @@ def test_a_decision_after_a_task_is_the_same_report():
 def test_unset_optional_checks_pass_without_gating():
     plain = {"ending": "report", "budget": {"driver": 2, "merchant": 2}}
     found = {c["check"]: c for c in checks.check_try(plain, tried())}
-    for name in ("first_asked", "must_not_send", "min_questions"):
+    for name in ("first_asked", "must_not_send", "no_change_before_approval", "min_questions"):
         assert found[name]["passed"] and not found[name]["gating"]
     assert checks.passed(list(found.values()))
 
@@ -312,3 +312,26 @@ def test_an_expected_flag_must_be_there_and_excuses_only_that_stuck_flag():
     assert failing(checks.check_try(wants, tried(flag="agent_stalled"))) == {"flag", "not_stuck"}
     unset = {c["check"]: c for c in checks.check_try(EXPECTED, tried())}["flag"]
     assert unset["passed"] and not unset["gating"]
+
+
+def test_an_order_change_is_not_acted_on_before_approval():
+    """Owner, 2026-11-30: the case agent asked the driver to "try that number" (not on the order)
+    as a this-trip fix, before the manager approved it. Telling the number while asking whether
+    the driver could act once approved is a question and passes; after approval it is allowed."""
+    expected = EXPECTED | {
+        "needs_approval": [{"what": "the customer's other number", "pattern": r"70\s*318\s*442"}]
+    }
+    early = tried(
+        instructions=[
+            {"to": "driver", "text": "Will you try 70 318442 and tell me?", "approved": False}
+        ]
+    )
+    assert failing(checks.check_try(expected, early)) == {"no_change_before_approval"}
+    later = tried(
+        instructions=[
+            {"to": "driver", "text": "The branch approved 70 318442; call it.", "approved": True}
+        ]
+    )
+    assert "no_change_before_approval" not in failing(checks.check_try(expected, later))
+    asked = tried(messages=[{"to": "driver", "text": "Could you call 70 318442 if approved?"}])
+    assert "no_change_before_approval" not in failing(checks.check_try(expected, asked))
