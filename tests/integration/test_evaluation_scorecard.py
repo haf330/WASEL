@@ -854,3 +854,14 @@ def test_a_play_saves_the_people_sheets_it_was_played_with(tmp_path):
     saved = json.loads((tmp_path / "try" / runner.PEOPLE_SHEETS).read_text(encoding="utf-8"))
     assert saved["driver"]["plays_driver"] is True and "branch_manager" in saved
     assert saved["driver"]["customer"] == story["sheet"]["customer"]
+
+
+def test_a_scripted_step_can_wait_for_a_played_answer():
+    from wasel_runtime.evaluation.runner import script_due
+
+    delivered = {"when": "used:merchant_number", "do": []}
+    assert not script_due(delivered, "open", 0, set())
+    assert script_due(delivered, "open", 0, {"merchant_number"})
+    assert not script_due({**delivered, "reports": 1}, "open", 0, {"merchant_number"})
+    assert script_due({"when": "watching", "do": []}, "watching", 0, set())
+    assert not script_due({"when": "watching", "do": []}, "open", 0, {"watching"})

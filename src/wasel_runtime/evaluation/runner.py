@@ -253,6 +253,18 @@ async def play_story(
     return summarise(session, stop_budget_at_watch=not story["expected"].get("budget_gates", False))
 
 
+def script_due(script: dict, now: str, reports: int, used: set[str]) -> bool:
+    """Whether a story's scripted company step is due. `when` is a phase ("open", "watching",
+    "decided") or "used:<id>": a played person has given that `when_asked` answer (2026-11-30:
+    a driver who delivers on a fix WASEL gave on this trip, with no watch or report first)."""
+    when = script["when"]
+    if when.startswith("used:"):
+        happened = when.removeprefix("used:") in used
+    else:
+        happened = when == now
+    return happened and reports >= script.get("reports", 0)
+
+
 async def _play(session: StorySession, story: dict, people) -> None:
     sheet, expected = story["sheet"], story["expected"]
     await session.open_case()
@@ -266,11 +278,12 @@ async def _play(session: StorySession, story: dict, people) -> None:
         if _finished(session, expected):
             return
         reports = _reports(session)
+        used = {item["id"] for items in session.done.values() for item in items}
         script = next(
             (
                 i
                 for i, s in enumerate(expected.get("script", ()))
-                if i not in scripts_done and s["when"] == now and reports >= s.get("reports", 0)
+                if i not in scripts_done and script_due(s, now, reports, used)
             ),
             None,
         )

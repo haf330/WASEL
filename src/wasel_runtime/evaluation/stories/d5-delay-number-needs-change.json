@@ -67,10 +67,10 @@
   "closed_on": "Delivered",
   "script": [
    {
-    "when": "watching",
+    "when": "used:merchant_number",
     "do": [
      {
-      "wait_hours": 1.5
+      "wait_hours": 0.5
      },
      {
       "step": {

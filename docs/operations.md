@@ -116,7 +116,7 @@ with ids, timed `later` events and `behaviour`; code then keeps what each person
 next deadline, stopping at the story's ending. A story with a manager decision plays on through
 later reports and decisions until the case closes (owner, 2026-11-27): the latest report sets the
 phase, a played manager gives each decision on their sheet once, for the report it names, and a
-scripted step may wait for a number of reports (`"reports": 2`). System-failure stories (owner,
+scripted step may wait for a number of reports (`"reports": 2`), and `"when": "used:<id>"` waits for a played person to give that `when_asked` answer (2026-11-30). System-failure stories (owner,
 2026-11-27): `sheet.outages` lists story times (`{"from": "0 10:00", "to": "0 10:30"}`) when the
 order record (steps and details) cannot be read, and `sheet.send_failures` names people whose
 messages fail to send; a failed message never reaches the played person and is marked
