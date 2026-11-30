@@ -30,12 +30,12 @@ def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
     return hmac.compare_digest(expected, header.removeprefix("sha256="))
 
 
-def accepted(request: TextMessage, provider_reference: str) -> MessageSendResult:
+def accepted(request: TextMessage, provider_reference: str, at=None) -> MessageSendResult:
     return MessageSendResult(
         message_reference=request.message_reference,
         input_fingerprint=request.fingerprint(),
         status=MessageStatus.ACCEPTED,
-        recorded_at=utc_now(),
+        recorded_at=at or utc_now(),
         provider_reference=provider_reference,
     )
 
@@ -51,7 +51,7 @@ class LocalChannel:
         # Arabic lines; the result still describes the request as WASEL made it.
         shown = request.model_copy(update={"text": numbers_in_order(request.text)})
         self.save_sent(reference, shown)
-        return accepted(request, reference)
+        return accepted(request, reference, self.clock())
 
     def save_sent(self, provider_reference: str, request: TextMessage) -> None:
         """Keep what WASEL said, so the test chat and operations can read it back."""

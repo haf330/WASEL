@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 
 from wasel_core.domain.logistics import ParcelHolder
 from wasel_core.domain.messaging import MessageRecipient
+from wasel_runtime.channel import LocalChannel
 from wasel_runtime.operations import Operations
 
 # An invented driver holds the parcel; the simulator reaches a person holder at
@@ -43,6 +44,11 @@ class TestChat:
         if not hasattr(company, "state") or not hasattr(company, "coordination"):
             raise ValueError("The test chat needs the simulated company.")
         self.service, self.channel, self.company = service, channel, company
+        # Owner, 2026-11-30: chats on the shop time that +1 hour and +1 day move, like the
+        # company and the agent's cases, so a chat never says a day earlier than the shop.
+        self.shop_time = isinstance(channel, LocalChannel)
+        if self.shop_time:
+            channel.clock = service.clock
         self.operations = Operations(service)
         self._typed: list[dict] = []
         self._lock = threading.Lock()
@@ -67,9 +73,8 @@ class TestChat:
 
     def typed(self, sender: str, text: str) -> None:
         with self._lock:
-            # The saved channel's clock (wall time), like WASEL's sent messages: the simulator
-            # clock may run ahead, which put typed words out of order and kept them past Start
-            # fresh.
+            # The saved channel's clock, like WASEL's sent messages, so the two stay in order
+            # and Start fresh hides both (with `serve`, this is the shop time).
             at = getattr(self.channel, "clock", lambda: datetime.now(UTC))()
             self._typed.append({"sender": sender, "text": text, "at": at})
 
@@ -101,7 +106,9 @@ class TestChat:
         found = self._state(sender)
         if shop is None:
             return found
-        start = datetime.fromisoformat(since) if since else None
+        # Chat messages carry the shop time, so they are compared with the lease's shop time.
+        mark = sim_since if self.shop_time and sim_since else since
+        start = datetime.fromisoformat(mark) if mark else None
 
         def recent(entries):
             return [e for e in entries if start is None or datetime.fromisoformat(e["at"]) >= start]

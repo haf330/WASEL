@@ -3,6 +3,7 @@ and the playground's own shop per grader. Scripted model answers, the local simu
 SQLite; no model or provider calls."""
 
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -349,7 +350,16 @@ def test_start_fresh_hides_words_typed_after_the_clock_moved_ahead(simulator_set
     event = {"sender": shop.owner, "message_id": "m1", "kind": "text", "text": "hello"}
     local.post("/test-chat/event" + query, json=event, headers=headers)
     params = {"sender": shop.owner, "shop": shop.merchant_id}
-    assert local.get("/test-chat/state", params=params).json()["threads"][0]["messages"]
+    menu = {"sender": shop.owner, "message_id": "m2", "kind": "menu", "menu": "order"}
+    local.post("/test-chat/event" + query, json=menu, headers=headers)
+    view = local.get("/test-chat/state", params=params).json()
+    messages = view["threads"][0]["messages"]
+    assert {m["who"] for m in messages} == {"person", "wasel"}
+    assert view["agent"]["awaited"] == ["Shop owner"]  # an open order chat waits on the owner
+    # Owner, 2026-11-30: typed and sent messages are both on the shop time, a day ahead.
+    shop_now = datetime.fromisoformat(view["panel"]["simulator_time"])
+    for message in messages:
+        assert abs(datetime.fromisoformat(message["at"]) - shop_now) < timedelta(minutes=5)
     assert local.post("/operations/playground/fresh" + query, headers=headers).is_success
     view = local.get("/test-chat/state", params=params).json()
     assert view["threads"][0]["messages"] == []

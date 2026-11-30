@@ -263,7 +263,8 @@ def agent_status(chat, shop: Shop, cast: list[tuple[str, str | None]]) -> dict:
     running turn while one is held, or a due check on one of the shop's open cases (a wake is
     saved as due before it runs and resolved after). A check due later does not count, so a
     quiet "wait" or "watch" decision reads as done. `awaited` uses the case page's own
-    "Waiting on" list, so a closing "thanks" does not ask the player to reply. Read-only."""
+    "Waiting on" list, so a closing "thanks" does not ask the player to reply, plus the shop
+    owner while an order chat is open. Read-only."""
     from wasel_runtime.case_views import case_views
 
     service = chat.service
@@ -290,7 +291,13 @@ def agent_status(chat, shop: Shop, cast: list[tuple[str, str | None]]) -> dict:
             due = service.coordinator.store.due_work(service.clock())
             busy = any(case.merchant_id == shop.merchant_id for _, case in due)
         rows = case_views(service)
-    return {"busy": busy, "awaited": awaited_roles(rows, orders)}
+    awaited = awaited_roles(rows, orders)
+    # The order chat (a new order, a pickup, a change) is a conversation, not a case: while one
+    # is open with the shop owner, the agent's last question there waits for them.
+    owner = MessageRecipient(channel="whatsapp", recipient_reference=shop.owner)
+    if service.memory.active(owner) is not None and "Shop owner" not in awaited:
+        awaited = sorted([*awaited, "Shop owner"])
+    return {"busy": busy, "awaited": awaited}
 
 
 def awaited_roles(rows, orders) -> list[str]:

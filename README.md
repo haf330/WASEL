@@ -75,7 +75,9 @@ move** says what to do next and offers reply ideas that fill the message box for
 you can also write anything. While the agent still has work for your shop, Your move says it
 is deciding; when it decides quietly (to wait or watch the company record) the page says so
 and suggests moving the shop's time. The chat waiting for you shows **Your turn**, only when
-the agent's case is waiting on that person (a closing "thanks" needs no reply). Each chapter has an
+the agent's case is waiting on that person, or the shop owner while an order chat is open (a
+closing "thanks" needs no reply). Chat messages and case pages show the shop time, the same
+clock **+1 hour** and **+1 day** move. Each chapter has an
 optional twist to try, and a finished chapter shows what happened with a link to its case.
 Under the chapters, the **More situations** menu offers eight more starts, each a different company
 record with September's real reason labels: four delays (wrong number, "I never ordered

@@ -306,7 +306,9 @@ def serve(settings, args) -> int:
             people = ", ".join(channel.people.by_person)
             log.info("WhatsApp test bridge on; phones play: %s", people)
         else:
-            channel = LocalChannel(database)
+            # Sent messages and their receipts on the service's clock, which in simulator mode
+            # is the shop time that +1 hour and +1 day move (owner, 2026-11-30).
+            channel = LocalChannel(database, clock=lambda: service.clock())
         service = Service(
             settings,
             endpoint=endpoint,
