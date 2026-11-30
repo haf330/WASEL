@@ -168,6 +168,17 @@ def _role_name(role) -> str:
     return ROLE_NAMES.get(getattr(role, "value", role), str(role))
 
 
+def _record_names(history) -> dict[str, str]:
+    """Contact reference -> the name the company record gives that holder."""
+    names = {}
+    for step in history.steps:
+        if step.holder.kind == "person" and step.holder.display_name:
+            contact = history.holder_contact(step.sequence)
+            if contact is not None:
+                names[contact.recipient_reference] = step.holder.display_name
+    return names
+
+
 def _holder(step) -> str:
     holder = step.holder
     return holder.display_name or holder.reference or holder.kind
@@ -199,9 +210,16 @@ def build_case_file(
     by_number = dict(enumerate(messages, start=1))
     threads = {tid: store.load_thread(tid) for tid in participants}
 
+    names = _record_names(history)
+
+    def label(role, reference) -> str:
+        # Owner, 2026-11-30: the agent sees people "as if this was the real system": a holder
+        # in the company record by that name, otherwise by their contact.
+        name = names.get(reference)
+        return f"{_role_name(role)} {name}" if name else f"{_role_name(role)} ({reference})"
+
     def who(thread_id) -> str:
-        role = _role_name(participants[thread_id].role)
-        return f"{role} ({threads[thread_id].recipient.recipient_reference})"
+        return label(participants[thread_id].role, threads[thread_id].recipient.recipient_reference)
 
     def sent_at(message) -> datetime:
         return message.received_at if isinstance(message, InboundMessage) else message.claimed_at
@@ -336,7 +354,7 @@ def build_case_file(
         people.append(
             Person(
                 id=recipient.recipient_reference,
-                who=f"{_role_name(role)} ({recipient.recipient_reference})",
+                who=label(role, recipient.recipient_reference),
                 role=_role_name(role),
                 language=None,
                 state="not_contacted",

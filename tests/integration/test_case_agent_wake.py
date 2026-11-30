@@ -835,3 +835,12 @@ def test_a_merchant_already_in_the_case_is_the_only_merchant_offered(h):
     )
     merchants = [p.id for p in h.file().people if p.role == "merchant"]
     assert merchants == ["synthetic:rejecting-merchant"]
+
+
+def test_a_holder_is_shown_under_the_company_record_name(h):
+    # Owner, 2026-11-30: the agent sees people "as if this was the real system".
+    file = h.file()
+    holder = next(s.holder for s in reversed(file.steps) if s.holder and "branch" not in s.holder)
+    driver = next(p for p in file.people if p.role == "driver")
+    assert driver.who == f"driver {holder}" and "(" not in driver.who
+    assert driver.id.startswith("synthetic:")

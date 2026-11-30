@@ -593,6 +593,11 @@ A quote that is not in the message it names (`record_fact`, `record_decision`,
 `watch_promise`) is refused with that message's exact words, so the agent can copy them
 (2026-11-30: one wake ran out of steps repeating a paraphrase).
 
+People in the case file are shown under the name the company record gives a holder when their
+contact is that holder's contact ("driver Hassan Zein"), otherwise by role and contact; tools
+still name them by contact (owner, 2026-11-30: "as if this was the real system"). Before this,
+"send it with Hassan" left the agent and the reader unsure who the driver was.
+
 ### Story plays with the reworked agent (2026-11-29)
 
 `case_agent.plug.CaseAgentLoop` is a `CaseAgent` for today's coordinator, so stories play the
