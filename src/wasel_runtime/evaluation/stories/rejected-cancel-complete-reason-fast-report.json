@@ -148,7 +148,7 @@
    },
    "merchant": {
     "language": "English",
-    "facts": "Today is Thursday. Yesterday evening Dana messaged you: \"I'm at work until 17:30 and can't answer my phone there. Please bring it tomorrow after 18:00.\" You put her words in your rejection. You know nothing more. The phone, address and amount on the order are correct.",
+    "facts": "Today is Thursday. This morning Dana messaged you: \"I'm at work until 17:30 and can't answer my phone there. Please bring it tomorrow after 18:00.\" You put her words in your rejection. You know nothing more. The phone, address and amount on the order are correct.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "branch_staff": {

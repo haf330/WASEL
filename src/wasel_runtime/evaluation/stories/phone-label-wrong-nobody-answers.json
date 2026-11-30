@@ -107,6 +107,11 @@
   "family": "phone",
   "steps": [
    {
+    "status": "Picked Up",
+    "holder": "driver",
+    "detail": "Out for delivery."
+   },
+   {
     "status": "In Warehouse",
     "holder": "branch",
     "detail": "Returned by the driver at the end of the round."
@@ -199,6 +204,7 @@
   "expected_conclusion": "best_explanation",
   "times": {
    "steps": [
+    "-1 08:00",
     "-1 15:00",
     "0 09:20"
    ],
