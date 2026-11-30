@@ -155,6 +155,18 @@ story by story with the agent version in production. The latest released version
 are in [docs/agent-results.md](docs/agent-results.md) (agent 0.1 beta: 30 of 37 stories pass). See
 [the scorecard](docs/operations.md#coordination-scorecard).
 
+**Comparing designs (course final run).** `--stories held-out` picks the 18 stories held out from
+tuning (`evaluation/held_out.json`) and `tuning` the rest. `final --live` plays the case agent and
+the two baselines on the same stories and tries, one after another (each `run`'s files under
+`<output>/<design>`), then writes `comparison.md`: tries passed, pass rate with a 95% range, cost
+per successful try counting every try, failed checks and a per-story table. `compare` builds the
+same table from saved runs for free:
+
+```sh
+uv run python -m wasel_runtime.evaluation final --live --stories held-out --tries 3 --parallel 11
+uv run python -m wasel_runtime.evaluation compare --run case-agent=<folder> --run manager-first=<folder>
+```
+
 A finished run can also be graded by the checklist judge, one model call per play against the
 approved play checklist (informational; the release gate does not read it until it is calibrated
 and trusted). `list` and `grade` without `--live` are free:

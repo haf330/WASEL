@@ -2,6 +2,8 @@
 
     python -m wasel_runtime.evaluation list --stories quick --tries 3
     python -m wasel_runtime.evaluation run --stories quick --tries 3 --live [--grade]
+    python -m wasel_runtime.evaluation final --live [--stories held-out] [--tries 3] [--parallel 11]
+    python -m wasel_runtime.evaluation compare --run LABEL=FOLDER --run LABEL=FOLDER [--output DIR]
 
 `list` makes no calls. `run --live` makes PAID model calls (the agent and the model-played
 people; with `--grade` also the wording grader) on invented stories and their own simulated
@@ -34,9 +36,13 @@ GRADE_ESTIMATE_USD = "0.01"
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description="WASEL coordination scorecard")
     commands = cli.add_subparsers(dest="command", required=True)
-    for name in ("list", "run"):
+    for name in ("list", "run", "final"):
         command = commands.add_parser(name)
-        command.add_argument("--stories", default="quick", help="'quick', 'all' or a comma list")
+        command.add_argument(
+            "--stories",
+            default="held-out" if name == "final" else "quick",
+            help="'quick', 'all', 'held-out', 'tuning' or a comma list",
+        )
         command.add_argument("--tries", type=int, default=3)
         command.add_argument("--grade", action="store_true", help="grade each message (PAID)")
         command.add_argument(
@@ -48,57 +54,76 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--story-folder", type=Path, default=None, help="read stories from this folder"
         )
-    run = commands.choices["run"]
-    run.add_argument("--live", action="store_true", help="required: the run makes PAID calls")
-    run.add_argument("--allow-draft", action="store_true", help="play unapproved endings")
-    run.add_argument("--output", type=Path)
-    run.add_argument(
-        "--saved-order",
-        nargs="?",
-        const="on-read",
-        choices=("on-read", "at-start"),
-        default=None,
-        help="experiment: WASEL's saved order from the sheet, in the agent's order-details "
-        "read (on-read) or also in its opening view (at-start); default off",
+    for run in (commands.choices["run"], commands.choices["final"]):
+        run.add_argument("--live", action="store_true", help="required: the run makes PAID calls")
+        run.add_argument("--allow-draft", action="store_true", help="play unapproved endings")
+        run.add_argument("--output", type=Path)
+        run.add_argument(
+            "--saved-order",
+            nargs="?",
+            const="on-read",
+            choices=("on-read", "at-start"),
+            default=None,
+            help="experiment: WASEL's saved order from the sheet, in the agent's order-details "
+            "read (on-read) or also in its opening view (at-start); default off",
+        )
+        run.add_argument(
+            "--case-agent",
+            action="store_true",
+            help="play the reworked case agent (loop rework) instead of the investigator",
+        )
+        run.add_argument(
+            "--baseline",
+            choices=("manager-first", "simple"),
+            default=None,
+            help="play a course baseline in the case agent's slot: manager-first (today's "
+            "practice, no model) or simple (one page of instructions, no reader)",
+        )
+        run.add_argument(
+            "--no-reader",
+            action="store_true",
+            help="with --case-agent: skip the second reader's model check "
+            "(code's screen still runs)",
+        )
+        run.add_argument("--simulator-settings", type=Path, default=Path("examples/demo.toml"))
+        run.add_argument(
+            "--agent-settings", type=Path, default=Path("examples/coordination-decision.toml")
+        )
+        # AV5: the invented people play on their own model settings, not the agent's.
+        run.add_argument(
+            "--people-settings", type=Path, default=Path("examples/scorecard-people.toml")
+        )
+        # AV4: tries played side by side, each in its own process; 1 plays them one by one.
+        run.add_argument("--parallel", type=int, default=4, help="tries played at once (default 4)")
+        run.add_argument(
+            "--grader-settings", type=Path, default=Path("examples/scorecard-grader.toml")
+        )
+        run.add_argument("--env-file", type=Path, default=Path(".env"))
+        run.add_argument(
+            "--langfuse",
+            action="store_true",
+            help="also send this run's traces to Langfuse (off by default: free-plan limit)",
+        )
+        run.add_argument(
+            "--settings",
+            type=Path,
+            default=Path("examples/demo.toml"),
+            help="service settings whose application database keeps the run's results",
+        )
+    commands.choices["final"].add_argument(
+        "--designs",
+        default="case-agent,manager-first,simple",
+        help="designs to play and compare: case-agent, manager-first, simple, investigator",
     )
-    run.add_argument(
-        "--case-agent",
-        action="store_true",
-        help="play the reworked case agent (loop rework) instead of the investigator",
+    compare_runs = commands.add_parser("compare", help="one table from several saved runs")
+    compare_runs.add_argument(
+        "--run",
+        action="append",
+        required=True,
+        metavar="LABEL=FOLDER",
+        help="a design's label and the run folder holding its results.json; repeat per design",
     )
-    run.add_argument(
-        "--baseline",
-        choices=("manager-first", "simple"),
-        default=None,
-        help="play a course baseline in the case agent's slot: manager-first (today's practice, "
-        "no model) or simple (one page of instructions, no reader)",
-    )
-    run.add_argument(
-        "--no-reader",
-        action="store_true",
-        help="with --case-agent: skip the second reader's model check (code's screen still runs)",
-    )
-    run.add_argument("--simulator-settings", type=Path, default=Path("examples/demo.toml"))
-    run.add_argument(
-        "--agent-settings", type=Path, default=Path("examples/coordination-decision.toml")
-    )
-    # AV5: the invented people play on their own model settings, not the agent's.
-    run.add_argument("--people-settings", type=Path, default=Path("examples/scorecard-people.toml"))
-    # AV4: tries played side by side, each in its own process; 1 plays them one by one.
-    run.add_argument("--parallel", type=int, default=4, help="tries played at once (default 4)")
-    run.add_argument("--grader-settings", type=Path, default=Path("examples/scorecard-grader.toml"))
-    run.add_argument("--env-file", type=Path, default=Path(".env"))
-    run.add_argument(
-        "--langfuse",
-        action="store_true",
-        help="also send this run's traces to Langfuse (off by default: free-plan limit)",
-    )
-    run.add_argument(
-        "--settings",
-        type=Path,
-        default=Path("examples/demo.toml"),
-        help="service settings whose application database keeps the run's results",
-    )
+    compare_runs.add_argument("--output", type=Path, help="write comparison.md and .json here")
     return cli
 
 
@@ -310,8 +335,77 @@ def _run(stories, args) -> int:
     return 0
 
 
+# Course final run (owner, 2026-11-30): each design's switches in the scorecard's agent slot.
+DESIGNS = {
+    "case-agent": {"case_agent": True, "baseline": None},
+    "manager-first": {"case_agent": False, "baseline": "manager-first"},
+    "simple": {"case_agent": False, "baseline": "simple"},
+    "investigator": {"case_agent": False, "baseline": None},
+}
+
+
+def _write_comparison(runs: dict[str, Path], output: Path | None) -> Path | None:
+    from wasel_runtime.evaluation import compare
+    from wasel_runtime.spaces import CHECK_NAMES
+
+    try:
+        compared = compare.compare({label: compare.load(folder) for label, folder in runs.items()})
+    except (OSError, ValueError, KeyError) as error:
+        raise SystemExit(f"Cannot compare: {error}") from None
+    text = compare.render(compared, CHECK_NAMES)
+    if output is None:
+        print(text)
+        return None
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "comparison.md").write_text(text, encoding="utf-8")
+    (output / "comparison.json").write_text(
+        json.dumps({"runs": {k: str(v) for k, v in runs.items()}, "designs": compared}, indent=1)
+        + "\n",
+        encoding="utf-8",
+    )
+    return output / "comparison.md"
+
+
+def _compare(args) -> int:
+    runs = {}
+    for item in args.run:
+        label, sep, folder = item.partition("=")
+        if not sep or not label or not folder:
+            raise SystemExit(f"--run needs LABEL=FOLDER, got {item!r}")
+        runs[label] = Path(folder)
+    written = _write_comparison(runs, args.output)
+    if written:
+        print(f"Comparison: {written}")
+    return 0
+
+
+def _final(stories, args) -> int:
+    """Play each design on the same stories and tries, one after another, then compare them."""
+    designs = [d.strip() for d in args.designs.split(",") if d.strip()]
+    unknown = [d for d in designs if d not in DESIGNS]
+    if unknown or not designs:
+        raise SystemExit(f"Unknown designs: {', '.join(unknown)}; choose from {', '.join(DESIGNS)}")
+    if not args.live:
+        raise SystemExit("A final run makes paid calls for every design: add --live to confirm.")
+    output = args.output or Path("data/evaluation") / (
+        "final-" + datetime.now().strftime("%Y%m%dT%H%M%S")
+    )
+    runs = {}
+    for design in designs:
+        print(f"== {design}", flush=True)
+        _run(
+            stories,
+            argparse.Namespace(**(vars(args) | DESIGNS[design] | {"output": output / design})),
+        )
+        runs[design] = output / design
+    print(f"Comparison: {_write_comparison(runs, output)}")
+    return 0
+
+
 def main(argv=None) -> int:
     args = parser().parse_args(argv)
+    if args.command == "compare":
+        return _compare(args)
     try:
         stories = (
             runner.load_stories(args.stories, args.story_folder)
@@ -321,7 +415,9 @@ def main(argv=None) -> int:
         stories = variants.expand(stories, args.variants)
     except ValueError as error:
         raise SystemExit(str(error)) from None
-    return _list(stories, args) if args.command == "list" else _run(stories, args)
+    if args.command == "list":
+        return _list(stories, args)
+    return _final(stories, args) if args.command == "final" else _run(stories, args)
 
 
 if __name__ == "__main__":

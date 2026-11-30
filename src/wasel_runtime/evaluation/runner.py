@@ -23,6 +23,14 @@ from wasel_runtime.evaluation.session import StorySession
 
 STORIES = Path(str(resources.files("wasel_runtime.evaluation") / "stories"))
 QUICK = STORIES / "quick_set.json"
+HELD_OUT = Path(str(resources.files("wasel_runtime.evaluation") / "held_out.json"))
+
+
+def held_out() -> list[str]:
+    """The approved stories held out from tuning (`held_out.json`), played only to judge."""
+    return json.loads(HELD_OUT.read_text(encoding="utf-8"))["stories"]
+
+
 MAX_ROUNDS = 30
 ENDINGS = {
     "report",
@@ -55,6 +63,10 @@ def load_stories(names: str = "all", folder: Path = STORIES) -> list[dict]:
         return list(stories.values())
     if names == "variants":
         return variants.specific_stories(stories)
+    # Course final run (owner, 2026-11-30): the held-out stories judge finished work only.
+    if names in ("held-out", "tuning"):
+        held = set(held_out())
+        return [s for name, s in stories.items() if (name in held) == (names == "held-out")]
     quick = folder / QUICK.name
     wanted = json.loads(quick.read_text(encoding="utf-8")) if names == "quick" else names.split(",")
     missing = [n for n in wanted if variants.split(n)[0] not in stories]

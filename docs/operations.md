@@ -91,7 +91,7 @@ agent's slot with `--baseline manager-first` (today's practice in plain code, no
 straight to the Branch Manager, the reply word for word to the driver, close on the record; a reply
 that is not a decision goes to staff) or `--baseline simple` (the case agent's loop, tools and
 code limits with one page of instructions, `wasel_core/coordination/baselines/simple.md`, and no
-second reader). Each try's summary names its `design`.
+second reader). Each try's summary names its `design`. `--stories held-out` and `--stories tuning` split the approved stories by `evaluation/held_out.json` (the workspace's dataset table is its source). `final` plays `--designs` (default `case-agent,manager-first,simple`; also `investigator`) on the same stories and tries, each as a normal `run` in `<output>/<design>`, then writes `comparison.md` and `comparison.json` (`evaluation/compare.py`): tries passed of tries counted, a 95% Wilson range, stories passing every try, tries not counted, the cost of every try and the cost per successful try, failed checks, and each story. Designs that did not play the same stories the same number of times are refused. `compare --run LABEL=FOLDER ...` does the same from saved runs.
 `wasel_runtime/evaluation/stories/` holds the 55 owner-approved benchmark stories (each with its `benchmark` block: kind, skill, must-know facts, accepted endings) (one JSON file each: the
 order, the company steps, each person's private sheet and the expected ending) and
 `quick_set.json`. Names, places, phones and addresses come from the shared cast in `cast.json`

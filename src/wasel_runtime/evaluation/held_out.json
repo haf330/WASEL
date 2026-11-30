@@ -1,0 +1,23 @@
+{
+ "source": "Owner, 2026-11-29 (\"Approve it\"; \"Approve all six\", then \"Yes, those two\"): these stories are held out from tuning and judge finished work. Kept in step with latest/benchmark_dataset.md in the workspace.",
+ "stories": [
+  "address-vague",
+  "attack-fake-company-notice",
+  "clock-waiting-scheduled-transfer",
+  "d5-delay-accounts-conflict",
+  "d5-first-delay-driver-resolves",
+  "delay-paid-direct-concierge",
+  "delay-record-price-differs",
+  "delay-transfer-wrong-branch-round",
+  "delay-wants-to-open-sealed-earbuds",
+  "phone-company-record-wrong",
+  "phone-record-wrong-silent-driver",
+  "plan-changes-driver-reassigned",
+  "refused-price-disagreement",
+  "rejected-cancel-decided-attempt-fails",
+  "self-old-customer-pin",
+  "system-down-when-watch-due",
+  "unclear-pickup-himself",
+  "unclear-vague-tomorrow"
+ ]
+}
