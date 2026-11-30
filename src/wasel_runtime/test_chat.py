@@ -206,9 +206,10 @@ class TestChat:
             if not 0 < hours <= MAX_HOURS:
                 raise ValueError(f"Move the clock by more than 0 and at most {MAX_HOURS} hours.")
             self.company.state.advance(int(timedelta(hours=hours).total_seconds()))
-            due = self.service.runtime.run_due()
-            timed = "1 timed action" if due == 1 else f"{due} timed actions"
-            return f"Shop time moved {hours:g} h; {timed} ran. " + self._run_now()
+            # The count is order-chat timers only, so it is not shown: it said "0" while the
+            # agent's case checks ran (owner, 2026-11-30).
+            self.service.runtime.run_due()
+            return f"Shop time moved {hours:g} h. " + self._run_now()
         if action == "website_order":
             merchant = self._merchant(values)
             number = self.company.state.add_portal_order(merchant)

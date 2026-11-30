@@ -292,9 +292,12 @@ def mark_delivered(chat, shop: Shop, number: str) -> dict:
     if not drivers:
         raise ValueError(f"No driver has carried order {short(number)} yet.")
     branch = next((s["branch_id"] for s in reversed(steps) if s.get("branch_id")), None)
-    chat.company.coordination.add_step(
-        number, "Delivered", holder=ParcelHolder.model_validate(drivers[-1]), branch_id=branch
-    )
+    driver = ParcelHolder.model_validate(drivers[-1])
+    # In September's moves Delivered only follows Picked Up or Delayed; an order elsewhere (a
+    # cancel request that was not confirmed, back in the warehouse) is picked up again first.
+    if steps and steps[-1]["status"] not in DELIVERABLE:
+        chat.company.coordination.add_step(number, "Picked Up", holder=driver, branch_id=branch)
+    chat.company.coordination.add_step(number, "Delivered", holder=driver, branch_id=branch)
     done = chat.control("run_now", {})
     return {"result": f"The company recorded order {short(number)} as Delivered. {done}"}
 
@@ -534,6 +537,7 @@ BEIRUT = ZoneInfo("Asia/Beirut")
 BACKGROUND_KEY = "playground_background_at"
 WORKING_HOURS = (8, 21)
 FINAL = {"Delivered", "Paid", "Returned"}
+DELIVERABLE = {"Picked Up", "Delayed"}  # the steps Delivered follows in September's moves
 # (status now, hours it lasts, [(next status, chance)])
 MOVES = {
     "In Warehouse": (1.5, [("Picked Up", 0.86), ("Transfer", 0.14)]),

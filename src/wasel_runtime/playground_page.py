@@ -767,8 +767,10 @@ function journey(changed) {
     mark = "clock"; nudge = true; }
   else { hint = "Nothing is waiting for you. Press Handle now, +1 hour or +1 day to see what "
     + "happens next."; mark = "clock"; nudge = true; }
+  // Only this chapter's orders (named in its events), not ones left from earlier chapters.
+  const named = new Set((d ? d.events : []).flatMap(e => e.text.match(/#\\d+/g) || []));
   if (playing && !thinking && !role && !flagged && J.chapter !== "order"
-      && view.company_orders.some(o => o.status
+      && view.company_orders.some(o => named.has(o.short) && o.status
       && !FINAL.includes(o.status)))
     hint += " Delivered? Press Mark delivered under Your shop's orders.";
   if (role) mark = ROLE_ICON[role] || mark;

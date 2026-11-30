@@ -590,3 +590,20 @@ def test_a_grader_can_record_the_delivery_of_their_own_order(company_service):
     assert steps[-1]["holder"] == steps[-2]["holder"] and steps[-1]["branch_id"]
     with pytest.raises(ValueError, match="already Delivered"):
         playground.mark_delivered(chat, shop, number)
+
+
+def test_a_refused_cancel_is_picked_up_again_before_it_is_delivered(company_service):
+    """In September's moves Delivered only follows Picked Up or Delayed, so marking a refused
+    cancel delivered records the driver picking it up again first (owner, 2026-11-30)."""
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    number = playground.scenario(chat, shop, "cancel")["number"]
+    playground.mark_delivered(chat, shop, number)
+    with chat.company.state.transaction() as con:
+        rows = con.execute(
+            "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence", (number,)
+        )
+        steps = [json.loads(r["payload"]) for r in rows]
+    assert [s["status"] for s in steps][-3:] == ["Request Cancel", "Picked Up", "Delivered"]
+    driver = steps[1]["holder"]  # the driver of yesterday's attempt
+    assert steps[-2]["holder"] == steps[-1]["holder"] == driver
