@@ -217,6 +217,68 @@ def test_return_custody_closes_only_a_newly_executed_return_plan(
     assert h.run().outcome == outcome
 
 
+@pytest.mark.parametrize(
+    ("later_state", "later_return", "outcome"),
+    [
+        (None, False, "closed"),  # a later report still waits for the manager
+        (ProposalState.APPROVED, False, "waiting"),  # the manager later approved something else
+        (ProposalState.CHANGED, False, "waiting"),
+    ],
+)
+def test_a_later_waiting_report_does_not_undo_an_approved_return(
+    h, later_state, later_return, outcome
+):
+    """Run a9faf8ad (2026-11-30): a second report after an approved return blocked the close on
+    In Return. The newest decided plan counts; one still waiting does not."""
+    current = asyncio.run(h.history()).current_step
+    now = h.company.state.now()
+
+    def plan(text, merchant_return):
+        proposal = h.store.save_proposal(
+            tool.MERCHANT,
+            CaseProposal(
+                case_id=h.case.case_id,
+                text=text,
+                what_happened="The shop packed the wrong item.",
+                proposed_solution=text,
+                claim_ids=(),
+                created_at=now,
+            ),
+        )
+        h.store.trace(
+            h.case,
+            "plan_reported",
+            now,
+            proposal=str(proposal.proposal_id),
+            merchant_return=merchant_return,
+        )
+        return proposal
+
+    def decide(proposal, state):
+        h.store.decide_proposal(
+            tool.MERCHANT,
+            proposal.proposal_id,
+            state=state,
+            decided_by="branch_manager",
+            decision_message_id=None,
+            decision_words="Yes.",
+            decided_at_step=current.sequence,
+            at=now,
+            heard_by_phone=True,
+            recorded_by="Test staff",
+        )
+
+    decide(plan("Return the parcel to the merchant.", True), ProposalState.APPROVED)
+    later = plan("Send it out again tomorrow.", later_return)
+    if later_state is not None:
+        decide(later, later_state)
+    returned = h.company.coordination.add_step(
+        h.number, "In Return", holder=current.holder, detail="On the way back."
+    )
+    h.model.queue(calls(("close_case", {"step": returned.sequence})), calls(WAIT))
+    assert h.run().outcome == outcome
+
+
 def test_the_people_the_case_may_contact_are_listed_before_anyone_is_messaged(h):
     roles = {p.role: p.state for p in h.file().people}
     assert roles == {

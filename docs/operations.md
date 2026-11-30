@@ -163,7 +163,8 @@ With `--case-agent`, delivered messages marked as questions count toward the sco
 promise check starts the story's watching phase. Each live try must record its decision model.
 A fallback to a different model makes the try not counted. A watched branch handover can close a
 clock case on a new driver pickup. An approved merchant return can close on a new
-`In Return` step or a `Picked Up` record with `In Return` detail. The scorecard preserves
+`In Return` step or a `Picked Up` record with `In Return` detail, when it is the newest decided plan (a later report still waiting does not
+block it). The scorecard preserves
 the raw status and detail in its summary.
 The case agent matches a manager decision to a delivered report or follow-up for the current
 plan. Reused replies and quotes pointing to an earlier plan leave the current plan pending.

@@ -11,5 +11,6 @@ A driver recorded a delay, or the parcel has had no new step for too long.
 - Report to the manager when the case needs them: an order change, a conflict nobody reachable
   can settle, someone who cannot or will not act, silence that runs past your reminder, or a new
   delay after an agreed step.
+  After the manager decides, the stage guide below says when to go back to them.
 - A long wait alone does not show the cause, blame or a loss. Ask where the parcel is and what
   is holding its next step.

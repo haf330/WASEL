@@ -162,9 +162,13 @@ class CaseWake:
         proposals = self.store.case_proposals(case.merchant_id, case.case_id)
         events = self._events(case)
         if current.status == "In Return" or detail == "In Return":
-            if not proposals:
+            # The newest decided plan; a later report still waiting does not undo it.
+            decided = [
+                p for p in proposals if p.state in (ProposalState.APPROVED, ProposalState.CHANGED)
+            ]
+            if not decided:
                 return None
-            plan = proposals[-1]
+            plan = decided[-1]
             if (
                 plan.state == ProposalState.APPROVED
                 and plan.decided_at_step is not None

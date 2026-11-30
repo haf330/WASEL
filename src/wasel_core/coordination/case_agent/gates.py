@@ -309,6 +309,7 @@ class Gates:
             return refuse(
                 "close_without_outcome",
                 f"Step {call.step} does not show how the case ended; close only on "
-                f"{', '.join(OUTCOMES)}.",
+                f"{', '.join(OUTCOMES)}. A new In Return step after the decision also closes an "
+                "approved return to the merchant.",
             )
         return None
