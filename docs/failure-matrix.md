@@ -30,7 +30,7 @@ harder version was also checked).
 - **The scorecard rewards any manager decision in some cancellation stories** (found 2026-11-30
   with baseline A). The story script delivers the parcel after any decision, even one with no
   time agreed, so a design that asks nobody can still pass. Baseline A, which asks nobody, passed
-  7 of the 12 cancellation tuning stories this way (runs `46590ac1`, `ecaca926`). Reported to the
+  7 of the 9 cancellation tuning stories this way (runs `46590ac1`, `ecaca926`). Reported to the
   team; not changed.
 
 ## Not covered yet
