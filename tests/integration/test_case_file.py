@@ -177,6 +177,11 @@ def test_a_pending_plan_goes_out_of_date_when_the_record_moves(tmp_path):
     play.company.coordination.add_step(play.number, "In Warehouse", holder=tool.HOLDERS["line"])
     plan = built(play).plans[0]
     assert plan.state == "out_of_date" and plan.changed_since[0].endswith("In Warehouse")
+    # Tuning run 3 (2026-11-30): telling the manager what changed brings the plan up to date.
+    case = play.store.load_case(tool.MERCHANT, play.case_id)
+    play.company.state.advance(60)
+    play.store.trace(case, "manager_update", play.company.state.now(), plan=1, why="moved")
+    assert built(play).plans[0].state == "proposed"
 
 
 def test_what_changed_since_the_last_wake(tmp_path):

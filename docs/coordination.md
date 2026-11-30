@@ -578,6 +578,12 @@ never answered: `wake_me` on a reply alone now also wakes the case after the pol
 hours (2), in working time. `run --case-agent --no-reader` plays without the second reader
 (code's screen still runs).
 
+The first run without the reader crashed on a second report while the first was still open
+with the manager (out of date). A report that has gone out of date stays the open plan: the
+agent tells the manager what changed with `update_manager`, which brings the plan up to date
+again (only company steps after the latest update make it out of date), and `report_plan` is
+refused while any plan is open.
+
 ### Story plays with the reworked agent (2026-11-29)
 
 `case_agent.plug.CaseAgentLoop` is a `CaseAgent` for today's coordinator, so stories play the

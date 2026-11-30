@@ -494,7 +494,21 @@ def _plans(store, case, history, messages, trace) -> tuple[Plan, ...]:
             and m.message_id != proposal.decision_message_id
         ]
         later = number < len(proposals)
-        if state == "proposed" and (later or any(c.startswith("company step") for c in changed)):
+        # A manager update about this plan brings it up to date: only company steps after the
+        # latest one make a pending plan out of date (tuning run 3, 2026-11-30: a second report
+        # on an out-of-date plan hit the one-pending-proposal rule).
+        told = max(
+            (
+                e.recorded_at
+                for e in trace
+                if e.kind == "manager_update" and e.data.get("plan") == number
+            ),
+            default=proposal.created_at,
+        )
+        stale = any(
+            s.occurred_at > told and (end is None or s.occurred_at <= end) for s in history.steps
+        )
+        if state == "proposed" and (later or stale):
             state = "out_of_date"
         plans.append(
             Plan(

@@ -182,6 +182,20 @@ def test_limit_4_the_manager_gets_one_report_and_two_updates():
     pending = case_file(plans=(plan("proposed"),))
     report = t.ReportPlan(what_happened="x", plan="y", decision_needed="z", facts=["F1"])
     assert code(Gates(pending, NOW), "report_plan", report) == "plan_pending"
+    # An out-of-date plan is still open with the manager: a second report would be a second
+    # open plan (tuning run 3, 2026-11-30).
+    stale = case_file(plans=(plan("out_of_date", changed=("company step 2: In Warehouse",)),))
+    assert code(Gates(stale, NOW), "report_plan", report) == "plan_pending"
+    assert (
+        code(
+            Gates(stale, NOW),
+            "update_manager",
+            update := t.UpdateManager(
+                text="It is back at the branch", why_it_changes_the_decision="moved", facts=["F2"]
+            ),
+        )
+        is None
+    )
     update = t.UpdateManager(
         text="The customer can take it at 6", why_it_changes_the_decision="time", facts=["F2"]
     )

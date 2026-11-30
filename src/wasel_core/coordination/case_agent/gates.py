@@ -210,6 +210,12 @@ class Gates:
                 "plan_pending",
                 f"Plan {plan.number} still waits for the manager; use update_manager.",
             )
+        if plan is not None and plan.state == "out_of_date":
+            return refuse(
+                "plan_pending",
+                f"Plan {plan.number} is out of date but still open with the manager; use "
+                "update_manager to tell them what changed and what you now suggest.",
+            )
         manager = next((p for p in self.file.people if p.role == MANAGER), None)
         if manager is None:
             return refuse("no_contact", "No Branch Manager can be reached for this case.")
@@ -239,8 +245,8 @@ class Gates:
         if plan.state == "out_of_date":
             return refuse(
                 "plan_out_of_date",
-                f"Plan {plan.number} is out of date ({'; '.join(plan.changed_since)}); report "
-                "again before acting on a decision.",
+                f"Plan {plan.number} is out of date ({'; '.join(plan.changed_since)}); use "
+                "update_manager to tell the manager what changed before acting on a decision.",
             )
         if plan.state != "proposed":
             return refuse("plan_decided", f"Plan {plan.number} is already {plan.state}.")
