@@ -891,7 +891,8 @@ def test_an_answer_to_the_manager_does_not_count_towards_the_update_limit(h):
     )
     h.run("reply_from_branch_manager")
     answers = ("The driver called at 11.", "She was at work then.", "She is home from 17:30.")
-    for question, answer in zip(("Why?", "Where was she?", "When is she home?"), answers, strict=True):
+    questions = ("Why?", "Where was she?", "When is she home?")
+    for question, answer in zip(questions, answers, strict=True):
         h.reply("branch_manager", question)
         h.model.queue(update(answer))
         h.run("reply_from_branch_manager")
