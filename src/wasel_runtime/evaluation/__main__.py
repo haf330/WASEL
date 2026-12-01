@@ -2,7 +2,7 @@
 
     python -m wasel_runtime.evaluation list --stories quick --tries 3
     python -m wasel_runtime.evaluation run --stories quick --tries 3 --live [--grade]
-    python -m wasel_runtime.evaluation final --live [--stories held-out] [--tries 3] [--parallel 11]
+    python -m wasel_runtime.evaluation final --live --story-folder DIR --stories all [--tries 3]
     python -m wasel_runtime.evaluation compare --run LABEL=FOLDER --run LABEL=FOLDER [--output DIR]
 
 `list` makes no calls. `run --live` makes PAID model calls (the agent and the model-played
