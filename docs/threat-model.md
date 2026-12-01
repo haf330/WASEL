@@ -6,9 +6,11 @@ coordination agent (the case agent) and the service's entry points.
 
 ## What WASEL protects
 
-- **Branch actions and order changes:** sending a parcel out again, a different driver, an
-  address, phone or price change, a return, a cancellation, lifting a cancel request. Only the
-  Branch Manager decides these.
+- **Branch actions and order changes:** sending a parcel out again when no driver agreed an
+  attempt, an address, phone or price change, a return, a cancellation, lifting a cancel request.
+  Only the Branch Manager decides these. The daily routine (parcels back at the branch at night
+  and out on the next round, an off driver's parcels given to another, scheduled transfers) is not
+  a decision.
 - **The company record:** WASEL never changes it. Its tools can read it and cannot write it, so a
   case closes only when the record itself shows how it ended.
 - **Customers:** WASEL never messages them; drivers and merchants do.

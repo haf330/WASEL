@@ -9,7 +9,8 @@ A driver recorded a delay, or the parcel has had no new step for too long.
   person who must act has agreed a next step that changes no order detail, watch it with
   `watch_promise` instead of reporting.
 - Report to the manager when the case needs them: an order change, a conflict nobody reachable
-  can settle, someone who cannot or will not act, silence that runs past your reminder, or a new
+  can settle, someone who cannot or will not act (a driver who is off is routine: the branch gives the parcel
+  to another driver), silence that runs past your reminder, or a new
   delay after an agreed step.
   After the manager decides, the stage guide below says when to go back to them.
 - A long wait alone does not show the cause, blame or a loss. Ask where the parcel is and what
