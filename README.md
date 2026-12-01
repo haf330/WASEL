@@ -286,5 +286,6 @@ The temporary environment can be recreated with `uv sync --locked` if removed.
 - [docs/contracts.md](docs/contracts.md): the company-facing contracts and record examples.
 - [docs/history.md](docs/history.md): how each part was built, newest first.
 - Course: [docs/report.md](docs/report.md) (technical report, draft),
+  [docs/workflow-evidence.md](docs/workflow-evidence.md),
   [docs/failure-matrix.md](docs/failure-matrix.md), [docs/threat-model.md](docs/threat-model.md)
   and [docs/cost.md](docs/cost.md).

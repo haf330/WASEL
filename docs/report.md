@@ -8,8 +8,9 @@ sources to include in the submission.
 
 ## Summary
 
-Talabetak, a Lebanese parcel delivery company, records about 236 delayed orders and 11 rejected
-cancellations a day (September 2026). Each one is chased by hand over WhatsApp: who has the
+Talabetak, a Lebanese parcel delivery company, records about 236 delayed orders and 132
+cancel-request orders a day, including about 11 unconfirmed cancel requests that return to
+delivery (September 2026). Each one is chased by hand over WhatsApp: who has the
 parcel, what the customer said, when they can receive it, and whether the Branch Manager
 approves another attempt. WASEL is a WhatsApp agent that does this follow-up. For each delayed
 or stuck order it opens a case, asks the driver, the merchant and branch staff what happened,
@@ -27,29 +28,67 @@ pre-set threshold for claiming an improvement over baseline A.
 
 ## 1. User and workflow
 
-**Users.** The Branch Manager, who decides branch actions; drivers, who hold parcels; merchants,
-who know the order and talk to their customers. Customers talk only to drivers and merchants.
+**Approved scope.** WASEL also includes merchant order-intake chat and staff operations pages
+([README.md](../README.md)); the scope evaluated in this report is post-exception delivery
+coordination across Talabetak's branches.
 
-**The task.** Follow up a delayed or refused delivery until it is delivered or the manager decides
-otherwise, without the manager having to chase every person.
+**Users and task.** The **Branch Manager** holds decision authority over branch actions (retries,
+driver/area changes, returns and cancellations); **cancel-desk and branch staff** triage
+exceptions and record cancellations; **drivers** execute delivery attempts and hold parcels;
+**merchants** supply corrected customer details and confirm or reject cancellations. Customers talk
+only to drivers and merchants and are never messaged by WASEL. The task is to follow up a delayed
+or stuck delivery until it delivers or the Branch Manager decides otherwise, without forcing staff
+and managers to chase every party manually.
 
-**How often (September 2026 export: 38,322 orders, 306,036 recorded steps).** 7,081 orders had at
-least one delay (about 236 a day); 3,648 (9.5%) ended cancelled; 1,742 of those failed after a
-"soft" reason such as no answer, wrong number or a postponement, the kind a conversation can fix.
-About 163 to 268 coordination episodes a day; the merchants' lost sales on failed orders were about
-USD 100,000 a month. Source: `latest/research/presentation_impact_and_roi_2026-11-28.md` and
-`september_operational_evaluation_2026-11-28.md` in the team workspace (aggregates only; no row,
-name or phone leaves the export).
+**Who faces the problem (September 2026 export: 38,322 created orders, 306,036 recorded steps).**
 
-**One documented case** (order A of the September study, times in hours from the first delay): a
-"Not Ordered" delay at 0, back to the warehouse at +3.4, a cancel request at +24.4, cancelled at
-+48.4, recorded as returned at +346.5. The export records no explanation from anyone. Two days
-passed before the cancellation and two weeks before the parcel came back; nobody's account of what
-the customer said is kept. This is the gap WASEL fills: ask the people who know, early, and put
-their words in front of the manager.
+| Stakeholder | Role & exposure in the September 2026 cohort |
+| --- | --- |
+| **Drivers** | **95 accounts** log **99.6%** of all 9,219 `Delayed` entries; hold parcels across **922** distinct >72 h silent `To Be Delivered` orders (764 delivered, 158 canceled; median gap 80 h) |
+| **Cancel-desk & branch staff** | **20 accounts** enter all 4,285 `Request Cancel` rows (top 5 = **70%**; 3,351/4,285 share account & minute with another order); **7 accounts** enter all 3,632 `Cancel Confirmed` rows (top 5 = **99.9%**) |
+| **Branch Managers** | **7 branches** (Beirut Main, Ein Remene, Tripoli, Riyaq, Ghaziyeh, Zouk, Jiyeh); delivering-warehouse delivery rates span **87%** (Beirut, 5,911) to **94%** (Keserwan, 3,318) |
+| **Merchants** | Absorb lost product sales (**USD 46,385** on soft failures; **USD 100,738** across all 3,648 failed orders); among 100+-order merchants, cancel-request rates range from **1% to 51%** |
 
-**Limit of the evidence.** The export records status changes, not calls, messages or staff
-minutes, so it cannot price the staff time (an open question to Talabetak).
+**How often it matters.** Across all **38,322** orders created in September 2026 (**90.5%**
+delivered, **9.5%** canceled), **7,683 (20.0%)** had at least one delay, cancel request or
+cancellation, generating **102,560** status rows (median **13** steps/order vs **6** for clean
+deliveries). Specifically: **7,081** orders (~236/day) had a `Delayed` step (**9,219** rows,
+~307/day); **3,961** orders (~132/day) had a `Request Cancel` (**4,285** rows, ~143/day);
+**3,648** ended `Canceled` (~122/day), including **1,742** (~58/day, 4.5% of all orders) after a
+"soft" first delay such as no answer, postponement or wrong number (**858** after a single failed
+attempt). Delayed-then-delivered orders took **5.2 days** from pickup on average vs **2.4 days**
+without a delay; the median gap from last delay to first cancel request was **19.2 h**; and the
+**335** unconfirmed cancel requests (334 delivered, ~11/day) waited a median **50 h** for
+re-dispatch and **94 h** for delivery. In a separate 1-case-per-order timeline simulation, rule-based
+triggers open **163 cases/day** (triage) to **268 cases/day** (every delay), with 55–59% falling
+on orders already delivered manually; **68.6%** of soft first-delay orders delivered under manual
+handling. Full aggregate tables and cohort checks are in [workflow-evidence.md](workflow-evidence.md).
+
+**One documented real case (Order A of the September study, elapsed hours from first delay):**
+
+| Elapsed | Recorded step & holder | Workflow & off-system gap |
+| ---: | :--- | :--- |
+| `0.0 h` | `Delayed` (`Not Ordered`), driver | Driver logs delay; no customer quote or call record stored |
+| `+3.4 h` | `In Warehouse` | Parcel returns to warehouse custody |
+| `+24.4 h` | `Request Cancel` (`Cancel By Customer`), `Virtual Driver` | Cancel-desk account files request 21 h later; reason drifts from `Not Ordered` to customer refusal without merchant or customer text |
+| `+26.5 h` | `Cancel Confirmed`, `Virtual Driver` | Confirmation account approves cancellation 2.1 h later |
+| `+48.4 h` | `Canceled` (`Merchant Cancel`) | Order formally closed as failed |
+| `+346.5 h` | `Returned` | Parcel physically returned to merchant 14.4 days after delay |
+
+- **Delay:** 21 h idle in warehouse before cancel request, 48.4 h to cancellation, 14.4 days to
+  physical return.
+- **Cost:** forgone delivery fee (overall median USD 3.00 / mean USD 2.79; soft-failure mean
+  USD 2.15), lost merchant sale (failed median COD USD 21), reverse handling (16 median steps vs 6)
+  and unmeasured manual follow-up.
+- **Risk:** unexplained reason drift (`Not Ordered` → `Cancel By Customer`) with zero attributed
+  customer or merchant words risks canceling a recoverable order. Conversely, across **567** unique
+  orders where `Request Cancel` moved directly back to `In Warehouse`, **332** delivered (like
+  **Order C**) and **235** canceled (like **Order D**), showing why WASEL gathers attributed
+  accounts early and requires explicit authority rather than guessing from warehouse movements.
+
+**Limit of the evidence.** The export records status transitions, not behind-the-scenes WhatsApp
+chats, phone calls, active staff minutes or merchant rejection texts, so staff-hour savings and
+causal rescue rates cannot be calculated from these records (retained as an open company question).
 
 ## 2. Success and user value
 
