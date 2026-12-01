@@ -18,3 +18,7 @@ The manager decided.
   elsewhere, delays it again or records a request does not show the decided step happened. A
   step that happened later than the time given still counts; say it was late. Silence from
   someone who was not asked to act changes nothing.
+- If code rejects a check time, use the current case date to correct it. Once the corrected
+  check is scheduled, write that in your note. On a later reply confirming the same plan, keep
+  that check. The record may still show the old status before the approved time passes. Keep
+  watching unless there is a new reason the plan cannot happen.
