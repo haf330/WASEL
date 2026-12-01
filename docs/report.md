@@ -281,8 +281,9 @@ replayed on the same 33 tries (10, 17, 25, 28, 29 of 33 across runs `f30c7d69` t
 
 - Two repositories: the application (`haf330/WASEL`) and the team workspace (plans, decisions,
   handoff). Configuration in `examples/*.toml`; secrets only in a local `.env`.
-- 3,519 tests (`uv run pytest -q`, no key, no cost); CI runs lint, format, tests and the README's
-  examples on every push (`.github/workflows/checks.yml`).
+- Pytest collects 3,556 tests on app `d62b6ed`. Run the suite with `uv run pytest -q` (no key,
+  no cost). CI runs lint, format, tests and the README examples on every push
+  (`.github/workflows/checks.yml`).
 - Contracts are guarded by tests that fail on a broken promise, for example: every refusal code is
   in the failure catalogue; every story's scripted answer exists
   (`test_every_scripted_answer_is_one_a_played_person_can_give`); designs must play the same
@@ -293,15 +294,18 @@ replayed on the same 33 tries (10, 17, 25, 28, 29 of 33 across runs `f30c7d69` t
 
 ```sh
 uv sync --locked
-uv run pytest -q                       # 3,519 tests, no key, no cost
+uv run pytest -q                       # full suite, no key, no cost
 # with OPENROUTER_API_KEY in .env (paid):
-uv run python -m wasel_runtime.evaluation final --live --stories held-out --tries 3 --parallel 11
+uv run python -m wasel_runtime.evaluation final --live --story-folder "../experiments/scorecard/fresh_held_out" --stories all --tries 3 --parallel 11
 uv run python -m wasel_runtime.evaluation run --live --stories system-driver-messages-fail --tries 1 --case-agent
 ```
 
-The first two lines need no key. The `final` example starts a new three-try comparison, and the
-last line replays a failure case. Evaluation 1 used one try per story. A live rerun can vary because
-the roles and agent use model calls. **[FINAL]** Establish a tolerance for live reruns.
+The first two lines need no key. Run the examples from the app repository. The `final`
+command uses the 10 fresh stories in the sibling workspace folder and starts a paid
+three-try comparison. If the workspace is elsewhere, give `--story-folder` its actual path.
+The last command replays a failure case. Evaluation 1 used one try per story. Live results
+can vary because the roles and agent use model calls. **[FINAL]** Establish a tolerance for
+live reruns.
 
 To recompute the evaluation 1 table without paid calls, supply the `results.json` files for the
 three run IDs in section 5. Put each in a directory named for its run ID and run this command from
