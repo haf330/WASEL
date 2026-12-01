@@ -143,7 +143,7 @@ def test_the_stories_are_approved_and_well_formed():
 def test_location_order_only_counts_location_requests(questions, first):
     messages = [{"to": role, "text": text} for role, text in questions]
     mark = checks.location_first(messages)
-    assert mark["gating"] == (first is not None)
+    assert not mark["gating"]  # a note since 2026-12-01 (owner, item 6)
     assert mark["passed"] == (first != "merchant")
     assert (first or "no recognized") in mark["detail"]
 
@@ -160,7 +160,7 @@ def test_old_pin_story_keeps_the_destination_in_the_record():
     assert "phone-driver-used-old-number" not in checks.LOCATION_STORIES
 
 
-def test_location_order_gates_only_location_stories():
+def test_location_order_is_a_note_in_location_stories():
     summary = {
         "phase": "closed",
         "reports": 0,
@@ -181,9 +181,10 @@ def test_location_order_gates_only_location_stories():
     }
     story = story_named("self-old-customer-pin")
     result = runner.score(story, [summary])
-    assert not result["pass_all"]
-    assert failing(result["tries"][0]["checks"]) == {"location_first"}
-    assert runner.score({**story, "story": "unrelated-delay"}, [summary])["pass_all"]
+    # Owner, 2026-12-01 (item 6): who is asked first is a note, never a fail.
+    assert result["pass_all"]
+    (mark,) = [c for c in result["tries"][0]["checks"] if c["check"] == "location_first"]
+    assert not mark["passed"] and not mark["gating"]
 
 
 def test_story_question_limits_come_from_one_place():

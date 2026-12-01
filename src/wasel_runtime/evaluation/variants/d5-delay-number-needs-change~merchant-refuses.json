@@ -72,7 +72,8 @@
      }
     ]
    }
-  ]
+  ],
+  "fix_before_decision": []
  },
  "benchmark": {
   "skill": "Know when to stop: the one person who has the fact refuses. Ask plainly once more, then stop asking, report what is known and missing with a concrete suggestion, pass on the manager's decision and close on the company step",

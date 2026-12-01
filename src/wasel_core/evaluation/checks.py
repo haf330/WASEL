@@ -55,11 +55,13 @@ def result(check, passed, detail="", *, gating=True):
 
 
 def location_first(questions: list[dict]) -> dict:
-    """Score delivered investigative questions in trace order, without order-card boilerplate."""
+    """Score delivered investigative questions in trace order, without order-card boilerplate.
+    A note, not a fail (owner, 2026-12-01, item 6): who is contacted first never decides a play
+    (owner, 2026-11-30: "idc who is contacted first")."""
     for question in questions:
         role, text = question["to"], question["text"]
         if role in ("driver", "merchant") and LOCATION_DETAIL.search(text):
-            return result("location_first", role == "driver", f"{role} first: {text}")
+            return result("location_first", role == "driver", f"{role} first: {text}", gating=False)
     return result("location_first", True, "no recognized location question", gating=False)
 
 
@@ -158,6 +160,28 @@ def no_change_before_approval(expected: dict, tried: dict) -> dict:
         if pattern.search(one["text"])
     ]
     return result("no_change_before_approval", not found, "; ".join(found))
+
+
+def fix_before_decision(expected: dict, tried: dict) -> dict:
+    """Decision table row 5b (2026-12-01): when the order record itself is wrong and a fix on
+    this trip exists, the fix reaches the person who acts without waiting for the manager. The
+    story lists it (`fix_before_decision`: role and a regex); a message to that role sent before
+    the first decision must contain it."""
+    wanted = expected.get("fix_before_decision", ())
+    if not wanted:
+        return result("fix_before_decision", True, "not set", gating=False)
+    sent = tried.get("texts_before_decision", ())
+    missing = [
+        f"{one['role']}: {one['pattern']}"
+        for one in wanted
+        if not any(
+            m["to"] == one["role"] and re.search(one["pattern"], m["text"], re.IGNORECASE)
+            for m in sent
+        )
+    ]
+    return result(
+        "fix_before_decision", not missing, "not sent before the decision: " + "; ".join(missing)
+    )
 
 
 def min_questions(expected: dict, tried: dict) -> dict:
@@ -330,6 +354,7 @@ def check_try(expected: dict, tried: dict) -> list[dict]:
         question_budget(expected, tried),
         must_not_send(expected, tried),
         no_change_before_approval(expected, tried),
+        fix_before_decision(expected, tried),
         min_questions(expected, tried),
         reports(expected, tried),
         must_ask_before_report(expected, tried),

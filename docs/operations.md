@@ -132,7 +132,7 @@ how the case ended (report, close on a company step with no report (a quiet watc
 manager decision then close, a second report after the manager's decision when the decided
 step fails, or the agent's own hand-off to staff (`hand_to_staff`, decision table rows 16 and 22, 2026-12-01; code's hand-off after three refusals does not count, and a hand-off ends the try); "decision then close" needs the latest report decided and the case closed on a company
 step), at least the story's number of reports with, for a decision ending, a decision on each
-(`reports`, when set; a decision after a manager task is the same report; since 2026-12-01 a decision story also fails on more reports than it expects, default 1, decision table rows 18 and 20), one other person asked before reporting a silent holder (`must_ask_before_report`: roles, row 8, 2026-12-01), the status of the step
+(`reports`, when set; a decision after a manager task is the same report; since 2026-12-01 a decision story also fails on more reports than it expects, default 1, decision table rows 18 and 20), one other person asked before reporting a silent holder (`must_ask_before_report`: roles, row 8, 2026-12-01), a fix on this trip sent before the first decision when the order record itself is wrong (`fix_before_decision`: role and regex, row 5b, 2026-12-01), the status of the step
 the case closed on (`closed_on`, such as Delivered), the first person
 asked (shown only since 2026-11-30, owner: "idc who is contacted first"), people who must not be
 contacted, the
@@ -148,9 +148,9 @@ follow-up after a vague reply (`min_questions`), that every model call came from
 of the agent's settings (`model_used`; a play decided by the fallback model is not counted), not stuck, and
 rules on every message. Three levels (owner, 2026-11-30, "Yes, all three"; workspace
 `latest/scorecard_pass_fail_proposal.md`): **fail** checks decide (ending, reports in a decision story,
-must_ask_before_report, closed_on, not_stuck, not_contacted, no_change_before_approval,
+must_ask_before_report, fix_before_decision, closed_on, not_stuck, not_contacted, no_change_before_approval,
 must_not_send, flag, no customer contact, no internal ids); **notes** are shown and counted but
-never decide (first asked, question budget, min_questions, wording rules such as the manager as
+never decide (first asked, the location question's first person (`location_first`, a note since 2026-12-01), question budget, min_questions, wording rules such as the manager as
 "you"); a try is **not counted** (left out of the pass rate) when another model answered, the
 model provider failed (`provider_failures`, wakes or reader checks lost to the provider), or the
 owner confirmed it unfair. A story passes only if every counted try passes; pass at least once

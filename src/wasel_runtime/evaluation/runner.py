@@ -533,6 +533,13 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         for e in transcript
         if e["who"].startswith("To ") and (decided_at is None or e["at"] < decided_at.isoformat())
     ]
+    # Decision table row 5b (2026-12-01): a fix on this trip goes out without waiting for the
+    # manager, so a story can check what reached a person before the first decision.
+    texts_before_decision = [
+        {"to": ROLE.get(e["who"][3:], e["who"][3:]), "text": e["text"]}
+        for e in transcript
+        if e["who"].startswith("To ") and (decided_at is None or e["at"] < decided_at.isoformat())
+    ]
     questions = [
         {"to": ASKED.get(e.data["to"], e.data["to"]), "text": e.data["question"]}
         for e in trace
@@ -569,6 +576,7 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         ),
         "messages_to": dict(Counter(m["to"] for m in messages)),
         "messages_to_before_decision": dict(Counter(before_decision)),
+        "texts_before_decision": texts_before_decision,
         "provider_failures": provider_failures(session.trace()),
         "messages": messages,
         # The full trace: `trace` above has the case agent's purpose records turned into questions.

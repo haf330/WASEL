@@ -81,6 +81,12 @@
      }
     ]
    }
+  ],
+  "fix_before_decision": [
+   {
+    "role": "driver",
+    "pattern": "03 ?112222"
+   }
   ]
  },
  "sheet": {

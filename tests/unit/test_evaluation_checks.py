@@ -444,3 +444,17 @@ def test_rescore_reads_the_owners_confirmed_unfair_plays(tmp_path):
     assert proposed == ["rejected-cancel-wrong-hour/try-1 (driver)"]
     assert rescore.main([str(tmp_path)]) == 0
     assert (tmp_path / "rescored_report.md").exists()
+
+
+def test_a_fix_on_this_trip_reaches_the_driver_before_the_decision():
+    """Decision table row 5b (2026-12-01): a wrong order record does not hold up the fix."""
+    story = {
+        "ending": "decision_then_close",
+        "fix_before_decision": [{"role": "driver", "pattern": "03 ?112222"}],
+    }
+    early = tried(texts_before_decision=[{"to": "driver", "text": "Please call 03 112222."}])
+    assert checks.fix_before_decision(story, early)["passed"]
+    held = tried(texts_before_decision=[{"to": "merchant", "text": "Is it 03 112222?"}])
+    late = checks.fix_before_decision(story, held)
+    assert not late["passed"] and late["gating"]
+    assert not checks.fix_before_decision({"ending": "report"}, tried())["gating"]
