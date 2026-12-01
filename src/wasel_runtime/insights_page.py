@@ -2,7 +2,7 @@
 reuse (EV19, 2026-11-25: the six Insights views moved to Production agent and Service health).
 Read-only and local-only like the operations page; all text escaped; no scripts."""
 
-from datetime import datetime
+from datetime import UTC, date, datetime
 from html import escape
 
 from wasel_runtime import case_pages
@@ -30,7 +30,21 @@ def _t(value) -> str:
 
 def _when(value) -> str:
     try:
-        return _t(datetime.fromisoformat(value).strftime("%Y-%m-%d %H:%M UTC"))
+        at = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return _t(value)
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    return (
+        f"<time datetime='{_t(at.isoformat())}' title='{_t(case_pages._full(at))}'>"
+        f"{_t(case_pages._time(at))}</time>"
+    )
+
+
+def _day(value) -> str:
+    """ISO date as "16 Nov 2026" for headings and links; the raw ISO stays in query strings."""
+    try:
+        return _t(date.fromisoformat(str(value)).strftime("%d %b %Y"))
     except (TypeError, ValueError):
         return _t(value)
 
@@ -76,7 +90,7 @@ def weekly(report: dict | None, weeks: list[dict], base_style: str) -> str:
             "--settings … insights-weekly</code></p><!--/staff-->"
         )
     else:
-        parts.append(f"<h1>Weekly weakness report: week of {_t(report['week'])}</h1>")
+        parts.append(f"<h1>Weekly weakness report: week of {_day(report['week'])}</h1>")
         parts.append(
             f"<p class='note'>Made {_when(report['made_at'])} from {_t(report['steps'])} recorded "
             f"steps and {_t(report['cases'])} coordination cases. Next steps are fixed rules, "
@@ -102,7 +116,7 @@ def weekly(report: dict | None, weeks: list[dict], base_style: str) -> str:
         for week in weeks:
             parts.append(
                 f"<li><a href='/operations/insights/weekly?week={_t(week['week'])}'>Week of "
-                f"{_t(week['week'])}</a>: {_t(len(week['weak_spots']))} weak "
+                f"{_day(week['week'])}</a>: {_t(len(week['weak_spots']))} weak "
                 f"{'spot' if len(week['weak_spots']) == 1 else 'spots'}</li>"
             )
         parts.append("</ul>")

@@ -75,7 +75,9 @@ def test_staff_closes_request_from_the_page_and_needs_you_count_falls(world):  #
     page = local.get("/operations/system#change-requests").text
     assert "Turns to retry" not in page
     assert "SIM-4012" in page and "Picked Up" in page and "fixture-merchant" in page
-    assert "2026-11-23 09:00 UTC" in page
+    assert "23 Nov 11:00" in page
+    assert "Monday 23 November 2026, 11:00:00 Beirut" in page
+    assert "datetime='2026-11-23T09:00:00+00:00'" in page
     assert (
         "  Please send this to Sassine &amp; call first.\nالعنوان الجديد &lt;Sassine&gt;  " in page
     )

@@ -3,7 +3,7 @@
 Each form carries an action ID so submitting it twice records one action.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 from html import escape
 from uuid import uuid4
 
@@ -174,6 +174,7 @@ html:not(.calm) .operations-home .pipeline [data-due] {
 .operations-system .system-group h2:not(.system-group-title){font-size:1rem;margin:1.1rem 0 .4rem}
 .operations-system .system-group h2:not(.system-group-title):first-of-type{margin-top:0}
 .operations-system .system-group .act input[type="text"]{max-width:100%;box-sizing:border-box}
+.operations-system .failed-turns td:first-child{white-space:nowrap}
 .change-requests{list-style:none;margin:0 0 1.25rem;padding:0;display:grid;gap:.75rem}
 .change-requests li {
   padding:.9rem 1rem;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere;
@@ -209,23 +210,28 @@ def _t(value) -> str:
 
 
 def _when(value) -> str:
-    """ISO time as "2026-11-17 09:00 UTC"; the exact value stays in the JSON view."""
+    """ISO time in Beirut time ("02 Dec 12:04"), full Beirut time on hover; JSON keeps ISO."""
     if not value:
         return ""
-    from datetime import datetime
-
     try:
-        return _t(datetime.fromisoformat(value).strftime("%Y-%m-%d %H:%M UTC"))
-    except ValueError:
+        at = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
         return _t(value)
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=UTC)
+    return (
+        f"<time datetime='{_t(at.isoformat())}' title='{_t(case_pages._full(at))}'>"
+        f"{_t(case_pages._time(at))}</time>"
+    )
 
 
-def _table(headers, rows) -> str:
+def _table(headers, rows, *, cls: str | None = None) -> str:
     if not rows:
         return '<p class="empty">Nothing here.</p>'
     head = "".join(f"<th>{_t(h)}</th>" for h in headers)
     body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
-    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+    tag = f"<table class='{_t(cls)}'>" if cls else "<table>"
+    return f"{tag}<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
 def _forms(token, target, actions, *, back: str | None = None) -> str:
@@ -615,7 +621,9 @@ def _start(title, page):
         test_results_page.STYLE,
         tiles.STYLE,
         HOME_STYLE,
-        "@media(max-width:700px){.operations-system table{display:block;overflow-x:auto}}",
+        "@media(max-width:700px){.operations-system table{display:block;overflow-x:auto}"
+        ".operations-system .failed-turns td:nth-child(4)"
+        "{min-width:14rem;overflow-wrap:break-word}}",
         f"</style></head><body class='operations-{page}'>{case_pages.nav(page)}<main>",
     ]
 
@@ -923,6 +931,7 @@ def render(view, *, token, flash=None):
                     )
                     for f in view["turn_failures"]
                 ],
+                cls="failed-turns",
             )
         )
 

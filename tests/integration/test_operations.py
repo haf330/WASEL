@@ -4,7 +4,7 @@ messaging and real SQLite; no model or provider calls."""
 
 import sqlite3
 import threading
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -370,3 +370,25 @@ def test_retry_now_holds_person_lock_and_preserves_stored_channel(world, ops):  
 def test_operations_unknown_job_leaves_no_lock_file(world, ops):  # noqa: F811
     assert ops.do("resend", "does-not-exist")["result"] == "refused: no such job"
     assert list(world.settings.application_database.parent.glob("*.lock")) == []
+
+
+def test_failed_turns_use_beirut_time_and_readable_mobile_reason(world):  # noqa: F811
+    world.service.memory.record_turn_failure(
+        MERCHANT,
+        1,
+        "Model endpoint timed out after 30 seconds",
+        ["hello"],
+        datetime(2026, 12, 2, 10, 4, tzinfo=UTC),
+    )
+    app = create_app(world.service, secret="invented-test-secret-0001", manage=False)
+    local = TestClient(app, base_url="http://127.0.0.1:8780", client=("127.0.0.1", 50000))
+    page = local.get("/operations/system").text
+    section = page.split("<h2>Recent failed turns</h2>", 1)[1].split("</table>", 1)[0]
+    assert "<table class='failed-turns'>" in section
+    assert "02 Dec 12:04" in section
+    assert "Wednesday 02 December 2026, 12:04:00 Beirut" in section
+    assert "2026-12-02 10:04" not in section and "UTC" not in section
+    assert (
+        ".operations-system .failed-turns td:nth-child(4)"
+        "{min-width:14rem;overflow-wrap:break-word}" in page
+    )

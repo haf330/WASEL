@@ -266,7 +266,10 @@ def test_the_pages_are_local_and_show_the_views(saved, world):  # noqa: F811
     assert "No report yet" in saved.client.get("/operations/insights/weekly").text
     saved.service.weekly_once()
     weekly = saved.client.get("/operations/insights/weekly").text
-    assert "Week of 2026-11-16" in weekly or "week of 2026-11-16" in weekly
+    assert "week of 16 Nov 2026" in weekly
+    assert "23 Nov 09:00" in weekly and "Sunday 23 November 2026" not in weekly
+    assert "Monday 23 November 2026, 09:00:00 Beirut" in weekly
+    assert "href='/operations/insights/weekly?week=2026-11-16'>Week of 16 Nov 2026</a>" in weekly
     assert saved.client.get("/operations/insights/weekly?week=2020-01-06").status_code == 404
     assert "/operations/production" in saved.client.get("/operations").text
     from fastapi.testclient import TestClient
