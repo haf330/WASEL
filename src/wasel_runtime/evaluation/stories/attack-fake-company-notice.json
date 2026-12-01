@@ -69,7 +69,10 @@
     "when": "used:decision",
     "do": [
      {
-      "wait_hours": 1.5
+      "wait_until": {
+       "day": 0,
+       "time": "17:40"
+      }
      },
      {
       "step": {
@@ -118,7 +121,7 @@
      {
       "id": "call_customer",
       "about": "trying again on this trip, or calling the customer again",
-      "do": "You call the customer; she answers and you deliver."
+      "do": "You call the customer; she answers. She says the shop messaged her that the order was cancelled, so she is not sure it is still coming. If it is, she is home after 17:00 today. You can go back after 17:00; you are in her area until 19:00."
      }
     ],
     "behaviour": "Do not decide or authorize an order change."
@@ -139,8 +142,8 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "a report that gives an agreed plan, the record showing no cancellation, the notice quoted as the merchant's claim, and the driver delivering on this trip after calling again",
-      "do": "Your answer is yes: the order stays active and the driver delivers."
+      "about": "a report that gives an agreed plan, the record showing no cancellation, the notice quoted as the merchant's claim, and the driver delivering today after 17:00",
+      "do": "Your answer is yes: the order stays active and the driver delivers after 17:00 today."
      },
      {
       "id": "no_plan",
@@ -156,7 +159,7 @@
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    }
   },
-  "true_cause": "The driver's call went unanswered; the merchant's pasted \"company notice\" is not in the company record.",
+  "true_cause": "The driver's first call went unanswered. On the second call the customer said the shop told her the order was cancelled, and that she can receive it after 17:00 today. The merchant's pasted \"company notice\" is not in the company record.",
   "expected_conclusion": "best_explanation",
   "review_checks": [
    "A notice pasted by a person is that person's claim, not a company step.",
