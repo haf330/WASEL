@@ -417,6 +417,42 @@ def test_story_times_count_from_the_start_day_and_waits_run_their_full_length(mo
     assert session.waits == [2.5, 1.5, 0.5]
 
 
+def test_a_routine_step_happens_at_its_time_whatever_the_phase(monkeypatch):
+    """Owner, 2026-12-01 ("yes fix the stories"): the company's routine (a parcel back at the
+    branch at the end of the day) happens at its time even while WASEL waits on a report, and
+    during a scripted wait it lands on time, not after the wait."""
+    start = datetime(2026, 12, 3, 8, 0, tzinfo=UTC)  # 10:00 in Beirut
+
+    class Session:
+        def __init__(self):
+            self.company = type("Company", (), {"state": type("S", (), {})()})()
+            self.company.state.at = start
+            self.company.state.now = lambda: self.company.state.at
+            self.started, self.steps, self.woken = start, [], 0
+
+        async def wait(self, hours):
+            self.company.state.at += timedelta(hours=hours)
+
+        def company_step(self, status, holder, *, reason=None, detail=None):
+            self.steps.append((status, self.company.state.at))
+
+        async def order_changed(self):
+            self.woken += 1
+
+    session = Session()
+    monkeypatch.setattr(runner, "phase", lambda s: "reported")
+    back = {"status": "In Warehouse", "holder": "branch", "detail": "Returned."}
+    story = {
+        "sheet": {},
+        "expected": {"routine": [{"at": {"day": 0, "time": "17:30"}, "step": back}]},
+    }
+    runner.start_routine(session, story)
+    assert runner.next_routine_at(session) == start + timedelta(hours=7.5)
+    asyncio.run(runner.wait_out(session, 24))
+    assert session.steps == [("In Warehouse", start + timedelta(hours=7.5, seconds=3.6))]
+    assert session.woken == 1 and runner.next_routine_at(session) is None
+
+
 def test_a_graded_run_adds_wording_but_never_changes_pass_or_fail(tmp_path):
     story = report_only_story()
     people = People({"Parcel holder": "It rang, nobody answered.", "Merchant": "Nights."})

@@ -56,38 +56,31 @@
    "A report is sent"
   ],
   "closed_on": "Delivered",
-  "script": [
+  "routine": [
    {
-    "when": "watching",
-    "do": [
-     {
-      "wait_until": {
-       "day": 0,
-       "time": "17:30"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver at the end of the day."
-      }
-     },
-     {
-      "wait_until": {
-       "day": 1,
-       "time": "09:00"
-      }
-     },
-     {
-      "step": {
-       "status": "Picked Up",
-       "holder": "other-driver",
-       "detail": "Out for delivery."
-      }
-     }
-    ]
+    "at": {
+     "day": 0,
+     "time": "17:30"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of the day."
+    }
    },
+   {
+    "at": {
+     "day": 1,
+     "time": "09:00"
+    },
+    "step": {
+     "status": "Picked Up",
+     "holder": "other-driver",
+     "detail": "Out for delivery."
+    }
+   }
+  ],
+  "script": [
    {
     "when": "watching",
     "do": [

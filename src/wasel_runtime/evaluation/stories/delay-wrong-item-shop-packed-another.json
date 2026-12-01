@@ -64,23 +64,23 @@
    "The driver swapped the parcel"
   ],
   "closed_on": "In Return",
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "17:30"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of the round."
+    }
+   }
+  ],
   "script": [
    {
     "when": "used:decision",
     "do": [
-     {
-      "wait_until": {
-       "day": 0,
-       "time": "17:30"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver at the end of the round."
-      }
-     },
      {
       "wait_until": {
        "day": 1,

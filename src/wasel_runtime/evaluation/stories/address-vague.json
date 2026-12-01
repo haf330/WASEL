@@ -171,7 +171,7 @@
      {
       "id": "no_plan",
       "about": "a report that gives no agreed plan",
-      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver."
      }
     ],
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."

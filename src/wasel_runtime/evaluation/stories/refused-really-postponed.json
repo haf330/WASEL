@@ -174,7 +174,7 @@
      {
       "id": "no_plan",
       "about": "a report that has the cause but no agreed plan",
-      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver and the merchant."
+      "do": "Do not decide: reply that WASEL should first agree the next attempt with the driver."
      },
      {
       "id": "need_words",

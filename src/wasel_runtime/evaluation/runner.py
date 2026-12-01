@@ -220,13 +220,55 @@ def scripted_wait_hours(now: datetime, started: datetime, *, day: int, time: str
 
 async def wait_out(session, hours: float) -> None:
     """A story's wait runs its full length: `wait` stops early when the agent sends something,
-    and a company event scripted after the wait must not come before its time."""
+    and a company event scripted after the wait must not come before its time. Routine steps
+    due on the way happen at their time."""
     target = session.company.state.now() + timedelta(hours=hours)
     for _ in range(MAX_ROUNDS):
+        await routine_due(session)
         left = (target - session.company.state.now()).total_seconds() / 3600
         if left <= 0 or phase(session) == "closed":
             return
+        nxt = next_routine_at(session)
+        if nxt is not None and nxt < target:
+            left = max((nxt - session.company.state.now()).total_seconds() / 3600, 0.0) + 0.001
         await session.wait(left)
+
+
+# Owner, 2026-12-01 ("yes fix the stories"): the company's daily routine (a parcel back at the
+# branch at the end of the day, a transfer arriving, the branch giving an off driver's parcels to
+# another) happens at its time whatever WASEL does. A story lists such steps under
+# `expected["routine"]` (`{"at": {"day", "time"}, "step": ...}`); scripts stay for steps that
+# depend on what WASEL and the people did.
+def start_routine(session, story: dict) -> None:
+    now = session.company.state.now()
+    sheet = story["sheet"]
+    routine = []
+    for item in story["expected"].get("routine", ()):
+        at = now + timedelta(hours=hours_until(now, session.started, **item["at"]))
+        step = item["step"]
+        routine.append(
+            (at, sheet["company_observation"] if step == "company_observation" else step)
+        )
+    session.routine = sorted(routine, key=lambda pair: pair[0])
+
+
+def next_routine_at(session) -> datetime | None:
+    routine = getattr(session, "routine", None)
+    return routine[0][0] if routine else None
+
+
+async def routine_due(session) -> bool:
+    """Make every routine step whose time has come; True if one was made."""
+    made = False
+    routine = getattr(session, "routine", None) or []
+    while routine and routine[0][0] <= session.company.state.now() and phase(session) != "closed":
+        _, step = routine.pop(0)
+        session.company_step(
+            step["status"], step["holder"], reason=step.get("reason"), detail=step.get("detail")
+        )
+        await session.order_changed()
+        made = True
+    return made
 
 
 async def _apply(session: StorySession, sheet: dict, action: dict) -> None:
@@ -289,12 +331,15 @@ def script_due(script: dict, now: str, reports: int, used: set[str]) -> bool:
 async def _play(session: StorySession, story: dict, people) -> None:
     sheet, expected = story["sheet"], story["expected"]
     await session.open_case()
+    start_routine(session, story)
     scripts_done: set[int] = set()
     for _ in range(MAX_ROUNDS):
         if _finished(session, expected):
             return
         if await session.auto(people, until=lambda: _finished(session, expected)):
             continue  # someone answered; the agent may have more to do
+        if await routine_due(session):
+            continue
         now = phase(session)
         if _finished(session, expected):
             return
@@ -316,7 +361,9 @@ async def _play(session: StorySession, story: dict, people) -> None:
         # The next thing to happen: WASEL's next timer, a late reply or a person writing first.
         upcoming = [d.due_at for d in session.pending()[:1]]
         upcoming += [
-            at for at in (session.next_reply_at(), session.next_write_at()) if at is not None
+            at
+            for at in (session.next_reply_at(), session.next_write_at(), next_routine_at(session))
+            if at is not None
         ]
         if not upcoming:
             return

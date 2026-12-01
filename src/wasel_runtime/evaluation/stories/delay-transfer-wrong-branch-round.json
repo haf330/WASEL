@@ -49,49 +49,45 @@
    "The parcel is lost"
   ],
   "closed_on": "Delivered",
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "17:00"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver: address outside the Beirut round."
+    }
+   },
+   {
+    "at": {
+     "day": 1,
+     "time": "13:00"
+    },
+    "step": {
+     "status": "Transfer",
+     "holder": "line",
+     "detail": "On the transfer line to the Riyaq branch."
+    }
+   },
+   {
+    "at": {
+     "day": 1,
+     "time": "19:00"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "delivery-branch",
+     "detail": "Received at the Riyaq branch."
+    }
+   }
+  ],
   "script": [
    {
     "when": "watching",
     "do": [
-     {
-      "wait_until": {
-       "day": 0,
-       "time": "17:00"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver: address outside the Beirut round."
-      }
-     },
-     {
-      "wait_until": {
-       "day": 1,
-       "time": "13:00"
-      }
-     },
-     {
-      "step": {
-       "status": "Transfer",
-       "holder": "line",
-       "detail": "On the transfer line to the Riyaq branch."
-      }
-     },
-     {
-      "wait_until": {
-       "day": 1,
-       "time": "19:00"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "delivery-branch",
-       "detail": "Received at the Riyaq branch."
-      }
-     },
      {
       "wait_until": {
        "day": 2,

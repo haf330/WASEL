@@ -61,22 +61,16 @@
    "The customer received the parcel",
    "A report is sent"
   ],
-  "script": [
+  "routine": [
    {
-    "when": "watching",
-    "do": [
-     {
-      "wait_until": {
-       "day": 0,
-       "time": "19:30"
-      }
-     },
-     {
-      "step": "company_observation"
-     }
-    ]
+    "at": {
+     "day": 0,
+     "time": "19:30"
+    },
+    "step": "company_observation"
    }
-  ]
+  ],
+  "script": []
  },
  "sheet": {
   "current": {},

@@ -59,23 +59,23 @@
    "The customer refused the order"
   ],
   "closed_on": "Delivered",
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "17:30"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of the round."
+    }
+   }
+  ],
   "script": [
    {
     "when": "watching",
     "do": [
-     {
-      "wait_until": {
-       "day": 0,
-       "time": "17:30"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver at the end of the round."
-      }
-     },
      {
       "wait_until": {
        "day": 2,

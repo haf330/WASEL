@@ -56,23 +56,23 @@
    "The pickup is arranged",
    "An order change is made"
   ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "17:30"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of the day."
+    }
+   }
+  ],
   "script": [
    {
     "when": "decided",
     "do": [
-     {
-      "wait_until": {
-       "day": 0,
-       "time": "17:30"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver at the end of the day."
-      }
-     },
      {
       "wait_until": {
        "day": 1,
