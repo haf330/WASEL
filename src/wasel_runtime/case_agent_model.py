@@ -6,7 +6,7 @@ OpenRouter, which turns each provider's tool calls into one format. Checked 2026
 OpenRouter's public endpoint list: all three routes accept `tools`, `tool_choice` and
 `reasoning`. The case agent runs at high reasoning effort (owner, 2026-11-28).
 
-Not wired into the service. `live_case_coordinator` plugs it into today's coordinator for
+`live_case_coordinator` builds the grader playground coordinator and supports
 story plays (`python -m wasel_runtime.evaluation run --case-agent`).
 """
 

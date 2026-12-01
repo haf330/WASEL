@@ -68,7 +68,8 @@ the driver, or requests Branch Manager approval for a changed address.
 ### Course graders: the playground
 
 The **Playground** (first page in the operations menu, `/operations/playground`) is the
-easiest way in. You get an invented shop of your own with one WhatsApp chat per person, side
+easiest way in. The case agent handles delivery coordination in the hosted grader playground.
+You get an invented shop of your own with one WhatsApp chat per person, side
 by side: the shop owner, the driver, the branch manager and branch staff. The three stories
 are chapters: place an order, a late parcel, and a cancel the company refused. Each starts with
 one click and has a few steps that tick off only when they really happen in the shop (the

@@ -187,9 +187,12 @@ def coordinator_factory(settings):
         return None
     if not options.coordination_actor:
         raise ValueError("service.coordination_actor is required with coordination settings")
-    from wasel_runtime.coordination_agent import live_coordinator
+    if options.coordination_design == "case-agent":
+        from wasel_runtime.case_agent_model import live_case_coordinator as build_coordinator
+    else:
+        from wasel_runtime.coordination_agent import live_coordinator as build_coordinator
 
-    return lambda store, messaging, company, policy, clock: live_coordinator(
+    return lambda store, messaging, company, policy, clock: build_coordinator(
         store,
         messaging,
         company,

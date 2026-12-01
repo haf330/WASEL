@@ -2,7 +2,7 @@
 
 `CaseCoordinator` takes any `CaseAgent` ("a replacement loop plugs in here"); the coordinator
 keeps opening cases from triggers, routing replies, firing timers and serializing work. Only
-the agent changes. Used for story plays first; the service still runs the investigator.
+the agent changes. Used for story plays and the grader playground.
 
 One difference: the coordinator wakes a case on a `timeline_check` only while the old agent's
 watch is set. The case agent's own times (`wake_me`, `watch_promise`) are timeline checks with

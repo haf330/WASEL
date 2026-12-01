@@ -39,6 +39,35 @@ def test_every_running_setup_plays_the_points_design(name):
     assert values["coordination_memory"] == "points"
 
 
+@pytest.mark.parametrize(
+    ("name", "module", "factory"),
+    [
+        ("deploy/playground.toml", "case_agent_model", "live_case_coordinator"),
+        ("deploy/service.toml", "coordination_agent", "live_coordinator"),
+    ],
+)
+def test_service_builds_the_configured_coordinator(name, module, factory, monkeypatch):
+    from unittest.mock import Mock
+
+    from wasel_runtime.serve import coordinator_factory
+
+    settings = load_settings(EXAMPLES.parent / name)
+    build = Mock()
+    monkeypatch.setattr(f"wasel_runtime.{module}.{factory}", build)
+    store, messaging, company, policy, clock = (object() for _ in range(5))
+    result = coordinator_factory(settings)(store, messaging, company, policy, clock)
+    assert result is build.return_value
+    build.assert_called_once_with(
+        store,
+        messaging,
+        company,
+        policy,
+        settings.service.coordination_model_settings,
+        actor_reference=settings.service.coordination_actor,
+        clock=clock,
+    )
+
+
 def test_the_scorecard_saves_and_plays_with_the_demo_settings_by_default():
     from wasel_runtime.evaluation.__main__ import parser
 

@@ -100,7 +100,17 @@ def _report_arrival(db, proposal):
 
 
 def _summary(
-    case, trace, roles, replies, deadlines, proposals, commitments, unsent, held, report_arrival
+    case,
+    trace,
+    roles,
+    replies,
+    deadlines,
+    proposals,
+    commitments,
+    unsent,
+    held,
+    report_arrival,
+    threads_by_recipient,
 ):
     stage = "Investigating"
     handoff = None
@@ -111,9 +121,12 @@ def _summary(
             old = waits.get(who)
             waits[who] = min(old, since) if old else since
 
+    wake_recipients = {}
     for event in trace:
         data = event.data
-        if event.kind == "open_step":
+        if event.kind == "wake_set":
+            wake_recipients[event.recorded_at] = data.get("waiting_for")
+        elif event.kind == "open_step":
             stage = label(data.get("stage", "investigating"))
         elif event.kind == "open_handoff":
             handoff = event.recorded_at if data.get("next_owner") == "staff" else None
@@ -128,6 +141,10 @@ def _summary(
             )
     pending = [d for d in deadlines if d.state == "pending"]
     for d in pending:
+        if d.kind == "timeline_check" and (d.note or "").startswith("wake:"):
+            thread = threads_by_recipient.get(wake_recipients.get(d.created_at))
+            if thread:
+                waiting(thread, roles[thread], d.created_at)
         if d.kind in WAITING_KINDS and d.thread_id:
             waiting(d.thread_id, roles.get(str(d.thread_id), "Participant"), d.created_at)
     for commitment in commitments:
@@ -373,7 +390,7 @@ def _summary_traces(db):
         """SELECT json_remove(t.payload,'$.data.result','$.data.step')
            FROM coordination_trace t JOIN coordination_cases c USING(case_id)
            WHERE c.closed_at IS NULL AND json_extract(t.payload,'$.kind') IN
-           ('call','wake_finished','open_step','open_handoff','open_asked','confirmation_sent')
+           ('call','wake_finished','wake_set','open_step','open_handoff','open_asked','confirmation_sent')
            ORDER BY t.sequence"""
     ):
         event = CaseTraceEvent.model_validate_json(payload)
@@ -464,6 +481,13 @@ def case_views(service, *, case_id=None, unsent=None):
                 (str(case.case_id),),
             ):
                 replies[thread] = datetime.fromisoformat(at)
+            threads_by_recipient = {}
+            if any(e.kind == "wake_set" and e.data.get("waiting_for") for e in trace):
+                for person in participants:
+                    thread = store.load_thread(person.thread_id)
+                    threads_by_recipient[thread.recipient.recipient_reference] = str(
+                        person.thread_id
+                    )
             summary = _summary(
                 case,
                 trace,
@@ -479,6 +503,7 @@ def case_views(service, *, case_id=None, unsent=None):
                     if item["released_at"] is None
                 ],
                 report_arrival,
+                threads_by_recipient,
             )
             if is_cancellation(store, case):
                 summary["kind"] = "Rejected cancellation"

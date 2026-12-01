@@ -82,6 +82,28 @@ def test_all_open_and_needs_you_are_case_scoped(saved):
     assert "ORDER-2" in cases(saved.client.get("/operations?needs_you=1").text)
 
 
+def test_case_agent_reply_wait_is_visible_until_the_wake_is_replaced(saved):
+    def schedule(at, **data):
+        saved.store.trace(saved.case, "wake_set", at, **data)
+        saved.store.schedule_deadline(
+            "shop",
+            CaseDeadline(
+                case_id=saved.case.case_id,
+                kind="timeline_check",
+                note="wake: check",
+                created_at=at,
+                due_at=at + timedelta(hours=2),
+            ),
+            replace_pending=True,
+        )
+
+    schedule(NOW, waiting_for=MERCHANT.recipient_reference)
+    assert case_views(saved.service)[0]["waiting"] == ["Merchant"]
+    assert case_views(saved.service, case_id=saved.case.case_id)["waiting"] == ["Merchant"]
+    schedule(NOW + timedelta(minutes=1))
+    assert case_views(saved.service)[0]["waiting"] == []
+
+
 def test_unsent_and_handoff_each_qualify_alone(saved):
     message, _ = saved.store.claim_outbound(
         saved.thread, (saved.key,), "ORDER-1: Please check", dedupe_key="test", at=NOW

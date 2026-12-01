@@ -826,6 +826,7 @@ def pool_settings(base: str, company: dict) -> str:
                 "coordination_merchants = ["
                 + ", ".join(f'"{n}"' for n in watched)
                 + ']\nplayground_company = "playground-company.json"\n'
+                + 'coordination_design = "case-agent"\n'
                 + f"background_orders_per_day = {BACKGROUND_ORDERS_PER_DAY}"
             )
         lines.append(line)

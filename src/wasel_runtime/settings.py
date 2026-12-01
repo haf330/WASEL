@@ -108,6 +108,7 @@ class ServiceSettings(Record):
     # SV4: the coordination agent. Its model settings file, the company account it reads
     # with, and the merchants whose orders it watches. Without the first, it is not started.
     coordination_model_settings: Path | None = None
+    coordination_design: Literal["investigator", "case-agent"] = "investigator"
     coordination_actor: Text | None = None
     coordination_merchants: tuple[Text, ...] = ()
     coordination_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 60
