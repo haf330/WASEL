@@ -12,7 +12,7 @@ hard limits:
    question after 2 replies in a row that gave no new fact; the
    manager gets one report and at most 2 updates before deciding. Approved-plan instructions
    are never held by pace.
-5. Close only on a company step that shows the outcome.
+5. Close only on a company step that shows the outcome for the current attempt.
 6. Never send the same message twice.
 7. Every message names the facts it rests on, and those facts must exist.
 
@@ -30,6 +30,7 @@ from wasel_core.coordination.case_file import CaseFile
 from wasel_core.coordination.investigation.actions import Refusal, refuse
 from wasel_core.coordination.investigation.base import odd_letters
 from wasel_core.coordination.investigation.points import normalize
+from wasel_core.coordination.investigation.triage import DELAY_STATUSES, is_new_attempt
 from wasel_core.coordination.messages import _without_label
 
 UNANSWERED_IN_A_ROW = 2
@@ -360,5 +361,20 @@ class Gates:
                 f"{', '.join(OUTCOMES)}. A new In Return step after the decision also closes an "
                 "approved return to the merchant, and in a long wait with no plan a new step "
                 "after the one you watched from closes it.",
+            )
+        reopened = next(
+            (
+                later
+                for later in self.file.steps
+                if later.number > step.number
+                and (later.status in DELAY_STATUSES or is_new_attempt(later))
+            ),
+            None,
+        )
+        if reopened is not None:
+            return refuse(
+                "close_without_outcome",
+                f"Company step {reopened.number} reopened the order after step {step.number}. "
+                "Use an outcome from the current attempt or keep the case open.",
             )
         return None

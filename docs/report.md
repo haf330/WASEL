@@ -164,7 +164,7 @@ like "after the gym" and change their minds; a rule cannot know whom to ask next
 
 | The agent decides | Code enforces (`case_agent/gates.py`) | The Branch Manager decides |
 | --- | --- | --- |
-| whom to ask, what, and when; when the case is ready to report; what plan to propose; reading replies | never a customer; branch actions only on the current approved plan; no repeated question; message pace; close only on an outcome step; never the same message twice; every message rests on recorded facts | another attempt, another driver, an address in another area, a price change, a return or cancellation, lifting a cancel request |
+| whom to ask, what, and when; when the case is ready to report; what plan to propose; reading replies | never a customer; branch actions only on the current approved plan; no repeated question; message pace; close on company evidence for the current attempt; never the same message twice; every message rests on recorded facts | another attempt, another driver, an address in another area, a price change, a return or cancellation, lifting a cancel request |
 
 **A decision that changed an outcome, and the boundary it set** (2026-11-30). In story
 `d5-delay-number-needs-change` the merchant gave the customer's correct number. The old rule made
@@ -320,16 +320,17 @@ replayed on the same 33 tries (10, 17, 25, 28, 29 of 33 across runs `f30c7d69` t
 uv sync --locked
 uv run pytest -q                       # full suite, no key, no cost
 # with OPENROUTER_API_KEY in .env (paid):
-uv run python -m wasel_runtime.evaluation final --live --story-folder "../experiments/scorecard/fresh_held_out" --stories all --tries 3 --parallel 11
+uv run python -m wasel_runtime.evaluation final --live --story-folder "../experiments/scorecard/fresh_held_out" --stories all --tries 1 --parallel 11
 uv run python -m wasel_runtime.evaluation run --live --stories system-driver-messages-fail --tries 1 --case-agent
 ```
 
 The first two lines need no key. Run the examples from the app repository. The `final`
-command uses the 10 fresh stories in the sibling workspace folder and starts a paid
-three-try comparison. If the workspace is elsewhere, give `--story-folder` its actual path.
-The last command replays a failure case. Evaluation 1 used one try per story. Live results
-can vary because the roles and agent use model calls. **[FINAL]** Establish a tolerance for
-live reruns.
+command runs one paid try per design on each of the 10 fresh stories in the sibling workspace
+folder. Report the paired story outcomes and any safety-check failures with the primary result.
+Report any repeat plays separately as evidence of consistency. If the workspace is elsewhere,
+give `--story-folder` its actual path. The last command replays a failure case. Evaluation 1
+also used one try per story. Live results can vary because the roles and agent use model calls.
+**[FINAL]** Establish a tolerance for live reruns.
 
 To recompute the evaluation 1 table without paid calls, supply the `results.json` files for the
 three run IDs in section 5. Put each in a directory named for its run ID and run this command from

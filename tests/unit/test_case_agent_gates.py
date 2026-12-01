@@ -241,6 +241,16 @@ def test_limit_5_close_only_on_an_outcome_step():
     assert code(Gates(file, NOW), "close_case", t.CloseCase(step=2)) is None
 
 
+def test_legacy_delay_status_also_supersedes_a_closure_step():
+    file = case_file(
+        steps=(
+            Step(number=1, status="Cancel Confirmed", holder="d", at="x", ago="y"),
+            Step(number=2, status="Delay", holder="d", at="x", ago="y"),
+        )
+    )
+    assert code(Gates(file, NOW), "close_case", t.CloseCase(step=1)) == "close_without_outcome"
+
+
 def test_limit_6_never_the_same_message_twice():
     gates = Gates(case_file(), NOW)
     again = send(text="What happened at the door?")

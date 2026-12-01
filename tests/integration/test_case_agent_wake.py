@@ -162,6 +162,38 @@ WAIT = (
 
 
 @pytest.mark.parametrize(
+    ("later_steps", "cite_last_step", "expected"),
+    [
+        ([("Delayed", None)], False, "waiting"),
+        ([("Picked Up", "To Be Delivered | Note: Second run")], False, "waiting"),
+        ([("Picked Up", "In Warehouse Beirut")], False, "closed"),
+        ([("Picked Up", "To Be Delivered"), ("Delivered", None)], False, "waiting"),
+        ([("Picked Up", "To Be Delivered"), ("Delivered", None)], True, "closed"),
+    ],
+)
+def test_case_closure_rejects_a_superseded_outcome(tmp_path, later_steps, cite_last_step, expected):
+    h = Harness(tmp_path / "case", trigger="delay")
+    holder = asyncio.run(h.history()).current_step.holder
+    cancelled = h.company.coordination.add_step(h.number, "Cancel Confirmed", holder=holder)
+    last = cancelled
+    for status, detail in later_steps:
+        last = h.company.coordination.add_step(h.number, status, holder=holder, detail=detail)
+    cited = last if cite_last_step else cancelled
+
+    h.model.queue(calls(("close_case", {"step": cited.sequence})), calls(WAIT))
+    result = h.run("record_changed")
+
+    saved = h.store.load_case(tool.MERCHANT, h.case.case_id)
+    assert result.outcome == expected
+    if expected == "waiting":
+        assert saved.is_open
+        assert saved.closure_reason is None
+        assert "reopened the order" in h.results()[0]["content"]
+    else:
+        assert saved.closure_reason == f"company step {cited.sequence}: {cited.status}"
+
+
+@pytest.mark.parametrize(
     ("merchant_return", "approved", "new_after_approval", "outcome"),
     [
         (True, True, True, "closed"),
