@@ -703,10 +703,13 @@ function begin(story) {
   J = Object.assign(J, {chapter: story, base: snapshot(), ticked: [], finished: null});
   save(); $("pg-end").hidden = true; journey(true);
 }
-// The chat where the agent wrote last in this chapter and nobody has answered yet.
-function waiting(d) {
+// The chat where the agent wrote last in this chapter and nobody has answered yet,
+// limited to `only` when given (so a newer message to another person cannot hide a reply
+// the case is waiting on).
+function waiting(d, only) {
   let found = null;
   for (const t of view.threads) {
+    if (only && !only.includes(t.role)) continue;
     const mine = d.msgs[t.role] || [], last = mine[mine.length - 1];
     if (t.sender && last && last.who === "wasel" && (!found || last.at > found.at))
       found = {role: t.role, at: last.at};
@@ -746,10 +749,10 @@ function journey(changed) {
   // Your move
   const flagged = d && [...d.events].reverse().find(e => /needs a person/.test(e.text));
   const agent = view.agent || null, thinking = working || (playing && agent && agent.busy);
-  // The chat the agent wrote to last; it is your turn there only if the agent's case is
-  // waiting on that person (a closing "thanks" needs no reply).
-  const last = playing && !thinking ? waiting(d) : null;
-  const turn = last && (!agent || agent.awaited.includes(last)) ? last : null;
+  // Filter to the chats the case is waiting on first, then take the newest unanswered message
+  // among them; fall back to any unanswered chat only to explain that no reply is awaited.
+  const turn = playing && !thinking ? waiting(d, agent ? agent.awaited : null) : null;
+  const last = playing && !thinking && !turn ? waiting(d) : null;
   let role = null, hint, mark = "circle-help", nudge = false;
   if (thinking) hint = "The agent is reading and deciding. Replies take a few seconds.";
   else if (!chapter) {

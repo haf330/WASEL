@@ -639,3 +639,360 @@ def test_a_refused_cancel_is_picked_up_again_before_it_is_delivered(company_serv
     assert [s["status"] for s in steps][-3:] == ["Request Cancel", "Picked Up", "Delivered"]
     driver = steps[1]["holder"]  # the driver of yesterday's attempt
     assert steps[-2]["holder"] == steps[-1]["holder"] == driver
+
+
+def _run_playground_script(shop, views: list[dict], tmp_path: Path) -> list[dict]:
+    """Execute the real rendered playground <script> in Node against backend view snapshots."""
+    import shutil
+    import subprocess
+
+    from wasel_runtime import playground_page
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is required to run playground browser script checks")
+    page = playground_page.render(shop, [shop], token="tok", base_style="", coordination=True)
+    script = page.split("<script>", 1)[1].rsplit("</script>", 1)[0]
+    script_file = tmp_path / "playground.js"
+    script_file.write_text(script, encoding="utf-8")
+    assert subprocess.run([node, "--check", str(script_file)]).returncode == 0
+    harness = r"""
+const fs = require("fs");
+const vm = require("vm");
+const script = fs.readFileSync(process.argv[2], "utf8");
+const VIEWS = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const ROLES = JSON.parse(process.argv[4]);
+const STORIES = JSON.parse(process.argv[5]);
+
+function makeClassList() {
+  const set = new Set();
+  return {
+    add: (...cs) => cs.forEach(c => c && set.add(c)),
+    remove: (...cs) => cs.forEach(c => set.delete(c)),
+    toggle: (c, f) => {
+      const on = f === undefined ? !set.has(c) : Boolean(f);
+      return on ? (set.add(c), true) : (set.delete(c), false);
+    },
+    contains: (c) => set.has(c),
+  };
+}
+function makeEl(tag, opts = {}) {
+  const el = {
+    tagName: String(tag).toUpperCase(),
+    dataset: opts.dataset ? { ...opts.dataset } : {},
+    style: {},
+    attrs: {},
+    children: [],
+    nodes: [],
+    classList: makeClassList(),
+    _className: "",
+    _text: "",
+    _html: "",
+    hidden: false,
+    disabled: false,
+    open: false,
+    value: "",
+    offsetWidth: 0,
+    scrollTop: 0,
+    scrollHeight: 0,
+    get className() { return this._className; },
+    set className(v) {
+      this._className = String(v || "");
+      for (const c of this._className.split(/\s+/).filter(Boolean)) this.classList.add(c);
+    },
+    get textContent() { return this._text; },
+    set textContent(v) {
+      this._text = String(v ?? "");
+      if (this._text === "") { this.children = []; this.nodes = []; }
+    },
+    get innerHTML() { return this._html; },
+    set innerHTML(v) {
+      this._html = String(v ?? "");
+      if (this._html === "") { this.children = []; this.nodes = []; }
+    },
+    get lastChild() { return this.nodes[this.nodes.length - 1] || null; },
+    append(...items) {
+      for (const item of items) {
+        if (typeof item === "string") this.nodes.push({ textContent: item });
+        else if (item) { this.children.push(item); this.nodes.push(item); }
+      }
+    },
+    querySelector: (s) => (opts.sub && opts.sub[s]) || makeEl("div"),
+    querySelectorAll: (s) => (opts.subAll && opts.subAll[s]) || [],
+    addEventListener: () => {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    removeAttribute(k) { delete this.attrs[k]; },
+    toggleAttribute(k, f) { if (f) this.attrs[k] = ""; else delete this.attrs[k]; },
+    getBoundingClientRect: () => ({ top: 0, bottom: 100, left: 0, width: 100, height: 100 }),
+    scrollIntoView: () => {},
+    focus: () => {},
+    setSelectionRange: () => {},
+    contains: () => false,
+    click: () => {},
+  };
+  return el;
+}
+
+const byId = {};
+for (const id of [
+  "pg-end", "pg-avatar", "pg-guide", "pg-ideas", "pg-brief", "pg-free", "pg-steps",
+  "pg-steps-title", "pg-twist", "pg-more", "pg-more-label", "pg-score", "pg-clock",
+  "pg-events", "pg-orders", "pg-facts", "pg-company", "pg-status", "pg-run", "pg-fresh",
+  "pg-surprise", "pg-tour", "pg-tour-open", "pg-tour-skip", "pg-tour-back", "pg-tour-next",
+  "pg-tour-hole", "pg-tour-card", "pg-tour-count", "pg-tour-title", "pg-tour-text", "pg-tour-dots",
+]) byId[id] = makeEl("div");
+byId["pg-fresh"].append("Start fresh");
+const hourBtn = makeEl("button", { dataset: { hours: "1" } });
+
+const threadBoxes = ROLES.map(([role, sender]) => makeEl("section", {
+  dataset: { role, sender: sender || "" },
+  sub: {
+    ".pg-log": makeEl("div"),
+    ".new": makeEl("span"),
+    ".who": makeEl("span"),
+    "textarea": makeEl("textarea"),
+    ".pg-compose button": makeEl("button"),
+  },
+}));
+const storyCards = STORIES.map(([key, title]) => makeEl("article", {
+  dataset: { story: key, title },
+  sub: {
+    ".on": makeEl("span"),
+    ".n": makeEl("span"),
+    ".pg-meter": makeEl("div"),
+    "[data-start]": makeEl("button", { dataset: { start: key } }),
+  },
+}));
+
+const store = new Map([["pg-tour-seen", "1"]]);
+const storage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+const realSetTimeout = globalThis.setTimeout;
+let step = 0;
+Object.assign(globalThis, {
+  document: {
+    hidden: false,
+    activeElement: null,
+    getElementById: (id) => byId[id] || (byId[id] = makeEl("div")),
+    querySelector: () => makeEl("div"),
+    querySelectorAll: (sel) => {
+      if (sel === ".pg-thread") return threadBoxes;
+      if (sel === ".pg-story") return storyCards;
+      if (sel === "[data-hours='1'], #pg-run") return [hourBtn, byId["pg-run"]];
+      if (sel === "[data-hours]") return [hourBtn];
+      return [];
+    },
+    createElement: (tag) => makeEl(tag),
+    createTextNode: (t) => ({ textContent: String(t) }),
+    addEventListener: () => {},
+  },
+  sessionStorage: storage,
+  localStorage: storage,
+  location: { href: "" },
+  matchMedia: () => ({ matches: true }),
+  setInterval: () => 1,
+  setTimeout: () => 1,
+  clearTimeout: () => {},
+  addEventListener: () => {},
+  scrollTo: () => {},
+  innerHeight: 900,
+  innerWidth: 1200,
+  scrollY: 0,
+  fetch: async () => ({ status: 200, ok: true, json: async () => VIEWS[step] }),
+});
+
+vm.runInThisContext(script);
+(async () => {
+  await new Promise(r => realSetTimeout(r, 0));
+  begin("cancel");
+  const out = [];
+  for (let i = 1; i < VIEWS.length; i++) {
+    step = i;
+    await refresh();
+    out.push({
+      turn_roles: Object.values(threads)
+        .filter(t => t.box.classList.contains("turn"))
+        .map(t => t.box.dataset.role),
+      guide: byId["pg-guide"].textContent,
+      ideas: byId["pg-ideas"].children
+        .filter(c => c.className === "idea")
+        .map(c => c.textContent),
+      go: byId["pg-ideas"].children
+        .filter(c => c.tagName === "BUTTON" && c.className !== "idea")
+        .map(c => c.textContent),
+      free: byId["pg-free"].textContent,
+      nudge: byId["pg-run"].classList.contains("nudge") && hourBtn.classList.contains("nudge"),
+    });
+  }
+  console.log(JSON.stringify(out));
+})();
+"""
+    harness_file = tmp_path / "harness.js"
+    views_file = tmp_path / "views.json"
+    harness_file.write_text(harness, encoding="utf-8")
+    views_file.write_text(json.dumps(views), encoding="utf-8")
+    from wasel_runtime.playground_page import STORIES
+
+    stories_meta = [[key, title] for key, title, *_ in STORIES]
+    proc = subprocess.run(
+        [
+            node,
+            str(harness_file),
+            str(script_file),
+            str(views_file),
+            json.dumps(shop.people()),
+            json.dumps(stories_meta),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
+
+
+def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_path):
+    """Saved trace regression: a newer unanswered message to the shop owner must not hide the
+    driver's awaited turn; manager approval keeps reply ideas; scheduled checks show none."""
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from wasel_core.domain.coordination import CaseDeadline, CoordinationCase
+    from wasel_core.domain.messaging import MessageRecipient, TextMessage
+    from wasel_core.memory.coordination import SQLiteCoordinationStore
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    since = chat.company.state.now().isoformat()
+    started = playground.scenario(chat, shop, "cancel")
+    driver_ref = playground.current_driver(chat, shop, since)
+    assert driver_ref and shop.manager
+
+    store = SQLiteCoordinationStore(service.database)
+    service.coordinator = SimpleNamespace(store=store, active_workers=0)
+    opened_at = chat.company.state.now()
+    case, _ = store.open_case(
+        CoordinationCase(
+            merchant_id=shop.merchant_id,
+            company_order_number=started["number"],
+            trigger="rejected_cancellation",
+            trigger_reference=started["number"],
+            opened_at=opened_at,
+        )
+    )
+    for role, ref in (
+        ("parcel_holder", driver_ref),
+        ("merchant", shop.owner),
+        ("branch_manager", shop.manager),
+    ):
+        thread = store.thread_for(
+            MessageRecipient(channel="whatsapp", recipient_reference=ref), at=opened_at
+        )
+        store.add_participant(shop.merchant_id, case.case_id, thread.thread_id, role, at=opened_at)
+
+    def send_as_agent(ref: str, text: str) -> None:
+        chat.channel.save_sent(
+            f"local:{uuid4()}",
+            TextMessage(
+                message_reference=uuid4(),
+                recipient=MessageRecipient(channel="whatsapp", recipient_reference=ref),
+                text=text,
+            ),
+        )
+
+    def set_wake(waiting_for: str | None = None) -> None:
+        now = chat.company.state.now()
+        data = {"waiting_for": waiting_for} if waiting_for else {}
+        store.trace(case, "wake_set", now, **data)
+        store.schedule_deadline(
+            shop.merchant_id,
+            CaseDeadline(
+                case_id=case.case_id,
+                kind="timeline_check",
+                note="wake: check",
+                created_at=now,
+                due_at=now + timedelta(hours=2),
+            ),
+            replace_pending=True,
+        )
+
+    initial_view = chat.state(shop.owner, shop=shop, sim_since=since)
+
+    # Case 1: agent asks driver, then sends a newer message to shop owner, while waiting on driver.
+    chat.company.state.advance(5)
+    send_as_agent(driver_ref, "Which number did you call?")
+    chat.company.state.advance(5)
+    send_as_agent(shop.owner, "What did the customer tell you?")
+    chat.company.state.advance(5)
+    set_wake(driver_ref)
+    view_driver_turn = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert view_driver_turn["agent"]["awaited"] == ["Driver"]
+
+    # Case 2: driver and shop owner answered; manager approval request highlights manager.
+    chat.company.state.advance(5)
+    chat.typed(shop.owner, "Customer still wants it tomorrow.")
+    chat.typed(driver_ref, "I called the label number twice.")
+    chat.company.state.advance(5)
+    send_as_agent(shop.manager, "Please approve retrying tomorrow at 6 pm.")
+    chat.company.state.advance(5)
+    set_wake(shop.manager)
+    view_manager_turn = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert view_manager_turn["agent"]["awaited"] == ["Branch manager"]
+
+    # Case 3a: manager approved, agent relays decision to driver and sets a scheduled check.
+    chat.company.state.advance(5)
+    chat.typed(shop.manager, "Approved, retry at 6 pm.")
+    chat.company.state.advance(5)
+    send_as_agent(driver_ref, "The manager approved the retry at 6 pm.")
+    chat.company.state.advance(5)
+    set_wake(None)
+    view_scheduled_after_relay = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert view_scheduled_after_relay["agent"]["awaited"] == []
+
+    # Case 3b: driver answers too, leaving no unanswered message while the scheduled check waits.
+    chat.company.state.advance(5)
+    chat.typed(driver_ref, "Got it, I will try at 6 pm.")
+    view_scheduled_all_answered = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert view_scheduled_all_answered["agent"]["awaited"] == []
+
+    results = _run_playground_script(
+        shop,
+        [
+            initial_view,
+            view_driver_turn,
+            view_manager_turn,
+            view_scheduled_after_relay,
+            view_scheduled_all_answered,
+        ],
+        tmp_path,
+    )
+    driver_res, manager_res, sched_relay_res, sched_clean_res = results
+
+    # 1. Newer shop-owner message cannot hide the driver's turn.
+    assert driver_res["turn_roles"] == ["Driver"]
+    assert "You're the driver now: reply in their chat." in driver_res["guide"]
+    assert "I can try again tomorrow at noon" in driver_res["ideas"]
+    assert driver_res["go"] == ["Go to the driver's chat"]
+    assert driver_res["free"] and not driver_res["nudge"]
+
+    # 2. Manager approval still gets reply ideas.
+    assert manager_res["turn_roles"] == ["Branch manager"]
+    assert "You're the branch manager now: reply in their chat." in manager_res["guide"]
+    assert "Approve one more try" in manager_res["ideas"]
+    assert manager_res["go"] == ["Go to the branch manager's chat"]
+    assert manager_res["free"] and not manager_res["nudge"]
+
+    # 3. Scheduled check shows no reply prompt and suggests advancing time.
+    for sched_res, expected_phrase in (
+        (sched_relay_res, "not waiting for an answer"),
+        (sched_clean_res, "Nothing is waiting for you"),
+    ):
+        assert sched_res["turn_roles"] == []
+        assert sched_res["ideas"] == []
+        assert sched_res["go"] == []
+        assert sched_res["free"] == ""
+        assert expected_phrase in sched_res["guide"]
+        assert "+1 hour" in sched_res["guide"]
+        assert sched_res["nudge"] is True
