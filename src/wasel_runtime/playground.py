@@ -166,22 +166,26 @@ def short(number: str) -> str:
 
 def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
     """What happened in the shop since `since` (simulator clock), oldest first: orders, company
-    steps and refused cancels, and the coordination agent's cases. Read-only."""
+    steps and refused cancels, and the coordination agent's cases. Read-only. The `limit`
+    newest are kept, counting a story order's earlier steps as new when the order appeared, so a
+    story started now keeps its whole history (the cancel story's attempt yesterday)."""
     start = datetime.fromisoformat(since) if since else None
-    found = []
+    found, ranks = [], []
 
-    def add(at, text, case=None, shown=False):
+    def add(at, text, case=None, shown=False, appeared=None):
         moment = datetime.fromisoformat(at) if isinstance(at, str) else at
         if shown or start is None or moment >= start:
             found.append({"at": moment.isoformat(), "text": text, "case": case})
+            ranks.append(max(moment, appeared) if appeared else moment)
 
     with chat.company.state.transaction() as con:
-        numbers, new = [], set()
+        numbers, new, appeared = [], set(), {}
         for row in con.execute(
             "SELECT number, visible_at FROM orders WHERE merchant=? ORDER BY sequence",
             (shop.merchant_id,),
         ):
             numbers.append(row["number"])
+            appeared[row["number"]] = datetime.fromisoformat(row["visible_at"])
             if start is None or datetime.fromisoformat(row["visible_at"]) >= start:
                 new.add(row["number"])
             add(row["visible_at"], f"Order {short(row['number'])} created")
@@ -196,7 +200,7 @@ def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
                 # A story order's earlier steps (the cancel story's attempt yesterday) are shown
                 # even though they come before the grader's lease.
                 add(step["occurred_at"], f"Company: order {order} {step['status']}{why}",
-                    shown=row["number"] in new)  # fmt: skip
+                    shown=row["number"] in new, appeared=appeared[row["number"]])  # fmt: skip
             for row in con.execute(
                 f"SELECT number, payload FROM cancellation_rejections WHERE number IN ({marks})",
                 numbers,
@@ -216,7 +220,8 @@ def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
             if case.get("closed_at"):
                 why = case.get("closure_reason") or "closed"
                 add(case["closed_at"], f"Case on {number} closed: {why}", ident)
-    return sorted(found, key=lambda e: e["at"])[-limit:]
+    newest = sorted(range(len(found)), key=lambda i: ranks[i])[-limit:]
+    return sorted((found[i] for i in newest), key=lambda e: e["at"])
 
 
 def current_driver(chat, shop: Shop, since: str | None) -> str | None:

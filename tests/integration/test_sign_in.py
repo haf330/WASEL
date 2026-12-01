@@ -289,6 +289,9 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
         assert part in page
     assert page.count("data-start=") == 3 + 8 and "Surprise me" in page
     assert "__ICONS__" not in page and "__SITUATIONS__" not in page
+    # Arabic lines read right to left: each bubble line takes its own direction (QA, 2026-12-01).
+    assert "unicode-bidi:plaintext" in page.split(".pg-msg{", 1)[1].split("}", 1)[0]
+    assert page.count("dir='auto'></textarea>") == 4
 
 
 def test_every_situation_starts_from_a_company_record(company_service):
@@ -531,6 +534,26 @@ def test_the_one_click_stories_follow_the_company_record(company_service):
     short = playground.short(cancel["number"])
     assert f"Company: order {short} Delayed: No Answer لم يرد" in texts
     assert f"Company refused the cancel on {short}" in texts
+
+
+def test_a_new_cancel_story_keeps_its_history_after_other_stories(company_service):
+    """QA, 2026-12-01: the 20 newest events used to drop the cancel story's earlier steps
+    (dated yesterday) once a few situations had been played; they now count from when the order
+    appeared, so the story just started is shown whole and older stories drop out first."""
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    since = chat.company.state.now().isoformat()
+    for name in ("late", "wrong-number", "not-ordered", "wrong-item", "no-whatsapp", "late"):
+        playground.scenario(chat, shop, name)
+    cancel = playground.scenario(chat, shop, "customer-cancels")
+    shown = playground.events(chat, shop, since)
+    texts = [e["text"] for e in shown]
+    order = playground.short(cancel["number"])
+    assert len(shown) == 20
+    for step in ("Picked Up", "Delayed: No Answer لم يرد", "In Warehouse"):
+        assert f"Company: order {order} {step}" in texts
+    assert f"Company refused the cancel on {order}" in texts
+    assert [e["at"] for e in shown] == sorted(e["at"] for e in shown)  # still oldest first
 
 
 def test_background_reasons_and_moves_follow_september():

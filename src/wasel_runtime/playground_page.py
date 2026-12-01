@@ -138,7 +138,7 @@ html:not(.calm) .pg-typing{animation:pg-in .22s var(--ease) both,
 pg-wait 1.6s ease-in-out .22s infinite alternate}
 @keyframes pg-wait{to{opacity:.55}}
 .pg-msg{max-width:88%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;
-overflow-wrap:anywhere;font-size:14px}
+overflow-wrap:anywhere;font-size:14px;unicode-bidi:plaintext}
 .pg-msg.wasel{align-self:flex-start;background:var(--paper);box-shadow:var(--raised-sm);
 border-bottom-left-radius:4px}
 .pg-msg.person{align-self:flex-end;background:#e3ebe3;border-bottom-right-radius:4px}
@@ -456,7 +456,7 @@ def _thread(role: str, sender: str | None, n: int, name: str | None) -> str:
         "<span class='turn'>Your turn</span></header>"
         "<div class='pg-log'></div>"
         f"{menu}<div class='pg-compose'><textarea aria-label='Message as the {who}' "
-        f"placeholder='Write as the {who}…'></textarea>"
+        f"placeholder='Write as the {who}…' dir='auto'></textarea>"
         "<button type='button' class='primary'>Send</button></div></section>"
     )
 
