@@ -122,13 +122,37 @@ def test_active_inputs_preserve_missing_dates_branches_and_steps(company):
         (["Paid", "Picked Up"], True),
         (["Request Cancel"], True),
         (["In Return"], True),
-        (["Canceled", "In Return"], True),
+        # A recorded outcome ends clocks; the parcel going back does not reopen the order
+        # (decision table outcomes; real-order replay, 2026-12-01).
+        (["Canceled", "In Return"], False),
+        (["Delivered & Return"], False),
+        (["Cancel Confirmed"], False),
+        (["Delivered & Return", "Paid", "In Return"], False),
+        (["Request Cancel", "Cancel Confirmed", "In Warehouse"], False),
+        (["Canceled", "Delayed"], True),
     ],
 )
 def test_active_status_is_a_labelled_simulator_assumption(company, statuses, included):
     number = company.state.add_portal_order(MERCHANT)
     for status in statuses:
         company.coordination.add_step(number, status, holder=TRANSFER)
+    assert bool(active(company).orders) == included
+
+
+@pytest.mark.parametrize(
+    "steps, included",
+    [
+        # September shapes: custody is `Picked Up` with a detail.
+        ([("Delivered & Return", None), ("Picked Up", "In Return")], False),
+        ([("Cancel Confirmed", None), ("Picked Up", "In Warehouse Beirut")], False),
+        # A new delivery attempt after a confirmed cancel reopens the order (2 in September).
+        ([("Cancel Confirmed", None), ("Picked Up", "To Be Delivered")], True),
+    ],
+)
+def test_a_recorded_outcome_ends_clocks_unless_a_new_attempt_reopens(company, steps, included):
+    number = company.state.add_portal_order(MERCHANT)
+    for status, detail in steps:
+        company.coordination.add_step(number, status, holder=TRANSFER, detail=detail)
     assert bool(active(company).orders) == included
 
 

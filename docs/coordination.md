@@ -715,9 +715,14 @@ python -m wasel_runtime --settings examples/simulator.toml sim-cancel-reject --n
   A hidden order blocks later delay events until visible, so advancing the cursor cannot skip it.
 - First registration means the first `In Warehouse` step, never order creation. The current
   branch is the latest step's branch; missing branch information is not filled from earlier steps.
-- Active orders exclude a latest non-`Paid` status of `Delivered`, `Returned` or `Canceled`.
-  `Paid` alone does not establish delivery. `In Return` and `Request Cancel` stay active.
-  Orders without steps are included with missing clock inputs. These are simulator assumptions.
+- Active orders exclude an order with a recorded outcome (`Delivered`, `Delivered & Return`,
+  `Canceled`, `Cancel Confirmed`, `Returned`, as in the case decision table), unless a later
+  `Delayed` step or new attempt (`Picked Up` with detail `To Be Delivered`) reopens it. `Paid`
+  and return steps after an outcome do not reopen it; `Paid` alone does not establish delivery.
+  `In Return` and `Request Cancel` without an outcome stay active. Orders without steps are
+  included with missing clock inputs. These are simulator assumptions. Before 2026-12-01 only a
+  latest `Delivered`, `Returned` or `Canceled` ended clocks; replaying real September orders
+  showed the 72 h clocks then ran on 481 settled orders (exchanges delivered, cancels confirmed).
 - New reads are merchant-scoped and validate their response identity. Invalid data returns no
   partial list; denied, unavailable and malformed results stay distinct from found empty lists.
 

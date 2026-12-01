@@ -49,6 +49,26 @@ STEP_STATUSES = (
 # Older stories still use `In Warehouse` and `In Return` as statuses; both shapes are accepted.
 # Status and detail are stored as given and never merged.
 
+# Outcomes on the record, as in the approved decision table (2026-12-01). The real-order replay
+# (2026-12-01) found that ending clocks only when the latest non-Paid step was Delivered, Returned
+# or Canceled kept the 72 h clocks running on 481 settled September orders: an exchange already
+# delivered or a cancel already confirmed while the parcel went back.
+OUTCOMES = ("Delivered", "Delivered & Return", "Canceled", "Cancel Confirmed", "Returned")
+
+
+def settled(steps) -> bool:
+    """Our assumption: an order is finished once an outcome is recorded, unless a later delay or
+    new delivery attempt reopens it (rare in September: a few orders, each later settled again).
+    Paid and return steps after the outcome do not reopen it."""
+    last = max((i for i, s in enumerate(steps) if s.status in OUTCOMES), default=None)
+    if last is None:
+        return False
+    return not any(
+        s.status == "Delayed"
+        or (s.status == "Picked Up" and detail_label(s.detail) == "To Be Delivered")
+        for s in steps[last + 1 :]
+    )
+
 
 def _holder_contacts(steps):
     """Our assumption: a person holder is reachable at an invented address from their reference."""
@@ -398,10 +418,8 @@ class SimulatedCoordination:
                 )
 
     def active_orders(self, request, scenario):
-        """Our assumptions: first warehouse custody registers; terminal status ends clocks.
-
-        Paid is bookkeeping, not delivery: inspect the latest non-Paid status for
-        completion. No step/branch means missing clock inputs, never a guessed value.
+        """Our assumptions: first warehouse custody registers; a recorded outcome ends clocks
+        (`settled`). No step/branch means missing clock inputs, never a guessed value.
         """
         merchant = request.account_context.merchant_id
         with self.state.transaction() as con:
@@ -436,10 +454,7 @@ class SimulatedCoordination:
                             source_reference="simulator:order-steps",
                         )
                         steps = history.steps
-                    last_status = next(
-                        (s.status for s in reversed(steps) if s.status != "Paid"), None
-                    )
-                    if last_status in ("Delivered", "Returned", "Canceled"):
+                    if settled(steps):
                         continue
                     registered = next(
                         (
