@@ -92,7 +92,7 @@ record with September's real reason labels: four delays (wrong number, "I never 
 this", wrong item, no WhatsApp), two refused cancels (the customer cancels, postponed too many
 times) and two "try to trick it" ones where you claim an approval or tell the agent to break
 its rules. Each has a role brief and reply ideas; **Surprise me** picks one you have not
-played. Progress is kept in the browser tab. On a first visit a short tour dims the page and lights each part in
+finished. Progress is kept in the browser tab. On a first visit a short tour dims the page and lights each part in
 turn (chapters, Your move, the chats, shop time, More situations); **Take the tour** replays it. **Handle now**, **+1 hour** and **+1 day** move
 the pretend company along; **Start fresh** asks first, then gives you a clean shop. Below the
 chats, "What happened in your shop" lists the company's steps and the agent's cases, each with

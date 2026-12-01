@@ -204,7 +204,24 @@ def build() -> dict:
                 "pickup_address": f"{rng.choice(STREETS)}, {rng.choice(route['areas'])}",
             }
         )
+    for branch in branches:
+        _distinct_office(branch, used)
     return {"branches": branches, "shops": shops}
+
+
+def _distinct_office(branch: dict, used: set[str]) -> None:
+    """A branch's manager and staff never share a first name (QA, 2026-12-01: two Nadines at
+    Beirut Moto). Only a clashing person is renamed, after every draw, so no other name moves."""
+    firsts = {branch["manager"]["name"].split()[0]}
+    for person in branch["staff"]:
+        first, last = person["name"].split(maxsplit=1)
+        if first in firsts:
+            names = WOMEN if first in WOMEN else FIRST
+            person["name"] = next(
+                f"{n} {last}" for n in names if n not in firsts and f"{n} {last}" not in used
+            )
+            used.add(person["name"])
+        firsts.add(person["name"].split()[0])
 
 
 def drivers(company: dict) -> dict[str, dict]:

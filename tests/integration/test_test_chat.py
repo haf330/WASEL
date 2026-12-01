@@ -54,7 +54,10 @@ def test_an_order_runs_from_the_test_chat_through_the_service(chat):
     for _, _, text, _ in DETAILS:
         assert event(text=text).json() == {"route": "held"}
     assert view()["panel"]["waiting_messages"] == len(DETAILS)
-    assert "The agent took 1 waiting message" in control("run_now").json()["result"]
+    handled = control("run_now").json()["result"]
+    assert "The agent took 1 waiting message" in handled
+    # No coordination settings here: the note says no case work ran (QA, 2026-12-01).
+    assert service.coordinator is None and "coordination agent is off" in handled
     event(text="That is all.")
     control("run_now")
     event(text="Yes")

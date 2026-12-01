@@ -292,6 +292,9 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
     # Arabic lines read right to left: each bubble line takes its own direction (QA, 2026-12-01).
     assert "unicode-bidi:plaintext" in page.split(".pg-msg{", 1)[1].split("}", 1)[0]
     assert page.count("dir='auto'></textarea>") == 4
+    # One time move at a time, and the browser's "Failed to fetch" never shown (QA, 2026-12-01).
+    assert "async function moveTime" in page and "if (timeButtons.some(b => b.disabled))" in page
+    assert "Can't reach the service right now." in page
 
 
 def test_every_situation_starts_from_a_company_record(company_service):
@@ -414,6 +417,9 @@ def test_the_pretend_company_is_shaped_like_the_real_one():
     assert len(areas) == len(set(areas))
     assert all(route["areas"] for b in company["branches"] for route in b["routes"])
     assert company == playground_company.build()  # the same on every run
+    for branch in company["branches"]:  # QA, 2026-12-01: no two Nadines in one branch office
+        office = [branch["manager"]["name"]] + [s["name"] for s in branch["staff"]]
+        assert len({name.split()[0] for name in office}) == len(office), branch["id"]
 
 
 def test_a_story_goes_to_a_free_route_driver_of_the_shop_branch(company_service):
@@ -554,6 +560,9 @@ def test_a_new_cancel_story_keeps_its_history_after_other_stories(company_servic
         assert f"Company: order {order} {step}" in texts
     assert f"Company refused the cancel on {order}" in texts
     assert [e["at"] for e in shown] == sorted(e["at"] for e in shown)  # still oldest first
+    # Shown as created no later than its pickup yesterday (QA, 2026-12-01).
+    mine = [e["text"] for e in shown if order in e["text"]]
+    assert mine[:2] == [f"Order {order} created", f"Company: order {order} Picked Up"]
 
 
 def test_background_reasons_and_moves_follow_september():

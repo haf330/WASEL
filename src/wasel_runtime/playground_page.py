@@ -896,10 +896,14 @@ function status(message, wrong) {
   $("pg-status").textContent = (message || "").replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1");
   $("pg-status").className = "pg-status" + (wrong ? " wrong" : "");
 }
+const OFFLINE = "Can't reach the service right now. Check your connection, then try again.";
 async function post(path, body) {
-  const response = await fetch(path + "?" + q, {method: "POST",
-    headers: {"Content-Type": "application/json", "X-Wasel-Token": TOKEN},
-    body: JSON.stringify(body)});
+  let response;
+  try {
+    response = await fetch(path + "?" + q, {method: "POST",
+      headers: {"Content-Type": "application/json", "X-Wasel-Token": TOKEN},
+      body: JSON.stringify(body)});
+  } catch (error) { throw new Error(OFFLINE); }  // the browser's own words ("Failed to fetch")
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail
     : "Something went wrong (" + response.status + ").");
@@ -1026,19 +1030,23 @@ function side() {
   const c = view.company, line = $("pg-company"); line.textContent = "";
   if (c) {
     line.append("The whole pretend company today: ");
-    for (const [value, label] of [[c.branches, "branches"], [c.routes, "routes"],
-        [c.drivers, "drivers"], [c.shops, "shops"], [c.orders_today, "orders"],
-        [c.delivered_today, "delivered"], [c.delayed_today, "delayed"]])
-      line.append(node("strong", String(value)), " " + label + " · ");
+    // "1 order", not "1 orders" (QA, 2026-12-01).
+    for (const [value, one, many] of [[c.branches, "branch", "branches"],
+        [c.routes, "route", "routes"], [c.drivers, "driver", "drivers"],
+        [c.shops, "shop", "shops"], [c.orders_today, "order", "orders"],
+        [c.delivered_today, "delivered", "delivered"], [c.delayed_today, "delayed", "delayed"]])
+      line.append(node("strong", String(value)), " " + (value === 1 ? one : many) + " · ");
     line.lastChild.textContent = line.lastChild.textContent.replace(/ · $/, ".");
   }
 }
+let unreachable = false;
 async function refresh() {
   if (busy) return; busy = true;
   const asked = Date.now();
   try {
     const response = await fetch("/test-chat/state?" + q + "&sender="
       + encodeURIComponent(SHOP.owner));
+    if (unreachable) { unreachable = false; status(""); }  // back: clear the notice
     if (response.status === 401) {
       location.href = "/sign-in?next=/operations/playground"; return;
     }
@@ -1047,7 +1055,8 @@ async function refresh() {
       wasel = view.threads.reduce((sum, t) => sum + fromAgent(t), 0);
       paint(asked); side();
     }
-  } finally { busy = false; }
+  } catch (error) { unreachable = true; status(OFFLINE, true); }
+  finally { busy = false; }
 }
 for (const t of Object.values(threads)) {
   const text = t.text;
@@ -1067,9 +1076,18 @@ for (const t of Object.values(threads)) {
   for (const b of t.box.querySelectorAll("[data-menu]"))
     b.onclick = () => say(t.box.dataset.role, "menu", {menu: b.dataset.menu});
 }
-$("pg-run").onclick = () => act("/test-chat/control", {action: "run_now"}, "Handling…");
+// One time move at a time (QA, 2026-12-01): overlapping clicks showed the earlier click's result.
+const timeButtons = [$("pg-run"), ...document.querySelectorAll("[data-hours]")];
+async function moveTime(button, body, message) {
+  if (timeButtons.some(b => b.disabled)) return;
+  for (const b of timeButtons) b.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  try { await act("/test-chat/control", body, message); }
+  finally { for (const b of timeButtons) b.disabled = false; button.removeAttribute("aria-busy"); }
+}
+$("pg-run").onclick = () => moveTime($("pg-run"), {action: "run_now"}, "Handling…");
 for (const b of document.querySelectorAll("[data-hours]"))
-  b.onclick = () => act("/test-chat/control", {action: "advance", hours: Number(b.dataset.hours)},
+  b.onclick = () => moveTime(b, {action: "advance", hours: Number(b.dataset.hours)},
     "Moving the clock…");
 // Asked on the page itself: some browsers and embedded panes block confirm() pop-ups.
 let freshArmed = null;

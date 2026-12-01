@@ -297,6 +297,8 @@ class TestChat:
         service.work_once()
         service.coordinate_once()
         waiting = "1 waiting message" if handled == 1 else f"{handled} waiting messages"
+        if service.coordinator is None:  # QA, 2026-12-01: do not claim case work that cannot run
+            return f"The agent took {waiting}. The coordination agent is off, so no case work ran."
         return f"The agent took {waiting} and did its due work."
 
     def _merchant(self, values) -> str:

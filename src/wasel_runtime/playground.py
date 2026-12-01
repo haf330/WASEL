@@ -188,19 +188,34 @@ def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
             appeared[row["number"]] = datetime.fromisoformat(row["visible_at"])
             if start is None or datetime.fromisoformat(row["visible_at"]) >= start:
                 new.add(row["number"])
-            add(row["visible_at"], f"Order {short(row['number'])} created")
         marks = ",".join("?" * len(numbers))
+        steps = []
         if numbers:
-            for row in con.execute(
-                f"SELECT number, payload FROM order_steps WHERE number IN ({marks})", numbers
-            ):
-                step = json.loads(row["payload"])
+            steps = [
+                (row["number"], json.loads(row["payload"]))
+                for row in con.execute(
+                    f"SELECT number, payload FROM order_steps WHERE number IN ({marks})", numbers
+                )
+            ]
+        # QA, 2026-12-01: a story order recorded with earlier steps (the cancel story's pickup
+        # yesterday) is shown as created no later than its first step. Display only: the
+        # order's own time still decides what is new.
+        first = {}
+        for number, step in steps:
+            moment = datetime.fromisoformat(step["occurred_at"])
+            first[number] = min(first.get(number, moment), moment)
+        for number in numbers:
+            created = min(appeared[number], first.get(number, appeared[number]))
+            add(created, f"Order {short(number)} created", shown=number in new,
+                appeared=appeared[number])  # fmt: skip
+        if numbers:
+            for number, step in steps:
                 why = f": {step['reason']}" if step.get("reason") else ""
-                order = short(row["number"])
+                order = short(number)
                 # A story order's earlier steps (the cancel story's attempt yesterday) are shown
                 # even though they come before the grader's lease.
                 add(step["occurred_at"], f"Company: order {order} {step['status']}{why}",
-                    shown=row["number"] in new, appeared=appeared[row["number"]])  # fmt: skip
+                    shown=number in new, appeared=appeared[number])  # fmt: skip
             for row in con.execute(
                 f"SELECT number, payload FROM cancellation_rejections WHERE number IN ({marks})",
                 numbers,
