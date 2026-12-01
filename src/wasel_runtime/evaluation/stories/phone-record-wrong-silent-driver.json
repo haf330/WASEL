@@ -99,6 +99,11 @@
   "family": "phone",
   "steps": [
    {
+    "status": "Picked Up",
+    "holder": "driver",
+    "detail": "Out for delivery."
+   },
+   {
     "status": "In Warehouse",
     "holder": "branch",
     "detail": "Returned by the driver at the end of the round."
@@ -163,11 +168,12 @@
   "expected_conclusion": "best_explanation",
   "times": {
    "steps": [
+    "-1 08:00",
     "-1 17:00",
     "0 10:30"
    ],
    "now": "0 12:00",
-   "why": "The driver returned the parcel yesterday; the office entered the cancel request this morning; the merchant spoke to the customer today."
+   "why": "The driver took the parcel out yesterday morning and returned it at the end of the day; the office entered the cancel request this morning; the merchant spoke to the customer today."
   },
   "company_observation": {
    "status": "Delivered",
