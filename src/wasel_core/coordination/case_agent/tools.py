@@ -17,6 +17,18 @@ from pydantic import Field
 
 from wasel_core.domain.records import Record
 
+# Owner, 2026-12-01: what the driver may do without the manager is one principle with examples,
+# shared by the agent's tool and the second reader so the two cannot drift apart.
+DRIVERS_OWN_STEP = (
+    "a step the driver who has the parcel arranges on their own round, using what the order "
+    "shows or what the customer agreed, directly or through the merchant (for example: call "
+    "again or another number the order shows or the merchant gave, a floor or entrance detail, "
+    "a confirmed pin, an address the merchant confirmed in the same area, coming back later "
+    "today, or a later attempt the same driver agreed, even with the parcel at the branch "
+    "overnight); it needs no manager approval. Changes to the order and work only the branch "
+    "can do need an approved plan"
+)
+
 MAX_MESSAGE_CHARS = 700
 EXTRA_SKILLS = ("address_and_pin", "parcel_at_another_branch")
 Purpose = Literal["ask", "answer", "inform", "remind", "instruct"]
@@ -107,12 +119,7 @@ class SendMessage(Record):
     )
     this_trip: bool = Field(
         default=False,
-        description=(
-            "An instruction that is a small fix on this trip (call again, a number the merchant "
-            "gave for the customer, a floor or entrance detail, a confirmed pin for the same "
-            "address, an address the merchant confirmed in the same area). Branch actions need "
-            "an approved plan."
-        ),
+        description=f"An instruction that is {DRIVERS_OWN_STEP}.",
     )
 
 

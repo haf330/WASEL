@@ -88,7 +88,7 @@ def test_an_instruction_says_whether_it_is_a_this_trip_fix_or_a_plan(tmp_path):
     common = {"to": driver, "purpose": "instruct", "expects": "yes_no", "facts": ["F1"]}
     result, brief = send(h, text="Please call her once more.", this_trip=True, **common)
     assert result["state"] == "sent"
-    assert brief["instruction_kind"].startswith("a small fix on this trip")
+    assert brief["instruction_kind"].startswith("a step the driver who has the parcel")
     assert brief["approved_plan"] is None
     report(h, "Deliver Friday 16:00-18:00.")
     decide(h, "Approved.", "approved")

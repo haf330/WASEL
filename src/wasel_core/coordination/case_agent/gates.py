@@ -170,8 +170,8 @@ class Gates:
         if call.for_plan is None and not call.this_trip:
             return refuse(
                 "plan_needed",
-                "An instruction is either a small fix on this trip or carries out an approved "
-                "plan; say which.",
+                "An instruction is either the driver's own step on this trip or carries out an "
+                "approved plan; say which.",
             ), False
         if call.for_plan is None:
             if person.role not in CAN_DO_THIS_TRIP:

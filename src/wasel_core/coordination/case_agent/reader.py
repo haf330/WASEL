@@ -24,6 +24,7 @@ from typing import Literal, Protocol
 
 from pydantic import Field
 
+from wasel_core.coordination.case_agent.tools import DRIVERS_OWN_STEP
 from wasel_core.domain.records import Record
 
 PROMPT = (Path(__file__).parent / "reader_prompt.md").read_text(encoding="utf-8")
@@ -59,11 +60,7 @@ class MessageReader(Protocol):
 FACT_OR_PLAN_ID = re.compile(r"\b(?:F|P-)\d+\b|\bplan (?:number )?\d+\b", re.IGNORECASE)
 SYSTEM = re.compile(r"synthetic:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MIN_COPIED = 40
-THIS_TRIP = (
-    "a small fix on this trip (call again, a number the merchant gave for the customer, a floor "
-    "or entrance detail, a confirmed pin for the same address, an address the merchant confirmed "
-    "in the same area); it needs no manager approval"
-)
+THIS_TRIP = DRIVERS_OWN_STEP
 
 
 def screen(text: str, *, to_manager: bool, other_orders=(), manager_words=()) -> str | None:
