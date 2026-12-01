@@ -624,9 +624,14 @@ def test_manager_reply_must_settle_the_current_plan(h, scenario, refused):
     results = [json.loads(item["content"]) for item in h.results()]
     assert results[0].get("refused") == refused
     assert h.file().plans[-1].state == ("proposed" if refused else "approved")
-    assert len(h.messaging.messages) - before == (0 if refused else 1)
+    sent = h.messaging.messages[before:]
     if refused:
         assert results[1]["refused"] == "plan_not_approved"
+        assert not sent
+    else:
+        (message,) = sent
+        assert message.recipient == tool.person("driver")
+        assert message.text == instruction
 
 
 def test_without_a_given_charter_the_wake_reads_the_instructions_and_guides(h):
