@@ -60,12 +60,12 @@ def test_the_table_shows_rate_range_cost_and_each_story():
     assert "1 try each" in text
 
 
-def test_held_out_and_tuning_split_the_approved_stories():
-    held = {s["story"] for s in runner.load_stories("held-out")}
+def test_every_app_story_is_for_tuning_and_held_out_points_to_the_fresh_set():
     tuning = {s["story"] for s in runner.load_stories("tuning")}
     every = {s["story"] for s in runner.load_stories("all")}
-    assert held == set(runner.held_out()) and len(held) == 18
-    assert not held & tuning and held | tuning == every
+    assert runner.held_out() == [] and tuning == every
+    with pytest.raises(ValueError, match="fresh_held_out"):
+        runner.load_stories("held-out")
 
 
 def test_final_plays_each_design_with_its_switches_then_compares(tmp_path, monkeypatch):

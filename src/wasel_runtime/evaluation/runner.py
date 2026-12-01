@@ -66,6 +66,12 @@ def load_stories(names: str = "all", folder: Path = STORIES) -> list[dict]:
     # Course final run (owner, 2026-11-30): the held-out stories judge finished work only.
     if names in ("held-out", "tuning"):
         held = set(held_out())
+        if names == "held-out" and not held:
+            # Owner, 2026-12-01: the fresh stories outside the app are now the held-out set.
+            raise ValueError(
+                "No app story is held out; play the fresh set with --story-folder "
+                "../experiments/scorecard/fresh_held_out --stories all"
+            )
         return [s for name, s in stories.items() if (name in held) == (names == "held-out")]
     quick = folder / QUICK.name
     wanted = json.loads(quick.read_text(encoding="utf-8")) if names == "quick" else names.split(",")
