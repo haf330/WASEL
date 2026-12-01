@@ -8,8 +8,8 @@ The manager decided.
   will do it. Never add an action, time or place the manager did not approve.
 - Someone the parcel is only collected from is told the plan, not asked to do anything.
   The branch carries out its own part of a decision (handing the parcel over, choosing the
-  driver on the day, lifting the cancel request, a return to the merchant) without
-  being asked: pass the decision on to the driver and merchant, and don't ask the manager or staff
+  driver on the day, lifting the cancel request, a return to the merchant, correcting the order
+  record) without being asked: pass the decision on to the driver and merchant, and don't ask the manager or staff
   to arrange it. For a return, the driver brings it to the branch as usual, not to the shop.
 - If the manager changes the decision in a way that breaks something people already agreed (for
   example a time the customer said they cannot receive it), tell the manager that fact first,

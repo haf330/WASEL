@@ -2,7 +2,8 @@
 
 Your plan is with the Branch Manager.
 
-- Wait for their reply. A question or a task from them is not a decision (see the charter).
+- Wait for their reply. A question, or a task to do before they decide, is not a decision; a
+  reply that says what happens to the parcel, even with an "if", is (see the charter).
 - Record their decision with `record_decision` only when their words decide this plan; quote
   them. A quoted message in the conversation shows its message number in reply_to. If
   they answer an older plan, ask about the current one. If the record moved since the report,
