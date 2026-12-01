@@ -60,7 +60,7 @@ color:var(--green)}
 .pg-end .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pg-move{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;
 margin-bottom:16px}
-.pg-yours{display:flex;flex-direction:column;gap:10px}
+.pg-yours{display:flex;flex-direction:column;gap:12px;border-top:3px solid var(--accent)}
 .pg-yours .line{display:flex;gap:.7rem;align-items:center}
 .pg-avatar{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;flex:none;
 background:var(--accent-soft);color:var(--accent-ink)}
@@ -68,8 +68,8 @@ background:var(--accent-soft);color:var(--accent-ink)}
 html:not(.calm) .pg-guide.swap{animation:pg-in .24s var(--ease) both}
 .pg-ideas{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pg-ideas:empty{display:none}
-.pg-ideas .lbl{font-size:12.5px;color:var(--muted)}
-.pg-ideas button.idea{font-size:13.5px;font-weight:600;border-style:dashed;min-height:34px}
+.pg-ideas .lbl{flex-basis:100%;font-size:12.5px;color:var(--muted)}
+.pg-ideas button.idea{font-size:13.5px;font-weight:600;white-space:normal;text-align:start}
 .pg-free{font-size:13px;color:var(--muted);margin:0}
 .pg-free:empty{display:none}
 .pg-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -112,15 +112,16 @@ color:var(--amber);font-weight:650}
 .pg-threads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .pg-thread{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
 display:flex;flex-direction:column;min-width:0;outline:2px solid transparent;
-transition:outline-color .3s}
+transition:outline-color .3s;scroll-margin-block:18px}
 .pg-thread.lit{outline-color:var(--accent)}
 html:not(.calm) .pg-thread.lit{animation:pg-glow 1.6s ease-in-out 2}
 @keyframes pg-glow{50%{box-shadow:var(--raised),0 0 0 6px #e8742f33}}
 @media (prefers-reduced-motion:reduce){.pg-thread.lit{animation:none!important}}
-.pg-thread header{display:flex;gap:.5rem;align-items:center;padding:12px 16px 8px}
+.pg-thread header{display:flex;flex-wrap:wrap;gap:.25rem .5rem;align-items:center;
+padding:12px 16px 8px}
 .pg-thread header h2{margin:0;font-size:13px}
-.pg-thread header .who{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;
-white-space:nowrap;min-width:0}
+.pg-thread header .who{color:var(--muted);font-size:13px;
+min-width:0;overflow-wrap:anywhere}
 .pg-company{margin:14px 0 0;color:var(--muted);font-size:13.5px}
 .pg-company strong{color:var(--ink);font-variant-numeric:tabular-nums}
 .pg-thread header .icon{color:var(--label)}
@@ -152,13 +153,15 @@ color:var(--muted);font-size:13px}
 .pg-menu{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 14px 0;
 font-size:13px;color:var(--muted)}
 .pg-menu button{font-size:13px;min-height:32px}
-.pg-compose{display:flex;gap:8px;padding:10px 12px 12px}
-.pg-compose textarea{flex:1;resize:none;height:42px;font:inherit;font-size:16px;
-border-radius:12px;min-width:0}
+.pg-compose{display:flex;align-items:flex-end;gap:8px;padding:10px 12px 12px}
+.pg-compose textarea{flex:1;resize:vertical;min-height:56px;height:56px;font:inherit;font-size:16px;
+border-radius:12px;min-width:0;scroll-margin-block:18px}
+.pg-compose button{min-height:44px;flex:none}
 .pg-lower{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin-top:16px}
 .pg-card{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
 padding:14px 16px}
 .pg-card h2{margin:0 0 8px}
+.pg-yours h2{margin-bottom:0}
 .pg-events{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;
 font-size:13.5px}
 .pg-events li{display:grid;grid-template-columns:auto 1fr;gap:10px}
@@ -216,7 +219,10 @@ font-size:11.5px;font-weight:800;line-height:1.35rem;pointer-events:none}
 .pg-brief{margin:0;padding:8px 12px;border-radius:12px;box-shadow:var(--inset);font-size:14px}
 .pg-brief:empty{display:none}
 .pg-brief b{color:var(--accent-ink)}
-@media(max-width:1100px){.pg-stories,.pg-move{grid-template-columns:1fr}}
+@media(max-width:1000px){.pg-stories{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){.pg-move{grid-template-columns:1fr}}
+@media(max-width:600px){.pg-stories{grid-template-columns:1fr}
+.pg-ideas button{min-height:44px}}
 .pg-tour-open{margin-left:auto}
 .pg-tour[hidden]{display:none}
 .pg-tour-block{position:fixed;inset:0;z-index:40}
@@ -717,19 +723,19 @@ function waiting(d, only) {
   return found && found.role;
 }
 function threadOf(role) { return threads[role]; }
-function bringIntoView(role) {
-  const t = threadOf(role); if (!t) return;
-  const r = t.box.getBoundingClientRect();
-  if (r.top < 0 || r.bottom > innerHeight) t.box.scrollIntoView({block: "center",
-    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+function focusComposer(t) {
+  const rect = t.box.getBoundingClientRect();
+  const target = rect.height <= innerHeight - 36 ? t.box : t.text;
+  target.scrollIntoView({block: "nearest"});
+  t.text.focus({preventScroll: true});
 }
 function useIdea(role, idea) {
   const t = threadOf(role); if (!t || t.text.disabled) return;
   t.text.value = idea; t.text.classList.remove("filled"); void t.text.offsetWidth;
-  t.text.classList.add("filled"); bringIntoView(role);
-  t.text.focus({preventScroll: true}); t.text.setSelectionRange(idea.length, idea.length);
+  t.text.classList.add("filled"); focusComposer(t);
+  t.text.setSelectionRange(idea.length, idea.length);
 }
-let lastHint = "";
+let lastHint = "", lastIdeas = "";
 function journey(changed) {
   if (!view) return;
   const chapter = J.chapter && CHAPTERS[J.chapter], d = chapter ? delta() : null;
@@ -785,23 +791,27 @@ function journey(changed) {
     guide.textContent = hint; lastHint = hint;
     guide.classList.remove("swap"); void guide.offsetWidth; guide.classList.add("swap");
   }
-  const ideas = $("pg-ideas"); ideas.textContent = "";
   const list = role && chapter ? ((!J.ticked.includes(0) && chapter.opening
     && chapter.opening[role]) || chapter.ideas[role] || []) : [];
-  if (list.length) ideas.append(node("span", "Ideas:", "lbl"));
-  for (const idea of list) {
-    const b = node("button", idea, "idea"); b.type = "button";
-    b.onclick = () => useIdea(role, idea); ideas.append(b);
-  }
-  if (role) {
-    const go = node("button", "Go to the " + role.toLowerCase() + "'s chat"); go.type = "button";
-    go.onclick = () => { bringIntoView(role); threadOf(role).text.focus({preventScroll: true}); };
-    ideas.append(go);
+  const ideasKey = JSON.stringify([role, list]);
+  // Keep the same buttons across polls so keyboard focus stays where the player left it.
+  if (ideasKey !== lastIdeas) {
+    lastIdeas = ideasKey;
+    const ideas = $("pg-ideas"); ideas.textContent = "";
+    if (role) {
+      const go = node("button", "Go to the " + role.toLowerCase() + "'s chat", "primary");
+      go.type = "button"; go.onclick = () => focusComposer(threadOf(role));
+      ideas.append(go);
+    }
+    if (list.length) ideas.append(node("span", "Reply ideas", "lbl"));
+    for (const idea of list) {
+      const b = node("button", idea, "idea"); b.type = "button";
+      b.onclick = () => useIdea(role, idea); ideas.append(b);
+    }
+    $("pg-free").textContent = list.length ? "Choose an idea to fill in an editable draft." : "";
   }
   const brief = $("pg-brief"); brief.textContent = "";
   if (playing && chapter.brief) brief.append(node("b", "Your role: "), chapter.brief);
-  $("pg-free").textContent = role ? "Ideas fill the message box for you to edit. You can also "
-    + "write anything you like." : "";
   for (const b of document.querySelectorAll("[data-hours='1'], #pg-run"))
     b.classList.toggle("nudge", nudge);
   for (const t of Object.values(threads))
@@ -1075,7 +1085,7 @@ for (const t of Object.values(threads)) {
   };
   t.box.querySelector(".pg-compose button").onclick = send;
   text.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
   });
   t.box.addEventListener("focusin", read); t.box.addEventListener("click", read);
   for (const b of t.box.querySelectorAll("[data-menu]"))

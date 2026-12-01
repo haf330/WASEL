@@ -812,7 +812,10 @@ vm.runInThisContext(script);
   for (let i = 1; i < VIEWS.length; i++) {
     step = i;
     await refresh();
+    const actions = byId["pg-ideas"].children;
+    await refresh();
     out.push({
+      stable_actions: actions === byId["pg-ideas"].children,
       turn_roles: Object.values(threads)
         .filter(t => t.box.classList.contains("turn"))
         .map(t => t.box.dataset.role),
@@ -976,6 +979,7 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
     assert "I can try again tomorrow at noon" in driver_res["ideas"]
     assert driver_res["go"] == ["Go to the driver's chat"]
     assert driver_res["free"] and not driver_res["nudge"]
+    assert driver_res["stable_actions"]
 
     # 2. Manager approval still gets reply ideas.
     assert manager_res["turn_roles"] == ["Branch manager"]
@@ -983,6 +987,7 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
     assert "Approve one more try" in manager_res["ideas"]
     assert manager_res["go"] == ["Go to the branch manager's chat"]
     assert manager_res["free"] and not manager_res["nudge"]
+    assert manager_res["stable_actions"]
 
     # 3. Scheduled check shows no reply prompt and suggests advancing time.
     for sched_res, expected_phrase in (

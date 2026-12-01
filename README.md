@@ -74,8 +74,8 @@ by side: the shop owner, the driver, the branch manager and branch staff. The th
 are chapters: place an order, a late parcel, and a cancel the company refused. Each starts with
 one click and has a few steps that tick off only when they really happen in the shop (the
 agent writes to someone, you answer, the order reaches the company, the case ends). **Your
-move** says what to do next and offers reply ideas that fill the message box for you to edit;
-you can also write anything. While the agent still has work for your shop, Your move says it
+move** says what to do next. Use the chat button to jump to that person's message box, or
+choose a reply idea to fill in an editable draft. While the agent has work, Your move says it
 is deciding; when it decides quietly (to wait or watch the company record) the page says so
 and suggests moving the shop's time. The chat waiting for you shows **Your turn**, only when
 the agent's case is waiting on that person, or the shop owner while an order chat is open (a
