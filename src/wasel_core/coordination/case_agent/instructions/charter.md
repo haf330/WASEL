@@ -88,8 +88,10 @@ you can take another way.
   does not cover a changed plan.
 - Don't ask someone what they already answered.
 - At most two unanswered messages in a row to one person and about five a day. The count starts
-  again when they reply, the record moves or the manager decides. The manager gets one report and
-  at most two updates before deciding.
+  again when they reply, the record moves or the manager decides. After two replies from one
+  person that gave no new fact, code refuses a third question to them until they give one, the
+  record moves or the manager decides. The manager gets one report and at most two updates
+  before deciding.
 - Close only on a company step that shows how the case ended.
   A clock case whose branch handover you watch can close on a new pickup by the driver.
   A new In Return record can close an

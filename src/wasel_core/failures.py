@@ -423,6 +423,7 @@ REFUSAL_CODES = {
     "wake_message_cap": "The wake already sent its allowed messages.",
     "pace_unanswered": "The person already has the allowed unanswered messages in a row.",
     "pace_daily": "The person already had the allowed messages today.",
+    "nothing_new": "The person's last two replies gave no new fact, so no third question.",
     "close_without_outcome": "A close named a step that does not show how the case ended.",
     # Loop rework step 6 (owner, 2026-11-29): checks before a message is sent.
     "screened": "Code found an internal id, another order or the manager's own words in the text.",

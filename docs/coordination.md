@@ -450,7 +450,7 @@ rebuilt. It holds the company steps with Beirut time and how long ago; each pers
 conversation (in a long case the oldest messages that no fact cites are dropped first), their
 state (not contacted, we wait for them and for how long, they wait for us, nothing owed) and
 pace counts (WASEL's messages since their last reply, a new company step or a manager decision;
-messages since local midnight); facts with the message they came from; a question log with
+messages since local midnight; their replies no fact was saved from since one that gave a fact); facts with the message they came from; a question log with
 the reply each message expects; numbered plans, a pending one marked out of date once a newer
 plan or a company step follows it; pending timers; the agent's latest note; earlier cases on
 the order; and what changed since the last finished wake. The new agent will add
@@ -479,8 +479,9 @@ owner's seven hard limits: no customer contact; branch actions only on the curre
 plan, while a small fix on this trip (driver or merchant) needs none (owner, 2026-11-30: a
 number the merchant gives for the customer, or an address the merchant confirms in the same
 area, is such a fix; the record correction is still reported to the manager); no repeat of an answered
-question to the same person; at most 2 unanswered messages in a row and 5 a day per person
-(never applied to an approved-plan instruction); one report then at most 2 manager updates
+question to the same person; at most 2 unanswered messages in a row and 5 a day per person,
+and no third question after 2 replies in a row that gave no new fact (never applied to an
+approved-plan instruction); one report then at most 2 manager updates
 before a decision; close only on Delivered, Delivered & Return, Canceled, Cancel Confirmed or
 Returned; never the same message twice; and informing or instructing names facts that exist.
 Plus 3 messages per wake. Facts, decisions and promises must quote the right person's message

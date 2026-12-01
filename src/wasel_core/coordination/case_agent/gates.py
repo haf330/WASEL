@@ -8,7 +8,8 @@ hard limits:
 2. Branch actions only on an approved, current plan; small fixes on this trip need none, and
    an instruction names either "this trip" or the plan it carries out.
 3. Don't ask what was already answered.
-4. Message pace: at most 2 unanswered messages in a row and about 5 a day per person; the
+4. Message pace: at most 2 unanswered messages in a row and about 5 a day per person, and no
+   question after 2 replies in a row that gave no new fact; the
    manager gets one report and at most 2 updates before deciding. Approved-plan instructions
    are never held by pace.
 5. Close only on a company step that shows the outcome.
@@ -32,6 +33,7 @@ from wasel_core.coordination.investigation.points import normalize
 from wasel_core.coordination.messages import _without_label
 
 UNANSWERED_IN_A_ROW = 2
+REPLIES_WITHOUT_FACT = 2
 MESSAGES_PER_DAY = 5
 MANAGER_UPDATES = 2
 MESSAGES_PER_WAKE = 3
@@ -164,6 +166,10 @@ class Gates:
             refusal = self._repeat(call, person)
             if refusal:
                 return refusal
+        if call.purpose == "ask" or (call.purpose == "instruct" and not approved):
+            refusal = self._nothing_new(person)
+            if refusal:
+                return refusal
         return self._pace(call.to, call.text, person, exempt=approved)
 
     def _instruction(self, call: t.SendMessage, person):
@@ -199,6 +205,19 @@ class Gates:
                     "repeat_question",
                     f"Message {q.message} already asked this and message {q.reply} answered it.",
                 )
+        return None
+
+    def _nothing_new(self, person):
+        """Owner, 2026-12-01: two replies in a row that gave no new fact ("I don't know", "I
+        already called") end the questions to that person until they give one, the record moves
+        or the manager decides. A reply WASEL saved a fact from counts as an answer."""
+        if person.replies_without_fact >= REPLIES_WITHOUT_FACT:
+            return refuse(
+                "nothing_new",
+                f"{person.who}'s last {person.replies_without_fact} replies gave no new fact. Use "
+                "what you have or ask someone else. If their reply did answer, save it as a fact "
+                "first.",
+            )
         return None
 
     def _pace(self, pid: str, text: str, person, *, exempt: bool):

@@ -968,3 +968,53 @@ def test_an_answer_to_the_manager_does_not_count_towards_the_update_limit(h):
         h.run("reply_from_branch_manager")
     assert h.file().plans[0].manager_updates == 2
     assert '"refused": "manager_updates"' in h.results()[0]["content"]
+
+
+@pytest.mark.parametrize("second_gives_fact", [False, True])
+def test_two_replies_with_no_new_fact_end_the_questions_to_that_person(h, second_gives_fact):
+    """Owner, 2026-12-01: "I don't know" restarted the pace, so WASEL asked one driver the same
+    thing four times (run c894fc30). A reply WASEL saved a fact from still counts as an answer."""
+    driver = h.pid("driver")
+
+    def ask(text):
+        return ("send_message", {"to": driver, **ASK, "text": text})
+
+    h.model.queue(calls(ask("Did the customer say when she can receive it?"), WAIT))
+    h.run()
+    h.reply("driver", "I don't know.")
+    h.model.queue(calls(ask("Could you call her once more and ask for a time?"), WAIT))
+    h.run("reply_from_parcel_holder")
+    h.reply("driver", "I already called her, she is home after 4.")
+    number = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    third = ask("Will you take it to her after 4 today?")
+    first = (
+        calls(("record_fact", {"text": "Home after 4", "message": number, "quote": "after 4"}))
+        if second_gives_fact
+        else calls(WAIT)
+    )
+    h.model.queue(first, calls(third, WAIT))
+    if not second_gives_fact:
+        h.model.queue(calls(third, WAIT))
+    h.run("reply_from_parcel_holder")
+    if not second_gives_fact:
+        h.run("reply_from_parcel_holder")
+    refused = [r["code"] for r in h.trace("case_tool_refused")]
+    person = next(p for p in h.file().people if p.id == driver)
+    if second_gives_fact:
+        assert "nothing_new" not in refused and person.replies_without_fact == 0
+    else:
+        assert refused[-1] == "nothing_new" and person.replies_without_fact == 2
+
+
+def test_a_new_company_step_lets_questions_to_that_person_start_again(h):
+    driver = h.pid("driver")
+    for text, reply in (("Did she say a time?", "I don't know."), ("Any time at all?", "No idea.")):
+        h.model.queue(calls(("send_message", {"to": driver, **ASK, "text": text}), WAIT))
+        h.run("reply_from_parcel_holder")
+        h.reply("driver", reply)
+    person = next(p for p in h.file().people if p.id == driver)
+    assert person.replies_without_fact == 2
+    current = asyncio.run(h.history()).current_step
+    h.company.coordination.add_step(h.number, "Delayed", holder=current.holder, detail="Again.")
+    person = next(p for p in h.file().people if p.id == driver)
+    assert person.replies_without_fact == 0

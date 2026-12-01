@@ -88,6 +88,7 @@ class Person(Record):
     state: Literal["not_contacted", "we_wait_for_them", "they_wait_for_us", "nothing_owed"]
     silent_for: str | None = None
     unanswered_in_a_row: int = 0
+    replies_without_fact: int = 0
     messages_today: int = 0
     conversation: tuple[Line, ...] = ()
     earlier_messages_shortened: int = 0
@@ -227,6 +228,9 @@ def build_case_file(
 
     purposes = {e.data["message_id"]: e.data for e in trace if e.kind == "message_purpose"}
     judged = {e.data["message_id"]: e.data for e in trace if e.kind == "reply_judged"}
+    # Replies a fact was saved from, replaced or not: they answered something (owner, 2026-12-01).
+    recorded = [e.data.get("message_id") for e in trace if e.kind == "fact_recorded"]
+    fact_sources = {_uuid(m) for m in recorded} - {None}
 
     # Facts: the new agent's own records, or settled points with their quotes in older cases.
     facts: dict[str, Fact] = {}
@@ -345,6 +349,7 @@ def build_case_file(
                 purposes,
                 now,
                 resets=(*decisions, *step_times),
+                fact_sources=fact_sources,
             )
         )
     joined = {threads[tid].recipient.recipient_reference for tid in participants}
@@ -428,11 +433,16 @@ def _line(number, by, text, at, now, *, expects=None, send_state=None, reply_to=
     )
 
 
-def _person(store, case, participant, thread, name, mine, lines, purposes, now, resets) -> Person:
+def _person(
+    store, case, participant, thread, name, mine, lines, purposes, now, resets, fact_sources=()
+) -> Person:
     """A person's state and pace counters (owner, 2026-11-28: message-pace limits).
 
     `unanswered_in_a_row` counts WASEL's messages since their last reply, a new company step or
     a manager decision; `messages_today` counts WASEL's messages since local midnight.
+    `replies_without_fact` counts their replies no fact was saved from ("I don't know", "I can't")
+    since their last reply that gave one, a new company step or a manager decision (owner,
+    2026-12-01: a reply that answers nothing does not restart the pace).
     """
     ours = [
         m for m in mine if isinstance(m, OutboundMessage) and not m.dedupe_key.startswith(STAFF_KEY)
@@ -442,6 +452,13 @@ def _person(store, case, participant, thread, name, mine, lines, purposes, now, 
     floor = max([t for t in (last_reply, *resets) if t is not None and t <= now], default=None)
     in_a_row = sum(1 for m in ours if floor is None or m.claimed_at > floor)
     today = sum(1 for m in ours if m.claimed_at >= local_midnight(now))
+    gave = [m.received_at for m in theirs if m.message_id in fact_sources]
+    since = max([t for t in (*gave, *resets) if t is not None and t <= now], default=None)
+    without_fact = sum(
+        1
+        for m in theirs
+        if m.message_id not in fact_sources and (since is None or m.received_at > since)
+    )
     if not mine:
         state, silent = "not_contacted", None
     elif isinstance(mine[-1], InboundMessage):
@@ -460,6 +477,7 @@ def _person(store, case, participant, thread, name, mine, lines, purposes, now, 
         state=state,
         silent_for=silent,
         unanswered_in_a_row=in_a_row,
+        replies_without_fact=without_fact,
         messages_today=today,
         conversation=tuple(lines),
     )

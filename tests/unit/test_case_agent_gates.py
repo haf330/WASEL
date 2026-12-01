@@ -21,7 +21,7 @@ def line(n, by, text):
     return Line(number=n, said_by=by, text=text, at="Thursday 03 December, 15:00", ago="40 min ago")
 
 
-def person(pid, role, lines=(), in_a_row=0, today=0):
+def person(pid, role, lines=(), in_a_row=0, today=0, without_fact=0):
     return Person(
         id=pid,
         who=f"{role} ({pid})",
@@ -29,6 +29,7 @@ def person(pid, role, lines=(), in_a_row=0, today=0):
         language="English",
         state="they_wait_for_us",
         unanswered_in_a_row=in_a_row,
+        replies_without_fact=without_fact,
         messages_today=today,
         conversation=tuple(lines),
     )
@@ -317,3 +318,13 @@ def test_a_passed_time_cannot_be_watched():
     assert code(gates, "watch_promise", watch) == "bad_time"
     later = watch.model_copy(update={"by": t.When(kind="by", clock="18:00")})
     assert code(gates, "watch_promise", later) is None
+
+
+def test_limit_4_two_replies_with_no_new_fact_stop_the_questions_to_that_person():
+    """Owner, 2026-12-01: after two replies that gave no fact, no third question or this-trip
+    request to that person; answering them or carrying out an approved plan still goes."""
+    stuck = case_file(people=(person("d", "driver", without_fact=2),), plans=(plan("approved"),))
+    assert code(Gates(stuck, NOW), "send_message", send()) == "nothing_new"
+    assert code(Gates(stuck, NOW), "send_message", send(purpose="answer", expects="none")) is None
+    one = case_file(people=(person("d", "driver", without_fact=1),))
+    assert code(Gates(one, NOW), "send_message", send()) is None
