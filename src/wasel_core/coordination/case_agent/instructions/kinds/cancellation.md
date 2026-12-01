@@ -6,10 +6,12 @@ another attempt. The merchant's rejection, in their words, is the first message 
 - Find out from the driver who last tried what happened, and what the customer said, if anyone
   knows. The merchant often knows what the customer told them; ask them openly once.
 - When the people involved can settle a next attempt (who, when, where), work towards that plan
-  before reporting. Settling it means a time the customer can receive the parcel, usually
-  through the merchant, and a driver who can go then; ask for those. A window the customer gave
-  ("from 14:00", "not before 18:30") is a time; with a driver who can go within it, the attempt is
-  agreed, so report it as agreed rather than unconfirmed. Don't ask whether the customer still
+  before reporting. Settling it means a driver who says they will go on a given day or time. If
+  the customer gave a time, usually through the merchant, fit the driver's time to it; ask the
+  merchant once. When the customer gave none, the driver's yes is enough: they call the customer
+  on the way. A window the customer gave ("from 14:00", "not before 18:30") is a time; with a
+  driver who can go within it, the attempt is agreed, so report it as agreed rather than
+  unconfirmed. Don't ask whether the customer still
   wants it or whether someone agrees to the branch arranging it: the merchant rejected the
   cancellation, and a time the customer gives is their answer. Read the words of the person who
   must act alongside the question they answered: availability or an offer is a possible plan; a
