@@ -26,10 +26,29 @@ company and people played by a model. The case agent passed 9 of 18 tries, basel
 first) passed 2, and baseline B (a one-page agent) passed 5. The case agent fell short of the
 pre-set threshold for claiming an improvement over baseline A.
 
+## The whole system
+
+Sections 1 to 13 grade one workflow: following up failed deliveries. WASEL is larger. It is one
+service that also takes orders from merchants over WhatsApp, finds each address's company area,
+sends orders to the company, changes them and arranges pickups. Everything runs against a
+simulated company with invented people; nothing is connected to Talabetak yet. "Offline tests"
+below means code checks with scripted model answers and no paid calls.
+
+| Part | What it does | How far it is checked | Details |
+| --- | --- | --- | --- |
+| Order chat | A merchant sends an order in English, Arabic or Arabizi. WASEL collects the name, phone, address and amount, ties every value to the merchant's own words, shows a summary and waits for a yes. Several quick messages are read as one turn. | Code refuses a value that does not quote a merchant message. A second model reviews each order: 12 of 12 right on six labelled conversations, after three fixes to it. Live runs with the real model checked bursts, corrections and approvals in English and Arabic. | [intake](single-order-intake.md), [grounding](intake-grounding.md), [turn](intake-turn.md), [bursts](message-bursts.md) |
+| Address to company area | Finds the company area, branch and route for a free-text address, using a search of the company's areas and Google Places limited to Lebanon. | 50 invented Lebanese addresses, 3 runs each. The tool-loop resolver got 138 of 150 right; the earlier resolver it replaced got 24 (2026-11-01). After search fixes: 148 of 150 with Google and 146 without, no wrong route (2026-11-15). Limits: the owner has reviewed 17 of the 50 expected answers, and formal acceptance is deferred. Off by default in the service because it makes paid calls. | [geography](geography.md), [routing](routing-intake.md), [history](history.md) |
+| After the yes | Checks the confirmed order, sends it to the company once, tells the merchant the result, and when the company's answer is unknown looks the order up instead of sending it twice. Keeps each order's change history. | Offline tests against the simulated company, including a lost reply and a duplicate. These are records and rules; no model reasoning. | [checking](order-checking.md), [review](order-review.md), [background](confirmed-background-orders.md), [submission](order-submission.md), [reconciliation](order-reconciliation.md), [history](order-history.md) |
+| Changing an order | The merchant picks an open order and says what to change. WASEL shows the change for a yes, sends it once, and passes what it cannot do to staff. | Offline tests, plus a live run of seven invented change chats in English, Lebanese Arabic and Arabizi: all clean (USD 0.015). | [operations](operations.md#local-synthetic-company-simulator) |
+| Pickups | The merchant asks for a pickup from the menu; WASEL confirms the ready time and vehicle, then sends one notice to the right branch. | Offline tests, plus live checks on invented conversations in English, Arabic and Arabizi, 3 runs each. | [pickup](pickup-coordination.md) |
+| One front door | Every incoming message goes to the right task: an order, a pickup, a change or an open case. Replies are matched to the right case when a person has several. Staff can take over a chat. | Reply matching: on 26 invented replies, 19 right, 0 wrong and 7 asked "which order?". | [features](features.md) |
+| Running it | One service with a web entry, a WhatsApp test bridge to real test phones, a company-update reader and a Frinzo connection (both tested only against pretend versions), a container, backups with a checked restore, safe parallel work, operations pages for staff and the grader playground. | Offline tests and CI. No real company or Frinzo connection, and not deployed for real use. | [service](service.md), [company connection](company-connection.md), [operations](operations.md) |
+| Watching quality | A version stamp on every run and case, a release gate, tracing of every model call (Langfuse optional), cost and failure pages. | Used throughout sections 5 to 11. | [tracing](tracing.md), [operations](operations.md) |
+
 ## 1. User and workflow
 
-**Approved scope.** WASEL also includes merchant order-intake chat and staff operations pages
-([README.md](../README.md)); the scope evaluated in this report is post-exception delivery
+**Approved scope.** WASEL also includes the merchant order chat, pickups and staff operations
+pages (see "The whole system" above); the scope evaluated in this report is post-exception delivery
 coordination across Talabetak's branches.
 
 **Users and task.** The **Branch Manager** holds decision authority over branch actions (retries,
@@ -312,4 +331,38 @@ Run files can contain held-out conversations and should stay out of the shared a
 
 ## Team
 
-**[TEAM]** Members, what each built, and the technical decision each will defend.
+**[TEAM]** Full names and the technical decision each member will defend.
+
+What each member built, by area, from the commit history of both repositories. Both members also
+fixed, reviewed and tested each other's areas; the list names where each did most of the work.
+
+- **haf330**
+  - Foundations: the core records and contracts, the simulated company, the saved store and the
+    first CI checks.
+  - The order chat: reading orders, the second-model review, message bursts, drafts and the front
+    door that sends each message to the right task.
+  - The address resolver: the tool-loop design that replaced the first resolver.
+  - Pickups.
+  - Delivery coordination: the first investigator agent, reply matching between open orders, then
+    the case agent and its decision table.
+  - The scorecard: stories, model-played people and the checklist judge; versions and the release
+    gate; tracing of every model call.
+  - The company-update reader, the Frinzo connection, the WhatsApp test bridge, the operations
+    pages' design and the grader playground's first version.
+  - A study of Talabetak's order export.
+- **Moustafa**
+  - The order path after the chat: shared order checking, review and confirmation, sending to the
+    company once, and looking up an unknown result instead of sending twice. Reading prices and
+    phone numbers from the merchant's words.
+  - Changing an order: the menu task, sending the change in the background, and staff's change
+    requests.
+  - Running the service: the container and its CI job, backups with a checked restore, the server
+    runbook, and safe parallel work with per-person and per-case locks.
+  - Address search precision and the comparison with and without Google.
+  - Delivery coordination: matching replies to a case, with customer-name and message-number
+    anchors; staff actions on the case pages; the operations views of open cases and of messages
+    that may not have arrived; and fixes to the investigator from story plays.
+  - The course evaluation: baselines A and B, the final-run and compare commands, the Failure
+    Matrix, threat model and cost pages, the September operations study, the workflow evidence in
+    section 1, the replay of 15,093 real September orders through WASEL's rules, and this report.
+  - The grader playground with the case agent.
