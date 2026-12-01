@@ -175,10 +175,16 @@ def stage_track(stage: str) -> str:
     )
 
 
-def _chips(flags):
+def _chips(flags, reason=None):
+    """Flag chips; a handoff in the agent's words is the first chip, with its reason on hover
+    (the case page shows it in full)."""
     if not flags:
         return ""
-    return "".join(f"<span class='chip'>{escape(flag)}</span>" for flag in flags)
+    hover = f" title='{escape(reason)}'" if reason else ""
+    return "".join(
+        f"<span class='chip'{hover if n == 0 else ''}>{escape(flag)}</span>"
+        for n, flag in enumerate(flags)
+    )
 
 
 def _stamp(at, rel, *, waiting=False):
@@ -233,7 +239,7 @@ def _table(visible):
             stage_track(row["stage"]) + " " + escape(row["stage"]),
             _wait(row),
             _next(row),
-            _chips(row["flags"]),
+            _chips(row["flags"], row.get("flag_reason")),
             escape(_cost(row)),
         )
         marked = " class='needs-you'" if row["needs_you"] else ""
@@ -258,7 +264,7 @@ def _cards(visible, latest):
             ("Model cost", escape(_cost(row))),
         )
         facts = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in details if value)
-        flags = _chips(row["flags"])
+        flags = _chips(row["flags"], row.get("flag_reason"))
         parts.append(
             f"<li class='case-card{' needs-you' if row['needs_you'] else ''}'{_ids(row)}>"
             f"<h3><a href='/operations/cases/{escape(row['id'])}'>{order}</a></h3>"
@@ -830,6 +836,8 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
     parts.append(
         f"<p>Next check: {next_check} · Flags: {escape(' · '.join(row['flags']) or 'none')}</p>"
     )
+    if row.get("flag_reason"):
+        parts.append(f"<p>Why it was handed to staff: {escape(row['flag_reason'])}</p>")
     if _cost(row):
         parts.append("<p>Model cost: " + escape(_cost(row)) + "</p>")
     if row["traces"]:

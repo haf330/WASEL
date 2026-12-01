@@ -26,6 +26,21 @@ def label(value):
     return str(value).replace("_", " ").capitalize()
 
 
+def flag_text(reason) -> tuple[str, str | None]:
+    """A case flag as a short chip and, for the agent's own words, the full reason.
+
+    Coded reasons ("manager_silent") read as their label. A handoff in the agent's words (the
+    investigator's "handoff: ...", the case agent's reason) can run to 300 characters, so the
+    chip says "Staff handoff" and the reason is shown on hover and on the case page (Moustafa,
+    2026-12-01: one flag filled the whole Open cases row)."""
+    if not reason:
+        return "Staff review", None
+    if re.fullmatch(r"[a-z_]+", reason):
+        return label(reason), None
+    words = re.sub(r"^handoff:\s*", "", reason.strip(), flags=re.IGNORECASE)
+    return "Staff handoff", (words[:1].upper() + words[1:]) or None
+
+
 class _Snapshot:
     """Let the existing scoped store readers share the page's one SQLite snapshot."""
 
@@ -125,9 +140,10 @@ def _summary(
             waits.setdefault("Branch manager", report_arrival)
     if case.delay_watch and not proposals and not case.delay_report_required:
         stage = "Watching quietly" if case.delay_watch.quiet else "Watching agreed step"
-    flags = []
+    flags, flag_reason = [], None
     if case.flagged_at:
-        flags.append(label(case.flag_reason or "Staff review"))
+        chip, flag_reason = flag_text(case.flag_reason)
+        flags.append(chip)
     if handoff and not case.flagged_at:
         flags.append("Staff handoff")
     if unsent:
@@ -156,6 +172,7 @@ def _summary(
         "waiting_since": waits,
         "next_check": next_check,
         "flags": flags,
+        "flag_reason": flag_reason if case.is_open else None,
         "needs_you": bool(flags) and case.is_open,
         "cost_usd": cost,
         "partial_cost": partial,

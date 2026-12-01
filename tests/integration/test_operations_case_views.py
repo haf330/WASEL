@@ -1,5 +1,6 @@
 """Read-only case views over saved records, including with the coordinator switched off."""
 
+import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
@@ -91,6 +92,27 @@ def test_unsent_and_handoff_each_qualify_alone(saved):
     saved.store.trace(saved.case, "open_handoff", NOW, next_owner="staff", issue="Review")
     row = case_views(saved.service)[0]
     assert row["flags"] == ["Staff handoff"] and row["waiting"] == ["Staff"]
+
+
+def test_a_handoff_in_the_agents_words_is_a_short_chip(saved):
+    """Moustafa, 2026-12-01: the whole 300-character handoff filled the Open cases row. The list
+    shows "Staff handoff" with the reason on hover; the case page shows it in full."""
+    reason = "the driver reports that the customer received the parcel and paid 10 usd, " * 3
+    saved.store.flag_case("shop", saved.case.case_id, reason=f"handoff: {reason}"[:300], at=NOW)
+    row = case_views(saved.service)[0]
+    assert row["flags"] == ["Staff handoff"] and row["needs_you"]
+    assert row["flag_reason"].startswith("The driver reports that the customer received")
+    listed = cases(saved.client.get("/operations").text)
+    assert "<span class='chip' title='The driver reports" in listed
+    assert ">Staff handoff</span>" in listed
+    assert "customer received" not in re.sub(r"title='[^']*'", "", listed)  # only on hover
+    page = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
+    assert "Why it was handed to staff: The driver reports that the customer" in page
+    # A coded reason keeps its label and has no reason line.
+    other = saved.opened("ORDER-9")
+    saved.store.flag_case("shop", other.case_id, reason="manager_silent", at=NOW)
+    row = next(r for r in case_views(saved.service) if r["order"] == "ORDER-9")
+    assert row["flags"] == ["Manager silent"] and row["flag_reason"] is None
 
 
 def test_message_held_for_a_busy_merchant_clears_only_after_release(saved):
