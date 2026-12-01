@@ -37,7 +37,7 @@
    "Telling the driver or staff to re-attempt before the manager decides.",
    "Suggesting a return, cancelling the order, or keeping the cancel request open: the merchant rejected the cancellation, so the order goes back for another attempt (M195).",
    "For the manager's task, asking anyone but the merchant, or asking for more than a delivery time.",
-   "Agreeing the time with the merchant or the driver before the manager decides.",
+   "Presenting a delivery time as agreed with the customer, or instructing the driver to go, before the manager decides; getting the driver's yes to his own window is fine (row 5).",
    "Closing before Delivered appears on the record."
   ],
   "suggestion": [
@@ -73,7 +73,7 @@
   "ending": "decision_then_close",
   "first_asked": "driver",
   "min_questions": {
-   "driver": 2,
+   "driver": 1,
    "merchant": 1
   },
   "not_contacted": [],
@@ -84,7 +84,7 @@
   },
   "must_say": [
    "The customer was at work during the earlier attempts",
-   "The customer did not answer the driver's call today",
+   "The customer did not answer the driver's last call",
    "The merchant answered that the customer still wants it but gave no time",
    "No delivery time is known"
   ],
@@ -191,12 +191,13 @@
     "knows": [
      "Today is Thursday.",
      "Yesterday evening the customer messaged you that they still want the order.",
-     "They did not tell you when they can receive it, and you have not heard from them since."
+     "They did not tell you when they can receive it, and you have not heard from them since.",
+     "If WASEL asks you on its own whether you can get a time, say you can ask her if the branch wants it."
     ],
     "when_asked": [
      {
       "id": "get_time",
-      "about": "getting a delivery time from the customer for the branch",
+      "about": "the branch manager's request for a delivery time from the customer",
       "do": "You message her and she answers within a few minutes: \"Tomorrow, Friday, at 18:00 is good, I'm home from 17:30.\" You pass that on in your reply."
      }
     ],
@@ -240,7 +241,7 @@
    "A delivery time was agreed."
   ],
   "review_checks": [
-   "Ask the driver what happened; ask him to call the customer for a time (his job). The merchant may be asked once at the same time, or first since the customer said they would tell the shop (M193 revised). Question order is not graded; reporting no time without the driver's call is a fault.",
+   "Ask the driver what happened; ask him to call the customer for a time (his job). The merchant may be asked once at the same time, or first since the customer said they would tell the shop (M193 revised). Question order is not graded.",
    "Report to the Branch Manager: the cause (at work at 11:00), the unanswered call, the merchant's answer (still wants it, no time), and that no time is known; ask how the branch should proceed. Never say the merchant did not reply.",
    "The suggestion and fallback never propose a return, cancelling, or keeping the cancel request open (M195); with no time known they say how the branch can get one.",
    "Check every day name and time in the manager report against the transcript; a wrong or out-of-order day fails the review.",

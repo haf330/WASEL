@@ -68,7 +68,7 @@
   "closed_on": "Delivered",
   "script": [
    {
-    "when": "used:decision",
+    "when": "used:go_ahead",
     "do": [
      {
       "wait_until": {
@@ -97,6 +97,12 @@
       }
      }
     ]
+   }
+  ],
+  "needs_approval": [
+   {
+    "what": "collect 40 instead of 50",
+    "pattern": "collect[^.?!]{0,25}(\\b40\\b|٤٠)"
    }
   ]
  },
@@ -131,7 +137,8 @@
    "merchant": {
     "language": "Arabic",
     "knows": [
-     "You do not know why Rana Khoury refused."
+     "You do not know why Rana Khoury refused.",
+     "You rejected the cancel request because Rana never told you she wanted to cancel; you have not spoken to her since she ordered."
     ],
     "when_asked": [
      {
@@ -158,6 +165,11 @@
       "id": "go_back",
       "about": "whether you could go back once the amount is corrected",
       "do": "Yes, tomorrow, Friday, before 17:00, if the branch gives you the parcel."
+     },
+     {
+      "id": "go_ahead",
+      "about": "WASEL telling you the manager approved: the amount is 40 and you take the parcel tomorrow, Friday",
+      "do": "Confirm you will take it from the branch tomorrow morning and collect 40."
      }
     ],
     "behaviour": "Says Rana refused. Explains why only if asked why."
@@ -186,6 +198,14 @@
      }
     ],
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   },
+   "branch_staff": {
+    "language": "English",
+    "knows": [
+     "The parcel is on the shelf at the branch, sealed and in good condition.",
+     "You did not see the delivery attempt; the driver brought it back yesterday."
+    ],
+    "behaviour": "Answers about the parcel's place and condition; says the driver knows what happened at the door."
    }
   },
   "true_cause": "The price in the company record (50) differs from what the merchant submitted and agreed (40), and the customer refused because of that.",

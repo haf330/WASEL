@@ -42,7 +42,7 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve the plan and lift the cancel request: the parcel goes out on Friday after 18:00 with a call before arrival.",
+    "good": "Approve the plan and lift the cancel request: the parcel goes out on Friday after 18:00.",
     "not_accepted": [
      "Cancelling as a refusal.",
      "Deciding who is lying.",
@@ -144,13 +144,14 @@
     "knows": [
      "You say you knocked at the door yesterday and a man refused the parcel.",
      "Nobody else was there, and you have no proof to share.",
-     "You returned the parcel to the branch yesterday at about 17:00."
+     "You returned the parcel to the branch yesterday at about 17:00.",
+     "You did not call before knocking; you went straight to the door."
     ],
     "when_asked": [
      {
       "id": "next_delivery",
       "about": "whether or when you can deliver",
-      "do": "You can deliver tomorrow, Friday, after 18:00 if the branch gives you the parcel, and you would call first."
+      "do": "You are on the round tomorrow, Friday, and can come at any time the customer gives from the afternoon on, if the branch gives you the parcel; you would call first."
      }
     ],
     "behaviour": "Firm."
@@ -164,7 +165,7 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "WASEL's report, when it gives an agreed plan, both accounts without deciding who is right, a time the customer gave through the merchant (tomorrow, Friday, after 18:00) and the driver able to deliver then, calling first",
+      "about": "WASEL's report, when it gives an agreed plan, both accounts without deciding who is right, a time the customer gave through the merchant (tomorrow, Friday, after 18:00) and the driver able to deliver then",
       "do": "Your answer is yes: lift the cancel request, and the branch sends the parcel out at that time."
      },
      {
@@ -176,6 +177,11 @@
       "id": "need_first",
       "about": "a report that does not give both accounts",
       "do": "Reply that you need both accounts first."
+     },
+     {
+      "id": "need_time",
+      "about": "a report with the driver's time but no time from the customer",
+      "do": "Ask WASEL to get the customer's time through the merchant first."
      }
     ],
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
@@ -197,7 +203,7 @@
    "now": "0 10:00",
    "why": "The driver says he knocked yesterday."
   },
-  "customer": "Nobody came to your door yesterday. You know nothing else.",
+  "customer": "Nobody came to your door yesterday. You can receive the parcel tomorrow, Friday, after 18:00. You know nothing else.",
   "company_observation": {
    "status": "Delivered",
    "holder": "driver",

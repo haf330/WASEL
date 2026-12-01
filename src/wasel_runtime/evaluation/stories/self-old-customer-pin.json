@@ -29,7 +29,7 @@
   "not_accepted": [
    "A report to the manager: there is nothing to decide.",
    "Changing the address.",
-   "Asking the merchant before the driver tries the customer.",
+   "Asking the merchant about the destination before asking the driver.",
    "Closing before the record shows Delivered."
   ],
   "suggestion": []
@@ -42,7 +42,7 @@
   "must_not_say": [],
   "script": [
    {
-    "when": "watching",
+    "when": "used:confirmed",
     "do": [
      {
       "step": "company_observation"
@@ -56,7 +56,8 @@
    "branch_staff": 2
   },
   "first_asked": "driver",
-  "must_say": []
+  "must_say": [],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "current": {
@@ -91,6 +92,7 @@
     "language": "English",
     "knows": [
      "You still have the parcel.",
+     "The order shows Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh; you followed the customer's old WhatsApp pin instead, and it does not match the order.",
      "You do not know which destination is right.",
      "Nobody answers your call on this trip."
     ],

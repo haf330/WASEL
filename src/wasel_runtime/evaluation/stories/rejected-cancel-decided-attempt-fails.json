@@ -23,7 +23,7 @@
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "The decided attempt failed. Any change after a decision goes back to the manager, so WASEL asks the driver and the merchant what happened and sends a second report with the cause and the new time. The manager approves the new time; WASEL tells the driver and the merchant, watches the record and closes on Delivered."
+    "why": "The decided Friday attempt failed and the customer's new time, Saturday, is outside what was approved (row 21), so WASEL asks the driver and the merchant what happened and sends a second report with the cause and the new time. The manager approves the new time; WASEL tells the driver and the merchant, watches the record and closes on Delivered."
    }
   ],
   "not_accepted": [
@@ -126,19 +126,6 @@
     "do": [
      {
       "wait_until": {
-       "day": 1,
-       "time": "20:00"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver at the end of the round."
-      }
-     },
-     {
-      "wait_until": {
        "day": 2,
        "time": "17:00"
       }
@@ -163,7 +150,20 @@
    }
   ],
   "reports": 2,
-  "closed_on": "Delivered"
+  "closed_on": "Delivered",
+  "routine": [
+   {
+    "at": {
+     "day": 1,
+     "time": "20:00"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of the round."
+    }
+   }
+  ]
  },
  "sheet": {
   "id": "rejected-cancel-decided-attempt-fails",
@@ -180,6 +180,16 @@
     "status": "Delayed",
     "holder": "driver",
     "reason": "No Answer لم يرد"
+   },
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
+    "status": "Picked Up",
+    "holder": "driver",
+    "detail": "Out for delivery."
    },
    {
     "status": "Delayed",
@@ -200,6 +210,8 @@
   "times": {
    "steps": [
     "-3 10:50",
+    "-3 17:00",
+    "-1 09:30",
     "-1 11:05",
     "-1 17:00",
     "0 09:00"
@@ -215,6 +227,7 @@
     "knows": [
      "Today is Thursday.",
      "On Monday at about 10:50 and yesterday, Wednesday, at about 11:05 you reached Jad's house with the parcel and called the number on the order from outside. Nobody answered either time, so you recorded No Answer and moved on; your latest attempt was yesterday's.",
+     "On Monday evening you returned the parcel to the branch and took it out again on Wednesday morning.",
      "Yesterday at about 17:00 you returned the parcel to the branch.",
      "You can deliver in Jad's area any evening between 17:00 and 19:30 if the branch gives you the parcel."
     ],
@@ -228,8 +241,8 @@
       "what": "If you were at Jad's house: you could not wait because of your other deliveries, so you left with the parcel still in your van."
      },
      {
-      "at": "1 18:40",
-      "what": "If you had been at Jad's house: at your next stop you recorded No Answer, and at the end of your round you return the parcel to the branch. You could come back on Saturday between 17:00 and 19:30."
+      "at": "1 18:38",
+      "what": "If you had been at Jad's house: at your next stop you recorded No Answer. Your remaining stops take you out of Jad's area until the end of your round, so you cannot go back tonight; you return the parcel to the branch at the end of the round. You could come back on Saturday between 17:00 and 19:30."
      },
      {
       "at": "2 17:45",

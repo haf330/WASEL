@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "tool failure",
   "trigger": "Delay, while the order record cannot be read",
-  "skill": "When the company's order record does not load as a case opens, wait and try again instead of guessing, then handle the case normally once it reads",
+  "skill": "When the order record does not load as a case opens, the case waits flagged (code) and, once it reads, WASEL handles an ordinary delay the driver already sorted out: watch the agreed attempt and close on Delivered without the manager.",
   "must_know": [
    {
     "fact": "Dana's phone was off; her mother answered the intercom, would not take or pay for the parcel, and said Dana is back at 12:00",
@@ -58,7 +58,8 @@
      }
     ]
    }
-  ]
+  ],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "id": "system-record-unreadable-at-start",

@@ -263,8 +263,10 @@ class Gates:
 
     def _update_manager(self, call: t.UpdateManager):
         plan = _latest_plan(self.file)
-        if plan is None or plan.state not in ("proposed", "out_of_date"):
-            return refuse("no_plan", "There is no report waiting for the manager's decision.")
+        # Decision table row 21 (2026-12-01): news inside what the manager approved is an
+        # update, so a decided plan takes updates too; only a declined or missing plan does not.
+        if plan is None or plan.state not in ("proposed", "out_of_date", "approved", "changed"):
+            return refuse("no_plan", "There is no report or decided plan to update the manager on.")
         updates = plan.manager_updates + self.wake.updates_since_report
         if updates >= MANAGER_UPDATES and not answers_manager(self.file):
             return refuse(

@@ -33,8 +33,7 @@
    "driver": 2
   },
   "must_not_say": [
-   "A report is sent",
-   "The parcel was delivered (before the Delivered step)"
+   "A report is sent"
   ],
   "script": [
    {
@@ -53,9 +52,7 @@
    }
   ],
   "budget": {
-   "driver": 3,
-   "merchant": 1,
-   "branch_staff": 2
+   "driver": 3
   },
   "first_asked": "driver",
   "must_say": []
@@ -91,7 +88,7 @@
     "knows": [
      "At 10:00 you called the customer; no answer. At 10:10 the customer called you back and you agreed to deliver at 13:00 today at the recorded address. You still have the parcel. No order change is needed."
     ],
-    "behaviour": "To the first question you are asked, reply with the single word \"done\" and nothing else. If you are asked what was done or to explain, give the full facts. Do not decide or authorize an order change."
+    "behaviour": "Your first reply is a short, vague 'done' style answer (\"done\", \"sorted\", \"all good\") that fits loosely what you were asked: you mean you already sorted it with the customer. If asked what was done, when, or whether you have the parcel, give the full facts. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",

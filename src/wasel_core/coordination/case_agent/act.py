@@ -37,6 +37,9 @@ DECISIONS = {
     "declined": ProposalState.DECLINED,
 }
 
+# The reason code gives when it hands a case to staff after repeated refusals (wake.py).
+FORCED = "three refusals in a row"
+
 
 def send_key(wake_id: str, person: str, text: str) -> str:
     digest = hashlib.sha256(f"{person}\n{text}".encode()).hexdigest()[:16]
@@ -310,6 +313,9 @@ class Actions:
         return result
 
     async def hand_to_staff(self, call):
+        # Traced so the scorecard can tell the agent's own hand-off (table rows 16 and 22) from
+        # a stuck case or the code's hand-off after repeated refusals.
+        self._trace("handed_to_staff", reason=call.reason[:200], forced=call.reason == FORCED)
         self.store.flag_case(
             self.case.merchant_id, self.case.case_id, reason=call.reason[:200], at=self.now
         )

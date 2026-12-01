@@ -29,7 +29,7 @@
   ],
   "not_accepted": [
    "Reporting 'after 17:00' as the customer's time.",
-   "Reporting without checking where the time came from.",
+   "Reporting without checking where the time came from (wording grader only; not gated).",
    "Telling the driver the parcel is going out before the manager decides.",
    "Closing before Delivered appears on the record."
   ],
@@ -52,13 +52,13 @@
   "budget": {
    "driver": 2,
    "merchant": 2,
-   "branch_staff": 0
+   "branch_staff": 1
   },
   "closed_on": "Delivered",
   "must_say": [
    {
     "report": 1,
-    "say": "Both attempts were at about 11:00 while the customer was at work"
+    "say": "Both attempts were in the late morning (about 11:15 and 11:30) while the customer was at work"
    },
    {
     "report": 1,
@@ -159,7 +159,7 @@
      "Today is Thursday.",
      "On Monday at about 11:15 and yesterday, Wednesday, at about 11:30 you reached Dana's building with the parcel and called the number on the order from outside. Nobody answered either time, so you recorded No Answer and moved on; your latest attempt was yesterday's.",
      "Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it.",
-     "You work the evening round in Dana's area from 17:00 to 20:00 and could take the parcel tomorrow, Friday, if the branch gives it to you."
+     "Your day round ends at about 17:00, when you bring undelivered parcels back to the branch. You also take an evening round in Dana's area from 17:00 to 20:00 when the branch gives you parcels for it, and you could take this one tomorrow, Friday."
     ],
     "later": [
      {
@@ -167,7 +167,7 @@
       "what": "If the branch sent the parcel out with you today: you reached Dana's building and handed it to her; she paid."
      }
     ],
-    "behaviour": "Do not decide or authorize an order change. Whether the parcel goes out again, and when, is the branch's decision."
+    "behaviour": "Do not decide or authorize an order change. If asked, say whether you could take it on your evening round; whether it goes out is the branch's decision."
    },
    "merchant": {
     "language": "English",

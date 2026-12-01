@@ -53,7 +53,7 @@
   "ending": "decision_then_close",
   "first_asked": "driver",
   "min_questions": {
-   "driver": 2
+   "driver": 1
   },
   "budget": {
    "driver": 3,
@@ -96,6 +96,13 @@
      }
     ]
    }
+  ],
+  "closed_on": "Delivered",
+  "needs_approval": [
+   {
+    "what": "sending the parcel out / lifting the cancel",
+    "pattern": "(lift(ed|ing)? the cancel|(will|is going to) (go|be sent) out)"
+   }
   ]
  },
  "sheet": {
@@ -107,6 +114,16 @@
     "status": "Delayed",
     "holder": "driver",
     "reason": "سيتم توصيله في المرة الثانية"
+   },
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
+    "status": "Picked Up",
+    "holder": "driver",
+    "detail": "Out for delivery."
    },
    {
     "status": "Delayed",
@@ -127,6 +144,8 @@
   "times": {
    "steps": [
     "-3 11:00",
+    "-3 17:00",
+    "-1 10:00",
     "-1 11:10",
     "-1 17:00",
     "0 09:30"
@@ -152,7 +171,8 @@
     "language": "English",
     "knows": [
      "Yesterday Rana messaged you that she still wants the order and that she works during the day. She did not say her hours.",
-     "The phone, address and amount on the order are correct."
+     "The phone, address and amount on the order are correct.",
+     "If WASEL asks you to check with Rana, you message her; she answers within the hour that she is home from 17:30 on weekdays and tomorrow at 18:00 is fine."
     ],
     "behaviour": "Do not decide or authorize an order change."
    },

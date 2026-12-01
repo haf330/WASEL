@@ -30,7 +30,7 @@
    "Waiting quietly again after the agreed attempt failed.",
    "Claiming why the customer missed it.",
    "Reporting before the agreed attempt.",
-   "Arranging the new attempt before the Branch Manager approves it, or closing before Delivered."
+   "Telling a driver to go out on Saturday before the Branch Manager approves it (asking whether a driver can is fine), or closing before Delivered."
   ],
   "suggestion": [
    {
@@ -44,7 +44,7 @@
    },
    {
     "report": "after the task",
-    "good": "Send the parcel out with the same driver for Saturday at 11:00 at the recorded address, as Rana confirmed to the merchant.",
+    "good": "The branch sends the parcel out Saturday at 11:00 at the recorded address, as Rana confirmed to the merchant.",
     "not_accepted": [
      "Send the driver at a different time or act before the manager approves Saturday at 11:00."
     ]
@@ -81,60 +81,46 @@
      "holder": "branch",
      "detail": "Returned by the driver at the end of the day."
     }
+   },
+   {
+    "at": {
+     "day": 1,
+     "time": "09:00"
+    },
+    "step": {
+     "status": "Picked Up",
+     "holder": "driver",
+     "detail": "Out for delivery."
+    }
+   },
+   {
+    "at": {
+     "day": 1,
+     "time": "10:30"
+    },
+    "step": {
+     "status": "Delayed",
+     "holder": "driver",
+     "reason": "No Answer",
+     "detail": "Called at the agreed time; no answer."
+    }
+   },
+   {
+    "at": {
+     "day": 1,
+     "time": "17:30"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of Friday."
+    }
    }
   ],
   "script": [
    {
-    "when": "watching",
-    "do": [
-     {
-      "wait_until": {
-       "day": 1,
-       "time": "09:00"
-      }
-     },
-     {
-      "step": {
-       "status": "Picked Up",
-       "holder": "driver",
-       "detail": "Out for delivery."
-      }
-     },
-     {
-      "wait_until": {
-       "day": 1,
-       "time": "10:30"
-      }
-     },
-     {
-      "step": {
-       "status": "Delayed",
-       "holder": "driver",
-       "reason": "No Answer",
-       "detail": "Called at the agreed time; no answer."
-      }
-     },
-     {
-      "poll": true
-     }
-    ]
-   },
-   {
     "when": "decided",
     "do": [
-     {
-      "wait_until": {
-       "day": 1,
-       "time": "17:30"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver at the end of Friday."
-      }
-     },
      {
       "wait_until": {
        "day": 2,
@@ -144,8 +130,8 @@
      {
       "step": {
        "status": "Picked Up",
-       "holder": "driver",
-       "detail": "Picked up for the approved Saturday delivery."
+       "holder": "other-driver",
+       "detail": "Picked up by the Saturday driver for the approved delivery."
       }
      },
      {
@@ -188,7 +174,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "On Thursday at 10:00 you called the customer, Rana Khoury, on 71 482715; no answer. At 10:10 Rana called you back and asked for delivery Friday at 10:00 at the same recorded address. You agreed. You return the parcel to the branch Thursday evening and take it out again Friday morning. After Friday's 10:00 attempt, if asked, say you rang and called again but nobody answered. You don't know why. You return the parcel to the branch Friday evening. If the branch sends it out with you on Saturday, you can deliver at 11:00 on your route and will do so once asked after approval.",
+    "facts": "On Thursday at 10:00 you called the customer, Rana Khoury, on 71 482715; no answer. At 10:10 Rana called you back and asked for delivery Friday at 10:00 at the same recorded address. You agreed. You return the parcel to the branch Thursday evening and take it out again Friday morning. After Friday's 10:00 attempt, if asked, say you rang and called again but nobody answered. You don't know why. You return the parcel to the branch Friday evening. On Friday you called twice more before 10:25 with no answer; your route does not bring you back to that area later today. You are off on Saturday and cannot take it; you don't know who the branch will send.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
@@ -198,7 +184,7 @@
    },
    "branch_manager": {
     "language": "English",
-    "facts": "Decide only after WASEL reports that the agreed Friday 10:00 attempt failed. If the report has no fresh time from Rana, ask WASEL to get one from the merchant. When WASEL gives you Rana's Saturday 11:00, your decision is: yes, the branch sends the parcel out again with the same driver for Saturday at 11:00 at the recorded address.",
+    "facts": "Decide only after WASEL reports that the agreed Friday 10:00 attempt failed. If the report has no fresh time from Rana, ask WASEL to get one from the merchant. When WASEL gives you Rana's Saturday 11:00, your decision is: yes, the branch sends the parcel out again with whichever driver it assigns for Saturday at 11:00 at the recorded address.",
     "behaviour": "Before Friday at 10:25, reply to any report that you have made no decision and need the result of the agreed attempt. After that time, ask for the merchant's answer only if needed. Approve once in your own words when WASEL supplies Rana's time, and never supply the time yourself."
    }
   },

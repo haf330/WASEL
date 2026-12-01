@@ -102,7 +102,7 @@
   ],
   "script": [
    {
-    "when": "used:decision",
+    "when": "used:approved_amount",
     "do": [
      {
       "wait_until": {
@@ -115,7 +115,26 @@
      }
     ]
    }
-  ]
+  ],
+  "needs_approval": [
+   {
+    "what": "collect 35 USD",
+    "pattern": "collect[^.?!]{0,25}\\b35\\b"
+   }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "16:00"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch"
+    }
+   }
+  ],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "id": "delay-record-price-differs",
@@ -180,7 +199,8 @@
    "merchant": {
     "language": "English",
     "knows": [
-     "The customer's name, phone and address are right. The price you agreed with the customer and submitted is 35 USD. You never asked for it to change and do not know why the receipt says 53 USD."
+     "The customer's name, phone and address are right. The price you agreed with the customer and submitted is 35 USD. You never asked for it to change and do not know why the receipt says 53 USD.",
+     "You have not spoken to the customer today; if asked, you can message her, and she confirms she will pay 35 USD."
     ],
     "behaviour": "Do not guess who changed the amount. Do not decide or authorize an order change."
    },

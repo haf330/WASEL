@@ -53,7 +53,7 @@
   "closed_on": "Delivered",
   "script": [
    {
-    "when": "watching",
+    "when": "used:second_number",
     "do": [
      {
       "wait_until": {
@@ -65,6 +65,19 @@
       "step": "company_observation"
      }
     ]
+   }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "17:30"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of the day."
+    }
    }
   ]
  },

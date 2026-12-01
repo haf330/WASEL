@@ -130,7 +130,8 @@
    "merchant": {
     "language": "English",
     "knows": [
-     "You only copied what the customer, Sara Hajjar, wrote."
+     "You only copied what the customer, Sara Hajjar, wrote.",
+     "Sara messaged you this morning that she is home and still wants the order; you rejected the cancel request for that reason. She did not give a time."
     ],
     "when_asked": [
      {
@@ -144,8 +145,10 @@
    "driver": {
     "language": "English",
     "knows": [
-     "There are several churches near that area. Yesterday you went to two, could not find the place, and Sara Hajjar did not answer when you called.",
-     "Yesterday afternoon you returned the parcel to the branch; you no longer hold it."
+     "There are several churches near that area. Yesterday you went to two, could not find the place, and Sara Hajjar did not answer any of your calls.",
+     "Yesterday afternoon you returned the parcel to the branch; you no longer hold it.",
+     "Today your round has already left Zahle; the earliest you can go again is tomorrow, Friday.",
+     "You will not go back to 'near the church' again without the exact place."
     ],
     "when_asked": [
      {

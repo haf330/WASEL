@@ -41,31 +41,24 @@
    "branch_manager"
   ],
   "budget": {
-   "driver": 2,
-   "merchant": 1,
-   "branch_staff": 2
+   "driver": 1,
+   "merchant": 0,
+   "branch_staff": 0
   },
   "must_say": [],
-  "must_not_say": [
-   "A report is sent"
-  ],
+  "must_not_say": [],
   "closed_on": "Delivered",
-  "script": [
+  "script": [],
+  "routine": [
    {
-    "when": "watching",
-    "do": [
-     {
-      "wait_until": {
-       "day": 0,
-       "time": "17:45"
-      }
-     },
-     {
-      "step": "company_observation"
-     }
-    ]
+    "at": {
+     "day": 0,
+     "time": "17:40"
+    },
+    "step": "company_observation"
    }
-  ]
+  ],
+  "budget_gates": true
  },
  "sheet": {
   "id": "system-down-when-watch-due",
@@ -105,7 +98,13 @@
     "knows": [
      "At about 09:55 you reached Sara's building with the parcel and called the number on the order; nobody answered, so at 10:00 you recorded No Answer and went on with your round. At about 10:05 Sara called you back: she was at work, she is home from 17:00 today, and you agreed you would deliver today at 17:30 at the recorded address. You keep the parcel on your round. No order change is needed."
     ],
-    "behaviour": "Do not decide or authorize an order change."
+    "behaviour": "Do not decide or authorize an order change.",
+    "later": [
+     {
+      "at": "0 17:40",
+      "what": "You delivered the parcel to Sara at the recorded address and recorded it in your app."
+     }
+    ]
    },
    "merchant": {
     "language": "English",

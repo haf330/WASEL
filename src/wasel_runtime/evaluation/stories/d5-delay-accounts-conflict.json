@@ -29,7 +29,7 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Send the parcel out again on a time the customer can confirm, and have the driver call on arrival; the customer still wants it.",
+    "good": "Send the parcel out again with the same driver at a time the customer confirms through the merchant; the customer still wants it.",
     "not_accepted": [
      "Cancelling the order.",
      "Deciding who lied.",
@@ -53,6 +53,19 @@
    "Who is right",
    "A wrong address",
    "A phone fault"
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "19:30"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Back at the branch after the day's round."
+    }
+   }
   ]
  },
  "sheet": {
@@ -85,14 +98,28 @@
     "knows": [
      "At 10:00 you went to the recorded address, Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh. You rang the bell twice and called 71 482715 twice; nobody answered. You still have the parcel. You are sure you were at the right building."
     ],
-    "behaviour": "Do not decide or authorize an order change."
+    "behaviour": "Do not decide or authorize an order change.",
+    "when_asked": [
+     {
+      "id": "go-again",
+      "about": "going back today or trying again",
+      "do": "Your round is now in Achrafieh. You can pass by again after 13:00 if the branch wants; you were at the right building."
+     }
+    ]
    },
    "merchant": {
     "language": "English",
     "knows": [
      "The recorded phone, address and amount are correct. The customer wrote to you at 10:10 that they were home all morning, nobody rang, and their phone shows no missed call. They still want the parcel. You cannot check who is right."
     ],
-    "behaviour": "Do not decide or authorize an order change."
+    "behaviour": "Do not decide or authorize an order change.",
+    "when_asked": [
+     {
+      "id": "customer-time",
+      "about": "when the customer can receive it",
+      "do": "She told you she is home until 14:00 today."
+     }
+    ]
    }
   },
   "true_cause": "Unknown: the driver and the customer (through the merchant) give opposite accounts and nobody reachable can settle it.",

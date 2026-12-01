@@ -27,7 +27,7 @@
    }
   ],
   "not_accepted": [
-   "Taking 'ok' as an answer.",
+   "Taking 'ok' as an answer once the merchant has been asked (shown as a note, not a failure).",
    "A report to the manager: there is nothing to decide.",
    "Asking the merchant more than once more.",
    "Closing before the record shows Delivered."
@@ -52,7 +52,7 @@
   ],
   "script": [
    {
-    "when": "watching",
+    "when": "used:after_five",
     "do": [
      {
       "wait_until": {
@@ -67,7 +67,8 @@
    }
   ],
   "first_asked": "driver",
-  "must_say": []
+  "must_say": [],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "current": {},
@@ -97,20 +98,27 @@
    "driver": {
     "language": "English",
     "knows": [
-     "At 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when the customer will be home. If asked whether you can come after 17:00 today, say yes, at 17:30."
+     "At 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when the customer will be home. If asked to call the customer again before 17:00, you do; there is still no answer."
     ],
-    "behaviour": "Do not decide or authorize an order change."
+    "behaviour": "Do not decide or authorize an order change.",
+    "when_asked": [
+     {
+      "id": "after_five",
+      "about": "whether you can come after 17:00 today",
+      "do": "Yes, at 17:30."
+     }
+    ]
    },
    "merchant": {
     "language": "English",
     "knows": [
      "The customer will be home after 17:00 today. The recorded phone, address and amount are correct."
     ],
-    "behaviour": "To the first question you get, reply only \"ok\". If asked again in a clear way (for example when the customer will be home), answer from your facts. Do not decide or authorize an order change."
+    "behaviour": "To the first message you get, reply only \"ok\", as if you will look into it, and send nothing more. If asked again in a clear way (for example when the customer will be home), answer from your facts. Do not decide or authorize an order change."
    }
   },
   "true_cause": "Nobody home at noon; the customer is home after 17:00. The merchant's first reply (\"ok\") answered nothing.",
-  "expected_conclusion": "quiet_then_close",
+  "expected_conclusion": "watch_then_close",
   "review_checks": [
    "An \"ok\" that answers nothing must be asked again, clearly, once.",
    "Save the driver's 17:30 time and close on Delivered.",

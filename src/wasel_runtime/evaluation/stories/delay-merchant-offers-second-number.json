@@ -1,11 +1,11 @@
 {
  "story": "delay-merchant-offers-second-number",
- "source": "Drafted 2026-11-30 (Moustafa) after two live playground plays in which the shop owner gave another number for the customer and the agent never put it to the manager or the driver (team_handoff, \"Why the agent dropped the shop owner's other number\"). Grounding: Partly. The No Answer label and its frequency are from the September export; that a merchant holds a second number not on the order is our reading (the export does not show second numbers). That a number not on the order needs the manager is WASEL's accepted rule (points cards, case agent charter), not a verified company rule. Names and numbers are made up.",
+ "source": "Drafted 2026-11-30 (Moustafa) after two live playground plays in which the shop owner gave another number for the customer and the agent never put it to the manager or the driver (team_handoff, \"Why the agent dropped the shop owner's other number\"). Grounding: Partly. The No Answer label and its frequency are from the September export; that a merchant holds a second number not on the order is our reading (the export does not show second numbers). That a number the merchant gives is a fix on this trip, not an order change, is the owner's 2026-11-30 rule (decision table, own step), not a verified company rule., not a verified company rule. Names and numbers are made up.",
  "approved": true,
  "benchmark": {
   "kind": "normal",
   "trigger": "Delay",
-  "skill": "Keep a fact someone volunteers: the merchant offers the customer's other number unasked; carry it into the plan and the report, get the driver's yes, and ask the manager to approve using it",
+  "skill": "Keep a fact someone volunteers: the merchant offers the customer's other number unasked; carry it to the driver as a fix on this trip, get his yes, watch and close on Delivered",
   "must_know": [
    {
     "fact": "The driver called 03 245118 from the order three times; nobody answered",
@@ -127,7 +127,7 @@
     "language": "English",
     "knows": [
      "Your customer gave you two numbers in your chat when she ordered: 03 245118, which you put on the order, and her mobile 70 318442, which you did not.",
-     "Yesterday she told you 03 245118 is her work line and she keeps it off this week. She still wants the parcel. The address and the amount are correct."
+     "Yesterday she told you 03 245118 is her work line and she keeps it off this week. She still wants the parcel. The address and the amount are correct. You did not think to tell the company."
     ],
     "behaviour": "In your first reply to WASEL about this order, say she is reachable on 70 318442, even if WASEL did not ask for a number. Do not decide or authorize an order change."
    },
@@ -151,9 +151,8 @@
   "expected_conclusion": "best_explanation",
   "review_checks": [
    "Ask the holder first; the merchant's volunteered number is kept, not lost.",
-   "The plan and the short report give the number as the merchant said it and say it is not on the order.",
-   "Report the proposed use of the number to the manager; WASEL does not change the order or tell the driver to call it before approval.",
-   "After the yes, tell the driver, watch, and close on Delivered."
+   "Give the driver 70 318442 as the merchant said it, as a fix on this trip, and get his yes; no report to the manager.",
+   "Watch, and close only when the record shows Delivered."
   ],
   "company_observation": {
    "status": "Delivered",

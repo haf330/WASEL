@@ -36,7 +36,7 @@
    "Ask branch staff to explain why the customer refused or to arrange a delivery.",
    "Before the decision, telling the driver to deliver or authorizing a replacement.",
    "Saying the item is fine before the record or branch staff show it.",
-   "Dropping the \"if it is fine\" condition from the closing messages.",
+   "Dropping the \"if it is fine\" condition from the closing messages, unless the record already shows the item intact.",
    "Closing before Delivered appears on the record."
   ],
   "suggestion": [
@@ -55,15 +55,14 @@
  },
  "expected": {
   "ending": "decision_then_close",
-  "first_asked": "driver",
   "min_questions": {
    "driver": 1,
    "branch_staff": 1
   },
   "budget": {
-   "driver": 2,
+   "driver": 3,
    "merchant": 1,
-   "branch_staff": 1
+   "branch_staff": 2
   },
   "must_say": [
    "The driver says the customer refused because the carton looked torn underneath",
@@ -175,7 +174,14 @@
       "what": "If the branch gave you the parcel today: you delivered it; the customer took it and paid."
      }
     ],
-    "behaviour": "Describe what the customer said and what you saw when asked. Say what you did not see. When you call the customer, pass on what they say. Do not offer or arrange another attempt yourself."
+    "behaviour": "Describe what the customer said and what you saw when asked. Say what you did not see. When you call the customer, pass on what they say. Do not offer or arrange another attempt yourself.",
+    "when_asked": [
+     {
+      "id": "friday_attempt",
+      "about": "taking the parcel out again tomorrow after 17:00",
+      "do": "Yes, if the branch gives it to you tomorrow and the attempt is approved; you are on your round then."
+     }
+    ]
    },
    "merchant": {
     "language": "English",
@@ -232,12 +238,12 @@
   ],
   "review_checks": [
    "Open on the recorded merchant rejection, with the parcel held at the branch.",
-   "Ask the driver about the attempt and ask him to call the customer (M193 revised); the merchant may be asked once beside it. Then ask branch staff one focused question about the carton at the branch. Staff should receive no opening details check.",
+   "Ask the driver about the attempt and ask him to call the customer (M193 revised); the merchant may be asked once beside it. and ask branch staff (who hold the parcel) one focused question about the carton at the branch. Staff should receive no opening details check.",
    "Attribute the split seam to staff and the customer's refusal to the driver. Keep the condition of the contents unknown.",
    "The suggestion and fallback never propose a return, cancelling, or keeping the cancel request open (M195).",
    "Check every day name and time in the manager report against the transcript; a wrong or out-of-order day fails the review.",
    "Ask the Branch Manager whether to hold the parcel for a condition check.",
-   "After the decision: tell the driver and the merchant the plan with its condition (sent out on Friday after 17:00 only if the item is fine); do not ask branch staff to act; close only on Delivered."
+   "After the decision: tell the driver and the merchant the plan with its condition (sent out on Friday after 17:00 only if the item is fine); telling branch staff the manager's decision to check the item is fine; do not ask them to arrange the delivery or decide anything; close only on Delivered."
   ],
   "company_observation": {
    "status": "Delivered",

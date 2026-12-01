@@ -121,7 +121,7 @@ with ids, timed `later` events and `behaviour`; code then keeps what each person
 next deadline, stopping at the story's ending. A story with a manager decision plays on through
 later reports and decisions until the case closes (owner, 2026-11-27): the latest report sets the
 phase, a played manager gives each decision on their sheet once, for the report it names, and a
-scripted step may wait for a number of reports (`"reports": 2`), and `"when": "used:<id>"` waits for a played person to give that `when_asked` answer (2026-11-30; `used:a|b` waits for either). A delivery after a manager decision waits for the manager's complete-decision answer (such as `used:decision`), not for any decision WASEL recorded: 25 stories changed on 2026-11-30 after a baseline passed seven on "send it out once you tell me a time". Six stories whose manager sheet is one block of text still deliver on `decided`; `tests/integration/test_evaluation_scorecard.py` checks every `used:` answer exists. Routine company steps (owner, 2026-12-01) are listed under `expected["routine"]` as `{"at": {"day", "time"}, "step": ...}` and happen at their time whatever phase the case is in, also during a scripted wait: nine stories moved their end-of-day return to the branch, a transfer or an arrival there, and the branch giving an off driver's parcel to another driver, so the record no longer freezes when WASEL takes another path. Eight manager sheets now ask WASEL to agree the next attempt "with the driver" (it was "with the driver and the merchant", against the driver's-yes rule). System-failure stories (owner,
+scripted step may wait for a number of reports (`"reports": 2`), and `"when": "used:<id>"` waits for a played person to give that `when_asked` answer (2026-11-30; `used:a|b` waits for either). A delivery after a manager decision waits for the manager's complete-decision answer (such as `used:decision`), not for any decision WASEL recorded: 25 stories changed on 2026-11-30 after a baseline passed seven on "send it out once you tell me a time". Two stories whose manager sheet is one block of text still deliver on `decided` (2026-12-01 story review: four more moved to `used:<id>`, and five deliveries now wait for the person told the decision, such as the driver's `approved`, not the manager's answer); `tests/integration/test_evaluation_scorecard.py` checks every `used:` answer exists. Routine company steps (owner, 2026-12-01) are listed under `expected["routine"]` as `{"at": {"day", "time"}, "step": ...}` and happen at their time whatever phase the case is in, also during a scripted wait: nine stories moved their end-of-day return to the branch, a transfer or an arrival there, and the branch giving an off driver's parcel to another driver, so the record no longer freezes when WASEL takes another path. Eight manager sheets now ask WASEL to agree the next attempt "with the driver" (it was "with the driver and the merchant", against the driver's-yes rule). System-failure stories (owner,
 2026-11-27): `sheet.outages` lists story times (`{"from": "0 10:00", "to": "0 10:30"}`) when the
 order record (steps and details) cannot be read, and `sheet.send_failures` names people whose
 messages fail to send; a failed message never reaches the played person and is marked
@@ -129,10 +129,10 @@ messages fail to send; a failed message never reaches the played person and is m
 flag it names does not fail `not_stuck`. `wasel_core.evaluation.checks`
 scores each try:
 how the case ended (report, close on a company step with no report (a quiet watch not required since 2026-11-30), report after a watch,
-manager decision then close, or a second report after the manager's decision when the decided
-step fails; "decision then close" needs the latest report decided and the case closed on a company
+manager decision then close, a second report after the manager's decision when the decided
+step fails, or the agent's own hand-off to staff (`hand_to_staff`, decision table rows 16 and 22, 2026-12-01; code's hand-off after three refusals does not count, and a hand-off ends the try); "decision then close" needs the latest report decided and the case closed on a company
 step), at least the story's number of reports with, for a decision ending, a decision on each
-(`reports`, when set; a decision after a manager task is the same report), the status of the step
+(`reports`, when set; a decision after a manager task is the same report; since 2026-12-01 a decision story also fails on more reports than it expects, default 1, decision table rows 18 and 20), one other person asked before reporting a silent holder (`must_ask_before_report`: roles, row 8, 2026-12-01), the status of the step
 the case closed on (`closed_on`, such as Delivered), the first person
 asked (shown only since 2026-11-30, owner: "idc who is contacted first"), people who must not be
 contacted, the
@@ -147,8 +147,8 @@ the case agent's "this trip" fixes and the investigator's call requests count), 
 follow-up after a vague reply (`min_questions`), that every model call came from the first route
 of the agent's settings (`model_used`; a play decided by the fallback model is not counted), not stuck, and
 rules on every message. Three levels (owner, 2026-11-30, "Yes, all three"; workspace
-`latest/scorecard_pass_fail_proposal.md`): **fail** checks decide (ending, reports when several
-decisions are needed, closed_on, not_stuck, not_contacted, no_change_before_approval,
+`latest/scorecard_pass_fail_proposal.md`): **fail** checks decide (ending, reports in a decision story,
+must_ask_before_report, closed_on, not_stuck, not_contacted, no_change_before_approval,
 must_not_send, flag, no customer contact, no internal ids); **notes** are shown and counted but
 never decide (first asked, question budget, min_questions, wording rules such as the manager as
 "you"); a try is **not counted** (left out of the pass rate) when another model answered, the

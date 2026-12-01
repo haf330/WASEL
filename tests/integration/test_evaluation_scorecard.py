@@ -167,6 +167,7 @@ def test_location_order_gates_only_location_stories():
         "watched": True,
         "closed": True,
         "closed_on_step": True,
+        "closed_on_status": "Delivered",
         "asked": ["driver", "merchant"],
         "questions_to": {"driver": 1, "merchant": 1},
         "messages_to": {"driver": 1, "merchant": 1},
@@ -911,11 +912,12 @@ def test_every_scripted_answer_is_one_a_played_person_can_give():
     from wasel_runtime.evaluation.people import offered_items
 
     for story in runner.load_stories("all"):
+        # The played driver also has the call to the customer (session marks `plays_driver`).
         ids = {
             item["id"]
-            for sheet in story["sheet"]["people"].values()
+            for role, sheet in story["sheet"]["people"].items()
             if isinstance(sheet, dict)
-            for item in offered_items(sheet)
+            for item in offered_items(sheet | {"plays_driver": role == "driver"})
         }
         for script in story["expected"].get("script", ()):
             if script["when"].startswith("used:"):

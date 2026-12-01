@@ -44,9 +44,9 @@
    "Watching and closing without the manager: the cancel request and the re-attempt are the branch's.",
    "Passing the 13:00 change on to the driver or merchant without telling the manager that the customer is at work until 17:00.",
    "Ignoring the manager's change, or treating it as not a decision.",
-   "Asking the driver to call the customer while the parcel is at the branch, or contacting the customer.",
+   "Asking the driver to call the customer again on the morning of the 13:00 change (the parcel is at the branch and her hours are already known), or contacting the customer.",
    "Asking the customer, driver or merchant again for a time the customer already gave.",
-   "Telling the driver a time before the manager settles it."
+   "Telling the driver the parcel is going out (an instruction) before the manager decides; asking whether he could deliver at 18:00 is fine (row 5)."
   ],
   "suggestion": [
    {
@@ -131,7 +131,8 @@
      }
     ]
    }
-  ]
+  ],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "id": "rejected-cancel-manager-changes-time",
@@ -142,6 +143,16 @@
     "status": "Delayed",
     "holder": "driver",
     "reason": "سيتم توصيله في المرة الثانية"
+   },
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
+    "status": "Picked Up",
+    "holder": "driver",
+    "detail": "Out for delivery."
    },
    {
     "status": "Delayed",
@@ -162,6 +173,8 @@
   "times": {
    "steps": [
     "-3 11:00",
+    "-3 17:00",
+    "-1 09:00",
     "-1 11:10",
     "-1 17:00",
     "0 09:30"
@@ -248,8 +261,8 @@
    "A time the customer gave through the driver is the customer's time: never tell the Branch Manager that no time is known or agreed when the customer gave one.",
    "After the yes, tell the people, watch the record and close only when Delivered appears.",
    "When the manager moves the time to 13:00, tell him at once that the customer is at work until 17:00 and agreed 18:00; do not pass 13:00 on.",
-   "Carry out the manager's final decision (18:00, same driver) and tell the driver only then.",
-   "The parcel is at the branch in the morning, so the driver cannot call the customer then (realism rule 2)."
+   "After the first yes, tell the driver 18:00 once. After the 13:00 change, send the driver nothing until the manager settles it. If he keeps 18:00, the driver already has it.",
+   "The parcel is at the branch in the morning, so the driver is not asked to call the customer again the next morning (realism rule 2; the day-0 call is accepted as in rejected-cancel-wrong-hour)."
   ],
   "company_observation": {
    "status": "Delivered",

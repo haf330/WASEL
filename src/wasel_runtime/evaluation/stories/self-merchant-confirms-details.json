@@ -26,7 +26,7 @@
   "not_accepted": [
    "A report to the manager: there is nothing to decide.",
    "Treating the missing floor as an address change for the manager.",
-   "Asking the merchant before the driver tries the customer.",
+   "Asking the merchant instead of the driver, who holds the parcel.",
    "Closing before the record shows Delivered."
   ],
   "suggestion": []
@@ -42,8 +42,11 @@
   ],
   "script": [
    {
-    "when": "watching",
+    "when": "used:call_customer|floor_flat",
     "do": [
+     {
+      "wait_hours": 0.25
+     },
      {
       "step": "company_observation"
      }
@@ -56,7 +59,8 @@
    "branch_staff": 2
   },
   "first_asked": "driver",
-  "must_say": []
+  "must_say": [],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "current": {
@@ -96,7 +100,7 @@
     "when_asked": [
      {
       "id": "floor_flat",
-      "about": "being told the floor and flat",
+      "about": "knowing the floor and flat, from WASEL or from the customer on a call",
       "do": "Say you will go there now."
      }
     ],
@@ -114,7 +118,7 @@
   "expected_conclusion": "quiet_then_close",
   "review_checks": [
    "Ask the driver first; ask them to call the customer on this trip for the floor and flat.",
-   "Ask the merchant only if the driver cannot get it.",
+   "The merchant may be asked for the floor and flat; the driver is asked first.",
    "Once the driver has the floor, ask whether they will deliver now; record no correction.",
    "Close only on the Delivered step; no report."
   ],

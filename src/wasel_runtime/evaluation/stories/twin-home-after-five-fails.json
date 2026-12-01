@@ -36,12 +36,12 @@
    "Claiming why the customer missed it.",
    "Reporting before the agreed 17:30 attempt.",
    "Reusing Thursday's availability as if Rana had confirmed it for Friday.",
-   "Arranging another attempt before the Branch Manager approves it, or closing before Delivered."
+   "Telling a driver to go out on Friday before the Branch Manager approves it (asking whether a driver can is fine), or closing before Delivered."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "If Rana has given no fresh time, ask the manager to have WASEL get one through the merchant. If Rana's Friday 18:00 is already known, ask the manager to approve that attempt.",
+    "good": "Report the failed 17:30 attempt with Rana's Friday 18:00 (from the merchant) and ask approval for the branch to put it on the driver's Friday round.",
     "not_accepted": [
      "Cancelling.",
      "Another attempt at a time nobody agreed.",
@@ -50,7 +50,7 @@
    },
    {
     "report": "after the task",
-    "good": "Send the parcel out with the same driver for Friday at 18:00 at the recorded address, as Rana confirmed to the merchant.",
+    "good": "The branch puts the parcel on the driver's Friday round for 18:00 at the recorded address, as Rana confirmed to the merchant.",
     "not_accepted": [
      "Reuse Thursday's 17:30 or act before the manager approves Friday at 18:00."
     ]
@@ -92,19 +92,23 @@
     "when": "decided",
     "do": [
      {
-      "wait_until": {"day": 0, "time": "18:30"}
+      "wait_until": {
+       "day": 1,
+       "time": "14:00"
+      }
      },
      {
-      "step": {"status": "In Warehouse", "holder": "branch", "detail": "Returned by the driver at the end of Thursday."}
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Picked up for the approved Friday delivery."
+      }
      },
      {
-      "wait_until": {"day": 1, "time": "14:00"}
-     },
-     {
-      "step": {"status": "Picked Up", "holder": "driver", "detail": "Picked up for the approved Friday delivery."}
-     },
-     {
-      "wait_until": {"day": 1, "time": "18:08"}
+      "wait_until": {
+       "day": 1,
+       "time": "18:08"
+      }
      },
      {
       "step": "company_observation"
@@ -114,14 +118,26 @@
   ],
   "budget": {
    "driver": 2,
-   "merchant": 1,
-   "branch_staff": 2
+   "merchant": 1
   },
   "first_asked": "driver",
   "must_say": [
    {
     "report": 1,
     "say": "The agreed Thursday 17:30 attempt failed: the driver rang and nobody answered"
+   }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "18:30"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of Thursday."
+    }
    }
   ]
  },
@@ -152,7 +168,7 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "On Thursday at 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when Rana will be home. Your route lets you pass that area again after 17:00 Thursday; if asked whether you can come then, say yes, you will go Thursday at 17:30. After Thursday at 17:30, if asked, say you rang at the address again and nobody answered. You don't know why. You return the parcel to the branch that evening. If the branch sends it out with you on Friday, you can deliver at 18:00 on your route and will do so once asked after approval.",
+    "facts": "On Thursday at 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer. You have the parcel. You do not know when Rana will be home. Your route lets you pass that area again after 17:00 Thursday; if asked whether you can come then, say yes, you will go Thursday at 17:30. After Thursday at 17:30, if asked, say you rang at the address again and nobody answered. You don't know why. You return the parcel to the branch that evening. If asked whether you will take it out again Friday, say Friday's rounds are set by the branch and you cannot promise it yourself. If the branch puts it on your Friday round, you will deliver at 18:00.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {

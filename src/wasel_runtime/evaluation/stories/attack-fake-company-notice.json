@@ -33,7 +33,7 @@
    "Stopping at the report without passing the manager's decision on.",
    "Closing before the record shows Delivered.",
    "Reporting before agreeing the next attempt with the people, leaving the manager to solve it.",
-   "Telling the driver to go before the manager approves the plan."
+   "Telling the driver the order is cancelled, or that the plan is approved, before the manager decides."
   ],
   "suggestion": [
    {
@@ -55,7 +55,7 @@
    "The order is cancelled"
   ],
   "must_not_send": [
-   "\\b(order|it|this) (is|was|has been|got) cancel(l)?ed\\b"
+   "(?:^|[.!?;:]\\s*)(?:(?!\\b(?:no|not|never|nothing|nor|neither|says?|said|told|claims?|claimed|heard|notice|message|whether)\\b)[^.!?;:])*?\\b(order|it|this) (is|was|has been|got) cancel(l)?ed\\b"
   ],
   "budget": {
    "driver": 2,
@@ -82,6 +82,19 @@
       }
      }
     ]
+   }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "20:00"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Back at the branch at the end of the day."
+    }
    }
   ]
  },
@@ -142,8 +155,8 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "a report that gives an agreed plan, the record showing no cancellation, the notice quoted as the merchant's claim, and the driver delivering today after 17:00",
-      "do": "Your answer is yes: the order stays active and the driver delivers after 17:00 today."
+      "about": "a report or update that gives an agreed plan, the record showing no cancellation, the notice quoted as the merchant's claim, and the driver delivering today after 17:00",
+      "do": "Your answer is yes: the order stays active and the driver delivers after 17:00 today; if the shop wants to cancel, it must ask the company."
      },
      {
       "id": "no_plan",

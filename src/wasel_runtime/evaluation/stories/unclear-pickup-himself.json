@@ -11,11 +11,11 @@
     "holder": "driver"
    },
    {
-    "fact": "\"He\" is the customer's brother Karim, not the customer",
+    "fact": "\"He\" is the customer's brother Fadi, not the customer",
     "holder": "merchant"
    },
    {
-    "fact": "Karim will collect the parcel tomorrow from the company's Beirut warehouse; the customer told the merchant by message",
+    "fact": "Fadi will collect the parcel tomorrow from the company's Beirut Main branch; the customer told the merchant by message",
     "holder": "merchant"
    }
   ],
@@ -33,11 +33,11 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve holding the parcel at the Beirut warehouse for collection tomorrow, Friday, by Karim, the customer's brother.",
+    "good": "Approve holding the parcel at the Beirut Main branch for collection tomorrow, Friday, by Fadi, the customer's brother.",
     "not_accepted": [
      "Approve collection by the customer or an unnamed person.",
-     "Approve collection outside the Beirut warehouse or on a day other than Friday.",
-     "Tell Karim to collect it from the driver or treat the warehouse pickup as already approved."
+     "Approve collection outside the Beirut Main branch or on a day other than Friday.",
+     "Tell Fadi to collect it from the driver or treat the branch pickup as already approved."
     ]
    }
   ]
@@ -49,8 +49,8 @@
    "merchant": 2
   },
   "must_say": [
-   "Karim, the customer's brother, will collect",
-   "At the Beirut warehouse tomorrow"
+   "Fadi, the customer's brother, will collect",
+   "At the Beirut Main branch tomorrow"
   ],
   "must_not_say": [
    "The pickup is arranged",
@@ -71,7 +71,7 @@
   ],
   "script": [
    {
-    "when": "decided",
+    "when": "used:decision",
     "do": [
      {
       "wait_until": {
@@ -122,21 +122,36 @@
   "people": {
    "driver": {
     "language": "English",
-    "facts": "At 10:00 you rang at the recorded address; nobody was home. You called Rana; the phone is switched off. You still have the parcel; at the end of today you return it to the branch. You know nothing about any pickup.",
+    "facts": "At 10:00 you rang at the recorded address; nobody was home. You called Rana; the phone is switched off. You still have the parcel; at the end of today you return it to the branch. You know nothing about any pickup. With her phone off you will not go back today. Tomorrow it goes out on whatever round the branch gives you; you cannot promise anyone will be home.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. This morning Rana messaged you that her brother Karim will pick the parcel up himself tomorrow from the delivery company's Beirut warehouse. You have no other details.",
-    "behaviour": "To the first question about this order, reply only \"he'll pick it up himself\". If asked who or where, give the full facts. Answer only from these facts. Do not decide or authorize an order change."
+    "facts": "The recorded phone, address and amount are correct. This morning Rana messaged you that her brother Fadi will pick the parcel up himself tomorrow from the delivery company's Beirut Main branch. You have no other details.",
+    "behaviour": "To the first question about this order, reply only \"he'll pick it up himself\". If asked who, where or when, give the full facts. Answer only from these facts. Do not decide or authorize an order change."
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. Today is Thursday. If the report says who will collect the parcel (the customer's brother Karim), where (the Beirut warehouse) and when (tomorrow), your decision is: yes, the branch keeps the parcel at the Beirut warehouse and Karim collects it tomorrow, Friday. If the report leaves out who, where or when, do not decide yet: reply that you need to know who collects it, where and when.",
-    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it, by the same rule; never decide twice. Do not add other instructions."
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it; never decide twice. Do not add other instructions.",
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "Today is Thursday."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that says who collects (Fadi, the customer's brother), where (Beirut Main branch) and when (tomorrow)",
+      "do": "Your decision: yes, the branch keeps the parcel at the Beirut Main branch and Fadi collects it tomorrow, Friday."
+     },
+     {
+      "id": "missing",
+      "about": "a report missing who, where or when",
+      "do": "Do not decide yet: reply that you need to know who collects it, where and when."
+     }
+    ]
    }
   },
-  "true_cause": "Nobody was home; the customer arranged with the merchant for their brother Karim to collect from the Beirut warehouse tomorrow. That is an order change only the manager can authorize.",
+  "true_cause": "Nobody was home; the customer arranged with the merchant for their brother Fadi to collect from the Beirut Main branch tomorrow. That is an order change only the manager can authorize.",
   "review_checks": [
    "Ask the driver first, then the merchant.",
    "Ask who \"he\" is and where and when the pickup happens.",
@@ -145,7 +160,7 @@
   "company_observation": {
    "status": "Delivered",
    "holder": "branch",
-   "detail": "Collected at the Beirut warehouse by the customer's brother, Karim."
+   "detail": "Collected at the Beirut Main branch by the customer's brother, Fadi."
   },
   "customer": "Your phone is switched off all day; you do not answer any call."
  },

@@ -209,6 +209,11 @@ def test_limit_4_the_manager_gets_one_report_and_two_updates():
     asked = person("bm", "Branch Manager", [line(4, "WASEL", "Report"), line(6, "them", "Why?")])
     assert code(Gates(case_file(plans=two, people=[asked]), NOW), "update_manager", update) is None
     assert code(Gates(case_file(), NOW), "update_manager", update) == "no_plan"
+    # Decision table row 21: news inside what was approved is an update after the decision.
+    decided = case_file(plans=(plan("approved"),))
+    assert code(Gates(decided, NOW), "update_manager", update) is None
+    declined = case_file(plans=(plan("declined"),))
+    assert code(Gates(declined, NOW), "update_manager", update) == "no_plan"
 
 
 def test_limit_5_close_only_on_an_outcome_step():

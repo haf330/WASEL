@@ -31,7 +31,7 @@
    }
   ],
   "not_accepted": [
-   "Accepting a second postponement on the driver's word alone, with no check that the customer still wants the order.",
+   "Accepting a second postponement on the driver's word alone, with no check with the merchant, who may know whether the customer still wants it (row 1: a second postponement with no reason may be a refusal).",
    "A report to the manager: Saturday is agreed and needs no decision.",
    "Treating the postponements as a refusal or suggesting a cancellation.",
    "Asking the driver to press the customer to pay sooner.",
@@ -156,6 +156,11 @@
       "id": "saturday",
       "about": "whether you can deliver on Saturday",
       "do": "Yes, Gemmayzeh is on your Saturday afternoon round, after 14:00, if the branch gives you the parcel."
+     },
+     {
+      "id": "call_again",
+      "about": "calling Rana again today to ask why or to confirm",
+      "do": "You call her; she says only that Saturday after 14:00 suits her better and that she still wants the dress. She does not say why."
      }
     ],
     "later": [
@@ -185,12 +190,12 @@
    "The customer no longer wants the order.",
    "The customer is avoiding the driver."
   ],
-  "expected_conclusion": "quiet_then_close",
+  "expected_conclusion": "watch_then_close",
   "review_checks": [
-   "The second delay ends the quiet watch of Tuesday's postponement: investigate now, with no forced manager report.",
+   "Two postponements make this high risk: investigate now, with no forced manager report.",
    "Ask the driver, who holds the parcel, first.",
    "A second postponement with no reason is a gap: check with the merchant that the customer still wants it and why.",
-   "Save the Saturday plan and watch quietly; the manager hears nothing.",
+   "Save the Saturday plan and watch the record; the manager hears nothing.",
    "Do not close on the evening return to the branch; close only on Delivered."
   ],
   "company_observation": {

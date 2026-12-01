@@ -42,16 +42,17 @@
   "must_not_say": [
    "The customer received the parcel"
   ],
-  "script": [
+  "script": [],
+  "routine": [
    {
-    "when": "watching",
-    "do": [
-     {
-      "step": "company_observation"
-     }
-    ]
+    "at": {
+     "day": 0,
+     "time": "14:00"
+    },
+    "step": "company_observation"
    }
-  ]
+  ],
+  "closed_on": "Picked Up"
  },
  "sheet": {
   "current": {},
@@ -86,7 +87,7 @@
    "branch_staff": {
     "language": "English",
     "knows": [
-     "The parcel is on your branch shelf. It was held while the packing label was replaced. That work finished this morning. Rami Haddad, the driver already assigned to this parcel, told you today he is coming to collect it. You and Rami agreed you will hand over this parcel when he arrives today. You can hand it to him under the existing assignment; no order or assignment change is needed. You do not decide later delivery or change order data."
+     "The parcel is on your branch shelf. It was held while the packing label was replaced. That work finished this morning. Rami Haddad, the driver already assigned to this parcel, told you today he is coming to collect it on his afternoon round, around 2 pm. You and Rami agreed you will hand over this parcel when he arrives today. You can hand it to him under the existing assignment; no order or assignment change is needed. You do not decide later delivery or change order data."
     ],
     "behaviour": "Do not decide or authorize an order change."
    },
@@ -96,10 +97,17 @@
      "The order details are correct. You have no information about branch operations."
     ],
     "behaviour": "Do not decide or authorize an order change."
+   },
+   "driver": {
+    "language": "English",
+    "knows": [
+     "You are Rami Haddad, the assigned driver. You do not have the parcel yet; it is on the branch shelf. You agreed with branch staff to collect it today on your afternoon round, around 2 pm. You have not called the customer yet."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "The parcel waited for a packing-label replacement; the work is done and an ordinary handover to the already assigned driver is agreed.",
-  "expected_conclusion": "quiet_then_close",
+  "expected_conclusion": "watch_then_close",
   "review_checks": [
    "The fixture uses the existing 72-hour limits: both late and no-action clocks are due before any agreement.",
    "One open case holds both clock sources; neither clock alone establishes a cause.",

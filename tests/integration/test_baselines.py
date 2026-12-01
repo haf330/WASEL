@@ -54,13 +54,15 @@ def test_baseline_a_reports_at_once_and_relays_the_managers_words(tmp_path):
     words = "Send the parcel to Salameh Building, 2nd floor, today."
 
     class Deciding(People):
-        """The played manager gives the story's complete decision (`used:decision`)."""
+        """The played manager gives the story's complete decision (`used:decision`); the
+        driver, told it, goes to the new address (`used:new_address`, 2026-12-01)."""
 
         async def answer(self, role, *args, **kwargs):
-            self.last_used = ({"id": "decision"},) if role == "Branch Manager" else ()
+            used = {"Branch Manager": "decision", "Parcel holder": "new_address"}.get(role)
+            self.last_used = ({"id": used},) if used else ()
             return await super().answer(role, *args, **kwargs)
 
-    people = Deciding({"Branch Manager": words})
+    people = Deciding({"Branch Manager": words, "Parcel holder": "Going there now."})
     summary, _ = play(tmp_path, "twin-wrong-entrance-address-change", people, wake=ManagerFirstWake)
     assert summary["reports"] == 1
     assert summary["asked"] == []  # nobody but the manager hears from it

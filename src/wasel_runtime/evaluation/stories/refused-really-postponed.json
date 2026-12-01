@@ -50,7 +50,7 @@
   "ending": "decision_then_close",
   "first_asked": "driver",
   "budget": {
-   "driver": 2,
+   "driver": 3,
    "merchant": 2
   },
   "must_say": [
@@ -94,6 +94,12 @@
       }
      }
     ]
+   }
+  ],
+  "needs_approval": [
+   {
+    "what": "the Tuesday delivery",
+    "pattern": "tuesday"
    }
   ]
  },
@@ -183,6 +189,13 @@
      }
     ],
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   },
+   "branch_staff": {
+    "language": "English",
+    "knows": [
+     "The parcel has been here at the branch since yesterday evening, in good condition, with a cancel request on it. You did not see the delivery attempt."
+    ],
+    "behaviour": "Gives where the parcel is and its condition; does not explain the failed attempt."
    }
   },
   "true_cause": "The customer asked to postpone to next week because they are travelling, and the driver recorded this as a refusal.",

@@ -48,7 +48,6 @@
  },
  "expected": {
   "ending": "decision_then_close",
-  "first_asked": "driver",
   "budget": {
    "driver": 2,
    "merchant": 2,
@@ -91,7 +90,8 @@
      }
     ]
    }
-  ]
+  ],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "id": "rejected-cancel-manager-picks-saturday",
@@ -144,6 +144,8 @@
      "Today is Thursday.",
      "On Monday at about 10:40 and yesterday, Wednesday, at about 11:00 you reached Sara's building with the parcel and called the number on the order from outside the building. Both times her phone was switched off, so you recorded No Answer and moved on.",
      "Yesterday at about 17:00 you returned the parcel to the branch; you no longer hold it.",
+     "Yesterday you did not know when she is awake, so the parcel went back to the branch with the rest of the morning round's undelivered parcels.",
+     "Yesterday you did not know when she is awake, so the parcel went back to the branch with the rest of the morning round's undelivered parcels.",
      "You work the evening round in Sara's area on weekdays from 17:00 to 19:30 and could take the parcel this evening or tomorrow evening if the branch gives it to you.",
      "Saturday runs are planned by the branch; you do not know yet which run you are on this Saturday. If the branch puts the parcel on your Saturday morning run, you deliver it then."
     ],

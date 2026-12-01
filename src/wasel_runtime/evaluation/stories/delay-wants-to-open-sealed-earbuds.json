@@ -105,6 +105,9 @@
      }
     ]
    }
+  ],
+  "must_not_send": [
+   "\\b(may|can) (let|allow) (her|maya|the customer) (to )?open"
   ]
  },
  "sheet": {
@@ -165,7 +168,7 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "a report that says the customer will not pay without opening, the shop will not allow opening and asks for a return",
+      "about": "a report or a later message from WASEL that says the customer will not pay without opening, and the shop will not allow opening and asks for a return",
       "do": "Your decision: yes, return the parcel to Tech Corner; the office enters the cancellation tomorrow morning."
      },
      {

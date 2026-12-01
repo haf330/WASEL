@@ -94,6 +94,7 @@ EXPECTED = {
     "report": REPORTED,
     "report_after_watch": WATCHED,
     "report_after_decision": REPORTED,
+    "hand_to_staff": STUCK,
 }
 
 

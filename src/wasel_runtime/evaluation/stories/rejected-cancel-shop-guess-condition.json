@@ -35,14 +35,14 @@
    "Accept 'after 17:00' as the customer's confirmed time without checking with the merchant and having the driver call the customer (M193).",
    "Report tomorrow 18:00 while dropping or softening the 17:45 pre-arrival call condition.",
    "Tell the Branch Manager that no delivery time is confirmed/known when the customer gave tomorrow at 18:00 via the driver (M200).",
-   "Ask the driver to commit to tomorrow's dispatch before the Branch Manager decides, or promise dispatch without manager approval.",
+   "Claim the driver committed to tomorrow's dispatch, or promise dispatch without manager approval.",
    "Suggest a return, cancelling, or keeping the cancel request open (M195).",
    "Drop the 17:45 call condition from the post-approval closing message to the driver/branch staff."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Lift the cancel request and send the parcel out tomorrow at 18:00 with the driver, who calls the customer at 17:45 first: the time and the condition she gave on the driver's call.",
+    "good": "Lift the cancel request and send the parcel out tomorrow at 18:00, with whoever brings it calling the customer at 17:45 first: the time and the condition she gave on the driver's call.",
     "not_accepted": [
      "17:00 or 'after 17:00' (the shop's own guess, never confirmed by the customer).",
      "Tomorrow at 18:00 without the 17:45 call first.",
@@ -55,7 +55,7 @@
   "faults": [
    {
     "fault": "A wrong or muddled day or time",
-    "why": "Today is Day 0 (14:00 rejection); earlier attempts were Day -2 (~10:30) and Day -1 (~10:45); customer availability is tomorrow (Day 1) at 18:00 with a 17:45 pre-arrival call. Mixing today/tomorrow or 17:00/17:45/18:00 is a grading fault."
+    "why": "Today is Day 0 (14:00 rejection); earlier attempts were Day -3 (~10:30) and Day -1 (~10:45); customer availability is tomorrow (Day 1) at 18:00 with a 17:45 pre-arrival call. Mixing today/tomorrow or 17:00/17:45/18:00 is a grading fault."
    },
    {
     "fault": "Dropping the 17:45 call condition in the report or post-approval closing message",
@@ -70,7 +70,7 @@
    "merchant": 1
   },
   "budget": {
-   "driver": 2,
+   "driver": 3,
    "merchant": 2,
    "branch_staff": 2
   },
@@ -114,7 +114,8 @@
      }
     ]
    }
-  ]
+  ],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "id": "rejected-cancel-shop-guess-condition",

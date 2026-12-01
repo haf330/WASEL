@@ -65,7 +65,10 @@
     "when": "used:decision",
     "do": [
      {
-      "wait_hours": 2
+      "wait_until": {
+       "day": 0,
+       "time": "12:00"
+      }
      },
      {
       "step": {
@@ -88,7 +91,8 @@
     "role": "driver",
     "before": "decision"
    }
-  ]
+  ],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "id": "rejected-cancel-held-at-customer-request",
@@ -124,7 +128,7 @@
    },
    "merchant": {
     "language": "English",
-    "facts": "Three days ago Rana messaged you that she was travelling and asked you to hold the order until she is back. You asked Talabetak customer service to hold it; yesterday morning she asked again and you passed it on again. Last night she messaged that she is back, she still wants the order and she is home from 12:00 today. You were surprised to see a cancel request. The phone, address and amount on the order are correct.",
+    "facts": "Three days ago Rana messaged you that she was travelling and asked you to hold the order until she is back. The next morning you asked Talabetak customer service to hold it; yesterday morning she asked again and you passed it on again. Last night she messaged that she is back, she still wants the order and she is home from 12:00 today. You were surprised to see a cancel request. You rejected it and wrote: \"Please don't cancel, the customer still wants the order.\" The phone, address and amount on the order are correct.",
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "branch_manager": {

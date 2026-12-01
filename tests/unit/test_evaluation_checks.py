@@ -75,14 +75,13 @@ def test_story_16s_question_budget_is_a_note_not_a_fail():
     from wasel_runtime.evaluation import runner
 
     story_id = "rejected-cancel-complete-reason-fast-report"
-    (fast_report,) = [
-        story for story in runner.load_stories() if story["expected"].get("budget_gates")
-    ]
-    assert fast_report["story"] == story_id
+    (fast_report,) = [story for story in runner.load_stories() if story["story"] == story_id]
+    assert fast_report["expected"].get("budget_gates")
     expected = fast_report["expected"]
     within = tried(
         phase="closed",
         decided=True,
+        decided_reports=1,
         closed=True,
         closed_on_step=True,
         closed_on_status="Delivered",
@@ -224,6 +223,43 @@ def test_a_manager_cycle_story_needs_each_report_decided():
     assert checks.reports(second, tried(reports=2, decided_reports=1))["passed"]
     unset = checks.reports({"ending": "report"}, tried())
     assert unset["passed"] and not unset["gating"]
+
+
+def test_a_decision_story_allows_no_extra_report_after_the_decision():
+    """Decision table rows 18 and 20 (2026-12-01): no report for steps on the way."""
+    one = {"ending": "decision_then_close"}
+    assert checks.reports(one, tried(reports=1, decided_reports=1))["passed"]
+    extra = checks.reports(one, tried(reports=2, decided_reports=2))
+    assert not extra["passed"] and extra["gating"]
+    two = {"ending": "decision_then_close", "reports": 2}
+    assert not checks.reports(two, tried(reports=3, decided_reports=3))["passed"]
+
+
+def test_hand_to_staff_is_an_ending_of_its_own():
+    """Decision table rows 16 and 22: the agent's own hand-off ends the try."""
+    from wasel_runtime.evaluation.runner import _stop, handed_to_staff
+
+    story = {"ending": "hand_to_staff"}
+    assert checks.ending(story, tried(handed_to_staff=True, closed=False))["passed"]
+    assert not checks.ending(story, tried(handed_to_staff=False, closed=False))["passed"]
+    assert _stop({"ending": "decision_then_close"}, "reported", 1, handed=True)
+
+    class Event:
+        def __init__(self, kind, **data):
+            self.kind, self.data = kind, data
+
+    assert handed_to_staff([Event("handed_to_staff", forced=False)])
+    assert not handed_to_staff([Event("handed_to_staff", forced=True)])  # code after refusals
+
+
+def test_row_8_asks_one_other_person_before_reporting_a_silence():
+    story = {"ending": "decision_then_close", "must_ask_before_report": ["branch_staff"]}
+    asked = tried(asked_before_first_report={"driver": 2, "branch_staff": 1})
+    assert checks.must_ask_before_report(story, asked)["passed"]
+    skipped = checks.must_ask_before_report(story, tried(asked_before_first_report={"driver": 2}))
+    assert not skipped["passed"] and skipped["gating"]
+    assert checks.must_ask_before_report(story, tried(reports=0))["passed"]
+    assert not checks.must_ask_before_report({"ending": "report"}, tried())["gating"]
 
 
 def test_a_story_can_require_the_closing_step():

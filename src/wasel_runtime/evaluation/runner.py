@@ -38,6 +38,7 @@ ENDINGS = {
     "report_after_watch",
     "decision_then_close",
     "report_after_decision",
+    "hand_to_staff",
 }
 ROLE = {
     "Merchant": "merchant",
@@ -181,11 +182,13 @@ def _closed_on_step(session: StorySession, case) -> OrderStep | None:
     return next((s for s in steps if s.sequence == int(found.group(1))), None)
 
 
-def _stop(expected: dict, now: str, reports: int = 0) -> bool:
+def _stop(expected: dict, now: str, reports: int = 0, handed: bool = False) -> bool:
     """Whether the try has reached its expected stopping point. `report_after_decision` (owner,
     2026-11-27, Story 14) stops at a second report sent after the manager's decision. Every other
-    ending with a decision plays on through later reports and decisions until the case closes."""
-    if now == "closed":
+    ending with a decision plays on through later reports and decisions until the case closes.
+    The agent's own hand-off to staff (decision table rows 16 and 22) ends every try: nothing
+    more happens on a case staff have taken."""
+    if now == "closed" or handed:
         return True
     if expected["ending"] == "report" and now in ("reported", "decided"):
         return True
@@ -195,7 +198,12 @@ def _stop(expected: dict, now: str, reports: int = 0) -> bool:
 
 
 def _finished(session: StorySession, expected: dict) -> bool:
-    return _stop(expected, phase(session), _reports(session))
+    return _stop(expected, phase(session), _reports(session), handed_to_staff(session.trace()))
+
+
+def handed_to_staff(trace) -> bool:
+    """The agent itself handed the case to staff (not code after repeated refusals)."""
+    return any(e.kind == "handed_to_staff" and not e.data.get("forced") for e in trace)
 
 
 def hours_until(now: datetime, started: datetime, *, day: int, time: str) -> float:
@@ -550,10 +558,15 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         "closed_on_status": closed_step.status if closed_step else None,
         "closed_on_detail": closed_step.detail if closed_step else None,
         "flag": case.flag_reason if case else None,
+        "handed_to_staff": handed_to_staff(session.trace()),
         "asked": asked,
         "questions": questions,
         "questions_to": dict(Counter(asked)),
         "questions_before_report": dict(Counter(asked_before_report)),
+        # Row 8 counts every question up to the first report, watches included.
+        "asked_before_first_report": dict(
+            Counter(asked_before_budget_ends(trace, proposals, stop_at_watch=False))
+        ),
         "messages_to": dict(Counter(m["to"] for m in messages)),
         "messages_to_before_decision": dict(Counter(before_decision)),
         "provider_failures": provider_failures(session.trace()),

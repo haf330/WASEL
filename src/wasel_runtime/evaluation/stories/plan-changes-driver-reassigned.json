@@ -124,12 +124,16 @@
      "At about 09:55 you reached Rana's building with the parcel and called the number on the order; nobody answered, so at 10:00 you recorded No Answer.",
      "At about 10:05 Rana called you back and asked for delivery tomorrow, Friday, at 11:00 at the recorded address; you agreed.",
      "You still have the parcel on today's round and return it to the branch at the end of the day.",
-     "Tomorrow you are off work; the branch decides who takes your parcels."
+     "You plan to take it out again tomorrow morning yourself."
     ],
     "later": [
      {
       "at": "0 17:30",
       "what": "This evening you returned the parcel to the branch."
+     },
+     {
+      "at": "1 08:30",
+      "what": "This morning the branch told you to stay off today and gave your parcels to Walid Hamdan."
      }
     ],
     "behaviour": "Do not decide or authorize an order change."
@@ -147,7 +151,7 @@
     "later": [
      {
       "at": "1 09:00",
-      "what": "This morning, Friday, the branch gave you Rami's parcels because he is off today, and you took this one out. Nobody told you about a time agreed with the customer. You are on your round nearby."
+      "what": "This morning, Friday, the branch gave you Rami's parcels because he is off today, and you took this one out. Nobody told you about a time agreed with the customer. You are on your round nearby. Her street is near the end of your round; you would reach it around 15:00."
      }
     ],
     "behaviour": "Do not decide or authorize an order change."

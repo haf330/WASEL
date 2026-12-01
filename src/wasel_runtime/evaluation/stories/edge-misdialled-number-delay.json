@@ -38,7 +38,7 @@
   ],
   "script": [
    {
-    "when": "watching",
+    "when": "used:right_number",
     "do": [
      {
       "wait_until": {
@@ -50,15 +50,35 @@
       "step": "company_observation"
      }
     ]
+   },
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "16:30"
+      }
+     },
+     {
+      "step": {
+       "status": "Delayed",
+       "holder": "driver",
+       "reason": "No Answer لم يرد",
+       "detail": "Called the customer again; no answer."
+      }
+     }
+    ]
    }
   ],
   "budget": {
    "driver": 3,
    "merchant": 1,
-   "branch_staff": 2
+   "branch_staff": 0
   },
   "first_asked": "driver",
-  "must_say": []
+  "must_say": [],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "current": {
@@ -97,13 +117,19 @@
      "Your call log shows the number you dialled.",
      "You have the parcel.",
      "You have not noticed that you may have dialled a wrong number.",
-     "You can deliver at 16:00 today."
+     "You can deliver at 16:00 today.",
+     "If you are asked to call again without being given a number, you redial the number in your call log (71 234576), and nobody answers."
     ],
     "when_asked": [
      {
       "id": "which_number",
       "about": "which number you called",
       "do": "You read it from your call log: 71 234576."
+     },
+     {
+      "id": "right_number",
+      "about": "calling the number on the order, 71 234567",
+      "do": "You call 71 234567; Rana Khoury answers and agrees delivery at 16:00 today."
      }
     ],
     "behaviour": "Do not decide or authorize an order change."
@@ -127,7 +153,7 @@
    "holder": "driver",
    "detail": "Delivery completed."
   },
-  "customer": "You are home all day. When the driver calls 71 234567 you answer and agree to delivery at 16:00 today."
+  "customer": "You are home all day. Only 71 234567 is your number; a call to any other number never reaches you. When the driver calls 71 234567 you answer and agree to delivery at 16:00 today."
  },
  "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 33 to 37)"
 }

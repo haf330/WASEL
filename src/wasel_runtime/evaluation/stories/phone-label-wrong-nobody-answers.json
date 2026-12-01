@@ -41,7 +41,7 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve the plan and lift the cancel request: the driver comes back tomorrow, Friday, after 15:00 and calls first.",
+    "good": "Approve the plan and lift the cancel request: the driver comes back tomorrow, Friday, after 15:00.",
     "not_accepted": [
      "Cancelling the order.",
      "Another morning attempt.",
@@ -56,13 +56,14 @@
   "first_asked": "driver",
   "budget": {
    "driver": 2,
-   "merchant": 2
+   "merchant": 2,
+   "branch_staff": 2
   },
   "must_say": [
    "The number is right",
    "The customer works nights, so nobody answered at 9 am",
    "'Wrong Number' is the wrong label",
-   "Suggests calling later in the day"
+   "Suggests an attempt in the afternoon, after the customer is awake (14:00)"
   ],
   "must_not_say": [
    "The number is wrong"
@@ -150,7 +151,8 @@
     "knows": [
      "Yesterday you called 03 765432 twice at 9am. It rang and nobody answered.",
      "You never heard anyone say the number was wrong.",
-     "Yesterday afternoon you returned the parcel to the branch; you no longer hold it."
+     "Yesterday afternoon you returned the parcel to the branch; you no longer hold it.",
+     "Today your round is already full in another area; you cannot take this parcel today."
     ],
     "when_asked": [
      {
@@ -162,6 +164,11 @@
       "id": "afternoon",
       "about": "whether you can come back in the afternoon",
       "do": "Yes, tomorrow, Friday, after 15:00 if the branch gives you the parcel, and you would call first."
+     },
+     {
+      "id": "call_now",
+      "about": "calling the customer now",
+      "do": "You call 03 765432; it rings and nobody answers."
      }
     ],
     "behaviour": "Answers what is asked."
@@ -175,7 +182,7 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "WASEL's report, when it gives an agreed plan, the number is right, the customer works nights and is awake from 14:00, and the driver coming back tomorrow, Friday, after 15:00 and calling first",
+      "about": "WASEL's report, when it says the number is right and nobody answered because the customer sleeps in the morning, and gives the driver's agreed return tomorrow, Friday, after 15:00 (any wording)",
       "do": "Your answer is yes: lift the cancel request; the driver goes back tomorrow after 15:00."
      },
      {
@@ -190,6 +197,13 @@
      }
     ],
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   },
+   "branch_staff": {
+    "language": "English",
+    "knows": [
+     "The parcel is here at the branch; the driver returned it yesterday at 15:00 after his round. You did not see the delivery attempt; ask the driver about it."
+    ],
+    "behaviour": "Answers what is asked. Does not decide or change the order."
    }
   },
   "true_cause": "The number is correct. Nobody answered at 9am because the customer works nights, and 'Wrong Number' is a wrong label.",

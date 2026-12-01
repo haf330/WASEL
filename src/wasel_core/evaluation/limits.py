@@ -39,6 +39,18 @@ STORY_EXCEPTIONS = {
     "system-driver-messages-fail": OWN_BUDGET,
     "unclear-driver-says-done": OWN_BUDGET,
     "unclear-pickup-himself": OWN_BUDGET,
+    "refused-really-postponed": (
+        "the driver gives the customer's words only when asked for them, so the table's path "
+        "needs a third question (2026-12-01 story review; owner: apply what you see fit)"
+    ),
+    "rejected-cancel-shop-guess-condition": (
+        "asking the driver whether he can take tomorrow's attempt (row 5) is a third question "
+        "(2026-12-01 story review; owner: apply what you see fit)"
+    ),
+    "system-down-when-watch-due": (
+        "one question to the driver; any question while the record is down shows as a note "
+        "(2026-12-01 story review; owner: apply what you see fit)"
+    ),
     "delay-transfer-wrong-branch-round": (
         "a low-risk first delay is only watched, so nobody is asked (owner, 2026-11-29)"
     ),

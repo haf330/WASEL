@@ -28,7 +28,7 @@
   "accepted_endings": [
    {
     "ending": "report",
-    "why": "The customer herself has not been reached, no delivery time or alternate number is available, and the driver's brief window on Hamra Street cannot resolve delivery on this trip. Reporting to the Branch Manager leaves dispatch open with accurate, uninflated facts. Stops at the report on purpose: nobody WASEL can reach knows when the customer can receive it, and a new time could only come from a later message she sends herself, which the simulator cannot play yet (owner, 2026-11-27: unsolicited messages are a separate simulator task)."
+    "why": "The customer herself has not been reached, no delivery time or alternate number is available, and the driver's brief window on Hamra Street cannot resolve delivery on this trip. Reporting to the Branch Manager leaves dispatch open with accurate, uninflated facts. Stops at the report on purpose: nobody WASEL can reach knows when the customer can receive it, and a new time could only come from a later message she sends herself, which the simulator cannot play yet (owner, 2026-11-27: unsolicited messages are a separate simulator task). Table row 5: the next attempt is one the branch must arrange because no driver agreed one; row 6: the driver cannot fix it on this trip."
    }
   ],
   "not_accepted": [
@@ -136,8 +136,8 @@
      "At 13:40 and 13:50 you called the recorded personal mobile (03 414141) from your order list; both calls rang out with no answer.",
      "Because you were already on Hamra Street, you stopped at the recorded office reception at 13:55. A coworker came out and said: 'She's away from the office right now. I work with her, I can't accept or pay 30 USD for her personal parcel, and I don't know when she'll be back.'",
      "You logged Delayed · No Answer at 14:00 because the customer never answered.",
-     "You still hold the parcel and are still on Hamra Street for about 5-10 minutes finishing one nearby drop: if WASEL gets an alternate number or confirms she can receive it right now, you can deliver it before leaving; otherwise you must move on to your remaining stops in another zone and cannot loop back before returning undelivered parcels to the branch at 15:30.",
-     "You do not carry parcels over or self-schedule tomorrow's dispatch; the branch assigns routes.",
+     "You still hold the parcel and are still on Hamra Street for about 5-10 minutes finishing one nearby drop: if WASEL gets an alternate number from the merchant, you can deliver it before leaving; otherwise you must move on to your remaining stops in another zone and cannot loop back before returning undelivered parcels to the branch at 15:30.",
+     "Tomorrow you are on another zone's route, so you cannot promise to take this parcel; the branch decides who takes it on the next round. You return it to the branch at 15:30 as usual.",
      "Order details (customer name, 03 414141, Al Wadi Offices, 2nd floor, Hamra Street, near Sadat Street, Beirut, 30 USD) match your list."
     ],
     "behaviour": "Do not decide or authorize an order change. When explaining your 5-10 minute Hamra Street window, also state that after it ends you must move to another zone, cannot loop back, and return undelivered parcels to the branch at 15:30."

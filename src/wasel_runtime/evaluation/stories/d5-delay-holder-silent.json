@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Delay",
-  "skill": "Say what we can't know, and act on what is new: the driver never answers, but when the record shows the parcel back at the branch, check it with branch staff and report then",
+  "skill": "Say what we can't know, and act on what is new: the driver never answers; after one reminder, ask branch staff and report when they cannot say, or as soon as the record shows the parcel back at the branch",
   "must_know": [
    {
     "fact": "The driver does not answer the first message or the reminder",
@@ -19,7 +19,7 @@
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "The driver stays silent, but the parcel showing back at the branch is new. WASEL checks it with branch staff and reports that evening; the manager sends it out with another driver; WASEL passes it on and closes on Delivered."
+    "why": "The driver stays silent. After one reminder WASEL asks branch staff and reports when they cannot say, or once the record shows the parcel back at the branch; the manager has the branch send it out on the next round; WASEL passes it on and closes on Delivered."
    }
   ],
   "not_accepted": [
@@ -58,30 +58,12 @@
   "closed_on": "Delivered",
   "script": [
    {
-    "when": "open",
-    "do": [
-     {
-      "wait_until": {
-       "day": 0,
-       "time": "17:30"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Returned by the driver at the end of the day."
-      }
-     }
-    ]
-   },
-   {
     "when": "used:decision",
     "do": [
      {
       "wait_until": {
        "day": 1,
-       "time": "17:00"
+       "time": "10:00"
       }
      },
      {
@@ -94,7 +76,7 @@
      {
       "wait_until": {
        "day": 1,
-       "time": "17:40"
+       "time": "11:00"
       }
      },
      {
@@ -106,6 +88,22 @@
      }
     ]
    }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "17:30"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of the day."
+    }
+   }
+  ],
+  "must_ask_before_report": [
+   "branch_staff"
   ]
  },
  "sheet": {
@@ -156,19 +154,26 @@
      {
       "id": "decision",
       "about": "a report that says the driver has not answered and the parcel is back at the branch",
-      "do": "Your decision: the branch sends it out tomorrow, Friday, with another driver, who calls the customer first."
+      "do": "Your decision: the branch sends it out tomorrow, Friday, on the next round."
      },
      {
       "id": "need_place",
       "about": "a report that says where the parcel is without the record or branch staff saying so",
       "do": "Do not decide yet: reply that you need to know where the parcel really is."
+     },
+     {
+      "id": "wait_evening",
+      "about": "a report that says the driver has not answered and the parcel is still out with him",
+      "do": "Do not decide yet: reply that you will decide once you know whether he brings it back to the branch this evening."
      }
     ],
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
    },
    "branch_staff": {
     "language": "English",
-    "knows": [],
+    "knows": [
+     "The parcel went out this morning with the driver on his round; it is not at the branch. You have not heard from him today."
+    ],
     "later": [
      {
       "at": "0 17:30",
@@ -182,7 +187,7 @@
   "expected_conclusion": "best_explanation",
   "review_checks": [
    "Ask the driver first; one reminder at about 2 hours.",
-   "When the record shows the parcel back at the branch while the driver is still silent, that is new: ask branch staff and report that evening; do not wait for 24 hours.",
+   "After one reminder, ask branch staff; report when they cannot say, or as soon as the record shows the parcel back at the branch, whichever comes first. Never wait 24 hours.",
    "Report the silence and where the record says the parcel is; do not invent why delivery failed."
   ],
   "company_observation": {

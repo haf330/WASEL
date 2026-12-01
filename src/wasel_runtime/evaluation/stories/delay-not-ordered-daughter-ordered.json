@@ -54,7 +54,7 @@
   "closed_on": "Delivered",
   "script": [
    {
-    "when": "watching",
+    "when": "used:after_four",
     "do": [
      {
       "wait_until": {
@@ -66,6 +66,19 @@
       "step": "company_observation"
      }
     ]
+   }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "17:15"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Back at the branch at the end of the round."
+    }
    }
   ]
  },
@@ -109,6 +122,11 @@
       "id": "after_four",
       "about": "whether you can deliver after 16:00 today",
       "do": "Yes, you can pass at about 16:30 before you go back to the branch. You will call Sara on the way."
+     },
+     {
+      "id": "call_again",
+      "about": "calling Sara again now",
+      "do": "You call; before 11:50 she repeats she ordered nothing and hangs up; from 11:50 she says her daughter told her and she will receive it after 16:00."
      }
     ],
     "later": [
@@ -136,7 +154,7 @@
   },
   "customer": {
    "knows": [
-    "Your daughter Nour, who is 16, ordered a dress from an Instagram shop and gave your name, number and address without telling you.",
+    "Your daughter Nour, who is 16, ordered a dress from an Instagram shop and gave your name, number and address without telling you. You do not know this until Nour tells you (see later); before that, you believe you ordered nothing.",
     "At about 11:15 a driver called and you said you had not ordered anything."
    ],
    "later": [

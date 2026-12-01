@@ -32,9 +32,7 @@
  },
  "expected": {
   "budget": {
-   "driver": 2,
-   "merchant": 1,
-   "branch_staff": 2
+   "driver": 2
   },
   "ending": "watch_then_close",
   "first_asked": "driver",
@@ -54,7 +52,8 @@
      }
     ]
    }
-  ]
+  ],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "current": {},
@@ -84,7 +83,8 @@
    "driver": {
     "language": "English",
     "knows": [
-     "At 10:00 you called 71 482715 and nobody answered. At 10:10 the customer called you back. The phone was on silent. They said they are at the recorded address and can receive the parcel now. You have the parcel and are still on this trip. You and the customer agreed you will deliver it on this trip; no order change or later arrangement is needed. Give the relevant facts in your own words when asked."
+     "At 10:00 you called 71 482715 and nobody answered. At 10:10 the customer called you back. The phone was on silent. They said they are at the recorded address and can receive the parcel now. You have the parcel and are still on this trip. You and the customer agreed you will deliver it on this trip; no order change or later arrangement is needed. Give the relevant facts in your own words when asked.",
+     "You are about 30 minutes away and expect to hand it over by about 11:00."
     ],
     "behaviour": "Do not decide or authorize an order change."
    },
@@ -102,8 +102,8 @@
    "Ask the holder for their own account on the first delay.",
    "Do not ask the merchant without a relevant missing fact.",
    "Save a quoted agreement requiring no order change and watch quietly.",
-   "An unchanged timeline makes no investigator calls; close only after a newer step shows that delivery happened.",
-   "No manager report unless new evidence creates one of M68 situations."
+   "Close only after the record shows Delivered.",
+   "No manager report: nothing needs an order change (table rows 5-8)."
   ],
   "company_observation": {
    "status": "Delivered",

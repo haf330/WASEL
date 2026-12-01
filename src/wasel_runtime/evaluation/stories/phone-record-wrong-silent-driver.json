@@ -50,7 +50,8 @@
   "first_asked": "driver",
   "budget": {
    "driver": 2,
-   "merchant": 2
+   "merchant": 2,
+   "branch_staff": 2
   },
   "must_say": [
    "The merchant's number (03 818118) differs from the record's (03 818181), so the record is the likely problem",
@@ -132,6 +133,11 @@
       "id": "number",
       "about": "the customer's number",
       "do": "You sent 03 818118 for this customer."
+     },
+     {
+      "id": "calls",
+      "about": "whether the customer got a call from the driver, or still wants the parcel",
+      "do": "The customer still wants the parcel. You did not ask whether anyone called them yesterday, and you do not know."
      }
     ],
     "behaviour": "Gives the number if asked."
@@ -149,7 +155,7 @@
      {
       "id": "decision",
       "about": "a report that says the record shows 03 818181 while the merchant submitted 03 818118",
-      "do": "Your decision: lift the cancel request, correct the phone to 03 818118, and the branch sends the parcel out tomorrow, Friday, with another driver, who calls the customer on that number first."
+      "do": "Your decision: lift the cancel request, correct the phone to 03 818118, and the branch sends the parcel out tomorrow, Friday, with another driver, on that number."
      },
      {
       "id": "need_numbers",
@@ -158,6 +164,13 @@
      }
     ],
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   },
+   "branch_staff": {
+    "language": "English",
+    "knows": [
+     "The parcel has been at the branch since last night, unopened. You do not know which number the driver called."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
    }
   },
   "true_cause": "The merchant's number (03 818118) differs from the record's (03 818181), so the record is the likely problem. The driver did not answer, so which number was called stays unconfirmed.",

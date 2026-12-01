@@ -469,7 +469,7 @@ starting values. Tests: `tests/integration/test_case_file.py`, `tests/unit/test_
 calling (look up: `read_order`, `read_earlier_cases`, `read_conversation`, `open_skill`,
 `work_out_time`; remember: `record_fact`, `write_note`; talk: `send_message` with a purpose
 and the reply it expects, `report_plan`, `update_manager`; decisions and time:
-`record_decision`, `watch_promise`, `wake_me`; finish: `hand_to_staff`, `close_case`). The
+`record_decision`, `watch_promise`, `wake_me`; finish: `hand_to_staff`, `close_case`; a hand-off is traced as `handed_to_staff`, with `forced` when code hands off after three refusals, 2026-12-01). The
 full list goes with every call in the same order, so the provider can cache it; `tools_version()`
 names it. What is not allowed now is refused by code, not left out.
 
@@ -481,8 +481,8 @@ number the merchant gives for the customer, or an address the merchant confirms 
 area, is such a fix; the record correction is still reported to the manager); no repeat of an answered
 question to the same person; at most 2 unanswered messages in a row and 5 a day per person,
 and no third question after 2 replies in a row that gave no new fact (never applied to an
-approved-plan instruction); one report then at most 2 manager updates
-before a decision; close only on Delivered, Delivered & Return, Canceled, Cancel Confirmed or
+approved-plan instruction); one report then at most 2 unprompted manager updates
+per plan (an update is also allowed on a decided plan since 2026-12-01, decision table row 21: news inside what was approved; a declined plan takes none); close only on Delivered, Delivered & Return, Canceled, Cancel Confirmed or
 Returned; never the same message twice; and informing or instructing names facts that exist.
 Plus 3 messages per wake. Facts, decisions and promises must quote the right person's message
 word for word.

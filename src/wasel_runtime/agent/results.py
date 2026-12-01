@@ -14,6 +14,7 @@ ENDINGS = {
     "report_after_watch": "watches an agreed step, then reports when it is missed",
     "decision_then_close": "reports, then closes on the manager's decision",
     "report_after_decision": "reports, then reports again when the decided step fails",
+    "hand_to_staff": "hands the case to staff when the manager will not decide or it cannot move",
 }
 
 

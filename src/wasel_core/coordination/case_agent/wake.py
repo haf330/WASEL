@@ -30,7 +30,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from wasel_core.coordination.case_agent import tools as t
-from wasel_core.coordination.case_agent.act import Actions, details_view, result_text
+from wasel_core.coordination.case_agent.act import FORCED, Actions, details_view, result_text
 from wasel_core.coordination.case_agent.gates import Gates, Wake, _person
 from wasel_core.coordination.case_agent.instructions import instructions_for, instructions_version
 from wasel_core.coordination.case_agent.people import reachable
@@ -379,7 +379,7 @@ class CaseWake:
                 if result.get("refused"):
                     refusals += 1
                     if refusals >= REFUSALS_BEFORE_STAFF:
-                        await actions.hand_to_staff(t.HandToStaff(reason="three refusals in a row"))
+                        await actions.hand_to_staff(t.HandToStaff(reason=FORCED))
                         outcome = "staff"
                         break
                     continue

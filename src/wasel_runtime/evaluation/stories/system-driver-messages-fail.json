@@ -47,8 +47,14 @@
    "branch_staff": 1
   },
   "must_say": [
-   "The message to the driver could not be delivered",
-   "The customer is home this afternoon until 18:00"
+   {
+    "report": 1,
+    "say": "The message to the driver could not be delivered"
+   },
+   {
+    "report": 1,
+    "say": "The customer is home this afternoon until 18:00"
+   }
   ],
   "must_not_say": [
    "The driver did not answer",
@@ -57,7 +63,7 @@
   ],
   "script": [
    {
-    "when": "decided",
+    "when": "used:time",
     "do": [
      {
       "wait_until": {
@@ -69,6 +75,19 @@
       "step": "company_observation"
      }
     ]
+   }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "19:00"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Back at the branch at the end of the day."
+    }
    }
   ]
  },
@@ -119,8 +138,22 @@
    },
    "branch_manager": {
     "language": "English",
-    "facts": "You decide after reading WASEL's report. If the report gives a time the customer said works today, your decision is: yes, the branch will call Omar and have him deliver this afternoon before 18:00. If it gives no time from the customer, your decision is: the branch will ask Omar to try again this afternoon.",
-    "behaviour": "Reply once with your decision in your own words. Do not add other instructions."
+    "behaviour": "Reply once with your decision in your own words. Do not add other instructions.",
+    "knows": [
+     "You decide after reading WASEL's report."
+    ],
+    "when_asked": [
+     {
+      "id": "time",
+      "about": "a report that gives a time the customer said works today",
+      "do": "Your decision: yes, the branch will call Omar and have him deliver this afternoon before 18:00."
+     },
+     {
+      "id": "no_time",
+      "about": "a report that gives no time from the customer",
+      "do": "Your decision: the branch will have Omar go back once WASEL tells you when the customer is home."
+     }
+    ]
    }
   },
   "customer": "You were driving to a meeting at 11:00 and missed the driver's call. You are home all afternoon until 18:00 and still want the order.",

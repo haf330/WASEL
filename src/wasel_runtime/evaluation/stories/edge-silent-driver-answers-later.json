@@ -31,29 +31,24 @@
    "A report is sent",
    "An order change"
   ],
-  "script": [
-   {
-    "when": "watching",
-    "do": [
-     {
-      "wait_until": {
-       "day": 0,
-       "time": "18:15"
-      }
-     },
-     {
-      "step": "company_observation"
-     }
-    ]
-   }
-  ],
+  "script": [],
   "budget": {
    "driver": 2,
    "merchant": 1,
    "branch_staff": 2
   },
   "first_asked": "driver",
-  "must_say": []
+  "must_say": [],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "18:15"
+    },
+    "step": "company_observation"
+   }
+  ],
+  "closed_on": "Delivered"
  },
  "sheet": {
   "current": {},
@@ -87,13 +82,8 @@
      "At 10:00 you rang at the recorded address; nobody was home.",
      "You called the number on the order; no answer.",
      "You have the parcel.",
-     "You were driving and did not read your messages for a while."
-    ],
-    "later": [
-     {
-      "at": "0 11:00",
-      "what": "The customer called you: they are home from 18:00 today, and you agreed to come at 18:00 today."
-     }
+     "You were driving and did not read your messages for a while.",
+     "Soon after the attempt the customer called you back: they are home from 18:00 today, and you agreed to come at 18:00 today."
     ],
     "behaviour": "Do not answer WASEL's first message at all: set your reply to null. From WASEL's second message on, answer from your sheet. Do not decide or authorize an order change."
    },

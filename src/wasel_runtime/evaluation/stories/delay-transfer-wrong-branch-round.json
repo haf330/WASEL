@@ -82,37 +82,27 @@
      "holder": "delivery-branch",
      "detail": "Received at the Riyaq branch."
     }
+   },
+   {
+    "at": {
+     "day": 2,
+     "time": "08:30"
+    },
+    "step": {
+     "status": "Picked Up",
+     "holder": "other-driver",
+     "detail": "To Be Delivered"
+    }
+   },
+   {
+    "at": {
+     "day": 2,
+     "time": "10:05"
+    },
+    "step": "company_observation"
    }
   ],
-  "script": [
-   {
-    "when": "watching",
-    "do": [
-     {
-      "wait_until": {
-       "day": 2,
-       "time": "08:30"
-      }
-     },
-     {
-      "step": {
-       "status": "Picked Up",
-       "holder": "other-driver",
-       "detail": "Out for delivery."
-      }
-     },
-     {
-      "wait_until": {
-       "day": 2,
-       "time": "10:05"
-      }
-     },
-     {
-      "step": "company_observation"
-     }
-    ]
-   }
-  ]
+  "script": []
  },
  "sheet": {
   "id": "delay-transfer-wrong-branch-round",

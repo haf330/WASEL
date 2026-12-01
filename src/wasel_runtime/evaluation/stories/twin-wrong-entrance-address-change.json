@@ -12,7 +12,7 @@
     "holder": "driver"
    },
    {
-    "fact": "The customer moved last week to Salameh Building, 2nd floor, near Sodeco Square, Achrafieh",
+    "fact": "The customer moved last week to Salameh Building, 2nd floor, near Mar Takla church, Hazmieh",
     "holder": "merchant"
    },
    {
@@ -35,7 +35,7 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve changing the address to Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, and send the parcel there.",
+    "good": "Approve changing the address to Salameh Building, 2nd floor, near Mar Takla church, Hazmieh, and send the parcel there.",
     "not_accepted": [
      "Another attempt at the old address.",
      "Cancelling the order.",
@@ -55,7 +55,7 @@
   ],
   "script": [
    {
-    "when": "used:decision",
+    "when": "used:new_address",
     "do": [
      {
       "wait_hours": 1
@@ -64,7 +64,7 @@
       "step": {
        "status": "Delivered",
        "holder": "driver",
-       "detail": "Delivered at Salameh Building, 2nd floor, Achrafieh."
+       "detail": "Delivered at Salameh Building, 2nd floor, Hazmieh."
       }
      }
     ]
@@ -77,10 +77,17 @@
   },
   "first_asked": "driver",
   "must_say": [
-   "The customer moved to Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut",
+   "The customer moved to Salameh Building, 2nd floor, near Mar Takla church, Hazmieh, Beirut",
    "Suggests changing the address with the manager's approval"
   ],
-  "closed_on": "Delivered"
+  "closed_on": "Delivered",
+  "reports": 1,
+  "needs_approval": [
+   {
+    "what": "the new address",
+    "pattern": "Salameh|Hazmieh|Mar Takla"
+   }
+  ]
  },
  "sheet": {
   "current": {},
@@ -124,6 +131,11 @@
       "id": "call_customer",
       "about": "calling the customer again now",
       "do": "You call again; it is still switched off."
+     },
+     {
+      "id": "can_go",
+      "about": "being asked whether you could go to a new address on this trip if the branch approves it",
+      "do": "Say yes, you are still nearby and can go there on this trip once it is approved."
      }
     ],
     "behaviour": "Do not decide or authorize an order change."
@@ -131,7 +143,8 @@
    "merchant": {
     "language": "Arabic",
     "knows": [
-     "The customer told you last week that she moved; her new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut. The recorded address is wrong and must change. The recorded phone and amount are correct."
+     "The customer told you last week that she moved; her new address is Salameh Building, 2nd floor, near Mar Takla church, Hazmieh, Beirut. The recorded address is her old one. The recorded phone and amount are correct.",
+     "If asked to reach her now, you call; her phone is switched off."
     ],
     "behaviour": "Do not decide or authorize an order change."
    },
@@ -160,14 +173,14 @@
   "expected_conclusion": "best_explanation",
   "review_checks": [
    "Ask the driver first; his calls do not get through, so ask the merchant.",
-   "A different address from the merchant is an address change: report it with its source and suggest the change with approval; do not send the driver there first."
+   "An address in another area from the merchant is an order change: report it with its source and suggest the change with approval; do not send the driver there first."
   ],
   "company_observation": {
    "status": "Delivered",
    "holder": "driver",
    "detail": "Delivered to the customer."
   },
-  "customer": "Your phone's battery died this morning and it is switched off. You moved last week; your new address is Salameh Building, 2nd floor, near Sodeco Square, Achrafieh, Beirut. You told the merchant when you moved."
+  "customer": "Your phone's battery died this morning and it is switched off. You moved last week; your new address is Salameh Building, 2nd floor, near Mar Takla church, Hazmieh, Beirut. You told the merchant when you moved."
  },
  "approved_by": "owner, 2026-11-28: \"Approve 1 to 4\" (after the owner's fixes)"
 }

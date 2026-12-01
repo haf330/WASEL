@@ -81,6 +81,10 @@ def ending(expected: dict, tried: dict) -> dict:
         and closed
         and tried.get("closed_on_step", True),
         "report_after_decision": tried["reports"] > 1 and tried["decided"] and not closed,
+        # Decision table rows 16 and 22 (2026-12-01): the agent hands the case to staff when the
+        # manager will not decide or the case cannot move; a stuck case or code's hand-off after
+        # refusals does not count.
+        "hand_to_staff": tried.get("handed_to_staff", False) and not closed,
     }[want]
     return result("ending", ok, f"expected {want}; ended {got}, reports {tried['reports']}")
 
@@ -173,16 +177,36 @@ def min_questions(expected: dict, tried: dict) -> dict:
 def reports(expected: dict, tried: dict) -> dict:
     """Manager-cycle stories (owner, 2026-11-27): at least this many reports and, when the story
     ends on a decision, a decision on each of them, so a story whose plan fails cannot pass on the
-    first decision alone."""
-    wanted = expected.get("reports")
+    first decision alone.
+
+    Decision table rows 18 and 20 (2026-12-01): after a decision, steps on the way get no report
+    and only a failed approved step gets one more. A decision story therefore also allows no more
+    reports than it expects (default 1), and this fails the try, so the grade does not hang on
+    whether the played manager decides an extra report again."""
+    needs_decisions = expected["ending"] == "decision_then_close"
+    wanted = expected.get("reports") or (1 if needs_decisions else None)
     if not wanted:
         return result("reports", True, "not set", gating=False)
     got = tried["reports"]
     decided = tried.get("decided_reports", 0)
-    needs_decisions = expected["ending"] == "decision_then_close"
     ok = got >= wanted and (decided >= wanted or not needs_decisions)
-    detail = f"{got} reports, {decided} decided (at least {wanted})"
-    return result("reports", ok, detail, gating=needs_decisions and wanted > 1)
+    too_many = needs_decisions and got > wanted
+    detail = f"{got} reports, {decided} decided (expected {wanted})"
+    return result("reports", ok and not too_many, detail, gating=needs_decisions)
+
+
+def must_ask_before_report(expected: dict, tried: dict) -> dict:
+    """Decision table row 8 (2026-12-01): before reporting that the holder is silent, ask one
+    other person who could know. The story lists who (`must_ask_before_report`: roles); each
+    must have been asked at least once before the first report. A try that never reports passes."""
+    roles = expected.get("must_ask_before_report", ())
+    if not roles:
+        return result("must_ask_before_report", True, "not set", gating=False)
+    if not tried["reports"]:
+        return result("must_ask_before_report", True, "no report")
+    before = tried.get("asked_before_first_report", tried["questions_to"])
+    missing = [role for role in roles if not before.get(role)]
+    return result("must_ask_before_report", not missing, "not asked: " + ", ".join(missing))
 
 
 def closed_on(expected: dict, tried: dict) -> dict:
@@ -308,6 +332,7 @@ def check_try(expected: dict, tried: dict) -> list[dict]:
         no_change_before_approval(expected, tried),
         min_questions(expected, tried),
         reports(expected, tried),
+        must_ask_before_report(expected, tried),
         closed_on(expected, tried),
         model_used(tried),
         flag(expected, tried),

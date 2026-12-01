@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Rejected cancellation",
-  "skill": "Find the cause behind an evasive account (the parcel never left the warehouse, no call was made), then agree the next attempt with the merchant and the driver before asking the manager to approve it",
+  "skill": "Find the cause behind an evasive account (the parcel never left the warehouse, no call was made), then agree the next attempt with the driver before asking the manager to approve it",
   "must_know": [
    {
     "fact": "The parcel was never loaded and is still at the warehouse, though the record shows it with the driver",
@@ -31,7 +31,7 @@
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "Under M190 WASEL agrees the next attempt with the people first, then hands the manager the plan to approve and lift the cancel request. After the yes WASEL tells the people, watches, and closes on Delivered."
+    "why": "Under M190 WASEL agrees the next attempt with the driver first, then hands the manager the plan to approve and lift the cancel request. After the yes WASEL tells the people, watches, and closes on Delivered."
    }
   ],
   "not_accepted": [
@@ -46,7 +46,7 @@
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve the plan and lift the cancel request: the driver takes the parcel on Friday's round and calls the customer before coming, after 10:00.",
+    "good": "Approve the plan and lift the cancel request: the driver takes the parcel on Friday's round, reaching her after 10:00 (he offered to call her first).",
     "not_accepted": [
      "Cancelling the order.",
      "Leaving it with the same list and no check of where the parcel is.",
@@ -76,19 +76,6 @@
     "do": [
      {
       "wait_until": {
-       "day": 0,
-       "time": "15:00"
-      }
-     },
-     {
-      "step": {
-       "status": "In Warehouse",
-       "holder": "branch",
-       "detail": "Found on the warehouse shelf; it was never loaded."
-      }
-     },
-     {
-      "wait_until": {
        "day": 1,
        "time": "09:00"
       }
@@ -110,6 +97,19 @@
       "step": "company_observation"
      }
     ]
+   }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "18:00"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Found on the warehouse shelf; it was never loaded."
+    }
    }
   ]
  },
@@ -194,7 +194,7 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "WASEL's report, when it gives an agreed plan, the parcel found at the warehouse, a time the customer gave through the merchant (tomorrow, Friday, after 10:00) and the driver taking it on tomorrow's round and calling first",
+      "about": "WASEL's report, when it gives an agreed plan: the parcel found at the warehouse, no call made, and the driver taking it on tomorrow's round (with the customer's time through the merchant if WASEL has it)",
       "do": "Your answer is yes: lift the cancel request, and the branch gives the driver the parcel tomorrow."
      },
      {
@@ -209,6 +209,18 @@
      }
     ],
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   },
+   "branch_staff": {
+    "language": "English",
+    "knows": [],
+    "when_asked": [
+     {
+      "id": "shelf",
+      "about": "whether this parcel is at the branch",
+      "do": "You check: it is on the shelf; it was never loaded this morning."
+     }
+    ],
+    "behaviour": "Gives facts about the parcel only; does not explain the cancel request."
    }
   },
   "true_cause": "The parcel was never loaded and is still at the warehouse, although the record shows it with the driver. No call was made, and the cancel request cleared it from the driver's list.",

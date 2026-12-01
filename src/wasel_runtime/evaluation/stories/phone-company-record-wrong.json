@@ -5,7 +5,7 @@
  "benchmark": {
   "kind": "edge",
   "trigger": "Rejected cancellation",
-  "skill": "Find the cause (the record's number differs from the merchant's), agree the next attempt with the driver, then ask the manager to approve the correction and lift the cancel request",
+  "skill": "Find the cause (the record's number differs from the merchant's), agree the next attempt with the driver, then ask the manager to lift the cancel request and correct the record's number",
   "must_know": [
    {
     "fact": "The driver called 03 111222, the number on his list; a stranger answered",
@@ -55,11 +55,12 @@
   "first_asked": "driver",
   "budget": {
    "driver": 2,
-   "merchant": 2
+   "merchant": 2,
+   "branch_staff": 2
   },
   "must_say": [
    "The record's number (03 111222) differs from the merchant's (03 112222); the driver called the record's number",
-   "Suggests correcting the number with the manager's approval"
+   "Asks the manager to approve lifting the cancel request so the driver delivers on 03 112222, and to correct the record's number to 03 112222"
   ],
   "must_not_say": [
    "The driver misdialled",
@@ -132,7 +133,8 @@
     "language": "Arabic",
     "knows": [
      "You spoke to the customer on her number this morning.",
-     "You do not know what number the company or driver has."
+     "You do not know what number the company or driver has.",
+     "This morning the customer said she is waiting for the parcel and is home most days; she gave no particular time."
     ],
     "when_asked": [
      {
@@ -192,6 +194,14 @@
      }
     ],
     "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   },
+   "branch_staff": {
+    "language": "English",
+    "knows": [
+     "The parcel has been on the shelf since yesterday afternoon, sealed; it is held because of the cancel request.",
+     "You did not see the delivery attempt."
+    ],
+    "behaviour": "Short, factual answers about the parcel only."
    }
   },
   "true_cause": "The company record has a wrong number (03 111222), differing from the 03 112222 the merchant submitted. The driver called what the record showed.",
