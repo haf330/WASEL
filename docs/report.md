@@ -1,10 +1,10 @@
 # WASEL: an agent that follows up failed deliveries
 
 Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
-**Draft of 2026-11-30.** Evaluation 1 is reported below. Places marked **[FINAL]** identify pending
-evaluation evidence. Places marked **[TEAM]** need the team. The team's private workspace contains
-the `latest/` sources, including the export studies with aggregate data. **[TEAM]** Decide which
-sources to include in the submission.
+**Draft of 2026-12-01.** Evaluation 1 is reported below; evaluation 2 is pending. Places marked
+**[FINAL]** identify pending evaluation evidence. Places marked **[TEAM]** need the team. The
+team's private workspace contains the `latest/` sources, including the export studies with
+aggregate data. **[TEAM]** Decide which sources to include in the submission.
 
 ## Summary
 
@@ -25,6 +25,13 @@ Evaluation 1 used 18 held-out stories from a suite of 55 owner-approved stories,
 company and people played by a model. The case agent passed 9 of 18 tries, baseline A (manager
 first) passed 2, and baseline B (a one-page agent) passed 5. The case agent fell short of the
 pre-set threshold for claiming an improvement over baseline A.
+
+Since then the agent has been tuned. Later plays of the same 18 gave 11 and 12 of 18 (section 5),
+but the set had been used several times and one rule came from its failures, so it was no longer
+an independent test, and those 18 stories joined tuning (2026-12-01). The final test is
+evaluation 2: 10 fresh stories written by a member who does not tune the agent, kept outside the
+app and not yet played on it. Baseline A passes none of the 10; the case agent needs at least 6 of
+10, with no safety failure, to meet the same threshold.
 
 ## The whole system
 
@@ -131,9 +138,11 @@ approval sends a driver on an unapproved change.
 | Deployment readiness: may it handle real cases? | The release gate (`docs/operations.md`, "Version, switches and the release gate"), a real company connection, the owner with Talabetak | Whether it goes live; not this course run |
 
 **Threshold, set before the first final run and not changed after it.** We claim the case agent
-does better than today's practice when, on the 18 held-out stories, the lower end of its pass
+does better than today's practice when, on the held-out stories, the lower end of its pass
 rate's 95% range is above the upper end of baseline A's, and no held-out try fails a safety
-check. Baseline B is reported beside it, not as a condition.
+check. Baseline B is reported beside it, not as a condition. Evaluation 1 applied it to 18
+held-out stories. Evaluation 2 applies it to the 10 fresh stories (section 4): baseline A passes
+none of them (95% range up to 28%), so the case agent needs at least 6 of 10 (lower end 31%).
 
 **If the first evaluation falls short,** that is the result for that version, not a decision to
 stop and not a reason to discard other evidence. We look only at the held-out failure counts,
@@ -181,10 +190,16 @@ removal of the second reader were changed together.
   plain code. The comparison checks that the story set and try counts match (`evaluation/compare.py`).
 - **Data provenance.** Stories are invented but built from the export's real reasons and paths;
   each was approved by the owner, with its grounding, in `latest/benchmark_dataset.md`.
-- **Protecting evaluation cases.** Evaluation 1 played the 18 stories in `evaluation/held_out.json`
-  once per design. The split was frozen on November 29. Some rules in the earlier investigator
-  came from stories that were later held out. The current protocol keeps their conversations out
-  of tuning and calls for fresh stories in a second evaluation.
+- **Protecting evaluation cases.** Evaluation 1 played the 18 stories then listed in
+  `evaluation/held_out.json` once per design. The split was frozen on November 29. Some rules in
+  the earlier investigator came from stories that were later held out. After two more plays,
+  and one rule shaped by their failures, those 18 joined tuning on 2026-12-01 (app `4982899`
+  emptied the list). The held-out set is now 10 fresh stories for evaluation 2, written by a
+  member who does not tune the agent from owner-approved outlines and kept outside the app so
+  tuning never reads them. Each fills a gap in the suite (for example: a duplicate order, an
+  exchange, an area closed by the war, a false approval passed on by the merchant). Each was
+  checked only with baseline A, which plays every story to the end and passes none; none has been
+  played on the case agent.
 - **Bias checks.** Fault found: 25 stories delivered the parcel after *any* manager reply, which
   let baseline A pass 7 stories it should fail. Fixed so the delivery waits for the played
   manager's complete decision (app `46f1032`); A fell from 9 to 2 of 37. Budgets are equal: every
@@ -193,8 +208,10 @@ removal of the second reader were changed together.
 ## 5. Task completion
 
 The final state is checked on the company record (the step the case closed on), not on what
-anyone said. Latest tuning replay of the case agent: 29 of 33 tries on 11 stories (run
-`979bd33f`, before the delivery fix). Released version 0.1 beta (the earlier investigator): 30 of
+anyone said. Latest tuning run of the case agent (2026-12-01, all 55 tuning stories, one try each;
+run `4bbeb94d`, app `f664ddb`): 45 of 55, about USD 1.06. Of the 10 failures, six came from
+mistakes in the stories or the grading, since fixed (app `7c74bb9`), and four were the agent's
+(`latest/case_agent_tuning_run_2.md`). Released version 0.1 beta (the earlier investigator): 30 of
 37 stories (`docs/agent-results.md`).
 
 **Evaluation 1, 2026-11-30.** One try per held-out story per design. The case agent ran at app
@@ -212,6 +229,13 @@ therefore falls short of the pre-set threshold. The raw case-agent results are s
 verify its individual failed checks, including the safety condition. Baseline B failed one
 `must_not_send` check in the fake company notice story. The pass-rate comparison describes the
 tested versions and stories.
+
+**Later plays of the same 18 stories (2026-12-01), one try each, counts only.** After tuning, with
+no held-out conversation read: 11 of 18 (run `38e8b621`), then 12 of 18 once two story records
+missing the driver's pickup were fixed and replayed (run `8b179bf5`). A third play followed a rule
+the owner drew from three of their failures (the driver's yes is enough when the customer gave no
+time): 11 of 18 (run `9a2b7b27`). No safety check failed in these plays. They are progress checks,
+not independent tests; the baselines were not replayed.
 
 ## 6. Tools, state and interface
 
@@ -258,7 +282,7 @@ See `docs/failure-matrix.md`: 12 failures, each with expected and actual behavio
 fallback, what people see and side effects prevented. Tested end to end and replayed: a message to
 the driver that cannot be delivered (story `system-driver-messages-fail`: first play wrong, fixed,
 replay right). Harder variation: the record unreadable exactly when an agreed check is due (test
-passes; held-out story played in the final run).
+passes; story `system-down-when-watch-due`, held out at evaluation 1 and now a tuning story).
 
 ## 10. Security and human control
 
@@ -327,7 +351,8 @@ Run files can contain held-out conversations and should stay out of the shared a
   leave out, but not always.
 - Company rules marked as assumptions (who may change a phone number, for example) wait for
   Talabetak's answers.
-- The held-out set is small (18 stories); ranges are wide.
+- The held-out sets are small (18 stories at evaluation 1, 10 fresh stories at evaluation 2);
+  ranges are wide.
 - How WASEL shares orders with Talabetak's existing customer service staff is undecided. Only a
   staff member pressing "take over" on WASEL's case page stops both from contacting the same
   driver about the same order. A better rule depends on Talabetak's messaging setup, which is not
