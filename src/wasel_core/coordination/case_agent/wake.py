@@ -167,9 +167,10 @@ class CaseWake:
             if not decided:
                 return None
             plan = decided[-1]
+            # A return the manager approved with their own details (saved as changed) is still
+            # the reported return; the agent judges whether the step shows it.
             if (
-                plan.state == ProposalState.APPROVED
-                and plan.decided_at_step is not None
+                plan.decided_at_step is not None
                 and current.sequence > plan.decided_at_step
                 and any(
                     event.kind == "plan_reported"

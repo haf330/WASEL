@@ -196,10 +196,13 @@ def test_case_closure_rejects_a_superseded_outcome(tmp_path, later_steps, cite_l
 @pytest.mark.parametrize(
     ("merchant_return", "approved", "new_after_approval", "outcome"),
     [
-        (True, True, True, "closed"),
-        (False, True, True, "waiting"),
-        (True, False, True, "waiting"),
-        (True, True, False, "waiting"),
+        (True, ProposalState.APPROVED, True, "closed"),
+        # Run fa80d29f (2026-12-01): a yes with the manager's own details was saved as changed.
+        (True, ProposalState.CHANGED, True, "closed"),
+        (False, ProposalState.APPROVED, True, "waiting"),
+        (True, None, True, "waiting"),
+        (True, ProposalState.DECLINED, True, "waiting"),
+        (True, ProposalState.APPROVED, False, "waiting"),
     ],
 )
 @pytest.mark.parametrize(
@@ -232,11 +235,11 @@ def test_return_custody_closes_only_a_newly_executed_return_plan(
     returned = h.company.coordination.add_step(
         h.number, status, holder=current.holder, detail=detail
     )
-    if approved:
+    if approved is not None:
         h.store.decide_proposal(
             tool.MERCHANT,
             proposal.proposal_id,
-            state=ProposalState.APPROVED,
+            state=approved,
             decided_by="branch_manager",
             decision_message_id=None,
             decision_words="Yes, return it.",
@@ -524,6 +527,8 @@ def test_report_decision_and_an_approved_instruction(h):
     ("scenario", "refused"),
     [
         ("vague", "decision_unclear"),
+        # Run fa80d29f (2026-12-01): the report asked about one plan, so this is a yes.
+        ("one_plan_delegated", None),
         ("choice_yes", "decision_unclear"),
         ("choice_changed", "decision_unclear"),
         ("focused_yes", None),
@@ -605,6 +610,10 @@ def test_manager_reply_must_settle_the_current_plan(h, scenario, refused):
             reply = h.reply("branch_manager", quote, reply_to=quoted.send_result.provider_reference)
             manager = next(p for p in h.file().people if p.role == "Branch Manager")
             assert manager.conversation[-1].reply_to == message_number(quoted)
+    elif scenario == "one_plan_delegated":
+        report(instruction, "Do you approve Friday at 18:00?")
+        quote = "Ok, sort it out."
+        reply = h.reply("branch_manager", quote)
     else:
         choice_report = report(
             instruction + " Saturday at 18:00 is the fallback.", "Which slot should we use?"
@@ -1082,3 +1091,57 @@ def test_a_new_company_step_lets_questions_to_that_person_start_again(h):
     h.company.coordination.add_step(h.number, "Delayed", holder=current.holder, detail="Again.")
     person = next(p for p in h.file().people if p.id == driver)
     assert person.replies_without_fact == 0
+
+
+@pytest.mark.parametrize(
+    ("first", "second_reply", "refused", "final"),
+    [
+        # Run fa80d29f (2026-12-01): a task saved as changed blocked the manager's later yes.
+        ("changed", "later", None, "approved"),
+        ("changed", "same", "plan_decided", "changed"),
+        ("approved", "later", "plan_decided", "approved"),
+    ],
+)
+def test_a_later_manager_reply_replaces_only_a_changed_decision(
+    h, first, second_reply, refused, final
+):
+    def number(message):
+        messages = h.store.case_messages(tool.MERCHANT, h.case.case_id)
+        return next(i for i, m in enumerate(messages, 1) if m.message_id == message.message_id)
+
+    def record(message, quote, decision):
+        args = {"plan": 1, "message": number(message), "quote": quote, "decision": decision}
+        if decision == "changed":
+            args["change"] = "Agree the attempt with the driver first."
+        h.model.queue(calls(("record_decision", args), WAIT))
+        h.run("reply_from_branch_manager")
+        return json.loads(h.results()[0]["content"])
+
+    h.model.queue(calls(("send_message", {"to": h.pid("driver"), **ASK}), WAIT))
+    h.run()
+    fact = h.reply("driver", "Nobody answered.")
+    h.model.queue(
+        calls(
+            ("record_fact", {"text": fact.text, "message": number(fact), "quote": fact.text}), WAIT
+        )
+    )
+    h.run("reply_from_parcel_holder")
+    args = {
+        "what_happened": "Nobody answered.",
+        "plan": "Approve the driver's attempt Friday at 18:00.",
+        "decision_needed": "Do you approve Friday at 18:00?",
+        "facts": ["F1"],
+    }
+    h.model.queue(calls(("report_plan", args), WAIT))
+    h.run("reply_from_branch_manager")
+
+    words = "Please agree it with the driver first." if first == "changed" else "Yes."
+    earlier = h.reply("branch_manager", words)
+    assert "refused" not in record(earlier, words, first)
+    later = h.reply("branch_manager", "Yes, he can deliver Friday at 18:00.")
+    reply = later if second_reply == "later" else earlier
+    quote = later.text if second_reply == "later" else words
+    result = record(reply, quote, "approved")
+    assert result.get("refused") == refused
+    assert h.file().plans[-1].state == final
+    assert bool(h.trace("decision_replaced")) == (refused is None)

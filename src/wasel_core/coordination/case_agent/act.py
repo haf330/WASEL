@@ -245,6 +245,7 @@ class Actions:
     async def record_decision(self, call: t.RecordDecision):
         proposal = self.store.case_proposals(self.case.merchant_id, self.case.case_id)[-1]
         message = self._message(call.message)
+        replaced = proposal.state == ProposalState.CHANGED
         decided = self.store.decide_proposal(
             self.case.merchant_id,
             proposal.proposal_id,
@@ -254,7 +255,10 @@ class Actions:
             decision_words=call.quote,
             decided_at_step=self.history.current_step.sequence,
             at=self.now,
+            replace_changed=True,
         )
+        if replaced:
+            self._trace("decision_replaced", plan=call.plan, earlier=proposal.decision_words)
         if call.change:
             self._trace("decision_change", plan=call.plan, change=call.change)
         return {"plan": call.plan, "state": str(decided.state)}

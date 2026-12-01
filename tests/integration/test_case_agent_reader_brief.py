@@ -117,3 +117,36 @@ def test_the_record_step_keeps_its_detail_and_holder(tmp_path):
     assert brief["company_record_now"] == (
         f"Picked Up; detail: In Return | Note: On the way back.; with: {step.holder}"
     )
+
+
+def test_a_message_that_did_not_send_shows_its_state(tmp_path):
+    """Run fa80d29f (2026-12-01): the reader called "my messages to Omar failed" unsupported
+    because it could not see that the sends failed."""
+    from wasel_core.domain.messaging import MessageSendResult, MessageStatus
+    from wasel_core.domain.records import utc_now
+
+    h = Harness(tmp_path / "case")
+    h.wake.reader = Reader(*[ok() for _ in range(30)])
+
+    async def fail(request):
+        h.messaging.messages.append(request)
+        return MessageSendResult(
+            message_reference=request.message_reference,
+            input_fingerprint=request.fingerprint(),
+            status=MessageStatus.FAILED,
+            recorded_at=utc_now(),
+            reason="The message could not be delivered.",
+        )
+
+    real = h.messaging.send_text
+    h.messaging.send_text = fail
+    h.model.queue(calls(("send_message", {"to": h.pid("driver"), **ASK}), WAIT))
+    h.run()
+    h.messaging.send_text = real
+    again = {**ASK, "text": "Are you still on your round with the parcel?"}
+    h.model.queue(calls(("send_message", {"to": h.pid("driver"), **again}), WAIT))
+    h.run()
+    brief = h.wake.reader.briefs[-1]
+    first, *_ = brief["their_latest_messages"]
+    assert first["by"] == "WASEL" and first["send"] == "failed"
+    assert brief["draft"] == again["text"]

@@ -318,7 +318,9 @@ class Gates:
                 f"Plan {plan.number} is out of date ({'; '.join(plan.changed_since)}); use "
                 "update_manager to tell the manager what changed before acting on a decision.",
             )
-        if plan.state != "proposed":
+        # Owner, 2026-12-02 (run fa80d29f): a later reply from the manager may replace a
+        # decision saved as changed; approval.py checks that it came after that decision.
+        if plan.state not in ("proposed", "changed"):
             return refuse("plan_decided", f"Plan {plan.number} is already {plan.state}.")
         said = self.said.get(call.message)
         manager = next((p for p in self.file.people if p.role == MANAGER), None)

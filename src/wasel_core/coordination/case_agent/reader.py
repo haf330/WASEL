@@ -98,7 +98,12 @@ def brief_for(file, *, tool: str, call, recipient=None, details=None) -> dict:
     theirs = list(recipient.conversation[-RECENT:]) if recipient else []
     others = sorted(
         (
-            (line.number, p.who if line.said_by == "them" else f"WASEL to {p.who}", line.text)
+            (
+                line.number,
+                p.who if line.said_by == "them" else f"WASEL to {p.who}",
+                line.text,
+                line.send_state,
+            )
             for p in file.people
             if recipient is None or p.id != recipient.id
             for line in p.conversation
@@ -133,11 +138,17 @@ def brief_for(file, *, tool: str, call, recipient=None, details=None) -> dict:
         "instruction_kind": instruction,
         "draft": draft,
         "facts_it_names": named,
+        # A WASEL message that did not send carries its send state (owner, 2026-12-02: the
+        # reader called "my messages to Omar failed" unsupported because it could not see this).
         "their_latest_messages": [
             {"number": line.number, "by": line.said_by, "text": line.text, "at": line.at}
+            | ({"send": line.send_state} if line.send_state else {})
             for line in theirs
         ],
-        "others_latest_messages": [{"number": n, "by": who, "text": t} for n, who, t in others],
+        "others_latest_messages": [
+            {"number": n, "by": who, "text": t} | ({"send": sent} if sent else {})
+            for n, who, t, sent in others
+        ],
         # What the manager approved: the proposal and their own reply, which wins when they
         # changed it (a changed plan's proposal text still says the old day or time).
         "approved_plan": (

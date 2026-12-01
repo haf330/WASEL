@@ -13,7 +13,7 @@ order's status.
 
 You see the time now, the draft, the facts it names (each with the words someone actually
 wrote), the latest messages from the person it goes to (for a report or update, the Branch
-Manager) and from others in the case, with WASEL's own messages to them, every step of the
+Manager) and from others in the case, with WASEL's own messages to them (one that did not send shows its send state, such as failed), every step of the
 company record, the order's details, the approved plan if any, the plan the manager is still
 deciding on if any, what kind of instruction a draft is, and the company record's latest step with its
 detail and who holds the parcel. The driver's own step on this trip needs no approved plan;
@@ -25,7 +25,9 @@ Report a problem only when you can quote the words in the draft that have it:
 
 - unsupported: it states something as known that nothing you see supports: not a named fact,
   a message, a company record step, the order details or the approved plan. A day or date
-  worked out from the time now is supported. Asking about it is fine.
+  worked out from the time now is supported. Asking about it is fine. A conclusion the draft
+  draws from what it names, worded as a reading ("this points to", "so it looks like"), is
+  supported when those facts bear it out; the manager weighs it.
 - does_not_fit: it ignores or contradicts what the person just said, so it would read oddly
   to them now.
 - already_answered: it asks the person something they already answered, or asks them to do

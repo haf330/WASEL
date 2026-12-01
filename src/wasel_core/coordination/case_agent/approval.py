@@ -12,7 +12,12 @@ from wasel_core.coordination.investigation.plan_authority import (
     earlier_plan_reply,
 )
 from wasel_core.coordination.messages import BANNER, _without_label
-from wasel_core.domain.coordination import InboundMessage, OutboundMessage, OutboundState
+from wasel_core.domain.coordination import (
+    InboundMessage,
+    OutboundMessage,
+    OutboundState,
+    ProposalState,
+)
 from wasel_core.memory.coordination import resend_of
 
 REPORT_QUESTION = "\n\nYour decision: "
@@ -62,6 +67,13 @@ def check_decision_reply(
     if not isinstance(reply, InboundMessage):
         return refuse("not_their_message", "The decision needs a message from the manager.")
     before = messages[: number - 1]
+    if proposal.state == ProposalState.CHANGED and not any(
+        m.message_id == proposal.decision_message_id for m in before
+    ):
+        return refuse(
+            "plan_decided",
+            "The manager already changed this plan; only a later reply from them replaces it.",
+        )
     if any(p.decision_message_id == reply.message_id for p in proposals[:-1]) or (
         not reply.reply_to
         and earlier_plan_reply(reply, proposal, proposals[:-1], before, driver_names)
@@ -118,9 +130,13 @@ def check_decision_reply(
 
     words = _normalized(reply.text).strip()
     question = proposal.text.rsplit(REPORT_QUESTION, 1)[-1]
-    if DELEGATION.fullmatch(words) or (
+    # Owner, 2026-12-02 (run fa80d29f): "Ok, sort it out" to a report that asks about one plan
+    # approves it, like a plain yes; it is unclear only where the report offered a choice. It
+    # never declines or changes a plan.
+    delegated = DELEGATION.fullmatch(words)
+    if (delegated and decision != "approved") or (
         decision in ("approved", "changed")
-        and (PLAIN_YES.fullmatch(words) or BARE_ASSENT.fullmatch(words))
+        and (delegated or PLAIN_YES.fullmatch(words) or BARE_ASSENT.fullmatch(words))
         and _choice(question)
         and not (updates and _focused(updates[-1], proposal))
     ):

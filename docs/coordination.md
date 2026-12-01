@@ -556,7 +556,7 @@ Before any `send_message`, `report_plan` or `update_manager` runs, and after the
   another order's number in the text, and the manager's own words go to nobody else.
 - **Second reader** (`MessageReader`; live: `LiveMessageReader`, Luna at low effort). It sees
   the time now, the draft, the facts it names, the latest messages from the recipient and from
-  others (with WASEL's own messages to them), every company step, the order's details, the
+  others (with WASEL's own messages to them, and the send state of any that failed), every company step, the order's details, the
   approved plan and the plan still waiting for the manager, never the agent's reasoning
   (`case_agent/reader_prompt.md`). It reports problems only with a quote from the draft:
   unsupported, does not fit, already answered, a promise nobody agreed, an instruction from
@@ -634,7 +634,9 @@ the agent asks whoever could find out, then answers once (owner, 2026-12-01, tun
 "we don't know" sent twice seconds apart in one story, four times in two minutes in another).
 A message that failed to send was not received: it is left out of the person's pace counters and
 does not put them in `we_wait_for_them`; the agent reaches someone else or reports (same run: WASEL
-waited seven hours on a failed message to the driver).
+waited seven hours on a failed message to the driver). The second reader sees which messages failed,
+and the agent hands to staff only when nobody reachable, the manager included, can help (owner,
+2026-12-02, run `fa80d29f`: the reader called an honest "my messages failed" unsupported).
 A later attempt that the driver who still has the parcel agrees with the customer (directly or
 through the merchant) is the driver's own and needs no manager unless the order changes (owner,
 2026-11-30, "work with the rule as if it is real"; not yet confirmed by Talabetak, question 12).
@@ -833,7 +835,7 @@ question quality still require live review; scripted tests establish the mechani
 | `ReplyHold` | Saves an ambiguous message and eligible case IDs without assigning it. A later message must name the selected order; resolution links both messages atomically. |
 | `CaseClaim` | Append-only; conflicting claims all stay. A cited quote must come from that case's assigned words and match the sender's identity and role. |
 | `CaseDeadline` | One pending per case, kind and person. Fires once, only when due. |
-| `CaseProposal` | One pending per case. Decided once, with the manager's message and words. |
+| `CaseProposal` | One pending per case. Decided once, with the manager's message and words; a later manager message may replace a decision saved as changed (case agent only, 2026-12-02). |
 | `DecisionCommitment` | One per person per proposal. Answered once with exact words; a late answer can replace `no_answer`. |
 | `CaseTraceEvent` | Append-only. Holds message text and model reasoning, so it is staff-only. |
 

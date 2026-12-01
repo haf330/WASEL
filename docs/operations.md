@@ -164,13 +164,16 @@ promise check starts the story's watching phase. Each live try must record its d
 A fallback to a different model makes the try not counted. A long wait (clock case) with no plan can close on
 any new step after the one the watch started from that moves the parcel and is not a new delay or
 cancel request (owner, 2026-12-01: close on the step staff said would happen, such as arrival at
-the delivery branch). An approved merchant return can close on a new
+the delivery branch). A merchant return the manager approved, or approved with their own details (saved as changed), can close on a new
 `In Return` step or a `Picked Up` record with `In Return` detail, when it is the newest decided plan (a later report still waiting does not
 block it). The scorecard preserves
 the raw status and detail in its summary.
 The case agent matches a manager decision to a delivered report or follow-up for the current
 plan. Reused replies and quotes pointing to an earlier plan leave the current plan pending.
 When a reply leaves a choice open, a follow-up can ask for approval of one recommended plan.
+A plain yes or "sort it out" approves a report that asked about one plan; after a report that
+offered a choice it stays unclear (2026-12-02). A later reply from the manager replaces a
+decision saved as changed, such as a task recorded by mistake; approved and declined stay final.
 An instruction citing an approved plan passes the code gate on the plan's number and state
 alone; the second reader checks its content and sees the proposal with the manager's own reply,
 which wins when they changed the plan.

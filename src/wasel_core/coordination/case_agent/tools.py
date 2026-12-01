@@ -148,7 +148,8 @@ class UpdateManager(Record):
 # Decisions and time.
 class RecordDecision(Record):
     """Save the manager's decision on a plan, quoting their words. A question or a task from the
-    manager is not a decision: the plan stays waiting while you work on it."""
+    manager is not a decision: the plan stays waiting while you work on it. A later reply from
+    the manager replaces a decision saved as changed; tell anyone told the earlier one."""
 
     plan: int = Field(gt=0)
     message: int = Field(gt=0)
