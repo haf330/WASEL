@@ -305,6 +305,10 @@ Run files can contain held-out conversations and should stay out of the shared a
 - Company rules marked as assumptions (who may change a phone number, for example) wait for
   Talabetak's answers.
 - The held-out set is small (18 stories); ranges are wide.
+- How WASEL shares orders with Talabetak's existing customer service staff is undecided. Only a
+  staff member pressing "take over" on WASEL's case page stops both from contacting the same
+  driver about the same order. A better rule depends on Talabetak's messaging setup, which is not
+  yet available to WASEL.
 
 ## Team
 
