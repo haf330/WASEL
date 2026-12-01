@@ -34,17 +34,11 @@ About 3,500 tests run with scripted model answers. Allow up to an hour: the full
 ### 2. Try the whole system in the browser (paid model calls)
 
 Copy `.env.example` to `.env` and set `OPENROUTER_API_KEY` and `WASEL_CHANNEL_SECRET`
-(any 16+ random characters). The service reads `WASEL_CHANNEL_SECRET` only from the
-environment; `--credentials-file` supplies the API keys but not this secret. In PowerShell,
-load `.env` into the shell first, then start the service:
+(any 16+ random characters). Then:
 
-```powershell
-Get-Content .env | ForEach-Object { if ($_ -match '^\s*([A-Za-z_]\w*)=(.*)$') { Set-Item "Env:$($Matches[1])" $Matches[2].Trim().Trim('"') } }
+```sh
 uv run python -m wasel_runtime --settings examples/demo.toml serve --test-chat --auto-init --credentials-file .env
 ```
-
-On macOS or Linux, run `set -a; . ./.env; set +a` instead of the first line. Add `--port 8790`
-to use another port.
 
 Open <http://127.0.0.1:8780/test-chat>. The page plays any invented person and controls the
 pretend company:

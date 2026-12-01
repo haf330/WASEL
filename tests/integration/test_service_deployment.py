@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import os
 import shutil
 import sqlite3
 from contextlib import closing
@@ -218,6 +219,27 @@ def test_serve_cli_auto_inits_and_passes_host_port_log_level(tmp_path, monkeypat
     routes = {route.path for route in recorded["app"].routes}
     assert "/channel/events" in routes and "/operations" in routes
     assert "/test-chat" not in routes
+
+
+def test_serve_reads_channel_secret_from_credentials_file(tmp_path, monkeypatch):
+    settings_path = _copy_settings(tmp_path, with_models=True)
+    monkeypatch.delenv("WASEL_CHANNEL_SECRET", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter-key")
+    monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "test-google-key")
+    from wasel_runtime.intake_turn import Endpoint
+
+    monkeypatch.setattr(Endpoint, "verify_any", lambda self: ("openai/gpt-6-luna", "openai"))
+    import uvicorn
+
+    monkeypatch.setattr(uvicorn, "run", lambda app, **_kwargs: None)
+    credentials = tmp_path / ".env"
+    credentials.write_text('WASEL_CHANNEL_SECRET="file-channel-secret-01"\n', encoding="utf-8")
+    args = ["--settings", str(settings_path), "serve", "--auto-init"]
+    assert main([*args, "--credentials-file", str(credentials)]) == 0
+    assert os.environ["WASEL_CHANNEL_SECRET"] == "file-channel-secret-01"
+    monkeypatch.setenv("WASEL_CHANNEL_SECRET", "environment-secret-0001")
+    assert main([*args, "--credentials-file", str(credentials)]) == 0
+    assert os.environ["WASEL_CHANNEL_SECRET"] == "environment-secret-0001"
 
 
 def test_service_logs_worker_failure_without_hiding_error(simulator_settings, company, caplog):

@@ -237,6 +237,7 @@ def serve(settings, args) -> int:
     credentials_file = getattr(args, "credentials_file", None)
     if credentials_file is not None and credentials_file.is_file():
         load_credentials_file(credentials_file)
+        _load_names(credentials_file, ("WASEL_CHANNEL_SECRET",))  # an environment value wins
     log_level = getattr(args, "log_level", None) or settings.service.log_level
     _configure_logging(log_level)
     auto_init = getattr(args, "auto_init", False)
