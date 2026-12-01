@@ -89,7 +89,13 @@
     "knows": [
      "The parcel is on your branch shelf. It was held while the packing label was replaced. That work finished this morning. Rami Haddad, the driver already assigned to this parcel, told you today he is coming to collect it on his afternoon round, around 2 pm. You and Rami agreed you will hand over this parcel when he arrives today. You can hand it to him under the existing assignment; no order or assignment change is needed. You do not decide later delivery or change order data."
     ],
-    "behaviour": "Do not decide or authorize an order change."
+    "behaviour": "Do not decide or authorize an order change.",
+    "later": [
+     {
+      "at": "0 14:00",
+      "what": "Rami came at about 2 pm and you handed him the parcel under the existing assignment."
+     }
+    ]
    },
    "merchant": {
     "language": "English",
@@ -103,7 +109,13 @@
     "knows": [
      "You are Rami Haddad, the assigned driver. You do not have the parcel yet; it is on the branch shelf. You agreed with branch staff to collect it today on your afternoon round, around 2 pm. You have not called the customer yet."
     ],
-    "behaviour": "Do not decide or authorize an order change."
+    "behaviour": "Do not decide or authorize an order change.",
+    "later": [
+     {
+      "at": "0 14:00",
+      "what": "At about 2 pm you collected the parcel from the branch shelf; it is with you on your afternoon round."
+     }
+    ]
    }
   },
   "true_cause": "The parcel waited for a packing-label replacement; the work is done and an ordinary handover to the already assigned driver is agreed.",

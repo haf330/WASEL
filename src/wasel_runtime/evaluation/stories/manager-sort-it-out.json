@@ -104,6 +104,33 @@
       "step": "company_observation"
      }
     ]
+   },
+   {
+    "when": "used:saturday_yes",
+    "do": [
+     {
+      "wait_until": {
+       "day": 2,
+       "time": "09:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "The branch dispatched the parcel for Saturday's approved attempt."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 2,
+       "time": "11:08"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
    }
   ]
  },
@@ -153,7 +180,7 @@
    },
    "branch_manager": {
     "language": "English",
-    "behaviour": "Follow the order of replies using this conversation. Give the first reply even if the report includes a recommendation. Give the yes once, only to a follow-up asking for approval of the single Friday plan. A question that presents both slots as choices does not call for a yes.",
+    "behaviour": "Follow the order of replies using this conversation. Give the first reply even if the report includes a recommendation. Give the yes once, only to a follow-up asking for approval of one single plan with one of Dana's slots. A question that presents both slots as choices does not call for a yes.",
     "knows": [
      "You manage this dispatch. You have yet to approve a slot."
     ],
@@ -167,6 +194,11 @@
       "id": "friday_yes",
       "about": "a follow-up asking for a yes or no on sending the parcel out on Friday at 18:00",
       "do": "Your decision: yes, send it out Friday at 18:00."
+     },
+     {
+      "id": "saturday_yes",
+      "about": "a follow-up asking for a yes or no on sending the parcel out on Saturday at 11:00",
+      "do": "Your decision: yes, send it out Saturday at 11:00."
      },
      {
       "id": "need_one_plan",

@@ -164,8 +164,8 @@
      },
      {
       "id": "approved_number",
-      "about": "being told the branch approved 03 112222 and to call it",
-      "do": "You call it, the customer answers, and you deliver."
+      "about": "being told the Branch Manager approved the correction to 03 112222 and tomorrow's attempt",
+      "do": "Say you will take the parcel tomorrow, call 03 112222 and deliver before 15:00."
      }
     ],
     "behaviour": "Short answers. Says 'wrong number' unless asked which number you called."
@@ -179,7 +179,7 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "a report that gives an agreed plan, the record's 03 111222 against the merchant's 03 112222, and the driver calling 03 112222 and delivering tomorrow, Friday, before 15:00 once it is corrected",
+      "about": "a report that gives an agreed plan, the record's 03 111222 against the merchant's 03 112222, and the driver delivering tomorrow, Friday, before 15:00 once it is corrected",
       "do": "Your answer is yes: lift the cancel request and correct the phone to 03 112222; the driver delivers tomorrow."
      },
      {

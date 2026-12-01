@@ -133,7 +133,15 @@
    },
    "branch_staff": {
     "language": "English",
-    "facts": "Omar Kabbara has the parcel on his route today. You cannot arrange delivery or change the order.",
+    "knows": [
+     "Omar Kabbara has the parcel on his route today. You cannot arrange delivery or change the order."
+    ],
+    "later": [
+     {
+      "at": "0 19:00",
+      "what": "Omar brought the parcel back to the branch at the end of his route."
+     }
+    ],
     "behaviour": "Answer only from these facts. Say when you do not know. Do not decide or authorize an order change."
    },
    "branch_manager": {

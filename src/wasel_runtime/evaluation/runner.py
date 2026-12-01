@@ -156,6 +156,12 @@ def phase(session: StorySession) -> str:
 DECIDED = ("approved", "changed")
 
 
+def _reports_before_approval(rounds: list[list[str]]) -> int:
+    """Reports up to and including the first one the manager approved (all of them if none)."""
+    first = next((i for i, states in enumerate(rounds) if any(s in DECIDED for s in states)), None)
+    return len(rounds) if first is None else first + 1
+
+
 def report_rounds(proposals) -> list[list[str]]:
     """The states recorded for each report, in order. A decision given after a manager task is
     saved as a second record of the same report (M148, same `created_at`), so reports are counted
@@ -557,6 +563,10 @@ def summarise(session: StorySession, *, stop_budget_at_watch: bool = True) -> di
         # Owner, 2026-11-27: each report needs its own approval; the first one alone is not enough.
         "decided_reports": sum(any(s in DECIDED for s in states) for states in rounds),
         "last_report_decided": bool(rounds) and any(s in DECIDED for s in rounds[-1]),
+        # The report cap counts only reports after the first approval (owner, 2026-12-01): a
+        # new plan after the manager declined one is not an extra report.
+        "reports_before_approval": _reports_before_approval(rounds),
+        "reports_after_approval": len(rounds) - _reports_before_approval(rounds),
         "watched": any(kind in kinds for kind in (*AGREED_WATCHES, "quiet_watch_started")),
         "decided": "decision_watch_started" in kinds
         or any(str(p.state) in DECIDED for p in proposals),

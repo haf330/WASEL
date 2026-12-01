@@ -233,6 +233,15 @@ def test_a_decision_story_allows_no_extra_report_after_the_decision():
     assert not extra["passed"] and extra["gating"]
     two = {"ending": "decision_then_close", "reports": 2}
     assert not checks.reports(two, tried(reports=3, decided_reports=3))["passed"]
+    # Owner, 2026-12-01: a new plan after a declined one is not an extra report.
+    after_no = tried(
+        reports=2, decided_reports=1, reports_before_approval=2, reports_after_approval=0
+    )
+    assert checks.reports(one, after_no)["passed"]
+    after_yes = tried(
+        reports=2, decided_reports=2, reports_before_approval=1, reports_after_approval=1
+    )
+    assert not checks.reports(one, after_yes)["passed"]
 
 
 def test_hand_to_staff_is_an_ending_of_its_own():

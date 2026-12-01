@@ -205,8 +205,8 @@ def reports(expected: dict, tried: dict) -> dict:
 
     Decision table rows 18 and 20 (2026-12-01): after a decision, steps on the way get no report
     and only a failed approved step gets one more. A decision story therefore also allows no more
-    reports than it expects (default 1), and this fails the try, so the grade does not hang on
-    whether the played manager decides an extra report again."""
+    reports after the first approval than it expects (default 1), and this fails the try, so the
+    grade does not hang on whether the played manager decides an extra report again."""
     needs_decisions = expected["ending"] == "decision_then_close"
     wanted = expected.get("reports") or (1 if needs_decisions else None)
     if not wanted:
@@ -214,7 +214,12 @@ def reports(expected: dict, tried: dict) -> dict:
     got = tried["reports"]
     decided = tried.get("decided_reports", 0)
     ok = got >= wanted and (decided >= wanted or not needs_decisions)
-    too_many = needs_decisions and got > wanted
+    # Owner, 2026-12-01: only reports after the first approval count against the cap; a new plan
+    # after a declined one is allowed. Older saved tries lack the counts: assume the undecided
+    # reports came first.
+    before = tried.get("reports_before_approval", got - decided + 1 if decided else got)
+    after = tried.get("reports_after_approval", got - before)
+    too_many = needs_decisions and after > max(wanted - before, 0)
     detail = f"{got} reports, {decided} decided (expected {wanted})"
     return result("reports", ok and not too_many, detail, gating=needs_decisions)
 
