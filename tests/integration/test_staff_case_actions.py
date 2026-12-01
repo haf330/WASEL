@@ -685,6 +685,10 @@ def test_the_case_page_takes_over_shows_the_handover_and_hands_back(world):  # n
     assert "Take over: done" in answer.text
     assert "Held by Rana since" in answer.text and "Hand back" in answer.text
     assert "Last message out:" in answer.text
+    # Moustafa, 2026-12-01: said once, in the held summary, not again below it.
+    assert "<p><strong>Waiting on:</strong>" in answer.text and "<p>Waiting on " not in answer.text
+    assert answer.text.count("Next check:") == 1
+    assert "<p>Flags: " in answer.text
     (row,) = Operations(world.service).view()["open_cases"]
     assert row["needs_you"] and "Held by staff (Rana)" in row["flags"]
     sent = len(world.sent(HOLDER))

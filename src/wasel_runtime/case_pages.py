@@ -18,6 +18,7 @@ STYLE = """
 color:var(--primary);text-decoration:none}
 .case-filters a[aria-current]{background:var(--primary);color:white}
 .case-list{table-layout:fixed}.case-list th:first-child{width:18%}
+.case-list th:nth-child(2){width:5.5rem}
 .case-detail{max-width:850px}.case-detail h1{font-size:1.3rem}
 .case-detail ol{list-style:none;padding:0;border-top:1px solid var(--line)}
 .case-detail li{display:grid;grid-template-columns:10rem 1fr;gap:.3rem 1rem;
@@ -847,15 +848,17 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
         f"{escape(row['stage'])}</p>",
     ]
     parts.append(handover_summary(row.get("handover")))
-    if row["waiting"]:
-        waits = ", ".join(
-            f"{escape(who)} since {_time(at)}" for who, at in row["waiting_since"].items()
-        )
-        parts.append(f"<p>Waiting on {waits} Beirut.</p>")
-    next_check = _time(row["next_check"]) + " Beirut" if row["next_check"] else "none"
-    parts.append(
-        f"<p>Next check: {next_check} · Flags: {escape(' · '.join(row['flags']) or 'none')}</p>"
-    )
+    flags = f"Flags: {escape(' · '.join(row['flags']) or 'none')}"
+    if row.get("handover"):  # the held summary above already says who and the next check
+        parts.append(f"<p>{flags}</p>")
+    else:
+        if row["waiting"]:
+            waits = ", ".join(
+                f"{escape(who)} since {_time(at)}" for who, at in row["waiting_since"].items()
+            )
+            parts.append(f"<p>Waiting on {waits} Beirut.</p>")
+        next_check = _time(row["next_check"]) + " Beirut" if row["next_check"] else "none"
+        parts.append(f"<p>Next check: {next_check} · {flags}</p>")
     if row.get("flag_reason"):
         parts.append(f"<p>Why it was handed to staff: {escape(row['flag_reason'])}</p>")
     if _cost(row):

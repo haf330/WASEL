@@ -165,7 +165,8 @@ font-size:13.5px}
 .pg-events time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .pg-orders{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .pg-orders li{padding:3px 10px;border-radius:999px;box-shadow:var(--inset);
-font-variant-numeric:tabular-nums;font-size:13.5px;display:flex;align-items:center;gap:8px}
+font-variant-numeric:tabular-nums;font-size:13.5px;display:flex;align-items:center;gap:8px;
+flex-wrap:wrap;max-width:100%}
 .pg-orders li .st{color:var(--muted)}
 .pg-orders li button{font-size:12.5px;padding:2px 10px;white-space:nowrap}
 .pg-facts{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:10px 0 0;
@@ -192,6 +193,7 @@ html:not(.calm) .pg-more summary{transition:box-shadow .18s var(--ease),transfor
 width:min(520px,calc(100vw - 32px));
 max-height:min(62vh,520px);overflow-y:auto;padding:8px;border-radius:16px;background:var(--paper);
 box-shadow:var(--raised-lg),0 0 0 1px var(--line);transform-origin:top left}
+.pg-more:not([open]) .pg-panel{display:none}
 html:not(.calm) .pg-more[open] .pg-panel{animation:pg-open .18s var(--ease) both}
 @keyframes pg-open{from{opacity:0;transform:scale(.96) translateY(-4px)}}
 .pg-panel h3{margin:8px 10px 4px;font-size:11.5px;font-weight:800;letter-spacing:.08em;
