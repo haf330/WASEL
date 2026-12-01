@@ -115,6 +115,24 @@ def test_a_handoff_in_the_agents_words_is_a_short_chip(saved):
     assert row["flags"] == ["Manager silent"] and row["flag_reason"] is None
 
 
+def test_simulator_order_numbers_read_as_people_say_them(saved):
+    """Moustafa, 2026-12-01: "SIM-<run>-000001" filled four lines of the case list. Pages show
+    "#000001" with the full number on hover and on the case page; other numbers are unchanged."""
+    from wasel_runtime.case_pages import order_label
+
+    assert order_label("SIM-03a7edb36b84e308e07fecd0dfe5712-000004") == "#000004"
+    assert order_label("ORDER-1") == "ORDER-1" and order_label(None) == ""
+    full = "SIM-03a7edb36b84e308e07fecd0dfe5712-000001"
+    case = saved.opened(full)
+    listed = cases(saved.client.get("/operations").text)
+    assert f"title='{full}'><span class='desktop-only'>#000001</span>" in listed
+    assert f">{full}<" not in listed  # never as visible text
+    page = saved.client.get(f"/operations/cases/{case.case_id}").text
+    assert "<h1>#000001</h1>" in page and f"Company number {full}" in page
+    other = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
+    assert "<h1>ORDER-1</h1>" in other and "Company number" not in other
+
+
 def test_message_held_for_a_busy_merchant_clears_only_after_release(saved):
     message, _ = saved.store.claim_outbound(
         saved.thread, (saved.key,), "ORDER-1: Question", dedupe_key="held-test", at=NOW

@@ -2,6 +2,7 @@
 has the staff actions (staff actions plan step 1, owner, 2026-11-22) and ends with the rating
 forms (rating plan T1–T2, owner, 2026-11-22)."""
 
+import re
 from html import escape
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -175,6 +176,19 @@ def stage_track(stage: str) -> str:
     )
 
 
+def order_label(number) -> str:
+    """An order number as people say it. The simulator's "SIM-<run>-000001" is "#000001", as in
+    the playground (Moustafa, 2026-12-01: it filled four lines of the case list); every other
+    number, such as the company's own, is shown as it is."""
+    found = re.fullmatch(r"SIM-[0-9a-f]+-(\d+)", str(number or ""))
+    return f"#{found.group(1)}" if found else str(number or "")
+
+
+def _order_title(number) -> str:
+    """The full number on hover, only when the label shortens it."""
+    return f" title='{escape(number)}'" if number and order_label(number) != number else ""
+
+
 def _chips(flags, reason=None):
     """Flag chips; a handoff in the agent's words is the first chip, with its reason on hover
     (the case page shows it in full)."""
@@ -222,13 +236,12 @@ def _table(visible):
         "</tr></thead><tbody>",
     ]
     for row in visible:
-        order = escape(row["order"])
-        short = (
-            row["order"] if len(row["order"]) < 23 else row["order"][:6] + "…" + row["order"][-8:]
-        )
+        order, shown = escape(row["order"]), order_label(row["order"])
+        short = shown if len(shown) < 23 else shown[:6] + "…" + shown[-8:]
         link = (
-            f"<a href='/operations/cases/{escape(row['id'])}' aria-label='{order}'>"
-            f"<span class='desktop-only'>{order}</span><span class='phone-only'>"
+            f"<a href='/operations/cases/{escape(row['id'])}' aria-label='{order}'"
+            f"{_order_title(row['order'])}>"
+            f"<span class='desktop-only'>{escape(shown)}</span><span class='phone-only'>"
             f"{escape(short)}</span></a>"
         )
         if row["needs_you"]:
@@ -256,7 +269,6 @@ def _table(visible):
 def _cards(visible, latest):
     parts = ["<ul class='case-cards' aria-label='Open cases'>"]
     for row in visible:
-        order = escape(row["order"])
         needs = "<p class='needs-label'>Needs you</p>" if row["needs_you"] else ""
         details = (
             (f"{icon('user-round')}Waiting on", _wait(row)),
@@ -267,7 +279,8 @@ def _cards(visible, latest):
         flags = _chips(row["flags"], row.get("flag_reason"))
         parts.append(
             f"<li class='case-card{' needs-you' if row['needs_you'] else ''}'{_ids(row)}>"
-            f"<h3><a href='/operations/cases/{escape(row['id'])}'>{order}</a></h3>"
+            f"<h3><a href='/operations/cases/{escape(row['id'])}'{_order_title(row['order'])}>"
+            f"{escape(order_label(row['order']))}</a></h3>"
             f"{needs}<p class='kind'>{escape(row['kind'])}</p>"
             f"<p class='stage'>{stage_track(row['stage'])} {escape(row['stage'])}</p>"
             + (f"<dl>{facts}</dl>" if facts else "")
@@ -350,7 +363,7 @@ PIPELINE_DOTS = 24
 
 
 def _route_dot(row):
-    order = escape(row["order"])
+    order = escape(order_label(row["order"]))
     case_id = escape(row["id"])
     flagged = row["needs_you"]
     classes = "dot needs-you" if flagged else "dot"
@@ -469,7 +482,8 @@ def feed(events) -> str:
     for event in events:
         order = event.get("order")
         subject = (
-            f"<a href='/operations/cases/{escape(event['case_id'])}'>{escape(order)}</a> · "
+            f"<a href='/operations/cases/{escape(event['case_id'])}'{_order_title(order)}>"
+            f"{escape(order_label(order))}</a> · "
             if order
             else ""
         )
@@ -813,7 +827,7 @@ def staff_actions(row, token: str | None) -> str:
 
 
 def case_page(row, base_style, *, token: str | None = None, flash: str | None = None):
-    order = escape(row["order"])
+    order = escape(order_label(row["order"]))
     marked = " class='needs-you'" if row["needs_you"] else ""
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
@@ -822,7 +836,13 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
         "<body class='case-detail'>",
         nav("operations"),
         "<a href='/operations#cases'>← Open cases</a>",
-        f"<h1>{order}</h1><p{marked}>"
+        f"<h1>{order}</h1>"
+        + (
+            f"<p class='order-number'>Company number {escape(row['order'])}</p>"
+            if order_label(row["order"]) != row["order"]
+            else ""
+        )
+        + f"<p{marked}>"
         f"{escape(row['kind'])} · {stage_track(row['stage'])}"
         f"{escape(row['stage'])}</p>",
     ]

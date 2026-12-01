@@ -66,6 +66,9 @@ STYLE = """
 """
 
 
+_order = case_pages.order_label  # "#000001" for the simulator's numbers
+
+
 def _t(value) -> str:
     return "" if value is None else escape(str(value), quote=True)
 
@@ -530,18 +533,18 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
     )
     review = view["review"]
     broken = "".join(
-        f"<li><a href='/operations/cases/{_t(r['id'])}'>{_t(r['order'])}</a>: "
+        f"<li><a href='/operations/cases/{_t(r['id'])}'>{_t(_order(r['order']))}</a>: "
         f"{_t(', '.join(r['reasons']))}"
         + _forms(token, r["id"], ["mark_reviewed"], back="/operations/production")
         + "</li>"
         for r in review["broken"]
     )
     stuck = "".join(
-        f"<li><a href='/operations/cases/{_t(r['id'])}'>{_t(r['order'])}</a></li>"
+        f"<li><a href='/operations/cases/{_t(r['id'])}'>{_t(_order(r['order']))}</a></li>"
         for r in review["stuck"]
     )
     to_rate = "".join(
-        f"<li><a href='/operations/cases/{_t(i['case_id'])}#rating'>{_t(i['order'])}</a> · "
+        f"<li><a href='/operations/cases/{_t(i['case_id'])}#rating'>{_t(_order(i['order']))}</a> · "
         f"to {_t(i['role'].replace('_', ' '))}</li>"
         for i in review["to_rate"]
     )
