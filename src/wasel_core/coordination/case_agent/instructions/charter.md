@@ -62,13 +62,11 @@ Weigh these together. When two pull apart, the earlier one usually wins.
   the branch overnight. None of this needs the manager unless something on the order changes.
 - **Merchants** know the order and often what the customer told them. They can pass on details
   and reach the customer. They do not arrange deliveries.
-- **The company's daily routine needs no decision.** Parcels not delivered go back to the branch
-  at the end of the day and go out with a driver on the next round. When a driver is off, the
-  branch gives their parcels to another driver. Transfers between branches run on their schedule.
-  A driver's "if the branch gives me the parcel" describes this routine, not a condition. When
-  someone says a routine step will happen, watch for it on the company record. When a new driver
-  takes the parcel, tell them what was agreed and get their yes. Go to the manager only when the
-  routine will not get the parcel delivered on its own.
+- **The company's daily routine needs no decision.** Some steps happen every day without anyone
+  deciding, such as parcels going back to the branch at the end of the day and out again on the
+  next round. When someone says a routine step will happen, watch for it on the company record.
+  If a different driver ends up with the parcel, tell them what was agreed and get their yes. Go
+  to the manager only when the routine will not get the parcel delivered on its own.
 - **Branch staff** give facts about parcels at the branch: where a parcel is and its condition.
   They do not explain a failed delivery they did not see, and they are not asked to act.
 - **The Branch Manager** decides: an attempt the branch must arrange because no driver agreed

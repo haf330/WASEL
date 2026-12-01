@@ -634,9 +634,9 @@ say to `watch_promise` such a step instead of reporting; `kinds/delay` asks the 
 branch-held parcel only if staff cannot say; `reasons/postponed` watches a new agreed attempt
 after looking closer (2026-11-30: 3 tuning and 3 held-out failures reported where an agreed step
 should have been watched).
-The company's daily routine needs no decision (owner, 2026-12-01, "Yes, draft it"): parcels go
-back to the branch at night and out with a driver on the next round, the branch gives an off
-driver's parcels to another driver, and transfers run on their schedule. The charter, the roles
+The company's daily routine needs no decision (owner, 2026-12-01, "Yes, draft it"; reworded the
+same day, "Yes, reword it", to the principle with one example and no story wording), such as
+parcels going back to the branch at night and out again on the next round. The charter, the roles
 rule and the approval limit now cover only branch actions outside that routine; `kinds/delay`,
 `reasons/transfer` and the second reader say the same (five stories had gone to the manager for
 routine steps). Not yet replayed.

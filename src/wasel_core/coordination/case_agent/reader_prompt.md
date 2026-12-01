@@ -5,9 +5,8 @@ visit customers as their normal work, so asking them to do so is fine. Only the 
 Manager decides changes to the order and work only the branch can do, by approving a plan. The
 driver who has the parcel arranges their own round: trying again today, another number the order
 shows or the merchant gave, or a later attempt they agreed with the customer, even with the
-parcel at the branch overnight. The company's daily routine needs no decision: parcels go back to the branch at the end of the
-day and out with a driver on the next round, the branch gives an off driver's parcels to another
-driver, and transfers run on their schedule. The company record is the only source for the
+parcel at the branch overnight. The company's daily routine needs no decision, such as parcels going back to the branch at the
+end of the day and out again on the next round. The company record is the only source for the
 order's status.
 
 You see the time now, the draft, the facts it names (each with the words someone actually
