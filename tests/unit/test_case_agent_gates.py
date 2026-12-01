@@ -208,6 +208,20 @@ def test_limit_4_the_manager_gets_one_report_and_two_updates():
     # Owner, 2026-11-30: answering the manager's own question or task does not count.
     asked = person("bm", "Branch Manager", [line(4, "WASEL", "Report"), line(6, "them", "Why?")])
     assert code(Gates(case_file(plans=two, people=[asked]), NOW), "update_manager", update) is None
+    # Owner, 2026-12-01: one answer per manager message; a second waits for news.
+    answered = person(
+        "bm",
+        "Branch Manager",
+        [line(4, "WASEL", "Report"), line(6, "them", "Why?"), line(7, "WASEL", "Not known")],
+    )
+    again = case_file(plans=(plan("proposed"),), people=[answered])
+    assert code(Gates(again, NOW), "update_manager", update) == "manager_nothing_new"
+    driver_news = person("d", "driver", [line(8, "them", "The customer answered now")])
+    news = case_file(plans=(plan("proposed"),), people=[answered, driver_news])
+    assert code(Gates(news, NOW), "update_manager", update) is None
+    same_wake = Gates(case_file(plans=(plan("proposed"),), people=[asked]), NOW)
+    same_wake.wake.sent.append(("bm", "Not known"))
+    assert code(same_wake, "update_manager", update) == "manager_nothing_new"
     assert code(Gates(case_file(), NOW), "update_manager", update) == "no_plan"
     # Decision table row 21: news inside what was approved is an update after the decision.
     decided = case_file(plans=(plan("approved"),))

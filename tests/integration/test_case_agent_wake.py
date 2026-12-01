@@ -988,10 +988,11 @@ def test_an_answer_to_the_manager_does_not_count_towards_the_update_limit(h):
     assert len(updates) == 3 and all(e["prompted"] for e in updates)
     (plan,) = h.file().plans
     assert plan.manager_updates == 0
-    h.model.queue(update("The merchant called back."), update("The shop opens at 9."))
-    h.model.queue(update("The road is closed on Friday morning."))
-    for _ in range(3):
-        h.run("reply_from_branch_manager")
+    # Unasked updates need news since the last answer (owner, 2026-12-01).
+    for news in ("She called back.", "The shop opens at 9.", "The road is closed on Friday."):
+        h.reply("driver", news)
+        h.model.queue(update(news))
+        h.run("reply_from_parcel_holder")
     assert h.file().plans[0].manager_updates == 2
     assert '"refused": "manager_updates"' in h.results()[0]["content"]
 

@@ -67,6 +67,7 @@ def test_reports_and_updates_show_the_manager_conversation(tmp_path):
     assert ("them", "No, she is never home Friday.") in theirs
     assert any(by == "WASEL" and "Deliver Friday 16:00-18:00." in t for by, t in theirs)
     assert all("Branch Manager" not in m["by"] for m in second["others_latest_messages"])
+    h.reply("driver", "I can also try Friday 16:00.")  # news: one answer per manager message
     later = update(h, "The driver can also try Friday 16:00.")
     assert any("again" in m["text"] for m in later["their_latest_messages"])
 

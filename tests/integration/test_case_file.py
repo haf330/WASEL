@@ -9,10 +9,13 @@ import asyncio
 import investigation_support as tool
 from test_investigation_points import WAIT, Models, on, opened, settle
 
+from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.case_file import build_case_file
 from wasel_core.domain.accounts import AccountContextRequest
 from wasel_core.domain.coordination import CaseProposal
 from wasel_core.domain.logistics import CompanyOrderReadRequest
+from wasel_core.domain.messaging import MessageSendResult, MessageStatus
+from wasel_core.domain.records import utc_now
 
 
 def history_of(play):
@@ -85,6 +88,28 @@ def test_silence_and_the_pace_counter(tmp_path):
     assert driver.silent_for == "2 h 10 min"
     assert driver.unanswered_in_a_row >= 1
     assert any(t.person and t.person.startswith("driver") for t in file.timers)
+
+
+def test_a_failed_message_is_not_waited_on_or_counted(tmp_path, monkeypatch):
+    """Owner, 2026-12-01 (tuning run `4bbeb94d`): a message that failed to send was not received."""
+
+    async def failed(self, request):
+        return MessageSendResult(
+            message_reference=request.message_reference,
+            input_fingerprint=request.fingerprint(),
+            status=MessageStatus.FAILED,
+            recorded_at=utc_now(),
+            reason="Synthetic delivery failure",
+        )
+
+    monkeypatch.setattr(RecordingMessagingAdapter, "send_text", failed)
+    models = Models()
+    play = opened(tmp_path, models, on("A1", "parcel_holder", "What happened?"), WAIT)
+    play.company.state.advance(2 * 3600)
+    driver = next(p for p in built(play).people if p.role == "driver")
+    assert driver.state == "not_contacted" and driver.silent_for is None
+    assert driver.unanswered_in_a_row == 0 and driver.messages_today == 0
+    assert driver.conversation[-1].send_state == "failed"
 
 
 def test_the_new_agents_own_records(tmp_path):

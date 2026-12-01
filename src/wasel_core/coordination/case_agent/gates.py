@@ -66,6 +66,25 @@ def answers_manager(file: CaseFile) -> bool:
     return bool(manager and manager.conversation and manager.conversation[-1].said_by == "them")
 
 
+def answered_with_nothing_new(file: CaseFile) -> bool:
+    """WASEL already answered the manager's last message and nobody wrote since.
+
+    Owner, 2026-12-01 (tuning run `4bbeb94d`): asked why nobody answered, WASEL sent the same
+    "we don't know" twice seconds apart. One answer per manager message; a second waits for news.
+    A reminder after the manager's silence follows WASEL's own report, so it is not affected."""
+    manager = next((p for p in file.people if p.role == MANAGER), None)
+    lines = manager.conversation if manager else ()
+    if len(lines) < 2 or lines[-1].said_by != "WASEL" or lines[-2].said_by != "them":
+        return False
+    last = lines[-1].number
+    return not any(
+        line.said_by == "them" and line.number > last
+        for person in file.people
+        if person is not manager
+        for line in person.conversation
+    )
+
+
 def _said(file: CaseFile) -> dict[int, tuple[str, str, str]]:
     """Case message number to (person id, who wrote it, text)."""
     found = {}
@@ -267,6 +286,15 @@ class Gates:
         # update, so a decided plan takes updates too; only a declined or missing plan does not.
         if plan is None or plan.state not in ("proposed", "out_of_date", "approved", "changed"):
             return refuse("no_plan", "There is no report or decided plan to update the manager on.")
+        manager = next(p for p in self.file.people if p.role == MANAGER)
+        if plan.state != "out_of_date" and (
+            any(p == manager.id for p, _ in self.wake.sent) or answered_with_nothing_new(self.file)
+        ):
+            return refuse(
+                "manager_nothing_new",
+                "You already answered the manager and nothing new has come in since; wait for "
+                "their reply or for news that would change their decision.",
+            )
         updates = plan.manager_updates + self.wake.updates_since_report
         if updates >= MANAGER_UPDATES and not answers_manager(self.file):
             return refuse(
@@ -274,7 +302,6 @@ class Gates:
                 "The manager already had two updates you sent unasked; wait for their reply. "
                 "Answering their question or task does not count.",
             )
-        manager = next(p for p in self.file.people if p.role == MANAGER)
         return self._facts(call.facts, needed=True) or self._pace(
             manager.id, call.text, manager, exempt=True
         )

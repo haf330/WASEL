@@ -444,6 +444,11 @@ def _person(
     since their last reply that gave one, a new company step or a manager decision (owner,
     2026-12-01: a reply that answers nothing does not restart the pace).
     """
+    # Owner, 2026-12-01 (tuning run `4bbeb94d`): a message that failed to send was not received,
+    # so it neither counts toward the pace nor makes WASEL wait for a reply.
+    mine = [
+        m for m in mine if not (isinstance(m, OutboundMessage) and m.state == OutboundState.FAILED)
+    ]
     ours = [
         m for m in mine if isinstance(m, OutboundMessage) and not m.dedupe_key.startswith(STAFF_KEY)
     ]

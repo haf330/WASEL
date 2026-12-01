@@ -418,6 +418,7 @@ REFUSAL_CODES = {
     "decision_unclear": "The reply leaves the manager's decision open.",
     "no_plan": "A manager update with no report waiting for a decision.",
     "manager_updates": "The manager already had the allowed updates before deciding.",
+    "manager_nothing_new": "The manager was already answered and nothing new has come in.",
     "repeat_question": "A question repeats one the person already answered.",
     "already_sent": "The same message already went to that person.",
     "wake_message_cap": "The wake already sent its allowed messages.",

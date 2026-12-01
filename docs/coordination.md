@@ -619,13 +619,22 @@ A window the customer gave ("from 14:00", "not before 18:30") counts as that tim
 who can go within it the attempt is agreed and is reported as agreed (2026-11-30: in 3 plays of 2
 stories the agent called such a plan unconfirmed and the manager would not decide). After a
 decision, the branch carries out its own part (handover, the driver on the day, lifting the cancel
-request) without being asked; the agent passes the decision on and does not ask the manager or
+request, a return to the merchant: the driver brings the parcel back to the branch as usual) without
+being asked; the agent passes the decision on and does not ask the manager or
 staff to arrange it (2026-11-30: 2 stories).
 Only updates sent unasked count towards the manager's two updates per report; an update that
 answers the manager's latest message (they wrote last) is traced `prompted` and does not count
 (owner, 2026-11-30: the limit came from the rework plan's starting values, "updates only if they
 change the decision, about 2 before a decision", and in runs 9-12 it blocked answers to the
 manager's own questions in 7 plays, 6 of them failed).
+The manager gets one answer per message: code refuses `update_manager` (`manager_nothing_new`)
+when WASEL already wrote to the manager in this wake, or already answered the manager's last message
+and nobody has written since, unless the plan is out of date. For a question nobody has answered,
+the agent asks whoever could find out, then answers once (owner, 2026-12-01, tuning run `4bbeb94d`:
+"we don't know" sent twice seconds apart in one story, four times in two minutes in another).
+A message that failed to send was not received: it is left out of the person's pace counters and
+does not put them in `we_wait_for_them`; the agent reaches someone else or reports (same run: WASEL
+waited seven hours on a failed message to the driver).
 A later attempt that the driver who still has the parcel agrees with the customer (directly or
 through the merchant) is the driver's own and needs no manager unless the order changes (owner,
 2026-11-30, "work with the rule as if it is real"; not yet confirmed by Talabetak, question 12).

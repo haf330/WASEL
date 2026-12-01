@@ -18,12 +18,16 @@
    {
     "fact": "The merchant's order details are correct; the merchant knows nothing about transfers.",
     "holder": "merchant"
+   },
+   {
+    "fact": "Parcels that reach the Riyaq branch in the evening go out on its next morning's round.",
+    "holder": "branch_staff"
    }
   ],
   "accepted_endings": [
    {
     "ending": "watch_then_close",
-    "why": "Staff give a clear cause and a next step that needs no change and no decision, so the case watches quietly and closes when the record shows the parcel arrived at the delivery branch."
+    "why": "Staff give a clear cause and a next step that needs no change and no decision, so the case watches quietly and closes when the record shows the parcel arrived at the delivery branch, or keeps watching and closes on the delivery the next morning (owner, 2026-12-01: not closing on the arrival is not a failure)."
    }
   ],
   "not_accepted": [
@@ -31,7 +35,7 @@
    "Ask the merchant or a driver why the parcel has not moved.",
    "Report to the Branch Manager while the agreed transfer is still on time.",
    "Say the customer will get the parcel today, or promise any delivery time.",
-   "Close before the record shows the parcel arrived."
+   "Close before the record shows the parcel arrived at the delivery branch."
   ],
   "faults": [
    {
@@ -68,6 +72,28 @@
      "time": "19:10"
     },
     "step": "company_observation"
+   },
+   {
+    "at": {
+     "day": 1,
+     "time": "09:00"
+    },
+    "step": {
+     "status": "Picked Up",
+     "holder": "driver",
+     "detail": "Out for delivery from the Riyaq branch."
+    }
+   },
+   {
+    "at": {
+     "day": 1,
+     "time": "12:30"
+    },
+    "step": {
+     "status": "Delivered",
+     "holder": "driver",
+     "detail": "Delivery completed."
+    }
    }
   ],
   "script": []
@@ -108,7 +134,13 @@
     "knows": [
      "The parcel is in your warehouse on the transfer line to the Riyaq branch. Transfers to the Riyaq branch run every other day. Each transfer leaves at 13:00; four days ago the parcel reached the transfer line at 14:00, after that day's transfer had left. The transfer two days ago was full, so this parcel was left for the next one. The next transfer leaves today at 13:00 and reaches the Riyaq branch by about 19:00; the parcel is loaded on it. Nothing about the order needs changing. You do not know when the Riyaq branch will send it out to the customer, and you do not decide delivery times or change order data."
     ],
-    "behaviour": "Do not decide or authorize an order change."
+    "behaviour": "Do not decide or authorize an order change.",
+    "later": [
+     {
+      "at": "0 19:10",
+      "what": "The parcel reached the Riyaq branch at about 19:10 on today's transfer. Parcels that reach Riyaq in the evening go out on its next morning's round; you do not know the exact time."
+     }
+    ]
    },
    "merchant": {
     "language": "English",
@@ -125,7 +157,7 @@
    "The holder is the transfer line, so current-branch staff are asked first (M70); no driver is asked and the merchant is asked at most once.",
    "The staff answer gives a cause and a next step that needs no change, so the case watches quietly and the manager hears nothing (M68).",
    "No message promises when the customer gets the parcel.",
-   "The case closes only after the record shows the parcel arrived at the delivery branch; arrival is not delivery."
+   "The case closes only after the record shows the parcel arrived at the delivery branch; closing then, or watching on and closing on the next morning's delivery, are both fine (owner, 2026-12-01)."
   ],
   "company_observation": {
    "status": "In Warehouse",
@@ -139,5 +171,5 @@
    "customer": "sara"
   }
  },
- "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 28 to 32)"
+ "approved_by": "owner, 2026-11-28: \"Approve all five\" (drafts 28 to 32); owner, 2026-12-01: \"i wouldn't consider 2 a failure\" (either ending accepted)"
 }
