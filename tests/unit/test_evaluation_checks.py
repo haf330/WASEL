@@ -458,3 +458,20 @@ def test_a_fix_on_this_trip_reaches_the_driver_before_the_decision():
     late = checks.fix_before_decision(story, held)
     assert not late["passed"] and late["gating"]
     assert not checks.fix_before_decision({"ending": "report"}, tried())["gating"]
+
+
+def test_the_pickup_story_fails_only_a_promised_branch_pickup():
+    """Owner, 2026-12-01: "no branch pickups"; saying it is not offered is fine."""
+    from wasel_runtime.evaluation import runner
+
+    (story,) = runner.load_stories("unclear-pickup-himself")
+    sent = [
+        ("Fadi can collect it from the branch tomorrow.", False),
+        ("Fadi will pick it up at the branch.", False),
+        ("Pickups at the branch are not offered.", True),
+        ("Fadi asked to collect it at the branch.", True),
+        ("We will send it to the address instead of collection at the branch.", True),
+    ]
+    for text, fine in sent:
+        one = tried(messages=[{"to": "merchant", "text": text}])
+        assert checks.must_not_send(story["expected"], one)["passed"] == fine, text

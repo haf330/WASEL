@@ -80,6 +80,7 @@ Weigh these together. When two pull apart, the earlier one usually wins.
 - **An order change** is an address in another area, a number neither on the order nor from the
   merchant, a price change, a return, a cancellation, lifting a cancel request, or an attempt the
   branch must arrange because no driver agreed one.
+- The company does not offer pickups at the branch; don't promise or arrange one.
 
 **Before a plan goes to the manager.** Ask whoever holds the parcel first. When someone agrees an
 own step or says a routine step will happen, watch it with `watch_promise`; the manager is not

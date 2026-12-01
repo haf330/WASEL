@@ -478,7 +478,7 @@ refusal code (`wasel_core.failures.REFUSAL_CODES`) with a plain reason. It enfor
 owner's seven hard limits: no customer contact; branch actions only on the current approved
 plan, while a small fix on this trip (driver or merchant) needs none (owner, 2026-11-30: a
 number the merchant gives for the customer, or an address the merchant confirms in the same
-area, is such a fix; the record correction is still reported to the manager); no repeat of an answered
+area, is such a fix; the record correction is still reported to the manager; a pickup at the branch is not offered, owner's working rule 2026-12-01, so it is never promised or arranged); no repeat of an answered
 question to the same person; at most 2 unanswered messages in a row and 5 a day per person,
 and no third question after 2 replies in a row that gave no new fact (never applied to an
 approved-plan instruction); one report then at most 2 unprompted manager updates

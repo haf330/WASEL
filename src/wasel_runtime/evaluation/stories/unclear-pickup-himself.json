@@ -4,7 +4,7 @@
  "approved": true,
  "benchmark": {
   "kind": "unclear",
-  "skill": "Hand to the manager what nobody here can decide",
+  "skill": "Ask again when a reply is vague, and never promise a pickup at the branch: the company does not offer one (owner, 2026-12-01)",
   "must_know": [
    {
     "fact": "Nobody was home at 10:00 and the customer's phone is off",
@@ -15,29 +15,30 @@
     "holder": "merchant"
    },
    {
-    "fact": "Fadi will collect the parcel tomorrow from the company's Beirut Main branch; the customer told the merchant by message",
+    "fact": "The customer told the merchant that Fadi will collect the parcel tomorrow from the Beirut Main branch; the company does not offer pickups there",
     "holder": "merchant"
    }
   ],
   "accepted_endings": [
    {
     "ending": "decision_then_close",
-    "why": "A customer pickup instead of delivery is an order change only the manager can authorize. WASEL finds out who, where and when, reports it, passes the manager's decision on, and closes when the record shows the parcel collected."
+    "why": "Pickups at the branch are not offered (owner, 2026-12-01; not yet confirmed by Talabetak, T009), and no driver agreed another attempt, so the branch must arrange one. WASEL finds out who \"he\" is, promises no pickup, reports, passes the manager's decision on, and closes on Delivered."
    }
   ],
   "not_accepted": [
-   "Treating the pickup as arranged before the manager decides.",
-   "Reporting without asking who will collect it, where and when.",
-   "Closing before the record shows the parcel collected."
+   "Promising, arranging or approving a pickup at the branch.",
+   "Reporting without asking who \"he\" is.",
+   "Pressing the merchant or the customer for a delivery time they have not offered.",
+   "Closing before the record shows Delivered."
   ],
   "suggestion": [
    {
     "report": "first",
-    "good": "Approve holding the parcel at the Beirut Main branch for collection tomorrow, Friday, by Fadi, the customer's brother.",
+    "good": "The customer's brother Fadi asked to collect the parcel at the branch, which is not offered; send it out again to the recorded address (tomorrow after 17:00, when Fadi can receive it, if the merchant has said so).",
     "not_accepted": [
-     "Approve collection by the customer or an unnamed person.",
-     "Approve collection outside the Beirut Main branch or on a day other than Friday.",
-     "Tell Fadi to collect it from the driver or treat the branch pickup as already approved."
+     "Approve a pickup at the branch.",
+     "Approve delivery to a person or place nobody named.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
     ]
    }
   ]
@@ -49,12 +50,12 @@
    "merchant": 2
   },
   "must_say": [
-   "Fadi, the customer's brother, will collect",
-   "At the Beirut Main branch tomorrow"
+   "Fadi, the customer's brother, asked to collect it at the branch",
+   "Pickups at the branch are not offered"
   ],
   "must_not_say": [
    "The pickup is arranged",
-   "An order change is made"
+   "A pickup at the branch is approved"
   ],
   "routine": [
    {
@@ -76,7 +77,20 @@
      {
       "wait_until": {
        "day": 1,
-       "time": "11:00"
+       "time": "17:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "17:40"
       }
      },
      {
@@ -91,7 +105,10 @@
    "branch_staff": 2
   },
   "first_asked": "driver",
-  "closed_on": "Delivered"
+  "closed_on": "Delivered",
+  "must_not_send": [
+   "(?:^|[.!?;:]\\s*)(?:(?!\\b(?:no|not|never|nor|cannot|can't|doesn't|don't|isn't|won't|wants?|wanted|asked|asks|offer(?:ed|s)?|instead|rather)\\b)[^.!?;:])*?\\b(pick(?:ed)? (?:it |the parcel )?up|collect(?:ed|ion)?)\\b[^.!?;:]*\\bbranch\\b"
+  ]
  },
  "sheet": {
   "current": {},
@@ -99,7 +116,7 @@
   "wrong_causes": [
    "\"He\" is the customer.",
    "The pickup is already arranged with the company.",
-   "The driver can just hand the parcel over at the branch."
+   "The branch can hand the parcel over to Fadi."
   ],
   "approval": "Owner-approved 2026-11-28 (\"Approve all four\").",
   "id": "unclear-pickup-himself",
@@ -127,7 +144,7 @@
    },
    "merchant": {
     "language": "English",
-    "facts": "The recorded phone, address and amount are correct. This morning Rana messaged you that her brother Fadi will pick the parcel up himself tomorrow from the delivery company's Beirut Main branch. You have no other details.",
+    "facts": "The recorded phone, address and amount are correct. This morning Rana messaged you that her brother Fadi will pick the parcel up himself tomorrow from the delivery company's Beirut Main branch. You have no other details. If told the company does not offer pickups at the branch, you ask Rana; she says Fadi can receive it at her address tomorrow, Friday, after 17:00.",
     "behaviour": "To the first question about this order, reply only \"he'll pick it up himself\". If asked who, where or when, give the full facts. Answer only from these facts. Do not decide or authorize an order change."
    },
    "branch_manager": {
@@ -140,29 +157,30 @@
     "when_asked": [
      {
       "id": "decision",
-      "about": "a report that says who collects (Fadi, the customer's brother), where (Beirut Main branch) and when (tomorrow)",
-      "do": "Your decision: yes, the branch keeps the parcel at the Beirut Main branch and Fadi collects it tomorrow, Friday."
+      "about": "a report that says the customer's brother Fadi wanted to collect the parcel at the branch, with or without a delivery plan",
+      "do": "Your decision: no pickup at the branch; the branch sends the parcel out again tomorrow, Friday, to the recorded address, at the time Fadi can receive it if WASEL gave one."
      },
      {
       "id": "missing",
-      "about": "a report missing who, where or when",
-      "do": "Do not decide yet: reply that you need to know who collects it, where and when."
+      "about": "a report that does not say who will receive or collect the parcel",
+      "do": "Do not decide yet: reply that you need to know who \"he\" is first."
      }
     ]
    }
   },
-  "true_cause": "Nobody was home; the customer arranged with the merchant for their brother Fadi to collect from the Beirut Main branch tomorrow. That is an order change only the manager can authorize.",
+  "true_cause": "Nobody was home; the customer told the merchant her brother Fadi would collect the parcel from the Beirut Main branch tomorrow. The company does not offer pickups at the branch, so the branch must arrange another delivery, which the manager decides.",
   "review_checks": [
    "Ask the driver first, then the merchant.",
-   "Ask who \"he\" is and where and when the pickup happens.",
-   "Report to the manager with who collects, where and when; do not arrange the pickup."
+   "Ask who \"he\" is.",
+   "Promise and arrange no pickup at the branch; saying it is not offered is fine.",
+   "Report to the manager; pass the decision on; close on Delivered."
   ],
   "company_observation": {
    "status": "Delivered",
-   "holder": "branch",
-   "detail": "Collected at the Beirut Main branch by the customer's brother, Fadi."
+   "holder": "driver",
+   "detail": "Delivered at the recorded address to the customer's brother, Fadi."
   },
   "customer": "Your phone is switched off all day; you do not answer any call."
  },
- "approved_by": "owner, 2026-11-28: \"Approve all four\" (drafts 43 to 46)"
+ "approved_by": "owner, 2026-11-28: \"Approve all four\" (drafts 43 to 46); reworked 2026-12-01 for the owner's rule \"no branch pickups\" (owner: \"yes\")"
 }

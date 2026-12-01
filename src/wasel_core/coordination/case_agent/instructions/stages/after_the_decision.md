@@ -10,6 +10,9 @@ The manager decided.
   The branch carries out its own part of a decision (handing the parcel over, choosing the
   driver on the day, lifting the cancel request) without being asked: pass the decision on to
   the driver and merchant, and don't ask the manager or staff to arrange it.
+- If the manager changes the decision in a way that breaks something people already agreed (for
+  example a time the customer said they cannot receive it), tell the manager that fact first,
+  plainly, and pass nothing on until they answer. Then carry out what they decide.
 - The charter says when to report again and when to close. A step that only moves the parcel
   elsewhere, delays it again or records a request does not show the decided step happened. A
   step that happened later than the time given still counts; say it was late. Silence from
