@@ -27,7 +27,9 @@ uv sync --locked
 uv run pytest -q
 ```
 
-About 3,000 tests run in a few minutes, with scripted model answers.
+About 3,500 tests run with scripted model answers. Allow up to an hour: the full run took
+50 minutes on a Windows laptop (2026-11-30). To check one area, pass its test file, e.g.
+`uv run pytest -q tests/integration/test_case_agent_boundaries.py`.
 
 ### 2. Try the whole system in the browser (paid model calls)
 
@@ -255,7 +257,7 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-The suite (about 3,000 tests) uses scripted model answers and needs no key. The Python record
+The suite (about 3,500 tests) uses scripted model answers and needs no key. The Python record
 examples in [docs/contracts.md](docs/contracts.md) run with
 `uv run python scripts/check_readme_examples.py`.
 
