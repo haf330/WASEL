@@ -82,7 +82,7 @@
   ],
   "script": [
    {
-    "when": "watching",
+    "when": "used:eleven",
     "do": [
      {
       "wait_until": {
@@ -123,6 +123,7 @@
     "knows": [
      "At about 09:55 you reached Rana's building with the parcel and called the number on the order; nobody answered, so at 10:00 you recorded No Answer.",
      "At about 10:05 Rana called you back and asked for delivery tomorrow, Friday, at 11:00 at the recorded address; you agreed.",
+     "You still have the parcel on today's round and return it to the branch at the end of the day.",
      "Tomorrow you are off work; the branch decides who takes your parcels."
     ],
     "later": [

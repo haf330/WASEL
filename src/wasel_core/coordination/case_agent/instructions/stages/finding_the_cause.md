@@ -15,14 +15,9 @@ No plan has gone to the manager yet.
 - A reply without the result ("not yet") is neither a refusal nor a promise: wait once for the
   result, then report that you asked and it was not done.
 
-**When to watch instead.** When the person who must act has agreed the next step themselves and
-it needs no one's approval, save their promise and `watch_promise`; report only if it does not
-happen. If they have not said yet, ask them whether they will.
-
-**When to report.** When each person who could settle it has given their account and either the
-accounts explain the failure, or what remains only the manager or someone unreachable can
-settle. If an answer that is reasonably within reach could change the manager's decision, get it
-first. Leave details useful only for carrying out a later decision to the manager.
+The charter says when to watch and when to report. Before reporting, get any answer within
+reach that could change the manager's decision; leave details useful only for carrying out a
+later decision to the manager.
 
 **Writing the report** (`report_plan`), for the manager as "you":
 - What happened, in a few sentences: the record, each person's account as theirs, and the cause.

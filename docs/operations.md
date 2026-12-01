@@ -161,8 +161,10 @@ checks and stories, without model calls, into `rescored_report.md`; it reads the
 proposals only.
 With `--case-agent`, delivered messages marked as questions count toward the score. A pending
 promise check starts the story's watching phase. Each live try must record its decision model.
-A fallback to a different model makes the try not counted. A watched branch handover can close a
-clock case on a new driver pickup. An approved merchant return can close on a new
+A fallback to a different model makes the try not counted. A long wait (clock case) with no plan can close on
+any new step after the one the watch started from that moves the parcel and is not a new delay or
+cancel request (owner, 2026-12-01: close on the step staff said would happen, such as arrival at
+the delivery branch). An approved merchant return can close on a new
 `In Return` step or a `Picked Up` record with `In Return` detail, when it is the newest decided plan (a later report still waiting does not
 block it). The scorecard preserves
 the raw status and detail in its summary.

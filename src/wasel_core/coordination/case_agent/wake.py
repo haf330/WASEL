@@ -156,8 +156,6 @@ class CaseWake:
     def _progress_step(self, case, history) -> int | None:
         """A new company step can complete the specific work this case was waiting for."""
         current = history.current_step
-        if current.status not in ("Picked Up", "In Return"):
-            return None
         detail = detail_label(current.detail)
         proposals = self.store.case_proposals(case.merchant_id, case.case_id)
         events = self._events(case)
@@ -182,24 +180,25 @@ class CaseWake:
             ):
                 return current.sequence
             return None
+        # Owner, 2026-12-01 (decision table, choice A): a long wait with no plan closes when the
+        # record shows the step staff said would happen. Code allows any new step after the one
+        # the watch started from that moves the parcel and is not a new failure or request; the
+        # agent judges which one it is.
         if (
             proposals
             or case.trigger not in (CaseTrigger.LATE_LIMIT, CaseTrigger.NO_ACTION_LIMIT)
-            or current.holder.kind != "person"
-            or detail in ("In Warehouse", "Delayed")
+            or current.status in ("Delayed", "Request Cancel")
+            or detail in ("Delayed", "Request Cancel")
         ):
             return None
         watch = next((event for event in reversed(events) if event.kind == "promise_watched"), None)
+        start = next(
+            (s for s in history.steps if watch and s.sequence == watch.data.get("after_step")), None
+        )
         if (
-            # Any watched promise made while the parcel sat at the branch: the model does not
-            # have to mark it (run 640df685, 2026-11-30, a missed mark blocked the close).
-            watch is not None
-            and any(
-                step.sequence == watch.data.get("after_step")
-                and step.sequence < current.sequence
-                and step.holder.kind == "branch"
-                for step in history.steps
-            )
+            start is not None
+            and current.sequence > start.sequence
+            and (current.status, current.holder) != (start.status, start.holder)
         ):
             return current.sequence
         return None

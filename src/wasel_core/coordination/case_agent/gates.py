@@ -329,7 +329,7 @@ class Gates:
                 "close_without_outcome",
                 f"Step {call.step} does not show how the case ended; close only on "
                 f"{', '.join(OUTCOMES)}. A new In Return step after the decision also closes an "
-                "approved return to the merchant, and a driver's new pickup closes a watched "
-                "branch handover in a clock case.",
+                "approved return to the merchant, and in a long wait with no plan a new step "
+                "after the one you watched from closes it.",
             )
         return None

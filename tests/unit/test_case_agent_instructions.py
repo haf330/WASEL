@@ -94,7 +94,15 @@ def test_the_charter_names_only_real_tools_and_stays_short():
     charter = (ins.HERE / "charter.md").read_text(encoding="utf-8")
     for named in re.findall(r"`([a-z_]+)`", charter):
         assert named in TOOLS, named
-    assert len(charter.split()) < 2200
+    # Owner, 2026-12-01: one decision section in the charter replaced rules spread over the
+    # guides, so the charter grew and the guides shrank; the longest wake stays about the same.
+    assert len(charter.split()) < 2400
+    longest = max(
+        len(ins.instructions_for(type("Case", (), {"trigger": trigger})(), file).split())
+        for trigger in ("rejected_cancellation", "late_limit")
+        for file in _files_for_every_reason_and_stage()
+    )
+    assert longest < 3500
     goals = re.findall(r"^\d+\. \*\*", charter, flags=re.M)
     assert len(goals) == 11
 
@@ -110,3 +118,15 @@ def test_the_texts_keep_the_owners_rules(path):
 
 def test_the_instructions_have_a_version():
     assert ins.instructions_version().startswith("case-instructions:")
+
+
+def _files_for_every_reason_and_stage():
+    from types import SimpleNamespace
+
+    steps = [SimpleNamespace(reason=label) for label in [*ins.REASONS, None]]
+    plans = [[], [SimpleNamespace(state="proposed")], [SimpleNamespace(state="approved")]]
+    return [
+        SimpleNamespace(steps=[step] if step.reason else [], plans=plan)
+        for step in steps
+        for plan in plans
+    ]

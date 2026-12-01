@@ -52,7 +52,7 @@ def calls(*pairs):
 
 
 class Harness:
-    def __init__(self, folder):
+    def __init__(self, folder, trigger="rejected_cancellation"):
         folder.mkdir(parents=True)
         settings = tool.settings_in(folder)
         SimulatorState.initialize(settings.simulator_database)
@@ -69,7 +69,7 @@ class Harness:
             CoordinationCase(
                 merchant_id=tool.MERCHANT,
                 company_order_number=self.number,
-                trigger="rejected_cancellation",
+                trigger=trigger,
                 trigger_reference=f"sim-crm:{uuid4()}",
                 opened_at=self.company.state.now(),
             )
@@ -276,6 +276,32 @@ def test_a_later_waiting_report_does_not_undo_an_approved_return(
         h.number, "In Return", holder=current.holder, detail="On the way back."
     )
     h.model.queue(calls(("close_case", {"step": returned.sequence})), calls(WAIT))
+    assert h.run().outcome == outcome
+
+
+@pytest.mark.parametrize(
+    ("status", "same_holder", "outcome"),
+    [
+        ("In Warehouse", False, "closed"),  # e.g. arrived at the delivery branch, as staff said
+        ("Picked Up", True, "closed"),
+        ("Delayed", False, "waiting"),  # a new failure is not the step staff promised
+        (None, True, "waiting"),  # nothing new since the watch started
+    ],
+)
+def test_a_long_wait_closes_on_the_step_after_the_watch(tmp_path, status, same_holder, outcome):
+    """Owner, 2026-12-01 (decision table, choice A): a long wait with no plan closes when the
+    record shows the step staff said would happen; code allows any new step after the one the
+    watch started from that moves the parcel and is not a new failure."""
+    h = Harness(tmp_path / "clock", trigger="late_limit")
+    history = asyncio.run(h.history())
+    start = history.current_step
+    other = next((s.holder for s in history.steps if s.holder != start.holder), start.holder)
+    h.store.trace(h.case, "promise_watched", h.company.state.now(), after_step=start.sequence)
+    step = start.sequence
+    if status is not None:
+        holder = start.holder if same_holder else other
+        step = h.company.coordination.add_step(h.number, status, holder=holder).sequence
+    h.model.queue(calls(("close_case", {"step": step})), calls(WAIT))
     assert h.run().outcome == outcome
 
 

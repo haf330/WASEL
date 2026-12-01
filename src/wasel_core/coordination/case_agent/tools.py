@@ -25,8 +25,10 @@ DRIVERS_OWN_STEP = (
     "again or another number the order shows or the merchant gave, a floor or entrance detail, "
     "a confirmed pin, an address the merchant confirmed in the same area, coming back later "
     "today, or a later attempt the same driver agreed, even with the parcel at the branch "
-    "overnight); it needs no manager approval. Changes to the order and work only the branch "
-    "can do need an approved plan"
+    "overnight); it needs no manager approval. Order changes (an address in another area, a "
+    "number neither on the order nor from the merchant, a price change, a return, a "
+    "cancellation, lifting a cancel request, or an attempt the branch must arrange because no "
+    "driver agreed one) need an approved plan"
 )
 
 MAX_MESSAGE_CHARS = 700

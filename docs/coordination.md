@@ -640,6 +640,17 @@ parcels going back to the branch at night and out again on the next round. The c
 rule and the approval limit now cover only branch actions outside that routine; `kinds/delay`,
 `reasons/transfer` and the second reader say the same (five stories had gone to the manager for
 routine steps). Not yet replayed.
+**One decision section (owner, 2026-12-01: "Yes, all three").** The rules for when the agent
+watches, reports, closes or hands to staff were spread over the charter, guides, second reader
+and code, and contradicted each other in five places seen in plays. The workspace's
+`latest/case_decision_table.md` is now the single source; the charter's "When you watch, report,
+close or hand off" section carries it (own step, routine and order change defined once), and the
+stage, kind and reason guides point to it instead of repeating it. Owner choices: a long wait
+closes on the step staff said would happen (code: any new step after the watched one that moves
+the parcel and is not a new failure); silence from the person who must act goes to one other
+person who could know before a report; a manager who will not decide after one yes-or-no update
+goes to staff. The charter limit rose from 2,200 to 2,400 words; a new test keeps the longest
+wake (charter plus three guides) under 3,500 (3,469 now, 3,358 before).
 
 ### Story plays with the reworked agent (2026-11-29)
 
