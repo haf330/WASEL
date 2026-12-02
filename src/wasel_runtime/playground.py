@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from wasel_core.domain.logistics import ParcelHolder
@@ -390,6 +390,241 @@ def awaited_roles(rows, orders) -> list[str]:
         if who.split(" · ")[0] in CASE_ROLES
     }
     return sorted(found)
+
+
+_INTAKE_DISPLAY_FIELDS = (
+    "customer_name",
+    "customer_phone",
+    "alternative_phone",
+    "original_address",
+    "clarified_address",
+    "order_price",
+    "currency",
+    "parcel_description",
+    "special_instructions",
+)
+_INTAKE_REQUIRED = ("customer_name", "customer_phone", "original_address", "order_price")
+
+
+def _intake_snapshot(service, shop: Shop) -> dict | None:
+    """Read-only summary of the shop owner's active intake conversation, if any."""
+    owner = MessageRecipient(channel="whatsapp", recipient_reference=shop.owner)
+    active = service.memory.active(owner)
+    if active is None:
+        return None
+    base = {
+        "topic_kind": active.kind.value,
+        "phase": "active",
+        "saved_fields": {},
+        "missing": [],
+        "issues": [],
+        "address_quality": "unknown",
+        "address_question": None,
+        "selectable_places": [],
+        "summary_shown": False,
+        "turn": 0,
+    }
+    if active.kind.value != "order":
+        return base
+    raw = service.memory.order_state(active.topic_id)
+    if not raw:
+        return base | {"phase": "collecting", "missing": list(_INTAKE_REQUIRED)}
+    try:
+        saved = json.loads(raw)
+    except (ValueError, TypeError):
+        return base
+    conv = saved.get("conversation") or {}
+    intake_block = conv.get("intake") or {}
+    st = intake_block.get("state") or {}
+    details = st.get("details") or {}
+    saved_fields = {
+        field: details[field]
+        for field in _INTAKE_DISPLAY_FIELDS
+        if details.get(field) not in (None, "")
+    }
+    missing = [field for field in _INTAKE_REQUIRED if not details.get(field)]
+    invalid = sorted((st.get("invalid") or {}).keys())
+    semantic_raw = st.get("semantic") or {}
+    semantic_keys = sorted(semantic_raw.keys()) if isinstance(semantic_raw, dict) else []
+    semantic_findings = [
+        f for f in (conv.get("semantic_findings") or []) if isinstance(f, str) and f.strip()
+    ]
+    # Required fields not yet provided are placed in `semantic` as unresolved; keep them in
+    # `missing` alone unless invalid or flagged by semantic review.
+    issues = sorted(set(invalid) | (set(semantic_keys) - set(missing)) | set(semantic_findings))
+    address_quality = st.get("address_quality") or "unknown"
+    assessment = conv.get("address_assessment") or {}
+    raw_q = assessment.get("question_kind") if isinstance(assessment, dict) else None
+    address_question = (
+        raw_q
+        if raw_q and raw_q != "none" and address_quality not in ("adequate", "no_more_detail")
+        else None
+    )
+    places = []
+    if address_question in ("confirm_place", "place_choice") and isinstance(assessment, dict):
+        for opt in assessment.get("options") or []:
+            if isinstance(opt, dict):
+                label = opt.get("label")
+                if isinstance(label, str) and label.strip():
+                    places.append(label.strip())
+            if len(places) >= 3:
+                break
+    if not places:
+        for place in intake_block.get("selectable_places") or []:
+            if isinstance(place, dict):
+                label = (
+                    place.get("label")
+                    or place.get("display_name")
+                    or place.get("name")
+                    or place.get("address_text")
+                    or place.get("address")
+                )
+                if isinstance(label, str) and label.strip():
+                    places.append(label.strip())
+            if len(places) >= 3:
+                break
+    summary_shown = bool(conv.get("summary_was_presented"))
+    semantic_hold = bool(conv.get("semantic_hold"))
+    correction_pending = bool(conv.get("correction_pending"))
+    if (
+        summary_shown
+        and not missing
+        and not semantic_hold
+        and not correction_pending
+        and not issues
+    ):
+        phase = "awaiting_confirmation"
+    elif issues or semantic_hold or address_question or address_quality == "needs_detail":
+        phase = "needs_clarification"
+    elif not missing and not summary_shown:
+        phase = "ready_to_finish"
+    else:
+        phase = "collecting"
+    return {
+        "topic_kind": active.kind.value,
+        "phase": phase,
+        "saved_fields": saved_fields,
+        "missing": missing,
+        "issues": issues,
+        "address_quality": address_quality,
+        "address_question": address_question,
+        "selectable_places": places,
+        "summary_shown": summary_shown,
+        "turn": int(conv.get("turn") or 0),
+    }
+
+
+def _map_case_roles(names: list[str]) -> list[str]:
+    mapped = []
+    for raw in names:
+        head = raw.split(" · ")[0]
+        role = CASE_ROLES.get(head, head)
+        if role not in mapped:
+            mapped.append(role)
+    return mapped
+
+
+def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | None:
+    """Read-only summary of the shop's newest open case (or latest closed case in this session)."""
+    from wasel_core.memory.coordination import SQLiteCoordinationStore
+    from wasel_runtime.case_views import case_views
+
+    start = datetime.fromisoformat(sim_since) if sim_since else None
+    with chat.service.database.transaction() as db:
+        rows = [
+            (row[0], row[1] is not None, json.loads(row[2]))
+            for row in db.execute(
+                "SELECT case_id, closed_at, payload FROM coordination_cases WHERE merchant_id=?",
+                (shop.merchant_id,),
+            )
+        ]
+    open_cases = [item for item in rows if not item[1]]
+    if open_cases:
+        case_id, _, case_payload = max(open_cases, key=lambda item: item[2].get("opened_at") or "")
+    else:
+        recent_closed = [
+            item
+            for item in rows
+            if item[1] and (start is None or datetime.fromisoformat(item[2]["opened_at"]) >= start)
+        ]
+        if not recent_closed:
+            return None
+        case_id, _, case_payload = max(
+            recent_closed, key=lambda item: item[2].get("opened_at") or ""
+        )
+    summary = case_views(chat.service, case_id=case_id)
+    if summary is None:
+        return None
+    store = SQLiteCoordinationStore(chat.service.database)
+    proposals = store.case_proposals(shop.merchant_id, UUID(case_id))
+    last_state = None
+    if proposals:
+        raw_state = proposals[-1].state
+        last_state = str(raw_state.value if hasattr(raw_state, "value") else raw_state)
+    nc = summary.get("next_check")
+    next_check = nc.isoformat() if nc else None
+    next_check_beirut = f"{nc.astimezone(BEIRUT):%d %b %H:%M} Beirut" if nc else None
+    next_check_hours = (
+        round(max((nc - chat.service.clock()).total_seconds() / 3600, 0.0), 1) if nc else None
+    )
+    order_number = summary["order"]
+    company_status = company_reason = None
+    details = {}
+    with chat.company.state.transaction() as con:
+        step_row = con.execute(
+            "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence DESC LIMIT 1",
+            (order_number,),
+        ).fetchone()
+        if step_row:
+            step = json.loads(step_row["payload"])
+            company_status = step.get("status")
+            company_reason = step.get("reason")
+        detail_row = con.execute(
+            "SELECT current FROM order_details WHERE number=?",
+            (order_number,),
+        ).fetchone()
+        if detail_row:
+            try:
+                details = json.loads(detail_row["current"]) or {}
+            except (ValueError, TypeError):
+                details = {}
+    checks = summary.get("checks") or {}
+    open_reasons = checks.get("open_reasons") or []
+    return {
+        "id": summary["id"],
+        "order": short(order_number),
+        "order_number": order_number,
+        "is_open": bool(summary["is_open"]),
+        "kind": summary["kind"],
+        "stage": summary["stage"],
+        "waiting": _map_case_roles(summary.get("waiting") or []),
+        "step_owners": _map_case_roles(summary.get("step_owners") or []),
+        "has_pending_proposal": last_state == "pending",
+        "proposal_count": len(proposals),
+        "last_proposal_state": last_state,
+        "next_check": next_check,
+        "next_check_beirut": next_check_beirut,
+        "next_check_hours": next_check_hours,
+        "flags": list(summary.get("flags") or []),
+        "flag_reason": summary.get("flag_reason"),
+        "closure_reason": case_payload.get("closure_reason"),
+        "cost_usd": summary.get("cost_usd"),
+        "checks_ok": not open_reasons,
+        "checks_issues": [b["reads"] for b in open_reasons],
+        "company_status": company_status,
+        "company_reason": company_reason,
+        "customer_name": details.get("customer_name"),
+        "customer_phone": details.get("customer_phone"),
+        "address": details.get("address"),
+    }
+
+
+def live_state(chat, shop: Shop, sim_since: str | None) -> dict:
+    """Read-only live state (active intake draft + newest case) for playground evidence & hints."""
+    return {
+        "intake": _intake_snapshot(chat.service, shop),
+        "case": _active_case_snapshot(chat, shop, sim_since),
+    }
 
 
 def _busy_drivers(chat) -> set[str]:

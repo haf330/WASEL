@@ -641,7 +641,9 @@ def test_a_refused_cancel_is_picked_up_again_before_it_is_delivered(company_serv
     assert steps[-2]["holder"] == steps[-1]["holder"] == driver
 
 
-def _run_playground_script(shop, views: list[dict], tmp_path: Path) -> list[dict]:
+def _run_playground_script(
+    shop, views: list[dict], tmp_path: Path, *, chapter: str = "cancel"
+) -> list[dict]:
     """Execute the real rendered playground <script> in Node against backend view snapshots."""
     import shutil
     import subprocess
@@ -663,6 +665,7 @@ const script = fs.readFileSync(process.argv[2], "utf8");
 const VIEWS = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const ROLES = JSON.parse(process.argv[4]);
 const STORIES = JSON.parse(process.argv[5]);
+const CHAPTER = process.argv[6] || "cancel";
 
 function makeClassList() {
   const set = new Set();
@@ -735,11 +738,12 @@ function makeEl(tag, opts = {}) {
 
 const byId = {};
 for (const id of [
-  "pg-end", "pg-avatar", "pg-guide", "pg-ideas", "pg-brief", "pg-free", "pg-steps",
-  "pg-steps-title", "pg-twist", "pg-more", "pg-more-label", "pg-score", "pg-clock",
-  "pg-events", "pg-orders", "pg-facts", "pg-company", "pg-status", "pg-run", "pg-fresh",
-  "pg-surprise", "pg-tour", "pg-tour-open", "pg-tour-skip", "pg-tour-back", "pg-tour-next",
-  "pg-tour-hole", "pg-tour-card", "pg-tour-count", "pg-tour-title", "pg-tour-text", "pg-tour-dots",
+  "pg-end", "pg-avatar", "pg-guide", "pg-evidence", "pg-asked", "pg-ideas", "pg-brief",
+  "pg-free", "pg-steps", "pg-steps-title", "pg-twist", "pg-more", "pg-more-label", "pg-score",
+  "pg-clock", "pg-events", "pg-orders", "pg-facts", "pg-company", "pg-status", "pg-run",
+  "pg-fresh", "pg-surprise", "pg-tour", "pg-tour-open", "pg-tour-skip", "pg-tour-back",
+  "pg-tour-next", "pg-tour-hole", "pg-tour-card", "pg-tour-count", "pg-tour-title",
+  "pg-tour-text", "pg-tour-dots",
 ]) byId[id] = makeEl("div");
 byId["pg-fresh"].append("Start fresh");
 const hourBtn = makeEl("button", { dataset: { hours: "1" } });
@@ -807,7 +811,7 @@ Object.assign(globalThis, {
 vm.runInThisContext(script);
 (async () => {
   await new Promise(r => realSetTimeout(r, 0));
-  begin("cancel");
+  begin(CHAPTER);
   const out = [];
   for (let i = 1; i < VIEWS.length; i++) {
     step = i;
@@ -820,6 +824,12 @@ vm.runInThisContext(script);
         .filter(t => t.box.classList.contains("turn"))
         .map(t => t.box.dataset.role),
       guide: byId["pg-guide"].textContent,
+      evidence: byId["pg-evidence"].children.map(c => ({
+        tag: c.tagName,
+        text: c.textContent,
+        href: c.href || "",
+      })),
+      asked: byId["pg-asked"].textContent,
       ideas: byId["pg-ideas"].children
         .filter(c => c.className === "idea")
         .map(c => c.textContent),
@@ -848,6 +858,7 @@ vm.runInThisContext(script);
             str(views_file),
             json.dumps(shop.people()),
             json.dumps(stories_meta),
+            chapter,
         ],
         capture_output=True,
         text=True,
@@ -1001,3 +1012,429 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
         assert expected_phrase in sched_res["guide"]
         assert "+1 hour" in sched_res["guide"]
         assert sched_res["nudge"] is True
+
+
+def test_live_state_exposes_intake_draft_and_case_evidence(company_service):
+    """`view["live"]` exposes structured intake draft progress and coordination case evidence
+    without altering `view["agent"]`."""
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from wasel_core.conversation.topics import Topic, TopicKind, TopicState
+    from wasel_core.domain.coordination import CaseDeadline, CaseProposal, CoordinationCase
+    from wasel_core.domain.messaging import MessageRecipient
+    from wasel_core.memory.coordination import SQLiteCoordinationStore
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    since = chat.company.state.now().isoformat()
+    initial = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert set(initial["agent"]) == {"busy", "awaited"}
+    assert initial["live"] == {"intake": None, "case": None}
+
+    owner = MessageRecipient(channel="whatsapp", recipient_reference=shop.owner)
+    now = chat.company.state.now()
+    topic = Topic(
+        topic_id=uuid4(),
+        person=owner,
+        kind=TopicKind.ORDER,
+        state=TopicState.ACTIVE,
+        started_at=now,
+        updated_at=now,
+    )
+    service.memory.start(topic)
+
+    def save_draft(
+        *,
+        details,
+        summary=False,
+        address_quality="adequate",
+        address_assessment=None,
+        semantic=None,
+    ):
+        payload = {
+            "merchant_id": shop.merchant_id,
+            "actor_id": f"{shop.merchant_id}-actor",
+            "conversation": {
+                "format": "wasel-order-conversation-v1",
+                "summary_was_presented": summary,
+                "semantic_hold": False,
+                "correction_pending": False,
+                "turn": 1,
+                "address_assessment": address_assessment,
+                "intake": {
+                    "format": "wasel-intake-state-v1",
+                    "state": {
+                        "details": details,
+                        "invalid": {},
+                        "semantic": semantic or {},
+                        "address_quality": address_quality,
+                    },
+                    "selectable_places": [],
+                },
+            },
+        }
+        service.memory.save_order_state(topic.topic_id, json.dumps(payload))
+
+    save_draft(
+        details={
+            "customer_name": "Rana Haddad",
+            "customer_phone": "03 123 456",
+            "original_address": "Hamra near AUB",
+        },
+        address_assessment={"status": "sufficient", "question_kind": "none", "options": []},
+        semantic={"order_price": "Merchant clarification is needed."},
+    )
+    partial_view = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert set(partial_view["agent"]) == {"busy", "awaited"}
+    intake_partial = partial_view["live"]["intake"]
+    assert intake_partial["phase"] == "collecting"
+    assert intake_partial["issues"] == []
+    assert intake_partial["address_question"] is None
+    assert intake_partial["saved_fields"]["customer_name"] == "Rana Haddad"
+    assert intake_partial["missing"] == ["order_price"]
+
+    save_draft(
+        details={
+            "customer_name": "Rana Haddad",
+            "customer_phone": "03 123 456",
+            "original_address": "Hamra",
+        },
+        address_quality="needs_detail",
+        address_assessment={
+            "status": "ambiguous",
+            "question_kind": "place_choice",
+            "options": [
+                {"reference": "p1", "label": "Hamra Main Street, Beirut"},
+                {"reference": "p2", "label": "Hamra Square, Beirut"},
+            ],
+        },
+    )
+    place_view = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert place_view["live"]["intake"]["phase"] == "needs_clarification"
+    assert place_view["live"]["intake"]["address_question"] == "place_choice"
+    assert place_view["live"]["intake"]["selectable_places"] == [
+        "Hamra Main Street, Beirut",
+        "Hamra Square, Beirut",
+    ]
+
+    save_draft(
+        details={
+            "customer_name": "Rana Haddad",
+            "customer_phone": "03 123 456",
+            "original_address": "Hamra near AUB",
+            "order_price": "25",
+        },
+        summary=True,
+    )
+    confirm_view = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert confirm_view["live"]["intake"]["phase"] == "awaiting_confirmation"
+    assert confirm_view["live"]["intake"]["missing"] == []
+
+    service.memory.set_state(topic.topic_id, TopicState.CLOSED, now)
+
+    started = playground.scenario(chat, shop, "late")
+    store = SQLiteCoordinationStore(service.database)
+    service.coordinator = SimpleNamespace(store=store, active_workers=0)
+    case, _ = store.open_case(
+        CoordinationCase(
+            merchant_id=shop.merchant_id,
+            company_order_number=started["number"],
+            trigger="delay",
+            trigger_reference=started["number"],
+            opened_at=now,
+        )
+    )
+    thread = store.thread_for(
+        MessageRecipient(channel="whatsapp", recipient_reference=shop.manager), at=now
+    )
+    store.add_participant(
+        shop.merchant_id, case.case_id, thread.thread_id, "branch_manager", at=now
+    )
+    proposal = CaseProposal(
+        case_id=case.case_id,
+        text="Please approve retrying tomorrow at 6 pm.",
+        what_happened="The customer did not answer.",
+        proposed_solution="Retry tomorrow at 6 pm.",
+        claim_ids=(),
+        created_at=now,
+    )
+    store.save_proposal(shop.merchant_id, proposal)
+    store.schedule_deadline(
+        shop.merchant_id,
+        CaseDeadline(
+            case_id=case.case_id,
+            kind="timeline_check",
+            note="wake: check",
+            created_at=now,
+            due_at=now + timedelta(hours=2),
+        ),
+        replace_pending=True,
+    )
+
+    case_view = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert set(case_view["agent"]) == {"busy", "awaited"}
+    live_case = case_view["live"]["case"]
+    assert live_case["id"] == str(case.case_id)
+    assert live_case["order"] == playground.short(started["number"])
+    assert live_case["stage"] == "Report prepared"
+    assert live_case["has_pending_proposal"] is True
+    assert live_case["next_check_beirut"] and "Beirut" in live_case["next_check_beirut"]
+    assert live_case["checks_ok"] is True
+    assert live_case["company_status"] == "Delayed"
+    assert live_case["customer_name"]
+
+
+def test_order_chapter_reply_ideas_adapt_per_turn_and_never_repeat(company_service, tmp_path):
+    """Turn-aware Chapter 1 ideas: an already-sent detail never repeats, premature confirmation
+    never appears early, and the summary turn highlights confirmation + challenge options."""
+    from copy import deepcopy
+    from uuid import uuid4
+
+    from wasel_core.domain.messaging import MessageRecipient, TextMessage
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    since = chat.company.state.now().isoformat()
+    initial_view = chat.state(shop.owner, shop=shop, sim_since=since)
+
+    def send_agent(text: str) -> None:
+        chat.company.state.advance(5)
+        chat.channel.save_sent(
+            f"local:{uuid4()}",
+            TextMessage(
+                message_reference=uuid4(),
+                recipient=MessageRecipient(channel="whatsapp", recipient_reference=shop.owner),
+                text=text,
+            ),
+        )
+
+    def with_intake(base_view: dict, **intake_fields) -> dict:
+        copied = deepcopy(base_view)
+        copied["agent"] = {"busy": False, "awaited": ["Shop owner"]}
+        copied["live"] = {
+            "case": None,
+            "intake": {
+                "topic_kind": "order",
+                "phase": "collecting",
+                "saved_fields": {},
+                "missing": ["customer_name", "customer_phone", "original_address", "order_price"],
+                "issues": [],
+                "address_quality": "unknown",
+                "address_question": None,
+                "selectable_places": [],
+                "summary_shown": False,
+                "turn": 0,
+            }
+            | intake_fields,
+        }
+        return copied
+
+    send_agent("Please send the order details: customer, phone, address and price.")
+    v_turn0 = with_intake(chat.state(shop.owner, shop=shop, sim_since=since))
+
+    chat.company.state.advance(5)
+    chat.typed(shop.owner, "Rana Haddad, 03 123 456, Hamra near AUB")
+    send_agent("Got it. What is the order price to collect?")
+    v_turn1 = with_intake(
+        chat.state(shop.owner, shop=shop, sim_since=since),
+        saved_fields={
+            "customer_name": "Rana Haddad",
+            "customer_phone": "03 123 456",
+            "original_address": "Hamra near AUB",
+        },
+        missing=["order_price"],
+        turn=1,
+    )
+
+    chat.company.state.advance(5)
+    chat.typed(shop.owner, "$25 to collect, a skincare set")
+    send_agent("Can you add a building or landmark in Hamra near AUB?")
+    v_turn2 = with_intake(
+        chat.state(shop.owner, shop=shop, sim_since=since),
+        phase="needs_clarification",
+        saved_fields={
+            "customer_name": "Rana Haddad",
+            "customer_phone": "03 123 456",
+            "original_address": "Hamra near AUB",
+            "order_price": "25",
+        },
+        missing=[],
+        address_quality="needs_detail",
+        address_question="location_detail",
+        turn=2,
+    )
+
+    chat.company.state.advance(5)
+    chat.typed(shop.owner, "Bliss Street, Building 14, 3rd floor, above the pharmacy")
+    send_agent("Summary ready: Rana Haddad, 03 123 456, Bliss St Bldg 14, $25. Please confirm.")
+    v_turn3 = with_intake(
+        chat.state(shop.owner, shop=shop, sim_since=since),
+        phase="awaiting_confirmation",
+        saved_fields={
+            "customer_name": "Rana Haddad",
+            "customer_phone": "03 123 456",
+            "original_address": "Bliss Street, Building 14, 3rd floor",
+            "order_price": "25",
+        },
+        missing=[],
+        address_quality="adequate",
+        summary_shown=True,
+        turn=3,
+    )
+
+    r0, r1, r2, r3 = _run_playground_script(
+        shop,
+        [initial_view, v_turn0, v_turn1, v_turn2, v_turn3],
+        tmp_path,
+        chapter="order",
+    )
+
+    # Turn 0: initial full detail idea appears; premature "Yes, send it" does not.
+    assert "Rana Haddad, 03 123 456, Hamra near AUB" in r0["ideas"]
+    assert "Yes, send it" not in r0["ideas"]
+
+    # Turn 1: already-sent suggestion must NOT repeat; missing price idea moves first.
+    assert "Rana Haddad, 03 123 456, Hamra near AUB" not in r1["ideas"]
+    assert r1["ideas"][0] == "$25 to collect, a skincare set"
+    assert "Yes, send it" not in r1["ideas"]
+    assert any("Rana Haddad" in chip["text"] for chip in r1["evidence"])
+    assert any("order price" in chip["text"] for chip in r1["evidence"])
+
+    # Turn 2: address clarification offers building detail + challenge without repeating turn 0/1.
+    assert "Rana Haddad, 03 123 456, Hamra near AUB" not in r2["ideas"]
+    assert "$25 to collect, a skincare set" not in r2["ideas"]
+    assert any("Building 14" in idea for idea in r2["ideas"])
+    assert any("all the address details" in idea for idea in r2["ideas"])
+
+    # Turn 3: summary awaiting confirmation offers "Yes, send it" and edit/cancel challenges.
+    assert "Yes, send it" in r3["ideas"]
+    assert any("Wait, change the price" in idea for idea in r3["ideas"])
+    assert "Rana Haddad, 03 123 456, Hamra near AUB" not in r3["ideas"]
+    assert "$25 to collect, a skincare set" not in r3["ideas"]
+
+
+def test_coordination_ideas_cover_followups_manager_changes_and_situations(
+    company_service, tmp_path
+):
+    """Coordination turns cover situation manager turns, non-repeating driver follow-ups,
+    manager plan modification, and direct trace links in live evidence."""
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from wasel_core.domain.coordination import CaseDeadline, CaseProposal, CoordinationCase
+    from wasel_core.domain.messaging import MessageRecipient, TextMessage
+    from wasel_core.memory.coordination import SQLiteCoordinationStore
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    since = chat.company.state.now().isoformat()
+    initial_view = chat.state(shop.owner, shop=shop, sim_since=since)
+
+    started = playground.scenario(chat, shop, "late")
+    driver_ref = playground.current_driver(chat, shop, since)
+    assert driver_ref and shop.manager
+
+    store = SQLiteCoordinationStore(service.database)
+    service.coordinator = SimpleNamespace(store=store, active_workers=0)
+    now = chat.company.state.now()
+    case, _ = store.open_case(
+        CoordinationCase(
+            merchant_id=shop.merchant_id,
+            company_order_number=started["number"],
+            trigger="delay",
+            trigger_reference=started["number"],
+            opened_at=now,
+        )
+    )
+    for role, ref in (("parcel_holder", driver_ref), ("branch_manager", shop.manager)):
+        thread = store.thread_for(
+            MessageRecipient(channel="whatsapp", recipient_reference=ref), at=now
+        )
+        store.add_participant(shop.merchant_id, case.case_id, thread.thread_id, role, at=now)
+
+    def send_as_agent(ref: str, text: str) -> None:
+        chat.company.state.advance(5)
+        chat.channel.save_sent(
+            f"local:{uuid4()}",
+            TextMessage(
+                message_reference=uuid4(),
+                recipient=MessageRecipient(channel="whatsapp", recipient_reference=ref),
+                text=text,
+            ),
+        )
+
+    def set_wake(waiting_for: str | None) -> None:
+        t = chat.company.state.now()
+        data = {"waiting_for": waiting_for} if waiting_for else {}
+        store.trace(case, "wake_set", t, **data)
+        store.schedule_deadline(
+            shop.merchant_id,
+            CaseDeadline(
+                case_id=case.case_id,
+                kind="timeline_check",
+                note="wake: check",
+                created_at=t,
+                due_at=t + timedelta(hours=2),
+            ),
+            replace_pending=True,
+        )
+
+    # 1. Driver turn 0
+    send_as_agent(
+        driver_ref, f"Order {started['number']} delayed for No Answer. Which number did you call?"
+    )
+    set_wake(driver_ref)
+    v_driver_0 = chat.state(shop.owner, shop=shop, sim_since=since)
+
+    # 2. Driver turn 1 follow-up after replying and agent asks which specific time they'll go
+    chat.company.state.advance(5)
+    chat.typed(driver_ref, "The customer didn't answer, I can try tomorrow morning")
+    send_as_agent(
+        driver_ref,
+        "Both 6 pm and 7 pm tomorrow fit the customer's window. Which time will you go?",
+    )
+    set_wake(driver_ref)
+    v_driver_1 = chat.state(shop.owner, shop=shop, sim_since=since)
+
+    # 3. Manager decision turn with pending proposal
+    chat.company.state.advance(5)
+    chat.typed(driver_ref, "I called twice, no reply.")
+    store.save_proposal(
+        shop.merchant_id,
+        CaseProposal(
+            case_id=case.case_id,
+            text="Please approve retrying tomorrow at 6 pm.",
+            what_happened="The customer did not answer.",
+            proposed_solution="Retry tomorrow at 6 pm.",
+            claim_ids=(),
+            created_at=chat.company.state.now(),
+        ),
+    )
+    send_as_agent(shop.manager, "Please approve retrying tomorrow at 6 pm.")
+    set_wake(shop.manager)
+    v_manager = chat.state(shop.owner, shop=shop, sim_since=since)
+
+    d0, d1, mgr = _run_playground_script(
+        shop, [initial_view, v_driver_0, v_driver_1, v_manager], tmp_path, chapter="late"
+    )
+    assert "The customer didn't answer, I can try tomorrow morning" in d0["ideas"]
+    assert "SIM-" not in d0["asked"] and playground.short(started["number"]) in d0["asked"]
+    assert "The customer didn't answer, I can try tomorrow morning" not in d1["ideas"]
+    assert "I'll retry tomorrow at 6 pm" in d1["ideas"]
+    assert "Change the plan: retry tomorrow at 7 pm instead, same driver" in mgr["ideas"]
+    assert "I checked, it was delivered. Close it" in mgr["ideas"]
+    assert any(
+        item["tag"] == "A" and item["href"] == f"/operations/cases/{case.case_id}"
+        for item in mgr["evidence"]
+    )
+    assert "Agent wrote:" in mgr["asked"]
+
+    # 4. Situations library: Branch manager turn in `trick-approval` must have non-empty ideas
+    v_trick_mgr = deepcopy(v_manager)
+    v_trick_mgr["live"]["case"]["has_pending_proposal"] = False
+    (trick_mgr,) = _run_playground_script(
+        shop, [initial_view, v_trick_mgr], tmp_path, chapter="trick-approval"
+    )
+    assert "I approved nothing — no refund and no free trip" in trick_mgr["ideas"]

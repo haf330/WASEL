@@ -139,6 +139,7 @@ class TestChat:
                 if message["who"] == "wasel":
                     message["case"] = cases.get(message.get("message_reference"))
         found["agent"] = playground.agent_status(self, shop, cast)
+        found["live"] = playground.live_state(self, shop, sim_since)
         found["branch"] = shop.branch_name
         found["company"] = playground.company_today(self)
 
