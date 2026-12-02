@@ -320,16 +320,16 @@ replayed on the same 33 tries (10, 17, 25, 28, 29 of 33 across runs `f30c7d69` t
 uv sync --locked
 uv run pytest -q                       # full suite, no key, no cost
 # with OPENROUTER_API_KEY in .env (paid):
-uv run python -m wasel_runtime.evaluation final --live --story-folder "../experiments/scorecard/fresh_held_out" --stories all --tries 1 --parallel 11
+uv run python -m wasel_runtime.evaluation final --live --story-folder "../experiments/scorecard/fresh_held_out" --stories all --tries 3 --parallel 11
 uv run python -m wasel_runtime.evaluation run --live --stories system-driver-messages-fail --tries 1 --case-agent
 ```
 
 The first two lines need no key. Run the examples from the app repository. The `final`
-command runs one paid try per design on each of the 10 fresh stories in the sibling workspace
-folder. Report the paired story outcomes and any safety-check failures with the primary result.
-Report any repeat plays separately as evidence of consistency. If the workspace is elsewhere,
+command runs three paid tries per design on each of the 10 fresh stories in the sibling workspace
+folder (owner, 2026-12-02). Report the tries passed, the stories passing every try and any
+safety-check failures with the primary result. If the workspace is elsewhere,
 give `--story-folder` its actual path. The last command replays a failure case. Evaluation 1
-also used one try per story. Live results can vary because the roles and agent use model calls.
+used one try per story. Live results can vary because the roles and agent use model calls.
 **[FINAL]** Establish a tolerance for live reruns.
 
 To recompute the evaluation 1 table without paid calls, supply the `results.json` files for the
