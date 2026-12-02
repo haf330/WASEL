@@ -1017,3 +1017,124 @@ def test_two_price_clauses_in_one_message_still_conflict(flow):
     text = "price 35 USD; price 20 USD"
     result = change(flow.intake, "order_price", "35", text, excerpt="35 USD")
     assert result["rejected"] and "order_price" in flow.intake.invalid
+
+
+# Intake review, 2026-12-02 (owner: "Yes, build it"): a saved phone must be a number the
+# merchant wrote in the cited quote, after the same normalization.
+def lebanon(flow):
+    defaults = flow.intake.account.defaults.model_dump(mode="json")
+    defaults.update(phone_region="LB", phone_region_source="company")
+    flow.intake.account = type(flow.intake.account).model_validate(
+        flow.intake.account.model_dump(mode="json") | {"defaults": defaults}
+    )
+
+
+@pytest.mark.parametrize("field", ["customer_phone", "alternative_phone"])
+@pytest.mark.parametrize(
+    "text, value, stored",
+    [
+        ("03 123 456", "+961 3 123 456", "+9613123456"),
+        ("03/123456", "03123456", "+9613123456"),
+        ("+961 3 123 456", "03123456", "+9613123456"),
+        ("00961 71 234 567", "+96171234567", "+96171234567"),
+        ("٠٣ ١٢٣ ٤٥٦", "+9613123456", "+9613123456"),
+        ("Rana, 03 123 456, Hamra", "03123456", "+9613123456"),
+        ("rakam l zboune 03-123-456 w l se3er 20$", "+9613123456", "+9613123456"),
+        ("03 123 456 20$", "+9613123456", "+9613123456"),
+        ("+1 (202) 555-0123", "+12025550123", "+12025550123"),
+    ],
+)
+def test_a_phone_written_in_the_quote_is_accepted_in_any_written_form(
+    flow, field, text, value, stored
+):
+    lebanon(flow)
+    result = change(flow.intake, field, value, text)
+    assert result["accepted"] == [field] and field not in flow.intake.invalid
+    assert flow.intake.details[field] == stored
+    assert flow.intake.evidence[field][0]["excerpt"] == text
+
+
+@pytest.mark.parametrize("field", ["customer_phone", "alternative_phone"])
+@pytest.mark.parametrize(
+    "text, excerpt, value, reason",
+    [
+        ("+1 (202) 555-0123", None, "+12025550132", "differs from the number"),
+        ("03 123 456", None, "+9613123465", "differs from the number"),
+        ("Rana in Hamra", None, "+9613123456", "differs from the number"),
+        ("order 9613123456789", None, "+9613123456", "differs from the number"),
+        ("71 234 5678", "71 234 567", "+96171234567", "cuts a word or numeric token"),
+    ],
+)
+def test_a_phone_not_written_in_the_quote_is_held(flow, field, text, excerpt, value, reason):
+    lebanon(flow)
+    result = change(flow.intake, field, value, text, excerpt=excerpt)
+    assert result["rejected"][0]["field"] == field and reason in result["rejected"][0]["reason"]
+    assert field in flow.intake.invalid and field not in flow.intake.details
+
+
+def test_a_structured_record_phone_must_match_its_proposal(flow):
+    record = json.dumps({"customer_phone": "+12025550123"})
+    result = change(flow.intake, "customer_phone", "+12025550132", record)
+    assert result["rejected"] and "customer_phone" in flow.intake.invalid
+    result = change(flow.intake, "customer_phone", "+12025550123", record, kind="correction")
+    assert result["accepted"] == ["customer_phone"] and "customer_phone" not in flow.intake.invalid
+
+
+def test_phone_grounding_requires_the_proposal_normalization():
+    with pytest.raises(TypeError):
+        grounded_value("customer_phone", "+12025550123", [("+12025550123", "+12025550123")])
+
+
+def test_a_changed_digit_blocks_the_summary_during_a_reviewer_outage_until_corrected(flow):
+    """The fixture's semantic reviewer is unavailable, as in the intake review's challenge."""
+    flow.intake = Intake(flow.intake.account, defer_geography=True)
+    text = "Test Recipient / +1 (202) 555-0123 / Test Street / 20 USD / Order complete."
+    turn = flow.begin_turn("m1", text)
+    message = flow.intake.transcript[-1]["id"]
+
+    def cite(*quotes):
+        return [dict(message_id=message, excerpt=q) for q in quotes]
+
+    facts = [
+        ("customer_name", "Test Recipient", "Test Recipient"),
+        ("customer_phone", "+12025550132", "+1 (202) 555-0123"),
+        ("original_address", "Test Street", "Test Street"),
+        ("order_price", "20", "20 USD"),
+    ]
+    proposal = Proposal.model_validate(
+        {
+            "changes": [
+                dict(field=k, value=v, kind="addition", evidence=cite(q)) for k, v, q in facts
+            ],
+            "intent": "finished",
+            "intent_evidence": cite("Order complete."),
+            "address_quality": "adequate",
+            "address_evidence": cite("Test Street"),
+        }
+    )
+    run(flow.apply(proposal, turn=turn))
+    assert flow.review() is None and flow.messaging.messages == []
+    assert flow.intake.snapshot()["canonical_order"] is None
+    turn = flow.begin_turn("m2", "The number is +1 (202) 555-0123")
+    correction = flow.intake.transcript[-1]["id"]
+    run(
+        flow.apply(
+            Proposal.model_validate(
+                {
+                    "changes": [
+                        dict(
+                            field="customer_phone",
+                            value="+12025550123",
+                            kind="correction",
+                            evidence=[dict(message_id=correction, excerpt="+1 (202) 555-0123")],
+                        )
+                    ]
+                }
+            ),
+            turn=turn,
+        )
+    )
+    assert "Phone: +12025550123" in flow.review().summary.text
+    approve(flow)
+    assert flow.confirmation_evidence().matches_order(flow.intake.draft)
+    assert flow.intake.draft.customer_phone == "+12025550123"

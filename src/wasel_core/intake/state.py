@@ -642,6 +642,9 @@ class Intake:
                         parcel_answer_contexts=self._parcel_answer_contexts(change.evidence)
                         if change.field == "parcel_service"
                         else (),
+                        normalize_phone=lambda written, field=change.field: self.normalize(
+                            field, written
+                        ),
                     )
                     if change.field in ("original_address", "clarified_address"):
                         normalized = address_text(normalized)

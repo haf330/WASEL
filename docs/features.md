@@ -274,6 +274,10 @@ remain supported; unprefixed numbers still require a known region. The fallback
 does not infer a country from the address, expand to formatted/Unicode bare foreign
 inputs, or change raw source/evidence text.
 
+Since 2026-12-02 the order chat also checks that a saved phone is a number the merchant
+actually wrote in the quoted words; a changed digit holds the field before any summary (see
+[intake-grounding.md](intake-grounding.md#phones--2026-12-02)).
+
 Phone and customer requirements remain provisional pending the company contract. A known currency default may come from deployment context; nonzero prices require a resolved currency. Zero prices can omit currency. Use strings or `Decimal` for fractional monetary and weight values; binary floating-point inputs are rejected to avoid precision loss.
 
 Draft snapshots are immutable and reject unknown fields. Source references identify conversation/request records. Synthetic operation memory and submission journals can now retain those records separately, as described below. The caller must authenticate and authorize merchant/staff context before constructing records. Confirmation/submission record validation is implemented below; full intake conversations, edit history, live-verified address reasoning and routing, incomplete-input collection, batch workflows, receipt calculations, real API submission, and external integrations are not implemented. Synthetic persistence and transient complete batch inputs are implemented. WASEL is not ready for production use.

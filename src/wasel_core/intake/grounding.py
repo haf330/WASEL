@@ -389,8 +389,66 @@ def address_text(value):
     return rest or value
 
 
-def grounded_value(field, value, sources, *, currency=None, parcel_answer_contexts=()):
-    """Return an attributed value or an existing reducer-compatible ValueError."""
+PHONE_FIELDS = ("customer_phone", "alternative_phone")
+# A written phone: digits with the separators merchants use between digit groups.
+_PHONE_RUN = re.compile(r"\+?\d[\d\s().\-/]*")
+
+
+def _written_phones(quote, normalize):
+    """Every number the quote writes, normalized like the proposal. A run of digit groups
+    ("03 123 456 20$") is tried at each group boundary, never by splitting a group, so an
+    adjacent number cannot be borrowed and a changed digit cannot match."""
+    numbers = set()
+    for run in _PHONE_RUN.finditer(quote.translate(_DIGITS)):
+        groups = re.findall(r"\d+", run.group())[:20]
+        for first in range(len(groups)):
+            for last in range(first + 1, len(groups) + 1):
+                written = "+" * (run.group().startswith("+") and first == 0)
+                try:
+                    numbers.add(normalize(written + "".join(groups[first:last])))
+                except ValueError:
+                    continue
+    return numbers
+
+
+def _grounded_phone(field, value, sources, normalize):
+    """Intake review, 2026-12-02 (owner: "Yes, build it"): a quote proved that the merchant
+    wrote a number, not that the proposal copied it. The proposed phone must equal, after the
+    same normalization, a number written in one cited quote; otherwise the field is held."""
+    if value is None:
+        return value
+    written = set()
+    for text, excerpt in sources:
+        start = text.find(excerpt)
+        while start >= 0:
+            end = start + len(excerpt)
+            if (start and excerpt[:1].isdigit() and text[start - 1].isdigit()) or (
+                end < len(text) and excerpt[-1:].isdigit() and text[end].isdigit()
+            ):
+                raise ValueError("Invalid evidence: excerpt cuts a word or numeric token.")
+            start = text.find(excerpt, start + 1)
+        record = _structured(excerpt)
+        quote = excerpt if record is None else record.get(field)
+        if isinstance(quote, str):
+            written |= _written_phones(quote, normalize)
+    if value not in written:
+        raise ValueError(
+            f"Invalid evidence: proposed {field} differs from the number in its cited quote."
+        )
+    return value
+
+
+def grounded_value(
+    field, value, sources, *, currency=None, parcel_answer_contexts=(), normalize_phone=None
+):
+    """Return an attributed value or an existing reducer-compatible ValueError.
+
+    `normalize_phone` is required for phone fields: it is the same normalization the
+    proposed value went through."""
+    if field in PHONE_FIELDS:
+        if normalize_phone is None:
+            raise TypeError("Phone grounding needs the proposal's phone normalization.")
+        return _grounded_phone(field, value, sources, normalize_phone)
     if field not in {"order_price", "fragile", "parcel_service", "weight_kg", *_INSTRUCTION_FIELDS}:
         return value
     amounts, currencies = [], set()

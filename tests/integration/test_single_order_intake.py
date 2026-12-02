@@ -488,7 +488,8 @@ def test_invalid_correction_keeps_reference_value_but_gates_old_approval(flow):
     assert flow.review().confirmation is None
     with pytest.raises(ReviewRefused):
         flow.confirmation_evidence()
-    apply(flow, changes=[("customer_phone", old, "correction")])
+    # The repair must cite a message that writes the number (phone quote check, 2026-12-02).
+    apply(flow, text=old, changes=[("customer_phone", old, "correction")])
     assert flow.review().summary and flow.review().confirmation is None
     assert len(flow.messaging.messages) == 2
 

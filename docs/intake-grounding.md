@@ -155,6 +155,23 @@ delivery note says `السعر النهائي 21$` now blocks intake. The saniti
 labels that case's supplied-context measurement separately from its preserved
 historical citation-only observation.
 
+## Phones — 2026-12-02
+
+Before this change a phone quote proved only that the merchant wrote some number: a proposal
+could cite `+1 (202) 555-0123` and save `+12025550132`, and with the semantic reviewer
+unavailable that summary could be approved (workspace intake review, 2026-12-02). Now
+`customer_phone` and `alternative_phone` must equal, after the same normalization the proposal
+went through, a number written in one cited quote. Punctuation, slashes, Arabic-Indic digits,
+local numbers with the account's phone region and `+`/`00` country prefixes still match
+(`03/123456`, `٠٣ ١٢٣ ٤٥٦`, `+961 3 123 456`). Digit groups in the quote may be joined
+(`03 123 456 20$` gives `+9613123456`), never split, so a neighbouring number cannot be
+borrowed. An excerpt that cuts a run of digits is refused. A mismatch is an ordinary field
+hold: the field is missing, no summary is shown, and a correction citing the written number
+repairs it. A structured record's phone field is compared the same way. This does not check
+that a number belongs to the customer, which of two written numbers is primary, or a number
+written in words (held). Offline tests; the 23 phone quotes from earlier live order chats all
+still match.
+
 ## Fragility and instruction negation
 
 The complete phrase recognizer supports `الطرد قابل للكسر`/`قابل للكسر`/`fragile` as true and
