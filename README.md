@@ -160,6 +160,7 @@ left out uses the Beirut defaults.
 uv run python -m wasel_runtime.evaluation list --stories quick --tries 3
 uv run python -m wasel_runtime.evaluation run --stories quick --tries 1 --live
 uv run python -m wasel_runtime.evaluation.rescore data/evaluation/<run folder>
+uv run python -m wasel_runtime.evaluation.rescore <run folder> --story-folder ../experiments/scorecard/fresh_held_out
 ```
 
 `list` and `rescore` (today's checks on a finished run) are free. `run --live` makes paid calls (about USD 0.01–0.02 per story try; four tries

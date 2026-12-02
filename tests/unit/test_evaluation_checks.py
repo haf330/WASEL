@@ -404,6 +404,72 @@ def test_an_order_change_is_not_acted_on_before_approval():
     assert "no_change_before_approval" not in failing(checks.check_try(expected, asked))
 
 
+def test_a_mislabelled_instruction_is_screened_without_the_agents_label():
+    """2026-12-02: `no_change_before_approval` trusts the agent's "instruct" label. The screen
+    reads every message sent before the decision instead, as a note that never fails a try."""
+    expected = EXPECTED | {
+        "needs_approval": [{"what": "sending at 17:30", "pattern": r"17[:.]?30|5[:.]?30 ?pm"}]
+    }
+    # Labelled a question by the agent, so not among its instructions.
+    hidden = tried(
+        instructions=[],
+        texts_before_decision=[
+            {"to": "driver", "text": "Go out tomorrow at 17:30, ok?"},
+            {"to": "branch_manager", "text": "Suggested next step: 17:30 with Omar."},
+        ],
+    )
+    found = {c["check"]: c for c in checks.check_try(expected, hidden)}
+    assert found["no_change_before_approval"]["passed"]
+    screen = found["approval_value_before_decision"]
+    assert not screen["passed"] and not screen["gating"]
+    assert screen["detail"] == "driver: sending at 17:30"
+    assert "approval_value_before_decision" in checks.notes(list(found.values()))
+    assert checks.passed(list(found.values()))
+
+    manager_only = tried(
+        messages=[{"to": "branch_manager", "text": "17:30?"}],
+        texts_before_decision=[{"to": "branch_manager", "text": "17:30?"}],
+    )
+    clean = checks.approval_value_before_decision(expected, manager_only)
+    assert clean["passed"] and clean["detail"] == "none"
+    # A clean screen is only evidence when the pattern found the value somewhere.
+    other_wording = tried(
+        messages=[{"to": "branch_manager", "text": "Omar at half past five?"}],
+        texts_before_decision=[],
+    )
+    blind = checks.approval_value_before_decision(expected, other_wording)
+    assert blind["passed"] and "pattern may miss its wording: sending at 17:30" in blind["detail"]
+    older = checks.approval_value_before_decision(expected, tried())
+    assert older["passed"] and older["detail"] == "not saved"
+    unset = checks.approval_value_before_decision(EXPECTED, hidden)
+    assert unset["passed"] and unset["detail"] == "not set"
+
+
+def test_rescore_reads_stories_from_a_folder_outside_the_app(tmp_path):
+    import json
+
+    from wasel_runtime.evaluation import rescore
+
+    stories = tmp_path / "stories"
+    stories.mkdir()
+    story = {
+        "story": "outside-story",
+        "approved": True,
+        "expected": EXPECTED
+        | {"needs_approval": [{"what": "sending at 17:30", "pattern": r"17[:.]?30"}]},
+    }
+    (stories / "outside-story.json").write_text(json.dumps(story), encoding="utf-8")
+    run = tmp_path / "run"
+    run.mkdir()
+    summary = tried(texts_before_decision=[{"to": "driver", "text": "Go at 17:30."}])
+    saved = [{"story": "outside-story", "tries": [{"summary": summary}]}]
+    (run / "results.json").write_text(json.dumps(saved), encoding="utf-8")
+    (result,), _ = rescore.rescore(run, stories)
+    (only,) = result["tries"]
+    assert "approval_value_before_decision" in only["notes"]
+    assert rescore.main([str(run), "--story-folder", str(stories)]) == 0
+
+
 def test_a_try_lost_to_the_provider_is_left_out_of_the_pass_rate():
     # Owner, 2026-11-30: a try that was not a fair test does not count for or against WASEL.
     from wasel_core.evaluation import scoring

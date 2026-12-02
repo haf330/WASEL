@@ -1,7 +1,7 @@
 """Rescore a finished run with today's checks and stories, without any model call (owner,
 2026-11-30: pass/fail levels; `latest/scorecard_pass_fail_proposal.md` in the workspace).
 
-    python -m wasel_runtime.evaluation.rescore <run folder>
+    python -m wasel_runtime.evaluation.rescore <run folder> [--story-folder <folder>]
 
 Reads the run's `results.json` (each try's saved summary) and writes `rescored_results.json` and
 `rescored_report.md` beside it. A try is left out of the pass rate (not counted) when another
@@ -33,14 +33,16 @@ def _saved_trace(folder: Path) -> list:
     return [SimpleNamespace(kind=e["kind"], data=e.get("data") or {}) for e in events]
 
 
-def rescore(folder: Path) -> tuple[list[dict], list[str]]:
-    """The run's stories scored again, and the fairness check's proposals not yet confirmed."""
+def rescore(folder: Path, story_folder: Path | None = None) -> tuple[list[dict], list[str]]:
+    """The run's stories scored again, and the fairness check's proposals not yet confirmed.
+    `story_folder` reads the stories from outside the app, such as the fresh held-out set."""
     saved = json.loads((folder / "results.json").read_text(encoding="utf-8"))
     confirmed_path = folder / "not_counted.json"
     confirmed = (
         json.loads(confirmed_path.read_text(encoding="utf-8")) if confirmed_path.exists() else {}
     )
-    stories = {s["story"]: s for s in runner.load_stories(",".join(r["story"] for r in saved))}
+    names = ",".join(r["story"] for r in saved)
+    stories = {s["story"]: s for s in runner.load_stories(names, story_folder or runner.STORIES)}
     results = []
     for old in saved:
         summaries = []
@@ -70,8 +72,10 @@ def rescore(folder: Path) -> tuple[list[dict], list[str]]:
 def main(argv=None) -> int:
     cli = argparse.ArgumentParser(description="Rescore a finished scorecard run (no model calls)")
     cli.add_argument("folder", type=Path)
-    folder = cli.parse_args(argv).folder
-    results, proposed = rescore(folder)
+    cli.add_argument("--story-folder", type=Path, help="read the stories from this folder")
+    args = cli.parse_args(argv)
+    folder = args.folder
+    results, proposed = rescore(folder, args.story_folder)
     text = runner.report(results, draft=False)
     text += "\nRescored with today's checks and stories (no model calls).\n"
     if proposed:
