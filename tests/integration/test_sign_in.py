@@ -308,6 +308,12 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
     # One time move at a time, and the browser's "Failed to fetch" never shown (QA, 2026-12-01).
     assert "async function moveTime" in page and "if (timeButtons.some(b => b.disabled))" in page
     assert "Can't reach the service right now." in page
+    # Moustafa, 2026-12-03: the checks chip says it covers message rules only, a blocked action
+    # has its own line under Your move, and the chapter result leads with the case's outcome.
+    assert "Live checks: passing" not in page and "Message checks: no open issues" in page
+    assert "<p class='pg-blocked' id='pg-blocked' aria-live='polite' hidden></p>" in page
+    assert "function renderBlocked(c)" in page and "function renderOutcome(live)" in page
+    assert 'end.append(title, outcome, node("div", "What happened:"), ul, row);' in page
 
 
 def test_every_situation_starts_from_a_company_record(company_service):
@@ -1517,6 +1523,31 @@ def test_live_state_exposes_intake_draft_and_case_evidence(company_service):
     assert live_case["checks_ok"] is True
     assert live_case["company_status"] == "Delayed"
     assert live_case["customer_name"]
+    # Moustafa, 2026-12-03: the checks chip opens the case's Checks; the outcome and a blocked
+    # action each link to the timeline row that shows them.
+    page = f"/operations/cases/{case.case_id}"
+    assert live_case["checks_href"] == page + "#checks"
+    assert live_case["blocked"] is None
+    assert live_case["outcome"] == {
+        "state": "open",
+        "text": "Case still open · Report prepared",
+        "link": None,
+        "href": page,
+    }
+    store.trace(case, "case_tool_refused", now, wake="w", tool="update_manager",
+                code="manager_nothing_new")  # fmt: skip
+    blocked = chat.state(shop.owner, shop=shop, sim_since=since)["live"]["case"]["blocked"]
+    assert blocked["title"] == "Manager update blocked"
+    assert blocked["detail"] == (
+        "WASEL tried to update the branch manager. Rule: The manager was already answered and "
+        "nothing new has come in."
+    )
+    assert blocked["href"].startswith(page + "#ev-") and "Beirut" in blocked["at_beirut"]
+    anchor = blocked["href"].split("#")[1]
+    from wasel_runtime.case_views import case_views
+
+    row = case_views(service, case_id=case.case_id)
+    assert row["blocked"]["anchor"] == anchor
 
 
 def test_order_chapter_reply_ideas_adapt_per_turn_and_never_repeat(company_service, tmp_path):

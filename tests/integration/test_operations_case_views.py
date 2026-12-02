@@ -336,3 +336,100 @@ def test_the_case_page_keeps_the_sidebar_and_tells_the_story():
     shown = access.for_viewer(page, grader)
     assert "Staff actions" not in shown and "<form" not in shown
     assert "Timeline" in shown and "class='tl-filter'" in shown
+
+
+def _row(page: str, anchor: str) -> str:
+    start = page.index(f"id='{anchor}'")
+    return page[page.rindex("<li", 0, start) : page.index("</li>", start)]
+
+
+def test_blocked_actions_and_recovery_show_in_the_timeline_and_link_from_the_case(saved):
+    """Moustafa, 2026-12-03: refused tool calls, second-reader rejections, blocked checks and
+    the company record coming back were saved but missing from the timeline, so silence after
+    a reply could not be told from waiting. Each is a row with an id; the latest block that
+    nothing visible followed is offered with that id."""
+    at = NOW + timedelta(minutes=1)
+    trace = saved.store.trace
+    trace(saved.case, "case_wake_started", at, wake="w1", reason="reply", resumed=False)
+    for _ in range(2):
+        trace(saved.case, "case_tool_refused", at, wake="w1", tool="update_manager",
+              code="manager_nothing_new")  # fmt: skip
+    problems = [{"kind": "invented_fact", "quote": "tomorrow", "why": "Nobody said tomorrow."}]
+    trace(saved.case, "reader_rejected", at, wake="w1", tool="send_message",
+          draft="The parcel arrives tomorrow.", problems=problems)  # fmt: skip
+    trace(saved.case, "case_tool_done", at, wake="w1", tool="wake_me", result="{}")
+    row = case_views(saved.service, case_id=saved.case.case_id)
+    titles = [kind for _, kind, _ in row["events"]]
+    assert titles.count("Action blocked · Manager update") == 2
+    assert "Draft blocked by the second reader · Message" in titles
+    blocked = row["blocked"]
+    # Waiting is not visible to a player, so the rejection still explains the silence.
+    assert blocked["title"] == "Message blocked by the second reader"
+    assert blocked["detail"] == "WASEL tried to send a message. Not sent: Nobody said tomorrow."
+    page = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
+    rejected = _row(page, blocked["anchor"])
+    assert "class='ev alert' data-group='agent'" in rejected
+    assert "The parcel arrives tomorrow." in rejected and "[invented_fact]" in rejected
+    refused = page.split("Action blocked · Manager update")[1]
+    assert "The manager was already answered and nothing new has come in." in refused
+    assert "(manager_nothing_new)" in refused
+    ids = re.findall(r"<li class='ev [^']*' data-group='[a-z]+' id='(ev-[0-9a-f-]+)'", page)
+    assert len(ids) == len(row["events"]) == len(set(ids))  # two same-minute refusals differ
+
+    # A message that went out after the block is the visible outcome: nothing is offered.
+    trace(saved.case, "case_tool_done", at, wake="w1", tool="send_message", result="{}")
+    assert case_views(saved.service, case_id=saved.case.case_id)["blocked"] is None
+
+    # A blocked check while the company record is down, then the record coming back.
+    later = NOW + timedelta(hours=1)
+    trace(saved.case, "deadline_blocked", later, deadline="timeline_check")
+    row = case_views(saved.service, case_id=saved.case.case_id)
+    assert row["blocked"]["title"] == "Check postponed · company record unreachable"
+    assert row["events"][-1][1] == "Check postponed · company record unreachable"
+    trace(saved.case, "company_back", later + timedelta(minutes=5))
+    row = case_views(saved.service, case_id=saved.case.case_id)
+    assert row["blocked"] is None
+    assert row["events"][-1][1] == "Recovered · company record readable again"
+    page = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
+    assert "id='checks'" in page
+    recovered = page.split("Recovered · company record readable again")[0]
+    assert recovered[recovered.rindex("<li") :].startswith("<li class='ev agent'")
+
+
+def test_outcome_names_the_closing_company_step_or_the_handoff(saved):
+    """Moustafa, 2026-12-03: the playground's chapter result leads with what the records show,
+    linked to the row that shows it: the company step a case closed on, or its handoff."""
+    step = {"sequence": 3, "status": "Delivered", "occurred_at": NOW.isoformat()}
+    saved.store.trace(saved.case, "open_check", NOW, tool="order_steps", result={"steps": [step]})
+    row = case_views(saved.service, case_id=saved.case.case_id)
+    assert row["outcome"] == {
+        "state": "open",
+        "text": f"Case still open · {row['stage']}",
+        "anchor": None,
+        "link": None,
+    }
+    saved.store.close_case(
+        *saved.key, closed_by="case_agent", reason="company step 3: Delivered", at=NOW
+    )
+    row = case_views(saved.service, case_id=saved.case.case_id)
+    outcome = row["outcome"]
+    assert outcome["text"] == "Case closed on company step 3 · Delivered"
+    assert outcome["link"] == "View company step"
+    page = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
+    assert "<strong>Company step</strong>" in _row(page, outcome["anchor"])
+    assert row["blocked"] is None  # a closed case offers no blocked action
+
+    handed = saved.opened("ORDER-2")
+    saved.store.flag_case(
+        "shop", handed.case_id, reason="The driver and merchant disagree on the address.", at=NOW
+    )
+    row = case_views(saved.service, case_id=handed.case_id)
+    outcome = row["outcome"]
+    assert outcome["text"] == "Handed to staff · The driver and merchant disagree on the address."
+    assert outcome["link"] == "View handoff"
+    page = saved.client.get(f"/operations/cases/{handed.case_id}").text
+    assert "<strong>Flag</strong>" in _row(page, outcome["anchor"])
+    stuck = saved.opened("ORDER-3")
+    saved.store.flag_case("shop", stuck.case_id, reason="company_unreachable", at=NOW)
+    outcome = case_views(saved.service, case_id=stuck.case_id)["outcome"]
+    assert outcome["text"] == "Needs a person · Company unreachable"

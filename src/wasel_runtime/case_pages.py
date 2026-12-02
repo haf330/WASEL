@@ -7,6 +7,7 @@ from html import escape
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from wasel_runtime.case_views import event_anchors
 from wasel_runtime.icons import icon
 from wasel_runtime.ratings import MARK_READS, MARKS, PROBLEMS
 
@@ -243,6 +244,9 @@ border-top-left-radius:4px}
 .timeline .staff .mark{background:#f1e4cf;color:#644023;box-shadow:none}
 .timeline .milestone .mark{background:var(--primary);color:var(--paper);box-shadow:none}
 .timeline .closed .mark{background:var(--green)}
+.timeline .ev{scroll-margin-top:3rem}
+.timeline .ev:target{display:grid!important;background:var(--accent-soft);border-radius:12px}
+.checks{scroll-margin-top:1rem}.checks:target{box-shadow:0 0 0 3px var(--accent-soft)}
 .tl[data-show='messages'] .ev:not([data-group='messages'],[data-group='milestone']),
 .tl[data-show='company'] .ev:not([data-group='company'],[data-group='milestone']),
 .tl[data-show='agent'] .ev:not([data-group='agent'],[data-group='milestone']){display:none}
@@ -642,7 +646,7 @@ def _checks(checked):
     case, with each message that broke a rule."""
     if checked is None:
         return ""
-    parts = ["<section class='card checks' aria-labelledby='checks-title'>"
+    parts = ["<section class='card checks' id='checks' aria-labelledby='checks-title'>"
              "<h2 id='checks-title'>Checks</h2>"]  # fmt: skip
     if not checked["broken"]:
         parts.append(
@@ -990,6 +994,20 @@ TIMELINE_GROUPS = (
 )
 
 
+# Timeline rows that show something stopped: a handoff, a refused or blocked action, a held
+# draft, a failed wake or a postponed check (blocked actions shown 2026-12-03).
+ALERTS = (
+    "Handoff",
+    "Action refused",
+    "Action blocked",
+    "Draft blocked",
+    "Draft held",
+    "Wake failed",
+    "Check postponed",
+    "Missed check",
+)
+
+
 def _look(kind: str) -> tuple[str, str, str]:
     """(filter group, look, icon) for a timeline entry, read from its saved kind label."""
     if kind.endswith("→ WASEL"):
@@ -1006,8 +1024,10 @@ def _look(kind: str) -> tuple[str, str, str]:
         return "milestone", "milestone closed", "circle-check"
     if "by staff" in kind or kind.startswith("Handed back"):
         return "agent", "staff", "hand"
-    if kind == "Flag" or kind.startswith(("Handoff", "Action refused", "Missed check")):
+    if kind == "Flag" or kind.startswith(ALERTS):
         return "agent", "alert", "triangle-alert"
+    if kind.startswith("Recovered"):
+        return "agent", "agent", "rotate-ccw"
     if kind.startswith("Manager"):
         return "agent", "decision", "flag"
     return "agent", "agent", "activity"
@@ -1030,7 +1050,7 @@ def _timeline(events) -> str:
     if not events:
         parts.append("<li class='day'><p class='empty'>Nothing recorded yet.</p></li>")
     day = None
-    for at, kind, text in events:
+    for (at, kind, text), anchor in zip(events, event_anchors(events), strict=True):
         local = at.astimezone(BEIRUT)
         if local.date() != day:
             if day is not None:
@@ -1040,7 +1060,8 @@ def _timeline(events) -> str:
         group, look, glyph = _look(kind)
         body = f"<p class='body' dir='auto'>{escape(text)}</p>" if text else ""
         parts.append(
-            f"<li class='ev {look}' data-group='{group}'><span class='mark'>{icon(glyph)}</span>"
+            f"<li class='ev {look}' data-group='{group}' id='{anchor}'>"
+            f"<span class='mark'>{icon(glyph)}</span>"
             f"<div><p class='head'><strong>{escape(kind)}</strong> <time "
             f"datetime='{at.isoformat()}' title='{_full(at)}'>{local.strftime('%H:%M')}</time>"
             f"</p>{body}</div></li>"

@@ -190,10 +190,11 @@ uv run pytest -q tests/integration/test_tools_state_interface.py
   maps `step_cap` to `"stalled"` (`plug.py:28`) so `CaseCoordinator` flags `"Agent stalled"`
   on the first capped wake (`agent.py:1560`). Both behaviors are now documented in
   [failure-matrix.md](failure-matrix.md) and tested.
-- **Post-recovery case-page timeline visibility:** `case_views.py` `_timeline` displays active
-  `case.flagged_at` and legacy investigator events, not `company_back`, `deadline_blocked`,
-  `case_tool_refused`, or `reader_rejected` trace entries; once recovered, those audit events
-  remain in SQLite `coordination_trace` and spans rather than the case HTML timeline.
+- **Post-recovery case-page timeline visibility (fixed 2026-12-03):** the case timeline now
+  shows `case_tool_refused`, `reader_rejected`, `reader_failed`, `case_wake_failed`,
+  `wake_failed`, `deadline_blocked` and `company_back` from the saved trace
+  (`case_views.blocked_row`), so a recovered outage and each blocked action stay visible after
+  the flag clears. `_handover.open_questions` still reads only `open_asked`.
 - **In-process `TestChat._typed`:** Human-typed playground lines live in memory and reset on
   service restart, while WASEL's messages persist in `LocalChannel` SQLite.
 - **Offline transport boundary:** External OpenRouter and `ContractCompany` HTTP boundaries were

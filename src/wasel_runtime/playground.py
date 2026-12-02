@@ -608,6 +608,19 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
                 details = {}
     checks = summary.get("checks") or {}
     open_reasons = checks.get("open_reasons") or []
+    page = f"/operations/cases/{summary['id']}"
+    blocked = summary.get("blocked")
+    if blocked:
+        blocked = {
+            "title": blocked["title"],
+            "detail": blocked["detail"],
+            "at_beirut": f"{blocked['at'].astimezone(BEIRUT):%d %b %H:%M} Beirut",
+            "href": f"{page}#{blocked['anchor']}",
+        }
+    outcome = dict(summary.get("outcome") or {})
+    if outcome:
+        anchor = outcome.pop("anchor", None)
+        outcome["href"] = f"{page}#{anchor}" if anchor else page
     return {
         "id": summary["id"],
         "order": short(order_number),
@@ -627,8 +640,13 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         "flag_reason": summary.get("flag_reason"),
         "closure_reason": case_payload.get("closure_reason"),
         "cost_usd": summary.get("cost_usd"),
+        # Only the message rules: none waiting for review. Not whether the case went well
+        # (Moustafa, 2026-12-03); `outcome` says what happened to the case.
         "checks_ok": not open_reasons,
         "checks_issues": [b["reads"] for b in open_reasons],
+        "checks_href": f"{page}#checks",
+        "blocked": blocked,
+        "outcome": outcome or None,
         "company_status": company_status,
         "company_reason": company_reason,
         "customer_name": details.get("customer_name"),

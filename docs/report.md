@@ -328,9 +328,11 @@ excerpts, state scopes, and real-interface verification matrix.
   malformed reader JSON, mid-wake company outages, malformed company HTTP payloads, stale staff
   actions/CSRF tokens, malformed webhook/playground requests, and first-wake `step_cap`
   (`agent_stalled`). Known limits: coordinator mode flags `agent_stalled` on the first capped wake
-  (`plug.py:28` + `agent.py:1560`), recovered case-agent trace events (`company_back`,
-  `reader_rejected`) stay in SQLite traces rather than the case HTML timeline, and HTTP
-  transports use `MockTransport`/simulator rather than a live Talabetak endpoint.
+  (`plug.py:28` + `agent.py:1560`), and HTTP
+  transports use `MockTransport`/simulator rather than a live Talabetak endpoint. Since
+  2026-12-03 the case timeline also shows recovered and blocked case-agent trace events
+  (`company_back`, `case_tool_refused`, `reader_rejected`); before that they stayed in SQLite
+  traces only.
 
 ## 7. Traces and diagnosis
 

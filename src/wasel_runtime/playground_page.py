@@ -79,6 +79,13 @@ max-width:100%;overflow-wrap:anywhere}
 .pg-asked{margin:0;padding:6px 10px;border-left:3px solid var(--lo);font-size:13px;
 color:var(--muted);overflow-wrap:anywhere}
 .pg-asked:empty{display:none}
+a.pg-chip{text-decoration:none}a.pg-chip:hover{text-decoration:underline}
+.pg-blocked{margin:0;padding:8px 12px;border-radius:12px;background:var(--red-soft);
+color:#812e23;font-size:13.5px;overflow-wrap:anywhere}
+.pg-blocked[hidden]{display:none}
+.pg-blocked a,.pg-outcome a{font-weight:750;white-space:nowrap;color:inherit}
+.pg-outcome{margin:0 0 8px;font-size:15px}
+.pg-outcome:empty{display:none}
 .pg-ideas{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pg-ideas:empty{display:none}
 .pg-ideas .lbl{flex-basis:100%;font-size:12.5px;color:var(--muted)}
@@ -598,6 +605,7 @@ def render(
         "<h2 id='pg-move-title'>Your move</h2><div class='line'>"
         f"<span class='pg-avatar' id='pg-avatar'>{icon('circle-help')}</span>"
         "<p class='pg-guide' id='pg-guide' aria-live='polite'>Loading your move…</p></div>"
+        "<p class='pg-blocked' id='pg-blocked' aria-live='polite' hidden></p>"
         "<div class='pg-evidence' id='pg-evidence'></div>"
         "<p class='pg-brief' id='pg-brief'></p>"
         "<p class='pg-asked' id='pg-asked'></p>"
@@ -1127,9 +1135,14 @@ function renderEvidence(live, chapterKey) {
       const due = c.next_check_hours != null ? " (in " + c.next_check_hours + " h)" : "";
       box.append(node("span", "Next check: " + c.next_check_beirut + due, "pg-chip"));
     }
-    box.append(node("span", c.checks_ok ? "Live checks: passing"
-      : "Rule check: " + (c.checks_issues || []).join(", "),
-      "pg-chip " + (c.checks_ok ? "ok" : "bad")));
+    // Only WASEL's message rules, not whether the case went well (Moustafa, 2026-12-03).
+    const checks = node("a", c.checks_ok ? "Message checks: no open issues"
+      : "Message checks: " + (c.checks_issues || []).join(", "),
+      "pg-chip " + (c.checks_ok ? "ok" : "bad"));
+    checks.href = c.checks_href || "/operations/cases/" + c.id + "#checks";
+    checks.target = "_blank";
+    checks.title = "WASEL's message rules only. What happened to the case is in its timeline.";
+    box.append(checks);
     if (c.cost_usd) {
       const n = Number(c.cost_usd);
       const formatted = Number.isFinite(n)
@@ -1247,6 +1260,8 @@ function journey(changed) {
     guide.classList.remove("swap"); void guide.offsetWidth; guide.classList.add("swap");
   }
   renderEvidence(chapter ? live : null, J.chapter);
+  renderBlocked(chapter && J.chapter !== "order" && !thinking ? c : null);
+  if (!$("pg-end").hidden) renderOutcome(live);
   const asked = $("pg-asked");
   const lastMsg = playing && role && d ? lastAgentText(d.msgs[role]) : "";
   const excerpt = lastMsg.replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1").replace(/\\s+/g, " ").trim();
@@ -1342,6 +1357,32 @@ function journey(changed) {
     : count + " of " + CARDS.length + " chapters done")
     + (tried ? " · " + tried + " of " + SITS.length + " situations" : "");
 }
+function renderBlocked(c) {
+  // The latest action a rule blocked, or a check that could not run, when nothing the player
+  // can see happened since (Moustafa, 2026-12-03). Saved records only; no model call.
+  const box = $("pg-blocked"), b = c && c.blocked;
+  const key = b ? JSON.stringify(b) : "";
+  if (box.dataset.key === key) return;
+  box.dataset.key = key; box.textContent = ""; box.hidden = !b;
+  if (!b) return;
+  const a = node("a", "View event ↗"); a.href = b.href; a.target = "_blank";
+  box.append(node("b", b.title + "."), " " + b.detail + " ", a);
+}
+function renderOutcome(live) {
+  // The chapter result leads with what the case's records show, before message counts.
+  const box = $("pg-outcome");
+  if (!box) return;
+  const c = live && live.case, o = c && c.id === (J.result && J.result.caseID) && c.outcome;
+  const key = o ? JSON.stringify(o) : "";
+  if (box.dataset.key === key) return;
+  box.dataset.key = key; box.textContent = "";
+  if (!o) return;
+  box.append(node("b", o.text.replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1")));
+  if (o.link) {
+    const a = node("a", o.link + " ↗"); a.href = o.href; a.target = "_blank";
+    box.append(" · ", a);
+  } else if (o.state === "open") box.append(" · no recorded outcome yet");
+}
 function chapterResult(d) {
   // A chapter that ended in a case counts only that case's messages, not an order chat that
   // happened meanwhile (owner, 2026-11-30).
@@ -1380,8 +1421,10 @@ function ending({items, caseID}, animate) {
     const a = node("a", "Open the case"); a.href = "/operations/cases/" + caseID;
     a.target = "_blank"; row.append(a);
   }
-  end.append(title, node("div", "What happened:"), ul, row);
+  const outcome = node("p", "", "pg-outcome"); outcome.id = "pg-outcome";
+  end.append(title, outcome, node("div", "What happened:"), ul, row);
   end.hidden = false; end.classList.remove("in");
+  renderOutcome(view && view.live);
   if (animate) { void end.offsetWidth; end.classList.add("in"); }
 }
 function status(message, wrong) {

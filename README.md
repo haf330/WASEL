@@ -71,6 +71,10 @@ The **Playground** (in the Operations menu, `/operations/playground`) is the eas
 The case agent handles delivery coordination in the hosted grader playground.
 When you return to the playground in the same browser, **Your move** resumes your chapter
 and shows the latest turn. Use **Start fresh** to begin a clean play.
+If WASEL goes quiet because a rule blocked what it tried (for example a repeated manager
+update), **Your move** says so and links to that row of the case timeline. **Message checks:
+no open issues** covers only WASEL's message rules; a finished chapter's result starts with
+what the case's records show (such as the company step it closed on, or the handoff reason).
 
 To present the **case agent locally**, set up `.env` as in the browser demo above, then run
 this command from the app repository:

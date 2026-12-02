@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from contextlib import closing, nullcontext
 from datetime import datetime
 from decimal import Decimal
+from hashlib import sha1
 from urllib.parse import urlsplit
 
 from wasel_core.coordination.timing import BEIRUT
@@ -18,6 +19,7 @@ from wasel_core.domain.coordination import (
     InboundMessage,
     ProposalState,
 )
+from wasel_core.failures import REFUSAL_CODES
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_runtime import case_actions, controls, live_checks, ratings
 from wasel_runtime.tracing import LANGFUSE_EU
@@ -308,7 +310,183 @@ def _handover(row, events, hold, trace, messages, proposals):
     }
 
 
-def _timeline(store, case, roles, trace, proposals, deliveries):
+# What the case agent tried, by tool, for refused actions in the timeline and the playground
+# (Moustafa, 2026-12-03: show what WASEL tried when a rule blocked it). Read from saved trace
+# events only; nothing here changes what the agent does.
+ACTIONS = {
+    "send_message": ("Message", "send a message"),
+    "report_plan": ("Report to the manager", "send a report to the branch manager"),
+    "update_manager": ("Manager update", "update the branch manager"),
+    "record_decision": ("Recording the decision", "record the manager's decision"),
+    "watch_promise": ("Watching a promise", "watch a promised step"),
+    "wake_me": ("Next check", "set its next check"),
+    "hand_to_staff": ("Handoff to staff", "hand the case to staff"),
+    "close_case": ("Closing the case", "close the case"),
+    "record_fact": ("Recording a fact", "record a fact"),
+    "write_note": ("Note", "write a note"),
+}
+# Trace kinds that show an action blocked or a check that could not run.
+BLOCKED = (
+    "case_tool_refused",
+    "reader_rejected",
+    "reader_failed",
+    "case_wake_failed",
+    "wake_failed",
+    "deadline_blocked",
+)
+# Successful tool calls a player can see: a message, a close or a handoff.
+SEEN_TOOLS = ("send_message", "report_plan", "update_manager", "close_case", "hand_to_staff")
+COMPANY_READ = "company_read_failed"
+
+
+def action_words(tool) -> tuple[str, str]:
+    """(short name, what WASEL tried to do) for a case agent tool."""
+    name = str(tool or "action")
+    return ACTIONS.get(name, (label(name), "use " + label(name).lower()))
+
+
+def blocked_row(event) -> tuple[str, str] | None:
+    """(kind, text) of a timeline row for a refused tool call, a blocked or failed check, or the
+    company record coming back; None for any other trace event."""
+    kind, data = event.kind, event.data
+    if kind == "case_tool_refused":
+        code = str(data.get("code", ""))
+        rule = REFUSAL_CODES.get(code, label(code))
+        return f"Action blocked · {action_words(data.get('tool'))[0]}", f"{rule} ({code})"
+    if kind == "reader_rejected":
+        found = "; ".join(
+            f"[{p.get('kind', 'problem')}] {p.get('why', '')}".strip()
+            for p in data.get("problems") or []
+        )
+        text = f"Not sent. Draft: {data.get('draft', '')}".strip()
+        if found:
+            text += f"\nFound: {found}"
+        return f"Draft blocked by the second reader · {action_words(data.get('tool'))[0]}", text
+    if kind == "reader_failed":
+        return (
+            f"Draft held · {action_words(data.get('tool'))[0]}",
+            "The second reader could not be reached; nothing was sent.",
+        )
+    if kind == "case_wake_failed":
+        error = str(data.get("error", "error"))
+        if error == COMPANY_READ:
+            return "Wake failed · company record unreachable", "Nothing was sent."
+        return "Wake failed", f"{label(error)}. Nothing more was done in this wake."
+    if kind == "wake_failed":
+        attempt = data.get("attempt")
+        again = f" Trying again (attempt {attempt})." if attempt else ""
+        if data.get("code") == COMPANY_READ:
+            return "Wake failed · company record unreachable", "Nothing was sent." + again
+        return "Wake failed", label(data.get("code", "failed")) + "." + again
+    if kind == "deadline_blocked":
+        return (
+            "Check postponed · company record unreachable",
+            f"{label(data.get('deadline', 'check'))} waits until the company record can be read.",
+        )
+    if kind == "company_back":
+        return (
+            "Recovered · company record readable again",
+            "The agent carries on from what the record now shows.",
+        )
+    return None
+
+
+def event_anchors(events) -> list[str]:
+    """A stable id for each timeline row, from its time, kind and text, so a link from the
+    playground still finds the row after newer rows arrive."""
+    seen = Counter()
+    anchors = []
+    for at, kind, text in events:
+        base = "ev-" + sha1(f"{at.isoformat()}|{kind}|{text}".encode()).hexdigest()[:10]
+        seen[base] += 1
+        anchors.append(base if seen[base] == 1 else f"{base}-{seen[base]}")
+    return anchors
+
+
+def latest_blocked(trace) -> int | None:
+    """Index in `trace` of the latest blocked action or failed check that nothing visible
+    followed: no message sent, close or handoff, no company record back, and no new wake."""
+    latest = None
+    for index, event in enumerate(trace):
+        if event.kind in BLOCKED:
+            latest = index
+        elif event.kind in ("case_wake_started", "company_back") or (
+            event.kind == "case_tool_done" and event.data.get("tool") in SEEN_TOOLS
+        ):
+            latest = None
+    return latest
+
+
+def _blocked(case, trace, marks, anchors) -> dict | None:
+    """For the playground's Your move: the latest blocked action or failed check on an open
+    case, when nothing a player can see has happened since, with its timeline row."""
+    index = latest_blocked(trace) if case.is_open else None
+    row = marks.get(("trace", index)) if index is not None else None
+    if row is None:
+        return None
+    event = trace[index]
+    name, tried = action_words(event.data.get("tool"))
+    if event.kind == "case_tool_refused":
+        code = str(event.data.get("code", ""))
+        title = f"{name} blocked"
+        detail = f"WASEL tried to {tried}. Rule: {REFUSAL_CODES.get(code, label(code))}"
+    elif event.kind == "reader_rejected":
+        why = " ".join(str(p.get("why", "")) for p in event.data.get("problems") or [])
+        title = f"{name} blocked by the second reader"
+        detail = f"WASEL tried to {tried}. Not sent: {why}".strip()
+    elif event.kind == "reader_failed":
+        title = f"{name} held"
+        detail = f"WASEL tried to {tried}, but the second reader could not be reached."
+    else:
+        title, detail = row[1], row[2]
+    return {
+        "title": title,
+        "detail": detail,
+        "at": row[0],
+        "anchor": anchors[id(row)],
+    }
+
+
+def _outcome(case, summary, marks, anchors) -> dict:
+    """What actually happened to the case, as its records show it, with the row to open."""
+
+    def linked(state, text, key, link):
+        row = marks.get(key)
+        return {
+            "state": state,
+            "text": text,
+            "anchor": anchors[id(row)] if row else None,
+            "link": link if row else None,
+        }
+
+    if not case.is_open:
+        reason = case.closure_reason or "no reason recorded"
+        step = re.fullmatch(r"company step (\d+): (.+)", reason)
+        if step:
+            text = f"Case closed on company step {step[1]} · {step[2]}"
+            if ("step", int(step[1])) in marks:
+                return linked("closed", text, ("step", int(step[1])), "View company step")
+            return linked("closed", text, "closed", "View closure")
+        return linked("closed", f"Case closed · {reason}", "closed", "View closure")
+    if case.flagged_at:
+        chip, words = flag_text(case.flag_reason)
+        if words:
+            return linked("staff", f"Handed to staff · {words}", "flag", "View handoff")
+        return linked("staff", f"Needs a person · {chip}", "flag", "View flag")
+    if summary.get("held"):
+        return {"state": "staff", "text": "Held by staff", "anchor": None, "link": None}
+    return {
+        "state": "open",
+        "text": f"Case still open · {summary['stage']}",
+        "anchor": None,
+        "link": None,
+    }
+
+
+def _timeline(store, case, roles, trace, proposals, deliveries, marks=None):
+    """The case's events, oldest first. `marks`, when given, is filled with the rows the
+    playground links to: ("trace", index), ("step", sequence), "closed" and "flag"."""
+    marks = {} if marks is None else marks
     key = (case.merchant_id, case.case_id)
     events = []
     seen_steps = set()
@@ -318,8 +496,11 @@ def _timeline(store, case, roles, trace, proposals, deliveries):
         if e.kind in ("staff_sent", "staff_resent_report")
     }
 
-    def add(at, kind, text):
-        events.append((at, kind, text))
+    def add(at, kind, text, mark=None):
+        row = (at, kind, text)
+        events.append(row)
+        if mark is not None:
+            marks[mark] = row
 
     def company_step(step, fallback):
         sequence = step.get("sequence")
@@ -334,7 +515,7 @@ def _timeline(store, case, roles, trace, proposals, deliveries):
             holder.get("display_name") or holder.get("reference"),
         ]
         at = datetime.fromisoformat(step["occurred_at"]) if step.get("occurred_at") else fallback
-        add(at, "Company step", " · ".join(str(p) for p in parts if p))
+        add(at, "Company step", " · ".join(str(p) for p in parts if p), ("step", sequence))
 
     add(case.opened_at, "Case opened", label(case.trigger))
     for trigger in store.case_triggers(*key):
@@ -372,9 +553,12 @@ def _timeline(store, case, roles, trace, proposals, deliveries):
                 "Manager decision · " + label(proposal.state) + how,
                 proposal.decision_words,
             )
-    for event in trace:
+    for index, event in enumerate(trace):
         kind, data, at = event.kind, event.data, event.recorded_at
-        if kind == "open_step":
+        row = blocked_row(event)
+        if row is not None:
+            add(at, *row, ("trace", index))
+        elif kind == "open_step":
             step = data.get("step", {})
             action = label(step.get("next", "Decision"))
             if step.get("next") == "ask":
@@ -405,9 +589,9 @@ def _timeline(store, case, roles, trace, proposals, deliveries):
         elif kind == "staff_decision_read" and data.get("read"):
             add(at, "Agent read the recorded decision", label(data["read"]))
     if case.flagged_at:
-        add(case.flagged_at, "Flag", label(case.flag_reason or "Staff review"))
+        add(case.flagged_at, "Flag", label(case.flag_reason or "Staff review"), "flag")
     if case.closed_at:
-        add(case.closed_at, "Case closed", case.closure_reason)
+        add(case.closed_at, "Case closed", case.closure_reason, "closed")
     return sorted(events, key=lambda event: event[0])
 
 
@@ -580,7 +764,9 @@ def case_views(service, *, case_id=None, unsent=None):
                 summary["flags"].append(f"Message broke a rule: {reads}")
                 summary["needs_you"] = True
             if case_id is not None:
-                events = _timeline(store, case, roles, trace, proposals, case_deliveries)
+                marks = {}
+                events = _timeline(store, case, roles, trace, proposals, case_deliveries, marks)
+                anchors = dict(zip(map(id, events), event_anchors(events), strict=True))
                 messages = store.case_messages(*key)
                 pending = proposals[-1] if proposals and proposals[-1].state == "pending" else None
                 return summary | {
@@ -602,6 +788,8 @@ def case_views(service, *, case_id=None, unsent=None):
                     "report_sent": pending is not None
                     and case_actions._report_thread(store, case, pending) is not None,
                     "agent_off": off if case.is_open else None,
+                    "blocked": _blocked(case, trace, marks, anchors),
+                    "outcome": _outcome(case, summary, marks, anchors),
                 }
             rows.append(summary)
     if case_id is not None:

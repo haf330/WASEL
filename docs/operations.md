@@ -315,7 +315,18 @@ next. Three one-click stories (an order; a late parcel; a cancel the company ref
 simulator clock, Start fresh, the shop's orders, and "What happened in your shop": orders,
 company steps, refused cancels and the agent's cases (opened, needs a person, closed) with a
 link to each case. It uses the test
-chat's endpoints, so the service needs the test chat; without it the page says so. Sign-in,
+chat's endpoints, so the service needs the test chat; without it the page says so.
+
+Blocked actions and outcomes (Moustafa, 2026-12-03; saved records only, no model call, no
+change to the agent). **Your move** shows the latest action a rule blocked, or a check that
+could not run, when nothing a player can see followed it: no message sent, close or handoff, no
+company record back and no new wake. For example: "Manager update blocked. WASEL tried to update
+the branch manager. Rule: The manager was already answered and nothing new has come in." Its
+**View event** link opens that row of the case timeline. The chip **Message checks: no open
+issues** covers only the message rules that wait for review, and opens the case's Checks. A
+finished chapter's result first says what the case's records show, with a link to the row:
+"Case closed on company step 3 · Delivered" (**View company step**), "Handed to staff · …"
+(**View handoff**), "Needs a person · …" or "Case still open · …". Sign-in,
 grader roles and the shop pool are in [service.md](service.md#sign-in-and-the-playground-ga1ga4).
 
 ## The three evaluation pages
@@ -496,7 +507,13 @@ opened; **Behind the scenes** gives the model cost and the Langfuse trace links.
 has the staff actions, the checks, the timeline and the ratings. The timeline is oldest first,
 grouped by Beirut day; messages in and out are bubbles, company steps, agent decisions, manager
 decisions, flags and staff actions each have their own mark, and **All · Messages · Company steps
-· Agent and staff** filters it (the choice stays through live refreshes). The page's styles sit
+· Agent and staff** filters it (the choice stays through live refreshes). Under Agent and staff
+it also shows what the case agent tried and was stopped from doing, from the saved trace
+(2026-12-03): each refused tool call with its rule (`Action blocked · Manager update`), each
+draft the second reader rejected with the draft and the problems found, a draft held because the
+reader could not be reached, failed wakes, checks postponed while the company record could not
+be read, and the record coming back (`Recovered · company record readable again`). Each row has
+a stable id (`#ev-…`) that the playground links to, and the Checks section is `#checks`. The page's styles sit
 under its `<main>`, so the shared sidebar keeps its colours. A grader's copy has no staff actions
 part and no rating forms.
 
