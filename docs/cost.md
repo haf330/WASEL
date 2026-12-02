@@ -25,6 +25,11 @@ be run. Written 2026-11-30 for the course rubric (criterion 8), from recorded sc
 | `82fcb4e1` | `8f4a512` (12 steps a wake) | 11 | 28 of 33 | 0.78 | 0.028 | none |
 | `979bd33f` | `feae244` | 11 | 29 of 33 | 0.75 | 0.026 | none |
 
+Evaluation 2 (2026-12-02, the 10 fresh held-out stories, 3 tries each, 11 at once, case agent
+as at app `c8b45a3`): run cost USD 0.54 (agent 0.51, played people 0.03), 24 of 30 passed, so
+**USD 0.023 per successful task**, with no provider failures. Summed from the run's saved
+`results.json`; the grader's cost and the baselines are not included.
+
 Source: `latest/case_agent_tuning_run_2.md` in the workspace. One play costs about USD 0.02 to
 0.03.
 
