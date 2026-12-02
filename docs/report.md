@@ -397,6 +397,10 @@ Run files can contain held-out conversations and should stay out of the shared a
   Talabetak's answers.
 - The held-out sets are small (18 stories at evaluation 1, 10 fresh stories at evaluation 2);
   ranges are wide.
+- The hosted playground runs on one VM with SQLite databases on its own disk, which suits a few
+  graders. Real use needs a database server (for example PostgreSQL) and more than one copy of
+  the service; that move is planned work, not a setting, and was left until after the evaluation
+  so the measured version stays the hosted one ([hosting](hosting.md#why-one-vm-sqlite-and-one-service)).
 - How WASEL shares orders with Talabetak's existing customer service staff is undecided. Only a
   staff member pressing "take over" on WASEL's case page stops both from contacting the same
   driver about the same order. A better rule depends on Talabetak's messaging setup, which is not

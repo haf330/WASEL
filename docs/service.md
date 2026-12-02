@@ -612,6 +612,9 @@ default the fixture merchant), with no web entry: `/order`, `/pickup`, `/tap ID`
   `deploy/Caddyfile.example` is a TLS reverse-proxy template exposing only `/channel/events` and
   `/health` publicly; reach `/operations` on the host loopback or via SSH tunnel
   (`ssh -L 8780:127.0.0.1:8780 user@server`).
+- `deploy/azure/`: the hosted grader playground on one Azure VM (`compose.yml`, `Caddyfile`,
+  `cloud-init.yml`, `create-vm.sh`), updated with `scripts/deploy-azure.sh`; see
+  [hosting.md](hosting.md).
 
 ### VPS operations & recovery runbook (S2c)
 

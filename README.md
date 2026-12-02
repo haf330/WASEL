@@ -281,6 +281,8 @@ The temporary environment can be recreated with `uv sync --locked` if removed.
 - [docs/single-order-intake.md](docs/single-order-intake.md) and
   [docs/order-review.md](docs/order-review.md): the order chat.
 - [docs/service.md](docs/service.md): the running service, test chat and deployment.
+- [docs/hosting.md](docs/hosting.md): the hosted grader playground on an Azure VM, the
+  one-command update, and why it uses one VM, SQLite and one service for now.
 - [docs/operations.md](docs/operations.md): storage, the simulator, tracing, the scorecard,
   the three evaluation pages, monitoring, versions and releases, staff actions and ratings.
 - [docs/contracts.md](docs/contracts.md): the company-facing contracts and record examples.

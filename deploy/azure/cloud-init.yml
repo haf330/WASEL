@@ -1,0 +1,16 @@
+#cloud-config
+# First boot of the playground VM (docs/hosting.md): Docker from Ubuntu's own packages, a
+# swap file so the image build fits in 2 GB of memory, and automatic security updates.
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - unattended-upgrades
+swap:
+  filename: /swapfile
+  size: 2G
+runcmd:
+  - systemctl enable --now docker
+  - usermod -aG docker wasel
+  - mkdir -p /home/wasel/wasel
+  - chown wasel:wasel /home/wasel/wasel

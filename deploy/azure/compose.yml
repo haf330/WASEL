@@ -1,0 +1,60 @@
+# The hosted grader playground on one small VM (docs/hosting.md). Started by
+# scripts/deploy-azure.sh, which unpacks a committed version on the VM and runs:
+#   docker compose -p wasel --env-file ~/wasel/.env -f app/deploy/azure/compose.yml up -d --build
+# Secrets come from ~/wasel/.env on the VM, never from the repository.
+services:
+  wasel:
+    build:
+      context: ../..
+      target: runtime
+    restart: unless-stopped
+    init: true
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?Set OPENROUTER_API_KEY in ~/wasel/.env}
+      WASEL_CHANNEL_SECRET: ${WASEL_CHANNEL_SECRET:?Set WASEL_CHANNEL_SECRET (16+ chars) in ~/wasel/.env}
+      WASEL_SESSION_SECRET: ${WASEL_SESSION_SECRET:?Set WASEL_SESSION_SECRET (32+ chars) in ~/wasel/.env}
+      WASEL_STAFF_ACCOUNTS: ${WASEL_STAFF_ACCOUNTS:-}
+      WASEL_PUBLIC_HOSTS: ${WASEL_DOMAIN:?Set WASEL_DOMAIN in ~/wasel/.env}
+      WASEL_COMMIT: ${WASEL_COMMIT:-unknown}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+      WASEL_PORT: "8780"
+    command:
+      - python
+      - -m
+      - wasel_runtime
+      - --settings
+      - /app/deploy/playground.toml
+      - serve
+      - --auto-init
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8780"
+    # Only the web server below reaches the service; no port is opened on the VM.
+    expose:
+      - "8780"
+    volumes:
+      - wasel_data:/data
+
+  caddy:
+    # HTTPS with an automatic certificate for WASEL_DOMAIN (Azure's free *.cloudapp.azure.com name).
+    image: caddy:2.8.4
+    restart: unless-stopped
+    depends_on:
+      - wasel
+    environment:
+      WASEL_DOMAIN: ${WASEL_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  wasel_data:
+  caddy_data:
+  caddy_config:

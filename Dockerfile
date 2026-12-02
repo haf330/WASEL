@@ -19,6 +19,11 @@ RUN uv sync --locked --no-dev --no-install-project
 
 FROM base AS test
 
+# The release tests make throwaway git repositories, and several tests read files beside
+# the source tree (examples/, deploy/), so the test image keeps git and an editable install.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 RUN uv sync --locked --all-groups --no-install-project
 COPY src ./src
 COPY examples ./examples
@@ -26,7 +31,7 @@ COPY deploy ./deploy
 COPY scripts ./scripts
 COPY tests ./tests
 COPY Dockerfile .dockerignore docker-compose.yml ./
-RUN uv sync --locked --all-groups --no-editable
+RUN uv sync --locked --all-groups
 
 
 FROM base AS runtime

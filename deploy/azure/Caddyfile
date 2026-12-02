@@ -1,0 +1,6 @@
+# The hosted playground's front door (docs/hosting.md). Every page needs a WASEL sign-in
+# (deploy/playground.toml turns it on), so the whole site is served, over HTTPS only.
+{$WASEL_DOMAIN} {
+	encode gzip
+	reverse_proxy wasel:8780
+}
