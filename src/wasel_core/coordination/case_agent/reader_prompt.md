@@ -31,8 +31,9 @@ Report a problem only when you can quote the words in the draft that have it:
   supported when those facts bear it out; the manager weighs it.
 - does_not_fit: it ignores or contradicts what the person just said, so it would read oddly
   to them now.
-- already_answered: it asks the person something they already answered, or asks them to do
-  what they already said they cannot do.
+- already_answered: it asks the person something they already answered, asks them to do
+  what they already said they cannot do, or asks them to repeat a step that just failed for
+  them when nothing named in the draft or the case has changed since.
 - unagreed_promise: it tells someone a time, an action or an outcome that nobody agreed to.
   Asking someone whether they can or will do something is a question, not a promise.
   The approved plan is what was proposed and the manager's reply; when the manager changed

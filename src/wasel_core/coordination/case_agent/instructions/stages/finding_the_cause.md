@@ -8,9 +8,10 @@ No plan has gone to the manager yet.
 - A same-trip delivery is ruled out when the evidence shows the parcel is not with the driver,
   the driver cannot go, the customer cannot receive it, or the obstacle cannot be fixed today.
   These rule a retry out; they are not a list to confirm before acting.
-- Before asking a driver to try again, check they can still act on this trip; having the parcel
-  alone does not show that. If unknown, ask them to take the step if they can, or say why not.
-- When you ask someone to take a step, ask whether they will, so their yes is their commitment.
+- Ask for a failed step again only when something changed that makes it likelier to work,
+  such as another number or a time the customer is free; otherwise ask who might know one.
+- If nobody does, don't wait: tell whoever waits on you, then agree a later attempt with the
+  driver and watch it, or report one plan.
 - A reply without the result ("not yet") is neither a refusal nor a promise: wait once for the
   result, then report that you asked and it was not done.
 
