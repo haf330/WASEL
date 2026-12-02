@@ -124,27 +124,29 @@ color:var(--label)}
 .pg-note{display:flex;gap:.5rem;align-items:center;margin:8px 0 0;font-size:13.5px;
 color:var(--amber);font-weight:650}
 .pg-threads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.pg-thread{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
-display:flex;flex-direction:column;min-width:0;outline:2px solid transparent;
-transition:outline-color .3s;scroll-margin-block:18px}
+.pg-thread{background:var(--hi);border:1px solid var(--line);border-radius:var(--radius);
+box-shadow:0 3px 14px #203c320c;display:flex;flex-direction:column;min-width:0;
+outline:2px solid transparent;overflow:hidden;transition:outline-color .3s;scroll-margin-block:18px}
 .pg-thread.lit{outline-color:var(--accent)}
 html:not(.calm) .pg-thread.lit{animation:pg-glow 1.6s ease-in-out 2}
 @keyframes pg-glow{50%{box-shadow:var(--raised),0 0 0 6px #e8742f33}}
 @media (prefers-reduced-motion:reduce){.pg-thread.lit{animation:none!important}}
-.pg-thread header{display:flex;flex-wrap:wrap;gap:.25rem .5rem;align-items:center;
-padding:12px 16px 8px}
-.pg-thread header h2{margin:0;font-size:13px}
-.pg-thread header .who{color:var(--muted);font-size:13px;
-min-width:0;overflow-wrap:anywhere}
+.pg-thread header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:12px 14px}
+.pg-thread .pg-role-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;
+border-radius:11px;background:var(--green-soft);color:var(--green)}
+.pg-thread .pg-role{min-width:0;flex:1}
+.pg-thread header h2{margin:0;font-size:15px;line-height:1.3}
+.pg-thread header .who{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.pg-thread header .who:empty{display:none}
 .pg-company{margin:14px 0 0;color:var(--muted);font-size:13.5px}
 .pg-company strong{color:var(--ink);font-variant-numeric:tabular-nums}
-.pg-thread header .icon{color:var(--label)}
 .pg-thread .new{margin-left:auto;padding:0 .55rem;border-radius:999px;background:var(--accent);
 color:var(--ink);font-size:12px;font-weight:800;line-height:1.4rem}
 .pg-thread .new:empty{display:none}
 /* Chats grow with the window so an order summary fits (owner, 2026-12-02). */
-.pg-log{height:clamp(300px,50vh,460px);overflow-y:auto;padding:6px 14px 10px;display:flex;
-flex-direction:column;gap:8px;box-shadow:var(--inset);margin:0 10px;border-radius:14px}
+.pg-log{height:clamp(300px,50vh,460px);box-sizing:border-box;flex:1 0 auto;overflow-y:auto;
+padding:14px;display:flex;flex-direction:column;gap:9px;background:var(--paper);
+border-block:1px solid var(--line)}
 .pg-log:has(>.pg-empty:only-child){height:150px}
 html:not(.calm) .pg-log{transition:height .25s var(--ease)}
 html:not(.calm) .pg-msg.in{animation:pg-in .22s var(--ease) both}
@@ -153,27 +155,34 @@ html:not(.calm) .pg-events li.in{animation:pg-in .22s var(--ease) both}
 html:not(.calm) .pg-typing{animation:pg-in .22s var(--ease) both,
 pg-wait 1.6s ease-in-out .22s infinite alternate}
 @keyframes pg-wait{to{opacity:.55}}
-.pg-msg{max-width:88%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;
-overflow-wrap:anywhere;font-size:14px;unicode-bidi:plaintext}
-.pg-msg.wasel{align-self:flex-start;background:var(--paper);box-shadow:var(--raised-sm);
+.pg-msg{max-width:90%;box-sizing:border-box;padding:9px 12px;border-radius:14px;
+white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;unicode-bidi:plaintext;
+border:1px solid transparent}
+.pg-msg.wasel{align-self:flex-start;background:var(--hi);border-color:var(--line);
 border-bottom-left-radius:4px}
-.pg-msg.person{align-self:flex-end;background:#e3ebe3;border-bottom-right-radius:4px}
+.pg-msg.person{align-self:flex-end;background:var(--green-soft);border-bottom-right-radius:4px}
 .pg-msg .label{font-weight:750;display:block}
 .pg-msg time{display:block;font-size:11px;color:var(--muted);margin-top:3px}
 .pg-msg .choices{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
 .pg-msg .choices button{font-size:13px;min-height:32px}
-.pg-typing{align-self:flex-start;padding:8px 12px;border-radius:14px;box-shadow:var(--raised-sm);
-color:var(--muted);font-size:13px}
+.pg-typing{align-self:flex-start;padding:8px 12px;border-radius:14px;background:var(--hi);
+border:1px solid var(--line);color:var(--muted);font-size:13px}
 .pg-empty{margin:auto;text-align:center;color:var(--muted);max-width:34ch;font-size:13.5px}
 .pg-aside{align-self:flex-start;max-width:88%;margin:-3px 0 2px 6px;color:var(--muted);
 font-size:12.5px;font-style:italic}
-.pg-menu{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 14px 0;
+.pg-footer{display:grid;gap:9px;padding:10px 12px}
+.pg-menu{display:flex;gap:6px;flex-wrap:wrap;align-items:center;
 font-size:13px;color:var(--muted)}
-.pg-menu button{font-size:13px;min-height:32px}
-.pg-compose{display:flex;align-items:flex-end;gap:8px;padding:10px 12px 12px}
-.pg-compose textarea{flex:1;resize:vertical;min-height:56px;height:56px;font:inherit;font-size:16px;
-border-radius:12px;min-width:0;scroll-margin-block:18px}
-.pg-compose button{min-height:44px;flex:none}
+.pg-menu button{font-size:13px;min-height:32px;box-shadow:none;background:var(--hi)}
+.pg-compose{display:flex;align-items:flex-end;gap:6px;padding:4px;border:1px solid var(--line);
+border-radius:14px;background:#fff}
+.pg-compose:focus-within{border-color:var(--green);outline:2px solid var(--green-soft)}
+.pg-compose textarea{flex:1;min-width:0;box-sizing:border-box;resize:none;field-sizing:content;
+min-height:44px;max-height:132px;padding:10px 8px;font:inherit;font-size:16px;line-height:1.45;
+border:0;background:transparent;box-shadow:none;scroll-margin-block:18px}
+.pg-compose textarea:focus{outline:none}
+.pg-compose textarea::placeholder{color:var(--muted)}
+.pg-compose button{min-height:44px;flex:none;padding-inline:14px;border-radius:10px;box-shadow:none}
 .pg-lower{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin-top:16px}
 .pg-card{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
 padding:14px 16px}
@@ -558,17 +567,21 @@ def _thread(role: str, sender: str | None, n: int, name: str | None) -> str:
     return (
         f"<section class='pg-thread' id='pg-thread-{n}' data-role='{escape(role)}' "
         f"data-sender='{escape(sender or '')}' aria-labelledby='pg-role-{n}'><header>"
-        f"{icon(ICONS.get(role, 'user-round'))}<h2 id='pg-role-{n}'>{escape(role)}</h2>"
-        f"<span class='who'>{escape(name or '')}</span><span class='new'></span>"
+        f"<span class='pg-role-icon'>{icon(ICONS.get(role, 'user-round'))}</span>"
+        f"<div class='pg-role'><h2 id='pg-role-{n}'>{escape(role)}</h2>"
+        f"<span class='who'>{escape(name or '')}</span></div><span class='new'></span>"
         "<span class='turn'>Your turn</span></header>"
         "<div class='pg-log'></div>"
-        f"{menu}<div class='pg-compose'><textarea aria-label='Message as the {who}' "
-        f"placeholder='Write as the {who}…' dir='auto'></textarea>"
-        "<button type='button' class='primary'>Send</button></div></section>"
+        f"<div class='pg-footer'>{menu}<div class='pg-compose'>"
+        f"<textarea aria-label='Message as the {who}' placeholder='Write as the {who}…'"
+        " rows='1' dir='auto'></textarea>"
+        "<button type='button' class='primary'>Send</button></div></div></section>"
     )
 
 
-def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> str:
+def render(
+    shop, shops, *, token: str, base_style: str, coordination: bool, since: str | None = None
+) -> str:
     if shop is None:
         return (
             _head("Playground", base_style)
@@ -635,7 +648,7 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
     threads = "".join(
         _thread(role, sender, n, shop.names.get(sender)) for n, (role, sender) in enumerate(cast)
     )
-    data = {"shop": shop.merchant_id, "owner": shop.owner}
+    data = {"shop": shop.merchant_id, "owner": shop.owner, "since": since}
     branch = (
         f" It sends its parcels from the <strong>{escape(shop.branch_name)}</strong> branch."
         if shop.branch_name
@@ -656,7 +669,7 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
         "<section class='pg-move'><div class='pg-card pg-yours'>"
         "<h2 id='pg-move-title'>Your move</h2><div class='line'>"
         f"<span class='pg-avatar' id='pg-avatar'>{icon('circle-help')}</span>"
-        "<p class='pg-guide' id='pg-guide' aria-live='polite'></p></div>"
+        "<p class='pg-guide' id='pg-guide' aria-live='polite'>Loading your move…</p></div>"
         "<div class='pg-evidence' id='pg-evidence'></div>"
         "<p class='pg-brief' id='pg-brief'></p>"
         "<p class='pg-asked' id='pg-asked'></p>"
@@ -717,10 +730,12 @@ let busy = false, view = null, working = null, wasel = 0, eventsDrawn = null;
 const ICONS = __ICONS__;
 const ROLE_ICON = {"Shop owner": "package", "Driver": "truck", "Branch manager": "flag",
   "Branch staff": "user-round"};
-// Chapter progress, kept for this browser tab only; the page works the same without it.
-const remember = (key, value) => { try {
-  if (value === undefined) return sessionStorage.getItem(key);
-  if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value);
+// The browser stores chapter progress. Live messages and the next move come from the service.
+const remember = (persistent, key, value) => { try {
+  const storage = persistent ? localStorage : sessionStorage;
+  if (value === undefined) return storage.getItem(key);
+  if (value === null) storage.removeItem(key); else storage.setItem(key, value);
+  return true;
 } catch (error) { return null; } };
 
 // The journey (owner, 2026-11-29): the stories are chapters. A step ticks only from what really
@@ -798,11 +813,23 @@ const CARDS = [...document.querySelectorAll(".pg-story")];
 const SITS = [...document.querySelectorAll(".pg-sit")];
 const ALL = [...CARDS, ...SITS];
 const isChapter = (key) => CARDS.some(c => c.dataset.story === key);
-const KEY = "pg-journey:" + SHOP.shop;
-const blank = () => ({chapter: null, base: null, ticked: [], done: [], finished: null});
+// A new shop lease or Start fresh begins a new view, even when it reuses the same shop.
+const OLD_KEY = "pg-journey:" + SHOP.shop;
+const KEY = "pg-journey:v2:" + JSON.stringify([SHOP.shop, SHOP.since]);
+const blank = () => ({chapter: null, base: null, ticked: [], done: [],
+  finished: null, result: null});
 let J = blank();
-try { J = Object.assign(blank(), JSON.parse(remember(KEY)) || {}); } catch (error) {}
-const save = () => remember(KEY, JSON.stringify(J));
+const save = () => {
+  const data = JSON.stringify(J);
+  if (remember(true, KEY, data)) remember(false, KEY, null);
+  else remember(false, KEY, data);
+};
+try {
+  const saved = remember(true, KEY) || remember(false, KEY);
+  const legacy = saved ? null : remember(false, OLD_KEY);
+  J = Object.assign(blank(), JSON.parse(saved || legacy) || {});
+  if (legacy) { save(); remember(false, OLD_KEY, null); }
+} catch (error) {}
 const eventKey = (e) => e.at + "|" + e.text;
 function snapshot() {
   return {events: view.events.map(eventKey), msgs: Object.fromEntries(view.threads.map(t =>
@@ -818,7 +845,7 @@ function delta() {
 }
 function begin(story) {
   if (!view) return;
-  J = Object.assign(J, {chapter: story, base: snapshot(), ticked: [], finished: null});
+  J = {...blank(), chapter: story, base: snapshot(), done: J.done};
   save(); $("pg-end").hidden = true; journey(true);
 }
 // The chat where the agent wrote last in this chapter and nobody has answered yet,
@@ -1304,6 +1331,7 @@ function journey(changed) {
   if (!view) return;
   const chapter = J.chapter && CHAPTERS[J.chapter], d = chapter ? delta() : null;
   const fresh = [];
+  let justFinished = false;
   if (chapter && J.finished !== J.chapter) {
     chapter.steps.forEach(([, test], i) => {
       if (!J.ticked.includes(i) && test(d)) { J.ticked.push(i); fresh.push(i); }
@@ -1311,11 +1339,13 @@ function journey(changed) {
     if (chapter.steps.every(([, , extra], i) => extra || J.ticked.includes(i))) {
       J.finished = J.chapter;
       if (!J.done.includes(J.chapter)) J.done.push(J.chapter);
-      ending(d);
+      J.result = chapterResult(d);
+      justFinished = true;
     }
-    if (fresh.length) save();
+    if (fresh.length || justFinished) save();
   }
   const playing = chapter && J.finished !== J.chapter;
+  if (chapter && !playing && $("pg-end").hidden) ending(J.result || chapterResult(d), justFinished);
   // Your move
   const flagged = d && [...d.events].reverse().find(e => /needs a person/.test(e.text));
   const agent = view.agent || null, live = view.live || null;
@@ -1474,12 +1504,7 @@ function journey(changed) {
     : count + " of " + CARDS.length + " chapters done")
     + (tried ? " · " + tried + " of " + SITS.length + " situations" : "");
 }
-function ending(d) {
-  const end = $("pg-end"); end.textContent = "";
-  const card = ALL.find(c => c.dataset.story === J.chapter);
-  const title = node("h3", ""); title.innerHTML = ICONS["circle-check"];
-  title.append((isChapter(J.chapter) ? "Chapter done: " : "Situation done: ")
-    + card.dataset.title);
+function chapterResult(d) {
   // A chapter that ended in a case counts only that case's messages, not an order chat that
   // happened meanwhile (owner, 2026-11-30).
   const ended = [...d.events].reverse().find(e => e.case);
@@ -1492,6 +1517,14 @@ function ending(d) {
     + " to the " + people.join(", the ") + ".");
   for (const e of d.events.filter(e => !e.case).slice(-3)) items.push(e.text);
   if (ended) items.push(ended.text);
+  return {items, caseID: ended ? ended.case : null};
+}
+function ending({items, caseID}, animate) {
+  const end = $("pg-end"); end.textContent = "";
+  const card = ALL.find(c => c.dataset.story === J.chapter);
+  const title = node("h3", ""); title.innerHTML = ICONS["circle-check"];
+  title.append((isChapter(J.chapter) ? "Chapter done: " : "Situation done: ")
+    + card.dataset.title);
   const ul = document.createElement("ul");
   for (const item of items) ul.append(node("li", item.replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1")));
   const row = node("div", "", "row");
@@ -1505,12 +1538,13 @@ function ending(d) {
     const b = node("button", "Surprise me"); b.type = "button";
     b.onclick = surprise; row.append(b);
   }
-  if (ended) {
-    const a = node("a", "Open the case"); a.href = "/operations/cases/" + ended.case;
+  if (caseID) {
+    const a = node("a", "Open the case"); a.href = "/operations/cases/" + caseID;
     a.target = "_blank"; row.append(a);
   }
   end.append(title, node("div", "What happened:"), ul, row);
-  end.hidden = false; end.classList.remove("in"); void end.offsetWidth; end.classList.add("in");
+  end.hidden = false; end.classList.remove("in");
+  if (animate) { void end.offsetWidth; end.classList.add("in"); }
 }
 function status(message, wrong) {
   // Order numbers as people say them (the simulator's "SIM-…-000001" is "#000001").
@@ -1557,8 +1591,9 @@ const fromAgent = (thread) => thread.messages.filter(m => m.who === "wasel").len
 const noted = (thread) => thread.messages.filter(agentSaid).length;
 function drawThread(t, thread) {
   if (thread.sender !== t.sender) { t.sender = thread.sender; t.seen = null; t.key = ""; }
-  t.who.textContent = thread.name ? "· " + thread.name : "";
+  t.who.textContent = thread.name || "";
   t.text.disabled = !thread.sender;
+  t.box.querySelector(".pg-compose button").disabled = !thread.sender;
   // Owner, 2026-12-02: say before anyone writes that staff hear from the agent first.
   const first = thread.role !== "Shop owner" && !thread.messages.some(agentSaid);
   t.text.placeholder = !thread.sender ? "No driver yet: start chapter 2, 3 or a situation."
@@ -1732,7 +1767,8 @@ $("pg-fresh").onclick = async () => {
   clearTimeout(freshArmed); button.setAttribute("aria-busy", "true");
   status("Starting fresh…");
   try {
-    await post("/operations/playground/fresh", {}); remember(KEY, null);
+    await post("/operations/playground/fresh", {});
+    remember(true, KEY, null); remember(false, KEY, null); remember(false, OLD_KEY, null);
     location.reload();
   }
   catch (error) {
@@ -1885,5 +1921,6 @@ document.addEventListener("click", (e) => { if (more.open && !more.contains(e.ta
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) {
   more.open = false; more.querySelector("summary").focus(); } });
 setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+addEventListener("pageshow", (e) => { if (e.persisted) refresh(); });
 refresh();
 </script>"""

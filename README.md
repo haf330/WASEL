@@ -69,6 +69,8 @@ the driver, or requests Branch Manager approval for a changed address.
 
 The **Playground** (first page in the operations menu, `/operations/playground`) is the
 easiest way in. The case agent handles delivery coordination in the hosted grader playground.
+When you return to the playground in the same browser, **Your move** resumes your chapter
+and shows the latest turn. Use **Start fresh** to begin a clean play.
 
 To present the **case agent locally**, set up `.env` as in the browser demo above, then run
 this command from the app repository:

@@ -41,7 +41,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 from uuid import UUID
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
@@ -810,16 +810,32 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
         return render_chat(token=token, sender=sender)
 
     @app.get("/operations/playground", response_class=HTMLResponse)
-    def playground_view(viewer: Seen, shop: str | None = None) -> str:
+    def playground_view(
+        request: Request, response: Response, viewer: Seen, shop: str | None = None
+    ) -> str:
         shops = playground.shops(service)
         first = shops[0].merchant_id if shops and viewer.staff else None
-        chosen, *_ = scope(viewer, shop or first)
+        preference = "wasel-playground-shop"
+        previous = unquote(request.cookies.get(preference, "")) if viewer.staff else None
+        if any(s.merchant_id == previous for s in shops):
+            first = previous
+        chosen, since, _ = scope(viewer, shop or first)
+        if viewer.staff and shop and shop != previous:
+            response.set_cookie(
+                preference,
+                quote(shop, safe=""),
+                path="/operations/playground",
+                httponly=True,
+                secure=_secure(request),
+                samesite="lax",
+            )
         return playground_page.render(
             chosen,
             shops if viewer.staff else [],
             token=token,
             base_style=BASE_STYLE,
             coordination=service.coordinator is not None,
+            since=since,
         )
 
     @app.get("/test-chat/state")

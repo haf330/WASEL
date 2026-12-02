@@ -169,6 +169,19 @@ def test_each_grader_gets_their_own_shop(hosted):
     assert pause.status_code == 200
 
 
+def test_staff_return_to_the_selected_playground_shop(hosted):
+    service, client = hosted
+    c = client()
+    _sign_in(c, "owner", STAFF_PASSWORD)
+    first, second = playground.shops(service)
+    url = "/operations/playground"
+    assert f'"shop": "{first.merchant_id}"' in c.get(url).text
+    assert f'"shop": "{second.merchant_id}"' in c.get(url, params={"shop": second.merchant_id}).text
+    assert c.get("/operations").status_code == 200
+    assert c.get(url, params={"shop": "missing"}).status_code == 404
+    assert f'"shop": "{second.merchant_id}"' in c.get(url).text
+
+
 def test_a_story_starts_with_one_click(hosted):
     service, client = hosted
     c = client()
@@ -642,7 +655,7 @@ def test_a_refused_cancel_is_picked_up_again_before_it_is_delivered(company_serv
 
 
 def _run_playground_script(
-    shop, views: list[dict], tmp_path: Path, *, chapter: str = "cancel"
+    shop, views: list[dict], tmp_path: Path, *, chapter: str = "cancel", reopen_at: int = 0
 ) -> list[dict]:
     """Execute the real rendered playground <script> in Node against backend view snapshots."""
     import shutil
@@ -666,6 +679,7 @@ const VIEWS = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const ROLES = JSON.parse(process.argv[4]);
 const STORIES = JSON.parse(process.argv[5]);
 const CHAPTER = process.argv[6] || "cancel";
+const REOPEN_AT = Number(process.argv[7]);
 
 function makeClassList() {
   const set = new Set();
@@ -768,15 +782,17 @@ const storyCards = STORIES.map(([key, title]) => makeEl("article", {
   },
 }));
 
-const store = new Map([["pg-tour-seen", "1"]]);
-const storage = {
-  getItem: (k) => (store.has(k) ? store.get(k) : null),
-  setItem: (k, v) => store.set(k, String(v)),
-  removeItem: (k) => store.delete(k),
-};
+function browserStorage(start) {
+  const store = new Map(start);
+  return {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+}
 const realSetTimeout = globalThis.setTimeout;
 let step = 0;
-Object.assign(globalThis, {
+const browser = {
   document: {
     hidden: false,
     activeElement: null,
@@ -793,8 +809,7 @@ Object.assign(globalThis, {
     createTextNode: (t) => ({ textContent: String(t) }),
     addEventListener: () => {},
   },
-  sessionStorage: storage,
-  localStorage: storage,
+  localStorage: browserStorage([["pg-tour-seen", "1"]]),
   location: { href: "" },
   matchMedia: () => ({ matches: true }),
   setInterval: () => 1,
@@ -806,18 +821,26 @@ Object.assign(globalThis, {
   innerWidth: 1200,
   scrollY: 0,
   fetch: async () => ({ status: 200, ok: true, json: async () => VIEWS[step] }),
-});
+};
 
-vm.runInThisContext(script);
-(async () => {
+async function openPage() {
+  byId["pg-end"].hidden = true;
+  const context = vm.createContext({...browser, sessionStorage: browserStorage()});
+  const page = vm.runInContext(script + "\n;({begin, refresh, threads})", context);
   await new Promise(r => realSetTimeout(r, 0));
-  begin(CHAPTER);
+  return page;
+}
+(async () => {
+  let page = await openPage();
+  page.begin(CHAPTER);
   const out = [];
   for (let i = 1; i < VIEWS.length; i++) {
     step = i;
-    await refresh();
+    if (i === REOPEN_AT) page = await openPage();
+    else await page.refresh();
     const actions = byId["pg-ideas"].children;
-    await refresh();
+    await page.refresh();
+    const threads = page.threads;
     out.push({
       stable_actions: actions === byId["pg-ideas"].children,
       turn_roles: Object.values(threads)
@@ -837,6 +860,8 @@ vm.runInThisContext(script);
         .filter(c => c.tagName === "BUTTON" && c.className !== "idea")
         .map(c => c.textContent),
       free: byId["pg-free"].textContent,
+      result: byId["pg-end"].hidden ? null
+        : byId["pg-end"].children.find(c => c.tagName === "UL").children.map(c => c.textContent),
       nudge: byId["pg-run"].classList.contains("nudge") && hourBtn.classList.contains("nudge"),
       badges: Object.fromEntries(Object.values(threads)
         .map(t => [t.box.dataset.role, t.badge.textContent])),
@@ -865,6 +890,7 @@ vm.runInThisContext(script);
             json.dumps(shop.people()),
             json.dumps(stories_meta),
             chapter,
+            str(reopen_at),
         ],
         capture_output=True,
         text=True,
@@ -988,6 +1014,7 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
             view_scheduled_all_answered,
         ],
         tmp_path,
+        reopen_at=2,  # return in a new document and tab after the next person was asked
     )
     driver_res, manager_res, sched_relay_res, sched_clean_res = results
 
@@ -1077,6 +1104,34 @@ def test_buttons_await_a_tap_and_refusals_are_explained(company_service, tmp_pat
     assert "a question with buttons" in tap["guide"] and "tap one" in tap["guide"]
     assert tap["ideas"] == [] and tap["go"] == ["Go to the shop owner's chat"]
     assert tap["badges"]["Shop owner"] == "1 new"
+
+
+def test_completed_chapter_keeps_its_original_result_when_reopened(company_service, tmp_path):
+    from copy import deepcopy
+
+    service, chat = company_service
+    shop = playground.shops(service)[0]
+    initial = chat.state(shop.owner, shop=shop)
+    completed = deepcopy(initial)
+    at = initial["panel"]["simulator_time"]
+    owner = next(thread for thread in completed["threads"] if thread["role"] == "Shop owner")
+    owner["messages"] += [
+        {"who": "person", "text": "New order", "at": at},
+        {"who": "wasel", "text": "Where should it go?", "at": at},
+        {"who": "person", "text": "Hamra near AUB", "at": at},
+    ]
+    completed["events"].append({"at": at, "text": "Order #000001 created"})
+    returned = deepcopy(completed)
+    returned["events"].append({"at": at, "text": "Order #000002 created"})
+    before, after = _run_playground_script(
+        shop, [initial, completed, returned], tmp_path, chapter="order", reopen_at=2
+    )
+    assert before["result"] == [
+        "The agent wrote 1 message to the shop owner.",
+        "Order #000001 created",
+    ]
+    assert after["result"] == before["result"]
+    assert after["guide"].startswith("Done!")
 
 
 def test_case_reasons_read_as_one_short_line():
