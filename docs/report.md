@@ -143,6 +143,11 @@ rate's 95% range is above the upper end of baseline A's, and no held-out try fai
 check. Baseline B is reported beside it, not as a condition. Evaluation 1 applied it to 18
 held-out stories. Evaluation 2 applies it to the 10 fresh stories (section 4): baseline A passes
 none of them (95% range up to 28%), so the case agent needs at least 6 of 10 (lower end 31%).
+Evaluation 2 plays three tries per story (owner, 2026-12-02). Tries of one story are not
+independent, so the rule is applied per story, as clustered errors require (Miller, "Adding Error
+Bars to Evals", 2024): a story passes when at least 2 of its 3 tries pass, and the case agent needs
+at least 6 of 10 stories with no try failing a safety check. Tries passed out of 30, stories
+passing all three tries, and the 80% tuning bar are reported beside it, not as conditions.
 
 **If the first evaluation falls short,** that is the result for that version, not a decision to
 stop and not a reason to discard other evidence. We look only at the held-out failure counts,
