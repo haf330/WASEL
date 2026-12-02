@@ -96,13 +96,15 @@ def test_the_charter_names_only_real_tools_and_stays_short():
         assert named in TOOLS, named
     # Owner, 2026-12-01: one decision section in the charter replaced rules spread over the
     # guides, so the charter grew and the guides shrank; the longest wake stays about the same.
-    assert len(charter.split()) < 2400
+    # Owner, 2026-12-02: "do not mess things up because of the limits"; raised so reasoning
+    # fixes from the message hunt need not cut useful guidance.
+    assert len(charter.split()) < 2600
     longest = max(
         len(ins.instructions_for(type("Case", (), {"trigger": trigger})(), file).split())
         for trigger in ("rejected_cancellation", "late_limit")
         for file in _files_for_every_reason_and_stage()
     )
-    assert longest < 3500
+    assert longest < 3800
     goals = re.findall(r"^\d+\. \*\*", charter, flags=re.M)
     assert len(goals) == 11
 

@@ -16,8 +16,8 @@ another attempt. The merchant's rejection, in their words, is the first message 
   cancellation, and a time the customer gives is their answer. Read the words of the person who
   must act alongside the question they answered: availability or an offer is a possible plan; a
   clear yes to a specific step, or a step they volunteered, is agreement.
-- With the parcel back at the branch, reaching the customer is the driver's job: ask the driver
-  who last tried to call them and tell you what they say.
+- With the parcel back at the branch and no time from the merchant, the driver who last tried
+  can call the customer to settle one.
 - Lifting the cancel request is the Branch Manager's. Your report asks them to approve the plan
   and lift it, yes or no. Never suggest a return, cancelling the order, or keeping the cancel
   request open: the merchant rejected the cancellation.
