@@ -16,7 +16,10 @@ hard limits:
 6. Never send the same message twice.
 7. Every message names the facts it rests on, and those facts must exist.
 
-Plus about 3 messages per wake. Judgement (who to ask, when to report, wording) stays with the
+Plus about 3 messages per wake. Owner, 2026-12-02 (run `eea5ffd6`): a question's subject
+(`about`) closes for a person once they said they don't know it or answered it twice, however
+it is worded; and while a watched promise is not yet due and nothing new came in, reports and
+questions wait. Judgement (who to ask, when to report, wording) stays with the
 agent; the second reader (step 6) checks that a message fits its label and facts.
 """
 
@@ -39,6 +42,8 @@ MESSAGES_PER_DAY = 5
 MANAGER_UPDATES = 2
 MESSAGES_PER_WAKE = 3
 REPEAT_SIMILARITY = 0.85
+SAME_SUBJECT = 0.75
+ANSWERS_PER_SUBJECT = 2
 OUTCOMES = (
     "Delivered",
     "Delivered & Return",
@@ -182,8 +187,12 @@ class Gates:
             refusal, approved = self._instruction(call, person)
             if refusal:
                 return refusal
+        if call.purpose in ("ask", "remind"):
+            refusal = self._watching()
+            if refusal:
+                return refusal
         if call.purpose == "ask":
-            refusal = self._repeat(call, person)
+            refusal = self._repeat(call, person) or self._subject(call, person)
             if refusal:
                 return refusal
         if call.purpose == "ask" or (call.purpose == "instruct" and not approved):
@@ -227,6 +236,47 @@ class Gates:
                 )
         return None
 
+    def _subject(self, call: t.SendMessage, person):
+        """Owner, 2026-12-02: questions are tracked by what they want to learn, not by their
+        words. A person who said they don't know it, or answered it twice, is not asked again."""
+        if not call.about:
+            return None
+        about = normalize(call.about)
+        known = {f.message: f.known for f in self.file.facts}
+        answers = 0
+        for q in self.file.questions:
+            if q.to != person.who or not q.about or q.state != "answered":
+                continue
+            if difflib.SequenceMatcher(None, about, normalize(q.about)).ratio() < SAME_SUBJECT:
+                continue
+            if known.get(q.reply) is False:
+                return refuse(
+                    "asked_enough",
+                    f'{person.who} said they don\'t know "{q.about}" (message {q.reply}). Ask '
+                    "someone else who could know, or say once that it cannot be found out.",
+                )
+            answers += 1
+        if answers >= ANSWERS_PER_SUBJECT:
+            return refuse(
+                "asked_enough",
+                f'{person.who} already answered about "{call.about}" {answers} times. Use what '
+                "they said, ask someone else, or say once that it cannot be found out.",
+            )
+        return None
+
+    def _watching(self):
+        """Owner, 2026-12-02: an agreed step being watched needs no report or questions until
+        it is due, unless something new came in (a message or a new delay)."""
+        watch = self.file.watching
+        if watch is None or not watch.on:
+            return None
+        return refuse(
+            "watching",
+            f"You are watching {watch.who}'s step ({watch.step}) until {watch.due}, and nothing "
+            "new has come in. It needs no report or questions now; wait. If the time passes with "
+            "nothing on the record, ask them once.",
+        )
+
     def _nothing_new(self, person):
         """Owner, 2026-12-01: two replies in a row that gave no new fact ("I don't know", "I
         already called") end the questions to that person until they give one, the record moves
@@ -262,6 +312,9 @@ class Gates:
         return None
 
     def _report_plan(self, call: t.ReportPlan):
+        refusal = self._watching()
+        if refusal:
+            return refusal
         plan = _latest_plan(self.file)
         if plan is not None and plan.state == "proposed":
             return refuse(

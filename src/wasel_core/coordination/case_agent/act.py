@@ -152,6 +152,7 @@ class Actions:
             text=call.text,
             message_id=str(self._message(call.message).message_id),
             quote=call.quote,
+            known=call.known,
         )
         if call.replaces:
             self._trace("fact_replaced", fact=call.replaces, by=fact)
@@ -170,6 +171,7 @@ class Actions:
             call.text,
             purpose=call.purpose,
             expects=call.expects,
+            about=call.about,
             facts=call.facts,
             for_plan=call.for_plan,
             this_trip=call.this_trip,
@@ -285,6 +287,7 @@ class Actions:
             step=call.step,
             quote=call.quote,
             after_step=self.history.current_step.sequence,
+            due=due.isoformat(),
         )
         return {"check_at": local(due)}
 

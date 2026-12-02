@@ -8,11 +8,14 @@ and participants. It is not yet used by any agent; today's investigator keeps it
 The new agent will write a few trace events of its own; older cases have none, and the file is
 still built from what they recorded:
 
-- `fact_recorded` {fact, text, message_id, quote, about?}: a fact with the message it came from.
-  Older cases: each `point_update` settled with a quote becomes a fact.
+- `fact_recorded` {fact, text, message_id, quote, about?, known?}: a fact with the message it came
+  from; `known` false when the reply only says they don't know. Older cases: each `point_update`
+  settled with a quote becomes a fact.
 - `fact_replaced` {fact, by}: the fact stays in the record but leaves the agent's view.
-- `message_purpose` {message_id, purpose, expects}: why a message went out and what reply it
-  expects (`yes_no`, `fact`, `time`, `none`). Older messages: `unknown`.
+- `message_purpose` {message_id, purpose, expects, about?}: why a message went out, what reply it
+  expects (`yes_no`, `fact`, `time`, `none`; older messages: `unknown`) and, for a question, what
+  it wants to learn.
+- `promise_watched` {person, step, quote, after_step, due?}: a promise WASEL watches until `due`.
 - `reply_judged` {message_id, state, reply_id?}: the agent's reading of a reply against the
   question (`answered`, `not_answered`, `not_available`).
 - `note_written` {text}: the agent's short note to itself; the latest one is shown.
@@ -23,6 +26,7 @@ Long-term memory here is facts only (owner): earlier cases on this order and eac
 language. No behaviour lessons.
 """
 
+import re
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -44,6 +48,22 @@ from wasel_core.domain.coordination import (
     ProposalState,
 )
 from wasel_core.domain.records import Record
+
+DELAY_STATUSES = ("Delayed", "Delay")
+# Owner, 2026-12-02 (run `eea5ffd6`): a reply that only says the person doesn't know is not a
+# new fact, even when WASEL saved it as one; otherwise the no-new-fact limit never trips.
+DOESNT_KNOW = re.compile(
+    r"^\W*(no,?\s+)?(i\s+)?(still\s+)?(do\s*n[o']?t|did\s*n[o']?t|have\s*n[o']?t|"
+    r"ha\s*ve\s+not|can\s*n?[o']?t|cannot|am\s+not\s+sure)\s+(know|ask|check|say|confirm|"
+    r"tell|reach|find)",
+    re.IGNORECASE,
+)
+
+
+def doesnt_know(quote: str | None) -> bool:
+    """A short quote that opens by saying the person doesn't know or hasn't checked."""
+    return bool(quote) and len(quote) <= 160 and bool(DOESNT_KNOW.match(quote.replace("’", "'")))
+
 
 EXPECTS = ("yes_no", "fact", "time", "none", "unknown")
 # Conversation budget (owner: whole conversation word for word, shortening only long cases).
@@ -101,6 +121,7 @@ class Fact(Record):
     message: int | None
     quote: str | None
     at: str | None
+    known: bool | None = None  # False: the reply only says they don't know
 
 
 class Question(Record):
@@ -111,6 +132,7 @@ class Question(Record):
     expects: str
     state: Literal["waiting", "answered", "not_answered", "not_available"]
     reply: int | None = None
+    about: str | None = None
 
 
 class Plan(Record):
@@ -129,6 +151,17 @@ class Promise(Record):
     words: str | None
     state: str
     asked: str
+
+
+class Watch(Record):
+    """The promise WASEL watches now (owner, 2026-12-02): `on` while it is not yet due and
+    nothing new came in since it was set (no message from anyone, no new delay step)."""
+
+    person: str
+    who: str
+    step: str
+    due: str
+    on: bool
 
 
 class Timer(Record):
@@ -157,6 +190,7 @@ class CaseFile(Record):
     plans: tuple[Plan, ...]
     promises: tuple[Promise, ...]
     timers: tuple[Timer, ...]
+    watching: Watch | None = None
     note: str | None
     note_written: str | None
     earlier_cases: tuple[str, ...]
@@ -229,7 +263,14 @@ def build_case_file(
     purposes = {e.data["message_id"]: e.data for e in trace if e.kind == "message_purpose"}
     judged = {e.data["message_id"]: e.data for e in trace if e.kind == "reply_judged"}
     # Replies a fact was saved from, replaced or not: they answered something (owner, 2026-12-01).
-    recorded = [e.data.get("message_id") for e in trace if e.kind == "fact_recorded"]
+    # A reply whose only saved facts say they don't know gave nothing new (owner, 2026-12-02).
+    recorded = [
+        e.data.get("message_id")
+        for e in trace
+        if e.kind == "fact_recorded"
+        and e.data.get("known", True) is not False
+        and not doesnt_know(e.data.get("quote"))
+    ]
     fact_sources = {_uuid(m) for m in recorded} - {None}
 
     # Facts: the new agent's own records, or settled points with their quotes in older cases.
@@ -247,6 +288,9 @@ def build_case_file(
                 message=number,
                 quote=data.get("quote"),
                 at=local(sent_at(source)) if source else None,
+                known=(
+                    False if data.get("known") is False or doesnt_know(data.get("quote")) else None
+                ),
             )
         elif event.kind == "fact_replaced":
             replaced.add(data["fact"])
@@ -267,8 +311,12 @@ def build_case_file(
             )
 
     # Questions and conversations, person by person.
+    # A manager's "no" restarts nobody's pace (owner, 2026-12-02, run `eea5ffd6`: each decline
+    # reopened the questions to the merchant and driver).
     decisions = [
-        p.decided_at for p in store.case_proposals(merchant, case_id) if p.decided_at is not None
+        p.decided_at
+        for p in store.case_proposals(merchant, case_id)
+        if p.decided_at is not None and p.state != ProposalState.DECLINED
     ]
     step_times = [s.occurred_at for s in history.steps]
     people, questions = [], []
@@ -335,6 +383,7 @@ def build_case_file(
                     expects=expects,
                     state=state,
                     reply=reply_number if state != "waiting" else None,
+                    about=purpose.get("about") or None,
                 )
             )
         people.append(
@@ -402,6 +451,7 @@ def build_case_file(
             for c in store.case_commitments(merchant, case_id)
         ),
         timers=_timers(store, case, who, threads, now),
+        watching=_watching(trace, history, messages, people, now),
         note=_note(trace)[0],
         note_written=_note(trace)[1],
         earlier_cases=tuple(
@@ -583,6 +633,27 @@ def _timers(store, case, who, threads, now) -> tuple[Timer, ...]:
         )
         for d in store.case_deadlines(case.merchant_id, case.case_id)
         if d.state == DeadlineState.PENDING and str(d.kind) != "wake"
+    )
+
+
+def _watching(trace, history, messages, people, now) -> Watch | None:
+    watched = [e for e in trace if e.kind == "promise_watched" and e.data.get("due")]
+    if not watched:
+        return None
+    event = watched[-1]
+    due = datetime.fromisoformat(event.data["due"])
+    since = event.recorded_at
+    news = any(isinstance(m, InboundMessage) and m.received_at > since for m in messages) or any(
+        s.occurred_at > since and s.status in DELAY_STATUSES for s in history.steps
+    )
+    pid = event.data["person"]
+    name = next((p.who for p in people if p.id == pid), pid)
+    return Watch(
+        person=pid,
+        who=name,
+        step=event.data.get("step", ""),
+        due=local(due),
+        on=due > now and not news,
     )
 
 

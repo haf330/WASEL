@@ -367,6 +367,8 @@ _ENTRIES = (
 # M157 (T5, owner 2026-11-22): every refusal of a coordination agent action has a fixed name, so
 # Insights can count which refusals happen most. The agent sees the code with the reason.
 REFUSAL_CODES = {
+    "asked_enough": "The person already said they don't know that subject, or answered it twice.",
+    "watching": "A watched promise is not yet due and nothing new came in; no report or question.",
     "not_offered": "The agent chose a tool this stage does not offer.",
     "point_missing": "A question did not name the point it serves.",
     "point_unknown": "A question named a point the case does not have.",

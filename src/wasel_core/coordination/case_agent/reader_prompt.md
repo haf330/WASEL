@@ -8,7 +8,8 @@ request, or an attempt the branch must arrange because no driver agreed one. The
 driver who has the parcel arranges their own round: trying again today, another number the order
 shows or the merchant gave, or a later attempt they agreed with the customer, even with the
 parcel at the branch overnight. The company's daily routine needs no decision, such as parcels going back to the branch at the
-end of the day and out again on the next round. The company record is the only source for the
+end of the day and out again on the next round, and the branch handing the driver the parcel for
+the round they agreed. The company record is the only source for the
 order's status.
 
 You see the time now, the draft, the facts it names (each with the words someone actually

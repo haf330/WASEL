@@ -25,7 +25,8 @@ DRIVERS_OWN_STEP = (
     "again or another number the order shows or the merchant gave, a floor or entrance detail, "
     "a confirmed pin, an address the merchant confirmed in the same area, coming back later "
     "today, or a later attempt the same driver agreed, even with the parcel at the branch "
-    "overnight); it needs no manager approval. Order changes (an address in another area, a "
+    "overnight, which the branch hands over for that round as routine); it needs no manager "
+    "approval. Order changes (an address in another area, a "
     "number neither on the order nor from the merchant, a price change, a return, a "
     "cancellation, lifting a cancel request, or an attempt the branch must arrange because no "
     "driver agreed one) need an approved plan"
@@ -96,6 +97,13 @@ class RecordFact(Record):
     message: int = Field(gt=0, description="The case message the fact comes from.")
     quote: str = Field(min_length=1, max_length=400, description="Their exact words.")
     replaces: str | None = Field(default=None, description="The id of a fact this one replaces.")
+    known: bool = Field(
+        default=True,
+        description=(
+            "False when the reply says they don't know, haven't checked or can't find out: save "
+            "it, but it is not a new fact."
+        ),
+    )
 
 
 class WriteNote(Record):
@@ -112,6 +120,15 @@ class SendMessage(Record):
     text: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     purpose: Purpose
     expects: Expects = Field(description="The reply this message needs, or none.")
+    about: str | None = Field(
+        default=None,
+        max_length=100,
+        description=(
+            "For a question: what it wants to learn, in a few words. Use the same words whenever "
+            "you ask anyone about the same thing; once a person said they don't know it or "
+            "answered it twice, code stops asking them about it."
+        ),
+    )
     facts: list[str] = Field(
         default_factory=list,
         description="Ids of the facts the message rests on. Informing or instructing needs some.",

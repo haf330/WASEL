@@ -11,7 +11,16 @@ from pydantic import ValidationError
 from wasel_core.coordination.case_agent import tools as t
 from wasel_core.coordination.case_agent.gates import Gates, Wake
 from wasel_core.coordination.case_agent.times import work_out
-from wasel_core.coordination.case_file import CaseFile, Fact, Line, Person, Plan, Question, Step
+from wasel_core.coordination.case_file import (
+    CaseFile,
+    Fact,
+    Line,
+    Person,
+    Plan,
+    Question,
+    Step,
+    Watch,
+)
 from wasel_core.failures import REFUSAL_CODES
 
 NOW = datetime(2026, 12, 3, 13, 40, tzinfo=UTC)  # Thursday 15:40 Beirut
@@ -357,3 +366,66 @@ def test_limit_4_two_replies_with_no_new_fact_stop_the_questions_to_that_person(
     assert code(Gates(stuck, NOW), "send_message", send(purpose="answer", expects="none")) is None
     one = case_file(people=(person("d", "driver", without_fact=1),))
     assert code(Gates(one, NOW), "send_message", send()) is None
+
+
+def _asked(message, reply, about, to="driver (d)"):
+    return Question(
+        message=message,
+        to=to,
+        text=f"Question {message}",
+        asked="x",
+        expects="fact",
+        state="answered",
+        reply=reply,
+        about=about,
+    )
+
+
+def test_a_subject_closes_once_the_person_says_they_dont_know():
+    # Owner, 2026-12-02 (run eea5ffd6): the merchant said "I don't know why she missed the call"
+    # and WASEL asked the same thing three more times in new words.
+    base = case_file(questions=(_asked(1, 2, "why the customer missed the call"),))
+    unknown = base.model_copy(
+        update={"facts": (base.facts[0].model_copy(update={"known": False}), base.facts[1])}
+    )
+    gates = Gates(unknown, NOW)
+    again = send(text="Could you ask her after 14:00 why?", about="why customer missed the call")
+    assert code(gates, "send_message", again) == "asked_enough"
+    other = send(text="Is the parcel still with you?", about="where the parcel is")
+    assert code(gates, "send_message", other) is None
+    # A different person can still be asked once.
+    merchant = send(to="m", text="Do you know why she missed it?", about=again.about)
+    assert code(gates, "send_message", merchant) is None
+
+
+def test_a_subject_closes_after_two_answers():
+    twice = case_file(
+        questions=(_asked(1, 2, "next attempt time"), _asked(6, 7, "next attempt time"))
+    )
+    asking = send(text="When could you go next?", about="next attempt time")
+    assert code(Gates(twice, NOW), "send_message", asking) == "asked_enough"
+    once = case_file(questions=(_asked(1, 2, "next attempt time"),))
+    assert code(Gates(once, NOW), "send_message", asking) is None
+
+
+def test_a_watched_promise_holds_reports_and_questions_until_it_is_due():
+    # Owner, 2026-12-02: the driver agreed his Saturday round; WASEL asked branch staff and then
+    # reported it to the manager while the watch still ran.
+    watching = case_file().model_copy(
+        update={
+            "watching": Watch(
+                person="d", who="driver (d)", step="Saturday round", due="Sat 21:30", on=True
+            )
+        }
+    )
+    gates = Gates(watching, NOW)
+    assert code(gates, "send_message", send(to="m", text="Where is it?")) == "watching"
+    assert code(gates, "send_message", send(purpose="remind", text="Any news?")) == "watching"
+    report = t.ReportPlan(what_happened="x", plan="y", decision_needed="z", facts=["F1"])
+    assert code(gates, "report_plan", report) == "watching"
+    answer = send(to="m", purpose="answer", expects="none", text="It goes out on Saturday.")
+    assert code(gates, "send_message", answer) is None
+    over = watching.model_copy(
+        update={"watching": watching.watching.model_copy(update={"on": False})}
+    )
+    assert code(Gates(over, NOW), "send_message", send(text="Did it go out?")) is None
