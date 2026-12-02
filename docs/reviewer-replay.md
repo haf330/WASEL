@@ -1,0 +1,44 @@
+# Replay the case-agent scores
+
+Extract the private reviewer ZIP. Its two run folders each contain an original
+`results.json` with simulated conversations. The bundle also includes the ten
+fresh story definitions from workspace revision `0a353fd3`. Substitute the
+extracted directory for `/path/to/bundle` below. Use separate app checkouts
+at the two listed revisions, with Python 3.12 and the project's locked dependencies.
+The scoring commands use saved summaries and require no model credentials.
+
+| Original file in bundle | SHA-256 |
+| --- | --- |
+| `evaluation-1/results.json` | `186ba9c9e4d90157ff0a2bb19ace7bfe94797db015dd1cf119d87d8df2e46018` |
+| `evaluation-2/results.json` | `a2d3dd28673cee5f8222a9a64b877182a07cea78867817d2bfe2b881c306c4d1` |
+
+From the app checkout at `af4d988`, run:
+
+```sh
+uv run --locked python -m wasel_runtime.evaluation.rescore "/path/to/bundle/evaluation-1"
+```
+
+Expect **9 of 18**. The supplied file matches the contemporaneous record for
+`f54da6d7` by design, all 18 stories, failed checks and the original **8 of 17**
+count. The JSON carries no run ID. The corrected scorer counts the previously
+excluded `delay-transfer-wrong-branch-round` try. It watched, closed on Delivered
+and spent zero agent dollars. It needed no model attribution.
+
+From the app checkout at `6f08aea`, run:
+
+```sh
+uv run --locked python -m wasel_runtime.evaluation.rescore "/path/to/bundle/evaluation-2" --story-folder "/path/to/bundle/fresh_held_out"
+uv run --locked pytest -q tests/integration/test_case_agent_boundaries.py::test_own_timers_block_when_company_is_down_and_recover_to_close
+```
+
+Expect **24 of 30** tries. In the generated `rescored_results.json`, count stories
+with `tries_passed >= 2`: **8 of 10**. Compare with the [per-try outcomes](evaluation-evidence.md#evaluation-2-per-try-outcomes-and-checks-conversation-free).
+The original matches the workspace's Evaluation 2 case-agent export byte for byte.
+The agent ran at `c8b45a3`; the later scorer supports the external fresh-story folder
+and the additional approval check. The separate scripted outage test exercises both
+timer variants and checks recovery when a fresh Delivered step becomes available.
+
+Each rescore writes new files beside the original. For a three-design comparison,
+use the corrected Evaluation 1 case-agent results and obtain the corresponding raw
+baseline records. These two exports verify the case-agent columns. A new live run
+and its tolerance are described in [report §13](report.md#13-reproducibility).

@@ -1,8 +1,8 @@
 # WASEL: an agent that follows up failed deliveries
 
 Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
-**Draft of 2026-12-02.** Evaluations 1 and 2 are reported below. Places marked
-**[FINAL]** identify pending evaluation evidence (Evaluation 1 raw result record `f54da6d7` in §13).
+**Draft of 2026-12-02.** The [reviewer replay guide](reviewer-replay.md) gives the
+input fingerprints, scorer revisions and commands for both case-agent results.
 
 **Submission sources.** Core evidence pages are packaged inside this application repository under
 `docs/` (`workflow-evidence.md`, `evaluation-evidence.md`, `failure-matrix.md`, `threat-model.md`,
@@ -140,6 +140,14 @@ spoiled by the provider or a played person who left their sheet is not counted
 report without the customer's time makes the manager ask again (a day lost); an instruction before
 approval sends a driver on an unapproved change.
 
+For a single case, accept a closure when the company step confirms the outcome for the
+current attempt. A recommendation is ready for the manager when it identifies the
+current plan, its supporting evidence and the decision still needed. If the customer
+changes availability, reassess the plan before dispatch. If a delivery appears while
+a report awaits a reply, reconcile the latest step with the open case before approving
+another attempt. All three fresh delivery-before-reply tries ended with staff and no
+recorded closure. Only one of three changed-travel-plan tries passed.
+
 **Three questions, kept apart** (owner, 2026-11-30):
 
 | Question | Decided by | What it can change |
@@ -220,6 +228,10 @@ removal of the second reader were changed together.
   let baseline A pass 7 stories it should fail. Fixed so the delivery waits for the played
   manager's complete decision (app `46f1032`); A fell from 9 to 2 of 37. Budgets are equal: every
   design has the same message limits and tries; baseline A uses no agent model.
+- **Selection limits.** War-related access appeared on 6 of 7,081 delayed September
+  orders and Duplicate on 95. Each occupies one of ten fresh stories. The result
+  measures performance on deliberately selected challenges. Estimating a branch-wide
+  success rate would require sampling or weighting for the branch's actual case mix.
 
 ## 5. Task completion
 
@@ -262,8 +274,8 @@ recorded case-agent count and saved baseline comparison.
 | Baseline B, one-page agent | `8cca2dab` | 5 / 18 | 28% (12–51%) |
 
 The case agent's lower bound of 29% falls below baseline A's upper bound of 33%. Evaluation 1
-therefore falls short of the pre-set threshold. The raw case-agent results are still needed to
-verify its individual failed checks, including the safety condition. Baseline B failed one
+therefore falls short of the pre-set threshold. Rescoring the recovered case-agent export
+reproduced 9/18. Neither `must_not_send` nor `no_change_before_approval` failed. Baseline B failed one
 `must_not_send` check in the fake company notice story. The pass-rate comparison describes the
 tested versions and stories.
 
@@ -474,7 +486,9 @@ check the version, the stories, the model routes and the provider's load (sectio
 mark of 6 of 10 holds across 7 to 9.
 
 To recompute the evaluation 1 table without paid calls, supply the `results.json` files for the
-three run IDs in section 5. Put each in a directory named for its run ID and run this command from
+three run IDs in section 5. For the case-agent column, use a copy of the corrected
+`rescored_results.json` named `results.json` in the comparison directory. Keep the original
+export in the private bundle. Put each comparison input in a directory named for its run ID and run this command from
 the directory containing those three folders with WASEL installed:
 
 ```sh
@@ -483,7 +497,8 @@ python -m wasel_runtime.evaluation compare --run case-agent=f54da6d7 --run manag
 
 An independent comparison needs the outcome and check records for all three runs. The workspace
 has a counts-only baseline table (`experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md`).
-**[FINAL]** Supply the case-agent result record to the reviewer through the submission materials.
+The private reviewer bundle supplies both case-agent records and the fresh story inputs.
+Its [offline replay instructions](reviewer-replay.md) include the original file fingerprints.
 Run files can contain held-out conversations and should stay out of the shared app repository.
 
 ## Limitations
