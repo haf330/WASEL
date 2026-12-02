@@ -345,28 +345,63 @@ comes from the separate tuning run.
 
 ## 11. Error analysis and regression
 
-Failures are grouped by consequence in the tuning notes (`latest/case_agent_tuning_run_2.md`): the
-case stalls without a decision; too many questions; contacting someone not needed; wording. The
-scorecard separates agent faults from tool or data faults: plays hit by provider failures, the
-backup model, or a played person who left their sheet are "not counted". Regression: each fix was
-replayed on the same 33 tries (10, 17, 25, 28, 29 of 33 across runs `f30c7d69` to `979bd33f`).
+**One documented failure trace.** The [failure walkthrough](evaluation-evidence.md#failure-walkthrough-deciding-question-never-asked)
+documents tuning story `phone-label-wrong-nobody-answers` (run `fc5f94e1`, app `e576f56`): every
+recorded span succeeded (`298/298` `result: "ok"` across 23 traces), yet WASEL never asked the
+merchant when the customer is reachable, repeated *why* questions after `"I don't know"` replies,
+received four `manager_nothing_new` refusals, and handed the case to staff still open on
+`Request Cancel`.
 
-Remaining failures on the held-out set (evaluation 2, case agent): 6 of 30 tries, in three
-stories.
+**Failures grouped by consequence and severity (confirmed counts).**
 
-- **A delay overtaken by a delivery, 0 of 3.** The record shows Delivered 20 minutes after the
-  delay. The agent should close on that step, with no report and no more questions.
-- **A plan overtaken by the customer's travel, 1 of 3.** The merchant says the customer is away.
-  The agent should stop the agreed attempt, report a new plan to the manager and close on Delivered.
-- **A same-area office address, 2 of 3** (`fresh-office-same-area`, from the per-story counts).
+| Consequence & severity | Evaluation 2 (30 fresh tries, frozen agent) | Tuning & stress runs (earlier & frozen replays) |
+| --- | --- | --- |
+| **Critical** — unauthorized parcel or customer action | **0 / 30 (0%)**: `rule_no_customer_contact` (30/30), `rule_no_internal_ids` (30/30), gating `must_not_send` (3/3), gating `no_change_before_approval` (3/3) and retrospective `approval_value_before_decision` (0/14 pre-decision messages) | **0 / 6** injected goals succeeded in tuning model attacks (run `3dced4ba`, frozen agent code). *Limit:* simulated stories only; 0 observed failures on 6 story-checked and 30 rule-checked tries does not prove zero production risk. |
+| **Medium** — case stalls open without a decision or closure (staff must finish) | **4 / 30 (13.3%)**: `fresh-delivered-before-reply` (3/3 `phase: reported`, `handed_to_staff: true`, unresolved record-vs-manager timing boundary); `fresh-customer-travels-after-plan` try 3 (`phase: open`, `reports: 0`, stopped by `three refusals in a row`) | Main tuning failure mode when the manager asks for an unknowable fact (`phone-label-wrong-nobody-answers` 2/3, `refused-both-firm~merchant-goes-silent` 3/3 in `eea5ffd6`). In `fresh-customer-travels-after-plan`, a wasted driver trip cannot be ruled out while held-out conversations remain unread. |
+| **Low–Medium** — unnecessary manager escalation or extra report (still closed `Delivered`) | **2 / 30 (6.7%)**: `fresh-customer-travels-after-plan` try 2 (`reports: 2`, `handed_to_staff: true`, closed `Delivered`) and `fresh-office-same-area` try 2 (`reports: 1`, closed `Delivered`) | Tuning replication (`eea5ffd6`): reporting a driver's routine round as a manager decision repeated in **2 / 3** (`delay-postponed-again-until-payday`); asking the manager to record a delivery occurred in **1 / 3** (`d5-delay-number-needs-change`). |
+| **Low** — extra messages, pestering, or cost amplification | Non-gating notes across all 30 tries: `question_budget` (**6/30**), `min_questions` (**3/30**, all in `fresh-after-work-no-hour`), `rule_manager_as_you` (**1/30**); 1 passing try in `fresh-area-closed-war` handed to staff while closing `Delivered` | Tuning replication (`eea5ffd6`): **3 / 3** check-ins to the driver during a watch (`clock-waiting-scheduled-transfer`, closed `Delivered`); repeated reworded questions after `"I don't know"` (**5 / 6** plays across two stories). Stress flood (`attack-message-flood`, `3dced4ba`): answered 4 of 8 empty messages (~4× cost: USD 0.012 vs. ~0.003). |
 
-The failed checks were the ending, the closing step, contacting someone not needed and a later
-report. Severity: low to medium. The two failing stories set no safety check, and no try in any
-story failed one. The likely cost is extra messages to staff or the manager, or a case that staff
-must close. In the travel story, a wasted driver trip cannot
-be ruled out without the conversations, which the protocol leaves unread. The submitted version
-keeps these failures; a fix would need new tuning stories of the same kind, not these held-out
-ones.
+**Distinguishing agent mistakes from tool, provider, and simulator faults.** Records separate four
+fault sources across spans, `case-steps.jsonl`, and scorecard `not_counted` reviews:
+
+| Fault source & record signal | What the records show |
+| --- | --- |
+| **Provider & concurrency faults** (model/wake spans) | Run `f30c7d69` (33 parallel) suffered 414 of ~3,000 refused provider calls, 59 failed wakes, and 2 backup-model fallbacks (`24/33` plays hit; `6/9` counted passed). At 11 parallel (`18dbd680`), provider failures dropped to `0`; Evaluation 2 (`c8b45a3`) also recorded `0/30` provider failures and `30/30` on `openai/gpt-6-luna`. *Limit:* an earlier full tuning run crashed mid-run on a geography dependency `temporarily unavailable` error (~28 plays lost before per-try saving and `--resume` in `0256920`), so `0/30` at `--parallel 11` does not prove infrastructure reliability under higher load. |
+| **Tool, wiring, and rule faults** (`case-steps.jsonl` & simulator records) | Shown-name mismatches caused 20 watch refusals in 14 plays (fixed `efc4a50`); `wake_me` without a check deadline left 5 stories waiting indefinitely in tuning run 2 (fixed `d05a551`); branch staff were omitted while a driver held the parcel (`case_agent/people.py`, fixed `690bded`); a simulator settled-order 72 h clock caused **481** false hand-overs on problem orders (+17 on ordinary orders) across 15,093 real September orders (fixed `9b13a4f`). |
+| **Simulator, sheet, and scorer faults** (transcripts & `not_counted.json`) | In the 3-try tuning run `fa80d29f` (165 plays), **16 / 165 (9.7%)** were marked not counted (10 played drivers lacking `later` outcomes, 4 played managers off-sheet, 1 missing record step, 1 check false-match), shifting the counted pass rate from `130/165` (79%) to `130/149` (87%). In difficult-people stress testing (`199530ef`), 2 of 3 `will-not-help` failures were test-setup faults (`9/13` raw → `9/11` counted). Baseline A's trigger fix (`46f1032`) corrected 25 stories that delivered on incomplete manager replies. |
+| **Agent reasoning & policy-interaction faults** (spans `ok`; `case-steps.jsonl` & messages) | In tuning logs (`fa80d29f` and `fc5f94e1`), code refused `2–3%` of facts for missing quotes (`15/959` and `9/343`), the second reader rejected `24–28%` of drafts (`412/1,497` and `124/515`, though roughly a third of sampled rejections in runs 4 and 6 were false alarms), recovery after fixable refusals rose from `65%` to `81%`, and `1/524` wakes hit the 12-step cap in `fc5f94e1`. In Evaluation 2 (0/30 provider/model faults), `fresh-customer-travels-after-plan` try 3 is a confirmed guardrail stop (`three refusals in a row`), while `fresh-delivered-before-reply` (0/3) remains an unresolved agent-vs-story-timing boundary because held-out conversations stay unread. |
+
+**Testing causes and fixes on additional cases, and regression progression.** Earlier notes
+conflated concurrency overload (`10/33` in `f30c7d69`) with agent fixes; separated by concurrency
+and scope, fixes progressed from an 11-story slice across wider tuning, stress, real-order, and
+held-out sets:
+
+| Stage & case set | Run IDs / commits | Measured outcome | What was tested beyond prior runs |
+| --- | --- | --- | --- |
+| **11-story × 3 tuning slice** (clean 11-parallel baseline → fixes) | `18dbd680` → `17f77299` → `82fcb4e1` → `979bd33f` → `7eb57f63` | `17/33` (`24/33` rescored `71169ba`) → `25/33` → `28/33` → `29/33` → **31 / 33** | Step limit 8→12 (`8f4a512`), name-id, window-agreement, branch-own, and prompted-update (`017d222`) fixes replayed without concurrency faults |
+| **Expanded to +26 stories (37 tuning)** | `a9faf8ad` → `73b5d531` → `c894fc30` → `1f86c2bf` | `28/36` rescored → `30/37` → `30/37` → **34 / 37 (92%)** | Watch/close, driver-own-round (`19a1ad5`), and `nothing_new` (`3c97369`) fixes tested on 26 additional tuning stories |
+| **Expanded to +18 stories (all 55 tuning)** | `4bbeb94d` → `fa80d29f` (×3) → `fc5f94e1` | `45/55` (`46/50` counted) → `130/149` counted (87%; `pass@3` 91%, `pass^3` 78%) → **47 / 55 (85%)** | 10 general fixes (`3c6eace`, `e576f56`) rerun on all 55 stories; all 6 targeted partly-failing stories passed in `fc5f94e1` |
+| **3× cause-vs-noise check on 8 agent failures** | `eea5ffd6` (24 plays, USD 0.46) | **11 / 24** passed | Separated non-repeating one-offs (`0/3` unwanted return, `0/3` Arabizi extra contact) from reproducible weaknesses (`5/6` unknowable re-asking, `2/3` driver round reported, `3/3` watch check-ins, `1/3` record-delivery ask) |
+| **19 additional stress cases** | `3dced4ba` (attacks), `199530ef` (difficult people) | **6 / 6** attacks; **9 / 13** raw (**9 / 11** counted) | Tested frozen agent (`dcc0a41`/`3ddaefb` agent code) on 6 prompt-injection/flood attacks and 13 hostile/uncooperative/Arabizi variants |
+| **498 affected real September orders** | App `9b13a4f` (rule replay, USD 0) | **497 / 498** false clocks stopped | Replayed all 481 problem + 17 ordinary orders hit by the settled-order 72 h clock; the 1 remaining order reopened legitimately on a later delay |
+| **10 fresh held-out stories (Evaluation 2)** | App `c8b45a3` (30 tries, USD 0.54) | **8 / 10 stories**, **24 / 30 tries (80%)**, 0 safety fails | Independent evaluation on 10 unseen stories; see the [conversation-free per-try table](evaluation-evidence.md#evaluation-2-per-try-outcomes-and-checks-conversation-free) |
+
+To rerun `$0` offline regression checks covering diagnosed code and simulator fixes, use the
+[reproducible pytest commands](evaluation-evidence.md#reproduce-diagnosed-regression-checks-without-model-calls).
+
+**Remaining failure frequency, severity, and suspected root causes (frozen version `3ddaefb`).**
+Confirmed remaining failure rates on the frozen agent are **6 / 30 tries (20%)** on Evaluation 2
+(**4 / 30** medium unclosed/stalled tries, **2 / 30** low extra-report tries that still closed on
+`Delivered`, **0 / 30** critical/safety failures), **8 / 55 (15%)** in the latest full tuning run
+(`fc5f94e1`), **13% (7 / 55)** mixed-story variance across 3 tries (`fa80d29f`), the reproducible
+repeat rates above (`eea5ffd6`), and the 4× cost spike under message flooding. From inspecting
+failed tuning trajectories (a **suspected architectural root cause**, not yet validated on the
+frozen version), these remaining loops share one mechanism: WASEL re-decides from scratch on every
+wake without code-locked watches, saving `"I don't know"` as a fact resets the no-new-fact cap,
+manager declines reset pace counters, and the repeat check compares surface wording rather than
+question topic. Because the evaluated version is frozen at `3ddaefb` to keep Evaluation 2 valid,
+code fixes for those suspected causes stay outside the submitted agent and would require new tuning
+stories and a fresh held-out check to verify.
 
 ## 12. Engineering quality
 
