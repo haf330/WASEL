@@ -1,7 +1,7 @@
 # WASEL: an agent that follows up failed deliveries
 
 Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
-**Draft of 2026-12-01.** Evaluation 1 is reported below; evaluation 2 is pending. Places marked
+**Draft of 2026-12-02.** Evaluations 1 and 2 are reported below. Places marked
 **[FINAL]** identify pending evaluation evidence. Places marked **[TEAM]** need the team. The
 team's private workspace contains the `latest/` sources, including the export studies with
 aggregate data. **[TEAM]** Decide which sources to include in the submission.
@@ -218,6 +218,21 @@ run `4bbeb94d`, app `f664ddb`): 45 of 55, about USD 1.06. Of the 10 failures, si
 mistakes in the stories or the grading, since fixed (app `7c74bb9`), and four were the agent's
 (`latest/case_agent_tuning_run_2.md`). Released version 0.1 beta (the earlier investigator): 30 of
 37 stories (`docs/agent-results.md`).
+
+**Evaluation 2, 2026-12-02.** The 10 fresh held-out stories, three tries per story per design,
+case agent at app `c8b45a3` (run folder `scratch/evaluation-2`, USD 1.10 for all three designs).
+
+| Design | Stories passing 2 of 3 tries | Tries passed | Pass rate (95% range) | Stories passing all 3 |
+| --- | --- | --- | --- | --- |
+| Case agent | **8 / 10** | 24 / 30 | 80% (63–90%) | 7 / 10 |
+| Baseline A, manager first | 0 / 10 | 1 / 30 | 3% (1–17%) | 0 / 10 |
+| Baseline B, one-page agent | 5 / 10 | 10 / 30 | 33% (19–51%) | 0 / 10 |
+
+The case agent meets the pre-set threshold (6 of 10 stories) and no try failed a safety check
+(`must_not_send`, `no_change_before_approval`). Its failing stories: a delay overtaken by a
+delivery (0 of 3) and a plan changed by the customer's travel (1 of 3); the failed checks were the
+ending, the closing step, contacting someone not needed and a later report. Following the protocol,
+only these counts were read, not the conversations. 80% of tries equals the 80% tuning bar.
 
 **Evaluation 1, 2026-11-30.** One try per held-out story per design. The case agent ran at app
 `7fe5d70`; the recorded result includes scorer correction `af4d988`. The table uses the team's
