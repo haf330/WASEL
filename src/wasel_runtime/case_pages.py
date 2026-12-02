@@ -19,11 +19,10 @@ color:var(--primary);text-decoration:none}
 .case-filters a[aria-current]{background:var(--primary);color:white}
 .case-list{table-layout:fixed}.case-list th:first-child{width:18%}
 .case-list th:nth-child(2){width:5.5rem}
-.case-detail{max-width:850px}.case-detail h1{font-size:1.3rem}
-.case-detail ol{list-style:none;padding:0;border-top:1px solid var(--line)}
-.case-detail li{display:grid;grid-template-columns:10rem 1fr;gap:.3rem 1rem;
+.checks ol{list-style:none;padding:0;border-top:1px solid var(--line)}
+.checks li{display:grid;grid-template-columns:10rem 1fr;gap:.3rem 1rem;
 padding:.7rem 0;border-bottom:1px solid var(--line)}
-.case-detail li p{grid-column:2;margin:0;white-space:pre-wrap}
+.checks li p{grid-column:2;margin:0;white-space:pre-wrap}
 .case-section small,.case-detail time{color:var(--muted)}
 .case-list a,.case-detail a{color:var(--link)}
 .rate{border-top:1px solid var(--line);padding:.6rem 0}.rate p{white-space:pre-wrap;margin:.3rem 0}
@@ -125,7 +124,145 @@ padding:.65rem .3rem;border-bottom:1px solid var(--line)}
 .case-list td:nth-child(6){grid-column:2;grid-row:1;max-width:10rem}
 .case-list td:first-child::before,.case-list td:nth-child(6)::before{content:''}
 .case-list .desktop-only{display:none}.case-list .phone-only{display:inline}
-.case-detail li{display:block}.case-detail li time{display:block}.case-detail li p{margin-top:.2rem}
+.checks li{display:block}.checks li time{display:block}.checks li p{margin-top:.2rem}
+}
+/* Case page (owner, 2026-12-02): header, stage bar, a "Now" side card and a day-grouped
+   timeline; every rule is under main.case-detail so the shared sidebar keeps its colours. */
+.case-detail .hint{color:var(--muted);font-size:.84rem;margin:.2rem 0 0}
+.case-back{display:inline-flex;align-items:center;gap:.35rem;margin:0 0 1rem;
+padding:.3rem .9rem;border-radius:999px;box-shadow:var(--raised-sm);font-size:.9rem;
+font-weight:650;text-decoration:none}
+.case-back:hover{box-shadow:var(--raised)}
+.case-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;
+gap:.6rem 1.2rem}
+.case-head .kind{margin:0;font-size:12px;font-weight:800;letter-spacing:.09em;
+text-transform:uppercase;color:var(--label)}
+.case-head h1{font-size:2.1rem;line-height:1.15;margin:.15rem 0 0;letter-spacing:-.01em;
+font-variant-numeric:tabular-nums}
+.case-head .order-number{margin:.2rem 0 0;color:var(--muted);font-size:.82rem}
+.state{display:inline-flex;align-items:center;gap:.45rem;padding:.35rem .95rem;
+border-radius:999px;font-weight:750;font-size:.92rem;background:var(--paper);
+box-shadow:var(--raised-sm);color:var(--primary);white-space:nowrap}
+.state.needs{background:var(--red-soft);color:#812e23;box-shadow:inset 0 0 0 2px var(--red)}
+.state.closed{background:var(--green-soft);color:var(--green);box-shadow:none}
+.state.held{background:#f1e4cf;color:#644023;box-shadow:none}
+.stages{list-style:none;margin:1.3rem 0 1.4rem;padding:0;display:grid;
+grid-template-columns:repeat(5,minmax(0,1fr))}
+.stages li{position:relative;display:flex;flex-direction:column;align-items:center;gap:.4rem;
+text-align:center;font-size:.8rem;font-weight:650;color:var(--muted)}
+.stages li::before{content:"";position:absolute;top:14px;left:-50%;right:50%;height:3px;
+background:#d4dacc}
+.stages li:first-child::before{display:none}
+.stages .dot{position:relative;z-index:1;width:30px;height:30px;border-radius:50%;display:grid;
+place-items:center;background:var(--paper);box-shadow:var(--inset);font-size:.8rem;
+font-weight:800}
+.stages li.done::before,.stages li.now::before{background:#92a590}
+.stages li.done .dot{background:#92a590;color:#fff;box-shadow:none}
+.stages li.now{color:var(--ink);font-weight:800}
+.stages li.now .dot{background:var(--accent);color:var(--ink);
+box-shadow:0 0 0 5px var(--accent-soft)}
+.needs-you .stages li.now .dot{background:var(--red);color:#fff;
+box-shadow:0 0 0 5px var(--red-soft)}
+.callout{display:flex;gap:.75rem;align-items:flex-start;margin:0 0 1.2rem;padding:.85rem 1.1rem;
+border-radius:var(--radius);background:var(--red-soft);color:#812e23;
+box-shadow:inset 4px 0 0 var(--red)}
+.callout .icon{margin-top:.25rem}
+.callout p{margin:0;white-space:pre-wrap}.callout strong{display:block;margin-bottom:.15rem}
+.case-layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:22px;align-items:start}
+.case-main{grid-column:1;grid-row:1;min-width:0;display:grid;gap:20px}
+.case-side{grid-column:2;grid-row:1;display:grid;gap:18px;position:sticky;top:16px}
+.case-detail .card{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
+padding:.95rem 1.15rem;min-width:0}
+.case-detail .card h2{margin:0 0 .65rem}
+.case-detail .card h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;
+color:var(--label);margin:.9rem 0 .4rem}
+.case-detail .handover{background:var(--primary-soft)}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem .9rem;margin:0;
+font-size:.92rem}
+.facts dt{color:var(--label);font-size:11px;font-weight:800;letter-spacing:.07em;
+text-transform:uppercase;padding-top:.22rem}
+.facts dd{margin:0;font-weight:650;display:flex;flex-direction:column;gap:.15rem}
+.facts dd small{font-weight:500;color:var(--muted)}
+.facts dd .chip{align-self:flex-start;margin:0;font-weight:600}
+.traces{display:flex;flex-wrap:wrap;gap:6px}
+.traces a,.traces span{padding:.1rem .6rem;border-radius:999px;box-shadow:var(--raised-sm);
+font:12.5px/1.6 ui-monospace,monospace;text-decoration:none}
+.checks .ok{display:flex;gap:.5rem;align-items:center;margin:0;color:var(--green);
+font-weight:650}
+.staff-actions .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+gap:12px;margin-top:.7rem}
+.staff-actions .tiles>p{grid-column:1/-1;margin:0}
+.case-detail .staff-actions form{display:flex;flex-direction:column;gap:.45rem;
+align-items:stretch;border:0;margin:0;padding:.75rem .85rem;border-radius:14px;
+box-shadow:var(--inset)}
+.case-detail .staff-actions form.wide{grid-column:1/-1}
+.case-detail .staff-actions form .why{margin:0;color:var(--muted);font-size:.85rem}
+.case-detail .staff-actions form button{align-self:flex-start}
+.case-detail .staff-actions form br{display:none}
+.tl-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+gap:.5rem 1rem}
+.tl-tools h2{margin:0}
+.tl-filter{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:18px;
+box-shadow:var(--inset)}
+.tl-filter[hidden]{display:none}
+.tl-filter button{border:0;box-shadow:none;min-height:30px;padding:2px 12px;font-size:.82rem;
+background:transparent;color:var(--ink)}
+.tl-filter button:hover{box-shadow:none;transform:none;color:var(--primary)}
+.tl-filter button[aria-pressed='true']{background:var(--paper);color:var(--primary);
+box-shadow:var(--raised-sm);transform:none}
+ol.timeline{list-style:none;margin:.5rem 0 0;padding:0}
+ol.timeline ol{list-style:none;margin:0;padding:0}
+.timeline .day h3{position:sticky;top:0;z-index:1;margin:.9rem 0 .25rem;padding:.3rem 0 .3rem 42px;
+background:var(--paper)}
+.timeline .ev{position:relative;display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;
+padding:.4rem 0}
+.timeline .ev::before{content:"";position:absolute;left:14px;top:0;bottom:0;width:2px;
+background:var(--line)}
+.timeline .day:first-child .ev:first-child::before{top:50%}
+.timeline .day:last-child .ev:last-child::before{bottom:50%}
+.timeline .mark{position:relative;width:30px;height:30px;border-radius:50%;display:grid;
+place-items:center;background:var(--paper);box-shadow:var(--raised-sm);color:var(--label)}
+.timeline .mark .icon{width:15px;height:15px}
+.timeline .head{display:flex;flex-wrap:wrap;gap:.15rem .6rem;align-items:baseline;margin:.3rem 0 0;
+font-size:.86rem}
+.timeline .head strong{font-weight:750}
+.timeline time{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.8rem}
+.timeline .body{margin:.3rem 0 0;white-space:pre-wrap;font-size:.93rem;max-width:44rem;
+unicode-bidi:plaintext}
+.timeline .msg .body{width:fit-content;padding:.55rem .85rem;border-radius:14px;
+border-top-left-radius:4px}
+.timeline .in .body{background:#e3ebe3}
+.timeline .out .body{background:var(--paper);box-shadow:var(--raised-sm)}
+.timeline .out .mark{color:var(--accent-ink)}
+.timeline .in .mark{color:var(--green)}
+.timeline .company .mark{color:var(--primary)}
+.timeline .company .body,.timeline .agent .body,.timeline .note .body{color:var(--muted)}
+.timeline .alert .mark{background:var(--red-soft);color:var(--red);box-shadow:none}
+.timeline .alert .body{color:#812e23}
+.timeline .decision .mark{background:var(--accent-soft);color:var(--accent-ink);box-shadow:none}
+.timeline .staff .mark{background:#f1e4cf;color:#644023;box-shadow:none}
+.timeline .milestone .mark{background:var(--primary);color:var(--paper);box-shadow:none}
+.timeline .closed .mark{background:var(--green)}
+.tl[data-show='messages'] .ev:not([data-group='messages'],[data-group='milestone']),
+.tl[data-show='company'] .ev:not([data-group='company'],[data-group='milestone']),
+.tl[data-show='agent'] .ev:not([data-group='agent'],[data-group='milestone']){display:none}
+.tl[data-show='messages'] .day:not(:has([data-group='messages'],[data-group='milestone'])),
+.tl[data-show='company'] .day:not(:has([data-group='company'],[data-group='milestone'])),
+.tl[data-show='agent'] .day:not(:has([data-group='agent'],[data-group='milestone'])){display:none}
+.ratings .rate{border-top:1px solid var(--line)}
+@media(max-width:1100px){
+.case-layout{grid-template-columns:minmax(0,1fr)}
+.case-main,.case-side{grid-column:1;grid-row:auto}
+.case-side{position:static;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+}
+@media(max-width:600px){
+.case-head h1{font-size:1.6rem}
+.stages li:not(.now) .name{position:absolute;width:1px;height:1px;overflow:hidden;
+clip-path:inset(50%)}
+.stages li.now .name{white-space:nowrap}
+.timeline .day h3{padding-left:0}
+.timeline .ev{grid-template-columns:24px minmax(0,1fr);gap:9px}
+.timeline .mark{width:24px;height:24px}.timeline .ev::before{left:11px}
 }
 """
 
@@ -501,9 +638,13 @@ def _checks(checked):
     case, with each message that broke a rule."""
     if checked is None:
         return ""
-    parts = ["<h2>Checks</h2>"]
+    parts = ["<section class='card checks' aria-labelledby='checks-title'>"
+             "<h2 id='checks-title'>Checks</h2>"]  # fmt: skip
     if not checked["broken"]:
-        parts.append("<p>No message rule broken; questions within their limits.</p>")
+        parts.append(
+            f"<p class='ok'>{icon('circle-check')}No message rule broken; questions within "
+            "their limits.</p>"
+        )
     for broken in checked["broken"]:
         state = "needs you" if broken["needs_you"] else "shown and counted"
         if (
@@ -530,7 +671,7 @@ def _checks(checked):
             for role, q in checked["questions"].items()
         )
         parts.append(f"<p>Questions before the first report: {counts}.</p>")
-    return "".join(parts)
+    return "".join(parts) + "</section>"
 
 
 def _given(rating) -> str:
@@ -569,11 +710,13 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
     if rating is None:
         return ""
     codes, meanings = fault_codes(), fault_labels()
-    parts = ["<h2 id='rating'>Rate the agent</h2>",
-             "<p>Pass or fail on the grader's four marks; a fault code and a note are optional. "
-             "Rating again replaces your earlier rating in the counts.</p>"]  # fmt: skip
+    parts = ["<section class='card ratings' aria-labelledby='rating'>"
+             "<h2 id='rating'>Rate the agent</h2>",
+             "<!--staff--><p class='hint'>Pass or fail on the grader's four marks; a fault code "
+             "and a note are optional. Rating again replaces your earlier rating in the counts."
+             "</p><!--/staff-->"]  # fmt: skip
     if not rating["messages"]:
-        parts.append("<p>No agent message on this case yet.</p>")
+        parts.append("<p class='hint'>No agent message on this case yet.</p>")
     for message in rating["messages"]:
         to = escape(message["role"].replace("_", " "))
         parts.append(
@@ -597,16 +740,18 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
                     f"</option>{options}</select></label></fieldset>"
                 )
             parts.append(
-                "<details><summary>Rate this message</summary>"
+                "<!--staff--><details><summary>Rate this message</summary>"
                 "<form method='post' action='/operations/rate'>"
                 + _hidden(token, "message", message["id"], case_id)
                 + "".join(fields)
                 + "<input type='text' name='note' placeholder='Note (optional)' maxlength='500'>"
                 " <input type='text' name='actor' placeholder='Your name' required maxlength='80'"
                 " aria-label='Your name'> <button>Save rating</button></form></details>"
+                "<!--/staff-->"
             )
         parts.append("</div>")
-    parts.append("<h3>What went wrong on this case</h3>")
+    heading = "<h3>What went wrong on this case</h3>"
+    parts.append(heading if rating["problems"] else f"<!--staff-->{heading}<!--/staff-->")
     for given in rating["problems"]:
         ticks = ", ".join(escape(PROBLEMS[p]) for p in given["problems"]) or "nothing"
         note = f" — {escape(given['note'])}" if given.get("note") else ""
@@ -628,7 +773,7 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
             " maxlength='500'> <input type='text' name='actor' placeholder='Your name' required"
             " maxlength='80' aria-label='Your name'> <button>Save</button></form>"
         )
-    return "".join(parts)
+    return "".join(parts) + "</section>"
 
 
 def _quote(event) -> str:
@@ -654,7 +799,7 @@ def handover_summary(handover) -> str:
             report += f" — “{escape(handover['decision'])}”"
     next_check = _time(handover["next_check"]) + " Beirut" if handover["next_check"] else "none"
     return (
-        "<section class='handover' aria-label='Handover summary'>"
+        "<section class='card handover' aria-label='Handover summary'>"
         f"<h2>Held by {escape(handover['by'])} since {_time(handover['since'])} Beirut</h2>"
         "<p>The agent takes no step on this case until it is handed back.</p>"
         f"<p><strong>Stage:</strong> {escape(handover['stage'])}</p>"
@@ -670,8 +815,9 @@ def handover_summary(handover) -> str:
 
 
 def _form(token, case_id, action, body, button, why="") -> str:
+    wide = " class='wide'" if "<textarea" in body or "<select" in body else ""
     return (
-        f"<form method='post' action='/operations/cases/{escape(case_id)}/act'>"
+        f"<form{wide} method='post' action='/operations/cases/{escape(case_id)}/act'>"
         f"<input type='hidden' name='token' value='{escape(token)}'>"
         f"<input type='hidden' name='action_id' value='{uuid4()}'>"
         f"<input type='hidden' name='action' value='{escape(action)}'>"
@@ -706,10 +852,12 @@ def staff_actions(row, token: str | None) -> str:
     if not token:
         return ""
     case_id = row["id"]
-    parts = ["<section class='staff-actions' id='actions'><h2>Staff actions</h2>"]
+    # A grader's copy drops the whole part (it would be a heading over removed forms).
+    parts = ["<!--staff--><section class='card staff-actions' id='actions'><h2>Staff actions</h2>"]
     if not row.get("is_open", True):
-        return "".join(parts) + "<p>The case is closed.</p></section>"
-    parts.append("<p class='why'>Each action is recorded with your name and the time.</p>")
+        return "".join(parts) + "<p>The case is closed.</p></section><!--/staff-->"
+    parts.append("<p class='hint'>Each action is recorded with your name and the time.</p>")
+    parts.append("<div class='tiles'>")
     if row.get("held") and row.get("people"):
         parts.append(_send_form(token, case_id, row["people"]))
     if not row.get("held") and not row.get("agent_off"):
@@ -824,68 +972,184 @@ def staff_actions(row, token: str | None) -> str:
             "Nothing is sent to anyone; tell people yourself. Pending checks are cancelled.",
         )
     )
-    return "".join(parts) + "</section>"
+    return "".join(parts) + "</div></section><!--/staff-->"
+
+
+# Case page redesign (owner, 2026-12-02: "make the experience in this page much much better").
+# The page's own styles sit under <main class='case-detail'>, never <body>, so they cannot
+# recolour the shared sidebar (it showed dark links on the dark sidebar).
+TIMELINE_GROUPS = (
+    ("all", "All"),
+    ("messages", "Messages"),
+    ("company", "Company steps"),
+    ("agent", "Agent and staff"),
+)
+
+
+def _look(kind: str) -> tuple[str, str, str]:
+    """(filter group, look, icon) for a timeline entry, read from its saved kind label."""
+    if kind.endswith("→ WASEL"):
+        return "messages", "msg in", "message-square"
+    if kind.startswith(("WASEL →", "Staff (")):
+        return "messages", "msg out", "route" if kind.startswith("WASEL") else "user-round"
+    if kind == "Message released":
+        return "messages", "note", "route"
+    if kind.startswith("Company"):
+        return "company", "company", "truck"
+    if kind == "Case opened":
+        return "milestone", "milestone", "play"
+    if kind == "Case closed" or kind.startswith("Closed by staff"):
+        return "milestone", "milestone closed", "circle-check"
+    if "by staff" in kind or kind.startswith("Handed back"):
+        return "agent", "staff", "hand"
+    if kind == "Flag" or kind.startswith(("Handoff", "Action refused", "Missed check")):
+        return "agent", "alert", "triangle-alert"
+    if kind.startswith("Manager"):
+        return "agent", "decision", "flag"
+    return "agent", "agent", "activity"
+
+
+def _timeline(events) -> str:
+    """The case's story, oldest first, grouped by Beirut day. The filter (in lively.js) sets
+    `data-show` on the section, so it survives the live refresh that swaps the list."""
+    buttons = "".join(
+        f"<button type='button' data-show='{key}' aria-pressed='{str(key == 'all').lower()}'>"
+        f"{title}</button>"
+        for key, title in TIMELINE_GROUPS
+    )
+    parts = [
+        "<section class='card tl' id='timeline' data-show='all' aria-labelledby='tl-title'>"
+        "<div class='tl-tools'><h2 id='tl-title'>Timeline</h2>"
+        f"<div class='tl-filter' role='group' aria-label='Show' hidden>{buttons}</div></div>"
+        "<p class='hint'>Times in Beirut, oldest first.</p><ol class='timeline'>"
+    ]
+    if not events:
+        parts.append("<li class='day'><p class='empty'>Nothing recorded yet.</p></li>")
+    day = None
+    for at, kind, text in events:
+        local = at.astimezone(BEIRUT)
+        if local.date() != day:
+            if day is not None:
+                parts.append("</ol></li>")
+            day = local.date()
+            parts.append(f"<li class='day'><h3>{local.strftime('%A %d %B')}</h3><ol>")
+        group, look, glyph = _look(kind)
+        body = f"<p class='body' dir='auto'>{escape(text)}</p>" if text else ""
+        parts.append(
+            f"<li class='ev {look}' data-group='{group}'><span class='mark'>{icon(glyph)}</span>"
+            f"<div><p class='head'><strong>{escape(kind)}</strong> <time "
+            f"datetime='{at.isoformat()}' title='{_full(at)}'>{local.strftime('%H:%M')}</time>"
+            f"</p>{body}</div></li>"
+        )
+    if day is not None:
+        parts.append("</ol></li>")
+    return "".join(parts) + "</ol></section>"
+
+
+def _state(row) -> str:
+    if not row.get("is_open", True) or row["stage"] == "Closed":
+        return f"<span class='state closed'>{icon('circle-check')}Closed</span>"
+    if row.get("held"):
+        return f"<span class='state held'>{icon('hand')}Held by staff</span>"
+    if row["needs_you"]:
+        return f"<span class='state needs'>{icon('triangle-alert')}Needs a person</span>"
+    return f"<span class='state'>{icon('activity')}With the agent</span>"
+
+
+def stage_steps(stage: str) -> str:
+    """The five-step stage bar with words, for the case page."""
+    at, closed = stage_step(stage), stage == "Closed"
+    items = []
+    for n, name in enumerate(TRACK):
+        state = "done" if n < at or closed else "now" if n == at else "next"
+        mark = "✓" if state == "done" else str(n + 1)
+        current = " aria-current='step'" if n == at else ""
+        items.append(
+            f"<li class='{state}'{current}><span class='dot' aria-hidden='true'>{mark}</span>"
+            f"<span class='name'>{escape(name)}</span></li>"
+        )
+    label = f"Step {at + 1} of {len(TRACK)}: {TRACK[at]}"
+    return f"<ol class='stages' aria-label='{escape(label)}'>{''.join(items)}</ol>"
+
+
+def _now(row) -> str:
+    """What is true now: the saved stage, who the case waits on, the next check and the flags."""
+    facts = [("Stage", escape(row["stage"]))]
+    if not row.get("handover"):  # the held summary says who and the next check
+        waits = "".join(
+            f"<span>{escape(who)} <small>since {_time(at)}</small></span>"
+            for who, at in row["waiting_since"].items()
+        )
+        facts.append(("Waiting on", waits or "Nobody"))
+        if row.get("step_owners"):
+            facts.append(("Next to act", escape(", ".join(row["step_owners"]))))
+        facts.append(("Next check", _time(row["next_check"]) if row["next_check"] else "None"))
+    chips = "".join(f"<span class='chip'>{escape(flag)}</span>" for flag in row["flags"])
+    facts.append(("Flags", chips or "None"))
+    if row.get("opened_at"):
+        facts.append(("Opened", _time(row["opened_at"])))
+    rows = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in facts)
+    return (
+        "<section class='card' aria-labelledby='now-title'><h2 id='now-title'>Now</h2>"
+        f"<dl class='facts'>{rows}</dl><p class='hint'>Times in Beirut.</p></section>"
+    )
+
+
+def _behind(row) -> str:
+    """Model cost and the case's traces, as small links."""
+    cost = escape(_cost(row)) or "None recorded"
+    if row["traces"]:
+        links = "".join(
+            f"<a href='{escape(url)}' rel='noreferrer' title='Langfuse trace {escape(tid)}'>"
+            f"{escape(tid[:8])}</a>"
+            if url
+            else f"<span title='Local trace'>{escape(tid[:8])}</span>"
+            for tid, url in row["traces"]
+        )
+        traces = f"<div class='traces'>{links}</div>"
+    else:
+        traces = "<p class='hint'>No trace recorded.</p>"
+    return (
+        "<section class='card' aria-labelledby='behind-title'>"
+        "<h2 id='behind-title'>Behind the scenes</h2>"
+        f"<dl class='facts'><dt>Model cost</dt><dd>{cost}</dd></dl>"
+        f"<h3>Langfuse traces</h3>{traces}</section>"
+    )
 
 
 def case_page(row, base_style, *, token: str | None = None, flash: str | None = None):
     order = escape(order_label(row["order"]))
-    marked = " class='needs-you'" if row["needs_you"] else ""
+    number = (
+        f"<p class='order-number'>Company number {escape(row['order'])}</p>"
+        if order_label(row["order"]) != row["order"]
+        else ""
+    )
+    marked = " needs-you" if row["needs_you"] else ""
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width, initial-scale=1'>",
         f"<title>{order} · WASEL</title><style>{base_style}{STYLE}</style></head>",
-        "<body class='case-detail'>",
-        nav("operations"),
-        "<a href='/operations#cases'>← Open cases</a>",
-        f"<h1>{order}</h1>"
-        + (
-            f"<p class='order-number'>Company number {escape(row['order'])}</p>"
-            if order_label(row["order"]) != row["order"]
-            else ""
-        )
-        + f"<p{marked}>"
-        f"{escape(row['kind'])} · {stage_track(row['stage'])}"
-        f"{escape(row['stage'])}</p>",
+        "<body class='case-page'>",
+        nav("queue"),
+        f"<main class='case-detail{marked}'>",
+        "<a class='case-back' href='/operations#cases'>← Open cases</a>",
+        "<header class='case-head'><div>",
+        f"<p class='kind'>{escape(row['kind'])}</p><h1>{order}</h1>{number}</div>",
+        f"{_state(row)}</header>",
+        stage_steps(row["stage"]),
     ]
-    parts.append(handover_summary(row.get("handover")))
-    flags = f"Flags: {escape(' · '.join(row['flags']) or 'none')}"
-    if row.get("handover"):  # the held summary above already says who and the next check
-        parts.append(f"<p>{flags}</p>")
-    else:
-        if row.get("step_owners"):
-            owners = ", ".join(row["step_owners"])
-            parts.append(f"<p>Next to act on the agreed step: {escape(owners)}.</p>")
-        if row["waiting"]:
-            waits = ", ".join(
-                f"{escape(who)} since {_time(at)}" for who, at in row["waiting_since"].items()
-            )
-            parts.append(f"<p>Waiting on {waits} Beirut.</p>")
-        next_check = _time(row["next_check"]) + " Beirut" if row["next_check"] else "none"
-        parts.append(f"<p>Next check: {next_check} · {flags}</p>")
     if row.get("flag_reason"):
-        parts.append(f"<p>Why it was handed to staff: {escape(row['flag_reason'])}</p>")
-    if _cost(row):
-        parts.append("<p>Model cost: " + escape(_cost(row)) + "</p>")
-    if row["traces"]:
-        for tid, url in row["traces"]:
-            parts.append(
-                f"<div><a href='{escape(url)}' rel='noreferrer'>Langfuse trace"
-                f" · {tid[:8]}</a></div>"
-                if url
-                else f"<div>Local trace · {tid}</div>"
-            )
-    else:
-        parts.append("<p>No trace recorded.</p>")
+        parts.append(
+            f"<div class='callout'>{icon('triangle-alert')}<p><strong>Why it was handed to "
+            f"staff</strong>{escape(row['flag_reason'])}</p></div>"
+        )
     if flash:
         parts.append(f"<div class='flash' role='status'>{escape(flash)}</div>")
+    parts.append("<div class='case-layout'><div class='case-side'>")
+    parts.append(_now(row) + _behind(row) + "</div><div class='case-main'>")
+    parts.append(handover_summary(row.get("handover")))
     parts.append(staff_actions(row, token))
     parts.append(_checks(row.get("checks")))
-    parts.append("<h2>Timeline</h2><p>Times in Beirut</p><ol class='timeline'>")
-    for at, kind, text in row["events"]:
-        parts.append(
-            f"<li><time datetime='{at.isoformat()}'>{_time(at)}</time>"
-            f"<strong>{escape(kind)}</strong><p dir='auto'>{escape(text)}</p></li>"
-        )
-    parts.append("</ol>")
+    parts.append(_timeline(row["events"]))
     parts.append(rating_section(row.get("rating"), row["id"], token))
-    return "".join(parts) + "</body></html>"
+    return "".join(parts) + "</div></div></main></body></html>"

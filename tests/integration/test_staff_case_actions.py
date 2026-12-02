@@ -686,9 +686,10 @@ def test_the_case_page_takes_over_shows_the_handover_and_hands_back(world):  # n
     assert "Held by Rana since" in answer.text and "Hand back" in answer.text
     assert "Last message out:" in answer.text
     # Moustafa, 2026-12-01: said once, in the held summary, not again below it.
-    assert "<p><strong>Waiting on:</strong>" in answer.text and "<p>Waiting on " not in answer.text
+    assert "<p><strong>Waiting on:</strong>" in answer.text
+    assert "<dt>Waiting on</dt>" not in answer.text and "<dt>Next check</dt>" not in answer.text
     assert answer.text.count("Next check:") == 1
-    assert "<p>Flags: " in answer.text
+    assert "<dt>Flags</dt>" in answer.text
     (row,) = Operations(world.service).view()["open_cases"]
     assert row["needs_you"] and "Held by staff (Rana)" in row["flags"]
     sent = len(world.sent(HOLDER))
@@ -723,6 +724,6 @@ def test_the_decision_form_offers_the_managers_messages_or_words_heard_by_phone(
     assert "<option value='m1'>" in both and "value='message' required" in both
     assert "Clear the flag" not in both and "Move the next check" not in both
     assert staff_actions(row | {"is_open": False}, "t").endswith(
-        "<p>The case is closed.</p></section>"
+        "<p>The case is closed.</p></section><!--/staff-->"
     )
     assert staff_actions(row, None) == ""

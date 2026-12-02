@@ -26,6 +26,21 @@
       }
     });
   }
+  // The case page's timeline filter (owner, 2026-12-02). The choice sits on the section, so
+  // the live refresh that swaps the list keeps it.
+  const timeline = document.getElementById("timeline");
+  const filter = timeline && timeline.querySelector(".tl-filter");
+  if (filter) {
+    filter.hidden = false;
+    filter.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-show]");
+      if (!button) return;
+      timeline.dataset.show = button.dataset.show;
+      filter.querySelectorAll("button").forEach((other) => {
+        other.setAttribute("aria-pressed", String(other === button));
+      });
+    });
+  }
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   const remember = {
     get(key) {
@@ -178,7 +193,7 @@
     });
     const seen = new Set();
     old.querySelectorAll("[data-event]").forEach((li) => seen.add(li.dataset.event));
-    const lines = old.querySelectorAll("ol.timeline > li").length;
+    const lines = old.querySelectorAll("ol.timeline li.ev").length;
     old.replaceWith(next);
 
     next.querySelectorAll("[data-count] .n").forEach((n) => {
@@ -216,7 +231,7 @@
     next.querySelectorAll("[data-event]").forEach((li) => {
       if (seen.size && !seen.has(li.dataset.event)) mark(li, "arrived");
     });
-    next.querySelectorAll("ol.timeline > li").forEach((li, n) => {
+    next.querySelectorAll("ol.timeline li.ev").forEach((li, n) => {
       if (n >= lines) mark(li, "arrived");
     });
     return false;

@@ -115,7 +115,7 @@ def test_pages_use_the_shared_look_with_icons_and_fewer_words(site):
     ratings = site.client.get("/operations/ratings").text
     assert "<details class='rt-how'><summary>How to read this</summary>" in ratings
     case = site.client.get(f"/operations/cases/{site.case.case_id}").text
-    assert "Next check: none" in case and "Flags: none" in case
+    assert "<dt>Next check</dt><dd>None</dd>" in case and "<dt>Flags</dt><dd>None</dd>" in case
     # Empty values stay blank instead of "—"; short times with the full time on hover.
     assert case_pages._cost({"cost_usd": None, "partial_cost": False}) == ""
     assert case_pages._time(NOW) == "21 Nov 14:00"

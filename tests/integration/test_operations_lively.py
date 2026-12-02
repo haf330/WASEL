@@ -218,8 +218,9 @@ def test_case_pages_show_the_owner_of_a_sent_changed_plan_until_the_check_fires(
     board.store.trace(case, "wake_set", scheduled_at, wake="retry-wake")
     page = board.client.get(case_url).text
     assert "Watching agreed step" in page
-    assert "Next to act on the agreed step: Parcel holder." in page
-    assert "Next check: 21 Nov 19:30 Beirut · Flags: none" in page
+    assert "<dt>Next to act</dt><dd>Parcel holder</dd>" in page
+    assert "<dt>Next check</dt><dd>21 Nov 19:30</dd>" in page
+    assert "<dt>Flags</dt><dd>None</dd>" in page
     assert "Watching agreed step" in board.client.get("/operations").text
 
     board.store.fire_deadline(case.merchant_id, deadline.deadline_id, at=due)

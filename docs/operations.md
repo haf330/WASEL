@@ -486,6 +486,20 @@ back" with the version replaced (commit and `WASEL_IMAGE` when the host sets it)
 alert `consider-going-back` emails. Going back is a redeploy of that version; nothing rolls back
 on its own. No sign-in exists, so names and reasons are a record, not a lock.
 
+## The case page
+
+`/operations/cases/<id>` (owner, 2026-12-02) shows the order number and kind, a state chip
+(with the agent, needs a person, held by staff, closed) and a five-step stage bar with words.
+A handoff's reason sits in a callout under it. A **Now** card gives the saved stage, who the case
+waits on and since when, who acts next on an agreed step, the next check, the flags and when it
+opened; **Behind the scenes** gives the model cost and the Langfuse trace links. The main column
+has the staff actions, the checks, the timeline and the ratings. The timeline is oldest first,
+grouped by Beirut day; messages in and out are bubbles, company steps, agent decisions, manager
+decisions, flags and staff actions each have their own mark, and **All · Messages · Company steps
+· Agent and staff** filters it (the choice stays through live refreshes). The page's styles sit
+under its `<main>`, so the shared sidebar keeps its colours. A grader's copy has no staff actions
+part and no rating forms.
+
 ## Staff actions on the case page
 
 Step 1 of the staff actions (owner, 2026-11-22, `wasel_runtime.case_actions`). Each action is a

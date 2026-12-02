@@ -129,7 +129,7 @@ def test_a_handoff_in_the_agents_words_is_a_short_chip(saved):
     assert ">Staff handoff</span>" in listed
     assert "customer received" not in re.sub(r"title='[^']*'", "", listed)  # only on hover
     page = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
-    assert "Why it was handed to staff: The driver reports that the customer" in page
+    assert "<strong>Why it was handed to staff</strong>The driver reports that the customer" in page
     # A coded reason keeps its label and has no reason line.
     other = saved.opened("ORDER-9")
     saved.store.flag_case("shop", other.case_id, reason="manager_silent", at=NOW)
@@ -275,3 +275,64 @@ def test_trace_links_select_only_this_cases_spans_and_work_offline(saved, monkey
     assert _trace_links(saved.service, str(saved.case.case_id)) == [
         (trace, "https://observations.example/trace/" + trace)
     ]
+
+
+def test_the_case_page_keeps_the_sidebar_and_tells_the_story():
+    """Owner, 2026-12-02: the case page's styles recoloured the sidebar (dark links on the dark
+    sidebar), and the page was a long list of lines. Its styles now sit under <main>; it has a
+    state, a stage bar, a Now card and a timeline grouped by day that can be filtered; a
+    grader's copy has no empty staff parts."""
+    from wasel_runtime import access, case_pages
+
+    at = datetime(2026, 12, 3, 18, 13, tzinfo=UTC)
+    row = {
+        "id": "c1",
+        "order": "SIM-f72f-000126",
+        "kind": "Delivery delay",
+        "stage": "Report with manager",
+        "needs_you": False,
+        "flags": [],
+        "flag_reason": None,
+        "waiting_since": {"Branch manager": at},
+        "next_check": at + timedelta(hours=14),
+        "step_owners": [],
+        "opened_at": at,
+        "cost_usd": "0.006780320",
+        "partial_cost": False,
+        "traces": [("444d71d8aa", "https://cloud.langfuse.com/t/444d71d8aa")],
+        "events": [
+            (at, "Company step", "Delayed · No Answer · Ziad Saade"),
+            (at + timedelta(minutes=1), "WASEL → Driver · Sent", "Which number did you call?"),
+            (at + timedelta(minutes=9), "Driver → WASEL", "رقمها مطفأ"),
+            (at + timedelta(days=1), "Manager decision · Approved", "Approve a retry at 6 pm"),
+        ],
+        "checks": {"broken": [], "questions": {}, "reviewed_at": None},
+        "rating": None,
+        "is_open": True,
+        "held": None,
+        "people": [],
+        "agent_off": None,
+        "report_sent": False,
+        "flagged": False,
+        "decision_choices": None,
+    }
+    page = case_pages.case_page(row, "", token="t")
+    assert "<body class='case-page'>" in page and "<main class='case-detail'>" in page
+    assert page.index("class='admin-sidebar'") < page.index("<main")
+    assert "<a href='/operations#cases' aria-current='page'>" in page  # Open cases, not Overview
+    assert "<h1>#000126</h1>" in page and "With the agent" in page
+    assert "aria-label='Step 2 of 5: Report'" in page and "aria-current='step'" in page
+    assert "<dt>Waiting on</dt><dd><span>Branch manager <small>since" in page
+    assert ">444d71d8</a>" in page and "USD 0.006780320" in page
+    timeline = page.split("<ol class='timeline'>")[1]
+    assert timeline.count("<li class='day'>") == 2  # 3 and 4 December, Beirut
+    assert "class='ev company' data-group='company'" in timeline
+    assert "class='ev msg out' data-group='messages'" in timeline
+    assert "class='ev msg in' data-group='messages'" in timeline
+    assert "class='ev decision' data-group='agent'" in timeline
+    assert "data-show='messages'" in page and "class='tl-filter'" in page
+    assert "Staff actions" in page and "Check now" in page
+    grader = access.Viewer(name="grader", role=access.GRADER)
+    shown = access.for_viewer(page, grader)
+    assert "Staff actions" not in shown and "<form" not in shown
+    assert "Timeline" in shown and "class='tl-filter'" in shown
