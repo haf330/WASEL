@@ -1,7 +1,8 @@
 """Who the case agent may contact, from the company record and the branch settings.
 
 The merchant (one contact), each person named as a holder (with a contact the company gave),
-the staff or manager for a parcel at a branch, and the Branch Manager of the delivery branch.
+the staff or manager for a parcel at a branch, the staff of the branch a driver's parcel belongs
+to, and the Branch Manager of the delivery branch.
 Customers are never on this list (owner: customers talk only to the driver and the merchant).
 """
 
@@ -31,6 +32,12 @@ def reachable(store, case, history, policy) -> tuple:
     route = holder_route(history, policy)
     if route.role is not None and route.role != CoordinationRole.PARCEL_HOLDER:
         add(route.role, route.contact)
+    # Owner, 2026-12-02 (run fc5f94e1): when the driver holding the parcel is silent, WASEL asks
+    # branch staff where it is (decision table row 8), so the branch on the driver's step is
+    # reachable too, not only a branch that holds the parcel.
+    current = history.current_step
+    if current is not None and current.holder.kind == "person":
+        add(CoordinationRole.BRANCH_STAFF, policy.branch_staff_for(current.branch_id))
     branch = history.delivery_branch_id or history.current_step.branch_id
     add(CoordinationRole.BRANCH_MANAGER, policy.branch_manager_for(branch))
     return tuple(found)

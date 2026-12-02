@@ -345,6 +345,7 @@ def test_the_people_the_case_may_contact_are_listed_before_anyone_is_messaged(h)
     assert roles == {
         "merchant": "not_contacted",
         "driver": "not_contacted",
+        "branch staff": "not_contacted",  # the driver's branch (2026-12-02)
         "Branch Manager": "not_contacted",
     }
 
@@ -1145,3 +1146,13 @@ def test_a_later_manager_reply_replaces_only_a_changed_decision(
     assert result.get("refused") == refused
     assert h.file().plans[-1].state == final
     assert bool(h.trace("decision_replaced")) == (refused is None)
+
+
+def test_branch_staff_are_reachable_while_a_driver_holds_the_parcel(h):
+    """Run fc5f94e1 (2026-12-02): with the driver silent, WASEL could not ask branch staff where
+    the parcel was, because staff were offered only for a parcel at a branch."""
+    current = asyncio.run(h.history()).current_step
+    assert current.holder.kind == "person"
+    staff = h.policy.branch_staff_for(current.branch_id)
+    assert staff is not None
+    assert "branch staff" in {p.role for p in h.file().people}

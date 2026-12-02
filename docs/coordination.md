@@ -500,8 +500,9 @@ tool calls; each is checked by the gates and carried out by `case_agent.act.Acti
 saved records (messages through `CaseMessenger`, plans as proposals, decisions with
 `decide_proposal`, promises and wake times as deadlines, staff hand-over as a flag, close only
 on an outcome step). `case_agent.people.reachable` lists who may be contacted: the merchant,
-holders with a company contact, branch staff or manager for a parcel at a branch, and the
-delivery branch's manager; never a customer.
+holders with a company contact, branch staff or manager for a parcel at a branch, the staff of
+the branch on a driver's step (so a silent driver's branch can be asked where the parcel is,
+2026-12-02), and the delivery branch's manager; never a customer.
 
 - At most 12 steps a wake (8 until 2026-11-30: refusals used the turns and 6 of 8 failures in one
   replay ran out); two capped wakes in a row flag the case for staff.
