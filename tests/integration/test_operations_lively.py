@@ -348,6 +348,70 @@ def test_pulse_gives_counts_work_and_real_events_only(board):
     assert board.client.get("/operations/pulse").json()["signature"] != again
 
 
+def test_open_case_page_refreshes_its_summary_when_staff_close_it(board):
+    playwright = pytest.importorskip("playwright.sync_api")
+    case = board.opened()
+    url = f"http://localhost/operations/cases/{case.case_id}"
+    reason = "Delivery verified with the merchant."
+
+    def serve(route):
+        # Use the real ASGI routes without binding a port for the test.
+        request = route.request
+        reply = board.client.request(
+            request.method,
+            request.url,
+            headers=request.all_headers(),
+            content=request.post_data_buffer,
+            follow_redirects=False,
+        )
+        route.fulfill(status=reply.status_code, headers=reply.headers, body=reply.content)
+
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch()
+        try:
+            viewer = browser.new_page()
+            staff = browser.new_page()
+            for page in (viewer, staff):
+                page.route("http://localhost/**", serve)
+
+            viewer.clock.install(time=NOW)
+            viewer.clock.pause_at(NOW + timedelta(minutes=1))
+            with viewer.expect_response("**/operations/pulse"):
+                viewer.goto(url)
+            badge = viewer.locator(".case-head .state")
+            stage = viewer.locator(".stages [aria-current='step'] .name")
+            now = viewer.get_by_role("region", name="Now")
+            timeline = viewer.get_by_role("region", name="Timeline")
+            agent_events = timeline.get_by_role("button", name="Agent and staff")
+            playwright.expect(badge).to_have_text("With the agent")
+            playwright.expect(stage).to_have_text("Investigating")
+            playwright.expect(now.get_by_text("Investigating", exact=True)).to_be_visible()
+            agent_events.click()
+
+            staff.goto(url)
+            close = staff.get_by_role("button", name="Close the case")
+            form = staff.locator("form").filter(has=close)
+            form.get_by_label("Your name").fill("Rana")
+            form.get_by_label("Reason").fill(reason)
+            with staff.expect_response(f"{url}/act") as submitted:
+                close.click()
+            response = submitted.value
+            assert response.status == 303, response.text()
+
+            navigations = []
+            viewer.on("framenavigated", lambda frame: navigations.append(frame.url))
+            viewer.clock.fast_forward(10_000)
+            playwright.expect(timeline.get_by_text(reason)).to_be_visible()
+            playwright.expect(badge).to_have_text("Closed")
+            playwright.expect(stage).to_have_text("Closed")
+            playwright.expect(now.get_by_text("Closed", exact=True)).to_be_visible()
+            playwright.expect(timeline).to_have_attribute("data-show", "agent")
+            playwright.expect(agent_events).to_have_attribute("aria-pressed", "true")
+            assert not navigations
+        finally:
+            browser.close()
+
+
 def test_feed_and_card_latest_line_are_escaped_and_newest_first(board):
     case = board.opened("ORDER-<b>", at=NOW - timedelta(hours=3))
     board.store.trace(case, "open_step", NOW - timedelta(hours=1), stage="decided")

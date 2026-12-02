@@ -611,9 +611,10 @@ One small script, `/operations/lively.js` (no libraries, nothing from outside), 
 live. Every page works without it. While the tab is visible it asks `GET /operations/pulse`
 (local-only, read-only JSON: counts, whether a reply turn or case wake is running now, the
 latest events, the service targets' states and a signature) every 10 seconds. When the signature
-changes it fetches the same page again and swaps in the server's new metrics, counts, case strip, case
-list, event list or case timeline. Counters tick to their new value, moved cases slide to their
-new place, and new cases, events and timeline entries slide in. On the home page, the route line
+changes it fetches the same page again and swaps in the server's new metrics, counts, case strip,
+case list or event list. On the case page, the badge, stage bar, Now card and timeline update from
+the same response. Counters tick to their new value, moved cases slide to their new place, and new
+cases, events and timeline entries slide in. On the home page, the route line
 moves during active work or while a case has a scheduled check and needs no staff action. Waiting
 dots pulse and scheduled check dots shift as their checks approach. Waiting times show seconds for
 the first minute. A service target turning met is highlighted. A part someone is using is not

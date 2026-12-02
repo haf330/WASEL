@@ -281,6 +281,13 @@ The suite (about 3,500 tests) uses scripted model answers and needs no key. The 
 examples in [docs/contracts.md](docs/contracts.md) run with
 `uv run python scripts/check_readme_examples.py`.
 
+The case-page live refresh regression uses headless Chromium. To run it locally:
+
+```sh
+uv run --with playwright playwright install chromium --only-shell
+uv run --with playwright pytest -q tests/integration/test_operations_lively.py -k open_case_page_refreshes
+```
+
 For a checkout inside iCloud Drive, keep the virtual environment outside the synced directory. On this workspace, synced files acquired macOS hidden flags that caused Python to skip editable-install path files. Set this before the commands above:
 
 ```sh

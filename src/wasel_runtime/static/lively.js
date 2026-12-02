@@ -239,7 +239,9 @@
 
   const PARTS = [
     ".counts", "#overview-metrics", "#case-route", "#system-status", "#system-queues", "#cases", "#activity",
-    "ol.timeline", "#release-banner", "#part-release", "#part-targets", "#part-test-results",
+    ".case-detail .case-head .state", ".case-detail .stages",
+    ".case-detail [aria-labelledby='now-title']", "ol.timeline",
+    "#release-banner", "#part-release", "#part-targets", "#part-test-results",
   ];
   const pause = (ms) => new Promise((done) => window.setTimeout(done, ms));
 
