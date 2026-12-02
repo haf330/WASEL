@@ -94,6 +94,18 @@ def test_content_is_kept_only_when_the_switch_is_on(tmp_path):
         handle.stop()
 
 
+def test_a_case_agent_sized_input_is_kept_whole(tmp_path):
+    """Owner, 2026-12-02: the old 20,000-character cut kept the instructions but dropped most of
+    the case file the agent saw."""
+    handle = configure(tmp_path / "spans.sqlite3", batch=False, record_content=True)
+    text = "instructions " * 1_500 + "case file " * 6_000 + "END"
+    with tracing.step("model_call", layer="model_provider") as span:
+        tracing.content(span, "input", text)
+    [span] = only_trace(handle)
+    assert span["attributes"]["wasel.content.input"] == text
+    handle.stop()
+
+
 def test_work_in_a_thread_pool_stays_in_the_trace(recorded):
     def model_call():
         with tracing.step("model_call", layer="model_provider"):

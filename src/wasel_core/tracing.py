@@ -29,7 +29,10 @@ from opentelemetry.trace import Link, SpanContext, Status, StatusCode, TraceFlag
 from wasel_core.failures import CATALOG, Source, classify
 
 TRACER_NAME = "wasel"
-CONTENT_LIMIT = 20_000  # characters of model input or output kept on one span
+# Characters of model input or output kept on one span. Owner, 2026-12-02: 20,000 kept the case
+# agent's instructions (about 18,000) but cut most of the case file it saw; the file's
+# conversations alone may reach 60,000 (`case_file.CONVERSATION_CHARS`).
+CONTENT_LIMIT = 250_000
 
 _state: dict[str, Any] = {"provider": None, "record_content": False, "stamp": {}}
 # Steps already marked failed with a precise reason, so the exception leaving them does not
