@@ -8,6 +8,7 @@ owner's reading and, later, real plays.
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -47,7 +48,18 @@ def test_every_reason_the_playbooks_and_stories_know_has_its_own_guide():
     for reason in known:
         assert reason in ins.REASONS, reason
     for guide in set(ins.REASONS.values()) | {"other"}:
-        assert (ins.HERE / "reasons" / f"{guide}.md").exists(), guide
+        assert (ins.HERE / f"{ins._reason_part(guide)}.md").exists(), guide
+
+
+def test_the_export_labels_without_their_own_guide_get_the_closest_one():
+    # Owner, 2026-12-02: these went to the general guide before.
+    assert ins.reason_of(File(["Specific Time طلب توصيل بوقت محدد"])) == "postponed"
+    assert ins.reason_of(File(["Wrong Item الطرد خطأ"])) == "refused"
+    file = File(["Change Address تغيير عنوان"])
+    assert ins.reason_of(file) == "address_and_pin"
+    assert "# Guide: address details and map pins" in ins.instructions_for(
+        SimpleNamespace(trigger="delay"), SimpleNamespace(steps=file.steps, plans=[])
+    )
 
 
 def test_old_story_labels_read_as_the_company_label():
@@ -97,14 +109,14 @@ def test_the_charter_names_only_real_tools_and_stays_short():
     # Owner, 2026-12-01: one decision section in the charter replaced rules spread over the
     # guides, so the charter grew and the guides shrank; the longest wake stays about the same.
     # Owner, 2026-12-02: "do not mess things up because of the limits"; raised so reasoning
-    # fixes from the message hunt need not cut useful guidance.
-    assert len(charter.split()) < 2600
+    # fixes from the message hunt need not cut useful guidance. Raised again for the role review.
+    assert len(charter.split()) < 2800
     longest = max(
         len(ins.instructions_for(type("Case", (), {"trigger": trigger})(), file).split())
         for trigger in ("rejected_cancellation", "late_limit")
         for file in _files_for_every_reason_and_stage()
     )
-    assert longest < 3800
+    assert longest < 4000
     goals = re.findall(r"^\d+\. \*\*", charter, flags=re.M)
     assert len(goals) == 11
 

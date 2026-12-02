@@ -27,7 +27,19 @@ REASONS = {
     "no reason": "long_wait",
     "late_limit": "long_wait",
     "no_action_limit": "long_wait",
+    # Owner, 2026-12-02: the other labels in the September 2026 export (about 9% of delayed
+    # orders) go to their closest guide instead of the general one.
+    "Not Ordered مش طالب": "refused",
+    "Wrong Item الطرد خطأ": "refused",
+    "Duplicate مكرر": "refused",
+    "URGENT/Wrong Price سعر خطأ": "refused",
+    "يريد فتح الطرد / طلب فتح الطرد": "refused",
+    "Specific Time طلب توصيل بوقت محدد": "postponed",
+    "No Whatsapp - لا يوجد واتس اب": "no_answer",
+    "Change Address تغيير عنوان": "address_and_pin",
 }
+# Reason guides kept with the extra guides the agent can also open itself (`open_skill`).
+SKILL_GUIDES = {"address_and_pin"}
 STAGES = ("finding_the_cause", "waiting_for_the_manager", "after_the_decision")
 
 
@@ -57,12 +69,16 @@ def stage_of(file) -> str:
     return "after_the_decision"
 
 
+def _reason_part(reason: str) -> str:
+    return f"../skills/{reason}" if reason in SKILL_GUIDES else f"reasons/{reason}"
+
+
 def instructions_for(case, file) -> str:
     """Charter, then this case's kind, reason and stage guides."""
     parts = (
         "charter",
         f"kinds/{kind_of(case)}",
-        f"reasons/{reason_of(file)}",
+        _reason_part(reason_of(file)),
         f"stages/{stage_of(file)}",
     )
     return "\n\n".join(_read(part) for part in parts)
