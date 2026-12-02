@@ -357,6 +357,17 @@ and doubled the cost per success (USD 0.107 against 0.055). Recommendation: abou
 work at once, queue the rest. A wake takes 21.5 s (median) and 40.9 s (90th percentile), which
 suits WhatsApp.
 
+**Scaling.** Merchant chats (order intake) and coordination cases run in two separate worker pools
+inside the one service (`max_turn_workers`, 8 by default, and `max_coordination_workers`, 4). If
+intake becomes much busier than coordination, its pool can be raised alone in the settings without
+touching coordination. This goes far on one machine, because most of a turn is spent waiting
+for the model, and each person's and each case's work stays in order under its own lock. The
+limits are one service process per SQLite database (the service refuses a second copy) and the
+provider capacity above. Growing past one machine means moving the records to a database server
+such as PostgreSQL and running several copies of the service (see Limitations). Only after that
+would a separate intake service pay off, for example if intake needed its own machines or its
+own release schedule.
+
 ## 9. Failure handling
 
 See `docs/failure-matrix.md`: 12 failures, each with expected and actual behaviour, retry or
