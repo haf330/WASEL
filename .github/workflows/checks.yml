@@ -35,7 +35,8 @@ jobs:
 
   container:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The offline suite alone takes about 9 minutes inside the container (2026-12-02).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
