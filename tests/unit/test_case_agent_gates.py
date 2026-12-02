@@ -408,7 +408,7 @@ def test_a_subject_closes_after_two_answers():
     assert code(Gates(once, NOW), "send_message", asking) is None
 
 
-def test_a_watched_promise_holds_reports_and_questions_until_it_is_due():
+def test_a_watched_promise_holds_reports_until_it_is_due():
     # Owner, 2026-12-02: the driver agreed his Saturday round; WASEL asked branch staff and then
     # reported it to the manager while the watch still ran.
     watching = case_file().model_copy(
@@ -419,8 +419,8 @@ def test_a_watched_promise_holds_reports_and_questions_until_it_is_due():
         }
     )
     gates = Gates(watching, NOW)
-    assert code(gates, "send_message", send(to="m", text="Where is it?")) == "watching"
-    assert code(gates, "send_message", send(purpose="remind", text="Any news?")) == "watching"
+    # Questions still go out (run 81d9f8e3: a held question weakened the later report).
+    assert code(gates, "send_message", send(to="m", text="Where is it?")) is None
     report = t.ReportPlan(what_happened="x", plan="y", decision_needed="z", facts=["F1"])
     assert code(gates, "report_plan", report) == "watching"
     answer = send(to="m", purpose="answer", expects="none", text="It goes out on Saturday.")
@@ -428,4 +428,4 @@ def test_a_watched_promise_holds_reports_and_questions_until_it_is_due():
     over = watching.model_copy(
         update={"watching": watching.watching.model_copy(update={"on": False})}
     )
-    assert code(Gates(over, NOW), "send_message", send(text="Did it go out?")) is None
+    assert code(Gates(over, NOW), "report_plan", report) is None

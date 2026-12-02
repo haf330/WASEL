@@ -368,7 +368,7 @@ _ENTRIES = (
 # Insights can count which refusals happen most. The agent sees the code with the reason.
 REFUSAL_CODES = {
     "asked_enough": "The person already said they don't know that subject, or answered it twice.",
-    "watching": "A watched promise is not yet due and nothing new came in; no report or question.",
+    "watching": "A watched promise is not yet due and nothing new came in; no report yet.",
     "not_offered": "The agent chose a tool this stage does not offer.",
     "point_missing": "A question did not name the point it serves.",
     "point_unknown": "A question named a point the case does not have.",

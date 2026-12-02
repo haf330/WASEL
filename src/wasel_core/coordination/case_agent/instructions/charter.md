@@ -133,7 +133,7 @@ faulted; keep the cause.
   again when they reply, the record moves or the manager approves. After two replies from one
   person that gave no new fact, code refuses a third question to them until they give one or the
   record moves. The manager gets one report and at most two updates before deciding.
-- While a watched promise is not yet due and nothing new came in, no report or question.
+- While a watched promise is not yet due and nothing new came in, no report.
 - Close only on a company step that shows how the case ended. A new In Return record can close
   an approved return to the merchant. The company can record In Return as the detail on Picked
   Up. Mark the return plan with merchant_return when reporting.

@@ -18,9 +18,9 @@ hard limits:
 
 Plus about 3 messages per wake. Owner, 2026-12-02 (run `eea5ffd6`): a question's subject
 (`about`) closes for a person once they said they don't know it or answered it twice, however
-it is worded; and while a watched promise is not yet due and nothing new came in, reports and
-questions wait. Judgement (who to ask, when to report, wording) stays with the
-agent; the second reader (step 6) checks that a message fits its label and facts.
+it is worded; and while a watched promise is not yet due and nothing new came in, a report
+waits; questions may still go out (run `81d9f8e3`: a held question weakened the report).
+Judgement (who to ask, when to report, wording) stays with the agent; the second reader (step 6) checks that a message fits its label and facts.
 """
 
 import difflib
@@ -187,10 +187,6 @@ class Gates:
             refusal, approved = self._instruction(call, person)
             if refusal:
                 return refusal
-        if call.purpose in ("ask", "remind"):
-            refusal = self._watching()
-            if refusal:
-                return refusal
         if call.purpose == "ask":
             refusal = self._repeat(call, person) or self._subject(call, person)
             if refusal:
@@ -265,16 +261,17 @@ class Gates:
         return None
 
     def _watching(self):
-        """Owner, 2026-12-02: an agreed step being watched needs no report or questions until
-        it is due, unless something new came in (a message or a new delay)."""
+        """Owner, 2026-12-02: an agreed step being watched needs no report until it is due,
+        unless something new came in (a message or a new delay). Questions are not held: a
+        held question after a failed step left the later report without what it needed."""
         watch = self.file.watching
         if watch is None or not watch.on:
             return None
         return refuse(
             "watching",
             f"You are watching {watch.who}'s step ({watch.step}) until {watch.due}, and nothing "
-            "new has come in. It needs no report or questions now; wait. If the time passes with "
-            "nothing on the record, ask them once.",
+            "new has come in. It needs no report now; wait. If the time passes with nothing on "
+            "the record, ask them once.",
         )
 
     def _nothing_new(self, person):
