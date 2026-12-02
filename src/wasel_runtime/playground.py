@@ -18,6 +18,7 @@ background (`background_tick`, GA6).
 
 import json
 import random
+import re
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -164,6 +165,23 @@ def short(number: str) -> str:
     return "#" + number.rsplit("-", 1)[-1] if number.startswith("SIM-") else number
 
 
+def _one_line(reason: str | None, fallback: str) -> str:
+    """A case's flag or closing reason as one short sentence for the event list (owner,
+    2026-12-02: "needs a person: handoff: the driver reports..." showed the internal tag and
+    ran on). Coded reasons read as their label; the full words stay on the case page."""
+    from wasel_runtime.case_views import flag_text
+
+    chip, words = flag_text(reason)
+    if not reason:
+        return fallback
+    if words is None:
+        return chip
+    first = re.split(r"(?<=[.!?])\s+", words, maxsplit=1)[0].rstrip(" .")
+    if len(first) > 140:
+        first = first[:140].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+    return first
+
+
 def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
     """What happened in the shop since `since` (simulator clock), oldest first: orders, company
     steps and refused cancels, and the coordination agent's cases. Read-only. The `limit`
@@ -230,10 +248,10 @@ def events(chat, shop: Shop, since: str | None, limit: int = 20) -> list[dict]:
             ident, number = case["case_id"], short(case["company_order_number"])
             add(case["opened_at"], f"The agent opened a case on {number}", ident)
             if case.get("flagged_at"):
-                reason = case.get("flag_reason") or "it needs a person"
+                reason = _one_line(case.get("flag_reason"), "Staff review")
                 add(case["flagged_at"], f"Case on {number} needs a person: {reason}", ident)
             if case.get("closed_at"):
-                why = case.get("closure_reason") or "closed"
+                why = _one_line(case.get("closure_reason"), "Closed")
                 add(case["closed_at"], f"Case on {number} closed: {why}", ident)
     newest = sorted(range(len(found)), key=lambda i: ranks[i])[-limit:]
     return sorted((found[i] for i in newest), key=lambda e: e["at"])

@@ -90,8 +90,11 @@ move** says what to do next. Use the chat button to jump to that person's messag
 choose a reply idea to fill in an editable draft. While the agent has work, Your move says it
 is deciding; when it decides quietly (to wait or watch the company record) the page says so
 and suggests moving the shop's time. The chat waiting for you shows **Your turn**, only when
-the agent's case is waiting on that person, or the shop owner while an order chat is open (a
-closing "thanks" needs no reply). Chat messages and case pages show the shop time, the same
+the agent's case is waiting on that person, the shop owner while an order chat is open, or
+anyone the agent asked a question with buttons (a closing "thanks" needs no reply). The driver,
+manager and staff chats say the agent writes first: if you write there before it does, the
+service's fixed "not registered" reply shows with a note that this is expected, and it lights
+no chat. Chats grow with the window. Chat messages and case pages show the shop time, the same
 clock **+1 hour** and **+1 day** move. Each chapter has an
 optional twist to try, and a finished chapter shows what happened with a link to its case.
 Under the chapters, the **More situations** menu offers eight more starts, each a different company
@@ -103,7 +106,7 @@ finished. Progress is kept in the browser tab. On a first visit a short tour dim
 turn (chapters, Your move, the chats, shop time, More situations); **Take the tour** replays it. **Handle now**, **+1 hour** and **+1 day** move
 the pretend company along; **Start fresh** asks first, then gives you a clean shop. Below the
 chats, "What happened in your shop" lists the company's steps and the agent's cases, each with
-a link to its case page. "Your shop's orders" shows each order's latest company step; **Mark
+a link to its case page; a case's reason shows as one short line, the rest on the case page. "Your shop's orders" shows each order's latest company step; **Mark
 delivered** plays the company and records `Delivered` on an open order, held by its last
 driver (after `Picked Up` when the order is not out with the driver, as in September's record), so a delivery the driver reports can close the case at the agent's next check.
 

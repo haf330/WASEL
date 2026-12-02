@@ -838,6 +838,12 @@ vm.runInThisContext(script);
         .map(c => c.textContent),
       free: byId["pg-free"].textContent,
       nudge: byId["pg-run"].classList.contains("nudge") && hourBtn.classList.contains("nudge"),
+      badges: Object.fromEntries(Object.values(threads)
+        .map(t => [t.box.dataset.role, t.badge.textContent])),
+      asides: Object.fromEntries(Object.values(threads).map(t => [t.box.dataset.role,
+        t.log.children.filter(c => c.className === "pg-aside").map(c => c.textContent)])),
+      placeholders: Object.fromEntries(Object.values(threads)
+        .map(t => [t.box.dataset.role, t.text.placeholder])),
     });
   }
   console.log(JSON.stringify(out));
@@ -1013,6 +1019,80 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
         assert expected_phrase in sched_res["guide"]
         assert "+1 hour" in sched_res["guide"]
         assert sched_res["nudge"] is True
+
+
+def test_buttons_await_a_tap_and_refusals_are_explained(company_service, tmp_path):
+    """Owner, 2026-12-02: the saved-draft question (buttons, before an order chat opens) is the
+    shop owner's turn, and the fixed "not registered" reply to staff who wrote first is explained
+    without lighting their chat, taking the turn or counting as the agent writing."""
+    from uuid import uuid4
+
+    from wasel_core.domain.messaging import MessageChoice, MessageRecipient, TextMessage
+    from wasel_runtime.service import UNKNOWN_SENDER
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    since = chat.company.state.now().isoformat()
+
+    def send_as_agent(ref, text, choices=()):
+        chat.channel.save_sent(
+            f"local:{uuid4()}",
+            TextMessage(
+                message_reference=uuid4(),
+                recipient=MessageRecipient(channel="whatsapp", recipient_reference=ref),
+                text=text,
+                choices=choices,
+            ),
+        )
+
+    start = chat.state(shop.owner, shop=shop, sim_since=since)
+    chat.company.state.advance(5)
+    chat.typed(shop.manager, "how about here")
+    send_as_agent(shop.manager, UNKNOWN_SENDER)
+    refused = chat.state(shop.owner, shop=shop, sim_since=since)
+    chat.company.state.advance(5)
+    chat.typed(shop.owner, "[menu: order]")
+    send_as_agent(
+        shop.owner,
+        "You have a draft order saved. Open one, or start a new order?",
+        (
+            MessageChoice(choice_id="open", title="Open 1 Dec"),
+            MessageChoice(choice_id="new", title="Start new"),
+        ),
+    )
+    asked = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert asked["agent"]["awaited"] == []  # no case or order chat lists the shop owner
+
+    (quiet,) = _run_playground_script(shop, [start, refused], tmp_path, chapter="cancel")
+    assert quiet["turn_roles"] == [] and "Nothing is waiting for you" in quiet["guide"]
+    assert quiet["badges"]["Branch manager"] == ""
+    assert quiet["asides"]["Branch manager"][0].startswith("Expected: only the shop owner")
+    assert quiet["placeholders"]["Branch manager"] == (
+        "Write as the branch manager (the agent writes first)…"
+    )
+    assert quiet["placeholders"]["Shop owner"] == "Write as the shop owner…"
+
+    _, tap = _run_playground_script(shop, [start, refused, asked], tmp_path, chapter="order")
+    assert tap["turn_roles"] == ["Shop owner"]
+    assert "a question with buttons" in tap["guide"] and "tap one" in tap["guide"]
+    assert tap["ideas"] == [] and tap["go"] == ["Go to the shop owner's chat"]
+    assert tap["badges"]["Shop owner"] == "1 new"
+
+
+def test_case_reasons_read_as_one_short_line():
+    """Owner, 2026-12-02: the event list showed "needs a person: handoff: the driver reports..."
+    with the internal tag and two run-on sentences."""
+    long = (
+        "handoff: the driver reports that the customer received the parcel and paid 10 usd, "
+        "and the branch manager confirmed this and said staff would mark it delivered on 1 "
+        "december. no newer company step shows the delivery, so a person should record it."
+    )
+    line = playground._one_line(long, "Staff review")
+    assert line.startswith("The driver reports that") and "handoff" not in line
+    assert line.endswith("…") and len(line) <= 141 and "no newer" not in line
+    assert playground._one_line("handoff: the customer moved.", "x") == "The customer moved"
+    assert playground._one_line("follow_through_silent", "x") == "Follow through silent"
+    assert playground._one_line(None, "Staff review") == "Staff review"
 
 
 def test_live_state_exposes_intake_draft_and_case_evidence(company_service):

@@ -142,8 +142,9 @@ min-width:0;overflow-wrap:anywhere}
 .pg-thread .new{margin-left:auto;padding:0 .55rem;border-radius:999px;background:var(--accent);
 color:var(--ink);font-size:12px;font-weight:800;line-height:1.4rem}
 .pg-thread .new:empty{display:none}
-.pg-log{height:300px;overflow-y:auto;padding:6px 14px 10px;display:flex;flex-direction:column;
-gap:8px;box-shadow:var(--inset);margin:0 10px;border-radius:14px}
+/* Chats grow with the window so an order summary fits (owner, 2026-12-02). */
+.pg-log{height:clamp(300px,50vh,460px);overflow-y:auto;padding:6px 14px 10px;display:flex;
+flex-direction:column;gap:8px;box-shadow:var(--inset);margin:0 10px;border-radius:14px}
 .pg-log:has(>.pg-empty:only-child){height:150px}
 html:not(.calm) .pg-log{transition:height .25s var(--ease)}
 html:not(.calm) .pg-msg.in{animation:pg-in .22s var(--ease) both}
@@ -164,6 +165,8 @@ border-bottom-left-radius:4px}
 .pg-typing{align-self:flex-start;padding:8px 12px;border-radius:14px;box-shadow:var(--raised-sm);
 color:var(--muted);font-size:13px}
 .pg-empty{margin:auto;text-align:center;color:var(--muted);max-width:34ch;font-size:13.5px}
+.pg-aside{align-self:flex-start;max-width:88%;margin:-3px 0 2px 6px;color:var(--muted);
+font-size:12.5px;font-style:italic}
 .pg-menu{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 14px 0;
 font-size:13px;color:var(--muted)}
 .pg-menu button{font-size:13px;min-height:32px}
@@ -268,7 +271,7 @@ font-weight:650}
 .pg-tour-row button[hidden]{display:none}
 @media(max-width:700px){.pg-tour-card{left:12px!important;right:12px;bottom:12px;top:auto!important;
 width:auto}}
-@media(max-width:900px){.pg-threads,.pg-lower{grid-template-columns:1fr}.pg-log{height:260px}}
+@media(max-width:900px){.pg-threads,.pg-lower{grid-template-columns:1fr}.pg-log{height:clamp(260px,45vh,400px)}}
 """
 
 STORIES = (
@@ -507,6 +510,22 @@ def _js(value) -> str:
     return json.dumps(value).replace("<", "\\u003c").replace(">", "\\u003e")
 
 
+def _refusals() -> dict[str, str]:
+    """The service's fixed replies to someone it is not talking with, and the note the page shows
+    under each (owner, 2026-12-02: a player writing first to branch staff thought it broke).
+    These replies are not the agent writing: they light no chat, tick no step and await nothing.
+    """
+    from wasel_runtime.service import NOTHING_OPEN, UNKNOWN_SENDER
+
+    return {
+        UNKNOWN_SENDER: "Expected: only the shop owner can start a chat. WASEL talks with "
+        "drivers, staff and managers after it writes to them about a delivery (chapters 2 "
+        "and 3).",
+        NOTHING_OPEN: "Expected: WASEL has no open delivery with this person right now, so there "
+        "is nothing to answer.",
+    }
+
+
 def _head(title: str, base_style: str) -> str:
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
@@ -676,6 +695,7 @@ def render(shop, shops, *, token: str, base_style: str, coordination: bool) -> s
         .replace("__SHOP__", _js(data))
         .replace("__ICONS__", _js({name: icon(name) for name in JOURNEY_ICONS}))
         .replace("__SITUATIONS__", _js(situations))
+        .replace("__REFUSALS__", _js(_refusals()))
         + "</body></html>"
     )
 
@@ -706,10 +726,17 @@ const remember = (key, value) => { try {
 // The journey (owner, 2026-11-29): the stories are chapters. A step ticks only from what really
 // happened in the shop since its chapter began (messages in the chats, company steps, the
 // agent's cases and orders), never from a script, so the player stays free to write anything.
-const wrote = (ms) => ms.some(m => m.who === "wasel");
+// The service's fixed replies to someone it is not talking with ("not registered", "nothing
+// open") are not the agent writing: they tick no step, light no chat and await no answer.
+const REFUSALS = __REFUSALS__;
+const agentSaid = (m) => Boolean(m && m.who === "wasel" && !REFUSALS[m.text]);
+// An agent question with buttons waits for a tap even when no case or order chat lists the
+// person: the saved-draft question comes before an order chat opens (owner, 2026-12-02).
+const asks = (m) => agentSaid(m) && Boolean(m.choices && m.choices.length);
+const wrote = (ms) => ms.some(agentSaid);
 const said = (ms) => ms.some(m => m.who === "person");
 const answered = (ms) => {
-  const i = ms.findIndex(m => m.who === "wasel");
+  const i = ms.findIndex(agentSaid);
   return i !== -1 && ms.slice(i).some(m => m.who === "person");
 };
 const happened = (d, pattern) => d.events.some(e => pattern.test(e.text));
@@ -796,13 +823,14 @@ function begin(story) {
 }
 // The chat where the agent wrote last in this chapter and nobody has answered yet,
 // limited to `only` when given (so a newer message to another person cannot hide a reply
-// the case is waiting on).
-function waiting(d, only) {
+// the case is waiting on), or to questions with buttons when `buttons` is set.
+function waiting(d, only, buttons) {
   let found = null;
   for (const t of view.threads) {
     if (only && !only.includes(t.role)) continue;
     const mine = d.msgs[t.role] || [], last = mine[mine.length - 1];
-    if (t.sender && last && last.who === "wasel" && (!found || last.at > found.at))
+    if (buttons && !asks(last)) continue;
+    if (t.sender && agentSaid(last) && (!found || last.at > found.at))
       found = {role: t.role, at: last.at};
   }
   return found && found.role;
@@ -857,7 +885,7 @@ function dedupeIdeas(items, sentNorms, seen) {
 function lastAgentText(msgs) {
   const list = msgs || [];
   for (let i = list.length - 1; i >= 0; i--)
-    if (list[i].who === "wasel") return list[i].text || "";
+    if (agentSaid(list[i])) return list[i].text || "";
   return "";
 }
 function orderIdeas(d, live, sentByRole, lastMsg) {
@@ -980,6 +1008,8 @@ function buildIdeas(chapterKey, role, d, live) {
   const sentNorms = sentByRole.map(norm);
   const turnIndex = sentByRole.length;
   const lastMsg = lastAgentText(roleMsgs);
+  // The buttons under a question are its reply ideas; typed ideas would answer something else.
+  if (asks(roleMsgs[roleMsgs.length - 1])) return {normal: [], challenge: []};
   let raw = {normal: [], challenge: []};
   if (chapterKey === "order" && role === "Shop owner") {
     raw = orderIdeas(d, live, sentByRole, lastMsg);
@@ -1291,8 +1321,10 @@ function journey(changed) {
   const agent = view.agent || null, live = view.live || null;
   const thinking = working || (playing && agent && agent.busy);
   // Filter to the chats the case is waiting on first, then take the newest unanswered message
-  // among them; fall back to any unanswered chat only to explain that no reply is awaited.
-  const turn = playing && !thinking ? waiting(d, agent ? agent.awaited : null) : null;
+  // among them, then a question with buttons; fall back to any unanswered chat only to explain
+  // that no reply is awaited.
+  const turn = playing && !thinking
+    ? waiting(d, agent ? agent.awaited : null) || waiting(d, null, true) : null;
   const last = playing && !thinking && !turn ? waiting(d) : null;
   let role = null, hint, mark = "circle-help", nudge = false;
   if (thinking) hint = "The agent is reading and deciding. Replies take a few seconds.";
@@ -1312,6 +1344,9 @@ function journey(changed) {
         && live.intake.phase === "awaiting_confirmation")
       hint = "The agent prepared the full order summary. You're the shop owner now: reply in "
         + "their chat. Confirm it or ask for a change.";
+    else if (asks((d.msgs[turn] || []).slice(-1)[0]))
+      hint = "The agent asked the " + turn.toLowerCase() + " a question with buttons. You're the "
+        + turn.toLowerCase() + " now: tap one in their chat, or reply in your own words.";
     else
       hint = "The agent wrote to the " + turn.toLowerCase() + ". You're the " + turn.toLowerCase()
         + " now: reply in their chat.";
@@ -1448,7 +1483,7 @@ function ending(d) {
   // A chapter that ended in a case counts only that case's messages, not an order chat that
   // happened meanwhile (owner, 2026-11-30).
   const ended = [...d.events].reverse().find(e => e.case);
-  const mine = (m) => m.who === "wasel" && (!ended || m.case === ended.case);
+  const mine = (m) => agentSaid(m) && (!ended || m.case === ended.case);
   const people = Object.entries(d.msgs).filter(([, ms]) => ms.some(mine))
     .map(([r]) => r.toLowerCase());
   const sent = Object.values(d.msgs).reduce((n, ms) => n + ms.filter(mine).length, 0);
@@ -1517,15 +1552,19 @@ function node(tag, value, cls) {
 }
 const short = (iso) => new Date(iso).toLocaleString([], {day: "numeric", month: "short",
   hour: "2-digit", minute: "2-digit"});
+// Every agent reply ends the "writing…" wait; only real agent messages count as new.
 const fromAgent = (thread) => thread.messages.filter(m => m.who === "wasel").length;
+const noted = (thread) => thread.messages.filter(agentSaid).length;
 function drawThread(t, thread) {
   if (thread.sender !== t.sender) { t.sender = thread.sender; t.seen = null; t.key = ""; }
   t.who.textContent = thread.name ? "· " + thread.name : "";
   t.text.disabled = !thread.sender;
-  t.text.placeholder = thread.sender ? "Write as the " + thread.role.toLowerCase() + "…"
-    : "No driver yet: start chapter 2, 3 or a situation.";
+  // Owner, 2026-12-02: say before anyone writes that staff hear from the agent first.
+  const first = thread.role !== "Shop owner" && !thread.messages.some(agentSaid);
+  t.text.placeholder = !thread.sender ? "No driver yet: start chapter 2, 3 or a situation."
+    : "Write as the " + thread.role.toLowerCase() + (first ? " (the agent writes first)…" : "…");
   const typing = Boolean(working && working.role === thread.role);
-  const count = fromAgent(thread);
+  const count = noted(thread);
   if (t.seen === null) t.seen = count;
   const fresh = count - t.seen;
   t.badge.textContent = fresh > 0 ? fresh + " new" : "";
@@ -1562,6 +1601,8 @@ function drawThread(t, thread) {
     }
     const at = node("time", short(entry.at)); at.dateTime = entry.at; box.append(at);
     t.log.append(box);
+    if (entry.who === "wasel" && REFUSALS[entry.text])
+      t.log.append(node("p", REFUSALS[entry.text], "pg-aside"));
   }
   if (typing) t.log.append(node("div", "The agent is writing…", "pg-typing"));
   t.log.scrollTop = t.log.scrollHeight;
@@ -1652,7 +1693,7 @@ for (const t of Object.values(threads)) {
   };
   const read = () => {
     const thread = view && view.threads.find(x => x.role === t.box.dataset.role);
-    if (thread) { t.seen = fromAgent(thread); paint(); }
+    if (thread) { t.seen = noted(thread); paint(); }
   };
   t.box.querySelector(".pg-compose button").onclick = send;
   text.addEventListener("keydown", (e) => {
