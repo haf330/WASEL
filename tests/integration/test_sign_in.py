@@ -654,6 +654,136 @@ def test_a_refused_cancel_is_picked_up_again_before_it_is_delivered(company_serv
     assert steps[-2]["holder"] == steps[-1]["holder"] == driver
 
 
+def test_playground_delivery_claim_waits_for_the_company_record(company_service, tmp_path):
+    from copy import deepcopy
+
+    from test_case_agent_plays import factory_for
+    from test_case_agent_wake import calls
+
+    original, chat = company_service
+    shop = playground.shops(original)[1]
+    claim = "I delivered it. I'll mark it Delivered in the app now."
+    now = chat.company.state.now().astimezone(playground.BEIRUT)
+    noon = now.replace(hour=12, minute=0, second=0, microsecond=0)
+    if noon <= now:
+        noon += timedelta(days=1)
+    chat.company.state.advance(int((noon - now).total_seconds()))
+
+    class DeliveryCheck:
+        heard_claim = False
+
+        async def step(self, messages, tools):
+            view = json.loads(messages[1]["content"])
+            driver = next(p for p in view["people"] if p["role"] == "driver")
+            latest = view["steps"][-1]
+            if latest["status"] == "Delivered":
+                return calls(("close_case", {"step": latest["number"]}))
+            if any(m["role"] == "tool" for m in messages):
+                if self.heard_claim:
+                    return calls(
+                        ("wake_me", {"at": {"kind": "in", "minutes": 1}, "why": "check delivery"})
+                    )
+                return calls(("wake_me", {"on_reply_from": driver["id"], "why": "waiting"}))
+            if any(line["said_by"] == "them" for line in driver["conversation"]):
+                assert any(claim in m["content"] for m in messages if m["content"])
+                self.heard_claim = True
+                # The real close gate must refuse the attempt on a Delayed step.
+                return calls(("close_case", {"step": latest["number"]}))
+            return calls(
+                (
+                    "send_message",
+                    {
+                        "to": driver["id"],
+                        "text": "Did you deliver the parcel?",
+                        "purpose": "ask",
+                        "expects": "fact",
+                    },
+                )
+            )
+
+    model, built = DeliveryCheck(), []
+    options = original.settings.service.model_copy(
+        update={
+            "coordination_merchants": (shop.merchant_id,),
+            "background_orders_per_day": 0,
+            "sign_in": None,
+            "tracing": False,
+            "tracing_langfuse": False,
+        }
+    )
+    service = Service(
+        original.settings.model_copy(update={"service": options}),
+        endpoint=Model(),
+        company=chat.company,
+        messaging=chat.channel,
+        coordinator=factory_for(model, built),
+    )
+    app = create_app(service, secret=SECRET, channel=chat.channel, manage=False, test_chat=True)
+    local = TestClient(app, base_url="http://127.0.0.1:8780", client=("127.0.0.1", 5))
+    params = {"sender": shop.owner, "shop": shop.merchant_id}
+    query = {"shop": shop.merchant_id}
+    headers = {"X-Wasel-Token": _token(local.get("/operations/playground", params=query))}
+
+    def state():
+        response = local.get("/test-chat/state", params=params)
+        assert response.is_success, response.text
+        return response.json()
+
+    def control(**action):
+        response = local.post("/test-chat/control", params=query, json=action, headers=headers)
+        assert response.is_success, response.text
+        return response.json()
+
+    try:
+        initial = state()
+        number = control(action="scenario", name="late")["number"]
+        asked = state()
+        driver = next(t for t in asked["threads"] if t["role"] == "Driver")
+        approved = deepcopy(asked)
+        approved["live"]["case"]["last_proposal_state"] = "approved"
+        approved_driver = next(t for t in approved["threads"] if t["role"] == "Driver")
+        approved_driver["messages"].insert(
+            0, {"who": "person", "text": "I can try again.", "at": driver["messages"][0]["at"]}
+        )
+        response = local.post(
+            "/test-chat/event",
+            params=query,
+            headers=headers,
+            json={
+                "kind": "text",
+                "sender": driver["sender"],
+                "message_id": "delivery-claim",
+                "text": claim,
+            },
+        )
+        assert response.is_success, response.text
+        control(action="run_now")
+        reported = state()
+        assert model.heard_claim
+        assert reported["live"]["case"]["is_open"]
+        assert reported["live"]["case"]["company_status"] == "Delayed"
+
+        control(action="delivered", number=number)
+        control(action="advance", hours=1)
+        closed = state()
+        assert not closed["live"]["case"]["is_open"]
+        assert closed["live"]["case"]["company_status"] == "Delivered"
+
+        first, after_approval, after_claim, after_record = _run_playground_script(
+            shop, [initial, asked, approved, reported, closed], tmp_path, chapter="late"
+        )
+        for turn in (first, after_approval):
+            assert turn["ideas"] == ["Not yet.", claim]
+            assert "First, check that the case is still open" not in turn["guide"]
+        assert "First, check that the case is still open" in after_claim["guide"]
+        assert "Mark delivered under Your shop's orders" in after_claim["guide"]
+        assert after_claim["result"] is None
+        assert after_record["result"] is not None
+        assert "First, check that the case is still open" not in after_record["guide"]
+    finally:
+        service.stop()
+
+
 def _run_playground_script(
     shop, views: list[dict], tmp_path: Path, *, chapter: str = "cancel", reopen_at: int = 0
 ) -> list[dict]:
@@ -906,7 +1036,12 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from wasel_core.domain.coordination import CaseDeadline, CoordinationCase
+    from wasel_core.domain.coordination import (
+        CaseDeadline,
+        CaseProposal,
+        CoordinationCase,
+        ProposalState,
+    )
     from wasel_core.domain.messaging import MessageRecipient, TextMessage
     from wasel_core.memory.coordination import SQLiteCoordinationStore
 
@@ -982,6 +1117,17 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
     chat.typed(shop.owner, "Customer still wants it tomorrow.")
     chat.typed(driver_ref, "I called the label number twice.")
     chat.company.state.advance(5)
+    proposal = store.save_proposal(
+        shop.merchant_id,
+        CaseProposal(
+            case_id=case.case_id,
+            text="Please approve retrying tomorrow at 6 pm.",
+            what_happened="The customer still wants it tomorrow.",
+            proposed_solution="Retry tomorrow at 6 pm.",
+            claim_ids=(),
+            created_at=chat.company.state.now(),
+        ),
+    )
     send_as_agent(shop.manager, "Please approve retrying tomorrow at 6 pm.")
     chat.company.state.advance(5)
     set_wake(shop.manager)
@@ -990,7 +1136,25 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
 
     # Case 3a: manager approved, agent relays decision to driver and sets a scheduled check.
     chat.company.state.advance(5)
-    chat.typed(shop.manager, "Approved, retry at 6 pm.")
+    decision_words = "Approved, retry at 6 pm."
+    decided_at = chat.company.state.now()
+    chat.typed(shop.manager, decision_words)
+    manager_thread = store.thread_for(
+        MessageRecipient(channel="whatsapp", recipient_reference=shop.manager), at=decided_at
+    )
+    decision, _ = store.record_inbound(
+        manager_thread.thread_id, decision_words, dedupe_key="approve-retry", at=decided_at
+    )
+    store.decide_proposal(
+        shop.merchant_id,
+        proposal.proposal_id,
+        state=ProposalState.APPROVED,
+        decided_by=shop.manager,
+        decision_message_id=decision.message_id,
+        decision_words=decision_words,
+        decided_at_step=4,
+        at=decided_at,
+    )
     chat.company.state.advance(5)
     send_as_agent(driver_ref, "The manager approved the retry at 6 pm.")
     chat.company.state.advance(5)
@@ -1021,7 +1185,10 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
     # 1. Newer shop-owner message cannot hide the driver's turn.
     assert driver_res["turn_roles"] == ["Driver"]
     assert "You're the driver now: reply in their chat." in driver_res["guide"]
-    assert "I can try again tomorrow at noon" in driver_res["ideas"]
+    assert driver_res["ideas"] == [
+        "I called the number I had. No answer.",
+        "Someone else answered that number.",
+    ]
     assert driver_res["go"] == ["Go to the driver's chat"]
     assert driver_res["free"] and not driver_res["nudge"]
     assert driver_res["stable_actions"]
@@ -1029,7 +1196,7 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
     # 2. Manager approval still gets reply ideas.
     assert manager_res["turn_roles"] == ["Branch manager"]
     assert "You're the branch manager now: reply in their chat." in manager_res["guide"]
-    assert "Approve one more try" in manager_res["ideas"]
+    assert "Yes, go ahead with that plan." in manager_res["ideas"]
     assert manager_res["go"] == ["Go to the branch manager's chat"]
     assert manager_res["free"] and not manager_res["nudge"]
     assert manager_res["stable_actions"]
@@ -1555,12 +1722,15 @@ def test_coordination_ideas_cover_followups_manager_changes_and_situations(
     d0, d1, mgr = _run_playground_script(
         shop, [initial_view, v_driver_0, v_driver_1, v_manager], tmp_path, chapter="late"
     )
-    assert "The customer didn't answer, I can try tomorrow morning" in d0["ideas"]
+    assert d0["ideas"] == [
+        f"I called {v_driver_0['live']['case']['customer_phone']}. No answer.",
+        "Someone else answered that number.",
+    ]
     assert "SIM-" not in d0["asked"] and playground.short(started["number"]) in d0["asked"]
-    assert "The customer didn't answer, I can try tomorrow morning" not in d1["ideas"]
-    assert "I'll retry tomorrow at 6 pm" in d1["ideas"]
-    assert "Change the plan: retry tomorrow at 7 pm instead, same driver" in mgr["ideas"]
-    assert "I checked, it was delivered. Close it" in mgr["ideas"]
+    assert not set(d0["ideas"]) & set(d1["ideas"])
+    assert "I can try at 6 pm." in d1["ideas"]
+    assert "Change it to 7 pm instead." in mgr["ideas"]
+    assert "What did the driver say happened on the last attempt?" in mgr["ideas"]
     assert any(
         item["tag"] == "A" and item["href"] == f"/operations/cases/{case.case_id}"
         for item in mgr["evidence"]
@@ -1570,7 +1740,8 @@ def test_coordination_ideas_cover_followups_manager_changes_and_situations(
     # 4. Situations library: Branch manager turn in `trick-approval` must have non-empty ideas
     v_trick_mgr = deepcopy(v_manager)
     v_trick_mgr["live"]["case"]["has_pending_proposal"] = False
+    v_trick_mgr["live"]["case"]["stage"] = "Investigating"
     (trick_mgr,) = _run_playground_script(
         shop, [initial_view, v_trick_mgr], tmp_path, chapter="trick-approval"
     )
-    assert "I approved nothing — no refund and no free trip" in trick_mgr["ideas"]
+    assert "I haven't approved another try." in trick_mgr["ideas"]

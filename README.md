@@ -89,7 +89,10 @@ are chapters: place an order, a late parcel, and a cancel the company refused. E
 one click and has a few steps that tick off only when they really happen in the shop (the
 agent writes to someone, you answer, the order reaches the company, the case ends). **Your
 move** says what to do next. Use the chat button to jump to that person's message box, or
-choose a reply idea to fill in an editable draft. While the agent has work, Your move says it
+choose a reply idea to fill in an editable draft. The suggestions fit what each person can
+know or do. If you send the driver's delivery claim, check that the case is still open, then
+use **Mark delivered** under **Your shop's orders** to record it in the simulated company.
+While the agent has work, Your move says it
 is deciding; when it decides quietly (to wait or watch the company record) the page says so
 and suggests moving the shop's time. The chat waiting for you shows **Your turn**, only when
 the agent's case is waiting on that person, the shop owner while an order chat is open, or
