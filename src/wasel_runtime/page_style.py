@@ -188,6 +188,19 @@ font-weight:700}
 tr.closing td:first-child::after{content:" ✓ Closed";color:var(--green);font-weight:700}
 .moment{box-shadow:0 0 0 3px var(--green-soft);border-radius:var(--radius)}
 .count .reset{display:block;font-size:.75rem;color:var(--muted)}
+/* Scrollbars (owner, 2026-12-02): a thin warm pill with no arrows on a clear track, pale on the
+   pine sidebar. Chromium and Safari draw ::-webkit-scrollbar; Firefox uses the standard pair,
+   which Chromium would otherwise prefer and draw with arrows. */
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:#cdc4b2;border:3px solid transparent;border-radius:999px;
+background-clip:padding-box;min-height:36px}
+::-webkit-scrollbar-thumb:hover{background-color:#a99f8d}
+::-webkit-scrollbar-thumb:active{background-color:var(--edge)}
+.admin-sidebar::-webkit-scrollbar-thumb{background-color:#f5efe338}
+.admin-sidebar::-webkit-scrollbar-thumb:hover{background-color:#f5efe366}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;
+scrollbar-color:#cdc4b2 transparent}.admin-sidebar{scrollbar-color:#f5efe34d transparent}}
 /* Soft UI (owner, 2026-11-22; experiments/design/wasel-soft-ui). The case-list parts are drawn
    in case_pages.STYLE; "body" lifts these rules over it so every page shares one look. */
 body .case-filters{gap:.3rem;padding:4px;border-radius:999px;box-shadow:var(--inset);
