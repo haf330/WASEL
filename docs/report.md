@@ -2,9 +2,20 @@
 
 Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
 **Draft of 2026-12-02.** Evaluations 1 and 2 are reported below. Places marked
-**[FINAL]** identify pending evaluation evidence. Places marked **[TEAM]** need the team. The
-team's private workspace contains the `latest/` sources, including the export studies with
-aggregate data. **[TEAM]** Decide which sources to include in the submission.
+**[FINAL]** identify pending evaluation evidence (Evaluation 1 raw result record `f54da6d7` in §13).
+
+**Submission sources.** Core evidence pages are packaged inside this application repository under
+`docs/` (`workflow-evidence.md`, `evaluation-evidence.md`, `failure-matrix.md`, `threat-model.md`,
+`cost.md`, and `hosting.md`). Sibling workspace sources in `haf330/WASEL-workspace` support
+reproducibility and deeper audit: `experiments/scorecard/fresh_held_out/` (required to rerun the §13
+`final` command), `latest/benchmark_dataset.md` (story provenance, split, and pre-set protocol),
+`experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md` (Evaluation 1
+baseline counts), `latest/case_agent_tuning_run_2.md` and
+`latest/stopping_and_decisions_diagnosis_2026-12-02.md` (tuning progression and diagnosis), and
+`experiments/course-traces/` (secret-checked case-agent success and failure trace exports). Ignored
+`scratch/` run directories (raw held-out conversations), `.env` credentials, and raw Talabetak
+order workbooks stay excluded. How graders receive the sibling workspace sources (private-repo
+access vs. a packaged extract) remains an open submission-logistics item in the workspace checklist.
 
 ## Summary
 
@@ -414,7 +425,25 @@ stories and a fresh held-out check to verify.
   in the failure catalogue; every story's scripted answer exists
   (`test_every_scripted_answer_is_one_a_played_person_can_give`); designs must play the same
   stories to be compared.
-- **[TEAM]** An example of CI catching a real regression, for the engineering bonus.
+- **CI catches verified from GitHub Actions history.**
+  - *Pre-existing concurrency bug surfaced by Docker CI (2026-11-19, app `c8344fc`):* When the
+    container CI job reached the full offline suite (`2,551` tests) on `39037ba`, `2,550` passed
+    and `test_concurrent_callers_send_once` (`tests/integration/test_coordination_records.py`)
+    failed—exposing a concurrent-send deduplication race in `wasel_core/coordination/messages.py`
+    (`CaseMessenger.send`) and `wasel_core/memory/coordination.py`
+    (`SQLiteCoordinationStore.claim_outbound`), where a racing caller computed a different display
+    label after the first send and raised `MemoryConflict` instead of deduplicating. Reproducing
+    the interleaving deterministically with `threading.Event` and comparing the original body via
+    `matches_body` (while still checking choices and linked cases) fixed the bug; the rerun passed
+    all 2,551 container tests plus Compose validation, runtime health/HTTP, backup verification,
+    and stopped-restore checks (Actions run `44617924157`). Note: this was a pre-existing
+    concurrency bug surfaced when CI enabled container testing, not a newly introduced PR
+    regression.
+  - *Other CI catches (test-environment, formatting, and packaging):* CI also caught a local-file
+    test dependency invisible on developer machines (`afca764`, router settings test reading local
+    `data/coordination-usage.sqlite3`), Ruff formatting drift (`db93229`), a test-image
+    packaging omission (`e8d6f48`, missing `git` and editable install), and the container job
+    reaching its 10-minute timeout (`1143549`).
 
 ## 13. Reproducibility
 
@@ -477,12 +506,62 @@ Run files can contain held-out conversations and should stay out of the shared a
 
 ## Team
 
-**[TEAM]** Full names and the technical decision each member will defend.
+**Members (verified from project proposal records and commit author metadata):**
+- **Hassan Fawaz** (`haf330`, `haf33@mail.aub.edu`)
+- **Moustafa Jarjour** (`Moustafa`, `mkj07@mail.aub.edu`)
+
+**Primary technical decisions (recovered from contemporaneous design records and commit history).**
+Existing records establish each member's primary technical ownership and recorded reasoning below;
+neither a separate signed oral-defense roster nor assigned poster/presenter roles exist in the
+repository yet.
+
+- **Hassan Fawaz (`haf330`) — Single-agent case-file rework with code-enforced gates and a second
+  reader (`latest/agent_loop_rework_plan.md`, `latest/agent_loop_rules_and_goals.md`, 2026-11-28 →
+  frozen `3ddaefb`).**
+  - *Recorded reasoning:* The earlier points investigator ran ~12 separate model calls per wake
+    across ~54,000 characters of prompts and ~190 never/always/must rules, while its message
+    writer saw only a brief rather than the conversation—causing observed play failures (unasked
+    merchant facts, invented branch refusals, ~10 manager messages in one story, no reminder after
+    silence). Replacing it with one event-driven tool-calling agent per case that rebuilds a
+    structured case file from SQLite records every wake (dropping wake memory; storing only facts
+    long-term, never behavior lessons), enforcing seven hard limits in code (`case_agent/gates.py`),
+    and adding a low-effort second reader (`case_agent/reader.py`) seeing only draft and grounds
+    targeted coherent reasoning without weakening hard boundaries.
+  - *Evidence and recorded limits:* Evaluation 2 passed 8/10 stories (24/30 tries, 0/30 safety
+    failures) vs. 0/10 (Baseline A) and 5/10 (Baseline B); tuning reached 47/55 (`fc5f94e1`).
+    Limits documented in Hassan's own diagnosis (`latest/stopping_and_decisions_diagnosis_2026-12-02.md`):
+    re-deciding every wake without code-locked watches and resettable pace/no-new-fact counters
+    still leaves re-asking (`5/6`) and routine-as-decision (`2/3`) loops, and roughly a third of
+    sampled second-reader rejections were false alarms.
+- **Moustafa Jarjour (`Moustafa`) — Controlled two-baseline evaluation, pre-set claim threshold, and
+  simulator/safety audits (`latest/baseline_design_2026-11-30.md`,
+  `latest/pass_threshold_research_2026-12-01.md`, sections 2 and 4, app `22a4e0a`, `46f1032`,
+  `89a48a0`), alongside durable one-attempt order submission
+  (`latest/confirmed_order_submission_increment.md`, app `2b5b182`) and real-order rule replay
+  (`9b13a4f`).**
+  - *Recorded reasoning:* To avoid an unfair straw-man benchmark, Moustafa plugged two frozen
+    baselines into the same `CaseAgent.run(wake)` port (`case_agent/plug.py`) under identical
+    stories, played-people sheets, budgets, and harm checks: Baseline A (`manager-first`, plain
+    code for today's practice) and Baseline B (`simple`, same model/tools/code gates with a
+    one-page prompt and no guides or second reader) to test whether the designed instructions and
+    reader earn their cost. He separated the experimental claim from operational usefulness and
+    deployment readiness, pre-set the Wilson-interval / per-story 2-of-3 pass rule (accounting for
+    clustered tries per story per Miller 2024), authored the 10 unseen Evaluation 2 stories outside
+    the app repo, corrected the 25-story incomplete-decision delivery bias (`46f1032`, dropping
+    Baseline A from 9/37 to 2/37), and added the label-free pre-decision safety screen (`89a48a0`).
+    Separately on order submission (`2b5b182`), he enforced atomic durable dispatch ownership with
+    zero automatic resend so unknown outcomes require explicit lookup/reconciliation.
+  - *Evidence and recorded limits:* Evaluation 2 separated the case agent (8/10) from Baseline A
+    (0/10) and Baseline B (5/10), and the label-free screen found 0/14 pre-decision messages naming
+    the unapproved time. Limits recorded in those notes: small held-out sets (18 and 10 stories)
+    give wide intervals; ~8–10% off-script simulator noise matches τ²-bench's 6–13% critical
+    simulator errors; Baseline B changed prompt length and removed the second reader together
+    (not ablated separately).
 
 What each member built, by area, from the commit history of both repositories. Both members also
 fixed, reviewed and tested each other's areas; the list names where each did most of the work.
 
-- **haf330**
+- **Hassan Fawaz (`haf330`, `haf33@mail.aub.edu`)**
   - Foundations: the core records and contracts, the simulated company, the saved store and the
     first CI checks.
   - The order chat: reading orders, the second-model review, message bursts, drafts and the front
@@ -496,7 +575,7 @@ fixed, reviewed and tested each other's areas; the list names where each did mos
   - The company-update reader, the Frinzo connection, the WhatsApp test bridge, the operations
     pages' design and the grader playground's first version.
   - A study of Talabetak's order export.
-- **Moustafa**
+- **Moustafa Jarjour (`Moustafa`, `mkj07@mail.aub.edu`)**
   - The order path after the chat: shared order checking, review and confirmation, sending to the
     company once, and looking up an unknown result instead of sending twice. Reading prices and
     phone numbers from the merchant's words.
