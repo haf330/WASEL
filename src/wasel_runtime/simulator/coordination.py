@@ -178,6 +178,7 @@ class SimulatedCoordination:
             parcel_description=draft.get("parcel_description"),
             order_price=str(draft["order_price"]),
             currency=draft.get("currency"),
+            special_instructions=draft.get("special_instructions"),
         )
 
     def reject_cancellation(self, number, merchant_reply, contact_reference):

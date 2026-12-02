@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from wasel_core.coordination.case_agent.act import details_view
 from wasel_core.domain.accounts import AccountContextRequest
+from wasel_core.domain.cases import OrderConfirmation
 from wasel_core.domain.coordination import CoordinationCase
 from wasel_core.domain.logistics import CompanyOrderReadRequest, OrderDetails
 from wasel_core.memory.coordination import SQLiteCoordinationStore
@@ -63,6 +65,30 @@ def test_order_created_through_wasel_uses_what_was_submitted(company, creation_r
     assert details.current.address == "Fixture Area Alpha"
     # Owner, 2026-11-25: the amount keeps its currency from what WASEL submitted.
     assert details.current.currency == str(creation_request.order.currency)
+
+
+def test_handling_instructions_reach_the_order_read_as_submitted(company, creation_request):
+    """Intake review finding 3 (2026-12-02): an exchange or no-opening instruction the merchant
+    confirmed must reach the details the case agent reads."""
+    note = "Exchange the old parcel. Do not allow opening."
+    order = creation_request.order.model_copy(update={"special_instructions": note})
+    confirmation = creation_request.confirmation.model_copy(
+        update={"order_fingerprint": OrderConfirmation.fingerprint_for(order)}
+    )
+    request = creation_request.model_copy(update={"order": order, "confirmation": confirmation})
+    number = asyncio.run(company.create_order(request)).company_order_number
+    details = read(company, number).details
+    assert details.current.special_instructions == note
+    assert details.originally_submitted.special_instructions == note
+    assert details_view(details)["now"]["special_instructions"] == note
+
+
+def test_details_without_instructions_keep_their_earlier_record_and_fingerprint():
+    details = OrderDetails.model_validate(CURRENT)
+    assert "special_instructions" not in details.model_dump(mode="json")
+    assert (
+        details.fingerprint() == OrderDetails.model_validate_json(json.dumps(CURRENT)).fingerprint()
+    )
 
 
 def test_a_record_may_carry_a_currency_or_leave_it_out(company):

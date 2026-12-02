@@ -748,7 +748,10 @@ The company questions are T009 in the workspace planning record.
 
 `read_order_details` returns what the company record says now and what the merchant first submitted: phone,
 address, item, price and its currency (optional; the simulator takes it from WASEL's submitted order; whether
-Talabetak's record carries one is unverified). The two can differ, which is evidence of where a wrong value came from. A record can
+Talabetak's record carries one is unverified), and since 2026-12-02 the merchant's handling instructions
+(`special_instructions`, for example "Exchange the old parcel. Do not allow opening."), left out when there
+are none. The simulator takes them from WASEL's submitted order; which Talabetak field holds them is
+unverified. The order details listed in the agent's first message are unchanged. The two can differ, which is evidence of where a wrong value came from. A record can
 be wrong, so it is not proof. `cases_for_order` lists earlier cases on an order. The investigator reads these
 through its `order_details` and `earlier_cases` checks.
 

@@ -145,6 +145,11 @@ class OrderDetails(Record):
     # Owner, 2026-11-25: an amount is shown with its currency ("30 USD"). Whether Talabetak's
     # record carries one is unverified; without it the details check says it is not given.
     currency: Text | None = None
+    # Intake review finding 3, 2026-12-02: the merchant's handling instructions (for example
+    # "Do not allow opening", an exchange) as submitted, so an opening or exchange dispute can be
+    # checked against them. Which Talabetak field holds them is unverified. Left out of dumps
+    # when absent so earlier records and fingerprints stay unchanged.
+    special_instructions: Text | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CompanyOrderDetails(Record):
