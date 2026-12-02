@@ -41,6 +41,7 @@ from wasel_core.coordination.time_labels import (
 )
 from wasel_core.coordination.tools import STAFF_KEY, person_language
 from wasel_core.domain.coordination import (
+    CoordinationRole,
     DeadlineState,
     InboundMessage,
     OutboundMessage,
@@ -319,6 +320,20 @@ def build_case_file(
         if p.decided_at is not None and p.state != ProposalState.DECLINED
     ]
     step_times = [s.occurred_at for s in history.steps]
+    # Owner, 2026-12-02 (run `b37c0254`): the manager asked WASEL to settle something before
+    # deciding, but two "I don't know" replies had ended the questions to the one person who
+    # could do it, so WASEL handed the case to staff. A manager message while their decision is
+    # still open lifts that block once; a decision, a "no" included, does not.
+    proposals = store.case_proposals(merchant, case_id)
+    asked_by_manager = [
+        m.received_at
+        for m in messages
+        if isinstance(m, InboundMessage)
+        and participants[m.thread_id].role == CoordinationRole.BRANCH_MANAGER
+        and any(
+            p.state == ProposalState.PENDING and p.created_at < m.received_at for p in proposals
+        )
+    ]
     people, questions = [], []
     for thread_id, participant in participants.items():
         mine = [m for m in messages if m.thread_id == thread_id]
@@ -399,6 +414,7 @@ def build_case_file(
                 now,
                 resets=(*decisions, *step_times),
                 fact_sources=fact_sources,
+                fact_resets=asked_by_manager,
             )
         )
     joined = {threads[tid].recipient.recipient_reference for tid in participants}
@@ -484,15 +500,27 @@ def _line(number, by, text, at, now, *, expects=None, send_state=None, reply_to=
 
 
 def _person(
-    store, case, participant, thread, name, mine, lines, purposes, now, resets, fact_sources=()
+    store,
+    case,
+    participant,
+    thread,
+    name,
+    mine,
+    lines,
+    purposes,
+    now,
+    resets,
+    fact_sources=(),
+    fact_resets=(),
 ) -> Person:
     """A person's state and pace counters (owner, 2026-11-28: message-pace limits).
 
     `unanswered_in_a_row` counts WASEL's messages since their last reply, a new company step or
     a manager decision; `messages_today` counts WASEL's messages since local midnight.
     `replies_without_fact` counts their replies no fact was saved from ("I don't know", "I can't")
-    since their last reply that gave one, a new company step or a manager decision (owner,
-    2026-12-01: a reply that answers nothing does not restart the pace).
+    since their last reply that gave one, a new company step, a manager decision or a manager
+    message while their decision is open (`fact_resets`) (owner, 2026-12-01: a reply that answers
+    nothing does not restart the pace).
     """
     # Owner, 2026-12-01 (tuning run `4bbeb94d`): a message that failed to send was not received,
     # so it neither counts toward the pace nor makes WASEL wait for a reply.
@@ -508,7 +536,9 @@ def _person(
     in_a_row = sum(1 for m in ours if floor is None or m.claimed_at > floor)
     today = sum(1 for m in ours if m.claimed_at >= local_midnight(now))
     gave = [m.received_at for m in theirs if m.message_id in fact_sources]
-    since = max([t for t in (*gave, *resets) if t is not None and t <= now], default=None)
+    since = max(
+        [t for t in (*gave, *resets, *fact_resets) if t is not None and t <= now], default=None
+    )
     without_fact = sum(
         1
         for m in theirs

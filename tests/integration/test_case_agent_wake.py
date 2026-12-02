@@ -1094,6 +1094,44 @@ def test_a_new_company_step_lets_questions_to_that_person_start_again(h):
     assert person.replies_without_fact == 0
 
 
+@pytest.mark.parametrize("declined", [False, True])
+def test_a_manager_request_before_deciding_lets_questions_start_again(h, declined):
+    """Owner, 2026-12-02 (run `b37c0254`): the manager asked WASEL to agree an attempt with the
+    driver first, but two "I don't know" replies had ended the questions to the driver, so WASEL
+    handed the case to staff. A manager message while the plan waits lifts that block; a
+    recorded "no" does not (owner, 2026-12-02, run `eea5ffd6`)."""
+    driver = h.pid("driver")
+    messages = lambda: h.store.case_messages(tool.MERCHANT, h.case.case_id)  # noqa: E731
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    h.run()
+    h.reply("driver", "Nobody answered.")
+    fact = {"text": "Nobody answered.", "message": len(messages()), "quote": "Nobody answered."}
+    h.model.queue(calls(("record_fact", fact), WAIT))
+    h.run("reply_from_parcel_holder")
+    for text, reply in (("Did she say a time?", "I don't know."), ("Any time?", "No idea.")):
+        h.model.queue(calls(("send_message", {"to": driver, **ASK, "text": text}), WAIT))
+        h.run("reply_from_parcel_holder")
+        h.reply("driver", reply)
+    report = {
+        "what_happened": "Nobody answered.",
+        "plan": "Deliver Friday at 18:00.",
+        "decision_needed": "Do you approve Friday?",
+        "facts": ["F1"],
+    }
+    h.model.queue(calls(("report_plan", report), WAIT))
+    h.run("reply_from_parcel_holder")
+    person = lambda: next(p for p in h.file().people if p.id == driver)  # noqa: E731
+    assert person().replies_without_fact == 2
+    words = "No." if declined else "Please agree the attempt with the driver first."
+    h.reply("branch_manager", words)
+    if declined:
+        decision = {"plan": 1, "message": len(messages()), "quote": words, "decision": "declined"}
+        h.model.queue(calls(("record_decision", decision), WAIT))
+        h.run("reply_from_branch_manager")
+        assert h.file().plans[-1].state == "declined"
+    assert person().replies_without_fact == (2 if declined else 0)
+
+
 @pytest.mark.parametrize(
     ("first", "second_reply", "refused", "final"),
     [
