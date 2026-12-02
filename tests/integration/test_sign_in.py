@@ -862,6 +862,7 @@ vm.runInThisContext(script);
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",  # Node writes UTF-8; the Windows default cannot decode Arabic.
     )
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
