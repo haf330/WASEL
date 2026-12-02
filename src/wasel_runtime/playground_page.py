@@ -1165,13 +1165,18 @@ function journey(changed) {
   // Your move
   const flagged = d && [...d.events].reverse().find(e => /needs a person/.test(e.text));
   const agent = view.agent || null, live = view.live || null;
+  const c = live && live.case;
+  // Limit delivery cues to orders named in this chapter's events.
+  const named = new Set((d ? d.events : []).flatMap(e => e.text.match(/#\\d+/g) || []));
+  const delivered = J.chapter !== "order" && c && named.has(c.order)
+    && c.company_status === "Delivered";
   const thinking = working || (playing && agent && agent.busy);
   // Filter to the chats the case is waiting on first, then take the newest unanswered message
   // among them, then a question with buttons; fall back to any unanswered chat only to explain
   // that no reply is awaited.
-  const turn = playing && !thinking
+  const turn = playing && !thinking && !delivered
     ? waiting(d, agent ? agent.awaited : null) || waiting(d, null, true) : null;
-  const last = playing && !thinking && !turn ? waiting(d) : null;
+  const last = playing && !thinking && !delivered && !turn ? waiting(d) : null;
   let role = null, hint, mark = "circle-help", nudge = false;
   if (thinking) hint = "The agent is reading and deciding. Replies take a few seconds.";
   else if (!chapter) {
@@ -1181,6 +1186,15 @@ function journey(changed) {
     + "chat.";
     mark = "circle-check"; }
   else if (flagged) hint = "The case needs a person now. Open it from the list below to see why.";
+  else if (delivered) {
+    if (c.is_open) {
+      hint = "Delivery is recorded. Press +1 hour or +1 day to let the agent check the record.";
+      mark = "clock"; nudge = true;
+    } else {
+      hint = "Delivery is recorded and the case is closed. Pick another chapter or situation.";
+      mark = "circle-check";
+    }
+  }
   else if (turn) {
     role = turn;
     if (turn === "Branch manager" && live && live.case && live.case.has_pending_proposal)
@@ -1211,12 +1225,9 @@ function journey(changed) {
       ? " (in " + live.case.next_check_hours + " h)." : ".";
     hint += " Next check: " + live.case.next_check_beirut + due;
   }
-  // Only this chapter's orders (named in its events), not ones left from earlier chapters.
-  const named = new Set((d ? d.events : []).flatMap(e => e.text.match(/#\\d+/g) || []));
-  if (playing && !thinking && !flagged && J.chapter !== "order") {
+  if (playing && !thinking && !flagged && !delivered && J.chapter !== "order") {
     const markable = view.company_orders.slice(-10).filter(o => named.has(o.short) && o.status
       && !FINAL.includes(o.status));
-    const c = live && live.case;
     const driverReply = (d.msgs.Driver || []).findLast(m => m.who === "person");
     if (canRecordDelivery(c) && markable.some(o => o.number === c.order_number)
         && norm(driverReply && driverReply.text) === norm(DELIVERY_CLAIM)) {

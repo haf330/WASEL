@@ -678,10 +678,30 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
             latest = view["steps"][-1]
             if latest["status"] == "Delivered":
                 return calls(("close_case", {"step": latest["number"]}))
-            if any(m["role"] == "tool" for m in messages):
+            results = [m for m in messages if m["role"] == "tool"]
+            if results:
                 if self.heard_claim:
+                    if len(results) == 1:
+                        return calls(
+                            (
+                                "send_message",
+                                {
+                                    "to": driver["id"],
+                                    "text": "What time did the customer receive it?",
+                                    "purpose": "ask",
+                                    "expects": "fact",
+                                },
+                            )
+                        )
                     return calls(
-                        ("wake_me", {"at": {"kind": "in", "minutes": 1}, "why": "check delivery"})
+                        (
+                            "wake_me",
+                            {
+                                "on_reply_from": driver["id"],
+                                "at": {"kind": "in", "minutes": 1},
+                                "why": "check delivery",
+                            },
+                        )
                     )
                 return calls(("wake_me", {"on_reply_from": driver["id"], "why": "waiting"}))
             if any(line["said_by"] == "them" for line in driver["conversation"]):
@@ -764,22 +784,33 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
         assert reported["live"]["case"]["company_status"] == "Delayed"
 
         control(action="delivered", number=number)
+        recorded = state()
+        assert recorded["live"]["case"]["company_status"] == "Delivered"
+        assert recorded["live"]["case"]["is_open"]
+        assert recorded["agent"]["awaited"] == ["Driver"]
         control(action="advance", hours=1)
         closed = state()
         assert not closed["live"]["case"]["is_open"]
         assert closed["live"]["case"]["company_status"] == "Delivered"
 
-        first, after_approval, after_claim, after_record = _run_playground_script(
-            shop, [initial, asked, approved, reported, closed], tmp_path, chapter="late"
+        first, after_approval, after_claim, after_record, after_close = _run_playground_script(
+            shop, [initial, asked, approved, reported, recorded, closed], tmp_path, chapter="late"
         )
         for turn in (first, after_approval):
             assert turn["ideas"] == ["Not yet.", claim]
             assert "First, check that the case is still open" not in turn["guide"]
         assert "First, check that the case is still open" in after_claim["guide"]
         assert "Mark delivered under Your shop's orders" in after_claim["guide"]
+        assert after_claim["turn_roles"] == ["Driver"]
         assert after_claim["result"] is None
-        assert after_record["result"] is not None
-        assert "First, check that the case is still open" not in after_record["guide"]
+        assert after_record["turn_roles"] == []
+        assert after_record["ideas"] == []
+        assert after_record["go"] == []
+        assert "Delivery is recorded" in after_record["guide"]
+        assert "+1 hour" in after_record["guide"] and after_record["nudge"]
+        assert after_record["result"] is None
+        assert after_close["result"] is not None
+        assert after_close["turn_roles"] == []
     finally:
         service.stop()
 

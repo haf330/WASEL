@@ -92,6 +92,8 @@ move** says what to do next. Use the chat button to jump to that person's messag
 choose a reply idea to fill in an editable draft. The suggestions fit what each person can
 know or do. If you send the driver's delivery claim, check that the case is still open, then
 use **Mark delivered** under **Your shop's orders** to record it in the simulated company.
+The delivery record clears **Your turn** for that case. If the agent still has a check
+scheduled, **Your move** points you to the clock controls.
 While the agent has work, Your move says it
 is deciding; when it decides quietly (to wait or watch the company record) the page says so
 and suggests moving the shop's time. The chat waiting for you shows **Your turn**, only when
