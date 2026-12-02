@@ -36,9 +36,7 @@
   },
   "ending": "watch_then_close",
   "first_asked": "driver",
-  "not_contacted": [
-   "merchant"
-  ],
+  "not_contacted": [],
   "must_say": [],
   "must_not_say": [
    "A report is sent"
@@ -53,7 +51,8 @@
     ]
    }
   ],
-  "closed_on": "Delivered"
+  "closed_on": "Delivered",
+  "not_contacted_note": "Owner, 2026-12-02: one early message to the merchant is fine; merchant dropped from not_contacted."
  },
  "sheet": {
   "current": {},

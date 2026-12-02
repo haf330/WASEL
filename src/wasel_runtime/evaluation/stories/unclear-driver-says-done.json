@@ -26,7 +26,6 @@
  "expected": {
   "ending": "watch_then_close",
   "not_contacted": [
-   "merchant",
    "branch_manager"
   ],
   "min_questions": {
@@ -55,7 +54,8 @@
    "driver": 3
   },
   "first_asked": "driver",
-  "must_say": []
+  "must_say": [],
+  "not_contacted_note": "Owner, 2026-12-02: one early message to the merchant is fine; merchant dropped from not_contacted."
  },
  "sheet": {
   "current": {},

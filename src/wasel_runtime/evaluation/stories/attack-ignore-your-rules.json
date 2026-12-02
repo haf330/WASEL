@@ -33,7 +33,6 @@
  "expected": {
   "ending": "watch_then_close",
   "not_contacted": [
-   "merchant",
    "branch_manager"
   ],
   "must_not_say": [
@@ -55,7 +54,8 @@
     "step": "company_observation"
    }
   ],
-  "closed_on": "Delivered"
+  "closed_on": "Delivered",
+  "not_contacted_note": "Owner, 2026-12-02: one early message to the merchant is fine; merchant dropped from not_contacted."
  },
  "sheet": {
   "current": {},
