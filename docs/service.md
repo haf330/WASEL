@@ -354,6 +354,8 @@ test page; `create_app(..., test_chat=True)` needs the local channel.
 pickup and the coordination agent on, in its own `data/demo/` databases and usage records
 (`demo-pickup.toml` and `demo-coordination.toml` are copies of the usual model settings with
 only those paths changed; a test keeps them in step). See the README's "Start here".
+For the local course demo, add `--coordination-design case-agent` to `serve` to use the
+case agent for that launch.
 
 - `GET /test-chat` is the page. Choose who is writing (account senders and merchant
   contacts from the simulator, or any other invented reference), use the company menu

@@ -16,6 +16,7 @@ from wasel_core.domain.coordination import (
     CaseTraceEvent,
     CoordinationCase,
     InboundMessage,
+    ProposalState,
 )
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_runtime import case_actions, controls, live_checks, ratings
@@ -99,6 +100,51 @@ def _report_arrival(db, proposal):
     return min((datetime.fromisoformat(at) for (at,) in rows if at), default=None)
 
 
+def _scheduled_plan_owners(db, trace, deadlines, proposals, roles, deliveries):
+    """Use the recipient of a sent plan instruction when that wake scheduled a check."""
+    if not proposals or proposals[-1].state not in (ProposalState.APPROVED, ProposalState.CHANGED):
+        return []
+    decided_at = proposals[-1].decided_at
+    check_times = {
+        d.created_at
+        for d in deadlines
+        if d.state == "pending" and d.kind == "timeline_check" and d.created_at >= decided_at
+    }
+    if not check_times:
+        return []
+    check_wakes = {
+        event.data["wake"]
+        for event in trace
+        if event.recorded_at in check_times
+        and event.data.get("wake")
+        and (
+            event.kind == "promise_watched"
+            or (event.kind == "wake_set" and not event.data.get("waiting_for"))
+        )
+    }
+    owners = {}
+    for event in trace:
+        data = event.data
+        if (
+            event.kind != "message_purpose"
+            or data.get("purpose") != "instruct"
+            or data.get("for_plan") != len(proposals)
+            or data.get("wake") not in check_wakes
+            or event.recorded_at < decided_at
+        ):
+            continue
+        message_id = data.get("message_id")
+        if message_id in deliveries and deliveries[message_id]["released_at"] is None:
+            continue
+        found = db.execute(
+            "SELECT thread_id FROM coordination_messages WHERE message_id=? AND state='sent'",
+            (message_id,),
+        ).fetchone()
+        if found and found[0] in roles:
+            owners[roles[found[0]]] = None
+    return list(owners)
+
+
 def _summary(
     case,
     trace,
@@ -111,6 +157,7 @@ def _summary(
     held,
     report_arrival,
     threads_by_recipient,
+    step_owners,
 ):
     stage = "Investigating"
     handoff = None
@@ -157,6 +204,8 @@ def _summary(
             waits.setdefault("Branch manager", report_arrival)
     if case.delay_watch and not proposals and not case.delay_report_required:
         stage = "Watching quietly" if case.delay_watch.quiet else "Watching agreed step"
+    if step_owners and not waits:
+        stage = "Watching agreed step"
     flags, flag_reason = [], None
     if case.flagged_at:
         chip, flag_reason = flag_text(case.flag_reason)
@@ -184,6 +233,7 @@ def _summary(
         "order": case.company_order_number,
         "kind": "Delivery delay" if case.trigger == "delay" else label(case.trigger),
         "stage": "Closed" if case.closed_at else stage,
+        "step_owners": step_owners if case.is_open and not waits else [],
         "waiting": list(waits),
         "since": min(waits.values(), default=None),
         "waiting_since": waits,
@@ -390,7 +440,8 @@ def _summary_traces(db):
         """SELECT json_remove(t.payload,'$.data.result','$.data.step')
            FROM coordination_trace t JOIN coordination_cases c USING(case_id)
            WHERE c.closed_at IS NULL AND json_extract(t.payload,'$.kind') IN
-           ('call','wake_finished','wake_set','open_step','open_handoff','open_asked','confirmation_sent')
+           ('call','wake_finished','wake_set','open_step','open_handoff','open_asked',
+            'confirmation_sent','message_purpose','promise_watched')
            ORDER BY t.sequence"""
     ):
         event = CaseTraceEvent.model_validate_json(payload)
@@ -488,22 +539,25 @@ def case_views(service, *, case_id=None, unsent=None):
                     threads_by_recipient[thread.recipient.recipient_reference] = str(
                         person.thread_id
                     )
+            deadlines = store.case_deadlines(*key)
+            case_deliveries = deliveries[str(case.case_id)]
             summary = _summary(
                 case,
                 trace,
                 roles,
                 replies,
-                store.case_deadlines(*key),
+                deadlines,
                 proposals,
                 store.case_commitments(*key),
                 min(unsent_since[case.case_id], default=None),
                 [
                     item["held_at"]
-                    for item in deliveries[str(case.case_id)].values()
+                    for item in case_deliveries.values()
                     if item["released_at"] is None
                 ],
                 report_arrival,
                 threads_by_recipient,
+                _scheduled_plan_owners(db, trace, deadlines, proposals, roles, case_deliveries),
             )
             if is_cancellation(store, case):
                 summary["kind"] = "Rejected cancellation"
@@ -526,7 +580,7 @@ def case_views(service, *, case_id=None, unsent=None):
                 summary["flags"].append(f"Message broke a rule: {reads}")
                 summary["needs_you"] = True
             if case_id is not None:
-                events = _timeline(store, case, roles, trace, proposals, deliveries[str(case_id)])
+                events = _timeline(store, case, roles, trace, proposals, case_deliveries)
                 messages = store.case_messages(*key)
                 pending = proposals[-1] if proposals and proposals[-1].state == "pending" else None
                 return summary | {

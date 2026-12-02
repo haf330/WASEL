@@ -852,6 +852,9 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
     if row.get("handover"):  # the held summary above already says who and the next check
         parts.append(f"<p>{flags}</p>")
     else:
+        if row.get("step_owners"):
+            owners = ", ".join(row["step_owners"])
+            parts.append(f"<p>Next to act on the agreed step: {escape(owners)}.</p>")
         if row["waiting"]:
             waits = ", ".join(
                 f"{escape(who)} since {_time(at)}" for who, at in row["waiting_since"].items()

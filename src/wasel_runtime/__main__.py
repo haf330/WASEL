@@ -77,6 +77,11 @@ def parser() -> argparse.ArgumentParser:
     )
     service.add_argument("--port", type=int, help="Override service HTTP port (0-65535)")
     service.add_argument(
+        "--coordination-design",
+        choices=("case-agent", "investigator"),
+        help="Override the coordination design for this service run",
+    )
+    service.add_argument(
         "--auto-init",
         action="store_true",
         help="Initialize missing application and simulator databases before serving",
@@ -288,7 +293,13 @@ def main(argv=None) -> int:
         if args.command == "serve":
             from wasel_runtime.serve import serve
 
-            return serve(load_settings(args.settings), args)
+            settings = load_settings(args.settings)
+            if args.coordination_design is not None:
+                service = settings.service.model_copy(
+                    update={"coordination_design": args.coordination_design}
+                )
+                settings = settings.model_copy(update={"service": service})
+            return serve(settings, args)
         # Keep JSON printable on legacy terminals without changing decoded values.
         print(json.dumps(run(args), ensure_ascii=True))
         return 0

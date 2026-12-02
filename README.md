@@ -69,6 +69,18 @@ the driver, or requests Branch Manager approval for a changed address.
 
 The **Playground** (first page in the operations menu, `/operations/playground`) is the
 easiest way in. The case agent handles delivery coordination in the hosted grader playground.
+
+To present the **case agent locally**, set up `.env` as in the browser demo above, then run
+this command from the app repository:
+
+```sh
+uv run --locked python -m wasel_runtime --settings examples/demo.toml serve --coordination-design case-agent --test-chat --auto-init --credentials-file .env
+```
+
+Open [the local Playground](http://127.0.0.1:8780/operations/playground). It uses one invented
+shop, needs no sign-in, and makes real model calls. Pin the checkout to the demo revision
+before starting the service.
+
 You get an invented shop of your own with one WhatsApp chat per person, side
 by side: the shop owner, the driver, the branch manager and branch staff. The three stories
 are chapters: place an order, a late parcel, and a cancel the company refused. Each starts with

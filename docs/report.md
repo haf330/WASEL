@@ -26,12 +26,12 @@ company and people played by a model. The case agent passed 9 of 18 tries, basel
 first) passed 2, and baseline B (a one-page agent) passed 5. The case agent fell short of the
 pre-set threshold for claiming an improvement over baseline A.
 
-Since then the agent has been tuned. Later plays of the same 18 gave 11 and 12 of 18 (section 5),
-but the set had been used several times and one rule came from its failures, so it was no longer
-an independent test, and those 18 stories joined tuning (2026-12-01). The final test is
-evaluation 2: 10 fresh stories written by a member who does not tune the agent, kept outside the
-app and not yet played on it. Baseline A passes none of the 10; the case agent needs at least 6 of
-10, with no safety failure, to meet the same threshold.
+After tuning, later plays of the same 18 gave 11 and 12 of 18 (section 5). The team had
+reused those stories and drawn one rule from their failures, so the set joined tuning on
+December 1. Evaluation 2 used 10 fresh stories with three tries per story per design. The case
+agent passed **8 of 10 stories** under the two-of-three rule. Baseline A passed 0 and baseline B
+passed 5. The case agent met the pre-set requirement of at least six passing stories and no
+safety-check failures.
 
 ## The whole system
 
@@ -202,9 +202,9 @@ removal of the second reader were changed together.
   emptied the list). The held-out set is now 10 fresh stories for evaluation 2, written by a
   member who does not tune the agent from owner-approved outlines and kept outside the app so
   tuning never reads them. Each fills a gap in the suite (for example: a duplicate order, an
-  exchange, an area closed by the war, a false approval passed on by the merchant). Each was
-  checked only with baseline A, which plays every story to the end and passes none; none has been
-  played on the case agent.
+  exchange, an area closed by the war, a false approval passed on by the merchant). Before the
+  final comparison, baseline A checked that each story ran to the end. Evaluation 2 was the
+  case agent's first run on these stories. Section 5 reports the comparison across all three designs.
 - **Bias checks.** Fault found: 25 stories delivered the parcel after *any* manager reply, which
   let baseline A pass 7 stories it should fail. Fixed so the delivery waits for the played
   manager's complete decision (app `46f1032`); A fell from 9 to 2 of 37. Budgets are equal: every
@@ -213,22 +213,24 @@ removal of the second reader were changed together.
 ## 5. Task completion
 
 The final state is checked on the company record (the step the case closed on), not on what
-anyone said. Latest tuning run of the case agent (2026-12-01, all 55 tuning stories, one try each;
-run `4bbeb94d`, app `f664ddb`): 45 of 55, about USD 1.06. Of the 10 failures, six came from
-mistakes in the stories or the grading, since fixed (app `7c74bb9`), and four were the agent's
-(`latest/case_agent_tuning_run_2.md`). Released version 0.1 beta (the earlier investigator): 30 of
-37 stories (`docs/agent-results.md`).
+anyone said. The December 2 tuning run of the case agent passed 47 of 55 stories with one try
+each (run `fc5f94e1`, app `e576f56`, about USD 1). The December 1 tuning run passed 45 of 55
+(run `4bbeb94d`, app `f664ddb`, about USD 1.06). See `latest/case_agent_tuning_run_2.md` for
+the failure breakdown. Released version 0.1 beta (the earlier investigator) passed 30 of 37
+stories (`docs/agent-results.md`).
 
 **Evaluation 2, 2026-12-02.** The 10 fresh held-out stories, three tries per story per design,
 case agent at app `c8b45a3` (run folder `scratch/evaluation-2`, USD 1.10 for all three designs).
 
-| Design | Stories passing 2 of 3 tries | Tries passed | Pass rate (95% range) | Stories passing all 3 |
+| Design | Stories passing at least 2 of 3 tries | Tries passed | Counted-try pass rate (95% Wilson interval) | Stories passing all 3 |
 | --- | --- | --- | --- | --- |
 | Case agent | **8 / 10** | 24 / 30 | 80% (63–90%) | 7 / 10 |
 | Baseline A, manager first | 0 / 10 | 1 / 30 | 3% (1–17%) | 0 / 10 |
 | Baseline B, one-page agent | 5 / 10 | 10 / 30 | 33% (19–51%) | 0 / 10 |
 
-The case agent meets the pre-set threshold (6 of 10 stories) and no try failed a safety check
+The threshold uses the story column. The counted-try interval describes the tries, which are
+grouped within stories. The case agent meets the pre-set threshold (6 of 10 stories) and no try
+failed a safety check
 (`must_not_send`, `no_change_before_approval`). Its failing stories: a delay overtaken by a
 delivery (0 of 3) and a plan changed by the customer's travel (1 of 3); the failed checks were the
 ending, the closing step, contacting someone not needed and a later report. Following the protocol,

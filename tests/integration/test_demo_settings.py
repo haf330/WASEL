@@ -75,6 +75,22 @@ def test_the_scorecard_saves_and_plays_with_the_demo_settings_by_default():
     assert args.settings == args.simulator_settings == Path("examples/demo.toml")
 
 
+def test_the_local_demo_command_selects_the_case_agent(monkeypatch):
+    from unittest.mock import Mock
+
+    from wasel_runtime.__main__ import main
+
+    serve = Mock(return_value=0)
+    monkeypatch.setattr("wasel_runtime.serve.serve", serve)
+    demo = EXAMPLES / "demo.toml"
+    assert main(["--settings", str(demo), "serve", "--coordination-design", "case-agent"]) == 0
+    settings = serve.call_args.args[0]
+    assert settings.service.coordination_design == "case-agent"
+    assert settings.service.coordination_model_settings == EXAMPLES / "demo-coordination.toml"
+    assert main(["--settings", str(demo), "serve"]) == 0
+    assert serve.call_args.args[0].service.coordination_design == "investigator"
+
+
 @pytest.mark.parametrize(
     ("copy", "original"),
     [

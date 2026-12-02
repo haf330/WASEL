@@ -2,6 +2,7 @@
 the stage track, the rows/cards switch, the pipeline strip and the shared top bar. No scripts,
 no motion; "needs you" stays marked and still."""
 
+import asyncio
 import re
 import shutil
 import subprocess
@@ -12,7 +13,15 @@ import pytest
 from fastapi.testclient import TestClient
 from test_service import MERCHANT, world  # noqa: F401
 
-from wasel_core.domain.coordination import CaseDeadline, CoordinationCase
+from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
+from wasel_core.coordination.messages import CaseMessenger
+from wasel_core.domain.coordination import (
+    CaseDeadline,
+    CaseProposal,
+    CoordinationCase,
+    ProposalState,
+)
+from wasel_core.domain.messaging import MessageRecipient
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_runtime import case_pages, operations_pulse
 from wasel_runtime.http import LIVELY_SCRIPT, create_app
@@ -145,6 +154,77 @@ def test_stage_track_places_every_known_stage_and_keeps_unknown_on_the_first_ste
     assert case_pages.stage_step("Something new") == 0
     track = case_pages.stage_track("Report prepared")
     assert "Step 2 of 5: Report" in track and track.count("<i class='done'>") == 1
+
+
+def test_case_pages_show_the_owner_of_a_sent_changed_plan_until_the_check_fires(board):
+    case = board.opened("ORDER-RETRY")
+    key = case.merchant_id, case.case_id
+    plan = board.store.save_proposal(
+        case.merchant_id,
+        CaseProposal(
+            case_id=case.case_id,
+            text="Please approve a retry at 6 pm.",
+            what_happened="The customer did not answer.",
+            proposed_solution="Retry at 6 pm.",
+            claim_ids=(),
+            created_at=NOW - timedelta(minutes=10),
+        ),
+    )
+    board.store.decide_proposal(
+        case.merchant_id,
+        plan.proposal_id,
+        state=ProposalState.CHANGED,
+        decided_by="Manager",
+        decision_message_id=None,
+        decision_words="Retry at 7 pm only.",
+        decided_at_step=2,
+        at=NOW,
+        recorded_by="Staff",
+        heard_by_phone=True,
+    )
+    driver = board.store.thread_for(
+        MessageRecipient(channel="whatsapp", recipient_reference="synthetic:retry-driver"),
+        at=NOW,
+    )
+    board.store.add_participant(*key, driver.thread_id, "parcel_holder", at=NOW)
+    sent_at = NOW + timedelta(seconds=1)
+    messenger = CaseMessenger(board.store, RecordingMessagingAdapter(), clock=lambda: sent_at)
+    instruction = asyncio.run(
+        messenger.send(driver.thread_id, (key,), "Retry at 7 pm only.", dedupe_key="retry")
+    )
+    board.store.trace(
+        case,
+        "message_purpose",
+        sent_at,
+        wake="retry-wake",
+        message_id=str(instruction.message_id),
+        purpose="instruct",
+        for_plan=1,
+    )
+    case_url = f"/operations/cases/{case.case_id}"
+    assert "Next to act" not in board.client.get(case_url).text
+    scheduled_at = NOW + timedelta(seconds=2)
+    due = NOW + timedelta(hours=5, minutes=30)
+    deadline, _ = board.store.schedule_deadline(
+        case.merchant_id,
+        CaseDeadline(
+            case_id=case.case_id,
+            kind="timeline_check",
+            due_at=due,
+            created_at=scheduled_at,
+            note="wake: check the record after the approved retry",
+        ),
+    )
+    board.store.trace(case, "wake_set", scheduled_at, wake="retry-wake")
+    page = board.client.get(case_url).text
+    assert "Watching agreed step" in page
+    assert "Next to act on the agreed step: Parcel holder." in page
+    assert "Next check: 21 Nov 19:30 Beirut · Flags: none" in page
+    assert "Watching agreed step" in board.client.get("/operations").text
+
+    board.store.fire_deadline(case.merchant_id, deadline.deadline_id, at=due)
+    page = board.client.get(case_url).text
+    assert "Next to act" not in page and "Watching agreed step" not in page
 
 
 def cases(page):
