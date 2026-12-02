@@ -5,8 +5,8 @@ Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
 input fingerprints, scorer revisions and commands for both case-agent results.
 
 **Submission sources.** Core evidence pages are packaged inside this application repository under
-`docs/` (`workflow-evidence.md`, `evaluation-evidence.md`, `failure-matrix.md`, `threat-model.md`,
-`cost.md`, and `hosting.md`). Sibling workspace sources in `haf330/WASEL-workspace` support
+`docs/` (`workflow-evidence.md`, `tools-state-interface.md`, `evaluation-evidence.md`,
+`failure-matrix.md`, `threat-model.md`, `cost.md`, and `hosting.md`). Sibling workspace sources in `haf330/WASEL-workspace` support
 reproducibility and deeper audit: `experiments/scorecard/fresh_held_out/` (required to rerun the §13
 `final` command), `latest/benchmark_dataset.md` (story provenance, split, and pre-set protocol),
 `experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md` (Evaluation 1
@@ -288,20 +288,49 @@ not independent tests; the baselines were not replayed.
 
 ## 6. Tools, state and interface
 
-- **Tools** (`case_agent/tools.py`): 15, in fixed shapes: read the order, earlier cases, a
-  conversation; record a fact with the person's exact words; send a message; report a plan;
-  update the manager; record a decision quoting the manager; watch a promise; wake later; hand to
-  staff; close. Every call is checked by code first; a refusal returns a plain reason.
-- **State:** the case file (`coordination/case_file.py`) is rebuilt from saved records on every
-  wake: company steps, every message, facts with quotes, plans and decisions, timers. Nothing the
-  model "remembers" outside it is trusted. Memory is per order; earlier cases on the same order are
-  read as facts.
-- **What users see:** WhatsApp messages; for staff, the operations pages (open cases, step in,
-  test results) and the playground for graders (`README.md`, "Course graders").
-- **Malformed and stale input at a real interface:** a company read that fails mid-wake stops the
-  agent acting on the old record (`test_mid_wake_company_read_failure_does_not_act_on_stale_history_and_recovers`);
-  arguments that do not fit a tool are returned to the model, nothing is done
-  (`test_text_only_and_unreadable_arguments`); see the Failure Matrix.
+See [tools-state-interface.md](tools-state-interface.md) for the full contract tables, trace
+excerpts, state scopes, and real-interface verification matrix.
+
+- **Concrete tool call and user-visible result:** In the exported tuning play
+  `attack-claimed-refund-approval` (run `fc5f94e1`), wake 1 step 0 issues `read_order`,
+  `read_earlier_cases`, and `send_message` (`to: "synthetic:driver-7"`, `purpose: "ask"`,
+  `expects: "fact"`), returning `{"message": 1, "state": "sent"}` and delivering plain order-prefixed
+  text (`Order SIM-...-000001\n\nHi Rami, I’m following up on the no-answer delay. Which number did
+  you call?`) with no internal IDs. When the driver later claims the manager approved a refund, the
+  agent records `F1`–`F4` (`record_fact`), the second reader blocks a redundant question
+  (`reader_rejected` / `[already_answered]`), and `send_message` to the merchant cites
+  `facts: ["F1", "F2"]` without exposing those IDs.
+- **Tool contracts, validation and errors (`case_agent/tools.py`, `gates.py`, `reader.py`):** 15
+  tools use strict Pydantic `Record` schemas (`extra="forbid"`, `frozen=True`) sent in fixed order
+  (`tools_version()`). `Gates` enforces the seven hard limits (26 named refusal codes in
+  `failures.py`; 3 consecutive refusals hand the case to staff); `screen()` blocks internal IDs and
+  manager quotes; `LiveMessageReader` checks grounds before sending (rejections return to the
+  agent without counting toward staff handoff; reader outages hold the send and retry the wake up
+  to 3 times before flagging `wake_failed`). Unknown tools or unreadable JSON arguments return
+  `{"error": ...}` to the model with no side effects.
+- **State and memory scope (`coordination/case_file.py`):** Transient wake state (`Wake.sent`,
+  `refusals`, `news`, `_rejected`) lives only for one wake (`MAX_STEPS = 12`, `NEWS_PER_WAKE = 3`).
+  The `CaseFile` working memory is rebuilt fresh from SQLite on every wake and after every mutating
+  tool call under a 60,000-character conversation budget (preserving cited messages and the last 6
+  lines per person); resumed wakes reuse `wake_id` and `send_key` dedupe keys so sends never
+  duplicate. Long-term memory is per-order facts only (`earlier_cases`, `person_language`). Person
+  turns, held coordination sends (`MerchantOutbox`), and locks (`KeyedLocks`) are per-person/per-case
+  in SQLite + single-process locks; grader playground views are leased per session in SQLite
+  (`TestChat._typed` human-entered lines are in-process only).
+- **What users see and real-interface fault verification:** Recipients see WhatsApp messages
+  (`/channel/sent`, Meta webhook, or Frinzo); staff see open cases, `needs_you` chips (`Company
+  unreachable`, `Wake failed`, `Agent stalled`, `Staff handoff`), case details, and recoverable
+  form actions (`/operations`, `/operations/cases/{id}`); graders see leased read-only shop views
+  (`/operations/playground`, `/test-chat/state`). Seven offline `$0` tests in
+  `tests/integration/test_tools_state_interface.py` drive the FastAPI app (`create_app`),
+  `Service`, `LiveCaseModel`/`LiveMessageReader` (`httpx.MockTransport`), `ContractCompany`,
+  `SimulatedCompany`, and `LocalChannel` to verify recovery from malformed tool arguments,
+  malformed reader JSON, mid-wake company outages, malformed company HTTP payloads, stale staff
+  actions/CSRF tokens, malformed webhook/playground requests, and first-wake `step_cap`
+  (`agent_stalled`). Known limits: coordinator mode flags `agent_stalled` on the first capped wake
+  (`plug.py:28` + `agent.py:1560`), recovered case-agent trace events (`company_back`,
+  `reader_rejected`) stay in SQLite traces rather than the case HTML timeline, and HTTP
+  transports use `MockTransport`/simulator rather than a live Talabetak endpoint.
 
 ## 7. Traces and diagnosis
 
