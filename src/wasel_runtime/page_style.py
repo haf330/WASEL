@@ -52,15 +52,17 @@ body:has(.admin-sidebar) {
 }
 .admin-brand .icon{color:var(--accent);width:1.4rem;height:1.4rem}
 .admin-links{display:grid;gap:1.25rem;margin-top:2.25rem}
-.admin-group{display:grid;gap:3px}
 .admin-group p {
-  margin:0 0 5px 10px;
+  margin:0 0 8px 10px;
   color:#c2cbbd;
   font-size:.72rem;
   font-weight:800;
   letter-spacing:.10em;
   text-transform:uppercase;
 }
+.admin-pages,.admin-sections{display:grid;gap:3px;list-style:none;margin:0;padding:0}
+.admin-sections{margin:.15rem 0 .35rem 1.18rem;padding-inline-start:.55rem;
+  border-inline-start:1px solid #f5efe338}
 .admin-group a {
   display:flex;
   gap:.65rem;
@@ -75,6 +77,9 @@ body:has(.admin-sidebar) {
 .admin-group a:hover{background:#2c493e}
 .admin-group a[aria-current]{background:#183128;box-shadow:inset 2px 3px 7px #14291f}
 .admin-group a[aria-current] .icon{color:var(--accent)}
+.admin-group .admin-sections a{min-height:34px;font-size:.86rem;color:#e3e6da}
+.admin-group .admin-sections a[aria-current]{color:var(--paper);font-weight:800;
+  box-shadow:inset 3px 0 var(--accent)}
 button.admin-menu{display:none}
 .topbar {
   display:flex;
@@ -111,7 +116,7 @@ button.admin-menu{display:none}
   .admin-sidebar[data-collapsible]:has(.admin-menu[aria-expanded="false"]) .admin-links {
     display:none;
   }
-  .admin-group a{min-height:44px}
+  .admin-group a,.admin-group .admin-sections a{min-height:44px}
   .topbar{margin-bottom:1rem}
 }
 h1{font-size:24px;margin:0 0 4px;font-weight:700}

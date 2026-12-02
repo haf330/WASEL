@@ -25,6 +25,20 @@
         menu.setAttribute("aria-expanded", "false");
       }
     });
+    const page = links.querySelector("a[aria-current='page']");
+    const sections = page?.parentElement.querySelectorAll(".admin-sections a");
+    if (sections?.length) {
+      const updateLocation = () => {
+        const target = document.getElementById(window.location.hash.slice(1));
+        // Older deep links (like #change-requests) still select their enclosing section.
+        const section = Array.from(sections).find((link) =>
+          document.getElementById(link.hash.slice(1))?.contains(target));
+        for (const link of [page, ...sections]) link.removeAttribute("aria-current");
+        (section || page).setAttribute("aria-current", section ? "location" : "page");
+      };
+      updateLocation();
+      window.addEventListener("hashchange", updateLocation);
+    }
   }
   // The case page's timeline filter (owner, 2026-12-02). The choice sits on the section, so
   // the live refresh that swaps the list keeps it.

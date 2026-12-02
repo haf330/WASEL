@@ -440,7 +440,7 @@ def case_list(rows, needs_you, view: str | None = None, events=()):
     mode = view if view in VIEWS else "auto"
     query = "needs_you=1&" if needs_you else ""
     parts = [
-        f"<section class='case-section view-{mode}' id='cases'><h2>Open cases</h2>",
+        f"<section class='case-section view-{mode}' id='cases' tabindex='-1'><h2>Open cases</h2>",
         "<div class='case-tools'><nav class='case-filters' aria-label='Case filters'>",
     ]
     for active, title, count, href in (
@@ -556,8 +556,6 @@ def nav(current: str) -> str:
             (
                 ("operations", "/operations", "Overview", "layout-dashboard"),
                 ("playground", "/operations/playground", "Playground", "message-square"),
-                ("queue", "/operations#cases", "Open cases", "package"),
-                ("queues", "/operations/system#staff-queues", "Staff queues", "flag"),
             ),
         ),
         (
@@ -572,36 +570,42 @@ def nav(current: str) -> str:
         ),
         (
             "Administration",
-            (
-                ("system", "/operations/system", "Switches and system", "pause"),
-                ("release", "/operations/system#release-controls", "Release controls", "route"),
-                (
-                    "connection",
-                    "/operations/system#company-connection",
-                    "Company connection",
-                    "truck",
-                ),  # fmt: skip
-                ("audit", "/operations/system#spending-and-audit", "Spending and audit", "clock"),
-            ),
+            (("system", "/operations/system", "System", "pause"),),
         ),
     )
+    sections = {
+        "operations": (("cases", "Open cases"),),
+        "system": (
+            ("staff-queues", "Staff queues"),
+            ("release-controls", "Release controls"),
+            ("company-connection", "Company connection"),
+            ("spending-and-audit", "Spending and audit"),
+        ),
+    }
     current = "operations" if current == "home" else current
     group_html = []
     for label, links in groups:
         items = []
         for key, href, title, glyph in links:
             selected = " aria-current='page'" if key == current else ""
-            items.append(f"<a href='{href}'{selected}>{icon(glyph)}{title}</a>")
+            items.append(f"<li><a href='{href}'{selected}>{icon(glyph)}{title}</a>")
+            if key in sections:
+                items.append("<ul class='admin-sections'>")
+                for anchor, name in sections[key]:
+                    active = " aria-current='location'" if anchor == current else ""
+                    items.append(f"<li><a href='{href}#{anchor}'{active}>{name}</a></li>")
+                items.append("</ul>")
+            items.append("</li>")
         group_html.append(
             f"<div class='admin-group' role='group' aria-label='{label}'>"
-            f"<p aria-hidden='true'>{label}</p>{''.join(items)}</div>"
+            f"<p aria-hidden='true'>{label}</p><ul class='admin-pages'>{''.join(items)}</ul></div>"
         )
     return (
         "<aside class='admin-sidebar'><div class='admin-sidebar-head'>"
         f"<a class='admin-brand' href='/operations'>{icon('route')}WASEL</a>"
         "<button class='admin-menu' type='button' aria-expanded='false' "
         "aria-controls='admin-links' hidden>Menu</button></div>"
-        "<nav class='admin-links' id='admin-links' aria-label='Operations pages'>"
+        "<nav class='admin-links' id='admin-links' aria-label='Operations navigation'>"
         f"{''.join(group_html)}</nav></aside><header class='topbar'></header>"
         "<script src='/operations/lively.js' defer></script>"
         "<script src='/operations/assets/buttons.js' defer></script>"
@@ -1130,7 +1134,7 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
         "<meta name='viewport' content='width=device-width, initial-scale=1'>",
         f"<title>{order} · WASEL</title><style>{base_style}{STYLE}</style></head>",
         "<body class='case-page'>",
-        nav("queue"),
+        nav("cases"),
         f"<main class='case-detail{marked}'>",
         "<a class='case-back' href='/operations#cases'>← Open cases</a>",
         "<header class='case-head'><div>",

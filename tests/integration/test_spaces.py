@@ -186,8 +186,9 @@ def test_health_shows_the_light_the_targets_and_spend_against_the_alert(world): 
 
 def test_navigation_groups_operations_the_three_spaces_and_administration(world):  # noqa: F811
     page = client(world.service).get("/operations/health").text
-    words = ("Operations", "Staff queues", "1 Testing", "2 Production agent", "3 Service health",
-             "Administration", "Release controls")  # fmt: skip
+    words = ("Operations", "Overview", "Open cases", "Playground", "1 Testing",
+             "2 Production agent", "3 Service health", "Administration", "System",
+             "Staff queues", "Release controls")  # fmt: skip
     order = [page.index(word) for word in words]
     assert order == sorted(order)
     assert "<a href='/operations/health' aria-current='page'>" in page

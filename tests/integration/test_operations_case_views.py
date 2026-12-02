@@ -319,7 +319,7 @@ def test_the_case_page_keeps_the_sidebar_and_tells_the_story():
     page = case_pages.case_page(row, "", token="t")
     assert "<body class='case-page'>" in page and "<main class='case-detail'>" in page
     assert page.index("class='admin-sidebar'") < page.index("<main")
-    assert "<a href='/operations#cases' aria-current='page'>" in page  # Open cases, not Overview
+    assert "<a href='/operations#cases' aria-current='location'>" in page
     assert "<h1>#000126</h1>" in page and "With the agent" in page
     assert "aria-label='Step 2 of 5: Report'" in page and "aria-current='step'" in page
     assert "<dt>Waiting on</dt><dd><span>Branch manager <small>since" in page

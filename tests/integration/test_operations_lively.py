@@ -61,8 +61,21 @@ def board(world):  # noqa: F811
 
     app = create_app(world.service, secret="fixture-secret-for-tests", manage=False)
     client = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000))
+
+    def serve(route):
+        # Use the real ASGI routes without binding a port for browser tests.
+        request = route.request
+        reply = client.request(
+            request.method,
+            request.url,
+            headers=request.all_headers(),
+            content=request.post_data_buffer,
+            follow_redirects=False,
+        )
+        route.fulfill(status=reply.status_code, headers=reply.headers, body=reply.content)
+
     return SimpleNamespace(
-        service=world.service, store=store, opened=opened, closed=closed, client=client
+        service=world.service, store=store, opened=opened, closed=closed, client=client, serve=serve
     )
 
 
@@ -143,7 +156,80 @@ def test_system_navigation_points_to_each_group(board):
         "spending-and-audit",
     ):
         assert f"href='#{anchor}'" in system
+        assert f"href='/operations/system#{anchor}'" in system
         assert f"class='system-group' id='{anchor}'" in system
+
+
+@pytest.mark.parametrize("width", [1440, 375])
+def test_sidebar_jumps_to_nested_sections_and_tracks_the_location(board, width):
+    playwright = pytest.importorskip("playwright.sync_api")
+    case = board.opened()
+    board.store.flag_case("shop", case.case_id, reason="manual_review", at=NOW)
+    overview = "http://localhost/operations"
+    system = f"{overview}/system"
+
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": width, "height": 820})
+            page.route("http://localhost/**", board.serve)
+            page.goto(overview)
+            sidebar = page.get_by_role("navigation", name="Operations navigation")
+            menu = page.get_by_role("button", name="Menu", exact=True)
+
+            def open_menu():
+                if width == 375:
+                    if menu.get_attribute("aria-expanded") == "false":
+                        menu.click()
+                    playwright.expect(menu).to_have_attribute("aria-expanded", "true")
+
+            open_menu()
+            current = page.locator("#admin-links [aria-current]")
+            playwright.expect(current).to_have_text("Overview")
+            admin = sidebar.get_by_role("group", name="Administration")
+            system_sections = admin.locator("li:has(> a[href='/operations/system']) > ul")
+            staff = system_sections.get_by_role("link", name="Staff queues")
+            if width == 375:
+                staff.focus()
+                playwright.expect(staff).to_be_focused()
+                staff.press("Enter")
+            else:
+                staff.click()
+            page.wait_for_url(f"{system}#staff-queues")
+            queues = page.get_by_role("region", name="Staff queues")
+            playwright.expect(queues).to_be_in_viewport()
+            playwright.expect(queues.get_by_text("No open change requests.")).to_be_visible()
+            if width == 375:
+                playwright.expect(menu).to_have_attribute("aria-expanded", "false")
+            open_menu()
+            playwright.expect(staff).to_have_attribute("aria-current", "location")
+            playwright.expect(current).to_have_count(1)
+
+            page.get_by_role("navigation", name="System sections").get_by_role(
+                "link", name="Switches and release controls"
+            ).click()
+            page.wait_for_url(f"{system}#release-controls")
+            playwright.expect(current).to_have_text("Release controls")
+            page.go_back()
+            playwright.expect(current).to_have_text("Staff queues")
+            page.go_forward()
+            playwright.expect(current).to_have_text("Release controls")
+
+            page.goto(f"{system}#change-requests")
+            page.reload()
+            playwright.expect(current).to_have_text("Staff queues")
+            open_menu()
+            cases = sidebar.locator("li:has(> a[href='/operations']) > ul")
+            cases.get_by_role("link", name="Open cases").click()
+            page.wait_for_url(f"{overview}#cases")
+            playwright.expect(page.get_by_role("heading", name="Open cases")).to_be_in_viewport()
+            open_menu()
+            playwright.expect(current).to_have_text("Open cases")
+            assert page.evaluate(
+                "document.documentElement.scrollWidth === document.documentElement.clientWidth"
+            )
+        finally:
+            browser.close()
 
 
 def test_stage_track_places_every_known_stage_and_keeps_unknown_on_the_first_step():
@@ -263,7 +349,8 @@ def test_header_counts_and_pipeline_show_saved_cases_only(board):
     board.opened("ORDER-OPEN")
     board.closed(NOW - timedelta(hours=1))
     page = board.client.get("/operations").text
-    strip = page[page.index("<ul class='counts'") : page.index("</ul>", page.index("counts"))]
+    start = page.index("<ul class='counts'")
+    strip = page[start : page.index("</ul>", start)]
     numbers = dict(
         (what, n)
         for n, what in re.findall(
@@ -354,25 +441,13 @@ def test_open_case_page_refreshes_its_summary_when_staff_close_it(board):
     url = f"http://localhost/operations/cases/{case.case_id}"
     reason = "Delivery verified with the merchant."
 
-    def serve(route):
-        # Use the real ASGI routes without binding a port for the test.
-        request = route.request
-        reply = board.client.request(
-            request.method,
-            request.url,
-            headers=request.all_headers(),
-            content=request.post_data_buffer,
-            follow_redirects=False,
-        )
-        route.fulfill(status=reply.status_code, headers=reply.headers, body=reply.content)
-
     with playwright.sync_playwright() as runtime:
         browser = runtime.chromium.launch()
         try:
             viewer = browser.new_page()
             staff = browser.new_page()
             for page in (viewer, staff):
-                page.route("http://localhost/**", serve)
+                page.route("http://localhost/**", board.serve)
 
             viewer.clock.install(time=NOW)
             viewer.clock.pause_at(NOW + timedelta(minutes=1))

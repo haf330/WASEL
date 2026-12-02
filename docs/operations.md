@@ -581,8 +581,9 @@ kept apart as source `calibration`.
 ### Operations admin panel
 
 The operations pages share Cream Ivory surfaces, Pine Velvet navigation and Coral Rocket
-highlights. The sidebar groups Operations, Performance and Administration. On phones, **Menu**
-opens the same groups. `/operations` shows the share of today's cases closed without staff,
+highlights. The sidebar groups Operations, Evaluation and Administration. On phones, **Menu**
+opens the same groups. **Open cases** sits under **Overview** and jumps to the case list.
+`/operations` shows the share of today's cases closed without staff,
 case closures over the last seven Beirut calendar days, today's counts and the open case list.
 **Case route** shows open cases
 by stage and today's closed count. **Activity** shows the most recent saved events beside the
@@ -592,7 +593,8 @@ cards on phones. "Needs you" cases come first, use red and a text label, and sta
 
 `/operations/system` groups staff queues, switches and release controls, company connection and
 workers, and spending and audit (EV19: test results moved to Testing, quality on real cases and
-ratings to Production agent, the targets to Service health). The sidebar and System section links jump to these groups.
+ratings to Production agent, the targets to Service health). These sections sit under **System**
+in the sidebar. Opening a section link highlights that section in the sidebar.
 Urgent system queues link from the home page to the relevant System section. System forms return
 to that page with the recorded result.
 

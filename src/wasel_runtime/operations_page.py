@@ -162,7 +162,10 @@ html:not(.calm) .operations-home .pipeline [data-due] {
 @keyframes reply-pending{from{opacity:.75}to{opacity:1}}
 }
 
-.operations-system [id]{scroll-margin-block:12px}
+.operations-home #cases,.operations-system [id]{scroll-margin-block-start:12px}
+.operations-home #cases:target,.operations-system .system-group:target {
+  outline:2px solid var(--edge);outline-offset:4px;
+}
 .operations-system .system-index{display:flex;flex-wrap:wrap;gap:0 20px;margin:0 0 14px}
 .operations-system .system-index a {
   display:inline-flex;align-items:center;min-height:44px;font-weight:750;
@@ -1113,7 +1116,8 @@ def render(view, *, token, flash=None):
     for anchor, title in _SYSTEM_GROUPS:
         content = "".join(groups[anchor]) or "<p class='empty'>No records yet.</p>"
         page.append(
-            f"<section class='system-group' id='{anchor}' aria-labelledby='{anchor}-title'>"
+            f"<section class='system-group' id='{anchor}' aria-labelledby='{anchor}-title' "
+            "tabindex='-1'>"
             f"<h2 class='system-group-title' id='{anchor}-title'>{title}</h2>{content}</section>"
         )
     page.append("</main></body></html>")
