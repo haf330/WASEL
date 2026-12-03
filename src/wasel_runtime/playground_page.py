@@ -321,12 +321,15 @@ width:auto}}
 .pg-threads{grid-column:1;grid-row:1}
 .pg-side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:14px;
 position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;box-sizing:border-box;
-margin:-8px -12px;padding:8px 12px 14px;scrollbar-width:thin}
+margin:-8px -12px;padding:8px 12px 14px;scrollbar-width:thin;
+scrollbar-color:var(--lo) transparent}
 .pg-side>*{order:0;flex:none}
-.pg-side .pg-bar{position:sticky;top:0;bottom:0;z-index:2;background:var(--paper);
-padding:8px 10px;gap:6px 10px}
+.pg-side .pg-bar{order:-1;position:sticky;top:0;z-index:2;background:var(--paper);
+padding:8px 10px;gap:6px 10px;box-shadow:var(--inset),0 6px 8px -6px var(--lo)}
 .pg-side .pg-controls button{font-size:13px;min-height:34px;padding-inline:10px}
 .pg-side .pg-status{font-size:12.5px}
+.pg-side .pg-status:not(:empty){display:-webkit-box;-webkit-box-orient:vertical;
+-webkit-line-clamp:2;overflow:hidden}
 }
 @container pg (min-width:1100px){.pg-threads{grid-template-columns:repeat(2,minmax(0,1fr))}}
 """
@@ -668,12 +671,15 @@ def render(
         "<p class='pg-guide' id='pg-guide' aria-live='polite'>Loading your move…</p></div>"
         "<div class='pg-acts' id='pg-acts'></div>"
         "<p class='pg-blocked' id='pg-blocked' aria-live='polite' hidden></p>"
+        # What to do comes before the context, so a narrow panel shows it first (Moustafa,
+        # 2026-12-03: the reply buttons sat below the case chips, under the clock).
+        "<div class='pg-ideas' id='pg-ideas'></div><p class='pg-free' id='pg-free'></p>"
+        "<p class='pg-asked' id='pg-asked'></p>"
+        "<p class='pg-brief' id='pg-brief'></p>"
         "<div class='pg-evidence' id='pg-evidence'></div>"
         "<details class='pg-inspect' id='pg-inspect' hidden>"
         "<summary>Inspect what WASEL read</summary><div id='pg-inspect-body'></div></details>"
-        "<p class='pg-brief' id='pg-brief'></p>"
-        "<p class='pg-asked' id='pg-asked'></p>"
-        "<div class='pg-ideas' id='pg-ideas'></div><p class='pg-free' id='pg-free'></p></div>"
+        "</div>"
         "<div class='pg-bar'>"
         "<div class='pg-time' role='group' aria-label='Shop time'>"
         "<span class='lbl'>Shop time</span>"
@@ -1644,6 +1650,8 @@ function status(message, wrong) {
   // Order numbers as people say them (the simulator's "SIM-…-000001" is "#000001").
   $("pg-status").textContent = (message || "").replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1");
   $("pg-status").className = "pg-status" + (wrong ? " wrong" : "");
+  // The side panel shows two lines at most; the whole message stays on hover.
+  $("pg-status").title = $("pg-status").textContent;
 }
 const OFFLINE = "Can't reach the service right now. Check your connection, then try again.";
 async function post(path, body) {

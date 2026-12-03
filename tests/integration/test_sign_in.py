@@ -322,6 +322,9 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
         "id='pg-end'",
         "class='pg-card pg-yours'",
         "id='pg-acts'",
+        "id='pg-ideas'",
+        "id='pg-evidence'",
+        "id='pg-inspect'",
         "class='pg-bar'",
         "id='pg-steps'",
         "id='pg-events'",
@@ -332,6 +335,8 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
     assert "aria-controls='pg-picker'" in page and "id='pg-now' hidden" in page
     wide = page.split("@container pg (min-width:760px){", 1)[1].split("\n}\n", 1)[0]
     assert "position:sticky" in wide and "max-height:calc(100vh - 24px)" in wide
+    # In the panel the clock heads it and stays there; it never floats over the card below.
+    assert ".pg-side .pg-bar{order:-1;position:sticky;top:0;" in wide and "bottom:0" not in wide
     assert "@container pg (min-width:1100px)" in page and "pg-lower" not in page
 
 
