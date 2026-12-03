@@ -222,6 +222,13 @@ def test_a_playground_label_anchors_only_the_named_simulator_order():
     assert (
         validate_decision(decision, text + " and #000003", (first, second), held, anchors) is None
     )
+    other_order = "#000003 is ready."
+    assert (
+        validate_decision(
+            decide(choice(second, other_order, "held")), text, (first, second), other_order, anchors
+        )
+        is None
+    )
 
 
 def test_a_playground_label_shared_by_two_simulator_orders_is_ambiguous():

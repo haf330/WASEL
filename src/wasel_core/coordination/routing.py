@@ -165,16 +165,15 @@ def validate_decision(
     sources = {span.source for span in decision.spans}
     if len(sources) != 1 or ("held" in sources and held_text is None):
         return None
-    if (
-        "held" in sources
-        and anchors.simulated
-        and names_unlisted_order(
-            current_text, {case.company_order_number for case in cases}, simulated=True
-        )
-    ):
-        return None
     source_text = held_text if "held" in sources else current_text
     assert source_text is not None
+    if "held" in sources and anchors.simulated:
+        numbers = {case.company_order_number for case in cases}
+        if any(
+            names_unlisted_order(text, numbers, simulated=True)
+            for text in (current_text, source_text)
+        ):
+            return None
     source_anchors = (
         OrderAnchors(anchors.customer_names, {}, simulated=anchors.simulated)
         if "held" in sources
