@@ -75,7 +75,45 @@ def test_explicit_model_provider_privacy_no_fallback_or_response_cache_and_usage
     assert context.model_attempts == 1
     assert context.events[-1]["reported_cost_usd"] == "0.00014"
     assert context.events[-1]["cached_tokens"] is None
+    assert context.allowance.reserved_usd == Decimal("0.00014")
     assert "SECRET" not in json.dumps(context.events)
+
+
+@pytest.mark.parametrize("reported", ["0.00014", "0", None])
+def test_budget_reuses_only_the_unused_part_of_a_known_cost(tmp_path, reported):
+    from wasel_core.geography.execution import LimitReached
+    from wasel_runtime.geography.usage import UsageLedger
+
+    async def scenario():
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            return httpx.Response(200, json=reply(usage={"cost": reported}))
+
+        path = tmp_path / "budget.sqlite3"
+        # This fits one worst-case request plus the small reported first cost.
+        limit = Decimal("0.013")
+        UsageLedger.initialize(path, limit)
+        ledger = UsageLedger(path, limit)
+        context = EvaluationContext(GeographicLimits(), ledger)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            model = OpenRouterModel(JsonHTTP(client), "key", ENDPOINT, schema=SCHEMA)
+            messages = [{"role": "user", "content": "fixture address"}]
+            await model.complete(messages, context)
+            if reported is None:
+                first_bound = ledger.reserved_usd
+                assert first_bound > 0
+                with pytest.raises(LimitReached, match="usage_budget_exhausted"):
+                    await model.complete(messages, context)
+                assert ledger.reserved_usd == first_bound
+                assert len(calls) == 1
+            else:
+                await model.complete(messages, context)
+                assert ledger.reserved_usd == 2 * Decimal(reported)
+                assert len(calls) == 2
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("status", [408, 429, 500, 502, 503, 504])
@@ -89,6 +127,8 @@ def test_temporary_model_service_failure_retries_once(status):
     _, context = invoke(handler)
     assert context.model_retries == 1
     assert context.model_attempts == len(calls) == 2
+    bounds = [Decimal(e["reserved_upper_usd"]) for e in context.events if e["kind"] == "http"]
+    assert context.allowance.reserved_usd == bounds[0] + Decimal("0.00014")
 
 
 def test_retries_pause_after_throttling(monkeypatch):

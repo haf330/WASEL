@@ -44,6 +44,7 @@ class JsonHTTP:
         headers: dict | None = None,
         body: dict | None = None,
         params: dict | None = None,
+        reported_cost: Callable[[dict], Decimal | None] | None = None,
     ) -> dict:
         parts = urlsplit(url)
         if (
@@ -53,12 +54,13 @@ class JsonHTTP:
             or parts.fragment
         ):
             raise ValueError("unapproved_provider_origin")
-        if context.allowance is None:
+        allowance = context.allowance
+        if allowance is None:
             raise ValueError("a shared usage allowance is required before network dispatch")
         if self.before_request is not None:
             self.before_request(method, url)
         try:
-            context.allowance.reserve(upper_usd)
+            reservation = allowance.reserve(upper_usd)
         except (OSError, sqlite3.Error):
             raise DependencyFailure("usage_ledger_unavailable") from None
         timeout = min(timeout, context.remaining())
@@ -78,7 +80,7 @@ class JsonHTTP:
         )
         with traced as span:
             try:
-                return await self._send(
+                reply = await self._send(
                     span,
                     method,
                     url,
@@ -91,6 +93,14 @@ class JsonHTTP:
                     params,
                     started,
                 )
+                if reported_cost is not None and reservation is not None:
+                    actual = reported_cost(reply)
+                    if actual is not None:
+                        try:
+                            allowance.settle(reservation, actual)
+                        except (OSError, sqlite3.Error):
+                            raise DependencyFailure("usage_ledger_unavailable") from None
+                return reply
             except DependencyFailure as failure:
                 if parts.hostname != "openrouter.ai" and failure.code in MAP_SERVICE:
                     tracing.fail(span, failure, code=MAP_SERVICE[failure.code])

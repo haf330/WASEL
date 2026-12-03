@@ -3,8 +3,8 @@
 
 One merchant message runs through an order proposal, semantic review and at most one
 repair, then a final reply. At most six model calls run per message. Each call is recorded
-with its reported cost (`IntakeUsage`), and a conservative amount is reserved in the
-application's usage ledger when one is supplied; there is no spending limit (owner, CR12).
+with its reported cost (`IntakeUsage`). When an application usage ledger is supplied, it holds
+an upper bound before dispatch and settles confirmed costs after the response.
 
 The host supplies the session (an `Intake`), `host.conversation(session)` (its
 `SingleOrderConversation`), `host.view(session)`, `host.endpoint` and `host.intake_only`.
@@ -163,6 +163,7 @@ def conversational_state(state):
 
 # SV38: how long each call took, so slow replies can be explained. Added to older files.
 TIMING_COLUMNS = {
+    "reservation_id": "TEXT",
     "phase": "TEXT",  # proposal (reads the message), reply, or review
     "started_at": "TEXT",  # real UTC time the request was sent
     "seconds": "REAL",  # request sent to answer received (or failure)
@@ -238,13 +239,12 @@ class IntakeUsage:
         }
 
     def reserve(self, model=MODEL, provider=PROVIDER, *, phase=None, check_seconds=None):
-        if self.ledger is not None:
-            self.ledger.reserve(CALL_RESERVATION)
+        reservation = self.ledger.reserve(CALL_RESERVATION) if self.ledger is not None else None
         with self._connect(write=True) as db:
             cursor = db.execute(
-                "INSERT INTO attempts(status,model,provider,phase,started_at,check_seconds) "
-                "VALUES('reserved',?,?,?,?,?)",
-                (model, provider, phase, datetime.now(UTC).isoformat(), check_seconds),
+                "INSERT INTO attempts(status,model,provider,phase,started_at,check_seconds,"
+                "reservation_id) VALUES('reserved',?,?,?,?,?,?)",
+                (model, provider, phase, datetime.now(UTC).isoformat(), check_seconds, reservation),
             )
             return cursor.lastrowid
 
@@ -260,7 +260,7 @@ class IntakeUsage:
         with self._connect(write=True) as db:
             db.execute("UPDATE attempts SET refused=? WHERE id=?", (reason, attempt))
 
-    def finish(self, attempt, reply, seconds=None):
+    def finish(self, attempt, reply, seconds=None, *, trusted=True):
         usage = reply.get("usage") or {}
         details = usage.get("prompt_tokens_details")
         cached = details.get("cached_tokens") if isinstance(details, dict) else None
@@ -269,7 +269,9 @@ class IntakeUsage:
         if amount is not None and (not amount.is_finite() or amount < 0):
             raise ValueError("Invalid usage cost returned by model provider.")
         with self._connect(write=True) as db:
-            row = db.execute("SELECT status FROM attempts WHERE id=?", (attempt,)).fetchone()
+            row = db.execute(
+                "SELECT status,reservation_id FROM attempts WHERE id=?", (attempt,)
+            ).fetchone()
             if row is None or row[0] != "reserved":
                 raise ValueError("Usage attempt is missing or already settled.")
             db.execute(
@@ -284,6 +286,8 @@ class IntakeUsage:
                     attempt,
                 ),
             )
+            if trusted and amount is not None and self.ledger is not None and row[1] is not None:
+                self.ledger.settle(row[1], amount)
 
 
 def _trace_reply(reply) -> None:
@@ -633,7 +637,13 @@ class Endpoint:
                 )
             reply = response.json()
             seconds = time.perf_counter() - sent
-            self.budget.finish(attempt, reply, seconds=seconds)
+            expected_route = (
+                reply.get("model") == model
+                and str(reply.get("provider", "")).casefold() == expected_provider
+            )
+            self.budget.finish(
+                attempt, reply, seconds=seconds, trusted=expected_route and "error" not in reply
+            )
         except (httpx.HTTPError, json.JSONDecodeError):
             tracing.mark_current("dependency", "temporarily_unavailable")
             raise TechnicalFailure(
@@ -642,10 +652,7 @@ class Endpoint:
         finally:
             # A failed call keeps its time too (a no-op once `finish` recorded it).
             self.budget.elapsed(attempt, time.perf_counter() - sent)
-        if (
-            reply.get("model") != model
-            or str(reply.get("provider", "")).casefold() != expected_provider
-        ):
+        if not expected_route:
             tracing.mark_current("dependency", "unexpected_model")
             raise ValueError("Unexpected returned model/provider; result not applied.")
         choices = reply.get("choices", [])

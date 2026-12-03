@@ -175,6 +175,7 @@ class OpenRouterModel:
                                     timeout=context.remaining(context.limits.model_seconds),
                                     upper_usd=upper,
                                     body=payload,
+                                    reported_cost=self._settlement_cost,
                                     headers={"Authorization": "Bearer " + self.api_key},
                                 )
                         except TimeoutError:
@@ -238,6 +239,25 @@ class OpenRouterModel:
         if self.endpoint.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.endpoint.reasoning_effort}
         return payload
+
+    def _settlement_cost(self, reply: dict) -> Decimal | None:
+        provider = reply.get("provider")
+        expected_provider = self.endpoint.response_provider or self.endpoint.provider
+        if (
+            "error" in reply
+            or reply.get("model") != self.endpoint.model
+            or not isinstance(provider, str)
+            or provider.casefold() != expected_provider.casefold()
+        ):
+            return None
+        usage = reply.get("usage")
+        if not isinstance(usage, dict) or usage.get("cost") is None:
+            return None
+        try:
+            actual = Decimal(str(usage["cost"]))
+        except InvalidOperation:
+            return None
+        return actual if actual.is_finite() and actual >= 0 else None
 
     def _content(self, reply: dict, context: EvaluationContext, elapsed: float) -> str:
         try:

@@ -5,6 +5,7 @@ unchanged. Scripted transport and stand-in tasks; no model or provider calls."""
 import asyncio
 import sqlite3
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
 import httpx
@@ -15,8 +16,10 @@ from test_message_bursts import Bursty
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.conversation.front_door import FrontDoor, Incoming
 from wasel_core.conversation.topics import BurstTimings, TopicKind
+from wasel_core.geography.execution import LimitReached
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_core.memory.topics import SQLiteTopicMemory
+from wasel_runtime.geography.usage import UsageLedger
 from wasel_runtime.intake_turn import ROUTES, Endpoint, IntakeUsage, TechnicalFailure
 from wasel_runtime.service import TurnTimings
 
@@ -113,13 +116,49 @@ def test_each_order_model_call_records_its_phase_and_seconds(tmp_path, transport
     assert (status, phase) == ("returned", "reply") and seconds >= 0
 
 
+def test_successful_intake_calls_reuse_headroom_under_a_limit(tmp_path, transport):
+    path = tmp_path / "budget.sqlite3"
+    limit = Decimal("0.08")
+    UsageLedger.initialize(path, limit)
+    ledger = UsageLedger(path, limit)
+    usage = IntakeUsage(tmp_path / "calls.sqlite3", ledger=ledger)
+    transport.endpoint = endpoint = Recorded(usage)
+    for _ in range(2):
+        endpoint.generate([{"role": "system", "content": "x"}], proposal=False, timeout=5)
+    assert usage.view()["calls"] == 2
+    assert ledger.reserved_usd == Decimal("0.0004")
+
+
+@pytest.mark.parametrize(
+    ("reply", "trusted"),
+    [({"usage": {}}, True), ({"usage": {"cost": "0.001"}}, False)],
+)
+def test_intake_holds_the_bound_when_no_cost_can_be_trusted(tmp_path, reply, trusted):
+    path = tmp_path / "budget.sqlite3"
+    limit = Decimal("0.08")
+    UsageLedger.initialize(path, limit)
+    ledger = UsageLedger(path, limit)
+    usage = IntakeUsage(tmp_path / "calls.sqlite3", ledger=ledger)
+    attempt = usage.reserve("m", "p")
+    # A restarted caller can still see the reservation associated with this attempt.
+    usage = IntakeUsage(usage.path, ledger=UsageLedger(path, limit))
+    usage.finish(attempt, reply, trusted=trusted)
+    assert ledger.reserved_usd == Decimal("0.06")
+    with pytest.raises(LimitReached, match="usage_budget_exhausted"):
+        usage.reserve("m", "p")
+
+
 def test_a_failed_call_still_records_how_long_it_took(tmp_path, transport):
-    usage = IntakeUsage(tmp_path / "calls.sqlite3")
+    path = tmp_path / "budget.sqlite3"
+    UsageLedger.initialize(path, None)
+    ledger = UsageLedger(path, None)
+    usage = IntakeUsage(tmp_path / "calls.sqlite3", ledger=ledger)
     transport.endpoint = endpoint = Recorded(usage, status=503)
     with pytest.raises(TechnicalFailure):
         endpoint.generate([{"role": "system", "content": "x"}], proposal=True, timeout=5)
     ((status, phase, seconds),) = rows(usage.path, "attempts", "status, phase, seconds")
     assert (status, phase) == ("reserved", "proposal") and seconds is not None
+    assert ledger.reserved_usd == Decimal("0.06")
 
 
 class Checked(Endpoint):

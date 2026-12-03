@@ -59,6 +59,33 @@ def test_ledger_without_limit_records_but_never_refuses(tmp_path):
     assert limited.reserved_usd == Decimal("300")
 
 
+def test_settlement_is_atomic_across_handles_and_preserves_legacy_usage(tmp_path):
+    import sqlite3
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / "usage.sqlite3"
+    UsageLedger.initialize(path, Decimal("0.20"))
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE budget SET reserved='0.03'")
+    ledger = UsageLedger(path, Decimal("0.20"))
+    reported = ledger.reserve(Decimal("0.08"))
+    ledger.reserve(Decimal("0.08"))  # The other call is still unresolved.
+    with pytest.raises(LimitReached):
+        ledger.reserve(Decimal("0.06"))
+
+    another_handle = UsageLedger(path, Decimal("0.20"))
+    with ThreadPoolExecutor() as pool:
+        first = pool.submit(ledger.settle, reported, Decimal("0.01"))
+        second = pool.submit(another_handle.settle, reported, Decimal("0.01"))
+        first.result()
+        second.result()
+    assert ledger.reserved_usd == Decimal("0.12")
+
+    above_bound = ledger.reserve(Decimal("0.08"))
+    another_handle.settle(above_bound, Decimal("0.09"))
+    assert ledger.reserved_usd == Decimal("0.21")
+
+
 def test_invalid_settings_fail_without_echoing_values(tmp_path, capsys):
     settings = tmp_path / "geography.toml"
     settings.write_text('dataset = "secret-customer-data"\n')

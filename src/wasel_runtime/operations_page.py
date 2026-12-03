@@ -1077,12 +1077,12 @@ def render(view, *, token, flash=None):
     if view.get("spending"):
         parts.append("<h2>Model spending</h2>")
         parts.append(
-            "<p class='note'>Reported cost comes from the provider. Reserved is the upper bound "
-            "set aside before each call, not the cost.</p>"
+            "<p class='note'>Reported cost comes from the provider. Budget used includes "
+            "settled costs and upper bounds still held for pending, unknown or older calls.</p>"
         )
         parts.append(
             _table(
-                ("Model", "Calls", "Reported USD", "Calls without a cost", "Reserved USD"),
+                ("Model", "Calls", "Reported USD", "Calls without a cost", "Budget used USD"),
                 [
                     (
                         _t(s["model"]),

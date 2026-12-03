@@ -35,7 +35,7 @@ from wasel_runtime.frinzo.channel import FrinzoChannel
 from wasel_runtime.frinzo.fake import PretendFrinzo, PretendFrinzoTransport
 from wasel_runtime.geography.usage import UsageLedger
 from wasel_runtime.http import create_app
-from wasel_runtime.intake_turn import CALL_RESERVATION, IntakeUsage
+from wasel_runtime.intake_turn import IntakeUsage
 from wasel_runtime.operations_page import render
 from wasel_runtime.service import Service
 from wasel_runtime.settings import (
@@ -758,7 +758,7 @@ def test_high_contention_sqlite_writes_wal_usage_and_frinzo(tmp_path):
             try:
                 for i in range(per_thread):
                     idx = tid * per_thread + i
-                    # 1) IntakeUsage reserve (reserves CALL_RESERVATION in UsageLedger) & finish
+                    # 1) Reserve and settle an intake model call.
                     attempt = calls_usage.reserve("openai/gpt-test", "openai", phase="proposal")
                     calls_usage.finish(
                         attempt,
@@ -849,8 +849,8 @@ def test_high_contention_sqlite_writes_wal_usage_and_frinzo(tmp_path):
         assert pickup_ledger.lock_wait_failures == 0
         assert calls_usage.lock_wait_failures == 0
         assert database.lock_wait_failures == 0
-        # Exact reservation conservation under concurrency:
-        assert reservations.reserved_usd == CALL_RESERVATION * unique_sends
+        # Exact known costs and unresolved bounds under concurrency.
+        assert reservations.reserved_usd == Decimal("0.02") * unique_sends
         assert pickup_ledger.reserved_usd == Decimal("0.05") * unique_sends
         assert calls_usage.view()["calls"] == unique_sends
         assert timings.failures == 0

@@ -1,8 +1,4 @@
-"""Durable atomic reservations shared by every geographic evaluation.
-
-The ledger always records conservative upper bounds before dispatch. A limit is
-optional: without one, spending is recorded but nothing is refused.
-"""
+"""Durable usage accounting shared by model callers and geographic evaluations."""
 
 import sqlite3
 import threading
@@ -10,6 +6,7 @@ from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 from typing import Self
+from uuid import uuid4
 
 from wasel_core.geography.execution import LimitReached
 from wasel_core.memory.database import enable_wal_mode
@@ -112,9 +109,10 @@ class UsageLedger:
         with self._connect() as db:
             return Decimal(db.execute("SELECT reserved FROM budget WHERE id=1").fetchone()[0])
 
-    def reserve(self, upper_bound: Decimal) -> None:
+    def reserve(self, upper_bound: Decimal) -> str:
         if not upper_bound.is_finite() or upper_bound < 0:
             raise ValueError("invalid usage bound")
+        reservation = uuid4().hex
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             limit, reserved = db.execute(
@@ -123,4 +121,29 @@ class UsageLedger:
             reserved = Decimal(reserved)
             if limit != NO_LIMIT and reserved + upper_bound > Decimal(limit):
                 raise LimitReached("usage_budget_exhausted")
+            # Existing ledgers keep their historical totals. Only new calls get a receipt.
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS pending_reservations "
+                "(id TEXT PRIMARY KEY, upper_bound TEXT NOT NULL)"
+            )
+            db.execute(
+                "INSERT INTO pending_reservations VALUES (?, ?)", (reservation, str(upper_bound))
+            )
             db.execute("UPDATE budget SET reserved=? WHERE id=1", (str(reserved + upper_bound),))
+        return reservation
+
+    def settle(self, reservation: str, actual: Decimal) -> None:
+        """Replace one held bound with a known cost, once, even across ledger handles."""
+        if not actual.is_finite() or actual < 0:
+            raise ValueError("invalid usage cost")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "DELETE FROM pending_reservations WHERE id=? RETURNING upper_bound", (reservation,)
+            ).fetchone()
+            if row is not None:
+                (reserved,) = db.execute("SELECT reserved FROM budget WHERE id=1").fetchone()
+                db.execute(
+                    "UPDATE budget SET reserved=? WHERE id=1",
+                    (str(Decimal(reserved) - Decimal(row[0]) + actual),),
+                )

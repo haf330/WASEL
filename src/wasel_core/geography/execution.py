@@ -47,21 +47,28 @@ class LimitReached(DependencyFailure):
 
 @dataclass
 class UsageAllowance:
-    """Reserve a verified upper bound before dispatch, including unknown outcomes.
-
-    A reservation is never refunded after dispatch. This is a conservative local
-    allowance, not proof of a remote invoice. Share one instance across all runs.
-    """
+    """Charge reported costs and hold upper bounds for pending or unknown calls."""
 
     limit_usd: Decimal = Decimal("10")
     reserved_usd: Decimal = Decimal("0")
+    _pending: dict[str, Decimal] = field(default_factory=dict, init=False, repr=False)
 
-    def reserve(self, upper_bound: Decimal) -> None:
+    def reserve(self, upper_bound: Decimal) -> str:
         if not upper_bound.is_finite() or upper_bound < 0:
             raise ValueError("usage upper bound must be finite and nonnegative")
         if self.reserved_usd + upper_bound > self.limit_usd:
             raise LimitReached("usage_budget_exhausted")
+        reservation = uuid4().hex
+        self._pending[reservation] = upper_bound
         self.reserved_usd += upper_bound
+        return reservation
+
+    def settle(self, reservation: str, actual: Decimal) -> None:
+        if not actual.is_finite() or actual < 0:
+            raise ValueError("usage cost must be finite and nonnegative")
+        upper_bound = self._pending.pop(reservation, None)
+        if upper_bound is not None:
+            self.reserved_usd += actual - upper_bound
 
 
 @dataclass
