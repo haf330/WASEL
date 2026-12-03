@@ -55,7 +55,8 @@ def test_staff_closes_request_from_the_page_and_needs_you_count_falls(world):  #
     local = TestClient(app, base_url="http://127.0.0.1:8780", client=("127.0.0.1", 50000))
 
     home = local.get("/operations?needs_you=true").text
-    assert "/operations/system#change-requests'>Change requests (1)" in home
+    assert "/operations/system#change-requests'>Change requests</a>" in home
+    assert "1 waiting" in home
     needs_you = home.split("data-count='Needs you'>", 1)[1].split("</li>", 1)[0]
     assert "<span class='n' data-value='1'>1</span>" in needs_you
     assert local.get("/operations/pulse").json()["counts"]["needs_you"] == 1

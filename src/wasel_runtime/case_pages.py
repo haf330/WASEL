@@ -3,6 +3,7 @@ has the staff actions (staff actions plan step 1, owner, 2026-11-22) and ends wi
 forms (rating plan T1–T2, owner, 2026-11-22)."""
 
 import re
+from datetime import date
 from html import escape
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -91,22 +92,10 @@ padding:.35rem .8rem;min-width:7rem}
 .count.alert{border-color:var(--red-soft);background:var(--red-soft)}
 .count.alert .n{color:var(--red)}
 .count.good .n{color:var(--green)}
-.pipeline{list-style:none;padding:0;margin:0 0 .6rem;display:grid;
-grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.pipeline li{background:var(--accent-soft);border-radius:var(--radius);padding:.35rem .5rem;
-min-height:3.2rem}
-.pipeline li:last-child{background:var(--green-soft)}
-.pipeline .lane{display:block;font-size:.78rem;color:var(--muted);font-weight:600}
-.pipeline .dots{display:flex;flex-wrap:wrap;gap:4px;margin-top:.3rem}
-.pipeline .dot{width:12px;height:12px;border-radius:50%;background:var(--accent)}
-.pipeline .dot.needs-you{background:var(--red)}
-.pipeline .closed-count{font-weight:700;color:var(--green)}
-.pipeline .more{font-size:.78rem;color:var(--muted)}
 @media(max-width:700px){
 .view-auto .case-list{display:none}.view-auto .case-cards{display:grid}
 .case-cards{grid-template-columns:1fr}
 .board{grid-template-columns:1fr}.feed{position:static;margin-top:8px}
-.pipeline{grid-template-columns:repeat(3,minmax(0,1fr))}
 .count{min-width:0;flex:1 1 28%;padding:.3rem .6rem}.count .n{font-size:1.15rem}
 .case-list tr.needs-you{box-shadow:inset 4px 0 0 var(--red);padding-left:.8rem}
 .case-list tr.needs-you td:first-child{box-shadow:none}
@@ -362,16 +351,21 @@ def _wait(row):
     )
 
 
-def _next(row):
-    return _stamp(row["next_check"], "until") if row["next_check"] else ""
+def _next(row, now=None):
+    if not row["next_check"]:
+        return ""
+    late = now is not None and row["next_check"] < now
+    return ("<span class='overdue'>Overdue</span> " if late else "") + _stamp(
+        row["next_check"], "until"
+    )
 
 
 def _ids(row):
     return f" data-case='{escape(row['id'])}' data-step='{stage_step(row['stage'])}'"
 
 
-def _table(visible):
-    headers = ("Order", "Kind", "Stage", "Waiting on · since", "Next check", "Flags", "Model cost")
+def _table(visible, now=None):
+    headers = ("Order", "Kind", "Stage", "Waiting on · since", "Next check", "Flags")
     parts = [
         "<table class='case-list'><caption>Times in Beirut</caption><thead><tr>",
         "".join(f"<th scope='col'>{h}</th>" for h in headers),
@@ -393,9 +387,8 @@ def _table(visible):
             escape(row["kind"]),
             stage_track(row["stage"]) + " " + escape(row["stage"]),
             _wait(row),
-            _next(row),
+            _next(row, now),
             _chips(row["flags"], row.get("flag_reason")),
-            escape(_cost(row)),
         )
         marked = " class='needs-you'" if row["needs_you"] else ""
         parts.append(
@@ -408,14 +401,13 @@ def _table(visible):
     return "".join(parts) + "</tbody></table>"
 
 
-def _cards(visible, latest):
+def _cards(visible, latest, now=None):
     parts = ["<ul class='case-cards' aria-label='Open cases'>"]
     for row in visible:
         needs = "<p class='needs-label'>Needs you</p>" if row["needs_you"] else ""
         details = (
             (f"{icon('user-round')}Waiting on", _wait(row)),
-            (f"{icon('clock')}Next check", _next(row)),
-            ("Model cost", escape(_cost(row))),
+            (f"{icon('clock')}Next check", _next(row, now)),
         )
         facts = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in details if value)
         flags = _chips(row["flags"], row.get("flag_reason"))
@@ -438,7 +430,7 @@ def _cards(visible, latest):
     return "".join(parts) + "</ul>"
 
 
-def case_list(rows, needs_you, view: str | None = None, events=()):
+def case_list(rows, needs_you, view: str | None = None, events=(), now=None):
     """The open cases as rows, cards, or (no choice made) rows on a wide screen and cards on a
     phone. "Needs you" cases come first in every view and never move by themselves."""
     mode = view if view in VIEWS else "auto"
@@ -468,87 +460,88 @@ def case_list(rows, needs_you, view: str | None = None, events=()):
         message = "No open cases need you." if needs_you else "No open coordination cases."
         return "".join(parts) + f"<p>{message}</p></section>"
     if mode != "cards":
-        parts.append(_table(visible))
+        parts.append(_table(visible, now))
     if mode != "rows":
         latest = {}
         for event in events:  # newest first
             latest.setdefault(event.get("case_id"), event)
-        parts.append(_cards(visible, latest))
+        parts.append(_cards(visible, latest, now))
     return "".join(parts) + "</section>"
 
 
 def counts(pulse) -> str:
-    """Today's counts for the header strip (plain numbers; step B makes them tick)."""
+    """The Overview's top row: what needs a person, what is late, how much is open, and the
+    share of the last 7 days' closed cases handled without staff, with a small daily trend.
+    Needs you is first and the only red; overdue checks are amber."""
     if pulse is None:
         return ""
-    streak = pulse["streak_days"]
-    items = (
-        ("Open", pulse["open"], "", "package"),
-        ("Needs you", pulse["needs_you"], " alert" if pulse["needs_you"] else "", "hand"),
-        ("Closed today", pulse["closed_today"], "", "circle-check"),
-        ("Handled without a person today", pulse["handled_alone_today"], " good", "route"),
-        ("Day streak", streak, " good" if streak else "", "activity"),
-    )
-    return (
-        "<ul class='counts' aria-label='Today'>"
-        + "".join(
-            f"<li class='count{extra}' data-count='{name}'>{icon(glyph)}"
-            f"<span class='n' data-value='{value}'>"
-            f"{value}</span><span class='what'>{name}</span></li>"
-            for name, value, extra, glyph in items
-        )
-        + "</ul>"
-    )
-
-
-PIPELINE_DOTS = 24
-
-
-def _route_dot(row):
-    order = escape(order_label(row["order"]))
-    case_id = escape(row["id"])
-    flagged = row["needs_you"]
-    classes = "dot needs-you" if flagged else "dot"
-    waiting = " data-waiting" if row.get("waiting_since") and not flagged else ""
-    now_to_check = ""
-    if not flagged and row.get("next_check"):
-        start = row.get("since") or row["opened_at"]
-        now_to_check = (
-            f" data-start='{start.isoformat()}' data-due='{row['next_check'].isoformat()}'"
-        )
-    return (
-        f"<a class='{classes}' data-case='{case_id}' href='/operations/cases/{case_id}' "
-        f"title='{order}'{waiting}{now_to_check}><span class='visually-hidden'>{order}</span></a>"
-    )
-
-
-def pipeline(rows, pulse) -> str:
-    """One dot per open case on its step, and today's closed count on the last step. Mirrors
-    saved cases only; a dot for a case that needs a person is red and still."""
-    lanes = [[] for _ in TRACK]
-    for row in rows:
-        lanes[min(stage_step(row["stage"]), len(TRACK) - 2)].append(row)
-    parts = ["<ol class='pipeline' aria-label='Open cases by step'>"]
-    for n, name in enumerate(TRACK):
-        if n == len(TRACK) - 1:
-            closed = pulse["closed_today"] if pulse else 0
-            parts.append(
-                f"<li><span class='lane'>{name} today</span>"
-                f"<span class='dots'><span class='closed-count'>{closed}</span></span></li>"
-            )
-            continue
-        cases = lanes[n]
-        dots = "".join(_route_dot(row) for row in cases[:PIPELINE_DOTS])
-        more = (
-            f"<span class='more'>+{len(cases) - PIPELINE_DOTS}</span>"
-            if len(cases) > PIPELINE_DOTS
-            else ""
-        )
+    needs, overdue = pulse["needs_you"], pulse["overdue"]
+    items = [
+        ("Needs you", needs, " alert" if needs else "", "hand", ""),
+        ("Overdue checks", overdue, " late" if overdue else "", "clock", ""),
+        ("Open cases", pulse["open"], "", "package", ""),
+    ]
+    parts = ["<ul class='counts' aria-label='Now'>"]
+    for name, value, extra, glyph, sub in items:
         parts.append(
-            f"<li><span class='lane'>{name} <small>({len(cases)})</small></span>"
-            f"<span class='dots'>{dots}{more}</span></li>"
+            f"<li class='count{extra}' data-count='{name}'>{icon(glyph)}"
+            f"<span class='n' data-value='{value}'>{value}</span>"
+            f"<span class='what'>{name}</span>{sub}</li>"
         )
-    return "".join(parts) + "</ol>"
+    closed, handled = pulse["closed_week"], pulse["handled_alone_week"]
+    shown = f"{round(100 * handled / closed)}%" if closed else "No closures"
+    sub = f"{handled} of {closed} closed cases" if closed else "None closed yet"
+    parts.append(
+        f"<li class='count share{' good' if closed else ''}'>{icon('route')}"
+        f"<span class='n'>{shown}</span>"
+        f"<span class='what'>Handled without staff · 7 days</span>"
+        f"<span class='sub'>{sub}</span>{_spark(pulse.get('closure_trend', []))}</li>"
+    )
+    return "".join(parts) + "</ul>"
+
+
+def _spark(trend) -> str:
+    """Seven small daily bars: closed cases, the part handled without staff filled."""
+    if not trend:
+        return ""
+    peak = max(1, *(entry["closed"] for entry in trend))
+    bars = "".join(
+        f"<i title='{date.fromisoformat(entry['day']):%a %d %b}: {entry['handled']} of "
+        f"{entry['closed']} without staff' style='--all:{100 * entry['closed'] / peak:.0f}%;"
+        f"--alone:{100 * entry['handled'] / max(1, entry['closed']):.0f}%'></i>"
+        for entry in trend
+    )
+    return f"<span class='spark' aria-hidden='true'>{bars}</span>"
+
+
+def needs_list(rows, queues=()) -> str:
+    """What needs a person, right under the top row: each case with why and how long it has
+    waited, then the System queues that hold items (count, anchor, label). Kept still (no
+    motion on needs you); hidden when nothing needs a person."""
+    waiting = [row for row in rows if row["needs_you"]]
+    if not waiting and not queues:
+        return "<section id='needs-you' class='needs-you needs-panel' hidden></section>"
+    parts = [
+        "<section id='needs-you' class='needs-you needs-panel' aria-labelledby='needs-title'>",
+        "<h2 id='needs-title'>Needs you</h2><ul>",
+    ]
+    for row in waiting:
+        since = row["waiting_since"].get("Staff") or row["since"] or row["opened_at"]
+        why = row.get("flag_reason") or ", ".join(row["flags"])
+        parts.append(
+            f"<li><a href='/operations/cases/{escape(row['id'])}'{_order_title(row['order'])}>"
+            f"{escape(order_label(row['order']))}</a>"
+            f"<span class='kind'>{escape(row['kind'])}</span>"
+            f"<span class='why'>{escape(why)}</span>"
+            f"<span class='waited'>waiting since {_stamp(since, 'since')}</span></li>"
+        )
+    for count, anchor, label in queues:
+        parts.append(
+            f"<li><a href='/operations/system#{escape(anchor)}'>{escape(label)}</a>"
+            f"<span class='kind'>{count} waiting</span>"
+            "<span class='why'>System queue</span></li>"
+        )
+    return "".join(parts) + "</ul></section>"
 
 
 def nav(current: str) -> str:

@@ -3,9 +3,8 @@
 
 "Handled without a person" means a case closed with no staff action on it: never flagged,
 never handed to staff, no staff resend or "mark as sent" of its messages, no other operations
-action naming the case, and no broken message rule. The streak counts days in a row (Beirut)
-on which at least one case closed and every closed case was handled without a person; a day
-with no closed case neither adds to it nor breaks it. Reads only; writes nothing.
+action naming the case, and no broken message rule. A check is overdue when a case that does not
+need a person has passed its next check time. Reads only; writes nothing.
 """
 
 import hashlib
@@ -18,8 +17,7 @@ from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_runtime import case_actions, live_checks
 from wasel_runtime.case_views import _Snapshot, case_views, label
 
-# How far back the streak looks. A longer streak is shown as "at least" this many days.
-STREAK_DAYS = 60
+# The Overview's share handled without staff and its small trend cover this many days (Beirut).
 TREND_DAYS = 7
 
 
@@ -50,10 +48,11 @@ def today(
     include_trend=False,
     change_request_count: int | None = None,
 ) -> dict:
-    """Counts for the header strip. Needs you also counts open merchant change requests."""
+    """Counts for the Overview's top row. Needs you also counts open merchant change requests."""
     now = now or service.clock()
     day = now.astimezone(BEIRUT).date()
-    since = datetime.combine(day - timedelta(days=STREAK_DAYS), datetime.min.time(), BEIRUT)
+    first = day - timedelta(days=TREND_DAYS - 1)
+    since = datetime.combine(first, datetime.min.time(), BEIRUT)
     by_day: dict = {}
     with service.database.transaction() as db:
         if change_request_count is None:
@@ -71,26 +70,29 @@ def today(
             alone = not _needed_a_person(db, store, case)
             closed, handled = by_day.get(closed_day, (0, 0))
             by_day[closed_day] = (closed + 1, handled + alone)
-    streak = 0
-    for offset in range(STREAK_DAYS + 1):
-        closed, handled = by_day.get(day - timedelta(days=offset), (0, 0))
-        if not closed:
-            continue
-        if handled < closed:
-            break
-        streak += 1
     closed, handled = by_day.get(day, (0, 0))
     counts = {
         "open": len(open_rows),
         "needs_you": sum(1 for row in open_rows if row["needs_you"]) + change_request_count,
+        "overdue": sum(
+            1
+            for row in open_rows
+            if not row["needs_you"] and row.get("next_check") and row["next_check"] < now
+        ),
         "closed_today": closed,
         "handled_alone_today": handled,
-        "streak_days": streak,
+        "closed_week": sum(closed for closed, _ in by_day.values()),
+        "handled_alone_week": sum(handled for _, handled in by_day.values()),
     }
     if include_trend:
-        days = [day - timedelta(days=offset) for offset in range(TREND_DAYS - 1, -1, -1)]
+        days = [first + timedelta(days=offset) for offset in range(TREND_DAYS)]
         counts["closure_trend"] = [
-            {"day": date.isoformat(), "closed": by_day.get(date, (0, 0))[0]} for date in days
+            {
+                "day": date.isoformat(),
+                "closed": by_day.get(date, (0, 0))[0],
+                "handled": by_day.get(date, (0, 0))[1],
+            }
+            for date in days
         ]
     return counts
 
@@ -116,9 +118,10 @@ def _case_event(kind, case_id, order, at, text):
     }
 
 
-def events(service, *, limit: int = EVENTS) -> list[dict]:
+def events(service, *, limit: int = EVENTS, runs: bool = True) -> list[dict]:
     """The latest real events, newest first: a case opened, moved to another stage, had its
-    report prepared or decided, or closed; a version released; a test run saved."""
+    report prepared or decided, or closed; a version released; a test run saved (left out with
+    `runs=False`: the Overview's Activity shows cases and releases, the Testing page the runs)."""
     found = []
     with service.database.transaction() as db:
         orders = {}
@@ -192,9 +195,15 @@ def events(service, *, limit: int = EVENTS) -> list[dict]:
                     "text": f"Version {fingerprint[:8]} released by {by}",
                 }
             )
-        for run_id, at, story_set, stories, passed in db.execute(
-            "SELECT run_id, finished_at, story_set, stories, passed_every_try FROM evaluation_runs"
-        ):
+        runs_found = (
+            db.execute(
+                "SELECT run_id, finished_at, story_set, stories, passed_every_try "
+                "FROM evaluation_runs"
+            )
+            if runs
+            else ()
+        )
+        for run_id, at, story_set, stories, passed in runs_found:
             found.append(
                 {
                     "id": f"run:{run_id}",
