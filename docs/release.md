@@ -3,7 +3,8 @@
 `main` is development. The `production` branch is exactly what the hosted Azure app runs. Only
 the **Release** workflow (`.github/workflows/release.yml`) moves `production` and deploys; nobody
 pushes to `production` or deploys from a laptop (owner, 2026-12-03). The first release,
-`release-2026-12-03`, is `fc6d715`.
+`release-2026-12-03`, is `fc6d715`; the current one, `release-2026-12-03-3`, is `984e12c` (code
+26 of 30, judge 76%, no safety failure).
 
 ## Starting a release
 
@@ -152,8 +153,9 @@ add a required reviewer.
 
 ## The first release's baseline
 
-`release-2026-12-03` was created by hand, so its GitHub Release has no scores or plays yet. Until
-it has, every release takes the full gate. To give it a baseline (the plays stay unread):
+Done on 2026-12-03 (code 24 of 30, judge 65%); kept as the record of how. `release-2026-12-03`
+was created by hand, so its GitHub Release had no scores or plays, and until it had, every release
+took the full gate. It was given a baseline this way (the plays stay unread):
 
 ```sh
 # Free: attach the evaluation 2 case-agent plays and the 15 hand-graded reference plays.

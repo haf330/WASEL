@@ -443,8 +443,8 @@ team's own scenarios and grading, not a pass mark or a reliability claim.
 ## Case file for the reworked agent (built 2026-11-28; active in playground, evaluation, and release gate)
 
 *Current status:* The reworked case agent (`wasel_core.coordination.case_agent`) is now active in
-the grader playground, the course evaluation (frozen evaluated agent as at `3ddaefb`, running on
-`production` `fc6d715` / `release-2026-12-03`), and the Release gate (`docs/release.md`). See
+the grader playground, the course evaluation (frozen evaluated agent as at `3ddaefb`; the hosted app runs
+the later tuned agent on `production` `984e12c` / `release-2026-12-03-3`), and the Release gate (`docs/release.md`). See
 [tools-state-interface.md](tools-state-interface.md) and [report.md](report.md) for current
 15-tool contracts, boundary errors, and state scopes; the dated subsections below preserve the
 original step-by-step build notes.
