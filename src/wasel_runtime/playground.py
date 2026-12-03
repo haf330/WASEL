@@ -771,10 +771,13 @@ def warehouse_holder(branch: dict) -> ParcelHolder:
     )
 
 
-def scenario(chat, shop: Shop, name: str) -> dict:
-    if name not in SCENARIOS:
-        raise ValueError("Unknown story.")
-    story = SCENARIOS[name]
+def scenario(chat, shop: Shop, name: str, story: dict | None = None) -> dict:
+    """Start a story: a built-in one by name, or the grader's own (already checked by
+    `playground_stories.check`) as `story`, its starting record."""
+    if story is None:
+        if name not in SCENARIOS:
+            raise ValueError("Unknown story.")
+        story = SCENARIOS[name]
     status, turn_to = story["status"], story["next"]
     data = company_data(chat.service)
     if data is None:  # the local demo: its one fixed invented driver
@@ -784,7 +787,7 @@ def scenario(chat, shop: Shop, name: str) -> dict:
         values = {key: story[key], "number": number, "driver": shop.driver_reference}
         done = chat.control(action, values | {"sender": shop.owner})
         return {"result": f"Website order {number} added. " + done, "number": number,
-                "next": turn_to}  # fmt: skip
+                "next": turn_to, "story": {"order": short(number)}}  # fmt: skip
     from wasel_runtime import playground_company
 
     branch = next((b for b in data["branches"] if b["id"] == shop.branch), None)
@@ -819,6 +822,14 @@ def scenario(chat, shop: Shop, name: str) -> dict:
         f"{driver['name']} (route {route['id']}).",
         "number": number,
         "next": turn_to,
+        # For the page's story card (owner, 2026-12-03): the invented order's facts.
+        "story": {
+            "order": short(number),
+            "customer": details["customer_name"],
+            "area": area,
+            "driver": driver["name"],
+            "route": route["id"],
+        },
     }
 
 

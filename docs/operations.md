@@ -403,8 +403,23 @@ tuning case" with the agent version, lists where to look (links to the decisive 
 handoff, the final state and the company changes), then every message and the final records.
 It reads `wasel_runtime/recorded_runs.json`, generated in the workspace from the reviewed
 exports' `final-state.json` only (people as role names; no model inputs, no held-out story):
-no model call, no case, no database. Graders may open it. Sign-in,
-grader roles and the shop pool are in [service.md](service.md#sign-in-and-the-playground-ga1ga4).
+no model call, no case, no database. Graders may open it.
+
+The story card and own stories (owner, 2026-12-03, `wasel_runtime/playground_stories.py`).
+While chapter 2, 3 or a situation runs, a folded **The story** card sits above the chats (open
+when the story starts): the invented order (customer, area, driver, route), the company record
+in plain words, what each person knows with who WASEL writes to first, and a folded "What a good
+result looks like". The words are in `playground_stories.DETAILS`, written to the owner's story
+realism rules. **Write your own story** (beside Surprise me) gives a prompt for the grader's own
+AI; it returns one JSON block (title, kind `late` or `refused_cancel`, a company reason copied
+from the real list without Request Postpone or Transfer, the shop's refusal for a refused cancel,
+who moves first, the situation, what each person knows, reply ideas, a good result). The
+`own_check` control checks it with code only and lists every problem; `scenario` with
+`name: "own"` checks it again and builds the starting record as for a situation. The agent
+sees only the company record (including the shop's refusal, as a merchant would type it) and
+the chats, never the story text. An own story lives in the browser for that view and counts in
+no result. Sign-in, grader roles and the shop pool are in
+[service.md](service.md#sign-in-and-the-playground-ga1ga4).
 
 ## The pages by question
 

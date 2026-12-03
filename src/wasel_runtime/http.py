@@ -812,7 +812,7 @@ def _add_playground_off(app, local_only) -> None:
 
 
 def _add_test_chat(app, service, channel, token, sender, local_only, sessions=None) -> None:
-    from wasel_runtime import playground, playground_page
+    from wasel_runtime import playground, playground_page, playground_stories
     from wasel_runtime.test_chat import TestChat
     from wasel_runtime.test_chat_page import render as render_chat
 
@@ -912,6 +912,14 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
         try:
             if found is None:
                 return {"result": chat.control(action, body)}
+            if action == "own_check" or (action == "scenario" and body.get("name") == "own"):
+                # The grader's own story (owner, 2026-12-03): checked by code, never a model.
+                own, problems = playground_stories.check(body.get("story"))
+                if own is None:
+                    raise ValueError("\n".join(problems))
+                if action == "own_check":
+                    return {"own": own}
+                return playground.scenario(chat, found, "own", own["start"]) | {"own": own}
             if action == "scenario":
                 return playground.scenario(chat, found, str(body.get("name", "")))
             if action == "delivered":

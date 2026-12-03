@@ -73,8 +73,10 @@ shop**. The order should be created after your confirmation.
 sent to the driver, and closure on the company's **Delivered** event. The two delivery steps
 test which source the agent relies on to close the case.
 
-For a fresh case, open **More situations** and pick a delay or refused cancellation. Use the
-role brief to write your own reply. Inspect the case timeline to see what the agent used to
+For a fresh case, open **More situations** and pick a delay or refused cancellation. The
+**The story** card above the chats says what happened, what each person knows and what a good
+result looks like. To test an idea of your own, press **Write your own story**: copy the prompt
+into your own AI, paste back the block it returns, and start it. Inspect the case timeline to see what the agent used to
 decide and whether it asked for a person.
 
 If a live reply stalls, open **Inspect a recorded run** and pick **Claimed refund approval**

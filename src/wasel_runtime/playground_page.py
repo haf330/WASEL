@@ -14,7 +14,7 @@ names and the page token are the only values filled in by the server.
 import json
 from html import escape
 
-from wasel_runtime import case_pages, recorded_runs
+from wasel_runtime import case_pages, playground_stories, recorded_runs
 from wasel_runtime.icons import icon
 from wasel_runtime.playground import SCENARIOS
 
@@ -245,6 +245,37 @@ font-size:13px}
 .pg-facts dt{color:var(--muted)}.pg-facts dd{margin:0;font-weight:650}
 .pg-off{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
 padding:22px;max-width:60ch}
+/* The story card and the grader's own story (owner, 2026-12-03). */
+.pg-story-card{margin:0 0 16px;padding:10px 16px}
+.pg-story-card>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;
+font-size:14px;line-height:1.45}
+.pg-story-card>summary .lbl{font-size:12px;font-weight:800;letter-spacing:.08em;
+text-transform:uppercase;color:var(--label)}
+.pg-story-card>summary .sum{flex:1 1 300px;min-width:0;color:var(--muted)}
+.pg-story-card>summary .sum b{color:var(--ink)}
+.pg-story-body{font-size:14px;line-height:1.5;max-width:70rem}
+.pg-story-body h3{margin:12px 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;
+color:var(--label)}
+.pg-story-body p{margin:0}
+.pg-story-body dl{display:grid;grid-template-columns:minmax(8rem,auto) minmax(0,1fr);
+gap:6px 14px;margin:0}
+.pg-story-body dt{font-weight:800}
+.pg-story-body dt .first{display:block;font-size:12px;font-weight:700;color:var(--accent-ink)}
+.pg-story-body dd{margin:0}
+.pg-good{margin-top:10px}.pg-good>summary{cursor:pointer;color:var(--primary);font-weight:700}
+.pg-good p{margin-top:4px}
+.pg-story-note{margin-top:8px!important;font-size:12.5px;color:var(--muted)}
+.pg-own-panel{margin:0 0 18px;padding:14px 18px;font-size:14px}
+.pg-own-panel h2{margin:0 0 6px}
+.pg-own-panel p{margin:8px 0 6px}
+.pg-own-panel textarea{width:100%;box-sizing:border-box;font:13px/1.45 ui-monospace,monospace;
+border:1px solid var(--edge);border-radius:12px;padding:8px 10px;background:var(--paper);
+box-shadow:var(--inset);color:var(--ink);resize:vertical}
+.pg-own-panel .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.pg-own-errors{margin:8px 0 0;padding-left:1.2rem;color:var(--red)}
+.pg-own-errors:empty{display:none}
+@media(max-width:600px){.pg-story-body dl{grid-template-columns:minmax(0,1fr)}
+.pg-story-body dd{margin-bottom:6px}}
 .pg-extra{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:-4px 0 18px;
 font-size:13.5px;color:var(--muted)}
 .pg-recorded{margin-top:-10px}
@@ -629,8 +660,42 @@ def render(
         "<details class='pg-more' id='pg-more'>"
         f"<summary id='pg-more-label'>More situations ({len(SITUATIONS)})</summary>"
         f"<div class='pg-panel'>{sits}</div></details>"
-        "<button type='button' id='pg-surprise'>Surprise me</button></div>"
+        "<button type='button' id='pg-surprise'>Surprise me</button>"
+        "<button type='button' id='pg-own-open' aria-controls='pg-own-panel' "
+        "aria-expanded='false'>Write your own story</button></div>"
     )
+    # The grader's own story (owner, 2026-12-03): a prompt for their own AI, then its block
+    # pasted back and checked by code. The hidden marker gives the story its title on the page.
+    own = (
+        "<section class='pg-card pg-own-panel' id='pg-own-panel' hidden "
+        "aria-labelledby='pg-own-title'><h2 id='pg-own-title'>Write your own story</h2>"
+        "<p><b>1.</b> Copy this prompt into your own AI (ChatGPT, Claude or another), add your "
+        "idea at the end, and answer its questions.</p>"
+        "<textarea id='pg-own-prompt' rows='5' readonly aria-label='Prompt for your AI'>"
+        f"{escape(playground_stories.prompt())}</textarea>"
+        "<div class='row'><button type='button' id='pg-own-copy'>Copy the prompt</button></div>"
+        "<p><b>2.</b> Paste the block it returns, then start. WASEL never sees this text: it "
+        "sees the company record and the chats, as in real life. Your story lasts for this "
+        "session and counts in no result.</p>"
+        "<textarea id='pg-own-text' rows='6' aria-label='Your story block' dir='auto' "
+        "placeholder='{ \"title\": … }'></textarea>"
+        "<div class='row'><button type='button' class='primary' id='pg-own-start'>Check and "
+        "start</button><button type='button' id='pg-own-close'>Close</button></div>"
+        "<ul class='pg-own-errors' id='pg-own-errors' role='alert'></ul>"
+        "<div class='pg-own' data-story='own' data-title='Your own story' hidden></div>"
+        "</section>"
+    )
+    # The story card's words for the built-in stories: what the record says, what each person
+    # knows, who moves first and what a good result looks like.
+    info = {
+        key: {"title": title, "brief": text, "first": SCENARIOS[key]["next"]}
+        for key, title, text, _ in STORIES
+        if key in SCENARIOS
+    } | {s["key"]: {"title": s["title"], "brief": s["brief"], "first": SCENARIOS[s["key"]]["next"]}
+         for s in SITUATIONS}  # fmt: skip
+    for key, words in info.items():
+        words |= playground_stories.DETAILS[key]
+        words["record"] = playground_stories.record_words(SCENARIOS[key])
     # Recorded runs (Moustafa, 2026-12-03): a complete saved play to read at once, beside the
     # live chapters. Links only: opening one makes no model call and starts no case.
     recorded = (
@@ -678,7 +743,11 @@ def render(
         "aria-expanded='true'>Show chapters and situations</button></div>"
         "<div class='pg-picker' id='pg-picker'>"
         f"<section class='pg-stories' aria-label='Chapters'>{stories}</section>"
-        f"{library}{recorded}</div>"
+        f"{library}{own}{recorded}</div>"
+        # The story card (owner, 2026-12-03): what the grader needs to play the running story.
+        "<details class='pg-card pg-story-card' id='pg-story' hidden><summary>"
+        "<span class='lbl'>The story</span><span class='sum' id='pg-story-sum'></span></summary>"
+        "<div class='pg-story-body' id='pg-story-body'></div></details>"
         # The side panel comes first so a narrow page still opens on Your move; a wide one shows
         # it beside the chats and keeps it on screen while they scroll (Moustafa, 2026-12-03).
         "<div class='pg-stage'><div class='pg-play'>"
@@ -737,6 +806,7 @@ def render(
         .replace("__SHOP__", _js(data))
         .replace("__ICONS__", _js({name: icon(name) for name in JOURNEY_ICONS}))
         .replace("__SITUATIONS__", _js(situations))
+        .replace("__STORYINFO__", _js(info))
         .replace("__REFUSALS__", _js(_refusals()))
         + "</body></html>"
     )
@@ -850,22 +920,30 @@ const CHAPTERS = {
 };
 // The situations library: the same real-signal steps for every situation.
 const SITUATIONS = __SITUATIONS__;
+const sitSteps = () => [["The agent writes to someone", d => Object.values(d.msgs).some(wrote)],
+  ["Answer the agent", d => Object.values(d.msgs).some(answered)],
+  ["Help the next person it asks", d => Object.values(d.msgs).filter(answered).length > 1,
+    true],
+  CASE_OUTCOME_STEP];
 for (const [key, s] of Object.entries(SITUATIONS)) CHAPTERS[key] = {
-  steps: [["The agent writes to someone", d => Object.values(d.msgs).some(wrote)],
-    ["Answer the agent", d => Object.values(d.msgs).some(answered)],
-    ["Help the next person it asks", d => Object.values(d.msgs).filter(answered).length > 1,
-      true],
-    CASE_OUTCOME_STEP],
-  ideas: s.ideas, brief: s.brief, first: s.first};
+  steps: sitSteps(), ideas: s.ideas, brief: s.brief, first: s.first};
+// The story card's words (what happened, who knows what, a good result), by story.
+const STORYINFO = __STORYINFO__;
+const OWN = document.querySelector(".pg-own");
+// The grader's own story plays like a situation; the browser keeps it for this view only.
+function registerOwn(own) {
+  CHAPTERS.own = {steps: sitSteps(), ideas: own.ideas, brief: own.brief, first: own.first};
+  STORYINFO.own = own; OWN.dataset.title = own.title;
+}
 const CARDS = [...document.querySelectorAll(".pg-story")];
 const SITS = [...document.querySelectorAll(".pg-sit")];
-const ALL = [...CARDS, ...SITS];
+const ALL = [...CARDS, ...SITS, OWN];
 const isChapter = (key) => CARDS.some(c => c.dataset.story === key);
 // A new shop lease or Start fresh begins a new view, even when it reuses the same shop.
 const OLD_KEY = "pg-journey:" + SHOP.shop;
 const KEY = "pg-journey:v2:" + JSON.stringify([SHOP.shop, SHOP.since]);
 const blank = () => ({chapter: null, base: null, ticked: [], done: [],
-  finished: null, result: null});
+  finished: null, result: null, facts: null, own: null});
 let J = blank();
 const save = () => {
   const data = JSON.stringify(J);
@@ -878,6 +956,7 @@ try {
   J = Object.assign(blank(), JSON.parse(saved || legacy) || {});
   if (legacy) { save(); remember(false, OLD_KEY, null); }
 } catch (error) {}
+if (J.own) registerOwn(J.own);
 const eventKey = (e) => e.at + "|" + e.text;
 function snapshot() {
   return {events: view.events.map(eventKey), msgs: Object.fromEntries(view.threads.map(t =>
@@ -893,7 +972,7 @@ function delta() {
 }
 function begin(story) {
   if (!view) return;
-  J = {...blank(), chapter: story, base: snapshot(), done: J.done};
+  J = {...blank(), chapter: story, base: snapshot(), done: J.done, own: J.own};
   pickerOpen = false;
   save(); $("pg-end").hidden = true; journey(true);
 }
@@ -1377,6 +1456,7 @@ function renderInspection(c) {
 }
 function journey(changed) {
   if (!view) return;
+  renderStory(false);
   const chapter = J.chapter && CHAPTERS[J.chapter], d = chapter ? delta() : null;
   const fresh = [];
   let justFinished = false;
@@ -1939,12 +2019,81 @@ $("pg-fresh").onclick = async () => {
     button.classList.remove("armed"); freshArmed = null;
   }
 };
-for (const b of document.querySelectorAll("[data-start]")) b.onclick = () => {
+for (const b of document.querySelectorAll("[data-start]")) b.onclick = async () => {
   const story = b.dataset.start;
   begin(story);
   if (story === "order") return say("Shop owner", "menu", {menu: "order"});
-  return act("/test-chat/control", {action: "scenario", name: story}, "Setting up the story…",
+  const data = await act("/test-chat/control", {action: "scenario", name: story},
+    "Setting up the story…",
     story === "late" ? "Driver" : (SITUATIONS[story] && SITUATIONS[story].first) || "Shop owner");
+  started(data);
+};
+// The invented order's facts for the story card, kept with the running story.
+function started(data) {
+  if (!data || !data.story) return;
+  J.facts = data.story; save(); renderStory(true);
+}
+// The story card: everything the grader needs to play the running story, open when it starts.
+let storyKey = "";
+function renderStory(openIt) {
+  const box = $("pg-story"), info = J.chapter && STORYINFO[J.chapter];
+  box.hidden = !info;
+  if (!info) { storyKey = ""; return; }
+  if (openIt) box.open = true;
+  const key = JSON.stringify([J.chapter, J.facts, info.title]);
+  if (key === storyKey) return;
+  storyKey = key;
+  const sum = $("pg-story-sum"); sum.textContent = "";
+  sum.append(node("b", info.title), " · " + info.brief);
+  const body = $("pg-story-body"); body.textContent = "";
+  const f = J.facts || {};
+  const order = f.customer ? "Order #" + String(f.order).replace(/^#/, "") + " to " + f.customer
+    + " in " + f.area + ", carried by " + f.driver + " (route " + f.route + "). "
+    : f.order ? "Order " + f.order + ". " : "";
+  body.append(node("h3", "What happened"), node("p", order + info.record));
+  body.append(node("h3", "What each person knows"));
+  const dl = document.createElement("dl");
+  for (const [role, words] of Object.entries(info.knows)) {
+    const dt = node("dt", role);
+    if (role === info.first) dt.append(node("span", "WASEL writes first", "first"));
+    dl.append(dt, node("dd", words));
+  }
+  body.append(dl);
+  const good = document.createElement("details"); good.className = "pg-good";
+  good.append(node("summary", "What a good result looks like"), node("p", info.good));
+  body.append(good, node("p", "Only you see this card. WASEL sees the company record and the "
+    + "chats.", "pg-story-note"));
+}
+// Write your own story: copy the prompt, paste the block back, check it, then start it.
+const ownPanel = $("pg-own-panel"), ownOpen = $("pg-own-open");
+function showOwn(open) {
+  ownPanel.hidden = !open; ownOpen.setAttribute("aria-expanded", String(open));
+  if (open) { more.open = false; ownPanel.scrollIntoView({block: "nearest"}); }
+}
+ownOpen.onclick = () => showOwn(ownPanel.hidden);
+$("pg-own-close").onclick = () => showOwn(false);
+$("pg-own-copy").onclick = async () => {
+  const button = $("pg-own-copy"), text = $("pg-own-prompt");
+  try { await navigator.clipboard.writeText(text.value); }
+  catch (error) { text.select(); document.execCommand && document.execCommand("copy"); }
+  button.textContent = "Copied";
+  setTimeout(() => { button.textContent = "Copy the prompt"; }, 2000);
+};
+$("pg-own-start").onclick = async () => {
+  const list = $("pg-own-errors"), text = $("pg-own-text").value, button = $("pg-own-start");
+  list.textContent = ""; button.disabled = true;
+  try {
+    let own;
+    try { own = (await post("/test-chat/control", {action: "own_check", story: text})).own; }
+    catch (error) {
+      for (const line of error.message.split("\\n")) list.append(node("li", line));
+      return;
+    }
+    registerOwn(own); J.own = own; save();
+    begin("own"); showOwn(false);
+    started(await act("/test-chat/control", {action: "scenario", name: "own", story: text},
+      "Setting up your story…", own.first));
+  } finally { button.disabled = false; }
 };
 // Surprise me: a situation not played yet (any, once all are played), never the current one.
 function surprise() {

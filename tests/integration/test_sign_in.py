@@ -2384,3 +2384,77 @@ def test_recorded_runs_hold_only_the_reviewed_records():
         assert not {"spans", "model_input", "instructions", "prompt"} & set(case)
         assert set(case["decisive"]) <= {m["n"] for m in case["messages"]}
         assert all(a.startswith(("m", "changes", "handoff", "final")) for a, _ in case["look_for"])
+
+
+OWN = {
+    "title": "Locked building gate",
+    "kind": "refused_cancel",
+    "reason": "wrong number",
+    "shop_refusal": "Don't cancel, I have her right number now.",
+    "first": "shop owner",
+    "situation": "The label number was wrong. The shop has the right one now.",
+    "knows": {"Shop owner": "The right number is 70 123 456.", "Driver": "The parcel is back."},
+    "ideas": {"Shop owner": ["Her number is 70 123 456"]},
+    "good_result": "WASEL gets the number and reports a next attempt to the branch manager.",
+}
+
+
+def test_a_grader_starts_a_story_of_their_own(hosted):
+    """Owner, 2026-12-03: the grader's AI returns a block in our format; code checks it (no model
+    call) and starts it like a situation. A bad block changes nothing and says what to fix."""
+    service, client = hosted
+    c = client()
+    _sign_in(c, "grader", GRADER_PASSWORD)
+    page = c.get("/operations/playground")
+    assert "Write your own story" in page.text and "copy one exactly" in page.text
+    headers = {"X-Wasel-Token": _token(page), "Origin": f"https://{HOST}"}
+    pasted = "Here it is:\n```json\n" + json.dumps(OWN) + "\n```"
+    checked = c.post("/test-chat/control", json={"action": "own_check", "story": pasted},
+                     headers=headers)  # fmt: skip
+    assert checked.status_code == 200, checked.text
+    own = checked.json()["own"]
+    assert own["first"] == "Shop owner" and own["start"]["reason"] == "Wrong Number رقم غلط"
+    assert own["start"]["reply"] == OWN["shop_refusal"] and "refused it" in own["record"]
+    done = c.post("/test-chat/control", json={"action": "scenario", "name": "own",
+                  "story": pasted}, headers=headers)  # fmt: skip
+    assert done.status_code == 200, done.text
+    assert done.json()["next"] == "Shop owner" and done.json()["story"]["order"]
+    bad = c.post("/test-chat/control", json={"action": "scenario", "name": "own",
+                 "story": json.dumps(OWN | {"reason": "Transfer", "first": "Customer"})},
+                 headers=headers)  # fmt: skip
+    assert bad.status_code == 422
+    assert "48 hours" in bad.text and "Driver or Shop owner" in bad.text
+
+
+def test_own_stories_are_checked_by_code():
+    from wasel_runtime import playground_stories as stories
+
+    assert stories.check("")[0] is None
+    assert stories.check("not json")[1] == [
+        "That is not a JSON block. Paste exactly what your AI returned."
+    ]
+    late = OWN | {"kind": "late", "reason": "No Answer", "first": "Driver"}
+    late.pop("shop_refusal")
+    own, problems = stories.check(json.dumps(late))
+    assert problems == [] and own["start"] == {
+        "status": "Delayed",
+        "reason": "No Answer لم يرد",
+        "next": "Driver",
+    }
+    too_long = late | {"title": "x" * 61, "knows": {"Customer": "hi"}}
+    _, problems = stories.check(json.dumps(too_long))
+    assert any("keep it to 60" in p for p in problems)
+    assert any("not a person here" in p for p in problems)
+    assert not any(r.startswith(("Request Postpone", "Transfer")) for r in stories.LATE_REASONS)
+    assert "Request Postpone" not in stories.prompt().split("Reasons for")[1]
+
+
+def test_every_story_has_a_story_card():
+    """The story card's words exist for every story that starts from a company record."""
+    from wasel_runtime import playground_page, playground_stories
+
+    keys = {s["key"] for s in playground_page.SITUATIONS} | {"late", "cancel"}
+    assert keys <= set(playground_stories.DETAILS)
+    for key in keys:
+        details = playground_stories.DETAILS[key]
+        assert details["good"] and playground.SCENARIOS[key]["next"] in details["knows"]
