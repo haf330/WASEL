@@ -314,6 +314,25 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
     assert "<p class='pg-blocked' id='pg-blocked' aria-live='polite' hidden></p>" in page
     assert "function renderBlocked(c)" in page and "function renderOutcome(live)" in page
     assert 'end.append(title, outcome, node("div", "What happened:"), ul, row);' in page
+    # Moustafa, 2026-12-03: Your move, the clock, the steps, events and orders share one side
+    # panel that stays beside the chats; the picker folds to one line while a chapter runs.
+    order = [
+        "id='pg-picker'",
+        "class='pg-side'",
+        "id='pg-end'",
+        "class='pg-card pg-yours'",
+        "id='pg-acts'",
+        "class='pg-bar'",
+        "id='pg-steps'",
+        "id='pg-events'",
+        "id='pg-orders'",
+        "class='pg-threads'",
+    ]
+    assert [page.index(part) for part in order] == sorted(page.index(part) for part in order)
+    assert "aria-controls='pg-picker'" in page and "id='pg-now' hidden" in page
+    wide = page.split("@container pg (min-width:760px){", 1)[1].split("\n}\n", 1)[0]
+    assert "position:sticky" in wide and "max-height:calc(100vh - 24px)" in wide
+    assert "@container pg (min-width:1100px)" in page and "pg-lower" not in page
 
 
 def test_every_situation_starts_from_a_company_record(company_service):
@@ -791,6 +810,8 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
 
         control(action="delivered", number=number)
         recorded = state()
+        reported_and_marked = deepcopy(reported)
+        reported_and_marked["_mark"] = True
         assert recorded["live"]["case"]["company_status"] == "Delivered"
         assert recorded["live"]["case"]["is_open"]
         assert recorded["agent"]["awaited"] == ["Driver"]
@@ -799,14 +820,30 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
         assert not closed["live"]["case"]["is_open"]
         assert closed["live"]["case"]["company_status"] == "Delivered"
 
-        first, after_approval, after_claim, after_record, after_close = _run_playground_script(
-            shop, [initial, asked, approved, reported, recorded, closed], tmp_path, chapter="late"
+        first, after_approval, after_claim, pressed, after_record, after_close = (
+            _run_playground_script(
+                shop,
+                [initial, asked, approved, reported, reported_and_marked, recorded, closed],
+                tmp_path,
+                chapter="late",
+            )
         )
         for turn in (first, after_approval):
             assert turn["ideas"] == ["Not yet.", claim]
             assert "First, check that the case is still open" not in turn["guide"]
         assert "First, check that the case is still open" in after_claim["guide"]
-        assert "Mark delivered under Your shop's orders" in after_claim["guide"]
+        # Moustafa, 2026-12-03: the button sits under the hint, not in the orders list below.
+        short = playground.short(number)
+        assert f"press Mark {short} delivered here" in after_claim["guide"]
+        assert after_claim["acts"] == [
+            {"tag": "BUTTON", "text": f"Mark {short} delivered", "href": ""}
+        ]
+        assert {"url": "/test-chat/control", "body": {"action": "delivered", "number": number}} in (
+            pressed["posts"]
+        )
+        assert after_claim["picker_folded"] and after_claim["playing_line"] == (
+            "Playing chapter 2: A late parcel"
+        )
         assert after_claim["turn_roles"] == ["Driver"]
         assert after_claim["result"] is None
         assert after_record["turn_roles"] == []
@@ -817,6 +854,8 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
         assert after_record["result"] is None
         assert after_close["result"] is not None
         assert after_close["turn_roles"] == []
+        assert after_close["acts"] == [] and not after_close["picker_folded"]
+        assert after_close["playing_line"] is None
     finally:
         service.stop()
 
@@ -1016,6 +1055,8 @@ async function openPage() {
     // A view marked `_click` double-clicks the scripted driver reply, as a player might.
     const offered = byId["pg-ideas"].children.find(c => c.className === "simulate");
     if (VIEWS[i]._click && offered) await Promise.all([offered.onclick(), offered.onclick()]);
+    const mark = byId["pg-acts"].children.find(c => c.tagName === "BUTTON");
+    if (VIEWS[i]._mark && mark) await mark.onclick();
     const threads = page.threads;
     out.push({
       clicked: Boolean(VIEWS[i]._click && offered),
@@ -1049,6 +1090,11 @@ async function openPage() {
         .filter(c => c.tagName === "BUTTON" && !["idea", "simulate"].includes(c.className))
         .map(c => c.textContent),
       free: byId["pg-free"].textContent,
+      acts: byId["pg-acts"].children.map(c => ({tag: c.tagName, text: c.textContent,
+        href: c.href || ""})),
+      picker_folded: byId["pg-picker"].hidden,
+      playing_line: byId["pg-now"].hidden ? null
+        : byId["pg-now-text"].nodes.map(n => n.textContent).join(""),
       result: byId["pg-end"].hidden ? null
         : byId["pg-end"].children.find(c => c.tagName === "UL").children.map(c => c.textContent),
       nudge: byId["pg-run"].classList.contains("nudge") && hourBtn.classList.contains("nudge"),
@@ -1377,6 +1423,42 @@ def test_situation_outcome_step_covers_closure_and_staff_review(company_service,
     label = "See whether the case closes or needs staff review"
     assert before["steps"][-1] == {"label": label, "done": False}
     assert after["steps"][-1] == {"label": label, "done": True}
+
+
+@pytest.mark.parametrize(
+    ("reason", "said"),
+    [
+        ("The shop owner and the company disagree", "The shop owner and the company disagree."),
+        ("The customer asked twice…", "The customer asked twice…"),
+    ],
+)
+def test_a_flagged_case_shows_its_reason_beside_the_hint(company_service, tmp_path, reason, said):
+    """Moustafa, 2026-12-03: "Open it from the list below to see why" sent the player to the
+    bottom of the page for a reason the event already carries."""
+    from copy import deepcopy
+
+    service, chat = company_service
+    shop = playground.shops(service)[0]
+    start = chat.state(shop.owner, shop=shop)
+    flagged = deepcopy(start)
+    flagged["events"].append(
+        {
+            "at": start["panel"]["simulator_time"],
+            "text": f"Case on #000004 needs a person: {reason}",
+            "case": "case-4",
+        }
+    )
+    before, after = _run_playground_script(shop, [start, deepcopy(start), flagged], tmp_path)
+    assert after["guide"] == f"The case needs a person now. Reason: {said}"
+    assert "below" not in after["guide"]
+    assert after["acts"] == [
+        {"tag": "A", "text": "Open the case ↗", "href": "/operations/cases/case-4"}
+    ]
+    assert before["acts"] == []
+    # The chapter is still running, so the picker stays folded to one line.
+    assert after["picker_folded"] and after["playing_line"] == (
+        "Playing chapter 3: A cancel the company refused"
+    )
 
 
 def test_case_reasons_read_as_one_short_line():

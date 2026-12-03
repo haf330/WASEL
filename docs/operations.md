@@ -346,8 +346,12 @@ a recorded "Mark as reviewed" action, which clears the reason until a later mess
 shop with one chat per person side by side (shop owner, driver, branch manager, branch staff),
 each with its own message box; the company menu sits in the shop owner's chat. A chat lights up
 with a "new" count when the agent writes to that person and shows "The agent is writing…"
-after you write. A guide line above the chats, worked out from the chats, says what to try
-next. Three one-click stories (an order; a late parcel; a cancel the company refused), the
+after you write. **Your move**, worked out from the chats, says what to try next. On a wide
+window it sits in a panel beside the chats with the clock, the chapter steps, the shop's orders
+and "What happened in your shop", and the panel stays on screen while the chats scroll; a
+narrow window stacks them (Moustafa, 2026-12-03). While a chapter runs, the chapter picker
+folds to one line. A case that needs a person shows its reason and a case link in Your move,
+and a suggested delivery record gets its **Mark #… delivered** button there. Three one-click stories (an order; a late parcel; a cancel the company refused), the
 simulator clock, Start fresh, the shop's orders, and "What happened in your shop": orders,
 company steps, refused cancels and the agent's cases (opened, needs a person, closed) with a
 link to each case. It uses the test

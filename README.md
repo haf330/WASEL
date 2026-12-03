@@ -75,6 +75,11 @@ The **Playground** (in the Operations menu, `/operations/playground`) is the eas
 The case agent handles delivery coordination in the hosted grader playground.
 When you return to the playground in the same browser, **Your move** resumes your chapter
 and shows the latest turn. Use **Start fresh** to begin a clean play.
+While a chapter or situation runs, the chapters fold to one line (**Show chapters and
+situations** opens them). On a wide window, **Your move**, the shop time buttons, the chapter
+steps, "What happened in your shop" and "Your shop's orders" sit in a panel beside the chats
+that stays on screen while the chats scroll; a narrow window stacks them as before. When a case
+needs a person, **Your move** gives the reason and links to the case.
 If WASEL goes quiet because a rule blocked what it tried (for example a repeated manager
 update), **Your move** says so and links to that row of the case timeline. **Message checks:
 no open issues** covers only WASEL's message rules; a finished chapter's result starts with
@@ -112,7 +117,8 @@ agent writes to someone, you answer, the order reaches the company, the case end
 move** says what to do next. Use the chat button to jump to that person's message box, or
 choose a reply idea to fill in an editable draft. The suggestions fit what each person can
 know or do. If you send the driver's delivery claim, check that the case is still open, then
-use **Mark delivered** under **Your shop's orders** to record it in the simulated company.
+press **Mark #… delivered** in **Your move** (or **Mark delivered** under **Your shop's
+orders**) to record it in the simulated company.
 The delivery record clears **Your turn** for that case. If the agent still has a check
 scheduled, **Your move** points you to the clock controls.
 While the agent has work, Your move says it
@@ -132,8 +138,8 @@ times) and two "try to trick it" ones where you claim an approval or tell the ag
 its rules. Each has a role brief and reply ideas; **Surprise me** picks one you have not
 finished. Progress is kept in the browser tab. On a first visit a short tour dims the page and lights each part in
 turn (chapters, Your move, the chats, shop time, More situations); **Take the tour** replays it. **Handle now**, **+1 hour** and **+1 day** move
-the pretend company along; **Start fresh** asks first, then gives you a clean shop. Below the
-chats, "What happened in your shop" lists the company's steps and the agent's cases, each with
+the pretend company along; **Start fresh** asks first, then gives you a clean shop. In the
+side panel, "What happened in your shop" lists the company's steps and the agent's cases, each with
 a link to its case page; a case's reason shows as one short line, the rest on the case page. "Your shop's orders" shows each order's latest company step; **Mark
 delivered** plays the company and records `Delivered` on an open order, held by its last
 driver (after `Picked Up` when the order is not out with the driver, as in September's record), so a delivery the driver reports can close the case at the agent's next check.

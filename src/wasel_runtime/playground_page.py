@@ -49,7 +49,7 @@ box-shadow:var(--raised-sm);font-size:13.5px;color:var(--accent-ink);font-weight
 .pg-meter i.on{background:var(--accent);box-shadow:none}
 .pg-story.done .pg-meter i.on{background:var(--green)}
 .pg-story button{margin-top:auto;align-self:flex-start}
-.pg-end{margin:0 0 16px;background:var(--green-soft);border-radius:var(--radius);
+.pg-end{margin:0;background:var(--green-soft);border-radius:var(--radius);
 padding:16px 20px;box-shadow:var(--raised)}
 .pg-end[hidden]{display:none}
 html:not(.calm) .pg-end.in{animation:pg-enter .32s var(--ease) both}
@@ -58,8 +58,25 @@ html:not(.calm) .pg-end.in{animation:pg-enter .32s var(--ease) both}
 color:var(--green)}
 .pg-end ul{margin:4px 0 12px;padding-left:1.2rem}
 .pg-end .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.pg-move{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;
-margin-bottom:16px}
+/* While a chapter runs, the chapter picker folds to one line (Moustafa, 2026-12-03). */
+.pg-now{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:16px 0;
+padding:8px 10px 8px 16px;border-radius:var(--radius);box-shadow:var(--inset);font-size:14px}
+.pg-now[hidden],.pg-picker[hidden]{display:none}
+.pg-now-text{overflow-wrap:anywhere}
+.pg-now-text b{color:var(--accent-ink)}
+.pg-now button{margin-left:auto;font-size:13px;min-height:34px}
+.pg-picker{margin-bottom:16px}
+/* Your move, the clock, the steps and the shop's record stay beside the chats while they
+   scroll (Moustafa, 2026-12-03). The chats stay one per person side by side (owner, 26 Nov).
+   A narrow page keeps the earlier order: Your move, steps, clock, chats, events, orders. */
+.pg-stage{container:pg/inline-size}
+.pg-play{display:grid;gap:16px;align-items:start}
+.pg-side{display:contents}
+.pg-end{order:0}.pg-yours{order:1}.pg-steps-card{order:2}.pg-bar{order:3}
+.pg-threads{order:4}.pg-events-card{order:5}.pg-orders-card{order:6}
+.pg-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pg-acts:empty{display:none}
+.pg-acts a{font-weight:750}
 .pg-yours{display:flex;flex-direction:column;gap:12px;border-top:3px solid var(--accent)}
 .pg-yours .line{display:flex;gap:.7rem;align-items:center}
 .pg-avatar{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;flex:none;
@@ -115,7 +132,7 @@ font-size:13.5px}
 .pg-twist b{color:var(--accent-ink)}
 .pg-twist:empty{display:none}
 .pg-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 14px;
-border-radius:var(--radius);box-shadow:var(--inset);margin-bottom:14px}
+border-radius:var(--radius);box-shadow:var(--inset)}
 button.nudge{outline:2px solid var(--accent);outline-offset:2px}
 .pg-thread .turn{display:none;padding:0 .6rem;border-radius:999px;background:var(--accent-ink);
 color:#fff;font-size:12px;font-weight:800;line-height:1.5rem;white-space:nowrap}
@@ -136,7 +153,7 @@ color:var(--label)}
 .pg-status.wrong{color:var(--red);font-weight:650}
 .pg-note{display:flex;gap:.5rem;align-items:center;margin:8px 0 0;font-size:13.5px;
 color:var(--amber);font-weight:650}
-.pg-threads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pg-threads{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .pg-thread{background:var(--hi);border:1px solid var(--line);border-radius:var(--radius);
 box-shadow:0 3px 14px #203c320c;display:flex;flex-direction:column;min-width:0;
 outline:2px solid transparent;overflow:hidden;transition:outline-color .3s;scroll-margin-block:18px}
@@ -196,7 +213,6 @@ border:0;background:transparent;box-shadow:none;scroll-margin-block:18px}
 .pg-compose textarea:focus{outline:none}
 .pg-compose textarea::placeholder{color:var(--muted)}
 .pg-compose button{min-height:44px;flex:none;padding-inline:14px;border-radius:10px;box-shadow:none}
-.pg-lower{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin-top:16px}
 .pg-card{background:var(--paper);border-radius:var(--radius);box-shadow:var(--raised);
 padding:14px 16px}
 .pg-card h2{margin:0 0 8px}
@@ -265,7 +281,6 @@ font-size:11.5px;font-weight:800;line-height:1.35rem;pointer-events:none}
 .pg-brief:empty{display:none}
 .pg-brief b{color:var(--accent-ink)}
 @media(max-width:1000px){.pg-stories{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:820px){.pg-move{grid-template-columns:1fr}}
 @media(max-width:600px){.pg-stories{grid-template-columns:1fr}
 .pg-ideas button{min-height:44px}}
 .pg-tour-open{margin-left:auto}
@@ -299,7 +314,21 @@ font-weight:650}
 .pg-tour-row button[hidden]{display:none}
 @media(max-width:700px){.pg-tour-card{left:12px!important;right:12px;bottom:12px;top:auto!important;
 width:auto}}
-@media(max-width:900px){.pg-threads,.pg-lower{grid-template-columns:1fr}.pg-log{height:clamp(260px,45vh,400px)}}
+@media(max-width:900px){.pg-log{height:clamp(260px,45vh,400px)}}
+/* Last, so the wide layout wins over the base rules above. */
+@container pg (min-width:760px){
+.pg-play{grid-template-columns:minmax(0,1fr) clamp(320px,36%,420px)}
+.pg-threads{grid-column:1;grid-row:1}
+.pg-side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:14px;
+position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;box-sizing:border-box;
+margin:-8px -12px;padding:8px 12px 14px;scrollbar-width:thin}
+.pg-side>*{order:0;flex:none}
+.pg-side .pg-bar{position:sticky;top:0;bottom:0;z-index:2;background:var(--paper);
+padding:8px 10px;gap:6px 10px}
+.pg-side .pg-controls button{font-size:13px;min-height:34px;padding-inline:10px}
+.pg-side .pg-status{font-size:12.5px}
+}
+@container pg (min-width:1100px){.pg-threads{grid-template-columns:repeat(2,minmax(0,1fr))}}
 """
 
 STORIES = (
@@ -621,13 +650,23 @@ def render(
         f"{picker}<span class='pg-score' id='pg-score' aria-live='polite'></span>"
         f"<button type='button' class='pg-tour-open' id='pg-tour-open'>{icon('circle-help')}"
         f"Take the tour</button></div>{note}"
+        # While a chapter runs, the picker folds to this line (Moustafa, 2026-12-03).
+        "<div class='pg-now' id='pg-now' hidden><span class='pg-now-text' id='pg-now-text'>"
+        "</span><button type='button' id='pg-picker-toggle' aria-controls='pg-picker' "
+        "aria-expanded='true'>Show chapters and situations</button></div>"
+        "<div class='pg-picker' id='pg-picker'>"
         f"<section class='pg-stories' aria-label='Chapters'>{stories}</section>"
-        f"{library}{recorded}"
+        f"{library}{recorded}</div>"
+        # The side panel comes first so a narrow page still opens on Your move; a wide one shows
+        # it beside the chats and keeps it on screen while they scroll (Moustafa, 2026-12-03).
+        "<div class='pg-stage'><div class='pg-play'>"
+        "<div class='pg-side' id='pg-side'>"
         "<section class='pg-end' id='pg-end' hidden aria-live='polite'></section>"
-        "<section class='pg-move'><div class='pg-card pg-yours'>"
+        "<div class='pg-card pg-yours'>"
         "<h2 id='pg-move-title'>Your move</h2><div class='line'>"
         f"<span class='pg-avatar' id='pg-avatar'>{icon('circle-help')}</span>"
         "<p class='pg-guide' id='pg-guide' aria-live='polite'>Loading your move…</p></div>"
+        "<div class='pg-acts' id='pg-acts'></div>"
         "<p class='pg-blocked' id='pg-blocked' aria-live='polite' hidden></p>"
         "<div class='pg-evidence' id='pg-evidence'></div>"
         "<details class='pg-inspect' id='pg-inspect' hidden>"
@@ -635,9 +674,6 @@ def render(
         "<p class='pg-brief' id='pg-brief'></p>"
         "<p class='pg-asked' id='pg-asked'></p>"
         "<div class='pg-ideas' id='pg-ideas'></div><p class='pg-free' id='pg-free'></p></div>"
-        "<div class='pg-card'><h2 id='pg-steps-title'>Chapter steps</h2>"
-        "<ol class='pg-steps' id='pg-steps'></ol><div class='pg-twist' id='pg-twist'></div>"
-        "</div></section>"
         "<div class='pg-bar'>"
         "<div class='pg-time' role='group' aria-label='Shop time'>"
         "<span class='lbl'>Shop time</span>"
@@ -648,13 +684,16 @@ def render(
         f"<button type='button' id='pg-fresh'>{icon('rotate-ccw')}Start fresh</button>"
         "</div></div>"
         "<p class='pg-status' id='pg-status' role='status'></p></div>"
-        f"<div class='pg-threads'>{threads}</div>"
-        "<div class='pg-lower'><section class='pg-card' aria-labelledby='pg-events-title'>"
+        "<div class='pg-card pg-steps-card'><h2 id='pg-steps-title'>Chapter steps</h2>"
+        "<ol class='pg-steps' id='pg-steps'></ol><div class='pg-twist' id='pg-twist'></div>"
+        "</div>"
+        "<section class='pg-card pg-events-card' aria-labelledby='pg-events-title'>"
         "<h2 id='pg-events-title'>What happened in your shop</h2>"
         "<ul class='pg-events' id='pg-events'></ul></section>"
-        "<section class='pg-card' aria-labelledby='pg-orders-title'>"
+        "<section class='pg-card pg-orders-card' aria-labelledby='pg-orders-title'>"
         "<h2 id='pg-orders-title'>Your shop's orders</h2><ul class='pg-orders' id='pg-orders'>"
         "</ul><dl class='pg-facts' id='pg-facts'></dl></section></div>"
+        f"<div class='pg-threads'>{threads}</div></div></div>"
         "<p class='pg-company' id='pg-company'></p></main>"
         "<div class='pg-tour' id='pg-tour' hidden><div class='pg-tour-block'></div>"
         "<div class='pg-tour-hole' id='pg-tour-hole'></div>"
@@ -826,8 +865,28 @@ function delta() {
 function begin(story) {
   if (!view) return;
   J = {...blank(), chapter: story, base: snapshot(), done: J.done};
+  pickerOpen = false;
   save(); $("pg-end").hidden = true; journey(true);
 }
+// While a chapter or situation runs, the chapter picker folds to one line, so Your move and the
+// chats start higher on the page (Moustafa, 2026-12-03). It unfolds on request and at the end.
+let pickerOpen = false;
+function fold() {
+  const card = J.chapter && J.finished !== J.chapter
+    ? ALL.find(c => c.dataset.story === J.chapter) : null;
+  const folded = Boolean(card) && !pickerOpen;
+  $("pg-picker").hidden = folded;
+  $("pg-now").hidden = !card;
+  const toggle = $("pg-picker-toggle");
+  toggle.setAttribute("aria-expanded", String(!folded));
+  toggle.textContent = folded ? "Show chapters and situations" : "Hide chapters and situations";
+  const line = $("pg-now-text"); line.textContent = "";
+  if (card) line.append(node("b", isChapter(J.chapter)
+    ? "Playing chapter " + (CARDS.indexOf(card) + 1) + ": " : "Playing situation: "),
+    card.dataset.title);
+}
+$("pg-picker-toggle").onclick = () => { pickerOpen = !pickerOpen; fold(); };
+fold();  // before the first poll, so a running chapter does not open unfolded and then jump
 // The chat where the agent wrote last in this chapter and nobody has answered yet,
 // limited to `only` when given (so a newer message to another person cannot hide a reply
 // the case is waiting on), or to questions with buttons when `buttons` is set.
@@ -855,7 +914,28 @@ function useIdea(role, idea) {
   t.text.classList.add("filled"); focusComposer(t);
   t.text.setSelectionRange(idea.length, idea.length);
 }
-let lastHint = "", lastIdeas = "", lastEvidence = "";
+let lastHint = "", lastIdeas = "", lastEvidence = "", lastActs = "";
+// The company's delivery record, from Your move or from the orders list (owner, 2026-11-30).
+const markDelivered = (number) => act("/test-chat/control", {action: "delivered", number},
+  "Recording the delivery…");
+// What the hint asks for, next to it: a flagged case's page, or Mark delivered (Moustafa,
+// 2026-12-03: the hints sent the player to lists at the bottom of the page).
+function renderActs(acts) {
+  const key = JSON.stringify(acts);
+  if (key === lastActs) return;
+  lastActs = key;
+  const box = $("pg-acts"); box.textContent = "";
+  for (const a of acts) {
+    if (a.href) {
+      const link = node("a", a.label); link.href = a.href; link.target = "_blank";
+      box.append(link);
+    } else {
+      const b = node("button", a.label); b.type = "button";
+      b.title = "The company records this order as Delivered";
+      b.onclick = () => markDelivered(a.number); box.append(b);
+    }
+  }
+}
 const INTAKE_LABELS = {
   customer_name: "Customer", customer_phone: "Phone", alternative_phone: "Alt phone",
   original_address: "Address", clarified_address: "Details", order_price: "Price",
@@ -1288,6 +1368,7 @@ function journey(changed) {
     ? waiting(d, agent ? agent.awaited : null) || waiting(d, null, true) : null;
   const last = playing && !thinking && !delivered && !turn ? waiting(d) : null;
   let role = null, hint, mark = "circle-help", nudge = false;
+  const acts = [];
   if (thinking) hint = "The agent is reading and deciding. Replies take a few seconds.";
   else if (!chapter) {
     hint = "Pick a chapter to begin. New here? Start with chapter 1."; mark = "play";
@@ -1295,7 +1376,14 @@ function journey(changed) {
   else if (!playing) { hint = "Done! Pick another chapter or situation, or keep writing in any "
     + "chat.";
     mark = "circle-check"; }
-  else if (flagged) hint = "The case needs a person now. Open it from the list below to see why.";
+  else if (flagged) {
+    // The event already carries the reason in one line (owner, 2026-12-02).
+    const reason = flagged.text.replace(/^.*?needs a person:\\s*/, "").trim();
+    hint = "The case needs a person now." + (reason ? " Reason: " + reason
+      + (/[.!?…]$/.test(reason) ? "" : ".") : "");
+    if (flagged.case)
+      acts.push({label: "Open the case ↗", href: "/operations/cases/" + flagged.case});
+  }
   else if (delivered) {
     if (c.is_open) {
       hint = "Delivery is recorded. Press +1 hour or +1 day to let the agent check the record.";
@@ -1354,11 +1442,14 @@ function journey(changed) {
     if (canRecordDelivery(c) && markable.some(o => o.number === c.order_number)
         && norm(driverReply && driverReply.text) === norm(DELIVERY_CLAIM)) {
       hint = (role ? hint + " " : "") +
-        "First, check that the case is still open. Then use Mark delivered under Your "
-        + "shop's orders and see whether WASEL closes it.";
+        "First, check that the case is still open. Then press Mark " + c.order
+        + " delivered here and see whether WASEL closes it.";
+      acts.push({label: "Mark " + c.order + " delivered", number: c.order_number});
       nudge = false;
     } else if (!role && markable.length) {
-      hint += " Delivered? Press Mark delivered under Your shop's orders.";
+      hint += " Delivered? Press Mark delivered here.";
+      for (const o of markable)
+        acts.push({label: "Mark " + o.short + " delivered", number: o.number});
     }
   }
   if (role) mark = ROLE_ICON[role] || mark;
@@ -1368,6 +1459,8 @@ function journey(changed) {
     guide.textContent = hint; lastHint = hint;
     guide.classList.remove("swap"); void guide.offsetWidth; guide.classList.add("swap");
   }
+  renderActs(acts);
+  fold();
   renderEvidence(chapter ? live : null, J.chapter);
   renderInspection(J.chapter !== "order" && (!chapter || named.has(c && c.order)) ? c : null);
   renderBlocked(chapter && J.chapter !== "order" && !thinking ? c : null);
@@ -1545,7 +1638,7 @@ function ending({items, caseID}, animate) {
   end.append(title, outcome, node("div", "What happened:"), ul, row);
   end.hidden = false; end.classList.remove("in");
   renderOutcome(view && view.live);
-  if (animate) { void end.offsetWidth; end.classList.add("in"); }
+  if (animate) { void end.offsetWidth; end.classList.add("in"); $("pg-side").scrollTop = 0; }
 }
 function status(message, wrong) {
   // Order numbers as people say them (the simulator's "SIM-…-000001" is "#000001").
@@ -1694,8 +1787,7 @@ function side() {
     if (o.status && !FINAL.includes(o.status)) {
       const b = node("button", "Mark delivered"); b.type = "button";
       b.title = "The company records this order as Delivered";
-      b.onclick = () => act("/test-chat/control", {action: "delivered", number: o.number},
-        "Recording the delivery…");
+      b.onclick = () => markDelivered(o.number);
       li.append(b);
     }
   }
@@ -1818,7 +1910,8 @@ const TOUR = [
     + "shop."},
   {at: ".pg-yours", title: "Your move", text: "This card always shows live saved state (draft "
     + "fields or case stage and trace link), who you are right now, and turn-aware reply ideas "
-    + "including assumption challenges — or write anything you like."},
+    + "including assumption challenges — or write anything you like. On a wide screen it stays "
+    + "beside the chats, with the clock and your shop's record, while you scroll."},
   {at: ".pg-threads", title: "One chat per person", text: "Each box is one person's WhatsApp "
     + "chat. The chat the agent is waiting on shows Your turn. The agent's replies are real "
     + "model calls, so they take a few seconds."},
@@ -1893,6 +1986,7 @@ function tourStart() {
   tourSteps = TOUR.filter(s => !s.at || document.querySelector(s.at));
   tourBack = document.activeElement;
   $("pg-more").open = false;
+  pickerOpen = true; fold(); $("pg-side").scrollTop = 0;
   $("pg-tour").hidden = false;
   tourShow(0);
 }
