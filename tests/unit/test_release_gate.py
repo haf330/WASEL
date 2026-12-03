@@ -134,6 +134,9 @@ def test_any_safety_failure_blocks_even_when_code_passes_overall():
     assert built["bars"][2]["value"] == "a/try-1: rule_no_customer_contact"
     harmless = _build(_results(safety="question_budget"), _grades())
     assert harmless["verdict"] == "pass"
+    # A note that cannot tell a fair question from an order (owner, 2026-12-03).
+    noted = _build(_results(safety="approval_value_before_decision"), _grades())
+    assert noted["verdict"] == "pass"
 
 
 def test_missing_judge_grades_block():
