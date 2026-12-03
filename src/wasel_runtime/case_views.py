@@ -17,6 +17,8 @@ from wasel_core.domain.coordination import (
     CaseTraceEvent,
     CoordinationCase,
     InboundMessage,
+    OutboundMessage,
+    OutboundState,
     ProposalState,
 )
 from wasel_core.failures import REFUSAL_CODES
@@ -670,7 +672,31 @@ def _decision_choices(store, case, pending):
     }
 
 
-def case_views(service, *, case_id=None, unsent=None):
+def _order_read_evidence(trace, messages) -> dict:
+    """Order reads and the last delivered question in the recorded case event order."""
+    sent = {
+        str(m.message_id): m
+        for m in messages
+        if isinstance(m, OutboundMessage) and m.state == OutboundState.SENT
+    }
+    reads, question = None, None
+    for event in trace:
+        data = event.data
+        at = event.recorded_at.astimezone(BEIRUT).strftime("%d %b %H:%M:%S Beirut")
+        if event.kind == "case_tool_done" and data.get("tool") == "read_order":
+            reads = {
+                "at": at,
+                "recorded": "order_read" in data,
+                "details": data.get("order_read"),
+            }
+        elif event.kind == "message_purpose":
+            message = sent.pop(data.get("message_id"), None)
+            if message is not None and data.get("purpose") == "ask":
+                question = {"at": at, "text": message.request.text, "preceding_read": reads}
+    return {"latest_read": reads, "latest_question": question}
+
+
+def case_views(service, *, case_id=None, unsent=None, include_order_reads=False):
     """Return all open summaries, or one saved case including its chronological timeline."""
     if unsent is None:
         unsent = (
@@ -768,6 +794,8 @@ def case_views(service, *, case_id=None, unsent=None):
                 events = _timeline(store, case, roles, trace, proposals, case_deliveries, marks)
                 anchors = dict(zip(map(id, events), event_anchors(events), strict=True))
                 messages = store.case_messages(*key)
+                if include_order_reads:
+                    summary["order_inspection"] = _order_read_evidence(trace, messages)
                 pending = proposals[-1] if proposals and proposals[-1].state == "pending" else None
                 return summary | {
                     "events": events,

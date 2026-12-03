@@ -69,6 +69,11 @@ html:not(.calm) .pg-guide.swap{animation:pg-in .24s var(--ease) both}
 .pg-evidence{padding:9px 12px;border-radius:12px;box-shadow:var(--inset);display:flex;
 flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12.5px}
 .pg-evidence:empty{display:none}
+.pg-inspect{padding:8px 12px;box-shadow:var(--inset);border-radius:12px;font-size:13px}
+.pg-inspect summary{font-weight:750}
+.pg-inspect p,.pg-inspect dl{margin:8px 0;overflow-wrap:anywhere}
+.pg-inspect dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 10px}
+.pg-inspect dd{margin:0;min-width:0}
 .pg-chip{display:inline-flex;align-items:center;gap:.3rem;padding:2px 9px;border-radius:999px;
 background:var(--paper);box-shadow:var(--raised-sm);font-variant-numeric:tabular-nums;
 max-width:100%;overflow-wrap:anywhere}
@@ -625,6 +630,8 @@ def render(
         "<p class='pg-guide' id='pg-guide' aria-live='polite'>Loading your move…</p></div>"
         "<p class='pg-blocked' id='pg-blocked' aria-live='polite' hidden></p>"
         "<div class='pg-evidence' id='pg-evidence'></div>"
+        "<details class='pg-inspect' id='pg-inspect' hidden>"
+        "<summary>Inspect what WASEL read</summary><div id='pg-inspect-body'></div></details>"
         "<p class='pg-brief' id='pg-brief'></p>"
         "<p class='pg-asked' id='pg-asked'></p>"
         "<div class='pg-ideas' id='pg-ideas'></div><p class='pg-free' id='pg-free'></p></div>"
@@ -1191,6 +1198,60 @@ function renderEvidence(live, chapterKey) {
     box.append(a);
   }
 }
+let inspectedCase = "", lastInspection = "";
+function renderInspection(c) {
+  const panel = $("pg-inspect"), body = $("pg-inspect-body");
+  const inspection = c && c.order_inspection;
+  panel.hidden = !inspection;
+  const id = inspection ? c.id : "";
+  if (id !== inspectedCase) { panel.open = false; inspectedCase = id; }
+  const key = JSON.stringify([id, inspection]);
+  if (key === lastInspection) return;
+  lastInspection = key; body.textContent = "";
+  if (!inspection) return;
+  body.append(node("p", c.order + " · Company order evidence"));
+  const labels = {customer_phone: "Customer phone", alternative_phone: "Alternate phone",
+    address: "Delivery address", special_instructions: "Handling instructions"};
+  function showRead(title, read) {
+    body.append(node("strong", title));
+    if (!read) {
+      body.append(node("p", "No order read is recorded in this part of the case."));
+      return;
+    }
+    body.append(node("p", read.at));
+    if (!read.recorded || !read.details) {
+      body.append(node("p", read.recorded ? "The company returned no order details."
+        : "This older read has no saved details snapshot."));
+      return;
+    }
+    for (const [key, source] of [["now", "Company record at the time of the read"],
+        ["first_submitted", "Originally submitted order"]]) {
+      const fields = read.details[key];
+      body.append(node("p", source));
+      if (!fields || !Object.keys(fields).length) {
+        const empty = fields ? "No displayed fields were returned." : "No snapshot saved.";
+        body.append(node("p", empty));
+        continue;
+      }
+      const list = node("dl");
+      for (const [field, label] of Object.entries(labels)) {
+        if (fields[field]) list.append(node("dt", label), node("dd", fields[field]));
+      }
+      body.append(list);
+    }
+  }
+  const question = inspection.latest_question;
+  if (question) {
+    body.append(node("p", "Latest question sent · " + question.at));
+    body.append(node("blockquote", question.text.replace(/^Order SIM-[^\\n]+\\n\\s*/i, "")));
+    showRead("Last order read before that question", question.preceding_read);
+  }
+  if (!question
+      || JSON.stringify(question.preceding_read) !== JSON.stringify(inspection.latest_read))
+    showRead("Latest order read", inspection.latest_read);
+  body.append(node("p", "A recorded read shows what the tool returned. It does not show "
+    + "whether WASEL used those details in the question."));
+}
 function journey(changed) {
   if (!view) return;
   const chapter = J.chapter && CHAPTERS[J.chapter], d = chapter ? delta() : null;
@@ -1307,6 +1368,7 @@ function journey(changed) {
     guide.classList.remove("swap"); void guide.offsetWidth; guide.classList.add("swap");
   }
   renderEvidence(chapter ? live : null, J.chapter);
+  renderInspection(J.chapter !== "order" && (!chapter || named.has(c && c.order)) ? c : null);
   renderBlocked(chapter && J.chapter !== "order" && !thinking ? c : null);
   if (!$("pg-end").hidden) renderOutcome(live);
   const asked = $("pg-asked");

@@ -79,6 +79,10 @@ If WASEL goes quiet because a rule blocked what it tried (for example a repeated
 update), **Your move** says so and links to that row of the case timeline. **Message checks:
 no open issues** covers only WASEL's message rules; a finished chapter's result starts with
 what the case's records show (such as the company step it closed on, or the handoff reason).
+Open **Inspect what WASEL read** under **Your move** to see the saved phone, address, and
+handling details returned by an order read. It shows the recorded read before the latest
+question the agent sent and any newer read. Cases created before this feature may only have
+an older trace entry without the details snapshot.
 In **A late parcel**, while WASEL waits on the driver's first reply, **Simulate driver reply**
 sends one scripted driver update: the customer can receive tomorrow 5 pm to 8 pm, but only at
 an office in another area, and the driver asks for the branch manager's approval of the new

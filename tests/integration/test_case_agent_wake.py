@@ -695,6 +695,10 @@ def test_reading_the_order_gives_its_details_now_and_as_submitted(h):
     assert result["details"]["now"]["customer_phone"] == "03 222333"
     assert result["details"]["first_submitted"]["customer_phone"] == "03 222333"
     assert result["steps"]
+    event = next(e for e in h.trace("case_tool_done") if e["tool"] == "read_order")
+    assert event["order_read"]["now"]["customer_phone"] == "03 222333"
+    assert event["order_read"]["first_submitted"]["customer_phone"] == "03 222333"
+    assert "customer_name" not in event["order_read"]["now"]
 
 
 # Step 6 (owner, 2026-11-29): code's screen and the second reader before every send.

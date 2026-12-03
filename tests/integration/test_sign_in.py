@@ -920,6 +920,7 @@ function makeEl(tag, opts = {}) {
 const byId = {};
 for (const id of [
   "pg-end", "pg-avatar", "pg-guide", "pg-evidence", "pg-asked", "pg-ideas", "pg-brief",
+  "pg-inspect", "pg-inspect-body",
   "pg-free", "pg-steps", "pg-steps-title", "pg-twist", "pg-more", "pg-more-label", "pg-score",
   "pg-clock", "pg-events", "pg-orders", "pg-facts", "pg-company", "pg-status", "pg-run",
   "pg-fresh", "pg-surprise", "pg-tour", "pg-tour-open", "pg-tour-skip", "pg-tour-back",
@@ -1033,6 +1034,9 @@ async function openPage() {
         text: c.textContent,
         href: c.href || "",
       })),
+      inspection: byId["pg-inspect"].hidden ? null
+        : byId["pg-inspect-body"].children.flatMap(el =>
+          [el.textContent, ...el.children.map(child => child.textContent)]),
       asked: byId["pg-asked"].textContent,
       ideas: byId["pg-ideas"].children
         .filter(c => c.className === "idea")
@@ -1562,6 +1566,105 @@ def test_live_state_exposes_intake_draft_and_case_evidence(company_service):
 
     row = case_views(service, case_id=case.case_id)
     assert row["blocked"]["anchor"] == anchor
+
+
+def test_playground_inspection_distinguishes_reads_before_and_after_a_question(hosted, tmp_path):
+    import asyncio
+    from dataclasses import replace
+
+    from wasel_core.coordination.messages import CaseMessenger
+    from wasel_core.domain.coordination import CoordinationCase
+    from wasel_core.domain.messaging import MessageRecipient
+    from wasel_core.memory.coordination import SQLiteCoordinationStore
+
+    service, client = hosted
+    c, other = client(), client()
+    _sign_in(c, "grader", GRADER_PASSWORD)
+    _sign_in(other, "grader", GRADER_PASSWORD)
+    sessions = access.Sessions(service.settings.service.sign_in, ENV)
+    viewer, other_viewer = [sessions.read(s.cookies[access.COOKIE]) for s in (c, other)]
+    shop = playground.shop(service, viewer.shop)
+    other_shop = playground.shop(service, other_viewer.shop)
+    path = "/test-chat/state"
+    initial = c.get(path, params={"sender": shop.owner}).json()
+    page = c.get("/operations/playground").text
+    assert "<summary>Inspect what WASEL read</summary>" in page
+    started = c.post(
+        "/test-chat/control",
+        headers={
+            "Origin": f"https://{HOST}",
+            "X-Wasel-Token": _token(c.get("/operations/playground")),
+        },
+        json={"action": "scenario", "name": "late"},
+    ).json()
+    store = SQLiteCoordinationStore(service.database)
+    now = service.clock()
+    case, _ = store.open_case(
+        CoordinationCase(
+            merchant_id=shop.merchant_id,
+            company_order_number=started["number"],
+            trigger="delay",
+            trigger_reference=started["number"],
+            opened_at=now,
+        )
+    )
+    key = (shop.merchant_id, case.case_id)
+    thread = store.thread_for(
+        MessageRecipient(channel="whatsapp", recipient_reference=shop.owner), at=now
+    )
+    store.add_participant(*key, thread.thread_id, "merchant", at=now)
+    empty = c.get(path, params={"sender": shop.owner}).json()
+    assert empty["live"]["case"]["order_inspection"]["latest_read"] is None
+    store.trace(case, "case_tool_done", now, tool="read_order", result="old truncated result")
+    older = c.get(path, params={"sender": shop.owner}).json()
+    assert older["live"]["case"]["order_inspection"]["latest_read"]["recorded"] is False
+
+    store.trace(
+        case,
+        "case_tool_done",
+        now,
+        tool="read_order",
+        order_read={"now": {"customer_phone": "03 111 111"}},
+    )
+    messenger = CaseMessenger(store, service.messaging, clock=service.clock)
+    sent = asyncio.run(
+        messenger.send(thread.thread_id, (key,), "Can the customer answer today?", dedupe_key="ask")
+    )
+    assert sent.state == "sent"
+    store.trace(case, "message_purpose", now, purpose="ask", message_id=str(sent.message_id))
+    store.trace(
+        case,
+        "case_tool_done",
+        now,
+        tool="read_order",
+        order_read={
+            "now": {"customer_phone": "03 222 222"},
+            "first_submitted": {"customer_phone": "03 111 111"},
+        },
+    )
+    view = c.get(path, params={"sender": shop.owner}).json()
+    inspection = view["live"]["case"]["order_inspection"]
+    question = inspection["latest_question"]
+    assert question["text"].endswith("Can the customer answer today?")
+    assert question["preceding_read"]["details"]["now"]["customer_phone"] == "03 111 111"
+    assert inspection["latest_read"]["details"]["now"]["customer_phone"] == "03 222 222"
+    foreign = other.get(path, params={"sender": other_shop.owner, "shop": shop.merchant_id}).json()
+    assert foreign["live"]["case"] is None
+    reused = client()
+    later = (now + timedelta(minutes=1)).isoformat()
+    reused.cookies.set(access.COOKIE, sessions.issue(replace(viewer, since=later, sim_since=None)))
+    earlier_case = reused.get(path, params={"sender": shop.owner}).json()["live"]["case"]
+    assert earlier_case["order_inspection"] is None
+
+    (none_yet, legacy, presented) = _run_playground_script(
+        shop, [initial, empty, older, view], tmp_path, chapter="late"
+    )
+    assert "No order read is recorded in this part of the case." in none_yet["inspection"]
+    assert "This older read has no saved details snapshot." in legacy["inspection"]
+    labels = presented["inspection"]
+    before = labels.index("Last order read before that question")
+    after = labels.index("Latest order read")
+    assert "03 111 111" in labels[before:after] and "03 222 222" in labels[after:]
 
 
 def test_order_chapter_reply_ideas_adapt_per_turn_and_never_repeat(company_service, tmp_path):

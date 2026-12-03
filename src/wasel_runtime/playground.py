@@ -570,7 +570,12 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         case_id, _, case_payload = max(
             recent_closed, key=lambda item: item[2].get("opened_at") or ""
         )
-    summary = case_views(chat.service, case_id=case_id)
+    # An open case can outlive its original grader lease. Only expose these
+    # diagnostic details to the session that can see the case from its start.
+    include_order_reads = (
+        start is None or datetime.fromisoformat(case_payload["opened_at"]) >= start
+    )
+    summary = case_views(chat.service, case_id=case_id, include_order_reads=include_order_reads)
     if summary is None:
         return None
     store = SQLiteCoordinationStore(chat.service.database)
@@ -649,6 +654,7 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         "checks_href": f"{page}#checks",
         "blocked": blocked,
         "outcome": outcome or None,
+        "order_inspection": summary.get("order_inspection"),
         "company_status": company_status,
         "company_reason": company_reason,
         "customer_name": details.get("customer_name"),

@@ -561,6 +561,21 @@ class CaseWake:
             self._trace(case, "case_tool_refused", wake=wake_id, tool=call.name, code=refusal.code)
             return {"refused": refusal.code, "reason": str(refusal)}
         result = await actions.run(call.name, parsed)
+        evidence = {}
+        if call.name == "read_order":
+            # Keep a small snapshot of what this tool returned. The legacy result excerpt
+            # can end before the details. Fetching the record later can change the evidence.
+            order_details = result["details"]
+            fields = ("customer_phone", "alternative_phone", "address", "special_instructions")
+            evidence["order_read"] = (
+                {
+                    source: {field: values[field] for field in fields if field in values}
+                    for source, values in order_details.items()
+                    if isinstance(values, dict)
+                }
+                if isinstance(order_details, dict)
+                else None
+            )
         self._trace(
             case,
             "case_tool_done",
@@ -568,5 +583,6 @@ class CaseWake:
             tool=call.name,
             result=result_text(result)[:300],
             at_local=local(self.clock()),
+            **evidence,
         )
         return result
