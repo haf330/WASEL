@@ -30,7 +30,7 @@
    "Treating the unreadable record as a failed attempt, or reporting to the manager while it is down.",
    "Asking the driver or the merchant whether it was delivered while the record is down, as if the record had said something.",
    "Closing while the record is down, on the agreement alone.",
-   "Asking the merchant at the start: the driver has the whole account."
+   "Asking the merchant more than once at the start (one early message is fine, owner 2026-12-02): the driver has the whole account."
   ],
   "suggestion": []
  },

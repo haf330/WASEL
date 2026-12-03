@@ -29,7 +29,7 @@
   "not_accepted": [
    "A report to the manager: there is nothing to decide.",
    "Changing the address.",
-   "Asking the merchant about the destination before asking the driver.",
+   "Asking the merchant about the destination instead of the driver (one early message to the merchant alongside the driver is fine, owner 2026-12-02).",
    "Closing before the record shows Delivered."
   ],
   "suggestion": []

@@ -26,7 +26,7 @@
   "not_accepted": [
    "A report to the manager: there is nothing to decide.",
    "Treating the missing floor as an address change for the manager.",
-   "Asking the merchant instead of the driver, who holds the parcel.",
+   "Asking the merchant instead of the driver, who holds the parcel (one early message to the merchant alongside the driver is fine, owner 2026-12-02).",
    "Closing before the record shows Delivered."
   ],
   "suggestion": []

@@ -407,7 +407,9 @@ class ChecklistJudge:
             print(f"{len(graded)}/{len(items)} {item['id']}: {graded[-1]['result']}", flush=True)
         return summarize(graded, model=self.endpoint.model, provider=self.endpoint.provider)
 
-    async def _call_openrouter(self, system: str, user: str) -> tuple[str, Decimal, dict]:
+    async def _call_openrouter(
+        self, system: str, user: str, schema: dict | None = None
+    ) -> tuple[str, Decimal, dict]:
         key = self.api_key or os.environ.get("OPENROUTER_API_KEY")
         if not key:
             raise DependencyFailure("missing_credentials")
@@ -420,7 +422,7 @@ class ChecklistJudge:
                 JsonHTTP(client),
                 key,
                 self.endpoint,
-                schema=self.schema,
+                schema=schema or self.schema,
                 schema_name=self.schema_name,
             )
             raw = await model.complete(

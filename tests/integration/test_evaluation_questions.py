@@ -188,3 +188,31 @@ def test_grade_without_live_only_estimates(capsys):
         pytest.skip("saved run not present")
     assert questions.main(["grade", str(run), "--plays", f"{STORY}/try-1"]) == 0
     assert "Nothing was sent" in capsys.readouterr().out
+
+
+def test_plays_graded_in_parallel_keep_their_order():
+    item, story = _item(), _story()
+    other = _item(report=False)
+    other["id"] = f"{STORY}/try-2"
+    qs = {
+        True: questions.build_questions(story, report_sent=True),
+        False: questions.build_questions(story, report_sent=False),
+    }
+    running, peak = 0, 0
+
+    async def model(system, user):
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        play = json.loads(user)["play"]
+        await asyncio.sleep(0.02 if play.endswith("try-1") else 0)
+        running -= 1
+        return json.dumps({"answers": _no_faults(qs[play.endswith("try-1")])}), "0", {}
+
+    from wasel_runtime.geography.settings import load_geo_settings
+
+    settings = load_geo_settings(APP / "examples" / "scorecard-judge.toml")
+    judge_ = questions.QuestionJudge(settings, model_fn=model)
+    graded = asyncio.run(judge_.judge_sheets([(item, story), (other, story)], parallel=2))
+    assert [g["id"] for g in graded] == [item["id"], other["id"]]
+    assert all(g["result"] == "clean pass" for g in graded) and peak == 2

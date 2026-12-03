@@ -265,7 +265,7 @@ passes only when the code checks and the judge both pass.
 - `sheets <run> --plays ... --output <folder>` writes one Markdown sheet per play (answer box,
   conversation, questions with `Answer:` and `Time and quote:` lines) for a person to fill in;
   `score <folder>` reads filled sheets (`NN-*.md`) and lists each result and unanswered questions.
-- `grade <run> --plays ... [--repeat N] --live` makes paid calls with the checklist judge's
+- `grade <run> --plays ... [--repeat N] [--parallel N] --live` (default 11 plays at once) makes paid calls with the checklist judge's
   settings, one per play and pass, using `question_prompt.md` and a schema that lists exactly this
   play's question ids; every question must be answered once (a broken answer is retried once).
   Writes `question_grades.json` (and `question_grades-N.json` for later passes). Without `--live`

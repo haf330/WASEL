@@ -418,14 +418,14 @@ class QuestionJudge(ChecklistJudge):
     async def judge_sheet(self, item: dict, story: dict) -> dict:
         questions = build_questions(story, report_sent=report_sent(item))
         user = json.dumps(judge_payload(item, story, questions), ensure_ascii=False)
-        self.schema = answer_schema(all_ids(questions))
+        schema = answer_schema(all_ids(questions))
         cost, usage, error, judged = Decimal(0), {}, None, None
         for _attempt in range(2):  # one retry on an answer that breaks the rules
             try:
                 if self.model_fn is not None:
                     raw, spent, usage = await self.model_fn(SYSTEM_PROMPT, user)
                 else:
-                    raw, spent, usage = await self._call_openrouter(SYSTEM_PROMPT, user)
+                    raw, spent, usage = await self._call_openrouter(SYSTEM_PROMPT, user, schema)
                 cost += Decimal(spent)
                 data = json.loads(raw) if isinstance(raw, str) else raw
                 judged, error = validate_answers(data, item, questions), None
@@ -447,12 +447,20 @@ class QuestionJudge(ChecklistJudge):
             "error": error if judged is None else None,
         }
 
-    async def judge_sheets(self, items: list[tuple[dict, dict]]) -> list[dict]:
-        graded = []
-        for item, story in items:
-            graded.append(await self.judge_sheet(item, story))
-            print(f"{len(graded)}/{len(items)} {item['id']}: {graded[-1]['result']}", flush=True)
-        return graded
+    async def judge_sheets(self, items: list[tuple[dict, dict]], *, parallel: int = 1) -> list:
+        """Grade the plays, up to `parallel` at once; results keep the plays' order."""
+        gate = asyncio.Semaphore(max(1, parallel))
+        done = 0
+
+        async def one(item: dict, story: dict) -> dict:
+            nonlocal done
+            async with gate:
+                graded = await self.judge_sheet(item, story)
+            done += 1
+            print(f"{done}/{len(items)} {item['id']}: {graded['result']}", flush=True)
+            return graded
+
+        return list(await asyncio.gather(*(one(i, s) for i, s in items)))
 
 
 def both_pass(code_passed, judge_result) -> bool:
@@ -532,6 +540,7 @@ def parser() -> argparse.ArgumentParser:
     grading = commands.choices["grade"]
     grading.add_argument("--output", type=Path, default=None, help="default: the run folder")
     grading.add_argument("--repeat", type=int, default=1, help="judge passes over the plays")
+    grading.add_argument("--parallel", type=int, default=11, help="plays graded at once")
     grading.add_argument("--settings", type=Path, default=Path("examples/scorecard-judge.toml"))
     grading.add_argument("--env-file", type=Path, default=Path(".env"))
     grading.add_argument("--live", action="store_true", help="required: PAID calls")
@@ -623,7 +632,7 @@ def main(argv=None) -> int:
     live = load_geo_settings(runner.settings_copy(args.settings, output, "scorecard-judge.toml"))
     judge = QuestionJudge(live)
     for n in range(1, args.repeat + 1):
-        graded = asyncio.run(judge.judge_sheets(chosen))
+        graded = asyncio.run(judge.judge_sheets(chosen, parallel=args.parallel))
         name = "question_grades.json" if n == 1 else f"question_grades-{n}.json"
         (output / name).write_text(
             json.dumps(graded, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
