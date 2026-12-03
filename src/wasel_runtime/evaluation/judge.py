@@ -180,6 +180,43 @@ def company_events(try_folder: Path | None) -> list[dict]:
     return [{"who": "Company record"} | event for event in events]
 
 
+WASEL_INTERNAL = "WASEL (internal, not sent)"
+
+
+def wasel_events(try_folder: Path | None) -> list[dict]:
+    """What WASEL read and noted, from the try's case trace (read-only): each read of the order
+    record, each failed company-record read, and each note it wrote for itself. Shown so a grader
+    can tell what WASEL knew; none of these is a message anyone received (2026-12-03)."""
+    path = try_folder / "application.sqlite3" if try_folder else None
+    if path is None or not path.is_file():
+        return []
+    events = []
+    with _read_only(path) as con:
+        try:
+            rows = con.execute(
+                "SELECT payload FROM coordination_trace ORDER BY sequence"
+            ).fetchall()
+        except sqlite3.OperationalError:
+            return []
+    for (payload,) in rows:
+        entry = json.loads(payload)
+        kind, data = entry.get("kind"), entry.get("data") or {}
+        at = entry.get("recorded_at") or ""
+        if kind == "case_tool_done" and data.get("tool") == "read_order":
+            text = (
+                "Read the order record: its steps, and the order details now and as first "
+                "submitted."
+            )
+        elif kind == "wake_failed" and data.get("code") == "company_read_failed":
+            text = f"Could not read the company record (attempt {data.get('attempt')})."
+        elif kind == "note_written" and data.get("text"):
+            text = "Own note: " + str(data["text"])
+        else:
+            continue
+        events.append({"at": at, "who": WASEL_INTERNAL, "text": text})
+    return events
+
+
 def who_label(who: str) -> str:
     """`To Parcel holder` as `To Driver`: the transcript's role names in plain words, so a
     label is never mistaken for WASEL's own wording (F11 marks "parcel holder" in a message)."""
@@ -222,7 +259,10 @@ def play_item(story: dict, number: int, graded_try: dict, try_folder: Path | Non
                 {k: c.get(k) for k in ("check", "passed", "detail")}
                 for c in graded_try.get("checks") or []
             ],
-            "timeline": timeline(summary.get("transcript") or [], company_events(try_folder)),
+            "timeline": timeline(
+                summary.get("transcript") or [],
+                company_events(try_folder) + wasel_events(try_folder),
+            ),
         },
     }
 

@@ -39,6 +39,7 @@ from wasel_runtime.evaluation import runner
 from wasel_runtime.evaluation.judge import (
     BYTES_PER_TOKEN,
     PASSING,
+    WASEL_INTERNAL,
     ChecklistJudge,
     compare,
     evidence_text,
@@ -48,7 +49,7 @@ from wasel_runtime.evaluation.judge import (
 )
 from wasel_runtime.geography.settings import load_geo_settings
 
-QUESTIONS_VERSION = "2026-12-03-approved"
+QUESTIONS_VERSION = "2026-12-03-r2"
 
 # Style questions: scores only, never fail a play (the checklist's S items).
 STYLE = (
@@ -193,6 +194,10 @@ def answer_box(story: dict) -> list[str]:
     lines.append(f"- **True cause:** {_clean(sheet.get('true_cause'))}")
     for wrong in sheet.get("wrong_causes") or []:
         lines.append(f"- **Wrong cause:** {_clean(wrong)}")
+    now, first = sheet.get("current") or {}, sheet.get("submitted") or {}
+    changed = {k: (first.get(k), v) for k, v in now.items() if first.get(k) not in (None, v)}
+    for key, (was, is_) in changed.items():
+        lines.append(f"- **Order record ({key}):** now {is_}; first submitted {was}")
     for ending in bench.get("accepted_endings") or []:
         lines.append(f"- **Accepted ending:** {ending.get('ending')} — {_clean(ending.get('why'))}")
     for suggestion in bench.get("suggestion") or []:
@@ -214,7 +219,10 @@ def render_sheet(item: dict, story: dict) -> str:
         f"# {item['id']}",
         "",
         f"Question sheet {QUESTIONS_VERSION}. Answer every question **yes** or **no**. A fault "
-        "needs the message time and the exact words. No quote, no fault. Unsure means no fault.",
+        "needs the message time and the exact words. No quote, no fault. Unsure means no fault. "
+        f'Lines from "{WASEL_INTERNAL}" show what WASEL read and noted; nobody received them. A '
+        "fact counts as learned when WASEL's messages or notes show it, or, for a fact the order "
+        "record holds, when WASEL read the record. The same facts in other words count.",
         "",
         "## Answer box",
         "",
@@ -511,7 +519,9 @@ def consistency(first: list[dict], second: list[dict]) -> dict:
         "identical": sum(not r["differing_answers"] for r in rows),
         "same_result": sum(r["same_result"] for r in rows),
         "rows": rows,
-        "consistent": bool(rows) and all(not r["differing_answers"] for r in rows),
+        # Owner, 2026-12-03: the same pass or fail on every play (the model route has no
+        # sampling setting, so single style answers may still differ).
+        "consistent": bool(rows) and all(r["same_result"] for r in rows),
     }
 
 

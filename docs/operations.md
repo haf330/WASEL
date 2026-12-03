@@ -260,7 +260,12 @@ style questions (S1-S9) and an unfair-play question follow; style answers never 
 Code checks keep the ending, safety, contacts, approval order and closing step, and the questions
 do not repeat them. A fault answer counts only with a time and an exact quote found in the play;
 unsure means no fault. The judge part fails when any question marks a fault; under EV21 a play
-passes only when the code checks and the judge both pass.
+passes only when the code checks and the judge both pass. The conversation also shows, marked
+"WASEL (internal, not sent)", each read of the order record (with its details now and as first
+submitted), each failed company read and WASEL's own notes, read from the try's coordination
+trace; a fact counts as learned when a message or a note shows it, but questions about what WASEL
+wrote look at its messages only. The same facts in other words count, and the judge's answer must
+match its reason (sheet version `2026-12-03-r2`).
 
 - `sheets <run> --plays ... --output <folder>` writes one Markdown sheet per play (answer box,
   conversation, questions with `Answer:` and `Time and quote:` lines) for a person to fill in;
@@ -272,7 +277,8 @@ passes only when the code checks and the judge both pass.
   it prints an upper-bound cost.
 - `compare --human <folder> --judge <question_grades.json>` applies EV11's bar (at least 15 plays,
   at least 90% agreement on pass or fail, at most one play the person failed passed);
-  `consistency <a.json> <b.json>` lists answers that differ between two passes over the same plays.
+  `consistency <a.json> <b.json>` lists answers that differ between two passes over the same plays;
+  the passes are consistent when every play gets the same pass or fail result in both.
 
 Like the checklist judge, the question sheet does not change the release gate yet.
 

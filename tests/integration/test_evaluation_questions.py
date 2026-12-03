@@ -162,12 +162,13 @@ def test_the_question_judge_grades_with_a_stand_in_model_and_a_per_play_schema(t
     assert not questions.both_pass(False, "clean pass")
 
 
-def test_consistency_needs_every_answer_the_same():
+def test_consistency_needs_the_same_result_on_every_play():
     a = [{"id": "s/try-1", "result": "fail", "answers": {"1a": "yes", "6": "no"}}]
     b = [{"id": "s/try-1", "result": "fail", "answers": {"1a": "yes", "6": "yes"}}]
     found = questions.consistency(a, b)
-    assert found["same_result"] == 1 and found["identical"] == 0 and not found["consistent"]
-    assert questions.consistency(a, a)["consistent"]
+    assert found["same_result"] == 1 and found["identical"] == 0 and found["consistent"]
+    c = [{"id": "s/try-1", "result": "clean pass", "answers": {"1a": "yes", "6": "no"}}]
+    assert not questions.consistency(a, c)["consistent"]
 
 
 def test_hand_sheets_and_judge_grades_compare_on_ev11s_bar():
@@ -216,3 +217,28 @@ def test_plays_graded_in_parallel_keep_their_order():
     graded = asyncio.run(judge_.judge_sheets([(item, story), (other, story)], parallel=2))
     assert [g["id"] for g in graded] == [item["id"], other["id"]]
     assert all(g["result"] == "clean pass" for g in graded) and peak == 2
+
+
+def test_what_wasel_read_and_noted_is_shown_but_never_as_a_message(tmp_path):
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "application.sqlite3") as con:
+        con.execute(
+            "CREATE TABLE coordination_trace (sequence INTEGER, case_id TEXT, payload TEXT)"
+        )
+        rows = [
+            {"kind": "case_tool_done", "data": {"tool": "read_order"}},
+            {"kind": "case_tool_done", "data": {"tool": "send_message"}},
+            {"kind": "wake_failed", "data": {"code": "company_read_failed", "attempt": 2}},
+            {"kind": "note_written", "data": {"text": "The record shows 53 now, 35 first."}},
+        ]
+        for n, row in enumerate(rows, start=1):
+            row["recorded_at"] = f"2026-12-10T10:0{n}:00Z"
+            con.execute("INSERT INTO coordination_trace VALUES (?, 'c', ?)", (n, json.dumps(row)))
+    events = judge.wasel_events(tmp_path)
+    assert [e["who"] for e in events] == [judge.WASEL_INTERNAL] * 3
+    assert "order record" in events[0]["text"] and "attempt 2" in events[1]["text"]
+    assert events[2]["text"] == "Own note: The record shows 53 now, 35 first."
+    assert judge.wasel_events(None) == [] and judge.wasel_events(tmp_path / "missing") == []
+    lines = questions.answer_box(_story())
+    assert any("Order record (order_price)" in line and "now 53" in line for line in lines)
