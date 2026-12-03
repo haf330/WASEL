@@ -1,0 +1,8 @@
+# Secret scan settings (release pipeline, 2026-12-03): gitleaks' default rules, plus the
+# invented values the tests use on purpose ("invented-...-0001"), which are not secrets.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Invented test values"
+regexes = ['''invented-[a-z]+(-[a-z]+)*-\d{4}''']

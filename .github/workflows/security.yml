@@ -1,0 +1,40 @@
+name: Security scan
+
+# Every push (owner, 2026-12-03): known vulnerabilities in the locked dependencies, and secrets
+# committed anywhere in the history. The release workflow requires this to pass on its commit.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          version: '0.11.24'
+          enable-cache: false
+      - name: Audit the locked runtime dependencies (pip-audit)
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt -o "${RUNNER_TEMP}/requirements.txt"
+          uvx pip-audit@2.9.0 -r "${RUNNER_TEMP}/requirements.txt" --disable-pip --require-hashes
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan every commit for secrets (gitleaks; settings in .gitleaks.toml)
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner
