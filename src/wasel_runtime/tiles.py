@@ -114,3 +114,135 @@ def tile(
         + (f"<p class='sp-state'>{status(state, word)}</p>" if state else "")
         + "</figure>"
     )  # fmt: skip
+
+
+# The shared page layout's headline row (operations monitoring plan step 2; owner, 2026-12-03):
+# at most four numbers, each with its target, a comparison and a seven-point sparkline, each
+# linking to what is behind it and explained by the metric registry's "?".
+
+HEADLINE_STYLE = """
+.hl-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 22px}
+.hl-row:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.hl-card{margin:0;padding:14px 16px;background:var(--paper);border-radius:var(--radius);
+ box-shadow:var(--raised);display:flex;flex-direction:column;gap:5px;min-width:0}
+.hl-card figcaption{font-size:12px;letter-spacing:.08em;text-transform:uppercase;
+ color:var(--label);font-weight:700;display:flex;align-items:center;gap:2px}
+.hl-line{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.hl-card .sp-num{color:var(--ink);text-decoration:none;white-space:nowrap}
+.hl-card a.sp-num:hover,.hl-card a.sp-num:focus-visible{text-decoration:underline}
+.hl-card.few .sp-num,.hl-card.none .sp-num{font-size:20px;color:var(--muted);padding:7px 0}
+.hl-spark{flex:none;width:92px;height:30px}
+.hl-spark polyline{fill:none;stroke:var(--primary);stroke-width:2.5;stroke-linejoin:round}
+.hl-spark circle{fill:var(--accent)}
+.hl-card p{margin:0;font-size:13px;color:var(--muted)}
+.hl-card p.hl-vs{color:var(--ink);font-weight:600}
+.hl-card p.sp-state{margin-top:auto;padding-top:4px;font-size:14px;font-weight:700;
+ color:var(--ink);display:flex;align-items:center;gap:7px}
+.hl-card.met .sp-state{color:var(--green)}
+.hl-card.missed .sp-state,.hl-card.risk .sp-state{color:var(--amber)}
+.hl-card.met .sp-bar>span{background:var(--green)}
+.hl-card.missed .sp-bar>span,.hl-card.risk .sp-bar>span{background:var(--amber)}
+.hl-more{font-size:13px;font-weight:700}
+@media(max-width:1250px){.hl-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.hl-row{gap:12px}
+ .hl-card{box-shadow:var(--raised-sm);padding:12px}.hl-card .sp-num{font-size:26px}
+ .hl-spark{width:64px}}
+@media(max-width:420px){.hl-row,.hl-row:has(>:nth-child(2):last-child){grid-template-columns:1fr}}
+"""
+
+
+def spark(values: list[float | None] | None) -> str:
+    """Seven small points (or however many), oldest first; nothing when there is no value."""
+    found = [(n, v) for n, v in enumerate(values or []) if v is not None]
+    if len(found) < 2:
+        return ""
+    low = min(v for _, v in found)
+    high = max(v for _, v in found)
+    spread = (high - low) or 1
+    width, height = 92, 30
+    step = (width - 8) / max(len(values) - 1, 1)
+    points = [(4 + step * n, height - 5 - (height - 10) * (v - low) / spread) for n, v in found]
+    line = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+    x, y = points[-1]
+    return (
+        f"<svg class='hl-spark' viewBox='0 0 {width} {height}' aria-hidden='true'>"
+        f"<polyline points='{line}'/><circle cx='{x:.1f}' cy='{y:.1f}' r='3.5'/></svg>"
+    )
+
+
+def compare(now: float | None, before: float | None, words: str, *, kind: str = "share") -> str:
+    """The change against an earlier period or release, with an arrow and in words. The arrow
+    only says up or down: whether that is good is said by the status word, not by colour."""
+    if now is None or before is None:
+        return f"No figure for {words} to compare"
+    change = now - before
+    if kind == "share":
+        size = round(100 * abs(change))
+        amount = f"{size} pts" if size else "no change"
+    elif kind == "usd":
+        amount = f"${abs(change):.2f}" if round(abs(change), 2) else "no change"
+    elif kind == "seconds":
+        amount = f"{abs(change):.1f} s" if round(abs(change), 1) else "no change"
+    elif kind == "hours":
+        amount = f"{abs(change):.1f} h" if round(abs(change), 1) else "no change"
+    else:
+        amount = f"{abs(change):g}" if change else "no change"
+    if amount == "no change":
+        return f"■ no change vs {words}"
+    arrow = "▲" if change > 0 else "▼"
+    return f"{arrow} {amount} vs {words}"
+
+
+def stat(
+    title: str,
+    shown: str,
+    *,
+    unit: str = "",
+    help_html: str = "",
+    href: str = "",
+    link_text: str = "",
+    state: str = "",
+    word: str = "",
+    target: str = "",
+    versus: str = "",
+    sparkline: list[float | None] | None = None,
+    fill: float | None = None,
+    aim: float | None = None,
+    sub: str = "",
+) -> str:
+    """One headline number: its name and "?", the number (a link to what is behind it), a
+    sparkline, a bullet bar against the target, the comparison, the target in words and a
+    status word. Status colour appears only when the number meets or misses its target."""
+    number = f"{_t(shown)}" + (f"<small>{_t(unit)}</small>" if unit else "")
+    label = link_text or f"See what is behind {title}"
+    shown_html = (
+        f"<a class='sp-num' href='{_t(href)}' aria-label='{_t(shown)} {_t(unit)}: {_t(label)}'>"
+        f"{number}</a>"
+        if href
+        else f"<div class='sp-num'>{number}</div>"
+    )
+    bar = ""
+    if fill is not None or aim is not None:
+        clip = lambda v: f"{100 * min(max(v, 0), 1):.1f}%"  # noqa: E731
+        bar = (
+            "<div class='sp-bar' aria-hidden='true'>"
+            + (f"<span style='width:{clip(fill)}'></span>" if fill else "")
+            + (f"<i class='aim' style='left:{clip(aim)}'></i>" if aim is not None else "")
+            + "</div>"
+        )
+    return (
+        f"<figure class='hl-card {state}'><figcaption>{_t(title)}{help_html}</figcaption>"
+        f"<div class='hl-line'>{shown_html}{spark(sparkline)}</div>{bar}"
+        + (f"<p>{_t(sub)}</p>" if sub else "")
+        + (f"<p class='hl-vs'>{_t(versus)}</p>" if versus else "")
+        + (f"<p>Target: {_t(target)}</p>" if target else "")
+        + (f"<p class='sp-state'>{status(state, word)}</p>" if state else "")
+        + "</figure>"
+    )
+
+
+def headline(cards: list[str]) -> str:
+    """The headline row: at most four numbers."""
+    if len(cards) > 4:
+        raise ValueError("a headline row holds at most four numbers")
+    return f"<div class='hl-row'>{''.join(cards)}</div>"

@@ -53,9 +53,13 @@ pretend company:
    again tomorrow morning." Replies take up to a minute. The state panel counts only the
    cases of the person you are writing as.
 3. Open <http://127.0.0.1:8780/operations> to follow the case, step in, or rate messages. The
-   menu has one page per evaluation space: **1 Testing** (test stories by version),
-   **2 Production agent** (real cases of a released version) and **3 Service health** (up,
-   fast, affordable).
+   menu groups the pages by the question they answer: **Overview** (what needs a person now),
+   **Outcomes** and **Agent quality** (real cases of a released version), **Service health**
+   (up, fast, affordable), **Testing and releases** (test stories and the release gate) and
+   **Weekly review** (what went wrong this week and which tuning stories to add). Each number
+   has a "?" with its definition (`wasel_runtime.metrics`). Agent quality also shows a judge
+   sample of closed cases, graded by the release judge within USD 1 a week
+   (`python -m wasel_runtime.case_sample`, paid only with `--live`).
 
 Checked on 2026-11-24: the order above and a three-message delay case cost about USD 0.01.
 Data, usage records and logs stay in `data/demo/`, so the test chat's spending line shows only
@@ -375,7 +379,8 @@ The temporary environment can be recreated with `uv sync --locked` if removed.
 - [docs/hosting.md](docs/hosting.md): the hosted grader playground on an Azure VM, the
   one-command update, and why it uses one VM, SQLite and one service for now.
 - [docs/operations.md](docs/operations.md): storage, the simulator, tracing, the scorecard,
-  the three evaluation pages, monitoring, versions and releases, staff actions and ratings.
+  the pages by question and the metric registry, the judge sample, monitoring and alerts,
+  versions and releases, staff actions and ratings.
 - [docs/contracts.md](docs/contracts.md): the company-facing contracts and record examples.
 - [docs/history.md](docs/history.md): how each part was built, newest first.
 - Course: [docs/report.md](docs/report.md) (technical report, draft),

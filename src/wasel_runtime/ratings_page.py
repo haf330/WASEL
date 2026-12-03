@@ -93,7 +93,14 @@ def page(view: dict, base_style: str) -> str:
         "beyond chance: 1 is perfect, 0 is no better than chance. Under 5 pairs is too few to "
         "judge. The grader runs on rated real messages only on demand (paid).</p></details>",
     ]
-    parts += _agreement(view["live"], "Real cases", "No real message rated yet.")
+    parts += body(view)
+    parts.append("</main></body></html>")
+    return "".join(parts)
+
+
+def body(view: dict) -> list[str]:
+    """Agreement, the latest ratings and what went wrong: on Agent quality since 2026-12-03."""
+    parts = _agreement(view["live"], "Real cases", "No real message rated yet.")
     parts += _agreement(
         view["calibration"], "Calibration set (test-story messages)", "Not imported yet."
     )
@@ -131,5 +138,4 @@ def page(view: dict, base_style: str) -> str:
             "Nothing marked yet.",
         )
     )
-    parts.append("</main></body></html>")
-    return "".join(parts)
+    return parts

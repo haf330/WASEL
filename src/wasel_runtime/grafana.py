@@ -20,6 +20,8 @@ from pathlib import Path
 
 import httpx
 
+from wasel_runtime import metrics
+
 DEFAULT_FILE = Path(__file__).resolve().parents[2] / "deploy" / "grafana" / "monitoring.toml"
 NAMES = ("GRAFANA_URL", "GRAFANA_SERVICE_TOKEN", "GRAFANA_ALERT_EMAIL")
 # The latest switch value sent in the last day: off stops alerts at the next send (a minute), and
@@ -94,7 +96,9 @@ def rule(alert: dict, datasource: str) -> dict:
         "noDataState": "OK",
         "execErrState": "Error",
         "labels": {"service": "wasel", "when": alert["when"]},
-        "annotations": {"summary": alert["summary"]},
+        # The metric registry's words for what the alert means and what to do first.
+        "annotations": {"summary": alert["summary"]}
+        | ({"description": words} if (words := metrics.alert_description(alert["key"])) else {}),
         "data": [
             {
                 "refId": "A",

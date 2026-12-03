@@ -338,7 +338,7 @@ def judge_payload(item: dict, story: dict, questions: list[dict]) -> dict:
     payload = item["payload"]
     return {
         "play": item["id"],
-        "answer_box": answer_box(story),
+        "answer_box": story.get("answer_box") or answer_box(story),
         "code_checks": [
             {"check": c["check"], "passed": c.get("passed")} for c in payload["code_checks"]
         ],
@@ -433,8 +433,11 @@ class QuestionJudge(ChecklistJudge):
 
     schema_name = "question_sheet"
 
-    async def judge_sheet(self, item: dict, story: dict) -> dict:
-        questions = build_questions(story, report_sent=report_sent(item))
+    async def judge_sheet(self, item: dict, story: dict, questions: list | None = None) -> dict:
+        """`questions` defaults to the story's sheet; the judge sample of real cases passes the
+        questions that need no story (2026-12-03)."""
+        if questions is None:
+            questions = build_questions(story, report_sent=report_sent(item))
         user = json.dumps(judge_payload(item, story, questions), ensure_ascii=False)
         schema = answer_schema(all_ids(questions))
         cost, usage, error, judged = Decimal(0), {}, None, None

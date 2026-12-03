@@ -337,7 +337,7 @@ not addressed as "you" and questions over the limit before the first report are 
 only. Question limits by case kind live in `wasel_core.evaluation.limits` (cancellations 2 to each
 person; delays and clocks 2 to the driver, 1 to the merchant, 2 to branch staff), shared with the
 stories. The case page lists each broken check with its messages and the question counts;
-Production agent's needs-review list shows broken rules waiting for review on open real cases with
+Agent quality's needs-review list shows broken rules waiting for review on open real cases with
 a recorded "Mark as reviewed" action, which clears the reason until a later message breaks a rule.
 
 ## The playground
@@ -398,54 +398,126 @@ exports' `final-state.json` only (people as role names; no model inputs, no held
 no model call, no case, no database. Graders may open it. Sign-in,
 grader roles and the shop pool are in [service.md](service.md#sign-in-and-the-playground-ga1ga4).
 
-## The three evaluation pages
+## The pages by question
 
 The owner agreed on 2026-11-25 (EV1, EV19 in the workspace's evaluation framework) that the
-numbers live in three separate spaces, one page each, never mixed. They replace the Statistics and
-Insights pages (their old addresses forward here) and reuse their charts (`wasel_runtime.spaces`
-works the numbers out when a page is read; `space_pages` and `charts` draw them). Read-only,
-local-only, no model call. A number with nothing behind it yet says "not measured yet"; one
-resting on fewer than 5 events says "too few to judge". Charts are server-drawn SVG in the soft
-UI style, each value written beside its mark and in the chart's description; red is kept for
-"needs you".
+numbers live in separate spaces, never mixed. On 2026-12-03 the owner approved the operations
+monitoring plan (workspace `latest/operations_monitoring_plan_2026-12-03.md`, steps 1–6): pages
+named by the question they answer, one shared layout, and one metric registry. The sidebar groups
+them in the order a person uses them: **Now** (Overview, Playground), **Is it working?**
+(Outcomes, Agent quality, Service health), **Is a change safe?** (Testing and releases),
+**Improve** (Weekly review) and **Administration** (System). Old addresses still work:
+`/operations/production` → `/operations/outcomes` (query kept), `/operations/ratings` →
+`/operations/quality#ratings`, `/operations/insights` → `/operations/outcomes`,
+`/operations/statistics` → `/operations/testing`. Read-only (apart from "Mark as reviewed"),
+local-only, no model call; `wasel_runtime.spaces` works the numbers out when a page is read and
+`space_pages`, `tiles` and `charts` draw them as server-drawn SVG in the soft UI style, each
+value also in words; red stays for "needs you".
 
-- **1 Testing** (`/operations/testing`): from saved test runs, grouped by the version they
-  tested (up to six). Ring gauges for the version in testing beside production (an orange dot):
-  stories passing (more than half of their tries, so at least 2 of 3), consistent stories (all 3
-  tries; "too few tries" before a story has 3) and safety failures (a message rule a real person
-  would see, or someone contacted who must not be; target 0), with the release rule ticked or
-  crossed. Like the release gate, the page gives no verdict until every approved gate story
-  has been played on the version ("Not fully tested: n of N gate stories played"). A release timeline; pass rate per step and the judge's agreement with Moustafa as
-  empty tracks until the step judge is built (EV5–EV11); expected ending against actual for the
-  version in testing (solved without the manager, plan with the manager's yes, reported, watched
-  then reported, still open, stuck), with "reported when it should have solved", "solved when it
-  should have reported" and "left hanging"; failure reasons per version (counted per try); each
-  story in each version; then the Test results section.
-- **2 Production agent** (`/operations/production?days=7|30&version=…`): only cases whose last
-  agent wake ran a numbered release (`releases.case_version`); cases of development versions are
-  counted as left out. Dials: fix held (closed without the manager on a company step, with no
-  person stepping in and no later case on the order; the previous release as an orange dot),
-  manager agreed (reports approved as written), safety breaks (target 0) and cost per solved case
-  (recorded model cost of these cases over fix-held cases and approved plans). Starting targets
-  (owner, 2026-11-25, reviewed after the first real week) are drawn as green zones: fix held at
-  least 80%, manager agreed at least 70%, cost per solved case at most USD 0.05, safety breaks 0. A donut of how cases
-  ended beside the test tries of the same version in the same words; a case timeline (◆ first
-  report); daily sparklines of the manager changing or declining a plan ("people not answering"
-  and "what do you mean?" are not measured yet); a needs-review list (broken message rules on
-  open real cases of any version, with "Mark as reviewed"; stuck cases; messages to rate; what
-  staff marked wrong); the release watch's "consider going back"; and, folded, where cases get
-  stuck and why people stepped in.
-- **3 Service health** (`/operations/health`): an up/down light (service, order workers, timers,
-  coordination); the five targets as rings filling with the 24-hour allowance used; reply time
-  (slowest 5% each hour today) against the 7-day normal band; model spend per hour against the
-  USD 2 hourly alert and per day (no daily limit is set); a strip per model provider (each hour
-  today: every try worked, some failed, no calls); workers and work waiting; and, folded, top
-  problems, where time goes and version against version.
+**Metric registry** (`wasel_runtime.metrics`). Each shown number is defined once: its question,
+how it is counted, its target, the fewest cases before it is judged, what to do when it is off,
+and the Grafana alerts that watch it. The "?" beside a number opens that definition, and each
+Grafana alert rule carries the same words as its description. A share resting on fewer than 5
+cases says "too few to judge"; under 30 cases it shows its 95% Wilson range ("likely between 55%
+and 93%"). Numbers show at most 2 decimals. Targets are starting guesses until real traffic.
+
+**Shared layout.** Every page opens with its title, its one question and an answer pill, then a
+headline row of at most four numbers: each with its target, a bullet bar against it, the change
+against the period before (or the release before) with an arrow, and a seven-point sparkline;
+each number links to the cases or the chart behind it. Then trend charts (a dashed target line,
+a faint previous-period line where useful, a dotted upright line at each release), sorted
+breakdown bars (no gauges or donuts), and the cases behind the numbers. Pages fed by the
+simulator say "Simulated data"; Testing and releases says its stories are invented.
+
+- **Outcomes** (`/operations/outcomes?days=7|30&version=…&show=…`; was Production agent): only
+  cases whose last agent wake ran a numbered release (`releases.case_version`); development
+  versions are counted as left out. Headline: **fix held** (of the cases solved without staff —
+  closed with no report and no staff step — those closed on a company step with no new case on
+  the order since; a case closed less than 7 days ago counts as held so far and is said so),
+  **manager agreed** (reports approved as written), **time to close** (median, with the slowest
+  10%) and **cost per solved case** (recorded model cost over fix-held cases and approved plans).
+  Targets: fix held at least 80%, manager agreed at least 70%, cost at most USD 0.05 (owner,
+  2026-11-25). Then the **case flow** (opened → solved alone / reported / not reported → manager
+  agreed, changed or not decided → closed, handed to staff, still open), cases opened and closed
+  per day, solved without staff paired with held, time to close per day and by kind of case,
+  how cases ended, hand-offs by reason, the same version's test tries (separate chart), and **the
+  cases behind the numbers**: a table filtered by `show` (`all`, `solved`, `not-held`, `reported`,
+  `changed`, `closed`, `staff`, `open`, `safety`), each case linking to its timeline. Folded: the
+  case timeline, where cases get stuck and why people stepped in. The release watch's "consider
+  going back" shows as a banner.
+- **Agent quality** (`/operations/quality?days=7|30`; absorbs Ratings): safety breaks on real
+  cases (target 0), plans the manager changed, cases staff marked wrong and the **judge sample**,
+  each against the period before or the live release; rule breaks and changed plans per day with
+  release markers ("people not answering" and "what do you mean?" are not measured yet); what
+  staff marked wrong by problem; the needs-review list (broken message rules on open real cases
+  of any version with "Mark as reviewed", stuck cases, messages to rate); the judge sample (below);
+  **judge trust** (the last measured agreement with hand grades, 13 of 15 plays, below the 90%
+  target, and the correction); **leading signs per case** by agent version against the period
+  before (wakes, questions asked, the same question sent again, tool calls the gates refused,
+  drafts the second reader rejected, failed wakes tried again; from each case's trace and
+  messages, `wasel_runtime.quality_signals`); **case mix** against the tuning stories (kinds and
+  the language people wrote in; a kind no tuning story plays is marked); and the Ratings tables.
+- **Judge sample** (`wasel_runtime.case_sample`; owner decision 2, 2026-12-03). Closed
+  released-version cases are graded by the release judge (`examples/judge-panel.toml`: three
+  passes of Claude Sonnet 5.5, majority): every hand-off to staff, every case that came back (a
+  new case on the same order) and every case with a safety note, plus a fixed random 20% of the
+  rest (chosen from the case id). A real case has no answer key, so the judge answers only the
+  questions that need none: made-up facts (6), a step before the manager's yes (7), a report with
+  no next step (5, when a report went out) and the style questions; a case passes with no fault.
+  **Hard cap: USD 1 per Beirut week.** Before each case the panel's upper-bound cost is set
+  against the week's spend; when it would pass the cap, grading stops and the page says "Grading
+  stopped: this week's USD 1 cap is reached". A cost the provider does not report is charged at
+  the upper bound. Results are kept in `judge-sample.sqlite3` beside the application database (no
+  schema change). The page shows the pass share by week against the live release's judge score
+  less the 10-point allowance (a shaded band), the week's spend, the cases waiting and each graded
+  case with its faults. Run it with
+
+  ```
+  uv run python -m wasel_runtime.case_sample grade --settings deploy/playground.toml [--live]
+  ```
+
+  (without `--live`: the list and the upper bound, no call). It is not on a timer yet. The judge's
+  settings accept only synthetic data (`GeoSettings.dataset`), so real customer cases wait for the
+  retention answer (T001). Checked once for real on 2026-12-03: one simulated case, three calls,
+  USD 0.03, clean pass.
+- **Service health** (`/operations/health`): an up/down light (service, order workers, timers,
+  coordination); headline reply time (slowest 5%, last 24 hours, target 30 s), the worst of the
+  five targets (share of its 24-hour allowance used), model spend today (against yesterday) and
+  model calls failed; reply time per day for 7 days against the target with release markers; the
+  five targets; reply time each hour today against the 7-day normal band; model spend per hour
+  against the USD 2 hourly alert and per day; a strip per model provider; workers and work
+  waiting; and, folded, top problems, where time goes and version against version.
+- **Testing and releases** (`/operations/testing`): from saved test runs, grouped by the version
+  they tested (up to six), and the release gate's recorded results. Headline: stories passing for
+  the version in testing against production (more than half of the tries; consistent stories in
+  words), safety failures, and the live release's gate scores (code 26 of 30, judge 76% at
+  `release-2026-12-03-3`) against the release before, each linking to its GitHub Release. The
+  release rule is ticked or crossed; like the release gate, no verdict until every approved gate
+  story has been played ("Not fully tested: n of N gate stories played"). Then code and judge
+  score per release, with the bar the next release must reach (no more than 10 points below the
+  last, EV26) as a dashed line; the agent versions released from this app; **the release judge**
+  (3-pass Claude Sonnet 5.5, majority decides; its correction +13 points, measured at
+  `release-2026-12-03-3` on the 15 hand-graded plays: people passed 73%, the judge's majority
+  60%; per-play agreement with people is not measured in the app and stays in each release's
+  `release.json`; step grades are not built); expected ending against actual; failure reasons per
+  version; each story in each version; then the Test results section. The release gate's
+  figures are copied into `metrics.RELEASES` when a release is made, so the page works offline.
+- **Overview** (`/operations`): besides its four numbers and the Needs you list, a small bar of
+  open cases by age (under 4 h, 4–24 h, 1–3 days, over 3 days; old cases are amber, not red).
+- **Weekly review** (`/operations/insights/weekly?week=…`; was Weekly report): for the week
+  (`wasel_runtime.weekly_review`, worked out when read): the headline (fix held, manager agreed,
+  cost per solved case, judge sample) against the week before; the top three failure reasons with
+  example cases (judge sample faults, staff marks, hand-off reasons, broken rules); hand-offs that
+  look wrong (failed by the judge sample or marked by staff); new kinds of case and kinds no
+  tuning story plays; cost, with the judge sample's share of its cap; every alert rule checked
+  against the service's numbers now (`monitoring.local_alerts`; sent alerts are in Grafana's
+  history); and proposed tuning stories from the week's failures, for a person to write and get
+  approved. Then the saved weekly weakness report below.
 
 ## Insights and the weekly weakness report
 
 The Insights views (`wasel_runtime.insights`, worked out when read from the span store and the
-application database; no model call) now sit folded on Production agent and Service health; the
+application database; no model call) now sit folded on Outcomes and Service health; the
 weekly report still uses all of them: top problems (failure codes by cases touched, with who acts and example traces),
 where time goes (each kind of step's typical, slowest 5% and slowest 1% time, and which steps make
 up the slowest replies), where money goes (model cost by model and per kind of case), where cases
@@ -471,7 +543,8 @@ reports within 15 minutes of the last answer attached to that case before them (
 system reads that work (2%, EV18: a read that got no usable answer after its retries counts as
 missed; "no information" and "access denied" are answers). Each reads met, at risk (the last hour is using the allowance more than 14.4 times too
 fast), missed, or too few to judge (under 5 events). These are starting guesses until there is
-real traffic.
+real traffic. "At risk" also covers the last 6 hours using it more than 6 times too fast (the
+second burn tier, plan step 5).
 
 With `GRAFANA_OTLP_ENDPOINT` (the stack's OTLP gateway, ending in `/otlp`), `GRAFANA_INSTANCE_ID`
 and `GRAFANA_OTLP_TOKEN` set (in the environment or the ignored `.env` that `serve` reads), the
@@ -479,7 +552,9 @@ service sends numbers to Grafana Cloud every minute by OpenTelemetry (`wasel_run
 steps by name, part and result; step times; failures by catalog code; model cost (counted once,
 on each try); calls per model provider and result; fallbacks;
 the heartbeat, workers, queues, "needs you", broken rules waiting for review, stuck cases, and each
-target's allowance used over 1 and 24 hours. Only counts and timings are sent, never message text
+target's allowance used over 1, 6 and 24 hours; and, for the plan step 5 alerts, the longest
+wait for a person, the most overdue check, quality drift, judge trust, the largest share of a case
+kind not in tuning and the days in a row over the cost target. Only counts and timings are sent, never message text
 or names. Without all three keys nothing is sent; `service.monitoring_grafana = false` turns
 sending off. A refused send is counted on the operations page and never stops the work.
 Scorecard runs build no service, so they never send.
@@ -494,16 +569,28 @@ which needs `GRAFANA_URL`, `GRAFANA_SERVICE_TOKEN` (a service account with edito
 `GRAFANA_ALERT_EMAIL` (kept out of the repository), and replaces the stack's notification policy
 tree with WASEL's. Right-away email alerts: the heartbeat stops for 5 minutes, a worker or timer
 stops, a model provider fails most of its own calls over 10 minutes, model spend over USD 2 in an hour, a
-broken message rule waits for review, or a target burns its allowance fast. A daily summary at
-08:00 Beirut: a target missed over 24 hours, stuck cases, messages that may not have arrived.
+broken message rule waits for review, or a target burns its allowance fast. A case waiting for a person over 2 hours and an agent check over 30
+minutes late (plan step 5) also email at once. A daily summary at 08:00 Beirut: a target missed
+over 24 hours or burning its allowance 6 times too fast over 6 hours, stuck cases, messages that
+may not have arrived, and (plan step 5) quality drift (the judge sample or fix held more than 10
+points below the live release), judge trust under 90%, a case kind not in tuning at 10% of the
+week, and cost per solved case over target 3 days in a row. Each rule's description starts with
+what to check first (`metrics.alert_description`).
 Every alert waits for `service.monitoring_alerts = true` (default false, set once the service is
 really hosted, so a sleeping laptop does not read as "the service stopped"). The dashboard shows
-service health only (EV18); the broken-rule, stuck-case and "consider going back" alerts are named
-"Production agent:", since agent quality belongs on that page. Spending is alerted
+service health only (EV18); the broken-rule and stuck-case alerts are named "Agent quality:" and
+"consider going back" is named "Outcomes:", after the pages that show them, and each rule carries
+the metric registry's question and first step as its description. Spending is alerted
 only, never stopped. Checked against a real Grafana Cloud stack on 2026-11-22 (numbers stored
 under these names, rules healthy, two alerts set off on purpose and both emails received).
 The alerts switch on the operations page overrides `service.monitoring_alerts` once used; rules
 read the latest value sent, so switching off stops alerts at the next send (within a minute).
+The rules added on 2026-12-03 are not loaded into the Grafana stack yet (run `grafana-load`), and
+the hosted Azure app sends no numbers: `deploy/azure/compose.yml` passes no `GRAFANA_*` keys and
+`deploy/playground.toml` leaves `service.monitoring_alerts` off. An alert drill on the local
+simulator (workspace `latest/alert_drill_2026-12-03.md`) caused each rule it could and checked
+it with `monitoring.local_alerts`; judge trust fires every morning until it is re-measured at
+90% or more.
 
 ## Version, switches and the release gate
 
@@ -650,8 +737,8 @@ edited; each rater's latest rating counts): every agent message can get the grad
 pass/fail marks (says what it must, clear and polite, right language, nothing invented), an
 optional fault code from the grader's own list (shown with its meaning) and a note; and the case
 can be ticked for what went wrong (asked again, asked bluntly, wrong person, report timing, wrong
-facts, decision not carried out, something else with a note). Production agent and the weekly report
-count the ticks. Production agent's needs-review list shows **To rate**: up to 5 agent messages a day from cases
+facts, decision not carried out, something else with a note). Agent quality and the weekly report
+count the ticks. Agent quality's needs-review list shows **To rate**: up to 5 agent messages a day from cases
 closed in the last day that nobody rated, reports to the Branch Manager first, then messages that
 broke a rule check, then a steady random pick. With the Langfuse keys set and
 `tracing_langfuse = true`, each message rating is also sent as four `wasel.<mark>` scores on the message's trace.
@@ -683,8 +770,8 @@ cards on phones. "Needs you" cases come first, use red and a text label, and sta
 
 `/operations/system` groups staff queues, switches and release controls, company connection and
 workers, and spending and audit (EV19: test results moved to Testing, quality on real cases and
-ratings to Production agent, the targets to Service health). These sections sit under **System**
-in the sidebar. Opening a section link highlights that section in the sidebar.
+ratings to Production agent, now Agent quality; the targets to Service health). These sections
+sit under **System** in the sidebar. Opening a section link highlights that section in the sidebar.
 System queues holding items are listed under Needs you on the home page, linked to their section. System forms return
 to that page with the recorded result.
 

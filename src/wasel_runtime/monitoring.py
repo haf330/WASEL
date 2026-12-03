@@ -152,7 +152,7 @@ class Snapshot:
 
 def service_numbers(service) -> dict:
     """The gauge values for one send, from `/health`, the case list and the targets."""
-    from wasel_runtime import live_checks, releases, targets
+    from wasel_runtime import live_checks, releases, spaces, targets
     from wasel_runtime.case_views import case_views
 
     health = service.health()
@@ -191,6 +191,8 @@ def service_numbers(service) -> dict:
             "rule_broken_waiting": len(quality["waiting"]),
             "stuck_cases": stuck_cases(service),
         }
+        numbers |= waits(rows, service.clock())
+        numbers |= spaces.alert_numbers(service)
     watched = releases.watch(service)  # release plan R5: the 24-hour watch
     numbers["rollback_suggested"] = int(bool(watched and watched["reasons"]))
     if service.tracing is not None:
@@ -198,6 +200,25 @@ def service_numbers(service) -> dict:
             service.settings.span_store, service.settings.application_database, service.clock()
         )
     return numbers
+
+
+def waits(rows: list[dict], now) -> dict:
+    """The longest wait of an open case for a person (hours) and the most overdue agent check
+    of a case that needs no person (minutes); 0 when none."""
+    needs = [
+        now - (r["waiting_since"].get("Staff") or r["since"] or r["opened_at"])
+        for r in rows
+        if r["needs_you"]
+    ]
+    late = [
+        now - r["next_check"]
+        for r in rows
+        if not r["needs_you"] and r.get("next_check") and r["next_check"] < now
+    ]
+    return {
+        "needs_you_oldest_hours": max(needs).total_seconds() / 3600 if needs else 0.0,
+        "overdue_oldest_minutes": max(late).total_seconds() / 60 if late else 0.0,
+    }
 
 
 def stuck_cases(service) -> int:
@@ -213,6 +234,66 @@ def stuck_cases(service) -> int:
             )
         ]
     return sum(case.is_open and case.flag_reason in STUCK for case in cases)
+
+
+def _burn(numbers: dict, window: str) -> float | None:
+    rows = (numbers.get("targets") or {}).get(window) or {}
+    found = [row["burn"] for row in rows.values() if row["enough"]]
+    return max(found) if found else None
+
+
+# Each alert rule's value worked out from the service's own numbers, without Grafana (the alert
+# drill and the Weekly review). None: the rule needs Grafana's history (rates over time).
+LOCAL = {
+    "service-stopped": lambda n: 0,
+    "worker-stopped": lambda n: (
+        sum(v == 0 for v in n.get("workers", {}).values()) + n.get("errors", 0)
+    ),
+    "provider-failing": lambda n: None,
+    "spend-spike": lambda n: None,
+    "rule-broken": lambda n: n.get("rule_broken_waiting"),
+    "target-fast-burn": lambda n: _burn(n, "1h"),
+    "consider-going-back": lambda n: n.get("rollback_suggested"),
+    "needs-you-waiting": lambda n: n.get("needs_you_oldest_hours"),
+    "checks-overdue": lambda n: n.get("overdue_oldest_minutes"),
+    "target-burning": lambda n: _burn(n, "6h"),
+    "quality-drift": lambda n: n.get("quality_drift"),
+    "judge-trust": lambda n: None if n.get("judge_trust") is None else 0.9 - n["judge_trust"],
+    "case-mix-moved": lambda n: n.get("untuned_kind_share"),
+    "cost-per-solved": lambda n: n.get("cost_over_target_days"),
+    "target-missed": lambda n: _burn(n, "24h"),
+    "cases-stuck": lambda n: n.get("stuck_cases"),
+    "messages-unsent": lambda n: (n.get("queues") or {}).get("unsent_messages"),
+}
+
+
+HISTORY = ("provider-failing", "spend-spike")  # rates over time: only Grafana has them
+
+
+def local_alerts(numbers: dict, spec: dict | None = None) -> list[dict]:
+    """Every alert rule in `deploy/grafana/monitoring.toml`, checked against the service's
+    numbers now: its value, threshold and whether it would fire (ignoring the `for` wait and the
+    alerts switch). Rules that need Grafana's history say so."""
+    from wasel_runtime import grafana, metrics
+
+    spec = spec or grafana.load()
+    found = []
+    for alert in spec.get("alert", []):
+        value = LOCAL.get(alert["key"], lambda n: None)(numbers)
+        found.append(
+            {
+                "key": alert["key"],
+                "when": alert["when"],
+                "summary": alert["summary"],
+                "value": value,
+                "above": alert["above"],
+                "firing": value is not None and value > alert["above"],
+                "local": value is not None,
+                "grafana_only": alert["key"] in HISTORY,
+                "check_first": metrics.alert_description(alert["key"]),
+            }
+        )
+    return found
 
 
 def add_gauges(meter, snapshot: Snapshot, *, alerts_on) -> None:
@@ -250,6 +331,12 @@ def add_gauges(meter, snapshot: Snapshot, *, alerts_on) -> None:
         ("rule_broken_waiting", "Open cases whose broken message rule waits for review"),
         ("stuck_cases", "Open cases stuck (agent stalled or wake failed)"),
         ("rollback_suggested", "1 when the release watch suggests going back"),
+        ("needs_you_oldest_hours", "Hours the longest-waiting case has waited for a person"),
+        ("overdue_oldest_minutes", "Minutes the most overdue agent check is late"),
+        ("quality_drift", "1 when the judge sample or fix held is 10 points below the release"),
+        ("judge_trust", "The judge's last measured agreement with hand grades"),
+        ("untuned_kind_share", "The week's largest share of a case kind not in tuning"),
+        ("cost_over_target_days", "Days in a row with cost per solved case over target"),
     ):
         gauge(
             f"wasel.{key}",

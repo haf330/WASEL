@@ -112,8 +112,8 @@ def test_pages_use_the_shared_look_with_icons_and_fewer_words(site):
         assert "--primary:#203c32" in page and "Nunito Sans" in page, path
         assert "class='admin-sidebar'" in page and "aria-controls='admin-links'" in page, path
         assert "<svg class='icon'" in page, path
-    ratings = site.client.get("/operations/ratings").text
-    assert "<details class='rt-how'><summary>How to read this</summary>" in ratings
+    ratings = site.client.get("/operations/ratings").text  # now on Agent quality
+    assert "<details class='sp-how'><summary>How to read this</summary>" in ratings
     case = site.client.get(f"/operations/cases/{site.case.case_id}").text
     assert "<dt>Next check</dt><dd>None</dd>" in case and "<dt>Flags</dt><dd>None</dd>" in case
     # Empty values stay blank instead of "—"; short times with the full time on hover.
