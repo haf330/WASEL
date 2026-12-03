@@ -373,3 +373,50 @@ def test_gate_regrades_with_live_and_records_the_judge(gate_setup, monkeypatch):
     assert judged == ["release-plays"]  # once, though it is both pooled and the baseline
     saved = json.loads((gate_setup / "release-plays" / release.IDENTITY_FILE).read_text())
     assert saved == IDENTITY
+
+
+def _old_judge_everywhere(tmp: Path) -> None:
+    """The judge changed: the release and run 500 were graded by the old one; run 600 is newer."""
+    old = dict(IDENTITY, passes=1)
+    (tmp / "release-plays" / release.IDENTITY_FILE).write_text(json.dumps(old))
+    _folder(tmp / "pool" / "600" / "plays", _results(5), _grades(12), identity=old)
+    manifest = json.loads((tmp / "pool" / "manifest.json").read_text())
+    manifest["included"][0]["judge_identity"] = old
+    manifest["included"].append(
+        {"run": "600", "commit": "c600", "folder": str(tmp / "pool" / "600" / "plays")}
+    )
+    (tmp / "pool" / "manifest.json").write_text(json.dumps(manifest))
+
+
+def test_a_changed_judge_grades_only_the_latest_run_and_the_last_release(gate_setup, monkeypatch):
+    _old_judge_everywhere(gate_setup)
+    judged = []
+
+    def fake_judge(folder, *args, **kwargs):
+        judged.append(Path(folder).parent.name)
+        return _grades(10)
+
+    monkeypatch.setattr(release, "judge_run", fake_judge)
+    assert release.main(_gate_args(gate_setup, "--live")) == 0
+    assert sorted(judged) == ["600", gate_setup.name]  # run 600 and the release's plays
+    saved = json.loads((gate_setup / "out" / "release.json").read_text())
+    assert [s["label"] for s in saved["pool"]["sources"]] == ["release-2", "600"]
+    assert saved["pool"]["skipped"][-1]["run"] == "500"
+    assert "graded by an earlier judge" in saved["pool"]["skipped"][-1]["reason"]
+
+
+def test_an_unchanged_judge_grades_only_the_new_run(gate_setup, monkeypatch, tmp_path):
+    _folder(gate_setup / "new-run", _results(3), _grades(9), identity=None)
+    judged = []
+
+    def fake_judge(folder, *args, **kwargs):
+        judged.append(Path(folder).name)
+        return _grades(9)
+
+    monkeypatch.setattr(release, "judge_run", fake_judge)
+    monkeypatch.setattr(release, "_play", lambda args: gate_setup / "new-run")
+    args = _gate_args(gate_setup, "--live", "--play", "--run-id", "700")
+    assert release.main(args) == 0
+    assert judged == ["new-run"]  # the release and run 500 keep today's judge's grades
+    saved = json.loads((gate_setup / "out" / "release.json").read_text())
+    assert saved["pool"]["plays"] == 90

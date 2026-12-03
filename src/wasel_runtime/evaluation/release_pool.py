@@ -16,6 +16,9 @@ contains the release and is the same agent; their `release-gate` artifact holds 
 Artifacts expire after about 30 days: an expired one is skipped and named in the report. The
 last release's own plays count only when the candidate is the same agent as the release.
 
+**Grading.** The judge grades no more than the agent's latest run and, when the judge changed,
+the last release's plays; earlier runs graded by an older judge are left out (owner, 2026-12-03).
+
 **Saved plays.** `plays.tar.gz` is either one run folder (`results.json` at its top, before
 2026-12-03 pooling) or a pool: `pool.json` listing `runs/<label>/` folders, each with the commit
 it was played on and the judge that graded it. A label names where the plays were made (the

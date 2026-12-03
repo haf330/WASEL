@@ -53,10 +53,12 @@ and judge 62% to 82% over three runs on 2026-12-03. So the gate pools (owner, 20
 - **The last release's own plays**, only when the candidate is the same agent as the release.
 - **This run's new plays**, when the stories are played.
 
-The same plays met twice count once. Every pooled play is scored with today's code checks and
-graded by today's judge (the 3-pass Sonnet majority): grades are kept when today's judge made
-them, else the plays are graded again (paid, about USD 2 per 30 plays; the regrade path also
-re-measures the 15 points, EV24). `release gate` does all of this and writes the pooled plays to
+The same plays met twice count once. Every pooled play is scored with today's code checks (free).
+The judge (the 3-pass Sonnet majority) grades no more than it must (owner, 2026-12-03): when it
+has not changed, only the agent's latest run is graded and the earlier runs keep their grades;
+when it changed, it grades the latest run and the last release's plays (the bar), and earlier runs
+graded by the old judge are left out and named, not graded again. Grading costs about USD 2 per
+30 plays; the regrade path also re-measures the 15 points (EV24). `release gate` does all of this and writes the pooled plays to
 `plays.tar.gz` as `runs/<label>/` folders listed in `pool.json` (label: the workflow run's id or
 a release tag; a single run folder is still read). The report, `release.json` (`pool`,
 `baseline`) and the chart show how many plays were pooled, from which runs, and what was left out.

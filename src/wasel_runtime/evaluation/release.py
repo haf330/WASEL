@@ -987,6 +987,33 @@ def pool_sources(
     return list(chosen.values()), left
 
 
+def limit_grading(
+    chosen: list[dict], identity: dict, latest: str | None
+) -> tuple[list[dict], list[dict]]:
+    """Owner, 2026-12-03 (EV26): grade no more than the agent's latest run and, when the judge
+    changed, the last release's plays. Other earlier runs count only with grades today's judge
+    already made; the rest are left out, not graded again."""
+    kept, left = [], []
+    for source in chosen:
+        saved = Path(source["folder"]) / "question_grades.json"
+        if (
+            source["from"] != "an earlier run"
+            or source["label"] == latest
+            or (saved.is_file() and saved_identity(source) == identity)
+        ):
+            kept.append(source)
+        else:
+            left.append(
+                {
+                    "run": source["label"],
+                    "commit": source.get("commit"),
+                    "reason": "graded by an earlier judge; only the latest run and the last "
+                    "release are graded again",
+                }
+            )
+    return kept, left
+
+
 def gate(args) -> int:
     """`release gate`: pool, judge and score every play of the candidate's agent (EV26)."""
     from wasel_runtime.evaluation import release_pool
@@ -1002,10 +1029,12 @@ def gate(args) -> int:
             commit=args.release_commit or previous.get("commit"),
             identity=previous.get("judge_identity"),
         )
-    earlier, skipped = [], []
+    earlier, skipped, latest = [], [], None
     if args.earlier:
         manifest = read_json(args.earlier / release_pool.MANIFEST_FILE)
         skipped = manifest.get("skipped", [])
+        if manifest.get("included"):
+            latest = str(manifest["included"][-1]["run"])  # chosen oldest first
         for run in manifest.get("included", []):
             earlier += release_pool.sources(
                 Path(run["folder"]),
@@ -1017,6 +1046,7 @@ def gate(args) -> int:
     if args.play:
         run = _play(argparse.Namespace(**vars(args) | {"output": args.run}))
         new = {"label": args.run_id or "this-run", "commit": args.candidate, "folder": run}
+        latest = new["label"]
     chosen, left = pool_sources(
         candidate=args.candidate,
         release_sources=release_sources,
@@ -1024,6 +1054,8 @@ def gate(args) -> int:
         new=new,
         skipped=skipped,
     )
+    chosen, older = limit_grading(chosen, identity, latest)
+    left += older
     if not chosen:
         raise ReleaseError("No plays of this agent to score: play the sealed stories (--play).")
 
