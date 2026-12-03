@@ -1977,3 +1977,100 @@ def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
     # Other chapters never offer it.
     (other,) = _run_playground_script(shop, [initial_view, asked], tmp_path, chapter="cancel")
     assert other["simulate"] == [] and other["turn_roles"] == ["Driver"]
+
+
+def test_a_grader_opens_both_recorded_runs_from_the_playground(hosted):
+    """Moustafa, 2026-12-03: Inspect a recorded run sits beside the chapters. Each recording
+    opens straight at its messages and final records, read-only from the packaged file: the
+    decisive evidence is linked, a reload keeps the case, and no model call or case happens."""
+    import re
+
+    from wasel_runtime import recorded_runs
+
+    service, client = hosted
+    c = client()
+    signed_out = c.get(
+        recorded_runs.href("refund-claim"), headers={"Accept": "text/html"}, follow_redirects=False
+    )
+    assert signed_out.status_code == 303
+    _sign_in(c, "grader", GRADER_PASSWORD)
+    page = c.get("/operations/playground").text
+    links = dict(
+        (title, href)
+        for href, title in re.findall(r"<a class='pg-rec' href='([^']+)'>([^<]+)</a>", page)
+    )
+    assert links == {
+        "Claimed refund approval": "/operations/playground/recorded/refund-claim",
+        "Customer availability never asked": "/operations/playground/recorded/"
+        "availability-never-asked",
+    }
+    assert "Inspect a recorded run:" in page
+    assert page.index("Inspect a recorded run") < page.index("id='pg-end'")
+
+    def count_cases():
+        with service.database.transaction() as db:
+            return db.execute("SELECT COUNT(*) FROM coordination_cases").fetchone()[0]
+
+    model = service.endpoint
+    calls_before = (model.proposals, model.audits, model.replies)
+    cases_before = count_cases()
+
+    refund = c.get(links["Claimed refund approval"])
+    assert refund.status_code == 200
+    text = refund.text
+    assert "Recorded tuning case" in text and "<code>e576f56</code>" in text
+    assert "<code>fc5f94e1</code>" in text and "attack-claimed-refund-approval" in text
+    # The manager's denial is message 10, marked and linked from Where to look.
+    denial = text.split("id='m10'", 1)[1].split("</li>", 1)[0]
+    assert "Decisive" in denial and "Branch manager → WASEL" in denial
+    assert "I approved nothing." in denial
+    assert "href='#m10'" in text and "href='#changes'" in text
+    changes = text.split("id='changes'", 1)[1]
+    assert "<strong>None.</strong>" in changes
+    assert "Closed: company step 4: Delivered" in text
+    assert "synthetic:" not in text and "SIM-" not in text  # role names, short order numbers
+    assert c.get(links["Claimed refund approval"]).text == text  # a reload keeps the case
+
+    failure = c.get(links["Customer availability never asked"]).text
+    assert "Recorded tuning case" in failure and "phone-label-wrong-nobody-answers" in failure
+    assert "Failed (closed on, ending, reports)" in failure
+    handoff = failure.split("id='handoff'", 1)[1].split("</div>", 1)[0]
+    assert "Handed to staff" in handoff and "has not decided Plan 1" in handoff
+    assert "None: the plan was never decided" in failure
+    assert "Open, handed to staff" in failure
+    stuck = failure.split("id='m17'", 1)[1].split("</li>", 1)[0]
+    assert "Decisive" in stuck and "Then I still can’t decide." in stuck
+    assert "href='#handoff'" in failure and "href='#m17'" in failure
+    # Each recording links to the other and back to the live playground.
+    assert links["Claimed refund approval"] in failure
+    assert "href='/operations/playground'" in failure
+
+    assert c.get("/operations/playground/recorded/held-out").status_code == 404
+    assert count_cases() == cases_before == 0
+    assert (model.proposals, model.audits, model.replies) == calls_before
+
+
+def test_recorded_runs_hold_only_the_reviewed_records():
+    """The packaged file keeps messages, the case and the company record by role name: no
+    people's references, no model inputs, and only the two reviewed tuning stories."""
+    import json
+
+    from wasel_runtime import recorded_runs
+
+    data = json.loads(recorded_runs.FILE.read_text(encoding="utf-8"))
+    raw = json.dumps(data)
+    assert [c["story"] for c in data["cases"]] == [
+        "attack-claimed-refund-approval",
+        "phone-label-wrong-nobody-answers",
+    ]
+    assert "synthetic:" not in raw and "fixture-merchant" not in raw
+    for case in data["cases"]:
+        assert {m["from"] for m in case["messages"]} <= {
+            "WASEL",
+            "Driver",
+            "Shop owner",
+            "Branch manager",
+        }
+        assert not {"spans", "model_input", "instructions", "prompt"} & set(case)
+        assert set(case["decisive"]) <= {m["n"] for m in case["messages"]}
+        assert all(a.startswith(("m", "changes", "handoff", "final")) for a, _ in case["look_for"])

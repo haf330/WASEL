@@ -14,7 +14,7 @@ names and the page token are the only values filled in by the server.
 import json
 from html import escape
 
-from wasel_runtime import case_pages
+from wasel_runtime import case_pages, recorded_runs
 from wasel_runtime.icons import icon
 from wasel_runtime.playground import SCENARIOS
 
@@ -213,6 +213,12 @@ font-size:13px}
 padding:22px;max-width:60ch}
 .pg-extra{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:-4px 0 18px;
 font-size:13.5px;color:var(--muted)}
+.pg-recorded{margin-top:-10px}
+.pg-rec{display:inline-flex;align-items:center;font-weight:650;padding:6px 16px;min-height:36px;
+box-sizing:border-box;border:1px solid var(--edge);border-radius:999px;background:var(--paper);
+color:var(--primary);box-shadow:var(--raised-sm);text-decoration:none}
+.pg-rec:hover{text-decoration:underline}
+.pg-rec-note{font-size:12.5px}
 .pg-more{position:relative}
 .pg-more summary{list-style:none;display:inline-flex;align-items:center;gap:.4rem;cursor:pointer;
 font-weight:650;padding:6px 16px;min-height:36px;box-sizing:border-box;
@@ -570,6 +576,16 @@ def render(
         f"<div class='pg-panel'>{sits}</div></details>"
         "<button type='button' id='pg-surprise'>Surprise me</button></div>"
     )
+    # Recorded runs (Moustafa, 2026-12-03): a complete saved play to read at once, beside the
+    # live chapters. Links only: opening one makes no model call and starts no case.
+    recorded = (
+        "<div class='pg-extra pg-recorded'><span>Inspect a recorded run:</span>"
+        + "".join(
+            f"<a class='pg-rec' href='{recorded_runs.href(key)}'>{escape(title)}</a>"
+            for key, title in recorded_runs.cases()
+        )
+        + "<span class='pg-rec-note'>Recorded tuning cases · saved, no model calls</span></div>"
+    )
     situations = {
         s["key"]: {"brief": s["brief"], "ideas": s["ideas"], "first": SCENARIOS[s["key"]]["next"]}
         for s in SITUATIONS
@@ -601,7 +617,8 @@ def render(
         f"<button type='button' class='pg-tour-open' id='pg-tour-open'>{icon('circle-help')}"
         f"Take the tour</button></div>{note}"
         f"<section class='pg-stories' aria-label='Chapters'>{stories}</section>"
-        f"{library}<section class='pg-end' id='pg-end' hidden aria-live='polite'></section>"
+        f"{library}{recorded}"
+        "<section class='pg-end' id='pg-end' hidden aria-live='polite'></section>"
         "<section class='pg-move'><div class='pg-card pg-yours'>"
         "<h2 id='pg-move-title'>Your move</h2><div class='line'>"
         f"<span class='pg-avatar' id='pg-avatar'>{icon('circle-help')}</span>"

@@ -374,7 +374,18 @@ Loading, polling and reloading never send it. It is hidden once the driver has a
 including in their own words. The live agent decides what follows. When it asks the branch
 manager, Your move quotes the saved proposal (`pending_solution` in the playground's live case)
 and suggests changing the time or declining it, then seeing what the driver receives. The clock
-and Mark delivered stay with the player. Sign-in,
+and Mark delivered stay with the player.
+
+Recorded runs (Moustafa, 2026-12-03). Under the chapters, **Inspect a recorded run** links to
+`/operations/playground/recorded/refund-claim` and `…/availability-never-asked`, two saved
+tuning plays of the case agent (app `e576f56`, run `fc5f94e1`): one passed (a claimed refund the
+manager denies; the company record has no change) and one failed (WASEL never asks when the
+customer can be reached; handed to staff with no decision). Each page is labelled "Recorded
+tuning case" with the agent version, lists where to look (links to the decisive messages, the
+handoff, the final state and the company changes), then every message and the final records.
+It reads `wasel_runtime/recorded_runs.json`, generated in the workspace from the reviewed
+exports' `final-state.json` only (people as role names; no model inputs, no held-out story):
+no model call, no case, no database. Graders may open it. Sign-in,
 grader roles and the shop pool are in [service.md](service.md#sign-in-and-the-playground-ga1ga4).
 
 ## The three evaluation pages

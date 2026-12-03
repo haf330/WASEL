@@ -537,6 +537,21 @@ def create_app(
         releases.mark_released(service.database, [run])
         return test_results_page.run_page(run, BASE_STYLE, comparison=compared)
 
+    # Recorded runs (Moustafa, 2026-12-03): two saved tuning plays opened from the playground.
+    # Read from a packaged file: no model call, no case, no database; graders may look.
+    @app.get(
+        "/operations/playground/recorded/{key}",
+        dependencies=[Depends(local_only)],
+        response_class=HTMLResponse,
+    )
+    def recorded_run(key: str) -> str:
+        from wasel_runtime import recorded_runs
+
+        found = recorded_runs.find(key)
+        if found is None:
+            raise HTTPException(status_code=404, detail="No such recorded run.")
+        return recorded_runs.page(found, BASE_STYLE)
+
     # EV19 (owner, 2026-11-25): one page per evaluation space. Statistics and Insights were
     # split into them; their old addresses lead to the page that holds their charts now.
     @app.get("/operations/testing", dependencies=[Depends(local_only)], response_class=HTMLResponse)

@@ -79,6 +79,10 @@ In **A late parcel**, while WASEL waits on the driver's first reply, **Simulate 
 sends one scripted driver update (the customer can receive tomorrow 5 pm to 8 pm; the driver
 recommends 6 pm and asks for the branch manager's approval). The live agent decides what to do
 next; if it asks the branch manager, you make that decision in your own words.
+To see a complete run at once, use **Inspect a recorded run** under the chapters: **Claimed
+refund approval** (passed) and **Customer availability never asked** (failed) are saved tuning
+plays of the case agent at app `e576f56`. Each opens at its messages, with links to the decisive
+message and the final records. Opening one makes no model call and starts no case.
 
 To present the **case agent locally**, set up `.env` as in the browser demo above, then run
 this command from the app repository:
