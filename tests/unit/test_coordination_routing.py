@@ -131,6 +131,39 @@ def test_a_reply_naming_no_order_can_go_to_one_case_only():
     )
 
 
+def test_a_reply_naming_no_order_goes_whole_to_its_case():
+    """Moustafa, 2026-12-03: the model copies only the words answering the case's latest
+    question; the rest of the reply must still reach the case."""
+    first, second = case("SIM-A-1001", CaseTrigger.DELAY), case("SIM-B-1002", CaseTrigger.DELAY)
+    text = (
+        "I called the number on the order and the customer did not answer. They called back and "
+        "can receive tomorrow from 5 pm to 8 pm. Please ask the branch manager before I go."
+    )
+    for excerpt in ("the number on the order", "I called the number on the order"):
+        (chosen,) = validate_decision(decide(choice(second, excerpt)), text, (first, second))
+        assert chosen.case.case_id == second.case_id
+        assert chosen.exact_words == text and chosen.source == "current"
+    # A reply that names orders still keeps each order's own words.
+    named = "SIM-A-1001 is ready; SIM-B-1002 should wait"
+    routed = validate_decision(
+        decide(choice(first, "SIM-A-1001 is ready"), choice(second, "SIM-B-1002 should wait")),
+        named,
+        (first, second),
+    )
+    assert [item.exact_words for item in routed] == [
+        "SIM-A-1001 is ready",
+        "SIM-B-1002 should wait",
+    ]
+    # A clarified held reply keeps its quoted words too.
+    held = validate_decision(
+        decide(choice(first, "nobody opened", "held")),
+        "it was SIM-A-1001",
+        (first, second),
+        "I went at noon and nobody opened",
+    )
+    assert [item.exact_words for item in held] == ["nobody opened"]
+
+
 def test_a_reply_naming_one_order_cannot_go_to_another():
     first, second = case("SIM-A-1001"), case("SIM-B-1002")
     text = "SIM-B-1002 is ready"

@@ -205,6 +205,13 @@ def validate_decision(
             return None
         if not named_orders and len(assigned) != 1:
             return None
+        if not named_orders:
+            # The whole reply goes to that one case. The model's excerpt holds only the words
+            # answering the case's latest question, so the rest would reach no case (Moustafa,
+            # 2026-12-03: a driver with two open cases kept only "the number on the order" of a
+            # reply that also gave the customer's window and asked for the manager).
+            (only,) = assigned
+            return (AssignedSpan(only.case, current_text, "current"),)
     for item in assigned:
         other_orders = {
             case.company_order_number
