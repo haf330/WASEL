@@ -104,7 +104,7 @@ it has, every release takes the full gate. To give it a baseline (the plays stay
 scripts/release-upload-plays.sh release-2026-12-03 ../scratch/evaluation-2/case-agent plays.tar.gz
 scripts/release-upload-plays.sh release-2026-12-03 ../scratch/roles-tuning judge-reference-plays.tar.gz <15 story/try-N>
 # Paid, about USD 0.60, ask the owner first: judge the 30 plays and record the baseline.
-uv run python -m wasel_runtime.evaluation.release grade ../scratch/evaluation-2/case-agent --live --rescore \
+WASEL_COMMIT=fc6d715 uv run python -m wasel_runtime.evaluation.release grade ../scratch/evaluation-2/case-agent --live --rescore \
   --story-folder ../experiments/scorecard/fresh_held_out --tag release-2026-12-03 --mark-released --output <dir>
 gh release upload release-2026-12-03 <dir>/release.json <dir>/release.html
 scripts/release-upload-plays.sh release-2026-12-03 ../scratch/evaluation-2/case-agent plays.tar.gz   # again, now with the judge's grades
