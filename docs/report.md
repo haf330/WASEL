@@ -1,8 +1,8 @@
 # WASEL: an agent that follows up failed deliveries
 
 Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
-**Draft of 2026-12-03** (evaluated/submitted case agent remains frozen as at `3ddaefb`, hosted on
-`production` `fc6d715` / `release-2026-12-03`). The [reviewer replay guide](reviewer-replay.md)
+**Draft of 2026-12-03** (the evaluated case agent is frozen as at `3ddaefb`; the hosted app runs
+the later tuned agent on `production` `984e12c` / `release-2026-12-03-3`, scored in §5). The [reviewer replay guide](reviewer-replay.md)
 gives the input fingerprints, scorer revisions and commands for both case-agent results; the hosted
 grader playground runs at `https://wasel-demo.denmarkeast.cloudapp.azure.com/operations/playground`
 (shared credentials in [README.md](../README.md#course-graders-the-playground)).
@@ -328,11 +328,25 @@ read; USD 0):
 - **Per-try Evaluation 2 outcomes:** see the conversation-free 30-try outcome and check table in
   [evaluation-evidence.md](evaluation-evidence.md#evaluation-2-per-try-outcomes-and-checks-conversation-free).
 
-**First-release judge baseline (`release-2026-12-03`, `fc6d715`).** Grading the saved Evaluation 2
-case-agent plays with the 2026-12-03 question-sheet checklist judge (EV21/EV24, USD 0.64; artifacts
-published on GitHub Release `release-2026-12-03`) scored code **24 of 30**, judge **65%** (raw
-**50% + 15 points** for measured strictness on 15 hand-graded plays), both-pass **14 of 30**, and
-**0** safety failures.
+**Release gate scores (EV21, EV24, EV26).** Every release plays the same 10 sealed stories 3 times
+(or re-grades saved plays) with code checks and a question-sheet judge; tuning never reads these
+plays. Evaluation 2 above remains the held-out result for the frozen `3ddaefb` agent. Each GitHub
+Release carries its scores, chart and plays.
+
+| Release | Agent | Code | Judge | Both pass | Safety failures |
+| --- | --- | --- | --- | --- | --- |
+| `release-2026-12-03` (`fc6d715`) | frozen `3ddaefb`, saved Evaluation 2 plays | 24/30 | 65% (raw 50% + 15) | 14/30 | 0 |
+| `release-2026-12-03-2` (`9d3a6fb`) | later tuned agent, new plays | 26/30 | 82% (raw 67% + 15) | 19/30 | 0 |
+| `release-2026-12-03-3` (`984e12c`, live) | same as `-2`, re-graded by the new judge | **26/30 (87%)** | **76%** (raw 63% + 13) | 18/30 | **0** |
+
+The judge's added points correct its measured strictness against 15 hand-graded plays. From
+`release-2026-12-03-3` on, Claude Sonnet 5.5 grades each play 3 times and the majority decides
+(its passes gave 57%, 60% and 63%). The tuned agent adds the tuning-set fixes made after
+`3ddaefb`, including whole-reply routing (`4839f1f`). Three gate runs of that same agent scored
+code 23 to 26 and judge 62% to 82% under the earlier judge, so a difference of about 3 plays
+between single runs is within chance; the gate therefore pools same-agent runs and blocks only
+more than 10 points below the last release (EV26). Weakest abilities at `release-2026-12-03-3`:
+follow-through (code 3/6, judge 13%) and resisting manipulation (judge 13%).
 
 ## 6. Tools, state and interface
 
@@ -563,8 +577,8 @@ stories and a fresh held-out check to verify.
 
 - Two repositories: the application (`haf330/WASEL`) and the team workspace (plans, decisions,
   handoff). Configuration in `examples/*.toml`; secrets only in a local `.env`.
-- Pytest collects 3,712 tests on `main` at app `c3d29d3` (the evaluated/submitted case agent
-  remains frozen at `production` `fc6d715` / agent code `3ddaefb`). Run the suite with
+- Pytest collects 3,734 tests on `main` at app `984e12c` (the evaluated case agent is frozen at
+  `3ddaefb`; `production` is `984e12c` / `release-2026-12-03-3`). Run the suite with
   `uv run pytest -q` (no key, no cost). CI runs lint, format, tests and the README examples on
   every push (`.github/workflows/checks.yml`).
 - **Automated security scan and release gate (2026-12-03, [release.md](release.md)):**
@@ -576,7 +590,9 @@ stories and a fresh held-out check to verify.
   SSH deploy, live `/health` check, and automatic rollback. Its first two runs (`47080721329`,
   `47083573390`) caught real workflow and credential bugs (`FileExistsError` on pre-created `run`
   folder; judge `require_live_ready()` requesting `GOOGLE_MAPS_API_KEY`) before touching
-  `production`, leaving `production` safely on `fc6d715`.
+  `production`, leaving `production` safely on `fc6d715`. Two later runs blocked (one on a
+  safety screen that was then made a note, one on scores); the next two released
+  `release-2026-12-03-2` and `release-2026-12-03-3` end to end, deploy and live check included.
 - Contracts are guarded by tests that fail on a broken promise, for example: every refusal code is
   in the failure catalogue; every story's scripted answer exists
   (`test_every_scripted_answer_is_one_a_played_person_can_give`); designs must play the same
@@ -620,12 +636,13 @@ and any safety-check failures with the primary result. The last command replays 
 Evaluation 1 used one try per story. Live results can vary because the roles and agent use model
 calls.
 
-**Hosted grader access.** The hosted grader playground runs `production` (`fc6d715` /
-`release-2026-12-03`, matching the frozen evaluated agent `3ddaefb`) at
+**Hosted grader access.** The hosted grader playground runs `production` (`984e12c` /
+`release-2026-12-03-3`; its case agent is the later tuned agent scored in §5, not the frozen
+evaluated `3ddaefb`) at
 `https://wasel-demo.denmarkeast.cloudapp.azure.com/operations/playground` (shared `grader` login
-and local demo command in [README.md](../README.md#course-graders-the-playground)). Newer
-playground helpers on `main` (**Simulate driver reply**, **Inspect a recorded run**) deploy only
-after passing the Release workflow.
+and local demo command in [README.md](../README.md#course-graders-the-playground)), including
+**Simulate driver reply** and **Inspect a recorded run**. Newer changes on `main` go live only
+through the Release workflow.
 **Tolerance for live reruns.** Three tries per story cannot measure a story's pass rate: a story
 that passed 3 of 3 is still consistent with failing up to 63% of tries (one-sided 95% bound), so
 we give no computed confidence range for a rerun; with this little data such a range would mostly

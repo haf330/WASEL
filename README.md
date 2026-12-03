@@ -158,7 +158,7 @@ amounts to collect, delay and cancel reasons, and how often each step leads to t
 Only totals and shares were used. Their timing is faster than the real one.
 
 On the hosted service (`https://wasel-demo.denmarkeast.cloudapp.azure.com/operations/playground`,
-running `production` `fc6d715` / `release-2026-12-03`), sign in with the shared test account:
+running `production` `984e12c` / `release-2026-12-03-3`), sign in with the shared test account:
 
 - Name: `grader`
 - Password: `wasel-playground-2026`
