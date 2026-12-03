@@ -26,6 +26,7 @@ from wasel_runtime.evaluation.release_path import choose, path_of
         ("src/wasel_runtime/evaluation/judge_correction.json", "rescore"),
         ("src/wasel_runtime/evaluation/question_prompt.md", "regrade"),
         ("examples/scorecard-judge.toml", "regrade"),
+        ("examples/judge-panel.toml", "regrade"),
         ("evaluation/hand_grades/03-x-try-1.md", "regrade"),
         ("evaluation/sealed_stories/fresh-duplicate-order.json", "full"),
         ("evaluation/sealed_stories/abilities.json", "full"),
