@@ -12,6 +12,7 @@ from uuid import UUID
 from wasel_core import tracing
 from wasel_core.concurrency import KeyedLocks
 from wasel_core.conversation.topics import person_key
+from wasel_core.coordination.timing import check_contact_hours
 from wasel_core.domain.coordination import InboundMessage, OutboundMessage, OutboundState
 from wasel_core.domain.messaging import MessageStatus
 from wasel_core.domain.records import utc_now
@@ -133,12 +134,15 @@ class CaseMessenger:
             else nullcontext()
         )
         with lock_ctx:
+            labelled = self._labelled(thread_id, cases, text)
+            now = self.clock()
+            check_contact_hours(now)
             claimed, created = self.store.claim_outbound(
                 thread_id,
                 cases,
-                self._labelled(thread_id, cases, text),
+                labelled,
                 dedupe_key=dedupe_key,
-                at=self.clock(),
+                at=now,
                 choices=choices,
                 matches_body=lambda saved: saved == text or _without_label(saved) == text,
                 follow_up=follow_up,

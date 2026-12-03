@@ -4,12 +4,45 @@ Nothing timed goes out at night, and a promised step is checked soon after the l
 people's own words allow. The hours are starting values, not confirmed company rules.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+from wasel_core.domain.policy import CoordinationTimings
 
 BEIRUT = ZoneInfo("Asia/Beirut")
 LOCAL_FORMAT = "%Y-%m-%d %H:%M"
 MAX_WINDOW_DAYS = 30
+_contact_timings: ContextVar[CoordinationTimings | None] = ContextVar(
+    "scheduled_contact_timings", default=None
+)
+
+
+class ScheduledContactDeferred(Exception):
+    def __init__(self, now: datetime, opening: datetime):
+        super().__init__("Scheduled contact waits for working hours")
+        self.now = now
+        self.opening = opening
+
+
+@contextmanager
+def scheduled_contact(timings: CoordinationTimings | None):
+    token = _contact_timings.set(timings)
+    try:
+        yield
+    finally:
+        _contact_timings.reset(token)
+
+
+def is_scheduled_contact() -> bool:
+    return _contact_timings.get() is not None
+
+
+def check_contact_hours(now: datetime) -> None:
+    timings = _contact_timings.get()
+    if timings is not None and (opening := working_time(now, timings)) > now:
+        raise ScheduledContactDeferred(now, opening)
 
 
 def local_now(moment: datetime) -> str:

@@ -14,6 +14,7 @@ from wasel_core.coordination.agent import CaseCoordinator, WakeOutcome
 from wasel_core.coordination.case_agent.instructions import instructions_version
 from wasel_core.coordination.case_agent.wake import CaseWake
 from wasel_core.coordination.investigation.triage import quiet_first_move
+from wasel_core.coordination.timing import check_contact_hours
 from wasel_core.coordination.tools import CaseTools
 from wasel_core.domain.coordination import DeadlineKind
 from wasel_core.domain.logistics import CompanyOrderReadRequest, LogisticsReadStatus
@@ -136,6 +137,7 @@ class CaseAgentCoordinator(CaseCoordinator):
         now = self.clock()
         if await self._require_deadline_history(deadline, case, now) is None:
             return False
+        check_contact_hours(self.clock())
         if not self.store.fire_deadline(case.merchant_id, deadline.deadline_id, at=now):
             return False
         self._trace(case, "deadline_fired", deadline=deadline.kind, note=deadline.note)

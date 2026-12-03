@@ -17,7 +17,11 @@ from wasel_core.coordination.case_agent.approval import REPORT_QUESTION, check_d
 from wasel_core.coordination.case_agent.gates import Wake, answers_manager
 from wasel_core.coordination.case_agent.times import work_out
 from wasel_core.coordination.time_labels import local
-from wasel_core.coordination.timing import working_time
+from wasel_core.coordination.timing import (
+    ScheduledContactDeferred,
+    check_contact_hours,
+    working_time,
+)
 from wasel_core.domain.coordination import (
     CaseDeadline,
     CaseProposal,
@@ -187,6 +191,7 @@ class Actions:
             f"{call.what_happened}\n\nSuggested next step: {call.plan}"
             f"{REPORT_QUESTION}{call.decision_needed}"
         )
+        check_contact_hours(self.messenger.clock())
         proposal = self.store.save_proposal(
             self.case.merchant_id,
             CaseProposal(
@@ -199,19 +204,23 @@ class Actions:
             ),
         )
         number = len(self.store.case_proposals(self.case.merchant_id, self.case.case_id))
+        try:
+            sent = await self._send(
+                self._manager(),
+                text,
+                key=f"proposal:{proposal.proposal_id}",
+                purpose="report",
+                expects="yes_no",
+                facts=call.facts,
+            )
+        except ScheduledContactDeferred:
+            self.store.discard_unsent_proposal(self.case.merchant_id, proposal)
+            raise
         self._trace(
             "plan_reported",
             plan=number,
             proposal=str(proposal.proposal_id),
             merchant_return=call.merchant_return,
-        )
-        sent = await self._send(
-            self._manager(),
-            text,
-            key=f"proposal:{proposal.proposal_id}",
-            purpose="report",
-            expects="yes_no",
-            facts=call.facts,
         )
         return {"plan": number, "message": self._number(sent)}
 
@@ -267,7 +276,7 @@ class Actions:
 
     async def watch_promise(self, call: t.WatchPromise):
         worked = work_out(call.by, self.now, said_at=self._said_at(call.by))
-        due = worked.deadline + CHECK_AFTER
+        due = working_time(worked.deadline + CHECK_AFTER, self.timings)
         thread = self._thread(call.person)
         self.store.schedule_deadline(
             self.case.merchant_id,
@@ -298,7 +307,8 @@ class Actions:
         result = {"waiting_for": call.on_reply_from}
         if call.at is not None:
             worked = work_out(call.at, self.now)
-            due, when, why = worked.deadline, worked.local, call.why
+            due = working_time(worked.deadline, self.timings)
+            when, why = local(due), call.why
         else:
             due = working_time(
                 self.now + timedelta(hours=self.timings.reminder_hours), self.timings

@@ -3,6 +3,8 @@ code for 48 hours. Invented orders; models are scripted stand-ins, so this check
 not live reasoning."""
 
 import asyncio
+from datetime import timedelta
+from math import ceil
 
 import pytest
 import test_coordination_staff as staff_support
@@ -11,6 +13,7 @@ from test_investigation_agent import Models, ask, step
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.investigation import triage
+from wasel_core.coordination.timing import BEIRUT
 from wasel_core.domain.coordination import WakeReason
 
 staff_case = staff_support.staff_case
@@ -20,6 +23,12 @@ POSTPONE = "Request Postpone طلب تأجيل"
 
 def open_delay(fixture, reason):
     company, store, policy = fixture
+    # Keep the 48-hour and 72-hour timeout checks in working hours.
+    now = company.state.now().astimezone(BEIRUT)
+    noon = now.replace(hour=12, minute=0, second=0, microsecond=0)
+    if noon < now:
+        noon += timedelta(days=1)
+    company.state.advance(ceil((noon - now).total_seconds()))
     number = company.state.add_portal_order(MERCHANT)
     company.coordination.add_step(
         number, "Delayed", holder=DRIVER, branch_id="current", reason=reason

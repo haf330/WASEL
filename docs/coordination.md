@@ -171,9 +171,11 @@ words, and moves the company check to the agreed time. A new driver or a time ou
 the authorization follows the usual report path. Completion still comes from the company
 record.
 
-**Working hours (M142).** Reminders, silence deadlines and repeat timeline checks that would fall
-due between `working_day_end_hour` (21) and `working_day_start_hour` (8), Beirut, move to the next
-opening. Replies and company events are still handled at once.
+**Working hours (M142).** Reminders, silence deadlines and repeat timeline checks run from
+`working_day_start_hour` (8) up to `working_day_end_hour` (21), Beirut. If a restart or clock
+jump leaves a check overdue after closing, the coordinator moves it to the next opening. It
+re-reads the case then. A scheduled follow-up that reaches closing before its message is
+claimed also waits until opening. Replies and company events are handled at once.
 
 **Order history in reports (M142).** Code writes one line at the top of the short and full manager
 reports: delays and cancellation requests in the company record before this case opened, with

@@ -6,7 +6,7 @@ Uses synthetic orders and scripted models only (zero provider calls, zero story 
 import asyncio
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import investigation_support as tool
@@ -15,7 +15,13 @@ from test_case_agent_wake import Scripted, calls
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
 from wasel_core.coordination.case_agent.plug import CaseAgentCoordinator, CaseAgentLoop
-from wasel_core.domain.coordination import CaseTrigger, CoordinationTrigger, DeadlineState
+from wasel_core.coordination.timing import BEIRUT
+from wasel_core.domain.coordination import (
+    CaseTrigger,
+    CoordinationTrigger,
+    DeadlineKind,
+    DeadlineState,
+)
 from wasel_core.domain.logistics import (
     CompanyOrderDetailsResult,
     CompanyOrderHistoryResult,
@@ -85,6 +91,135 @@ def _coord(store, messaging, company, policy, model, reader=None):
         actor_reference=tool.ACTOR,
         clock=company.state.now,
     )
+
+
+@pytest.fixture(autouse=True)
+def fixed_beirut_time(monkeypatch):
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 3, 10, 14, tzinfo=BEIRUT).astimezone(tz)
+
+    monkeypatch.setattr("wasel_runtime.simulator.state.datetime", FixedClock)
+
+    def advance_to(company, day, hour, minute=0):
+        target = datetime(2026, 12, day, hour, minute, tzinfo=BEIRUT)
+        company.state.advance(int((target - company.state.now()).total_seconds()))
+        assert company.state.now() == target
+
+    return advance_to
+
+
+def _ask_for_a_new_time(messages):
+    view = json.loads(messages[1]["content"])
+    driver = next(p for p in view["people"] if p["role"] == "driver")
+    return calls(
+        (
+            "send_message",
+            {
+                "to": driver["id"],
+                "text": "When can you next try?",
+                "purpose": "ask",
+                "expects": "fact",
+            },
+        ),
+        ("wake_me", {"on_reply_from": driver["id"], "why": "waiting for a time"}),
+    )
+
+
+@pytest.mark.parametrize("delivered_overnight", [False, True])
+def test_clock_jump_defers_the_timed_follow_up_to_opening(
+    tmp_path, fixed_beirut_time, delivered_overnight
+):
+    company, policy, store, messaging = _env(tmp_path)
+    number = _add_delay_order(company, "No Answer لم يرد")
+    model = Scripted()
+    model.queue(calls(("wake_me", {"at": {"kind": "in", "minutes": 60}, "why": "check"})))
+    coord = _coord(store, messaging, company, policy, model)
+    try:
+        case = asyncio.run(coord.poll_delays(tool.MERCHANT))[0]
+        opening = datetime(2026, 12, 4, 8, tzinfo=BEIRUT)
+        fixed_beirut_time(company, 4, 1, 14)
+        assert asyncio.run(coord.run_due()) == 0
+        assert asyncio.run(coord.run_due()) == 0
+        pending = [
+            d for d in store.case_deadlines(tool.MERCHANT, case.case_id) if d.state == "pending"
+        ]
+        assert len(pending) == 1 and pending[0].due_at == opening
+        assert len(model.seen) == 1 and not messaging.messages
+
+        if delivered_overnight:
+            company.coordination.add_step(
+                number, "Delivered", holder=tool.HOLDERS["driver"], branch_id=tool.BRANCH
+            )
+
+        def morning(messages):
+            view = json.loads(messages[1]["content"])
+            last = view["steps"][-1]
+            if delivered_overnight:
+                assert last["status"] == "Delivered"
+                return calls(("close_case", {"step": last["number"]}))
+            return _ask_for_a_new_time(messages)
+
+        model.queue(morning)
+        fixed_beirut_time(company, 4, 8)
+        assert asyncio.run(coord.run_due()) == 1
+        assert asyncio.run(coord.run_due()) == 0
+        assert len(model.seen) == 2
+        assert len(messaging.messages) == (0 if delivered_overnight else 1)
+        assert store.load_case(tool.MERCHANT, case.case_id).is_open is not delivered_overnight
+    finally:
+        coord.close()
+
+
+@pytest.mark.parametrize("new_company_event", [False, True])
+def test_follow_up_crossing_closing_is_held_before_claim(
+    tmp_path, fixed_beirut_time, new_company_event
+):
+    company, policy, store, messaging = _env(tmp_path)
+    number = _add_delay_order(company, "No Answer لم يرد")
+
+    def after_closing(messages):
+        fixed_beirut_time(company, 3, 21)
+        return _ask_for_a_new_time(messages)
+
+    model = Scripted()
+    model.queue(
+        calls(("wake_me", {"at": {"kind": "in", "minutes": 60}, "why": "check"})),
+        after_closing,
+        _ask_for_a_new_time,
+    )
+    coord = _coord(store, messaging, company, policy, model)
+    try:
+        case = asyncio.run(coord.poll_delays(tool.MERCHANT))[0]
+        fixed_beirut_time(company, 3, 20, 59)
+        asyncio.run(coord.run_due())
+        assert not store.case_messages(tool.MERCHANT, case.case_id)
+        assert not messaging.messages
+        pending = [
+            d for d in store.case_deadlines(tool.MERCHANT, case.case_id) if d.state == "pending"
+        ]
+        assert len(pending) == 1 and pending[0].kind == DeadlineKind.WAKE
+        assert pending[0].scheduled_follow_up
+        assert pending[0].due_at == datetime(2026, 12, 4, 8, tzinfo=BEIRUT)
+
+        coord.close()
+        coord = _coord(store, messaging, company, policy, model)
+        if new_company_event:
+            company.coordination.add_step(
+                number,
+                "Picked Up",
+                holder=tool.HOLDERS["driver"],
+                detail="To Be Delivered",
+                branch_id=tool.BRANCH,
+            )
+            assert asyncio.run(coord.wake_for_order_change(tool.MERCHANT, number))
+        else:
+            fixed_beirut_time(company, 4, 8)
+        asyncio.run(coord.run_due())
+        assert len(messaging.messages) == 1 and len(model.seen) == 3
+    finally:
+        coord.close()
 
 
 @pytest.mark.parametrize(

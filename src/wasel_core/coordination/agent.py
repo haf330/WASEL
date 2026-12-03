@@ -28,7 +28,13 @@ from wasel_core.coordination.contacts import holder_route
 from wasel_core.coordination.investigation.triage import case_rank
 from wasel_core.coordination.messages import BANNER, CaseMessenger
 from wasel_core.coordination.routing import OrderAnchors, ReplyRouter
-from wasel_core.coordination.timing import working_time
+from wasel_core.coordination.timing import (
+    ScheduledContactDeferred,
+    check_contact_hours,
+    is_scheduled_contact,
+    scheduled_contact,
+    working_time,
+)
 from wasel_core.coordination.tools import (
     CaseTools,
     schedule_silence,
@@ -99,6 +105,13 @@ MAX_ORDER_CHOICES = 9
 OTHER_CHOICE = "other"
 # Case flags a message staff later resend or mark as sent can settle (G7).
 SEND_FLAGS = ("send_outcome_unresolved", "proposal_not_sent")
+SCHEDULED_WAKE_REASONS = {
+    WakeReason.NO_ANSWER,
+    WakeReason.AGREED_STEP_DUE,
+    WakeReason.DECIDED_STEP_DUE,
+    "wake_time_reached",
+    "promise_time_reached",
+}
 ISSUE_LABEL = {
     CaseTrigger.REJECTED_CANCELLATION: "Cancellation",
     CaseTrigger.DELAY: "Delay",
@@ -641,6 +654,9 @@ class CaseCoordinator:
         for case in self.store.cases_for_order(merchant_id, company_order_number):
             if case.is_open and self._can_wake(case):
                 marker = self._wake_marker(case, WakeReason.ORDER_CHANGED)
+                if self._scheduled_wake(marker):
+                    # A new company event takes over from a deferred timer.
+                    marker = self._wake_marker(case, WakeReason.ORDER_CHANGED, replace_pending=True)
                 if defer_wake is not None:
                     defer_wake.append((case, WakeReason.ORDER_CHANGED, marker))
                 else:
@@ -1215,9 +1231,33 @@ class CaseCoordinator:
             attempt=deadline.attempt,
             note=deadline.note,
         ) as span:
-            handled = await self._handle_deadline_traced(deadline, case)
+            timed = deadline.kind != DeadlineKind.WAKE or self._scheduled_wake(deadline)
+            timings = self.policy.coordination_timings if timed else None
+            with scheduled_contact(timings):
+                try:
+                    check_contact_hours(self.clock())
+                    handled = await self._handle_deadline_traced(deadline, case)
+                except ScheduledContactDeferred as deferred:
+                    self._defer_follow_up(case, deadline, deferred, retry_fired=True)
+                    handled = False
             span.set_attribute("wasel.handled", bool(handled))
             return handled
+
+    @staticmethod
+    def _scheduled_wake(marker: CaseDeadline) -> bool:
+        return marker.scheduled_follow_up or marker.note in SCHEDULED_WAKE_REASONS
+
+    def _defer_follow_up(self, case, deadline, deferred, *, retry_fired=False) -> None:
+        if self.store.defer_deadline(
+            case.merchant_id,
+            deadline.deadline_id,
+            until=deferred.opening,
+            at=deferred.now,
+            retry_fired=retry_fired,
+        ):
+            self._trace(
+                case, "follow_up_deferred", deadline=deadline.kind, due=deferred.opening.isoformat()
+            )
 
     async def _handle_deadline_traced(self, deadline: CaseDeadline, case: CoordinationCase) -> bool:
         merchant, now = case.merchant_id, self.clock()
@@ -1240,6 +1280,7 @@ class CaseCoordinator:
         history = await self._require_deadline_history(deadline, case, now)
         if history is None:
             return False
+        check_contact_hours(self.clock())
         if silence_recipient is not None:
             with self.person_locks.hold(person_key(silence_recipient)):
                 if self.holding is not None and self.holding(silence_recipient):
@@ -1311,9 +1352,6 @@ class CaseCoordinator:
         """No answer on whether they will apply it: tell the manager. No model call (M33)."""
         for record in self.store.case_commitments(case.merchant_id, case.case_id):
             if record.thread_id == deadline.thread_id and record.state == CommitmentState.AWAITING:
-                settled = self.store.settle_commitment(
-                    case.merchant_id, record, state=CommitmentState.NO_ANSWER
-                )
                 speaker = self.store.load_thread(record.thread_id).recipient.recipient_reference
                 await tell_manager_follow_through(
                     store=self.store,
@@ -1321,12 +1359,15 @@ class CaseCoordinator:
                     policy=self.policy,
                     case=case,
                     history=history,
-                    record=settled,
+                    record=record,
                     speaker=speaker,
                     said="has not answered whether they will apply it",
                     flag_reason="follow_through_silent",
                     key="silent",
                     clock=self.clock,
+                )
+                self.store.settle_commitment(
+                    case.merchant_id, record, state=CommitmentState.NO_ANSWER
                 )
 
     async def _remind(self, case, deadline) -> None:
@@ -1425,9 +1466,18 @@ class CaseCoordinator:
         )
 
     def _wake_marker(
-        self, case, reason, *, delay_minutes=0, attempt=0, replace_pending=False
+        self,
+        case,
+        reason,
+        *,
+        delay_minutes=0,
+        attempt=0,
+        replace_pending=False,
+        scheduled_follow_up=None,
     ) -> CaseDeadline:
         now = self.clock()
+        if scheduled_follow_up is None:
+            scheduled_follow_up = is_scheduled_contact()
         marker, _ = self.store.schedule_deadline(
             case.merchant_id,
             CaseDeadline(
@@ -1437,6 +1487,7 @@ class CaseCoordinator:
                 created_at=now,
                 note=reason,
                 attempt=attempt,
+                scheduled_follow_up=scheduled_follow_up,
             ),
             replace_pending=replace_pending,
         )
@@ -1531,8 +1582,12 @@ class CaseCoordinator:
                             route.role,
                             at=self.clock(),
                         )
-                    await self._resume_unsent_proposal(wake)
-                    outcome = await self.agent.run(wake)
+                    timed = self._scheduled_wake(current_marker)
+                    timings = self.policy.coordination_timings if timed else None
+                    with scheduled_contact(timings):
+                        check_contact_hours(self.clock())
+                        await self._resume_unsent_proposal(wake)
+                        outcome = await self.agent.run(wake)
                     current = self.store.load_case(merchant, case.case_id)
                     after_watermark = self.store.case_watermark(merchant, case.case_id)
                     if outcome.status == "failed":
@@ -1546,7 +1601,9 @@ class CaseCoordinator:
                             current_reason = self._next_wake_reason(
                                 before_watermark, after_watermark
                             )
-                            current_marker = self._wake_marker(current, current_reason)
+                            current_marker = self._wake_marker(
+                                current, current_reason, scheduled_follow_up=False
+                            )
                             case = current
                             continue
                         self._retry(case, current_marker, outcome.detail or "failed")
@@ -1566,7 +1623,9 @@ class CaseCoordinator:
                     )
                     if current.is_open and after_watermark != effective_before:
                         current_reason = self._next_wake_reason(effective_before, after_watermark)
-                        current_marker = self._wake_marker(current, current_reason)
+                        current_marker = self._wake_marker(
+                            current, current_reason, scheduled_follow_up=False
+                        )
                         case = current
                         continue
                     if current.is_open and effective_before != before_watermark:
@@ -1593,6 +1652,8 @@ class CaseCoordinator:
                     if current.is_open:
                         self._schedule_timeline_check(current)
                     return
+            except ScheduledContactDeferred as deferred:
+                self._defer_follow_up(case, current_marker, deferred)
             finally:
                 self._exit_case(case.case_id)
 
@@ -1617,6 +1678,7 @@ class CaseCoordinator:
             marker.note or "retry",
             delay_minutes=self.policy.coordination_timings.retry_minutes,
             attempt=marker.attempt + 1,
+            scheduled_follow_up=self._scheduled_wake(marker),
         )
 
     def _wait_for_company(self, case, marker) -> None:
@@ -1633,6 +1695,7 @@ class CaseCoordinator:
             marker.note or "retry",
             delay_minutes=min(retry * (marker.attempt + 1), COMPANY_DOWN_MAX_RETRY_MINUTES),
             attempt=marker.attempt + 1,
+            scheduled_follow_up=self._scheduled_wake(marker),
         )
 
     async def _resume_unsent_proposal(self, wake: Wake) -> None:

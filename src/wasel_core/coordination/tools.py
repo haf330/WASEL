@@ -18,7 +18,11 @@ from wasel_core import tracing
 from wasel_core.conversation.topics import person_key
 from wasel_core.coordination.contacts import holder_route
 from wasel_core.coordination.messages import BANNER, SEPARATOR
-from wasel_core.coordination.timing import working_time
+from wasel_core.coordination.timing import (
+    ScheduledContactDeferred,
+    check_contact_hours,
+    working_time,
+)
 from wasel_core.coordination.watching import is_cancellation, is_watching
 from wasel_core.domain.coordination import (
     WAITING_KINDS,
@@ -989,6 +993,7 @@ class CaseTools:
             action.what_was_checked or (),
             action.could_not_determine,
         )
+        check_contact_hours(self.clock())
         proposal = self.store.save_proposal(
             self.merchant_id,
             CaseProposal(
@@ -1000,7 +1005,11 @@ class CaseTools:
                 created_at=self.clock(),
             ),
         )
-        return await send_proposal(self, proposal, contact)
+        try:
+            return await send_proposal(self, proposal, contact)
+        except ScheduledContactDeferred:
+            self.store.discard_unsent_proposal(self.merchant_id, proposal)
+            raise
 
     def _render(
         self, what, solution, claims, conflicts, unknowns, checked, undetermined=None

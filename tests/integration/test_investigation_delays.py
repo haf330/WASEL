@@ -38,6 +38,11 @@ HOLDER = person("synthetic:driver-7")
 QUOTE = "I reached the customer. We agreed I will deliver on this trip."
 
 
+def advance_during_working_hours(company, policy, seconds):
+    target = company.state.now() + timedelta(seconds=seconds)
+    advance_to(company, working_time(target, policy.coordination_timings))
+
+
 def prepare(fixture, holder=DRIVER, trigger="delay"):
     company, store, policy = fixture
     number = seed(company, holder, trigger)
@@ -93,7 +98,7 @@ def test_quiet_wait_survives_restart_checks_without_models_and_closes_on_matchin
     pending = [d for d in store.case_deadlines(MERCHANT, case.case_id) if d.state == "pending"]
     assert [d.kind for d in pending] == ["timeline_check"]
     calls = sum(len(m.seen) for m in models.m.values())
-    company.state.advance(25 * 3600)
+    advance_during_working_hours(company, policy, 25 * 3600)
     restarted = models.factory(store, messaging, company, policy, company.state.now)
     asyncio.run(restarted.run_due())
     # M137: the agreed step is overdue with no company update, so the agent is woken once.
@@ -101,7 +106,7 @@ def test_quiet_wait_survives_restart_checks_without_models_and_closes_on_matchin
     assert decided[-1]["wake"]["reason"] == "agreed_step_due_no_company_update"
     woken = sum(len(m.seen) for m in models.m.values())
     assert woken > calls
-    company.state.advance(25 * 3600)
+    advance_during_working_hours(company, policy, 25 * 3600)
     asyncio.run(restarted.run_due())
     assert sum(len(m.seen) for m in models.m.values()) == woken  # only once per agreement
     company.coordination.add_step(number, "Delivered", holder=DRIVER, branch_id="current")
@@ -205,7 +210,7 @@ def test_an_unreadable_agreed_time_is_refused(staff_case):
 def test_unrelated_movement_keeps_agreement_open(staff_case):
     company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
     company.coordination.add_step(number, "In Warehouse", holder=BRANCH, branch_id="current")
-    company.state.advance(25 * 3600)
+    advance_during_working_hours(company, policy, 25 * 3600)
     asyncio.run(coord.run_due())
     current = store.load_case(MERCHANT, case.case_id)
     assert current.is_open and current.delay_watch.agreed_at_step == 1
@@ -342,7 +347,8 @@ def test_silence_requires_report_even_without_an_incoming_claim(staff_case):
     due = max(
         d.due_at for d in store.case_deadlines(MERCHANT, case.case_id) if d.state == "pending"
     )
-    company.state.advance(max(25 * 3600, int((due - company.state.now()).total_seconds()) + 60))
+    seconds = max(25 * 3600, int((due - company.state.now()).total_seconds()) + 60)
+    advance_during_working_hours(company, policy, seconds)
     asyncio.run(coord.run_due())
     assert store.case_proposals(MERCHANT, case.case_id)
     assert not store.case_claims(MERCHANT, case.case_id)
@@ -922,7 +928,7 @@ def test_the_decider_sees_a_new_company_step_wake(staff_case):
     """M134: a timeline move reaches the model as `new_company_step`, not `order_changed`."""
     company, store, policy, number, models, messaging, coord, case = quiet(staff_case)
     company.coordination.add_step(number, "In Warehouse", holder=BRANCH, branch_id="current")
-    company.state.advance(25 * 3600)
+    advance_during_working_hours(company, policy, 25 * 3600)
     asyncio.run(coord.run_due())
     assert models.m["decide"].seen[-1]["wake"]["reason"] == "new_company_step"
 

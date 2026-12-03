@@ -368,6 +368,8 @@ class CaseDeadline(Record):
     resolved_at: Timestamp | None = None
     note: Text | None = None
     attempt: int = Field(default=0, strict=True, ge=0)
+    # A wake resuming a scheduled check keeps the check's contact hours across retries.
+    scheduled_follow_up: bool = False
     # Tracing 2d: the step that scheduled it ("trace_id:span_id"), so the later work links
     # back. Absent from the saved form when unset, so older records stay unchanged.
     trace_link: Text | None = None
@@ -377,6 +379,8 @@ class CaseDeadline(Record):
         data = handler(self)
         if data.get("trace_link") is None:
             data.pop("trace_link", None)
+        if not self.scheduled_follow_up:
+            data.pop("scheduled_follow_up", None)
         return data
 
     @model_validator(mode="after")

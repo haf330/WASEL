@@ -1442,6 +1442,52 @@ class SQLiteCoordinationStore:
             if deadline.state == DeadlineState.PENDING:
                 self._resolve_deadline(con, deadline, DeadlineState.CANCELLED, at)
 
+    def defer_deadline(
+        self,
+        merchant_id: str,
+        deadline_id: UUID,
+        *,
+        until: datetime,
+        at: datetime,
+        retry_fired: bool = False,
+    ) -> bool:
+        """Postpone due work, or rearm work that reached closing before it could send."""
+        with self.database.transaction(write=True) as con:
+            row = con.execute(
+                "SELECT * FROM coordination_deadlines WHERE deadline_id=?", (str(deadline_id),)
+            ).fetchone()
+            if row is None:
+                return False
+            deadline = self._decode_deadline(row)
+            case = self._case(con, merchant_id, deadline.case_id)
+            if not case.is_open or deadline.due_at > timestamp(at):
+                return False
+            if deadline.state != DeadlineState.PENDING:
+                if not retry_fired or deadline.state != DeadlineState.FIRED:
+                    return False
+                # A new timer for this person or case takes precedence over this replay.
+                if con.execute(
+                    "SELECT 1 FROM coordination_deadlines WHERE case_id=? AND kind=? "
+                    "AND thread_id IS ? AND state='pending'",
+                    (str(deadline.case_id), deadline.kind, row["thread_id"]),
+                ).fetchone():
+                    return False
+            moved = deadline.model_copy(
+                update={
+                    "due_at": timestamp(until),
+                    "state": DeadlineState.PENDING,
+                    "resolved_at": None,
+                }
+            )
+            con.execute(
+                "UPDATE coordination_deadlines SET state=?,due_at=?,payload=? WHERE deadline_id=?",
+                (moved.state, _instant(until), moved.model_dump_json(), str(deadline_id)),
+            )
+            self._audit(
+                con, merchant_id, "coordination.deadline_moved", case.case_id, deadline.kind
+            )
+            return True
+
     def case_deadlines(self, merchant_id: str, case_id: UUID) -> tuple[CaseDeadline, ...]:
         with self.database.transaction() as con:
             self._case(con, merchant_id, case_id)
@@ -1490,6 +1536,27 @@ class SQLiteCoordinationStore:
                 (str(case_id),),
             ).fetchall()
             return tuple(self._decode_proposal(row) for row in rows)
+
+    def discard_unsent_proposal(self, merchant_id: str, proposal: CaseProposal) -> None:
+        """Drop a new draft held at closing before any outbound message was claimed."""
+        with self.database.transaction(write=True) as con:
+            self._case(con, merchant_id, proposal.case_id)
+            removed = con.execute(
+                "DELETE FROM coordination_proposals WHERE case_id=? AND proposal_id=? AND state=? "
+                "AND NOT EXISTS (SELECT 1 FROM coordination_messages "
+                "WHERE direction=? AND dedupe_key=?)",
+                (
+                    str(proposal.case_id),
+                    str(proposal.proposal_id),
+                    ProposalState.PENDING,
+                    OUTBOUND,
+                    f"proposal:{proposal.proposal_id}",
+                ),
+            )
+            if removed.rowcount:
+                self._audit(
+                    con, merchant_id, "coordination.proposal_deferred", proposal.proposal_id
+                )
 
     def decide_proposal(
         self,
