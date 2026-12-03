@@ -1,0 +1,113 @@
+# Releasing to the hosted app
+
+`main` is development. The `production` branch is exactly what the hosted Azure app runs. Only
+the **Release** workflow (`.github/workflows/release.yml`) moves `production` and deploys; nobody
+pushes to `production` or deploys from a laptop (owner, 2026-12-03). The first release,
+`release-2026-12-03`, is `fc6d715`.
+
+## Starting a release
+
+On GitHub: Actions → Release → Run workflow, on `main`. Two boxes:
+
+- **Allow paid model calls**: needed when the chosen path calls models (regrade about USD 1.20,
+  full about USD 7-10). Without it, a release that needs them stops before any call and says why.
+  Ticking it is the owner's yes for that run.
+- **Full**: play the sealed stories even when a cheaper path would do.
+
+The release runs on the tip of `main` when started. It first requires the commit's **Stage 0
+checks** and **Security scan** workflows to have passed, and the commit to contain `production`
+(production only moves forward).
+
+## Which path (cheapest sufficient)
+
+`python -m wasel_runtime.evaluation.release path --base origin/production --head HEAD` sorts
+every changed file (code in `src/wasel_runtime/evaluation/release_path.py`) and takes the most
+complete path any file needs:
+
+| Path | When every changed file is in | What runs | Model cost |
+| --- | --- | --- | --- |
+| offline | docs, tests, web pages and their styles, order chat and intake, geography, deploy and repository files, practice stories | the last release's scores carry forward (marked as carried) | none |
+| rescore | the code checks or the release scoring | the last release's saved plays are scored again with today's checks | none |
+| regrade | the judge's sheet, prompt, checklist or model | re-score, re-measure the judge's correction on the 15 hand-graded plays, re-grade the saved plays | about USD 1.20 |
+| full | anything else: agent instructions, the second reader, coordination code, models and settings, dependencies, how stories are played, the sealed stories themselves, or any file not listed | play the 10 sealed stories 3 times each, then judge | about USD 7-10 |
+
+A new file in an unlisted place needs the full gate. The sealed stories live in the workspace;
+their fingerprint is stored in each `release.json`, so a changed story forces the full gate.
+
+## The gate (EV21, EV24)
+
+`python -m wasel_runtime.evaluation.release play --story-folder <sealed stories> --live`
+plays every sealed story 3 times with the case agent, grades every play with the code checks and
+the question-sheet judge (sheet `2026-12-03-r3`), and writes `release.json` and `release.html`.
+
+- A play passes only when code and judge both pass.
+- Judge score = raw judge pass rate + 15 points, at most 100%, always shown as
+  "judge X% (raw Y% + 15 points for its known strictness, EV24)". The 15 points are owner-set
+  (`src/wasel_runtime/evaluation/judge_correction.json`). When the judge changes, the regrade
+  path re-measures them (hand-graded pass rate minus the judge's, two judge passes) and uses
+  the new figure; a changed judge without a new measurement is refused.
+- **Blocks the release:** code below 24 of 30; judge below 60% on the first judged release,
+  later below the last *released* version's judge score (the same correction added to both);
+  any play failing a safety check (`must_not_send`, `no_change_before_approval`,
+  `approval_value_before_decision`, `rule_no_customer_contact`, `rule_no_internal_ids`).
+- **Shown, not blocking:** per ability, code at least 80% and judge at least 60%. The ability of
+  each sealed story is data beside the stories (`abilities.json` in the workspace).
+- Exit code: 0 may release, 1 blocked, 2 could not score.
+
+The chart page shows code, judge and both-pass for all plays and per ability, the last release's
+bar beside this one. Other commands, none with model calls:
+
+```sh
+uv run python -m wasel_runtime.evaluation.release score <run> --story-folder <stories> [--rescore] [--previous release.json]
+uv run python -m wasel_runtime.evaluation.release carry --previous release.json --tag <tag> --commit <sha> --output <dir>
+uv run python -m wasel_runtime.evaluation.release chart release.json [--previous release.json]
+```
+
+## Browser, load and security tests
+
+Run on every release against the built runtime image, started by `release/start.sh` with
+simulated models (no model key reaches the container; the case agent runs on its real code with
+an HTTP transport that never leaves the container). See `release/README.md`.
+
+- Browser (Playwright, Chromium): wrong password refused, grader sign-in, operations page, a
+  playground story opens a case, that case's page, the staff test chat, the operations page at
+  phone width; no script errors.
+- Load: health, sign-in page, operations, playground and the incoming-message webhook, 40 of each
+  at concurrency 10; every answer as expected and each kind's p95 under 2 seconds.
+- Security scan (`.github/workflows/security.yml`, every push): `pip-audit` on the locked runtime
+  dependencies and `gitleaks` over the whole history (`.gitleaks.toml` allows only the tests'
+  invented values).
+
+## Deploy, publish and roll back
+
+When the gate and the browser and load tests pass, the workflow checks `production` has not moved,
+deploys the commit with `scripts/deploy-azure.sh` over SSH and checks the live site (`/health`
+with the worker running, and the sign-in page). On failure it redeploys the previous release and
+stops; `production` stays where it was, so it always names what Azure runs. Only after a healthy
+deploy does it fast-forward `production`, add the annotated tag `release-YYYY-MM-DD` (`-2`, `-3`
+for more the same day, Beirut date), and publish a GitHub Release with `release.json`, the chart
+and `plays.tar.gz` (the saved plays the next rescore or regrade reads).
+
+Secrets the owner adds under Settings → Secrets and variables → Actions: `OPENROUTER_API_KEY`,
+`WORKSPACE_READ_TOKEN` (a token with read access to `haf330/WASEL-workspace`), `AZURE_SSH_KEY`,
+`AZURE_SSH_TARGET` (`wasel@<host>`), `AZURE_SSH_KNOWN_HOSTS` (the VM's line from
+`ssh-keyscan <host>`). The deploy job runs in the `production` environment, where the owner may
+add a required reviewer.
+
+## The first release's baseline
+
+`release-2026-12-03` was created by hand, so its GitHub Release has no scores or plays yet. Until
+it has, every release takes the full gate. To give it a baseline (the plays stay unread):
+
+```sh
+# Free: attach the evaluation 2 case-agent plays and the 15 hand-graded reference plays.
+scripts/release-upload-plays.sh release-2026-12-03 ../scratch/evaluation-2/case-agent plays.tar.gz
+scripts/release-upload-plays.sh release-2026-12-03 ../scratch/roles-tuning judge-reference-plays.tar.gz <15 story/try-N>
+# Paid, about USD 0.60, ask the owner first: judge the 30 plays and record the baseline.
+uv run python -m wasel_runtime.evaluation.release grade ../scratch/evaluation-2/case-agent --live --rescore \
+  --story-folder ../experiments/scorecard/fresh_held_out --tag release-2026-12-03 --mark-released --output <dir>
+gh release upload release-2026-12-03 <dir>/release.json <dir>/release.html
+scripts/release-upload-plays.sh release-2026-12-03 ../scratch/evaluation-2/case-agent plays.tar.gz   # again, now with the judge's grades
+```
+
+The baseline's judge score becomes the bar for the next release (EV21: no lower than the last).

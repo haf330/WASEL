@@ -33,6 +33,10 @@ secrets. To add a staff account, put `WASEL_STAFF_ACCOUNTS` in the VM's `.env`
 
 ## Updating: one command
 
+Since 2026-12-03 the hosted app is updated only by the **Release** workflow
+([release.md](release.md)), which runs the command below from GitHub after the release gate
+passes. Run it by hand only to recover when both partners agree.
+
 ```sh
 scripts/deploy-azure.sh wasel@<name>.<region>.cloudapp.azure.com              # the current commit
 scripts/deploy-azure.sh wasel@<name>.<region>.cloudapp.azure.com --ref <commit>  # a chosen commit, or a roll back

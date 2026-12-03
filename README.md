@@ -288,6 +288,22 @@ agent is declared ready (1.0). One version runs in production while the next is 
 Going back is `agent production --version 0.N` with an earlier version. Details:
 [versions and releases](docs/operations.md#version-switches-and-the-release-gate).
 
+## Releasing to the hosted app
+
+`main` is development; the `production` branch is exactly what the hosted Azure app runs, and
+only the manual **Release** GitHub workflow moves it. It checks the commit, picks the cheapest
+sufficient path from what changed since `production` (offline, free re-score, judge re-grade, or
+playing the 10 sealed stories 3 times), runs browser and load tests on the built container with
+simulated models, deploys to Azure, checks the live site and rolls back on failure, then moves
+`production`, tags `release-YYYY-MM-DD` and publishes the scores, chart and saved plays. The gate:
+code at least 24 of 30, judge (raw + 15 points, EV24) at least 60% then no lower than the last
+release, no safety-check failure. Paid paths need the "allow paid model calls" box. Details:
+[docs/release.md](docs/release.md).
+
+```sh
+uv run python -m wasel_runtime.evaluation.release path --base origin/production --head HEAD   # which path, no calls
+```
+
 ## Setup and checks
 
 Requires Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). From this repository:
@@ -328,6 +344,8 @@ The temporary environment can be recreated with `uv sync --locked` if removed.
 - [docs/single-order-intake.md](docs/single-order-intake.md) and
   [docs/order-review.md](docs/order-review.md): the order chat.
 - [docs/service.md](docs/service.md): the running service, test chat and deployment.
+- [docs/release.md](docs/release.md): the release workflow, its gate and paths; `release/`
+  holds its browser and load tests.
 - [docs/hosting.md](docs/hosting.md): the hosted grader playground on an Azure VM, the
   one-command update, and why it uses one VM, SQLite and one service for now.
 - [docs/operations.md](docs/operations.md): storage, the simulator, tracing, the scorecard,

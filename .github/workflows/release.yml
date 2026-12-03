@@ -1,0 +1,324 @@
+name: Release
+
+# The only way `production` (what the hosted Azure app runs) moves (owner, 2026-12-03;
+# docs/release.md). Started by hand on a `main` commit:
+#   1. the commit's offline checks and security scan must have passed, and it must fast-forward
+#      `production`;
+#   2. the cheapest sufficient path is chosen from what changed since `production`
+#      (offline / rescore / regrade / full; `python -m wasel_runtime.evaluation.release path`);
+#   3. the gate runs that path on the sealed stories (EV21, EV24) while browser and load tests
+#      run against the built container with simulated models;
+#   4. if all pass: deploy the commit to Azure, check the live site, roll back to the previous
+#      release on failure; only after a healthy deploy, fast-forward `production`, tag
+#      `release-YYYY-MM-DD[-n]` and publish a GitHub Release with release.json, the chart and the
+#      saved plays.
+# Paid model calls happen only on the regrade (about USD 1.20) and full (about USD 7-10) paths.
+#
+# Secrets (added by the owner): OPENROUTER_API_KEY, WORKSPACE_READ_TOKEN (read access to
+# haf330/WASEL-workspace, for the sealed stories), AZURE_SSH_KEY, AZURE_SSH_TARGET
+# (wasel@<host>), AZURE_SSH_KNOWN_HOSTS (the VM's host key line).
+on:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Play the sealed stories even when a cheaper path would do
+        type: boolean
+        default: false
+      allow_paid:
+        description: Allow paid model calls (regrade about USD 1.20, full about USD 7-10)
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  WORKSPACE_REPO: haf330/WASEL-workspace
+  STORIES: workspace/experiments/scorecard/fresh_held_out
+  HAND_GRADES: workspace/experiments/scorecard/runs/2026-12-03-hand-grading-2
+  JUDGE_REFERENCE_TAG: release-2026-12-03
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      path: ${{ steps.path.outputs.path }}
+      tag: ${{ steps.tag.outputs.tag }}
+      previous_tag: ${{ steps.tag.outputs.previous_tag }}
+      previous_commit: ${{ steps.tag.outputs.previous_commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The commit's offline checks and security scan passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in checks.yml security.yml; do
+            result=$(gh run list -R "$GITHUB_REPOSITORY" --workflow "$workflow" --commit "$GITHUB_SHA" \
+              --event push --status completed --limit 1 --json conclusion -q '.[0].conclusion')
+            if [ "$result" != "success" ]; then
+              echo "::error::$workflow has not passed on $GITHUB_SHA (latest: ${result:-not finished}). Wait for it, then start the release again."
+              exit 1
+            fi
+          done
+      - name: The commit fast-forwards production
+        run: |
+          git merge-base --is-ancestor origin/production "$GITHUB_SHA" \
+            || { echo "::error::$GITHUB_SHA does not contain production; production only moves forward."; exit 1; }
+      - id: tag
+        name: Name the new release
+        run: |
+          previous_tag=$(git describe --tags --abbrev=0 --match 'release-*' origin/production)
+          base="release-$(TZ=Asia/Beirut date +%F)"
+          tag="$base"; n=2
+          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do tag="$base-$n"; n=$((n + 1)); done
+          {
+            echo "tag=$tag"
+            echo "previous_tag=$previous_tag"
+            echo "previous_commit=$(git rev-parse origin/production)"
+          } >> "$GITHUB_OUTPUT"
+          echo "New release $tag; production is $previous_tag."
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.WORKSPACE_REPO }}
+          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          path: workspace
+          persist-credentials: false
+          sparse-checkout: experiments/scorecard/fresh_held_out
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          version: '0.11.24'
+          enable-cache: false
+      - id: path
+        name: Choose the release path
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_TAG: ${{ steps.tag.outputs.previous_tag }}
+          FORCE_FULL: ${{ inputs.full }}
+          ALLOW_PAID: ${{ inputs.allow_paid }}
+        run: |
+          uv sync --locked
+          gh release download "$PREVIOUS_TAG" -R "$GITHUB_REPOSITORY" -p release.json -D previous || true
+          args=(--base origin/production --head "$GITHUB_SHA" --story-folder "$STORIES" --github-output "$GITHUB_OUTPUT")
+          if [ "$FORCE_FULL" = "true" ]; then args+=(--full); fi
+          if [ -f previous/release.json ]; then
+            args+=(--previous previous/release.json)
+          else
+            echo "::warning::$PREVIOUS_TAG has no release.json; only the full gate can score this release."
+            args+=(--full)
+          fi
+          uv run --no-sync python -m wasel_runtime.evaluation.release path "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          if grep -q '^path=none$' "$GITHUB_OUTPUT"; then
+            echo "::error::Nothing changed since production."
+            exit 1
+          fi
+          # Owner rule: no paid run without a yes. Ticking "allow paid" is that yes.
+          if grep -Eq '^path=(full|regrade)$' "$GITHUB_OUTPUT" && [ "$ALLOW_PAID" != "true" ]; then
+            echo "::error::This release needs paid model calls (see the path above). Start it again with 'Allow paid model calls' ticked."
+            exit 1
+          fi
+
+  gate:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    env:
+      RELEASE_PATH: ${{ needs.prepare.outputs.path }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      PREVIOUS_TAG: ${{ needs.prepare.outputs.previous_tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.WORKSPACE_REPO }}
+          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
+          path: workspace
+          persist-credentials: false
+          sparse-checkout: experiments/scorecard
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          version: '0.11.24'
+          enable-cache: false
+      - run: uv sync --locked
+      - name: Fetch the last release's scores and saved plays
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$PREVIOUS_TAG" -R "$GITHUB_REPOSITORY" -p release.json -D previous || true
+          if [ "$RELEASE_PATH" != "full" ]; then
+            gh release download "$PREVIOUS_TAG" -R "$GITHUB_REPOSITORY" -p plays.tar.gz -D previous
+          fi
+      - name: Run the ${{ needs.prepare.outputs.path }} path
+        env:
+          OPENROUTER_API_KEY: ${{ (needs.prepare.outputs.path == 'full' || needs.prepare.outputs.path == 'regrade') && secrets.OPENROUTER_API_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          release() { uv run --no-sync python -m wasel_runtime.evaluation.release "$@"; }
+          mkdir -p out run
+          previous=(); [ -f previous/release.json ] && previous=(--previous previous/release.json)
+          case "$RELEASE_PATH" in
+            offline)
+              release carry --previous previous/release.json --tag "$TAG" --commit "$GITHUB_SHA" --output out | tee out/report.txt
+              cp previous/plays.tar.gz out/plays.tar.gz
+              ;;
+            rescore)
+              tar -xzf previous/plays.tar.gz -C run
+              release score run --rescore --story-folder "$STORIES" "${previous[@]}" --tag "$TAG" --output out | tee out/report.txt
+              ;;
+            regrade)
+              tar -xzf previous/plays.tar.gz -C run
+              mkdir -p reference
+              gh release download "$JUDGE_REFERENCE_TAG" -R "$GITHUB_REPOSITORY" -p judge-reference-plays.tar.gz -D reference
+              tar -xzf reference/judge-reference-plays.tar.gz -C reference
+              release gap --run reference --human "$HAND_GRADES" --output out/gap --live | tee out/gap.txt
+              release grade run --rescore --live --story-folder "$STORIES" "${previous[@]}" \
+                --tag "$TAG" --output out --correction out/gap/correction.json | tee out/report.txt
+              ;;
+            full)
+              uv run --no-sync python -m wasel_runtime --settings examples/demo.toml db-init
+              release play --live --story-folder "$STORIES" "${previous[@]}" --tag "$TAG" --output run | tee out/report.txt
+              cp run/release.json run/release.html out/
+              ;;
+            *) echo "::error::Unknown path $RELEASE_PATH"; exit 2 ;;
+          esac
+      - name: Pack the plays
+        if: always() && needs.prepare.outputs.path != 'offline'
+        run: |
+          if [ -f run/results.json ]; then tar -czf out/plays.tar.gz -C run .; fi
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f out/report.txt ]; then { echo '```'; cat out/report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: release-gate
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  browser-and-load:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          version: '0.11.24'
+          enable-cache: false
+      - name: Build the runtime image
+        run: docker build -t wasel:runtime .
+      - name: Start it with simulated models (no model key; nothing can be paid)
+        run: |
+          staff="$(openssl rand -hex 16)"; channel="$(openssl rand -hex 16)"
+          echo "::add-mask::$staff"; echo "::add-mask::$channel"
+          { echo "STAFF_PASSWORD=$staff"; echo "CHANNEL_SECRET=$channel"; } >> "$GITHUB_ENV"
+          STAFF_PASSWORD="$staff" CHANNEL_SECRET="$channel" WASEL_COMMIT="$GITHUB_SHA" release/start.sh wasel:runtime 18790
+      - name: Browser tests (Playwright)
+        env:
+          BASE_URL: http://127.0.0.1:18790
+        run: |
+          uv run --no-project --with playwright==1.65.3 playwright install --with-deps --only-shell chromium
+          uv run --no-project --with playwright==1.65.3 python release/browser_test.py --screenshots shots
+      - name: Load test
+        env:
+          BASE_URL: http://127.0.0.1:18790
+        run: uv run --no-project --with httpx python release/load_test.py
+      - name: Container log on failure
+        if: failure()
+        run: docker logs --tail 200 wasel-release-test || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: browser-screenshots
+          path: shots/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  deploy-and-publish:
+    needs: [prepare, gate, browser-and-load]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      PREVIOUS_COMMIT: ${{ needs.prepare.outputs.previous_commit }}
+      AZURE_SSH_TARGET: ${{ secrets.AZURE_SSH_TARGET }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-gate
+          path: out
+      - name: Production has not moved since the release started
+        run: |
+          git fetch origin production
+          test "$(git rev-parse origin/production)" = "$PREVIOUS_COMMIT" \
+            || { echo "::error::production moved during the release; start it again."; exit 1; }
+      - name: SSH access to the VM
+        env:
+          AZURE_SSH_KEY: ${{ secrets.AZURE_SSH_KEY }}
+          AZURE_SSH_KNOWN_HOSTS: ${{ secrets.AZURE_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$AZURE_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$AZURE_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - id: deploy
+        name: Deploy the commit to Azure
+        run: scripts/deploy-azure.sh "$AZURE_SSH_TARGET" --ref "$GITHUB_SHA"
+      - id: live
+        name: Live health check
+        run: |
+          domain="${AZURE_SSH_TARGET#*@}"
+          for _ in $(seq 1 12); do
+            if curl -fsS "https://$domain/health" | grep -q '"worker_running": *true' \
+              && test "$(curl -s -o /dev/null -w '%{http_code}' "https://$domain/sign-in")" = 200; then
+              echo "Live and healthy: https://$domain"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The live site is not healthy after the deploy."; exit 1
+      - name: Roll back to the previous release
+        if: failure() && steps.deploy.outcome != 'skipped'
+        run: |
+          echo "::error::Rolling back to production ($PREVIOUS_COMMIT)."
+          scripts/deploy-azure.sh "$AZURE_SSH_TARGET" --ref "$PREVIOUS_COMMIT"
+          exit 1
+      - name: Move production, tag and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git push origin "$GITHUB_SHA:refs/heads/production"
+          git tag -a "$TAG" -m "Release $TAG (released by the release workflow)" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          jq '.released = true' out/release.json > out/release.tmp && mv out/release.tmp out/release.json
+          { echo "Released $GITHUB_SHA to production and Azure."; echo; echo '```'; cat out/report.txt; echo '```'; } > out/notes.md
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file out/notes.md \
+            out/release.json out/release.html out/plays.tar.gz
