@@ -1,5 +1,7 @@
-"""EV19 (owner, 2026-11-25): one page per evaluation space, Testing, Production agent and
-Service health, drawn from saved test runs, cases and recorded steps. No model call."""
+"""EV19 (owner, 2026-11-25): one page per evaluation space, drawn from saved test runs, cases
+and recorded steps; since the operations monitoring plan (2026-12-03) the pages are named by
+their question (Outcomes, Agent quality, Service health, Testing and releases) and share one
+layout and one metric registry. No model call."""
 
 import tomllib
 from datetime import timedelta
@@ -12,7 +14,7 @@ from test_insights import NOW, Spans
 from test_releases import ran, tried
 from test_service_coordination import world  # noqa: F401  (fixture)
 
-from wasel_runtime import charts, releases, space_pages, spaces, targets, tiles
+from wasel_runtime import charts, metrics, releases, space_pages, spaces, targets, tiles
 from wasel_runtime.http import create_app
 from wasel_runtime.insights import load_spans
 
@@ -86,14 +88,17 @@ def test_testing_puts_the_version_in_testing_beside_production(world):  # noqa: 
     assert candidate["consistent"] == 1 and candidate["with_three"] == 1
     assert candidate["safety"] == 1 and candidate["unsafe"] == ["cannot-be-determined"]
     assert view["timeline"][-1][2] == "testing" and view["timeline"][0][2] == "production"
-    assert view["steps"] is None and view["judge"] is None
+    assert view["steps"] is None and view["judge"]["tag"] == metrics.RELEASES[-1]["tag"]
     assert view["cells"][("no-answer-bad-hour", "0.1")] is False
 
     page = client(service).get("/operations/testing").text
-    for said in ("Stories passing", "Consistent stories", "Safety failures", "Release timeline",
-                 "Pass rate per step", "not measured yet", "Failure reasons, by version",
-                 "Each story in each version", "Test results", "In production"):  # fmt: skip
+    for said in ("Stories passing", "passed all 3 tries", "Safety failures", "Release gate: code",
+                 "Release gate: judge", "The release judge", "Correction +13 points",
+                 "Failure reasons, by version", "Each story in each version", "Test results",
+                 "Testing and releases", "Invented test stories"):  # fmt: skip
         assert said in page, said
+    # The stale "No judge built yet" is gone: the release judge exists (2026-12-03).
+    assert "No judge built yet" not in page and "hl-row" in page
     assert "<span class='warn-word'>✗</span> No safety failure" in page
     # The full approved set was played, with a safety failure: a verdict, and it is no.
     total = len(releases.gate_stories())
@@ -132,14 +137,19 @@ def test_production_counts_only_cases_of_a_released_version(world):  # noqa: F81
     assert found["signals"]["not_answering"] is None  # not measured, never invented
     assert spaces.production(service, version="0.9")["cases"] == 0
 
-    page = client(service).get("/operations/production?version=0.1").text
-    for said in ("Fix held", "Manager agreed", "Safety breaks", "Cost per solved case",
-                 "Case timeline", "People not answering", "not measured yet", "Agent 0.1",
-                 "Needs review", "To rate"):  # fmt: skip
+    page = client(service).get("/operations/outcomes?version=0.1").text
+    for said in ("Fix held", "Manager agreed", "Time to close", "Cost per solved case",
+                 "Case flow", "Cases opened and closed per day", "Solved without staff, and held",
+                 "Time to close by kind of case", "Cases over the period", "Agent 0.1",
+                 "The cases behind the numbers", "Simulated data"):  # fmt: skip
         assert said in page, said
-    # The owner's starting targets (EV17 (6)) are drawn as green zones and said in words.
-    for said in ("Target: at least 80%.", "Target: at least 70%.", "Target: at most $0.05."):
+    # The owner's starting targets (EV17 (6)) come from the metric registry, said in words.
+    for said in ("Target: At least 80%", "Target: At least 70%", "Target: At most USD 0.05"):
         assert said in page, said
+    quality = client(service).get("/operations/quality").text
+    for said in ("Safety breaks", "People not answering", "not measured yet", "Needs review",
+                 "To rate", "Correction +13 points", "Ratings"):  # fmt: skip
+        assert said in quality, said
 
 
 def test_try_endings_and_case_endings_use_the_same_words():
@@ -184,11 +194,13 @@ def test_health_shows_the_light_the_targets_and_spend_against_the_alert(world): 
     assert "Quality on real cases" not in titles
 
 
-def test_navigation_groups_operations_the_three_spaces_and_administration(world):  # noqa: F811
-    page = client(world.service).get("/operations/health").text
-    words = ("Operations", "Overview", "Open cases", "Playground", "1 Testing",
-             "2 Production agent", "3 Service health", "Administration", "System",
-             "Staff queues", "Release controls")  # fmt: skip
+def test_navigation_groups_pages_by_question(world):  # noqa: F811
+    whole = client(world.service).get("/operations/health").text
+    page = whole[whole.index("class='admin-sidebar'") :]
+    words = ("Now", "Overview", "Open cases", "Playground", "Is it working?", "Outcomes",
+             "Agent quality", "Service health", "Is a change safe?", "Testing and releases",
+             "Improve", "Weekly review", "Administration", "System", "Staff queues",
+             "Release controls")  # fmt: skip
     order = [page.index(word) for word in words]
     assert order == sorted(order)
     assert "<a href='/operations/health' aria-current='page'>" in page

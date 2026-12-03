@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from html import escape
 from uuid import uuid4
 
-from wasel_runtime import case_actions, case_pages, test_results_page, tiles
+from wasel_runtime import case_actions, case_pages, charts, metrics, test_results_page, tiles
 from wasel_runtime.page_style import STYLE
 
 LABELS = {
@@ -588,6 +588,9 @@ def _start(title, page):
         case_pages.STYLE,
         test_results_page.STYLE,
         tiles.STYLE,
+        charts.STYLE,
+        metrics.HELP_STYLE,
+        ".ages{margin:0 0 18px}.ages .chart{padding:12px 18px}",
         HOME_STYLE,
         "@media(max-width:700px){.operations-system table{display:block;overflow-x:auto}"
         ".operations-system .failed-turns td:nth-child(4)"
@@ -626,6 +629,7 @@ def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None,
         _release_banner(view.get("release"), href="/operations/system#release", show_inactive=False)
     )
     parts.append(case_pages.counts(pulse))
+    parts.append(case_pages.age_bar(rows, now or datetime.now(UTC)))
     parts.append(case_pages.needs_list(rows, attention))
     parts.append("<div class='board'>")
     parts.append(case_pages.case_list(rows, needs_you, cases_as, events, now))
@@ -639,8 +643,8 @@ def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None,
 
 
 # EV19 (owner, 2026-11-25): administration and the staff queues. Test results moved to the
-# Testing page, quality on real cases and ratings to Production agent, the targets to Service
-# health.
+# Testing page, quality on real cases and ratings to Production agent (now Agent quality), the
+# targets to Service health.
 _SYSTEM_GROUPS = (
     ("staff-queues", "Staff queues"),
     ("release-controls", "Switches and release controls"),

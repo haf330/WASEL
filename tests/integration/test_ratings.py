@@ -85,7 +85,7 @@ def test_case_ticks_are_kept_and_counted_in_insights_and_the_weekly_report(saved
         "reads": ratings.PROBLEMS["asked_again"],
         "cases": 2,
     }
-    assert "What staff marked wrong" in saved.client.get("/operations/production").text
+    assert "What staff marked wrong" in saved.client.get("/operations/quality").text
 
 
 def test_to_rate_picks_reports_first_from_cases_closed_today(saved, world):  # noqa: F811
@@ -122,9 +122,9 @@ def test_to_rate_picks_reports_first_from_cases_closed_today(saved, world):  # n
     ]
     from wasel_runtime import space_pages, spaces
 
-    found = spaces.production(saved.service)  # EV19: the list sits in Production's needs review
+    found = spaces.quality(saved.service)  # the list sits in Agent quality's needs review
     found["review"]["to_rate"] = ratings.to_rate(saved.service, now=world.now)
-    page = space_pages.production(found, "", token="fixture-token")
+    page = space_pages.quality(found, "", token="fixture-token")
     assert "To rate" in page and f"/operations/cases/{saved.case.case_id}#rating" in page
 
 
@@ -148,8 +148,9 @@ def test_kappa_and_agreement_with_the_grader_and_between_people(saved):  # noqa:
     says = by_mark["says_what_it_must"]
     assert not says["grader_compared"] and says["with_grader"]["pairs"] == 0
     assert {d["mark"] for d in found["disagreements"]} == {"clear_and_polite"}
-    page = saved.client.get("/operations/ratings").text
-    assert "Real cases" in page and "people only on real cases" in page and "κ" in page
+    page = saved.client.get("/operations/ratings").text  # moved into Agent quality
+    assert "id='ratings'" in page and "Real cases" in page and "κ" in page
+    assert "people only on real cases" in page
 
 
 def test_the_grader_grades_rated_messages_once(saved, tmp_path):  # noqa: F811

@@ -467,10 +467,11 @@ def test_every_operations_page_has_the_shared_top_bar(board):
     for path, current in (
         ("/operations", "/operations"),
         ("/operations/testing", "/operations/testing"),
-        ("/operations/production", "/operations/production"),
+        ("/operations/production", "/operations/outcomes"),
+        ("/operations/quality", "/operations/quality"),
         ("/operations/health", "/operations/health"),
         ("/operations/insights/weekly", "/operations/insights/weekly"),
-        ("/operations/ratings", "/operations/ratings"),
+        ("/operations/ratings", "/operations/quality"),
     ):
         page = board.client.get(path).text
         assert "<header class='topbar'>" in page

@@ -78,7 +78,7 @@ MAX_TEXT_BYTES = 6000
 # The form fields a staff case action may carry (staff actions steps 1 and 2).
 CASE_FIELDS = ("decision", "how", "message", "words", "to", "text")
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
-RETURN_PAGES = ("/operations/production",)  # pages an action may return to (EV19)
+RETURN_PAGES = ("/operations/quality",)  # pages an action may return to (EV19)
 
 
 LIVELY_SCRIPT = Path(__file__).with_name("static") / "lively.js"
@@ -513,13 +513,6 @@ def create_app(
             status_code=303,
         )
 
-    @app.get("/operations/ratings", dependencies=[Depends(local_only)],
-             response_class=HTMLResponse)  # fmt: skip
-    def ratings_overview() -> str:
-        from wasel_runtime import ratings_page
-
-        return ratings_page.page(ratings.view(service), BASE_STYLE)
-
     @app.get(
         "/operations/test-runs/{run_id}",
         dependencies=[Depends(local_only)],
@@ -562,15 +555,35 @@ def create_app(
         )
 
     @app.get(
-        "/operations/production", dependencies=[Depends(local_only)], response_class=HTMLResponse
+        "/operations/outcomes", dependencies=[Depends(local_only)], response_class=HTMLResponse
     )
-    def production_view(
-        days: int = 7, version: str | None = None, result: str | None = None
+    def outcomes_view(
+        days: int = 7, version: str | None = None, show: str = "all", result: str | None = None
     ) -> str:
         if days not in (7, 30):
             raise HTTPException(status_code=422, detail="The period is 7 or 30 days.")
-        found = spaces.production(service, days=days, version=version or None)
+        found = spaces.production(service, days=days, version=version or None, show=show)
         return space_pages.production(found, BASE_STYLE, token=token, flash=result)
+
+    @app.get("/operations/quality", dependencies=[Depends(local_only)], response_class=HTMLResponse)
+    def quality_view(days: int = 7, result: str | None = None) -> str:
+        if days not in (7, 30):
+            raise HTTPException(status_code=422, detail="The period is 7 or 30 days.")
+        found = spaces.quality(service, days=days)
+        return space_pages.quality(found, BASE_STYLE, token=token, flash=result)
+
+    # Operations monitoring plan (owner, 2026-12-03): pages renamed by the question they answer;
+    # the old addresses still lead there.
+    @app.get("/operations/production", dependencies=[Depends(local_only)])
+    def production_moved(request: Request) -> RedirectResponse:
+        query = request.url.query
+        return RedirectResponse(
+            "/operations/outcomes" + (f"?{query}" if query else ""), status_code=308
+        )
+
+    @app.get("/operations/ratings", dependencies=[Depends(local_only)])
+    def ratings_moved() -> RedirectResponse:
+        return RedirectResponse("/operations/quality#ratings", status_code=308)
 
     @app.get("/operations/health", dependencies=[Depends(local_only)], response_class=HTMLResponse)
     def health_view() -> str:
@@ -582,7 +595,7 @@ def create_app(
 
     @app.get("/operations/insights", dependencies=[Depends(local_only)])
     def insights_moved() -> RedirectResponse:
-        return RedirectResponse("/operations/production", status_code=308)
+        return RedirectResponse("/operations/outcomes", status_code=308)
 
     @app.get(
         "/operations/insights/weekly",

@@ -3,11 +3,12 @@ has the staff actions (staff actions plan step 1, owner, 2026-11-22) and ends wi
 forms (rating plan T1–T2, owner, 2026-11-22)."""
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from html import escape
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from wasel_runtime import charts, metrics
 from wasel_runtime.case_views import event_anchors
 from wasel_runtime.icons import icon
 from wasel_runtime.ratings import MARK_READS, MARKS, PROBLEMS
@@ -500,6 +501,37 @@ def counts(pulse) -> str:
     return "".join(parts) + "</ul>"
 
 
+AGES = (
+    ("Under 4 h", timedelta(hours=4), "green"),
+    ("4–24 h", timedelta(hours=24), "primary"),
+    ("1–3 days", timedelta(days=3), "accent"),
+    ("Over 3 days", None, "amber"),
+)
+
+
+def age_bar(rows, now) -> str:
+    """Open cases by age (operations monitoring plan, step 3): one small bar under the top row.
+    Old cases are amber, not red: red stays for "needs you"."""
+    if not rows:
+        return ""
+    found = [0] * len(AGES)
+    for row in rows:
+        age = now - row["opened_at"]
+        found[next(n for n, (_, upto, _) in enumerate(AGES) if upto is None or age < upto)] += 1
+    old = found[-1]
+    return (
+        "<section class='ages' aria-labelledby='ages-title'>"
+        + charts.segments(
+            "Open cases by age",
+            [(name, n, tone) for (name, _, tone), n in zip(AGES, found, strict=True)],
+            note=(f"{old} open more than 3 days: read their timelines." if old else ""),
+        )
+        .replace("<figcaption>", "<figcaption id='ages-title'>", 1)
+        .replace("</figcaption>", f"{metrics.help_html('open_age')}</figcaption>", 1)
+        + "</section>"
+    )
+
+
 def _spark(trend) -> str:
     """Seven small daily bars: closed cases, the part handled without staff filled."""
     if not trend:
@@ -547,23 +579,31 @@ def needs_list(rows, queues=()) -> str:
 def nav(current: str) -> str:
     """The shared admin navigation and status bar."""
     # EV19 (owner, 2026-11-25): daily operations, the three evaluation spaces, administration.
+    # Operations monitoring plan (owner, 2026-12-03): pages by question, in the order a person
+    # uses them: now, is it working, is a change safe, what to improve.
     groups = (
         (
-            "Operations",
+            "Now",
             (
                 ("operations", "/operations", "Overview", "layout-dashboard"),
                 ("playground", "/operations/playground", "Playground", "message-square"),
             ),
         ),
         (
-            "Evaluation",
+            "Is it working?",
             (
-                ("testing", "/operations/testing", "1 Testing", "activity"),
-                ("production", "/operations/production", "2 Production agent", "chart-column"),
-                ("health", "/operations/health", "3 Service health", "server"),
-                ("weekly", "/operations/insights/weekly", "Weekly report", "calendar-range"),
-                ("ratings", "/operations/ratings", "Ratings", "star"),
+                ("outcomes", "/operations/outcomes", "Outcomes", "chart-column"),
+                ("quality", "/operations/quality", "Agent quality", "star"),
+                ("health", "/operations/health", "Service health", "server"),
             ),
+        ),
+        (
+            "Is a change safe?",
+            (("testing", "/operations/testing", "Testing and releases", "activity"),),
+        ),
+        (
+            "Improve",
+            (("weekly", "/operations/insights/weekly", "Weekly review", "calendar-range"),),
         ),
         (
             "Administration",

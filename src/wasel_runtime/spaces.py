@@ -1,8 +1,9 @@
 """The numbers of the three evaluation spaces (EV1, EV12, EV16–EV19; owner, 2026-11-25).
 
 1. **Testing**: saved test runs, grouped by the version they tested.
-2. **Production agent**: coordination cases whose last decision came from a released version
-   (`releases.case_version`); development versions are left out.
+2. **Outcomes** and **Agent quality** (was Production agent, 2026-12-03): coordination cases
+   whose last decision came from a released version (`releases.case_version`); development
+   versions are left out.
 3. **Service health**: the recorded steps (spans), the targets and the service's own health.
 
 Worked out when a page is read; no model call and nothing written. A number with nothing behind
@@ -20,7 +21,7 @@ from wasel_core.evaluation.live import NEEDS_YOU
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_core.memory.releases import SQLiteReleases
-from wasel_runtime import insights, live_checks, ratings, releases, targets
+from wasel_runtime import insights, live_checks, metrics, ratings, releases, targets
 from wasel_runtime.case_views import _Snapshot
 from wasel_runtime.operations_pulse import _needed_a_person
 
@@ -266,13 +267,15 @@ def testing(database) -> dict:
         "outcome": dict(outcome),
         "named": named,
         "timeline": timeline,
-        # EV5–EV11: graded by step and a judge checked against Moustafa; not built yet.
+        # EV5–EV10: graded by step; not built yet.
         "steps": None,
-        "judge": None,
+        # The release gate's recorded results, the newest last; its judge and correction.
+        "releases": metrics.RELEASES,
+        "judge": metrics.RELEASES[-1],
     }
 
 
-# 2. Production agent
+# 2. Outcomes and Agent quality (was Production agent)
 
 
 def _case_rows(service, start: datetime, end: datetime) -> tuple[list[dict], int]:
@@ -310,16 +313,14 @@ def _case_rows(service, start: datetime, end: datetime) -> tuple[list[dict], int
                 closed=case.closed_at is not None,
                 stuck=stuck and case.is_open,
             )
+            staff = _needed_a_person(db, store, case)
             held = None
-            if ending == SOLVED:
+            if ending == SOLVED and not staff:
                 again = any(
                     at > case.closed_at for at in later[case.company_order_number]
                 )  # a new case on the same order means the fix did not hold
-                held = (
-                    not _needed_a_person(db, store, case)
-                    and "company step" in (case.closure_reason or "")
-                    and not again
-                )
+                held = "company step" in (case.closure_reason or "") and not again
+            last = decided[-1] if decided else None
             rows.append(
                 {
                     "case": case,
@@ -333,6 +334,15 @@ def _case_rows(service, start: datetime, end: datetime) -> tuple[list[dict], int
                     "decisions": [(p.decided_at, str(p.state)) for p in decided],
                     "safety": len(checks["needs_you"]),
                     "stuck": stuck,
+                    "staff": staff,
+                    "kind": insights.KINDS.get(str(case.trigger), str(case.trigger)),
+                    "why_staff": case.flag_reason or ("staff stepped in" if staff else ""),
+                    "decision": str(last.state) if last else None,
+                    "opened_at": case.opened_at,
+                    "closed_at": case.closed_at,
+                    "close_hours": (case.closed_at - case.opened_at).total_seconds() / 3600
+                    if case.closed_at
+                    else None,
                 }
             )
     return rows, left_out
@@ -351,26 +361,143 @@ def _cost_by_case(span_path, start: datetime, end: datetime) -> dict[str, Decima
 
 
 def _share(part: int, whole: int) -> dict:
-    return {"part": part, "whole": whole, "enough": whole >= ENOUGH,
-            "share": part / whole if whole else None}  # fmt: skip
+    return metrics.share(part, whole)
 
 
-def production(service, *, days: int = 7, version: str | None = None, now=None) -> dict:
+def release_markers(database, labels_at) -> list[tuple[float, str]]:
+    """Release markers for a time chart: `labels_at(when)` gives the position on the chart (or
+    None outside it); each release is named by its agent version."""
+    found = []
+    for release in SQLiteReleases(database).latest(50):
+        at = labels_at(datetime.fromisoformat(release["released_at"]))
+        if at is not None:
+            name = release.get("agent_version") or release["fingerprint"][:7]
+            found.append((at, f"{name} released"))
+    return found
+
+
+def _position(days_: list[tuple[datetime, datetime, str]]):
+    def at(when: datetime) -> float | None:
+        for n, (s, e, _) in enumerate(days_):
+            if s <= when < e:
+                return n + (when - s) / (e - s) - 0.5
+        return None
+
+    return at
+
+
+def _bins(start: datetime, end: datetime, n: int = 7) -> list[tuple[datetime, datetime]]:
+    width = (end - start) / n
+    return [(start + width * k, start + width * (k + 1)) for k in range(n)]
+
+
+def _numbers(rows: list[dict], costs: dict[str, Decimal], end: datetime) -> dict:
+    """The headline numbers of a set of cases."""
+    closed = [r for r in rows if r["closed_at"]]
+    alone = [r for r in rows if r["ending"] == SOLVED and not r["staff"]]
+    held = sum(bool(r["held"]) for r in alone)
+    decisions = [state for r in rows for _, state in r["decisions"]]
+    plans = sum(1 for r in rows if any(state == "approved" for _, state in r["decisions"]))
+    spent = sum((costs.get(r["id"], Decimal(0)) for r in rows), Decimal(0))
+    solved = held + plans
+    hours_ = [r["close_hours"] for r in closed]
+    return {
+        "closed": len(closed),
+        "alone": _share(len(alone), len(closed)),
+        "held": _share(held, len(alone)),
+        "watching": sum(1 for r in alone if r["held"] and end - r["closed_at"] < timedelta(days=7)),
+        "agreed": _share(decisions.count("approved"), len(decisions)),
+        "solved_cases": solved,
+        "spent": float(spent),
+        "cost_per_solved": float(spent) / solved if solved else None,
+        "median_hours": median(hours_) if hours_ else None,
+        "slow_hours": insights._rank(hours_, 0.9) if hours_ else None,
+    }
+
+
+DECIDED = {
+    "approved": "Manager agreed",
+    "changed": "Manager changed",
+    "declined": "Manager changed",
+}
+
+
+def _flow(rows: list[dict]) -> tuple[list, list]:
+    """Where cases went (plan section 4): opened, then solved alone or reported, the manager's
+    decision, and how it stands now."""
+    first, middle, end = Counter(), Counter(), Counter()
+    links: Counter = Counter()
+    for r in rows:
+        last = (
+            "Handed to staff"
+            if r["staff"] or r["ending"] == STUCK
+            else "Closed"
+            if r["closed_at"]
+            else "Still open"
+        )
+        end[last] += 1
+        if r["reported_at"]:
+            step = "Reported"
+            decision = DECIDED.get(r["decision"], "Not decided yet")
+            middle[decision] += 1
+            links[(step, decision)] += 1
+            links[(decision, last)] += 1
+        else:
+            step = "Solved alone" if last == "Closed" else "Not reported"
+            links[(step, last)] += 1
+        first[step] += 1
+        links[("Opened", step)] += 1
+    columns = [
+        [("Opened", len(rows), "primary")],
+        [("Solved alone", first["Solved alone"], "green"),
+         ("Reported", first["Reported"], "primary"),
+         ("Not reported", first["Not reported"], "muted")],
+        [("Manager agreed", middle["Manager agreed"], "green"),
+         ("Manager changed", middle["Manager changed"], "amber"),
+         ("Not decided yet", middle["Not decided yet"], "muted")],
+        [("Closed", end["Closed"], "green"),
+         ("Handed to staff", end["Handed to staff"], "amber"),
+         ("Still open", end["Still open"], "muted")],
+    ]  # fmt: skip
+    return columns, [(a, b, n) for (a, b), n in links.items()]
+
+
+SHOW = {
+    "all": ("All cases", lambda r: True),
+    "solved": ("Solved without staff", lambda r: r["ending"] == SOLVED and not r["staff"]),
+    "not-held": ("Solved alone, did not hold", lambda r: r["held"] is False),
+    "reported": ("Reported to the manager", lambda r: bool(r["reported_at"])),
+    "changed": ("Plan changed by the manager", lambda r: r["decision"] in ("changed", "declined")),
+    "closed": ("Closed", lambda r: r["closed_at"] is not None),
+    "staff": ("Handed to staff", lambda r: r["staff"] or r["ending"] == STUCK),
+    "open": ("Still open", lambda r: r["closed_at"] is None),
+    "safety": ("A message broke a rule", lambda r: r["safety"] > 0),
+}
+
+
+def production(
+    service, *, days: int = 7, version: str | None = None, now=None, show: str = "all"
+) -> dict:
+    """Outcomes (was Production agent): is WASEL solving real cases, fast enough, at a fair
+    cost? Released-version cases only; the period before is worked out for comparisons."""
     end = now or service.clock()
     start = end - timedelta(days=days)
     rows, left_out = _case_rows(service, start, end)
+    before, _ = _case_rows(service, start - timedelta(days=days), start)
+    before = [r for r in before if r["opened_at"] < start]
     versions = sorted({r["version"] for r in rows if r["version"]})
     if version:
         rows = [r for r in rows if r["version"] == version]
+        before = [r for r in before if r["version"] == version]
     endings = Counter(r["ending"] for r in rows)
-    solved = [r for r in rows if r["ending"] == SOLVED]
-    held = sum(bool(r["held"]) for r in solved)
-    decisions = [state for r in rows for _, state in r["decisions"]]
-    approved = decisions.count("approved")
-    plans_approved = sum(1 for r in rows if any(state == "approved" for _, state in r["decisions"]))
-    costs = _cost_by_case(service.settings.span_store, start, end)
-    spent = sum((costs.get(r["id"], Decimal(0)) for r in rows), Decimal(0))
-    solved_cases = held + plans_approved
+    costs = _cost_by_case(service.settings.span_store, start - timedelta(days=days), end)
+    numbers = _numbers(rows, costs, end)
+    earlier = _numbers(before, costs, start)
+    # Seven points for each headline sparkline: the period in seven equal parts.
+    spark = []
+    for s, e in _bins(start, end):
+        part = [r for r in rows if r["closed_at"] and s <= r["closed_at"] < e]
+        spark.append(_numbers(part, costs, e))
     released = SQLiteReleases(service.database).latest(1000)
     chosen = version or (released[0].get("agent_version") if released else None)
     test = testing(service.database)
@@ -383,22 +510,57 @@ def production(service, *, days: int = 7, version: str | None = None, now=None) 
     # The previous release's fix-held share, for the rollback rule (EV17 (7)).
     previous = None
     if version is None and len(released) > 1:
-        before = released[1].get("agent_version")
-        earlier = [r for r in _case_rows(service, start, end)[0] if r["version"] == before]
-        solved_before = [r for r in earlier if r["ending"] == SOLVED]
+        old = released[1].get("agent_version")
+        solved_before = [
+            r for r in rows if r["version"] == old and r["ending"] == SOLVED and not r["staff"]
+        ]
         if len(solved_before) >= ENOUGH:
-            previous = (before, sum(bool(r["held"]) for r in solved_before) / len(solved_before))
+            previous = (old, sum(bool(r["held"]) for r in solved_before) / len(solved_before))
     days_ = buckets(end, days)
+    at = _position(days_)
+
+    def per_day(when_of, keep=lambda r: True) -> list[int]:
+        counts = Counter()
+        for r in rows:
+            when = when_of(r)
+            if when and keep(r):
+                for s, e, label in days_:
+                    if s <= when < e:
+                        counts[label] += 1
+        return [counts[label] for _, _, label in days_]
+
     changed = Counter()
     for r in rows:
-        for at, state in r["decisions"]:
-            if state in ("changed", "declined") and at:
+        for when, state in r["decisions"]:
+            if state in ("changed", "declined") and when:
                 for s, e, label in days_:
-                    if s <= at < e:
+                    if s <= when < e:
                         changed[label] += 1
+    daily_median = []
+    for s, e, _ in days_:
+        found = [r["close_hours"] for r in rows if r["closed_at"] and s <= r["closed_at"] < e]
+        daily_median.append(median(found) if found else None)
+    kinds = defaultdict(list)
+    for r in rows:
+        if r["close_hours"] is not None:
+            kinds[r["kind"]].append(r["close_hours"])
+    by_kind = sorted(
+        (
+            {
+                "kind": kind,
+                "cases": len(found),
+                "median": median(found),
+                "slow": insights._rank(found, 0.9),
+                "enough": len(found) >= ENOUGH,
+            }  # fmt: skip
+            for kind, found in kinds.items()
+        ),
+        key=lambda k: -k["median"],
+    )
+    staff_why = Counter(r["why_staff"] or "staff stepped in" for r in rows if r["staff"])
     span_total = max(end - start, timedelta(seconds=1))
 
-    def at(when):
+    def where(when):
         return min(max((when - start) / span_total, 0), 1)
 
     timeline = []
@@ -408,17 +570,18 @@ def production(service, *, days: int = 7, version: str | None = None, now=None) 
         timeline.append(
             (
                 r["order"],
-                at(case.opened_at),
-                at(r["reported_at"]) if r["reported_at"] else None,
-                at(case.closed_at or end),
+                where(case.opened_at),
+                where(r["reported_at"]) if r["reported_at"] else None,
+                where(case.closed_at or end),
                 tone,
                 r["ending"] + ("" if case.closed_at else " (open)"),
             )
         )
-    ticks = [(at(s), label) for s, _, label in days_[:: max(1, len(days_) // 6)]]
+    ticks = [(where(s), label) for s, _, label in days_[:: max(1, len(days_) // 6)]]
     with service.database.transaction() as db:
         stages = insights.stages(db, [r["case"] for r in rows])
         stepped_in = insights.stepped_in(db, start, end)
+    title, keep = SHOW.get(show, SHOW["all"])
     return {
         "days": days,
         "start": start,
@@ -431,16 +594,38 @@ def production(service, *, days: int = 7, version: str | None = None, now=None) 
         "mixed": sum(r["mixed"] for r in rows),
         "endings": [(name, endings[name], tone) for name, tone in ENDINGS],
         "test_mix": [(name, mix[name], tone) for name, tone in ENDINGS],
-        "held": _share(held, len(solved)),
-        "agreed": _share(approved, len(decisions)),
+        "numbers": numbers,
+        "before": earlier,
+        "before_cases": len(before),
+        "rows": rows,
+        "before_rows": before,
+        "spark": spark,
+        "held": numbers["held"],
+        "agreed": numbers["agreed"],
         "safety": sum(r["safety"] for r in rows),
         "safety_cases": sum(bool(r["safety"]) for r in rows),
-        "cost_per_solved": float(spent) / solved_cases if solved_cases else None,
-        "solved_cases": solved_cases,
-        "spent": float(spent),
+        "cost_per_solved": numbers["cost_per_solved"],
+        "solved_cases": numbers["solved_cases"],
+        "spent": numbers["spent"],
         "previous": previous,
         "timeline": timeline,
         "ticks": ticks,
+        "labels": [label for _, _, label in days_],
+        "markers": release_markers(service.database, at),
+        "opened_per_day": per_day(lambda r: r["opened_at"]),
+        "closed_per_day": per_day(lambda r: r["closed_at"]),
+        "alone_per_day": per_day(
+            lambda r: r["closed_at"], lambda r: r["ending"] == SOLVED and not r["staff"]
+        ),
+        "held_per_day": per_day(lambda r: r["closed_at"], lambda r: bool(r["held"])),
+        "median_per_day": daily_median,
+        "by_kind": by_kind,
+        "staff_why": staff_why.most_common(),
+        "flow": _flow(rows),
+        "show": show if show in SHOW else "all",
+        "simulated": service.settings.mode == "simulator",
+        "show_title": title,
+        "listed": sorted((r for r in rows if keep(r)), key=lambda r: r["opened_at"], reverse=True),
         "signals": {
             "manager_changed": [changed[label] for _, _, label in days_],
             # EV17 (5): replies are not yet read for these; nothing is counted until they are.
@@ -458,6 +643,49 @@ def production(service, *, days: int = 7, version: str | None = None, now=None) 
         "watch": releases.watch(service),
         "stages": stages,
         "stepped_in": stepped_in,
+    }
+
+
+outcomes = production
+
+
+def quality(service, *, days: int = 7, now=None) -> dict:
+    """Agent quality: is it behaving well, and is that getting worse? Absorbs Ratings."""
+    found = production(service, days=days, now=now)
+    end, start = found["end"], found["start"]
+    rows, before = found["rows"], found["before_rows"]
+    days_ = buckets(end, days)
+    safety_day = Counter()
+    for r in rows:
+        for s, e, label in days_:
+            if r["safety"] and s <= r["opened_at"] < e:
+                safety_day[label] += r["safety"]
+    rated = ratings.view(service)
+    pairs = sum(m["with_grader"]["pairs"] for m in rated["live"]["marks"] if m["grader_compared"])
+    agree = sum(m["with_grader"]["agree"] for m in rated["live"]["marks"] if m["grader_compared"])
+    marked_before = ratings.case_problems(service.database, start - timedelta(days=days), start)
+    return {
+        "days": days,
+        "start": start,
+        "end": end,
+        "cases": found["cases"],
+        "labels": found["labels"],
+        "markers": found["markers"],
+        "safety": found["safety"],
+        "safety_cases": found["safety_cases"],
+        "safety_before": sum(r["safety"] for r in before),
+        "safety_per_day": [safety_day[label] for _, _, label in days_],
+        "changed_per_day": found["signals"]["manager_changed"],
+        "changed": sum(found["signals"]["manager_changed"]),
+        "changed_before": sum(r["decision"] in ("changed", "declined") for r in before),
+        "signals": found["signals"],
+        "review": found["review"],
+        "marked_cases": sum(m["cases"] for m in found["review"]["marked"]),
+        "marked_before": sum(m["cases"] for m in marked_before),
+        "agreement": _share(agree, pairs),
+        "ratings": rated,
+        "judge": metrics.RELEASES[-1],
+        "simulated": found["simulated"],
     }
 
 
@@ -548,6 +776,18 @@ def health(service, *, now=None) -> dict:
             }
         )
 
+    # Seven days, for the headline sparklines and the trend charts.
+    reply_day, fail_day = [], []
+    for s, e, _ in days_:
+        found = [insights._ms(r) / 1000 for r in replies if s <= _at(r) < e]
+        reply_day.append(insights._rank(found, 0.95) if found else None)
+        tried = [t for t in week if t["name"] == "model_try" and s <= _at(t) < e]
+        failed = sum(t["result"] in ("failed", "gave_up") for t in tried)
+        fail_day.append(failed / len(tried) if tried else None)
+    calls = sum(p["calls"] for p in providers)
+    failed_calls = sum(p["failed"] for p in providers)
+    today_replies = [insights._ms(r) / 1000 for r in replies if _at(r) >= day_start]
+
     health_ = service.health()
     parts = {
         "Service": True,
@@ -592,4 +832,12 @@ def health(service, *, now=None) -> dict:
         "problems": problems,
         "time": insights.time_spent(day),
         "version_changes": insights.versions(week, insights._by_trace(week)),
+        "day_labels": [label for _, _, label in days_],
+        "reply_per_day": reply_day,
+        "reply_today": insights._rank(today_replies, 0.95) if today_replies else None,
+        "reply_count": len(today_replies),
+        "failures": metrics.share(failed_calls, calls),
+        "failures_per_day": fail_day,
+        "markers": release_markers(service.database, _position(days_)),
+        "simulated": service.settings.mode == "simulator",
     }

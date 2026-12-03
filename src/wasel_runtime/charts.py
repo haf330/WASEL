@@ -31,11 +31,13 @@ def _id(prefix: str) -> str:
     return f"{prefix}-{_count[0]}"
 
 
-def _figure(title: str, words: str, svg_body: str, height: int, *, note: str = "") -> str:
+def _figure(
+    title: str, words: str, svg_body: str, height: int, *, note: str = "", width: int = W
+) -> str:
     ident = _id("chart")
     return (
         f"<figure class='chart'><figcaption id='{ident}-t'>{_t(title)}</figcaption>"
-        f"<svg viewBox='0 0 {W} {height}' role='img' aria-labelledby='{ident}-t {ident}-d' "
+        f"<svg viewBox='0 0 {width} {height}' role='img' aria-labelledby='{ident}-t {ident}-d' "
         f"preserveAspectRatio='xMidYMid meet'><title>{_t(title)}</title>"
         f"<desc id='{ident}-d'>{_t(words)}</desc>{svg_body}</svg>"
         + (f"<p class='chart-note'>{_t(note)}</p>" if note else "")
@@ -801,4 +803,295 @@ STYLE = """
  .gauge path,.gauge circle{transition:stroke-dasharray .6s ease}}
 @media (max-width:700px){.charts{grid-template-columns:1fr}.chart{box-shadow:var(--raised-sm)}
  .gauges{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.chart{padding:12px}}
+"""
+
+
+# The shared page layout (operations monitoring plan step 2; owner, 2026-12-03): trends with a
+# dashed target, a faint previous period and release markers; a case flow; paired bars.
+
+
+def _legend(items: list[tuple[str, str]]) -> str:
+    """HTML legend: `(words, css class)`; the swatch repeats the line's look, the words say it."""
+    return (
+        "<ul class='chart-key'>"
+        + "".join(f"<li><i class='{cls}' aria-hidden='true'></i>{_t(w)}</li>" for w, cls in items)
+        + "</ul>"
+    )
+
+
+def trend(
+    title: str,
+    labels: list[str],
+    series: list[tuple[str, str, list[float | None]]],
+    *,
+    shown=None,
+    top: float | None = None,
+    target: tuple[float, str] | None = None,
+    previous: tuple[list[float | None], str] | None = None,
+    markers: list[tuple[float, str]] = (),
+    note: str = "",
+) -> str:
+    """Time along the bottom; one line per series `(name, tone, values)`, None where there is no
+    value. `target` draws a dashed line with its words, `previous` a faint line of the period
+    before, `markers` a dotted upright line at a position (index into labels) with its words."""
+    say = shown or (lambda v: _num(round(v, 2)))
+    values = [v for _, _, vs in series for v in vs if v is not None]
+    if not values:
+        return empty(title, "Nothing in this period.")
+    others = [target[0]] if target else []
+    others += [v for v in (previous[0] if previous else []) if v is not None]
+    height, base, ceiling, left, right = 230, 186, 34, 18, 18
+    top_value = top or max(values + others) or 1
+    step = (W - left - right) / max(len(labels) - 1, 1)
+
+    def x(n: float) -> float:
+        return left + step * n if len(labels) > 1 else W / 2
+
+    def y(v: float) -> float:
+        return base - (base - ceiling) * min(v / top_value, 1.05)
+
+    body = [f"<line x1='{left}' y1='{base}' x2='{W - right}' y2='{base}' class='axis'/>"]
+    key = []
+    for at, words in markers:
+        body.append(
+            f"<line x1='{x(at):.1f}' y1='{ceiling - 14}' x2='{x(at):.1f}' y2='{base}' "
+            "class='marker'/>"
+            f"<text x='{x(at):.1f}' y='{ceiling - 18}' class='marker-lab'>{_t(_short(words, 18))}"
+            f"<title>{_t(words)}</title></text>"
+        )
+    if markers:
+        key.append(("release", "k-marker"))
+    if previous:
+        dots = [(x(n), y(v)) for n, v in enumerate(previous[0]) if v is not None]
+        if len(dots) > 1:
+            body.append(
+                "<polyline class='previous' points='"
+                + " ".join(f"{a:.1f},{b:.1f}" for a, b in dots)
+                + "'/>"
+            )
+            key.append((previous[1], "k-previous"))
+    if target:
+        ty = y(target[0])
+        body.append(
+            f"<line x1='{left}' y1='{ty:.1f}' x2='{W - right}' y2='{ty:.1f}' class='target'/>"
+            f"<text x='{left + 4}' y='{ty + 16:.1f}' class='target-lab'>{_t(target[1])}</text>"
+        )
+        key.append((target[1], "k-target"))
+    for name, tone, vs in series:
+        run: list[tuple[float, float]] = []
+        runs = [run]
+        for n, v in enumerate(vs):
+            if v is None:
+                run = []
+                runs.append(run)
+            else:
+                run.append((x(n), y(v)))
+        for part in runs:
+            if len(part) > 1:
+                body.append(
+                    f"<polyline fill='none' stroke='{TONES[tone]}' stroke-width='3' "
+                    "stroke-linejoin='round' points='"
+                    + " ".join(f"{a:.1f},{b:.1f}" for a, b in part)
+                    + "'/>"
+                )
+        last = max((n for n, v in enumerate(vs) if v is not None), default=None)
+        for n, v in enumerate(vs):
+            if v is None:
+                continue
+            body.append(
+                f"<circle cx='{x(n):.1f}' cy='{y(v):.1f}' r='{5 if n == last else 3.5}' "
+                f"fill='var(--paper)' stroke='{TONES[tone]}' stroke-width='3'>"
+                f"<title>{_t(name)}, {_t(labels[n])}: {_t(say(v))}</title></circle>"
+            )
+        if last is not None:
+            body.append(
+                f"<text x='{min(x(last), W - right - 4):.1f}' y='{y(vs[last]) - 11:.1f}' "
+                f"class='val' style='text-anchor:end'>{_t(say(vs[last]))}</text>"
+            )
+        if len(series) > 1:
+            key.insert(series.index((name, tone, vs)), (name, f"k-{tone}"))
+    every = max(1, -(-len(labels) // 7))
+    for n, label in enumerate(labels):
+        if n % every == 0 or n == len(labels) - 1:
+            anchor = (
+                "start" if n == 0 and len(labels) > 1 else "end" if n == len(labels) - 1 else ""
+            )
+            body.append(
+                f"<text x='{x(n):.1f}' y='{base + 18}' class='lab'"
+                + (f" style='text-anchor:{anchor}'" if anchor else "")
+                + f">{_t(label)}</text>"
+            )
+    words = "; ".join(
+        f"{name}: " + ", ".join(f"{labels[n]} {say(v)}" for n, v in enumerate(vs) if v is not None)
+        for name, _, vs in series
+    )
+    if target:
+        words += f"; {target[1]}"
+    if previous:
+        words += f"; {previous[1]}: " + ", ".join(say(v) for v in previous[0] if v is not None)
+    if markers:
+        words += "; " + ", ".join(f"{w} at {labels[min(int(a), len(labels) - 1)]}"
+                                  for a, w in markers)  # fmt: skip
+    figure = _figure(title, words, "".join(body), height, note=note)
+    return figure[: -len("</figure>")] + (_legend(key) if key else "") + "</figure>"
+
+
+def pairs(
+    title: str,
+    points: list[tuple[str, float, float]],
+    names: tuple[str, str],
+    *,
+    tones: tuple[str, str] = ("primary", "accent"),
+    note: str = "",
+) -> str:
+    """Two bars side by side per label, `(label, first, second)`: a number never shown alone
+    when it needs its pair (solved alone, and held)."""
+    if not any(a or b for _, a, b in points):
+        return empty(title, "None in this period.")
+    height, base, top, left = 220, 180, 24, 8
+    peak = max(max(a, b) for _, a, b in points) or 1
+    step = (W - 2 * left) / len(points)
+    width = min(24, step * 0.34)
+    body = [f"<line x1='{left}' y1='{base}' x2='{W - left}' y2='{base}' class='axis'/>"]
+    every = max(1, -(-len(points) // 7))
+    for n, (label, a, b) in enumerate(points):
+        middle = left + step * n + step / 2
+        for k, (value, tone) in enumerate(((a, tones[0]), (b, tones[1]))):
+            h = (base - top) * value / peak
+            bx = middle - width - 1 + k * (width + 2)
+            body.append(
+                f"<rect x='{bx:.1f}' y='{base - h:.1f}' width='{width:.1f}' height='{h:.1f}' "
+                f"rx='4' fill='{TONES[tone]}'><title>{_t(label)}, {_t(names[k])}: "
+                f"{_num(value)}</title></rect>"
+            )
+            if value and len(points) <= 10:
+                body.append(
+                    f"<text x='{bx + width / 2:.1f}' y='{base - h - 5:.1f}' class='val'>"
+                    f"{_num(value)}</text>"
+                )
+        if n % every == 0:
+            body.append(f"<text x='{middle:.1f}' y='{base + 18}' class='lab'>{_t(label)}</text>")
+    words = "; ".join(f"{label}: {names[0]} {_num(a)}, {names[1]} {_num(b)}"
+                      for label, a, b in points)  # fmt: skip
+    figure = _figure(title, words, "".join(body), height, note=note)
+    key = _legend([(names[0], f"k-{tones[0]}"), (names[1], f"k-{tones[1]}")])
+    return figure[: -len("</figure>")] + key + "</figure>"
+
+
+def flow(
+    title: str,
+    columns: list[list[tuple[str, int, str]]],
+    links: list[tuple[str, str, int]],
+    *,
+    note: str = "",
+) -> str:
+    """Where cases go: columns of steps `(name, count, tone)` left to right, and bands
+    `(from, to, count)` between them, as wide as their count. Names are unique."""
+    total = max((sum(n for _, n, _ in col) for col in columns), default=0)
+    if not total:
+        return empty(title, "No cases in this period.")
+    width, height, top, bottom, gap, node = 760, 260, 14, 14, 16, 12
+    most = max(len([c for c in col if c[1]]) for col in columns)
+    scale = (height - top - bottom - gap * (most - 1)) / total
+    span = (width - node) / max(len(columns) - 1, 1)
+    place: dict[str, list[float]] = {}  # name -> x, y, height, used out, used in
+    body = []
+    for c, col in enumerate(columns):
+        y = top
+        for name, count, tone in col:
+            if not count:
+                continue
+            h = max(count * scale, 3)
+            nx = min(c * span, width - node)
+            place[name] = [nx, y, h, 0.0, 0.0, tone, count, c]
+            y += h + gap
+    tone_of = {name: tone for col in columns for name, _, tone in col}
+    for src, dst, count in links:
+        if not count or src not in place or dst not in place:
+            continue
+        a, b = place[src], place[dst]
+        t = count * scale
+        x0, y0 = a[0] + node, a[1] + a[3]
+        x1, y1 = b[0], b[1] + b[4]
+        a[3] += t
+        b[4] += t
+        mid = (x0 + x1) / 2
+        body.append(
+            f"<path d='M{x0:.1f},{y0:.1f} C{mid:.1f},{y0:.1f} {mid:.1f},{y1:.1f} {x1:.1f},{y1:.1f}"
+            f" L{x1:.1f},{y1 + t:.1f} C{mid:.1f},{y1 + t:.1f} {mid:.1f},{y0 + t:.1f} "
+            f"{x0:.1f},{y0 + t:.1f} Z' fill='{TONES[tone_of[dst]]}' class='band'>"
+            f"<title>{_t(src)} → {_t(dst)}: {count}</title></path>"
+        )
+    last = len(columns) - 1
+    for name, (nx, ny, h, _, _, tone, count, c) in place.items():
+        body.append(
+            f"<rect x='{nx:.1f}' y='{ny:.1f}' width='{node}' height='{h:.1f}' rx='3' "
+            f"fill='{TONES[tone]}'><title>{_t(name)}: {count}</title></rect>"
+        )
+        end = c == last
+        tx = nx - 6 if end else nx + node + 6
+        body.append(
+            f"<text x='{tx:.1f}' y='{ny + min(h / 2, 12) + 5:.1f}' class='flow-lab'"
+            + (" style='text-anchor:end'" if end else "")
+            + f">{_t(name)} <tspan class='flow-n'>{count}</tspan></text>"
+        )
+    words = "; ".join(f"{src} to {dst}: {count}" for src, dst, count in links if count)
+    return _figure(title, words, "".join(body), height, note=note, width=width).replace(
+        "class='chart'", "class='chart chart-flow'", 1
+    )
+
+
+def segments(title: str, parts: list[tuple[str, int, str]], *, note: str = "") -> str:
+    """One bar split into named parts `(name, count, tone)` with each part's count in words
+    below: small, for a single breakdown such as open cases by age."""
+    whole = sum(n for _, n, _ in parts)
+    cells = "".join(
+        f"<span class='seg' style='flex:{n};background:{TONES[tone]}' title='{_t(name)}: {n}'>"
+        "</span>"
+        for name, n, tone in parts
+        if n
+    )
+    key = "".join(
+        f"<li><i style='background:{TONES[tone]}' aria-hidden='true'></i>{_t(name)} "
+        f"<strong>{n}</strong></li>"
+        for name, n, tone in parts
+    )
+    track = f"<div class='segs' aria-hidden='true'>{cells}</div>" if whole else ""
+    return (
+        f"<figure class='chart seg-chart'><figcaption>{_t(title)}</figcaption>{track}"
+        f"<ul class='seg-key'>{key}</ul>"
+        + (f"<p class='chart-note'>{_t(note)}</p>" if note else "")
+        + "</figure>"
+    )
+
+
+STYLE += """
+.chart .target{stroke:var(--ink);stroke-width:2;stroke-dasharray:7 5}
+.chart .target-lab{font-size:12px;font-weight:700;text-anchor:start;fill:var(--ink);
+ paint-order:stroke;stroke:var(--paper);stroke-width:4px}
+.chart .previous{fill:none;stroke:var(--edge);stroke-width:2;opacity:.55}
+.chart .marker{stroke:var(--accent-ink);stroke-width:1.5;stroke-dasharray:2 4}
+.chart .marker-lab{font-size:11px;font-weight:700;text-anchor:middle;fill:var(--accent-ink)}
+.chart .band{opacity:.32}
+.chart-flow{grid-column:1/-1;overflow-x:auto}
+.chart-flow svg{max-width:980px}
+@media(max-width:700px){.chart-flow svg{min-width:560px}}
+.chart .flow-lab{font-size:14px;font-weight:700;paint-order:stroke;stroke:var(--paper);
+ stroke-width:4px;stroke-linejoin:round}
+.chart .flow-n{font-weight:800}
+.chart-key{list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0;padding:0;
+ font-size:13px;color:var(--muted)}
+.chart-key i{display:inline-block;width:18px;height:0;vertical-align:middle;margin-right:6px;
+ border-top:3px solid var(--primary)}
+.chart-key .k-target{border-top:2px dashed var(--ink)}
+.chart-key .k-previous{border-top-color:var(--edge);opacity:.6}
+.chart-key .k-marker{width:0;height:14px;border-top:0;border-left:2px dotted var(--accent-ink)}
+.chart-key .k-accent{border-top-color:var(--accent)}
+.chart-key .k-green{border-top-color:var(--green)}
+.chart-key .k-amber{border-top-color:var(--amber)}.chart-key .k-muted{border-top-color:var(--edge)}
+.segs{display:flex;gap:3px;height:16px;border-radius:999px;overflow:hidden;
+ box-shadow:var(--inset);margin:4px 0 10px}
+.segs .seg{min-width:6px}
+.seg-key{list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;font-size:14px}
+.seg-key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 """

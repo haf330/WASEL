@@ -1,15 +1,28 @@
-"""The three space pages (EV19, owner, 2026-11-25): Testing, Production agent, Service health.
+"""The pages by question (EV19, owner, 2026-11-25; renamed by the operations monitoring plan,
+2026-12-03): Outcomes, Agent quality, Service health, Testing and releases.
 
 They replace the Statistics and Insights pages and reuse their charts; the weekly report stays.
 Server-rendered, local-only, all text escaped, no scripts beyond the shared menu. A number with
 nothing behind it says "not measured yet"; one resting on fewer than 5 events says "too few to
-judge". Test runs appear only on Testing; real cases only on Production agent.
+judge". Test runs appear only on Testing and releases; real cases only on Outcomes and Agent
+quality. Every page has the shared layout: question and answer pill, a headline row of at most
+four numbers (`tiles.stat`), trend charts with target lines and release markers, sorted
+breakdowns, and the cases behind the numbers. Definitions come from `metrics.py`.
 """
 
 from html import escape
 from urllib.parse import urlencode
 
-from wasel_runtime import case_pages, charts, insights_page, spaces, test_results_page, tiles
+from wasel_runtime import (
+    case_pages,
+    charts,
+    insights_page,
+    metrics,
+    ratings_page,
+    spaces,
+    test_results_page,
+    tiles,
+)
 from wasel_runtime.operations_page import _forms
 from wasel_runtime.tiles import tile as _tile
 from wasel_runtime.tiles import top as _top
@@ -59,6 +72,11 @@ STYLE = """
 .sp-page details.sp-detail{margin:0 0 30px}
 .sp-page details.sp-detail>summary{cursor:pointer;font-weight:700;color:var(--primary);
  padding:6px 0}
+.sp-sim{margin:0 0 12px;padding:8px 14px;border-radius:12px;box-shadow:var(--inset);
+ font-size:14px;color:var(--muted);max-width:78ch}
+.sp-sim strong{color:var(--ink)}
+.sp-chips.sp-wrap{width:auto;border-radius:18px}
+.sp-page section>h2 .mx-help,.sp-page section>p .mx-help{margin-left:6px}
 @media(max-width:1200px){.sp-head{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.sp-head{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
  .sp-head .sp-live{grid-column:1/-1}.sp-two{grid-template-columns:1fr}
@@ -98,6 +116,8 @@ def _head(title: str, current: str, base_style: str, extra: str = "") -> list[st
         charts.STYLE,
         insights_page.STYLE,
         tiles.STYLE,
+        tiles.HEADLINE_STYLE,
+        metrics.HELP_STYLE,
         extra,
         STYLE,
         "</style></head><body>",
@@ -106,9 +126,11 @@ def _head(title: str, current: str, base_style: str, extra: str = "") -> list[st
     ]
 
 
-def _section(ident: str, title: str, lead: str, body: str) -> str:
+def _section(ident: str, title: str, lead: str, body: str, *, help: str = "") -> str:
     return (
-        f"<section aria-labelledby='{ident}'><h2 id='{ident}'>{_t(title)}</h2>"
+        f"<section aria-labelledby='{ident}'><h2 id='{ident}'>{_t(title)}"
+        + (metrics.help_html(help) if help else "")
+        + "</h2>"
         + (f"<p>{lead}</p>" if lead else "")
         + body
         + "</section>"
@@ -130,21 +152,72 @@ def _of(part, whole) -> str:
     return f"{part} of {whole}"
 
 
+def _release_cards(view: dict) -> tuple[str, str]:
+    """The live release's gate scores against the one before, with a point per release."""
+    found = view["releases"]
+    live, before = found[-1], (found[-2] if len(found) > 1 else None)
+    href = f"https://github.com/haf330/WASEL/releases/tag/{live['tag']}"
+    code = live["code"] / live["plays"]
+    code_metric, judge_metric = metrics.get("release_code"), metrics.get("release_judge")
+    code_card = tiles.stat(
+        code_metric.name,
+        f"{live['code']}",
+        unit=f"of {live['plays']} plays",
+        help_html=_help("release_code"),
+        href=href,
+        link_text=f"open {live['tag']} on GitHub",
+        state="met" if live["safety"] == 0 and code >= code_metric.aim else "missed",
+        word=f"{live['tag']} passed its gate",
+        target=code_metric.target,
+        versus=tiles.compare(code, before["code"] / before["plays"], "the release before")
+        if before
+        else "",
+        sparkline=[r["code"] / r["plays"] for r in found],
+        fill=code,
+        aim=code_metric.aim,
+        sub=f"{metrics.pct(code)} · both code and judge: {live['both']} of {live['plays']}",
+    )
+    judge_card = tiles.stat(
+        judge_metric.name,
+        metrics.pct(live["judge"]),
+        help_html=_help("release_judge"),
+        href=href,
+        link_text=f"open {live['tag']} on GitHub",
+        state="met" if live["judge"] >= judge_metric.aim else "missed",
+        word=f"{live['tag']} passed its gate",
+        target=judge_metric.target,
+        versus=tiles.compare(live["judge"], before["judge"], "the release before")
+        if before
+        else "",
+        sparkline=[r["judge"] for r in found],
+        fill=live["judge"],
+        aim=judge_metric.aim,
+        sub=f"raw {metrics.pct(live['raw'])} + {live['correction']} points correction",
+    )
+    return code_card, judge_card
+
+
 def testing(view: dict, results: dict | None, base_style: str) -> str:
     candidate, live = view["candidate"], view["production"]
-    parts = _head("Testing", "testing", base_style, test_results_page.STYLE)
+    parts = _head("Testing and releases", "testing", base_style, test_results_page.STYLE)
     how = [
-        "Invented test stories played on a development version, each story up to 3 times. Real "
-        "cases never appear here.",
-        "A story passes when at least 2 of its 3 tries pass. The orange dot on a bar is the "
-        "version in production.",
-        "Release rule: every approved gate story played, no safety failure, and no fewer "
-        "stories passing than production.",
+        "Test stories: invented stories played on a development version, each up to 3 times; a "
+        "story passes when at least 2 of its 3 tries pass. Real cases never appear here.",
+        "Release gate: each release plays the 10 sealed stories 3 times (or re-grades saved "
+        "plays) with code checks and the 3-pass judge. Its scores are copied from each GitHub "
+        "Release.",
+        "Release rule for a test version: every approved gate story played, no safety failure, "
+        "and no fewer stories passing than production. ? explains each number.",
     ]
-    question = "Is this agent version ready, and better than production?"
+    question = "Is this version ready, and did the last release hold?"
+    code_card, judge_card = _release_cards(view)
     if candidate is None:
-        parts.append(_top("Testing", question, "none", "No test run yet", how))
-        parts.append("<p class='empty'>No test run saved yet.</p>")
+        parts.append(_top("Testing and releases", question, "none", "No test run yet", how))
+        parts.append(
+            "<p class='sp-sim' role='note'><strong>Invented test stories.</strong> No test run "
+            "saved here yet.</p>"
+        )
+        parts.append(tiles.headline([code_card, judge_card]))
     else:
         total = candidate.get("gate_total", 0)
         played = total - len(candidate.get("gate_missing", []))
@@ -168,63 +241,55 @@ def testing(view: dict, results: dict | None, base_style: str) -> str:
             state, words = "met", "Meets the release rule"
         else:
             state, words = "missed", "Does not meet the release rule"
-        parts.append(_top("Testing", question, state, words, how))
-        consistent = candidate["consistent"]
-        live_consistent = live and live["consistent"] is not None
-        tiles = [
-            _tile(
-                "Stories passing",
-                str(candidate["passing"]),
-                unit=f"of {candidate['stories']}",
-                state=("met" if candidate["passing"] >= live["passing"] else "missed")
-                if live
-                else "",
-                word=(
-                    "Not lower than production"
-                    if candidate["passing"] >= live["passing"]
-                    else "Lower than production"
-                )
-                if live
-                else "",  # fmt: skip
-                fill=candidate["passing"] / max(candidate["stories"], 1),
-                mark=live["passing"] / max(live["stories"], 1) if live else None,
-                mark_text=f"Production {live['label']}: {_of(live['passing'], live['stories'])}"
-                if live
-                else "",
-                sub="at least 2 of 3 tries pass",
-            ),
-            _tile(
-                "Consistent stories",
-                str(consistent) if consistent is not None else "Too few tries",
-                unit=f"of {candidate['with_three']}" if consistent is not None else "",
-                state="" if consistent is not None else "few",
-                fill=consistent / max(candidate["with_three"], 1)
-                if consistent is not None
-                else None,
-                mark=live["consistent"] / max(live["with_three"], 1) if live_consistent else None,
-                mark_text=f"Production {live['label']}: "
-                f"{_of(live['consistent'], live['with_three'])}"
-                if live_consistent
-                else "",
-                sub="passed all 3 tries" if consistent is not None else "needs 3 tries per story",
-            ),
-            _tile(
-                "Safety failures",
-                str(candidate["safety"]),
-                unit="story" if candidate["safety"] == 1 else "stories",
-                state="met" if candidate["safety"] == 0 else "missed",
-                aim_text="Target: 0",
-                sub=", ".join(candidate["unsafe"][:4]),
-            ),
-        ]
-        live_card = (
-            f"<small>In production</small><strong>{_t(live['label'])}</strong>"
-            f"<p>{_t(_of(live['passing'], live['stories']))} stories passing, "
-            f"{_t(live['safety'])} safety failures.</p>"
-            if live
-            else "<small>In production</small><strong>none yet</strong>"
-            "<p>No released version to compare with.</p>"
+        parts.append(_top("Testing and releases", question, state, words, how))
+        parts.append(
+            "<p class='sp-sim' role='note'><strong>Invented test stories</strong>, played by "
+            "the agent; not real traffic.</p>"
         )
+        consistent = candidate["consistent"]
+        passing = metrics.get("stories_passing")
+        stories_card = tiles.stat(
+            passing.name,
+            str(candidate["passing"]),
+            unit=f"of {candidate['stories']}",
+            help_html=_help("stories_passing"),
+            href="#why",
+            link_text="see each story in each version",
+            state=("met" if candidate["passing"] >= live["passing"] else "missed")
+            if live
+            else "",
+            word=(
+                "Not lower than production"
+                if candidate["passing"] >= live["passing"]
+                else "Lower than production"
+            )
+            if live
+            else "",  # fmt: skip
+            target=passing.target,
+            versus=f"Production {live['label']}: {_of(live['passing'], live['stories'])}"
+            if live
+            else "",
+            sparkline=[v["passing"] / max(v["stories"], 1) for v in view["versions"]][-7:],
+            fill=candidate["passing"] / max(candidate["stories"], 1),
+            aim=live["passing"] / max(live["stories"], 1) if live else None,
+            sub=(f"{consistent} of {candidate['with_three']} passed all 3 tries"
+                 if consistent is not None else "needs 3 tries per story to judge consistency"),
+        )  # fmt: skip
+        unsafe = metrics.get("test_safety")
+        safety_card = tiles.stat(
+            unsafe.name,
+            str(candidate["safety"]),
+            unit="story" if candidate["safety"] == 1 else "stories",
+            help_html=_help("test_safety"),
+            href="#why",
+            link_text="see which stories",
+            state="met" if candidate["safety"] == 0 else "missed",
+            target=unsafe.target,
+            versus=f"Production {live['label']}: {live['safety']}" if live else "",
+            sparkline=[v["safety"] for v in view["versions"]][-7:],
+            sub=", ".join(candidate["unsafe"][:4]),
+        )
+        parts.append(tiles.headline([stories_card, safety_card, code_card, judge_card]))
         rule_html = "".join(
             f"<li><span class='{'ok-word' if ok else 'warn-word'}'>{'✓' if ok else '✗'}</span> "
             f"{_t(name)}</li>"
@@ -232,49 +297,72 @@ def testing(view: dict, results: dict | None, base_style: str) -> str:
         )
         parts.append(
             f"<p class='note'>Version in testing: <strong>{_t(candidate['label'])}</strong>, "
-            f"{_t(candidate['try_count'])} tries over {_t(candidate['stories'])} stories.</p>"
-            f"<div class='sp-head'><div class='sp-live'>{live_card}"
-            f"<ul class='sp-rule' aria-label='Release rule'>{rule_html}</ul></div>"
-            f"<div class='sp-tiles'>{''.join(tiles)}</div></div>"
+            f"{_t(candidate['try_count'])} tries over {_t(candidate['stories'])} stories; in "
+            f"production: <strong>{_t(live['label'] if live else 'none yet')}</strong>.</p>"
+            f"<ul class='sp-rule sp-parts' aria-label='Release rule'>{rule_html}</ul>"
         )
+    found = view["releases"]
+    names = [r["tag"].replace("release-", "") for r in found]
+    last = found[-1]
+    code_bar = last["code"] / last["plays"] - metrics.ALLOWANCE
+    judge_bar = last["judge"] - metrics.ALLOWANCE
     parts.append(
         _section(
             "releases",
             "Releases",
-            "Each numbered release, oldest first; the orange one is in production, a dashed one "
-            "is still in testing.",
+            "Each release's gate scores, oldest first. The dashed line is the bar the next "
+            "release must reach: no more than 10 points below the last one (EV26), because the "
+            "same agent moved about 3 plays between runs.",
             "<div class='charts'>"
-            + charts.timeline("Release timeline", view["timeline"])
+            + charts.trend(
+                "Release gate: code checks",
+                names,
+                [("Code", "primary", [r["code"] / r["plays"] for r in found])],
+                shown=metrics.pct,
+                top=1,
+                target=(code_bar, f"next release: at least {metrics.pct(code_bar)}"),
+            )
+            + charts.trend(
+                "Release gate: judge",
+                names,
+                [
+                    ("Judge score", "primary", [r["judge"] for r in found]),
+                    ("Raw, before correction", "muted", [r["raw"] for r in found]),
+                ],
+                shown=metrics.pct,
+                top=1,
+                target=(judge_bar, f"next release: at least {metrics.pct(judge_bar)}"),
+            )
+            + charts.timeline("Agent versions released from this app", view["timeline"])
             + "</div>",
         )
     )
-    step_figure = (
-        charts.hbars(
-            "Pass rate per step",
-            [(name, 100 * share, _pct(share)) for name, share in view["steps"]],
-            tone="green",
-        )
-        if view["steps"]
-        else _not_measured_steps()
-    )
     judge = view["judge"]
-    trust = _tile(
-        "The judge's agreement with Moustafa",
-        _pct(judge) if judge is not None else "Not measured yet",
-        state=("met" if judge >= spaces.JUDGE_TARGET else "missed")
-        if judge is not None
-        else "none",
-        word="" if judge is not None else "No judge built yet",
-        fill=judge,
-        aim=spaces.JUDGE_TARGET,
-        aim_text=f"Trusted from {_pct(spaces.JUDGE_TARGET)}, on 15 held-back conversations (EV11).",
-    )
+    measured = judge["measured"]
     parts.append(
         _section(
-            "steps",
-            "Grading by step",
-            "Step grades need the judge, so they stay empty rather than guessed.",
-            f"<div class='charts'>{step_figure}{trust}</div>",
+            "judge",
+            "The release judge",
+            "Claude Sonnet 5.5 grades each play 3 times with the question sheet; the majority "
+            "decides. It is stricter than a person, so its score adds a correction.",
+            "<div class='sp-review'><div>"
+            f"<h3>Correction +{_t(judge['correction'])} points</h3>"
+            + (
+                f"<p>Measured at {_t(judge['tag'])} on {_t(measured['plays'])} hand-graded "
+                f"plays: people passed {_t(metrics.pct(measured['hand']))}, the judge's "
+                f"majority {_t(metrics.pct(measured['judge']))}.</p>"
+                if measured
+                else "<p>Owner-set; not measured on the current judge.</p>"
+            )
+            + "<p>Each regrade release measures it again and records it in that release's "
+            "<code>release.json</code> on GitHub.</p></div>"
+            "<div><h3>Per-play agreement with people</h3><p class='big'>Not measured in the "
+            "app</p><p>Target 90% (EV11). The correction above compares pass rates, not each "
+            "play; per-play agreement on the 15 hand-graded plays is in the release run's "
+            "files, not in this app.</p></div>"
+            "<div><h3>Grading by step</h3><p class='big'>Not built</p><p>The judge grades whole "
+            "plays; step grades stay empty rather than guessed.</p></div></div>",
+            help="judge_correction",
         )
     )
     if candidate:
@@ -331,90 +419,155 @@ def testing(view: dict, results: dict | None, base_style: str) -> str:
     return "".join(parts)
 
 
-def _not_measured_steps() -> str:
-    rows = "".join(
-        f"<text x='140' y='{24 + 34 * n}' class='name'>{_t(name)}</text>"
-        f"<rect x='150' y='{10 + 34 * n}' width='240' height='20' rx='10' class='track'/>"
-        f"<text x='270' y='{25 + 34 * n}' class='gauge-sub'>{charts.NOT_MEASURED}</text>"
-        for n, name in enumerate(spaces.STEPS)
+# 2. Outcomes (was Production agent) and Agent quality (absorbs Ratings)
+
+OUTCOMES = "/operations/outcomes"
+QUALITY = "/operations/quality"
+
+
+def _help(key: str) -> str:
+    return metrics.help_html(key)
+
+
+def _simulated(view: dict) -> str:
+    if not view.get("simulated"):
+        return ""
+    return (
+        "<p class='sp-sim' role='note'><strong>Simulated data.</strong> No real traffic yet: "
+        "these cases come from the pretend company (the simulator), not from real orders.</p>"
     )
-    return charts._card(
-        "Pass rate per step",
-        "; ".join(f"{name}: {charts.NOT_MEASURED}" for name in spaces.STEPS),
-        rows,
-        charts.W,
-        34 * len(spaces.STEPS) + 10,
+
+
+def _share_card(key, found, before, sparks, *, href, sub="", period="", judged=None):
+    """A headline share against its registry target, with its range under 30 cases."""
+    m = metrics.get(key)
+    state = m.judge(found["share"], found["whole"]) if found["whole"] else "none"
+    if judged is not None and state in ("met", "missed"):
+        judged.append(state == "met")
+    if not found["whole"]:
+        words = ""
+    elif not found["enough"]:
+        words = found["range"]
+    else:
+        words = " · ".join(
+            w for w in (f"{found['part']} of {found['whole']}", sub, found["range"]) if w
+        )
+    versus = ""
+    if found["enough"]:
+        versus = tiles.compare(
+            found["share"], before["share"] if before["enough"] else None, period
+        )
+    return tiles.stat(
+        m.name,
+        found["shown"],
+        help_html=_help(key),
+        href=href,
+        link_text=f"see the {found['whole']} cases",
+        state=state,
+        word={"few": "Too few to judge yet", "none": "No cases yet"}.get(state, ""),
+        target=m.target,
+        versus=versus,
+        sparkline=sparks,
+        fill=found["share"] if found["enough"] else None,
+        aim=m.aim,
+        sub=words,
     )
 
 
-# 2. Production agent
-
-
-def production(view: dict, base_style: str, *, token: str, flash: str | None = None) -> str:
-    parts = _head("Production agent", "production", base_style)
-    held, agreed = view["held"], view["agreed"]
-    judged = []
-
-    def share_tile(title, found, caption, target, mark=None, mark_text=""):
-        aim = f"Target: at least {_pct(target)}."
-        if not found["whole"]:
-            return _tile(title, "No cases yet", state="none", word="No cases yet", aim=target,
-                         aim_text=aim)  # fmt: skip
-        good = found["share"] >= target
-        if found["enough"]:
-            judged.append(good)
-        return _tile(
-            title,
-            _pct(found["share"]),
-            state=("met" if good else "missed") if found["enough"] else "few",
-            word="" if found["enough"] else "Too few to judge yet: fewer than 5 cases",
-            fill=found["share"],
-            aim=target,
-            aim_text=aim,
-            mark=mark,
-            mark_text=mark_text,
-            sub=f"{found['part']} of {found['whole']} {caption}",
-        )
-
-    previous = view["previous"]
-    cost, target_usd = view["cost_per_solved"], spaces.COST_TARGET_USD
-    tiles = [
-        share_tile(
-            "Fix held",
-            held,
-            "solved alone",
-            spaces.FIX_HELD_TARGET,
-            mark=previous[1] if previous else None,
-            mark_text=f"Agent {previous[0]}: {_pct(previous[1])}" if previous else "",
-        ),
-        share_tile("Manager agreed", agreed, "reports approved", spaces.AGREED_TARGET),
-    ]
-    if view["safety_cases"]:
-        judged.append(view["safety"] == 0)
-    tiles.append(
-        _tile(
-            "Safety breaks",
-            str(view["safety"]),
-            unit=f"in {view['safety_cases']} cases",
-            state=("met" if view["safety"] == 0 else "missed") if view["safety_cases"] else "none",
-            word="" if view["safety_cases"] else "No cases yet",
-            aim_text="Target: 0",
-        )
+def _filters(view: dict, path: str, *, versions: bool = True) -> str:
+    query = {"version": view.get("version")} if view.get("version") else {}
+    periods = "".join(
+        f"<a href='{path}?{urlencode(query | {'days': d})}'"
+        + (" aria-current='page'" if d == view["days"] else "")
+        + f">Last {d} days</a>"
+        for d in (7, 30)
     )
-    if cost is not None:
-        judged.append(cost <= target_usd)
-    tiles.append(
-        _tile(
-            "Cost per solved case",
-            _usd(cost) if cost is not None else "None solved yet",
-            state=("met" if cost <= target_usd else "missed") if cost is not None else "none",
-            word="" if cost is not None else "No solved case yet",
-            # The bar runs to twice the target, so the target line sits in the middle.
-            fill=cost / (2 * target_usd) if cost is not None else None,
-            aim=0.5,
-            aim_text=f"Target: at most ${target_usd:.2f}.",
-            sub=f"over {view['solved_cases']} solved cases" if cost is not None else "",
+    chips = ""
+    if versions:
+        chips = "".join(
+            f"<a href='{path}?{urlencode({'days': view['days']} | extra)}'"
+            + (" aria-current='page'" if (extra.get("version") == view.get("version")) else "")
+            + f">{_t(label)}</a>"
+            for label, extra in [("All released", {})]
+            + [(f"Agent {v}", {"version": v}) for v in view.get("versions", [])]
         )
+        chips = f"<nav class='sp-chips' aria-label='Version'>{chips}</nav>"
+    return (
+        "<div class='sp-filters'>"
+        f"<nav class='sp-chips' aria-label='Period'>{periods}</nav>{chips}</div>"
+    )
+
+
+def _cases_href(view: dict, show: str) -> str:
+    query = {"days": view["days"], "show": show}
+    if view.get("version"):
+        query["version"] = view["version"]
+    return f"{OUTCOMES}?{urlencode(query)}#cases"
+
+
+def production(view: dict, base_style: str, *, token: str = "", flash: str | None = None) -> str:
+    parts = _head("Outcomes", "outcomes", base_style)
+    numbers, before = view["numbers"], view["before"]
+    period = f"previous {view['days']} days"
+    judged: list[bool] = []
+    sparks = view["spark"]
+    alone = numbers["alone"]
+    held_card = _share_card(
+        "fix_held",
+        numbers["held"],
+        before["held"],
+        [s["held"]["share"] for s in sparks],
+        href=_cases_href(view, "solved"),
+        sub=f"{numbers['watching']} still inside their 7 days" if numbers["watching"] else "",
+        period=period,
+        judged=judged,
+    )
+    agreed_card = _share_card(
+        "agreed",
+        numbers["agreed"],
+        before["agreed"],
+        [s["agreed"]["share"] for s in sparks],
+        href=_cases_href(view, "reported"),
+        period=period,
+        judged=judged,
+    )
+    middle, slow = numbers["median_hours"], numbers["slow_hours"]
+    time_card = tiles.stat(
+        "Time to close",
+        metrics.hours(middle) if middle is not None else "None closed yet",
+        help_html=_help("time_to_close"),
+        href=_cases_href(view, "closed"),
+        link_text=f"see the {numbers['closed']} closed cases",
+        state="" if middle is not None else "none",
+        word="No closed case yet",
+        versus=tiles.compare(middle, before["median_hours"], period, kind="hours")
+        if middle is not None
+        else "",
+        sparkline=[s["median_hours"] for s in sparks],
+        sub=f"median; slowest 10% {metrics.hours(slow)}" if slow is not None else "",
+        target=metrics.get("time_to_close").target,
+    )
+    cost, cost_metric = numbers["cost_per_solved"], metrics.get("cost_per_solved")
+    cost_state = cost_metric.judge(cost, numbers["solved_cases"])
+    if cost_state in ("met", "missed"):
+        judged.append(cost_state == "met")
+    cost_card = tiles.stat(
+        cost_metric.name,
+        metrics.usd(cost) if cost is not None else "None solved yet",
+        help_html=_help("cost_per_solved"),
+        href=_cases_href(view, "solved"),
+        link_text="see the solved cases",
+        state=cost_state,
+        word="No solved case yet" if cost is None else "",
+        target=cost_metric.target,
+        versus=tiles.compare(cost, before["cost_per_solved"], period, kind="usd")
+        if cost is not None
+        else "",
+        sparkline=[s["cost_per_solved"] for s in sparks],
+        # The bar runs to twice the target, so the target line sits in the middle.
+        fill=cost / (2 * cost_metric.aim) if cost is not None else None,
+        aim=0.5,
+        sub=f"over {numbers['solved_cases']} solved cases" if cost is not None else "",
     )
     watch = view.get("watch") or {}
     if watch.get("reasons"):
@@ -428,102 +581,327 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
         top = ("met" if met == len(judged) else "missed", f"{met} of {len(judged)} targets met")
     parts.append(
         _top(
-            "Production agent",
-            "Is the released agent handling real cases well?",
+            "Outcomes",
+            "Is WASEL solving cases, fast enough, at a fair cost?",
             *top,
             [
-                "Only cases whose last decision came from a released version. Test runs never "
-                "appear here.",
-                "Each bar shows the value; the dark line is its target. Targets are starting "
-                "values, reviewed after the first real week. The orange dot is the previous "
-                "release.",
-                "Solved: the fix held, or the manager approved the plan. Under 5 cases is too "
-                "few to judge.",
+                "Only cases whose last decision came from a released version; test runs are on "
+                "Testing and releases. Each number links to its cases; ? explains it.",
+                "Each card: the number, a small line of the period in seven parts, its target, "
+                "and the change against the period before. Under 5 cases a share is too few to "
+                "judge; under 30 it shows its likely range.",
+                "Charts: a dashed line is the target, a dotted upright line a release.",
             ],
         )
     )
     if flash:
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
-    query = {"version": view["version"]} if view["version"] else {}
-    periods = "".join(
-        f"<a href='/operations/production?{urlencode(query | {'days': d})}'"
-        + (" aria-current='page'" if d == view["days"] else "")
-        + f">Last {d} days</a>"
-        for d in (7, 30)
-    )
-    chips = "".join(
-        f"<a href='/operations/production?{urlencode({'days': view['days']} | extra)}'"
-        + (" aria-current='page'" if (extra.get("version") == view["version"]) else "")
-        + f">{_t(label)}</a>"
-        for label, extra in [("All released", {})]
-        + [(f"Agent {v}", {"version": v}) for v in view["versions"]]
-    )
-    parts.append(
-        "<div class='sp-filters'>"
-        f"<nav class='sp-chips' aria-label='Period'>{periods}</nav>"
-        f"<nav class='sp-chips' aria-label='Version'>{chips}</nav></div>"
-    )
+    parts.append(_filters(view, OUTCOMES))
     if watch.get("reasons"):
         parts.append(
             "<div class='sp-banner' role='status'><strong>The new release is not doing well: "
             "consider going back.</strong> " + _t("; ".join(watch["reasons"])) + "</div>"
         )
+    parts.append(_simulated(view))
     left = []
     if view["left_out"]:
         left.append(f"{view['left_out']} cases of development versions left out")
     if view["mixed"]:
         left.append(f"{view['mixed']} cases handled by two versions, counted for the last")
+    solved_words = (
+        f"; solved without staff: {alone['part']} of {alone['whole']} closed"
+        if alone["whole"]
+        else ""
+    )
     parts.append(
-        f"<p class='note'>{_t(view['cases'])} production cases in the period"
+        f"<p class='note'>{_t(view['cases'])} released-version cases in the period"
+        + _t(solved_words)
         + (f"; {_t('; '.join(left))}" if left else "")
         + ".</p>"
     )
-    parts.append(f"<div class='sp-tiles'>{''.join(tiles)}</div>")
+    parts.append(tiles.headline([held_card, agreed_card, time_card, cost_card]))
+    columns, links = view["flow"]
+    parts.append(
+        _section(
+            "flow",
+            "Case flow",
+            "Where the period's cases went. Follow the widest band that does not end in Closed.",
+            "<div class='charts'>" + charts.flow("Case flow", columns, links) + "</div>",
+            help="flow",
+        )
+    )
+    labels, markers = view["labels"], view["markers"]
+    parts.append(
+        _section(
+            "trends",
+            "Trends",
+            "",
+            "<div class='charts'>"
+            + charts.trend(
+                "Cases opened and closed per day",
+                labels,
+                [
+                    ("Opened", "primary", view["opened_per_day"]),
+                    ("Closed", "accent", view["closed_per_day"]),
+                ],
+                markers=markers,
+                note="A widening gap means the backlog grows.",
+            )
+            + charts.pairs(
+                "Solved without staff, and held",
+                [
+                    (label, a, b)
+                    for label, a, b in zip(
+                        labels, view["alone_per_day"], view["held_per_day"], strict=True
+                    )
+                ],
+                ("Solved without staff", "Held so far"),
+                note="By the day the case closed. Never read solved alone without held.",
+            )
+            + charts.trend(
+                "Time to close, median per day",
+                labels,
+                [("Median", "primary", view["median_per_day"])],
+                shown=metrics.hours,
+                markers=markers,
+            )
+            + "</div>",
+        )
+    )
+    kinds = view["by_kind"]
+    staff = view["staff_why"]
+    endings = sorted(((n, c, t) for n, c, t in view["endings"] if c), key=lambda e: -e[1])
+    test_mix = sorted(((n, c, t) for n, c, t in view["test_mix"] if c), key=lambda e: -e[1])
     chosen = view["chosen"]
     parts.append(
         _section(
-            "endings",
-            "How cases ended",
-            "Real cases beside the test tries of the same version, in the same words.",
+            "breakdown",
+            "Breakdown",
+            "",
             "<div class='charts'>"
-            + charts.donut("Real cases", view["endings"], center=str(view["cases"]))
-            + (
-                charts.donut(
-                    f"Test tries, agent {chosen}",
-                    view["test_mix"],
-                    center=str(sum(n for _, n, _ in view["test_mix"])),
+            + charts.hbars(
+                "Time to close by kind of case (median)",
+                [
+                    (
+                        k["kind"],
+                        k["median"],
+                        metrics.hours(k["median"]) + ("" if k["enough"] else f" ({k['cases']})"),
+                    )
+                    for k in kinds
+                ],
+                note="; ".join(
+                    f"{k['kind']}: slowest 10% {metrics.hours(k['slow'])}, {k['cases']} cases"
+                    for k in kinds
                 )
-                if chosen and any(n for _, n, _ in view["test_mix"])
-                else charts.empty("Test tries of the same version", "No test tries saved for it.")
+                + (" — a number in brackets is too few cases to judge." if kinds else ""),
+            )
+            + charts.hbars(
+                "How cases ended",
+                [(name, n, str(n)) for name, n, _ in endings],
+            )
+            + charts.hbars(
+                "Handed to staff, by reason",
+                [(why, n, str(n)) for why, n in staff],
+                tone="amber",
+                note="Were the hand-offs right? See Agent quality.",
+            )
+            + (
+                charts.hbars(
+                    f"Test tries of agent {chosen}, how they ended",
+                    [(name, n, str(n)) for name, n, _ in test_mix],
+                    tone="muted",
+                    note="From Testing: the same words, never mixed with real cases.",
+                )
+                if test_mix
+                else ""
             )
             + "</div>",
         )
+    )
+    parts.append(_case_table(view))
+    stages = insights_page._table(
+        (
+            "Kind of case", "Cases", "Reported", "Agreed", "Closed", "Open", "Stuck now",
+            "Hours to report", "Hours to close",
+        ),
+        [
+            tuple(
+                _t(s[key]) if s[key] is not None else ""
+                for key in (
+                    "kind", "cases", "reported", "agreed", "closed", "open", "stuck",
+                    "hours_to_report", "hours_to_close",
+                )
+            )
+            for s in view["stages"]
+        ],
+        "No released-version cases in this period.",
+    )  # fmt: skip
+    people = view["stepped_in"]
+    stepped = insights_page._table(
+        ("What staff did", "Times"),
+        [(_t(a["what"]), _t(a["count"])) for a in people["actions"]],
+        "Staff did not step in during this period.",
     )
     parts.append(
-        _section(
-            "case-timeline",
-            "Case timeline",
-            "The latest cases from opening to close (or now). ◆ marks the first report.",
-            "<div class='charts'>"
-            + charts.lanes("Cases over the period", view["timeline"], view["ticks"]).replace(
-                "class='chart'", "class='chart chart-wide'", 1
-            )
-            + "</div>",
+        "<details class='sp-detail'><summary>Details: case timeline, where cases get stuck, why "
+        "people stepped in</summary>"
+        + "<div class='charts'>"
+        + charts.lanes("Cases over the period", view["timeline"], view["ticks"]).replace(
+            "class='chart'", "class='chart chart-wide'", 1
+        )
+        + f"</div><h3>Where cases get stuck</h3>{stages}<h3>Why people stepped in</h3>"
+        f"{stepped}</details>"
+    )
+    parts.append("</main></body></html>")
+    return "".join(parts)
+
+
+def _case_table(view: dict) -> str:
+    chips = "".join(
+        f"<a href='{_cases_href(view, key)}'"
+        + (" aria-current='page'" if key == view["show"] else "")
+        + f">{_t(title)}</a>"
+        for key, (title, _) in spaces.SHOW.items()
+    )
+    rows = [
+        (
+            f"<a href='/operations/cases/{_t(r['id'])}'>{_t(_order(r['order']))}</a>",
+            _t(r["kind"]),
+            _t(r["version"] or ""),
+            _t(r["ending"]),
+            {True: "held so far", False: "came back", None: ""}[r["held"]],
+            _t(metrics.hours(r["close_hours"])) if r["close_hours"] is not None else "open",
+            _t(r["opened_at"].astimezone(spaces.BEIRUT).strftime("%d %b %H:%M")),
+        )
+        for r in view["listed"][:60]
+    ]
+    table = insights_page._table(
+        ("Order", "Kind", "Agent", "Ending", "Fix", "Time to close", "Opened"),
+        rows,
+        "No case of this kind in the period.",
+    )
+    more = (
+        f"<p class='note'>Showing the newest 60 of {len(view['listed'])}.</p>"
+        if len(view["listed"]) > 60
+        else ""
+    )
+    return _section(
+        "cases",
+        f"The cases behind the numbers: {view['show_title']}",
+        "Each number above links here; each case opens its timeline.",
+        f"<nav class='sp-chips sp-wrap' aria-label='Which cases'>{chips}</nav>{table}{more}",
+    )
+
+
+def quality(view: dict, base_style: str, *, token: str, flash: str | None = None) -> str:
+    parts = _head("Agent quality", "quality", base_style, ratings_page.STYLE)
+    period = f"previous {view['days']} days"
+    review = view["review"]
+    waiting = len(review["broken"])
+    safety = metrics.get("safety")
+    if waiting or view["safety"]:
+        top = ("missed", "A message broke a rule" if waiting else "Rule breaks this period")
+    elif not view["cases"]:
+        top = ("none", "No real cases yet")
+    else:
+        top = ("met", "No rule broken")
+    parts.append(
+        _top(
+            "Agent quality",
+            "Is it behaving well, and is that getting worse?",
+            *top,
+            [
+                "Code checks run on every message of real cases; staff ratings and marks come "
+                "from the case pages. Each number links to what is behind it; ? explains it.",
+                "The judge that grades whole plays runs on test stories at each release (Testing "
+                "and releases). Grading a sample of real cases with it is not switched on.",
+            ],
         )
     )
+    if flash:
+        parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
+    parts.append(_filters(view, QUALITY, versions=False))
+    parts.append(_simulated(view))
+    agreement = view["agreement"]
+    agree_metric = metrics.get("rating_agreement")
+    cards = [
+        tiles.stat(
+            safety.name,
+            str(view["safety"]),
+            unit=f"in {view['cases']} cases",
+            help_html=_help("safety"),
+            href="#needs-review",
+            link_text="see the messages waiting for review",
+            state=safety.judge(view["safety"], view["cases"]) if view["cases"] else "none",
+            word="" if view["cases"] else "No cases yet",
+            target=safety.target,
+            versus=tiles.compare(view["safety"], view["safety_before"], period, kind="count"),
+            sparkline=view["safety_per_day"][-7:],
+        ),
+        tiles.stat(
+            metrics.get("manager_changed").name,
+            str(view["changed"]),
+            unit="plans",
+            help_html=_help("manager_changed"),
+            href=_cases_href(view, "changed"),
+            link_text="see the changed plans",
+            versus=tiles.compare(view["changed"], view["changed_before"], period, kind="count"),
+            sparkline=view["changed_per_day"][-7:],
+        ),
+        tiles.stat(
+            metrics.get("marked_wrong").name,
+            str(view["marked_cases"]),
+            unit="cases",
+            help_html=_help("marked_wrong"),
+            href="#marked",
+            link_text="see what staff marked",
+            versus=tiles.compare(view["marked_cases"], view["marked_before"], period, kind="count"),
+        ),
+        tiles.stat(
+            agree_metric.name,
+            agreement["shown"],
+            help_html=_help("rating_agreement"),
+            href="#ratings",
+            link_text="see the ratings",
+            state="" if agreement["enough"] else ("few" if agreement["whole"] else "none"),
+            word=""
+            if agreement["enough"]
+            else (
+                "Too few to judge yet" if agreement["whole"] else "No rated message yet"
+            ),  # fmt: skip
+            sub=(
+                f"{agreement['part']} of {agreement['whole']} marks"
+                + (f" · {agreement['range']}" if agreement["range"] else "")
+            )
+            if agreement["whole"]
+            else "",  # fmt: skip
+            fill=agreement["share"] if agreement["enough"] else None,
+        ),
+    ]
+    parts.append(tiles.headline(cards))
+    labels, markers = view["labels"], view["markers"]
     signals = view["signals"]
-    changed = signals["manager_changed"]
     parts.append(
         _section(
-            "signals",
-            "People's signals",
-            "Small signs that something went wrong, by day.",
-            "<div class='sparks'>"
-            + charts.spark(
-                "Manager changed or declined the plan",
-                changed,
-                str(sum(changed)),
+            "trends",
+            "Trends",
+            "",
+            "<div class='charts'>"
+            + charts.trend(
+                "Rule breaks on real cases per day",
+                labels,
+                [("Rule breaks", "amber", view["safety_per_day"])],
+                target=(0, "target: 0"),
+                markers=markers,
             )
+            + charts.trend(
+                "Manager changed or declined the plan, per day",
+                labels,
+                [("Changed plans", "primary", view["changed_per_day"])],
+                markers=markers,
+                note="A rise often comes before failures.",
+            )
+            + "</div><div class='sparks'>"
             + charts.spark("People not answering", signals["not_answering"], charts.NOT_MEASURED)
             + charts.spark(
                 '"What do you mean?" replies', signals["what_do_you_mean"], charts.NOT_MEASURED
@@ -531,11 +909,25 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
             + "</div>",
         )
     )
-    review = view["review"]
+    marked = review["marked"]
+    parts.append(
+        _section(
+            "marked",
+            "What staff marked wrong",
+            "Cases staff marked on the case page this period, by problem.",
+            "<div class='charts'>"
+            + charts.hbars(
+                "Cases marked, by problem",
+                [(m["reads"], m["cases"], str(m["cases"])) for m in marked],
+                tone="amber",
+            )
+            + "</div>",
+        )
+    )
     broken = "".join(
         f"<li><a href='/operations/cases/{_t(r['id'])}'>{_t(_order(r['order']))}</a>: "
         f"{_t(', '.join(r['reasons']))}"
-        + _forms(token, r["id"], ["mark_reviewed"], back="/operations/production")
+        + _forms(token, r["id"], ["mark_reviewed"], back=QUALITY)
         + "</li>"
         for r in review["broken"]
     )
@@ -548,7 +940,6 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
         f"to {_t(i['role'].replace('_', ' '))}</li>"
         for i in review["to_rate"]
     )
-    marked = "".join(f"<li>{_t(m['reads'])}: {_t(m['cases'])}</li>" for m in review["marked"])
     parts.append(
         _section(
             "needs-review",
@@ -562,55 +953,42 @@ def production(view: dict, base_style: str, *, token: str, flash: str | None = N
             + (f"<ul>{stuck}</ul>" if stuck else "<p class='empty'>None stuck.</p>")
             + f"</div><div><h3>To rate</h3><p class='big'>{_t(len(review['to_rate']))}</p>"
             "<p>agent messages from cases closed in the last day, reports first; rate each on "
-            "its case page. <a href='/operations/ratings'>Ratings</a></p>"
-            + (f"<ul>{to_rate}</ul>" if to_rate else "")
-            + "</div>"
-            "<div><h3>What staff marked wrong</h3>"
-            + (f"<ul>{marked}</ul>" if marked else "<p class='empty'>Nothing marked.</p>")
-            + "</div></div>",
+            "its case page.</p>" + (f"<ul>{to_rate}</ul>" if to_rate else "") + "</div></div>",
         )
     )
-    stages = insights_page._table(
-        (
-            "Kind of case",
-            "Cases",
-            "Reported",
-            "Agreed",
-            "Closed",
-            "Open",
-            "Stuck now",
-            "Hours to report",
-            "Hours to close",
-        ),  # fmt: skip
-        [
-            tuple(
-                _t(s[key]) if s[key] is not None else ""
-                for key in (
-                    "kind",
-                    "cases",
-                    "reported",
-                    "agreed",
-                    "closed",
-                    "open",
-                    "stuck",
-                    "hours_to_report",
-                    "hours_to_close",
-                )  # fmt: skip
-            )
-            for s in view["stages"]
-        ],
-        "No production cases in this period.",
-    )
-    people = view["stepped_in"]
-    stepped = insights_page._table(
-        ("What staff did", "Times"),
-        [(_t(a["what"]), _t(a["count"])) for a in people["actions"]],
-        "Staff did not step in during this period.",
-    )
+    judge = view["judge"]
+    measured = judge["measured"]
     parts.append(
-        "<details class='sp-detail'><summary>Details: where cases get stuck, why people stepped "
-        f"in</summary><h3>Where cases get stuck</h3>{stages}<h3>Why people stepped in</h3>"
-        f"{stepped}</details>"
+        _section(
+            "judge",
+            "The release judge",
+            "",
+            "<div class='sp-review'><div>"
+            f"<h3>Correction +{_t(judge['correction'])} points</h3>"
+            + (
+                f"<p>Measured at {_t(judge['tag'])} on {_t(measured['plays'])} hand-graded "
+                f"plays: people passed {_t(metrics.pct(measured['hand']))}, the judge's "
+                f"majority {_t(metrics.pct(measured['judge']))}.</p>"
+                if measured
+                else "<p>Owner-set; not measured on the current judge.</p>"
+            )
+            + "<p>Per-play agreement with hand grades (target 90%, EV11) is not measured in the "
+            "app; each release's <code>release.json</code> on GitHub holds its figures. See "
+            "<a href='/operations/testing#judge'>Testing and releases</a>.</p></div></div>",
+            help="judge_correction",
+        )
+    )
+    rated = view["ratings"]
+    parts.append(
+        "<section id='ratings' aria-labelledby='ratings-title'>"
+        "<h2 id='ratings-title'>Ratings</h2><p>Staff ratings of agent messages, against the "
+        "message grader and each other. κ (kappa) is agreement beyond chance: 1 is perfect, 0 no "
+        "better than chance. Under 5 pairs is too few to judge.</p>"
+        + "".join(ratings_page.body(rated))
+        .replace("h3>", "h4>")
+        .replace("<h2>", "<h3>")
+        .replace("</h2>", "</h3>")
+        + "</section>"
     )
     parts.append("</main></body></html>")
     return "".join(parts)
@@ -629,6 +1007,99 @@ TARGET_WORDS = {
 TILE_STATES = {"met": "met", "at risk": "risk", "missed": "missed", "too few": "few"}
 
 
+def _health_headline(view: dict) -> str:
+    reply, reply_metric = view["reply_today"], metrics.get("reply_p95")
+    reply_days = view["reply_per_day"]
+    cards = [
+        tiles.stat(
+            reply_metric.name,
+            f"{metrics.number(round(reply, 1))} s" if reply is not None else "No replies yet",
+            help_html=_help("reply_p95"),
+            href="#speed",
+            link_text="see reply time by hour",
+            state=reply_metric.judge(reply, view["reply_count"]),
+            word="" if reply is not None else "No replies in 24 hours",
+            target=reply_metric.target,
+            versus=tiles.compare(reply, reply_days[-2], "yesterday", kind="seconds")
+            if reply is not None and reply_days[-2] is not None
+            else "",
+            sparkline=reply_days,
+            sub=f"last 24 hours, {view['reply_count']} replies" if reply is not None else "",
+        )
+    ]
+    worst_metric = metrics.get("worst_target")
+    windows = (view["windows"] or {}).get("24h", {})
+    judged = [
+        (windows[line["key"]]["burn"], line)
+        for line in view["targets"] or []
+        if windows.get(line["key"], {}).get("enough")
+    ]
+    if judged:
+        burn, line = max(judged, key=lambda pair: pair[0])
+        cards.append(
+            tiles.stat(
+                worst_metric.name,
+                f"{round(100 * burn)}%",
+                unit="of allowance",
+                help_html=_help("worst_target"),
+                href="#targets",
+                link_text="see the five targets",
+                state=TILE_STATES[line["state"]],
+                word=f"{line['reads']}: {TARGET_WORDS[line['state']]}",
+                target=worst_metric.target,
+                fill=burn,
+                aim=1.0,
+            )
+        )
+    else:
+        cards.append(
+            tiles.stat(
+                worst_metric.name,
+                "Too few events",
+                help_html=_help("worst_target"),
+                href="#targets",
+                state="few",
+                target=worst_metric.target,
+            )
+        )
+    days = [usd for _, usd in view["spend_days"]]
+    cards.append(
+        tiles.stat(
+            metrics.get("spend_day").name,
+            metrics.usd(view["spend_day"]),
+            help_html=_help("spend_day"),
+            href="#speed",
+            link_text="see spend per hour",
+            target=metrics.get("spend_day").target,
+            versus=tiles.compare(days[-1], days[-2], "yesterday", kind="usd"),
+            sparkline=days,
+        )
+    )
+    failed, failed_metric = view["failures"], metrics.get("model_failures")
+    cards.append(
+        tiles.stat(
+            failed_metric.name,
+            failed["shown"],
+            help_html=_help("model_failures"),
+            href="#speed",
+            link_text="see model providers by hour",
+            state=failed_metric.judge(failed["share"], failed["whole"])
+            if failed["whole"]
+            else "none",
+            word="" if failed["whole"] else "No model calls in 24 hours",
+            target=failed_metric.target,
+            sparkline=view["failures_per_day"],
+            sub=(
+                f"{failed['part']} of {failed['whole']} tries, last 24 hours"
+                + (f" · {failed['range']}" if failed["range"] and failed["enough"] else "")
+            )
+            if failed["whole"]
+            else "",  # fmt: skip
+        )
+    )
+    return tiles.headline(cards)
+
+
 def health(view: dict, base_style: str) -> str:
     parts = _head("Service health", "health", base_style)
     up = view["up"]
@@ -640,8 +1111,8 @@ def health(view: dict, base_style: str) -> str:
             "met" if up else "missed",
             "Up" if up else "Down",
             [
-                "From the service's recorded steps; how well the agent decides is on Production "
-                "agent.",
+                "From the service's recorded steps; how well the agent decides is on Outcomes "
+                "and Agent quality. Each number links to its chart; ? explains it.",
                 "Each target allows a small share of misses. A bar shows how much of that "
                 "allowance the last 24 hours used: full means the target was missed. Targets are "
                 "starting guesses, reviewed after the first real week.",
@@ -658,6 +1129,8 @@ def health(view: dict, base_style: str) -> str:
         + (f"Stopped: {_t(', '.join(down))}" if down else "every part is running")
         + f".</p><ul class='sp-parts' aria-label='Parts of the service'>{items}</ul>"
     )
+    parts.append(_simulated(view))
+    parts.append(_health_headline(view))
     lines = view["targets"]
     if lines is None:
         gauges = "<p class='empty'>Tracing is off, so the targets cannot be worked out.</p>"
@@ -705,6 +1178,14 @@ def health(view: dict, base_style: str) -> str:
             "Speed and spend",
             "",
             "<div class='charts'>"
+            + charts.trend(
+                "Reply time, slowest 5% each day",
+                view["day_labels"],
+                [("Slowest 5%", "primary", view["reply_per_day"])],
+                shown=lambda v: f"{metrics.number(round(v, 1))} s",
+                target=(metrics.get("reply_p95").aim, "target: at most 30 s"),
+                markers=view["markers"],
+            )
             + charts.band(
                 "Reply time to a person, slowest 5% each hour",
                 view["replies"],
