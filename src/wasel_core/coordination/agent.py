@@ -785,26 +785,31 @@ class CaseCoordinator:
             if pending is not None:
                 held, candidate_ids = pending
                 candidates = tuple(c for c in open_cases if c.case_id in candidate_ids)
+                # M38: a clarification naming exactly one of the asked-about cases settles the
+                # saved reply. Several candidates are the usual case: that is why we asked.
+                named = tuple(
+                    c
+                    for c in candidates
+                    if self._simple_clarification(message.text, c.company_order_number)
+                    or anchors.names(message.text, c, open_cases)
+                )
                 if (
-                    len(candidates) == 1
+                    len(named) == 1
                     and not anchors.ambiguous(message.text, open_cases)
-                    and (
-                        self._simple_clarification(message.text, candidates[0].company_order_number)
-                        or anchors.names(message.text, candidates[0], open_cases)
-                    )
                     and not any(
                         anchors.names(message.text, c, open_cases)
                         for c in open_cases
-                        if c.case_id != candidates[0].case_id
+                        if c.case_id != named[0].case_id
                     )
                     and not any(
                         anchors.names(held.text, c, open_cases)
                         for c in open_cases
-                        if c.case_id != candidates[0].case_id
+                        if c.case_id != named[0].case_id
                     )
-                    and not self._names_other_order(held.text, candidates[0].company_order_number)
+                    and not self._names_other_order(held.text, named[0].company_order_number)
+                    and not self._names_other_order(message.text, named[0].company_order_number)
                 ):
-                    case = candidates[0]
+                    case = named[0]
                     self.store.resolve_hold(
                         held.message_id,
                         message.message_id,
@@ -892,7 +897,7 @@ class CaseCoordinator:
         """Code-only attribution before any model (M117): a tap, a reply to one of our
         messages, or the one case waiting for this person's answer. None means go on."""
         if message.choice is not None and pending is not None:
-            held, candidate_ids = pending
+            held, candidate_ids = self._tapped_hold(thread, message)
             if message.choice == OTHER_CHOICE:
                 await self._ask_which_order(thread, message, open_cases, offer_choices=False)
                 return ReceiveResult("which_order"), ()
@@ -932,6 +937,25 @@ class CaseCoordinator:
             ):
                 return self._attach_one(waiting[0], thread, message, now)
         return None
+
+    def _tapped_hold(self, thread, message):
+        """The saved reply a tap answers: the one whose "which order?" question the tap points
+        at, else the newest. Each saved reply got its own question, and a person answers the
+        latest one they see; the oldest could pair a tap with words it was never about."""
+        holds = self.store.pending_holds(thread.thread_id)
+        if message.reply_to is not None:
+            for ours in self.store.thread_messages(thread.thread_id):
+                if (
+                    isinstance(ours, OutboundMessage)
+                    and ours.send_result is not None
+                    and ours.send_result.provider_reference == message.reply_to
+                    and ours.dedupe_key.startswith("which:")
+                ):
+                    asked = ours.dedupe_key.split(":")[1]
+                    for hold in holds:
+                        if str(hold[0].message_id) == asked:
+                            return hold
+        return holds[-1]
 
     def _attach_one(self, case, thread, message, now):
         self.store.attach_inbound(case.merchant_id, case.case_id, message.message_id)

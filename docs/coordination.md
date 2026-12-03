@@ -23,8 +23,9 @@ runs and no model is called.
 - `receive(recipient, text, dedupe_key=..., reply_to=None, choice=None)` saves a person's message
   once on their thread. A person the agent has not contacted is ignored; a reply when no case is open
   stays on the thread. Attribution, in order (M117):
-  1. A tapped option (`choice`) resolves the held reply to the chosen case; "Something else" asks
-     again in text.
+  1. A tapped option (`choice`) resolves a held reply to the chosen case: the one whose "which
+     order?" question the tap points at (`reply_to`), else the newest held reply, since each held
+     reply gets its own question. "Something else" asks again in text.
   2. A reply to one of our messages (`reply_to`, the channel's id of that message) attaches to that
      message's case when exactly one of its cases is open; if all are closed it stays on the thread.
   3. With several open cases, if exactly one is waiting for this person's answer to a message sent
@@ -46,7 +47,11 @@ runs and no model is called.
   An unclear or failed result stays saved but unassigned, and a fixed line asks which order, with
   one tap per order ("Order N", the order number and a neutral issue label) plus "Something else"
   for up to nine cases. The text stands alone for channels without taps. A later explicit
-  clarification can attach the original and its clarification together.
+  clarification can attach the original and its clarification together; one that names exactly
+  one of the asked-about orders (a bare order number is enough) does so by code, with no model
+  call (M38). After the report, the manager's decision is read from their words since our last
+  message to them (a "which order?" question does not count), so a tap or an order number is
+  read with the saved approval it settles. The manager never gets the order-details check.
 - `run_due()` handles due deadlines, once each.
 
 Each wake re-reads the company order and runs the case agent. `CaseAgentBase` records each wake (outcome,
