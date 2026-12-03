@@ -172,6 +172,46 @@ def test_clock_jump_defers_the_timed_follow_up_to_opening(
         coord.close()
 
 
+def test_overnight_no_action_clock_waits_for_opening(tmp_path, fixed_beirut_time):
+    # Moustafa, 2026-12-03: a +1 day Playground jump to 02:23 made the 72-hour no-action
+    # clock overdue, and the case messaged people at 02:23 because the alarm was handled
+    # like a new company event.
+    company, policy, store, messaging = _env(tmp_path)
+    _add_delay_order(company, "No Answer لم يرد")
+    model = Scripted()
+    model.queue(
+        calls(
+            (
+                "wake_me",
+                {"at": {"day": "2026-12-08", "kind": "by", "clock": "12:00"}, "why": "check"},
+            )
+        )
+    )
+    coord = _coord(store, messaging, company, policy, model)
+    try:
+        case = asyncio.run(coord.poll_delays(tool.MERCHANT))[0]
+        fixed_beirut_time(company, 7, 2, 23)
+        asyncio.run(coord.check_clocks(tool.MERCHANT))
+        triggers = store.case_triggers(tool.MERCHANT, case.case_id)
+        assert [t.trigger for t in triggers][-1] == CaseTrigger.NO_ACTION_LIMIT
+        assert asyncio.run(coord.run_due()) == 0
+        assert len(model.seen) == 1 and not messaging.messages
+        (alarm,) = [
+            d
+            for d in store.case_deadlines(tool.MERCHANT, case.case_id)
+            if d.state == "pending" and d.kind == DeadlineKind.WAKE
+        ]
+        assert alarm.scheduled_follow_up
+        assert alarm.due_at == datetime(2026, 12, 7, 8, tzinfo=BEIRUT)
+
+        model.queue(_ask_for_a_new_time)
+        fixed_beirut_time(company, 7, 8)
+        assert asyncio.run(coord.run_due()) == 1
+        assert len(model.seen) == 2 and len(messaging.messages) == 1
+    finally:
+        coord.close()
+
+
 @pytest.mark.parametrize("new_company_event", [False, True])
 def test_follow_up_crossing_closing_is_held_before_claim(
     tmp_path, fixed_beirut_time, new_company_event

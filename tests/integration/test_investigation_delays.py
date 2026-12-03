@@ -246,6 +246,8 @@ def test_new_trigger_after_agreement_requires_report_and_refuses_quiet_or_close(
     else:
         from wasel_core.domain.coordination import CoordinationTrigger
 
+        # A clock alarm is scheduled work: outside working hours it waits for the opening.
+        advance_during_working_hours(company, policy, 0)
         trigger = CoordinationTrigger(
             merchant_id=MERCHANT,
             company_order_number=number,
@@ -281,7 +283,7 @@ def test_clock_case_asks_current_branch_staff(staff_case):
     number = company.state.add_portal_order(MERCHANT)
     company.coordination.add_step(number, "In Warehouse", holder=BRANCH, branch_id="current")
     company.coordination.set_delivery_branch(number, "delivery")
-    company.state.advance(96 * 3600)
+    advance_during_working_hours(company, policy, 96 * 3600)
     models, messaging = Models(), RecordingMessagingAdapter()
     models.queue("decide", step("ask", ask=[ask("branch_staff", "Where is the parcel?")]))
     models.m["decide"].default = step("wait")

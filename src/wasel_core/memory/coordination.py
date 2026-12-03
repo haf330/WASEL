@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 
 from wasel_core import tracing
 from wasel_core.domain.coordination import (
+    CLOCK_TRIGGERS,
     REPLY_FROM,
     CancellationRejection,
     CaseCause,
@@ -280,6 +281,9 @@ class SQLiteCoordinationStore:
                 if case.case_id == candidate.case_id
                 else WakeReason.TRIGGER_RECEIVED,
                 attempt=pending.attempt if pending else 0,
+                # A late or no-action clock is scheduled work, not a company event: overdue
+                # at night (a clock jump, a sweep after downtime), it waits for the opening.
+                scheduled_follow_up=trigger.trigger in CLOCK_TRIGGERS,
             )
             con.execute(
                 "INSERT INTO coordination_deadlines VALUES (?,?,?,?,?,?,?)",

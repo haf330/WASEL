@@ -31,6 +31,10 @@ class CaseTrigger(StrEnum):
     NO_ACTION_LIMIT = "no_action_limit"
 
 
+# Triggers WASEL's own clocks raise (no company event behind them).
+CLOCK_TRIGGERS = frozenset({CaseTrigger.LATE_LIMIT, CaseTrigger.NO_ACTION_LIMIT})
+
+
 class CoordinationRole(StrEnum):
     MERCHANT = "merchant"
     # Anyone named as a holder in the company steps: a driver, warehouse staff or someone else.
