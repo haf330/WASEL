@@ -12,7 +12,7 @@ name: Release
 #      release on failure; only after a healthy deploy, fast-forward `production`, tag
 #      `release-YYYY-MM-DD[-n]` and publish a GitHub Release with release.json, the chart and the
 #      saved plays.
-# Paid model calls happen only on the regrade (about USD 1.20) and full (about USD 7-10) paths.
+# Paid model calls happen only on the regrade (about USD 3) and full (about USD 3) paths.
 #
 # Secrets (added by the owner): OPENROUTER_API_KEY, AZURE_SSH_KEY, AZURE_SSH_TARGET
 # (wasel@<host>), AZURE_SSH_KNOWN_HOSTS (the VM's host key line). The sealed stories and the
@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
       allow_paid:
-        description: Allow paid model calls (regrade about USD 1.20, full about USD 7-10)
+        description: Allow paid model calls (regrade about USD 3, full about USD 3)
         type: boolean
         default: false
 

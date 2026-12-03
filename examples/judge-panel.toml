@@ -1,0 +1,9 @@
+# The release's question-sheet judge (EV25, owner 2026-12-03: "the judge pass should go on the
+# plays 3 times and we make some kind of combined score"; "yes build it with majority of 3").
+# Each listed judge grades every play once; a play passes the judge when at least 2 of 3 pass it.
+# For now three passes of the same judge, Claude Sonnet 5.5 (owner, 2026-12-03: "keep the 3
+# judges as sonnet with the note that we should change that, i do not have the budget to make
+# the necessary experiments now"). To do later: three models from different companies. Tried
+# 2026-12-03 (workspace `latest/evaluation_framework_2026-11-25.md`, EV25): Gemini 4 Neon and
+# GPT-6.1 Terra agree well with the hand grades only after question 1 is reworded.
+judges = ["scorecard-judge.toml", "scorecard-judge.toml", "scorecard-judge.toml"]

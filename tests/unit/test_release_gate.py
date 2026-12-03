@@ -189,6 +189,7 @@ def test_correction_comes_from_measurement_then_previous_then_owner_file(monkeyp
 
 def test_owner_set_correction_matches_todays_judge():
     stored = json.loads(release.CORRECTION_FILE.read_text())
+    # EV25: the owner-set 15 points carried to the majority of 3 Sonnet passes (2026-12-03).
     assert stored["points"] == 15
     assert stored["identity"] == release.judge_identity()
 
@@ -288,3 +289,60 @@ def test_the_judge_needs_only_the_openrouter_key(monkeypatch):
     settings.require_live_ready(needs_google=False)
     with pytest.raises(ValueError, match="missing_credentials"):
         settings.require_live_ready()
+
+
+def _member(model, results):
+    return (model, [{"id": p, "result": r, "faults": f, "style": []} for p, r, f in results])
+
+
+def test_the_panel_passes_a_play_when_two_of_three_pass_it():
+    # EV25 (owner, 2026-12-03): three judge models, majority of 3 per play.
+    combined = release.majority(
+        [
+            _member("a", [("p1", "clean pass", []), ("p2", "fail", ["4"]), ("p3", None, [])]),
+            _member("b", [("p1", "fail", ["2"]), ("p2", "fail", ["4", "7"]), ("p3", None, [])]),
+            _member(
+                "c", [("p1", "pass with faults", []), ("p2", "clean pass", []), ("p3", "fail", [])]
+            ),
+        ]
+    )
+    by = {g["id"]: g for g in combined}
+    assert by["p1"]["result"] == "pass with faults" and by["p1"]["split"]
+    assert by["p2"]["result"] == "fail" and by["p2"]["faults"] == ["4"]
+    # Two of three calls failed: one answer cannot decide.
+    assert by["p3"]["result"] is None
+    assert [v["model"] for v in by["p1"]["votes"]] == ["a", "b", "c"]
+
+
+def test_the_release_shows_each_judge_and_the_split_plays():
+    grades = [
+        dict(
+            g,
+            votes=[
+                {"model": "m1", "result": g["result"]},
+                {"model": "m2", "result": g["result"]},
+                {"model": "m3", "result": "fail" if g["id"] == "a/try-1" else g["result"]},
+            ],
+        )
+        for g in _grades()
+    ]
+    built = _build(_results(), grades)
+    panel = built["judge"]["panel"]
+    assert [m["model"] for m in panel["models"]] == ["m1", "m2", "m3"]
+    assert panel["split"] == 1 and panel["split_plays"] == ["a/try-1"]
+    assert "split on 1 of 9 plays" in release.report(built)
+    assert _build(_results(), _grades())["judge"]["panel"] is None
+
+
+def test_the_default_judge_grades_three_times_with_sonnet():
+    # Owner, 2026-12-03: three Sonnet passes for now; three companies later.
+    assert len(release.panel_members()) == 3
+    assert release.judge_identity()["model"] == "anthropic/claude-sonnet-5.5"
+    assert release.judge_identity()["passes"] == 3
+    assert release.panel_labels() == [f"anthropic/claude-sonnet-5.5 #{n}" for n in (1, 2, 3)]
+
+
+def test_a_judge_settings_file_alone_is_a_panel_of_one():
+    single = Path("examples/scorecard-judge.toml")
+    assert release.panel_members(single) == [single]
+    assert release.judge_identity(single)["model"] == "anthropic/claude-sonnet-5.5"

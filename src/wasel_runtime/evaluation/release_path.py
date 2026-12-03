@@ -9,11 +9,11 @@ changed file into one of four paths, then takes the most complete one any file n
   load tests, deploy; no model calls. The last release's scores carry forward.
 - `rescore`: the code checks changed. The last release's saved plays are scored again (free).
 - `regrade`: the judge's sheet, prompt or model changed. The saved plays are scored again and
-  re-graded by the judge (about USD 0.60), and the judge's correction is re-measured on the
-  hand-graded plays (about USD 0.63; EV24).
+  re-graded 3 times by the judge (about USD 2), and its correction is re-measured on the
+  hand-graded plays (about USD 1; EV24, EV25).
 - `full`: anything else (agent instructions, the second reader, coordination code, models,
   settings, dependencies, the stories or the way they are played, or any file not listed here):
-  the sealed stories are played again (about USD 7-10).
+  the sealed stories are played again (about USD 3).
 
 A file must match an allowlist below to avoid the full gate, so a new file in an unknown place
 is played in full. The sealed stories (`evaluation/sealed_stories/`) are not on any list, so a
@@ -88,6 +88,8 @@ REGRADE = (
     "src/wasel_runtime/evaluation/judge.py",
     "src/wasel_runtime/evaluation/judge_checklist.md",
     "examples/scorecard-judge.toml",
+    # The judge panel and its models (EV25).
+    "examples/judge-*.toml",
     # The hand-graded plays the judge's correction is measured on (EV24).
     "evaluation/hand_grades/*",
 )
@@ -135,9 +137,9 @@ def explain(found: dict) -> str:
     names = {
         "offline": "offline checks only, no model calls",
         "rescore": "re-score the last release's saved plays (free)",
-        "regrade": "re-score and re-grade the saved plays with the judge (about USD 0.60) and "
-        "re-measure its correction (about USD 0.63)",
-        "full": "play the sealed stories again (about USD 7-10)",
+        "regrade": "re-score and re-grade the saved plays 3 times with the judge (about USD 2) "
+        "and re-measure its correction (about USD 1)",
+        "full": "play the sealed stories again (about USD 3)",
     }
     lines = [f"Release path: {found['path']} — {names[found['path']]}."]
     for path in reversed(ORDER):

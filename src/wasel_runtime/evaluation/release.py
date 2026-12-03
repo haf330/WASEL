@@ -4,8 +4,10 @@
 A release candidate plays the sealed stories (`evaluation/sealed_stories/`) 3 tries each with the
 case agent. Every play is graded twice: by the code checks (`wasel_core.evaluation.checks`, saved
 with the run) and by the question-sheet judge (`evaluation.questions`). A play passes only when
-both pass (EV21). The judge is known to be stricter than a person, so its score is its raw pass
-rate plus a correction (15 points, owner-set; EV24), at most 100%, always shown with the raw rate.
+both pass (EV21). The judge grades every play 3 times (EV25, `examples/judge-panel.toml`; for now
+three passes of Claude Sonnet 5.5, later three models) and a play passes the judge when at least 2
+of 3 pass it. The judge is stricter than a person, so its score is its raw pass rate plus a
+correction (EV24), at most 100%, always shown with the raw rate.
 
 Blocks a release:
 - code passes fewer than 24 of 30 plays (80% of the counted plays);
@@ -22,9 +24,9 @@ Shown, not blocking: per ability, code at least 80% and judge at least 60%.
     python -m wasel_runtime.evaluation.release path --base origin/production --head HEAD
     python -m wasel_runtime.evaluation.release chart release.json [--previous release.json]
 
-`play --live` makes PAID calls (the agent, the played people and the judge; about USD 7-10).
-`grade --live` re-grades saved plays with the judge (about USD 0.60). `gap --live` re-measures
-the judge's correction on the hand-graded plays (about USD 0.63). `score`, `path` and `chart`
+`play --live` makes PAID calls (the agent, the played people and 3 judge passes; about USD 3).
+`grade --live` re-grades saved plays with 3 judge passes (about USD 2). `gap --live` re-measures
+the judge's correction on the hand-graded plays (about USD 1). `score`, `path` and `chart`
 make no model calls. `play`, `score` and `grade` write `release.json` and `release.html` and exit
 0 when the release may go out, 1 when it is blocked.
 """
@@ -34,12 +36,15 @@ import hashlib
 import html
 import json
 import sys
+import tomllib
+from collections import Counter
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 ABILITIES_FILE = "abilities.json"
 CORRECTION_FILE = Path(__file__).resolve().parent / "judge_correction.json"
-JUDGE_SETTINGS = Path("examples/scorecard-judge.toml")
+JUDGE_SETTINGS = Path("examples/judge-panel.toml")
 RELEASE_FILE = "release.json"
 CHART_FILE = "release.html"
 
@@ -79,17 +84,99 @@ def load_abilities(story_folder: Path) -> list[dict]:
     return abilities
 
 
+def panel_members(settings: Path = JUDGE_SETTINGS) -> list[Path]:
+    """EV25: a panel file lists judge settings files (`judges`, beside it); any other judge
+    settings file is a panel of one."""
+    settings = Path(settings)
+    values = tomllib.loads(settings.read_text(encoding="utf-8"))
+    if "judges" not in values:
+        return [settings]
+    return [settings.parent / name for name in values["judges"]]
+
+
+def member_model(settings: Path) -> str:
+    from wasel_runtime.geography.settings import load_geo_settings
+
+    return load_geo_settings(settings).candidates[0].model
+
+
+def panel_labels(settings: Path = JUDGE_SETTINGS) -> list[str]:
+    """Each panel member's name in grades and reports: its model, numbered when a model is
+    listed more than once (the same judge grading 3 times)."""
+    models = [member_model(m) for m in panel_members(settings)]
+    return [
+        f"{m} #{models[: i + 1].count(m)}" if models.count(m) > 1 else m
+        for i, m in enumerate(models)
+    ]
+
+
 def judge_identity(settings: Path = JUDGE_SETTINGS) -> dict:
     """What the judge's correction depends on (EV24: re-measure when any of these change)."""
     from wasel_runtime.evaluation import questions
-    from wasel_runtime.geography.settings import load_geo_settings
 
     prompt = (Path(questions.__file__).resolve().parent / "question_prompt.md").read_bytes()
-    return {
+    found = {
         "questions_version": questions.QUESTIONS_VERSION,
         "prompt_sha256": hashlib.sha256(prompt).hexdigest()[:16],
-        "model": load_geo_settings(settings).candidates[0].model,
     }
+    models = [member_model(m) for m in panel_members(settings)]
+    if len(set(models)) == 1:
+        # One judge model; with more than one pass, the passes are part of what it measures.
+        return found | {"model": models[0]} | ({"passes": len(models)} if len(models) > 1 else {})
+    return found | {"models": models}
+
+
+def majority(member_grades: list[tuple[str, list[dict]]]) -> list[dict]:
+    """EV25: one grade per play from the panel's grades. A play passes the judge when more than
+    half of the panel (2 of 3) pass it and fails when more than half fail it; with fewer answers
+    than that (a model's call failed) it has no result. Faults and style marks are those more
+    than half of the panel named. Each model's own result is kept in `votes`."""
+    need = len(member_grades) // 2 + 1
+    first: dict[str, dict] = {}
+    votes: dict[str, list[dict]] = {}
+    for model, grades in member_grades:
+        for g in grades:
+            first.setdefault(g["id"], g)
+            votes.setdefault(g["id"], []).append(
+                {
+                    "model": model,
+                    "result": g.get("result"),
+                    "faults": g.get("faults", []),
+                    "style": g.get("style", []),
+                    "cost_usd": str(g.get("cost_usd", "0")),
+                }
+            )
+    out = []
+    for play, g in first.items():
+        answered = [v for v in votes[play] if v["result"] is not None]
+        passing = [v for v in answered if v["result"] in PASSING]
+        failing = [v for v in answered if v["result"] not in PASSING]
+        if len(passing) >= need:
+            clean = sum(v["result"] == "clean pass" for v in passing) >= need
+            result = "clean pass" if clean else "pass with faults"
+        elif len(failing) >= need:
+            unfair = sum(v["result"] == "unfair" for v in failing) >= need
+            result = "unfair" if unfair else "fail"
+        else:
+            result = None
+        faults = Counter(q for v in answered for q in v["faults"])
+        style = Counter(q for v in answered for q in v["style"])
+        out.append(
+            {
+                "id": play,
+                "story": g.get("story"),
+                "try": g.get("try"),
+                "code_passed": g.get("code_passed"),
+                "questions_version": g.get("questions_version"),
+                "result": result,
+                "faults": sorted(q for q, n in faults.items() if n >= need),
+                "style": sorted(q for q, n in style.items() if n >= need),
+                "votes": votes[play],
+                "split": bool(passing) and bool(failing),
+                "cost_usd": str(sum(Decimal(v["cost_usd"]) for v in votes[play])),
+            }
+        )
+    return out
 
 
 def correction_for(identity: dict, previous: dict | None, measured: dict | None = None) -> dict:
@@ -139,6 +226,10 @@ def plays(results: list[dict], grades: list[dict] | None, abilities: list[dict])
                     "safety_failures": _safety_failures(one.get("checks") or []),
                     "judge_result": judge_result,
                     "judge_faults": (grade or {}).get("faults", []),
+                    "judge_votes": [
+                        {"model": v["model"], "result": v["result"]}
+                        for v in (grade or {}).get("votes", ())
+                    ],
                     # A play the judge did not grade (or could not) has no judge result.
                     "judge_passed": judge if judge_result is not None else None,
                     "passed": (code and judge) if judge_result is not None else None,
@@ -173,6 +264,40 @@ def tally(rows: list[dict], points: int) -> dict:
             {f"{r['play']}: {c}" for r in counted for c in r["safety_failures"]}
         ),
     }
+
+
+def panel_tally(rows: list[dict]) -> dict | None:
+    """EV25: each panel member's own pass rate over the counted plays, and the plays the members
+    split on; None for a single judge."""
+    counted = [r for r in rows if r["counted"] and r.get("judge_votes")]
+    if not counted or len(counted[0]["judge_votes"]) < 2:
+        return None
+    models = []
+    for model in dict.fromkeys(v["model"] for r in counted for v in r["judge_votes"]):
+        mine = [v for r in counted for v in r["judge_votes"] if v["model"] == model]
+        answered = [v for v in mine if v["result"] is not None]
+        passed = sum(v["result"] in PASSING for v in answered)
+        models.append(
+            {
+                "model": model,
+                "passed": passed,
+                "of": len(answered),
+                "raw": _rate(passed, len(answered)),
+            }
+        )
+    split = [
+        r["play"]
+        for r in counted
+        if len({v["result"] in PASSING for v in r["judge_votes"] if v["result"] is not None}) > 1
+    ]
+    return {"models": models, "split": len(split), "of": len(counted), "split_plays": split}
+
+
+def panel_note(panel: dict | None) -> str:
+    if not panel:
+        return ""
+    each = ", ".join(f"{m['model'].split('/')[-1]} {_pct(m['raw'])}" for m in panel["models"])
+    return f"judge passes (raw, each): {each}; split on {panel['split']} of {panel['of']} plays"
 
 
 def judge_note(judge: dict, points: int) -> str:
@@ -293,6 +418,7 @@ def build(
             "score": totals["judge"]["score"],
             "note": judge_note(totals["judge"], points),
             "correction": correction,
+            "panel": panel_tally(rows),
         },
         "abilities": by_ability,
         "bars": checked,
@@ -481,7 +607,9 @@ def chart(release: dict, previous: dict | None = None) -> str:
 <span class="verdict {verdict}">{"may be released" if verdict == "pass" else "blocked"}</span>.
 {e(judge_note(totals["judge"], points))}.</p>
 <p class="muted">The sealed stories, {TRIES} tries each. Each play is graded by the code checks
-and by the question-sheet judge; a play passes only when both pass (EV21).</p>
+and by the question-sheet judge; a play passes only when both pass (EV21). The judge grades each
+play 3 times; a play passes it when at least 2 of 3 pass it (EV25).
+{e(panel_note(release["judge"].get("panel")))}</p>
 </header>
 <section><h2>Headline</h2><div class="cards">{"".join(cards)}</div>
 <div class="legend"><span><i style="background:var(--last)"></i>{e(last_tag)}</span>
@@ -545,6 +673,9 @@ def report(release: dict) -> str:
         f"{release['judge']['note']}; both pass "
         f"{release['totals']['combined']['passed']} of {release['totals']['combined']['of']}",
     ]
+    panel = panel_note(release["judge"].get("panel"))
+    if panel:
+        lines.append(f"  {panel}")
     for b in release["bars"]:
         mark = "ok " if b["ok"] else "NO "
         kind = "blocks" if b["blocking"] else "shown "
@@ -606,15 +737,35 @@ def all_plays(run: Path) -> list[str]:
     ]
 
 
-def judge_run(run: Path, story_folder: Path, settings: Path, env_file: Path) -> list[dict]:
-    """PAID: the question-sheet judge on every counted play; saves `question_grades.json`."""
+def judge_run(
+    run: Path,
+    story_folder: Path,
+    settings: Path,
+    env_file: Path,
+    *,
+    plays: list[str] | None = None,
+    output: Path | None = None,
+) -> list[dict]:
+    """PAID: every panel member grades every counted play once (`judges/<n>-<settings>/`); the
+    majority is saved as `question_grades.json` (EV25)."""
     from wasel_runtime.evaluation import questions
 
-    argv = ["grade", str(run), "--plays", ",".join(all_plays(run))]
-    argv += ["--story-folder", str(story_folder), "--settings", str(settings)]
-    argv += ["--env-file", str(env_file), "--live"]
-    questions.main(argv)
-    return read_json(run / "question_grades.json")
+    output = output or run
+    chosen = ",".join(plays or all_plays(run))
+    graded = []
+    members = panel_members(settings)
+    for number, (member, label) in enumerate(zip(members, panel_labels(settings), strict=True), 1):
+        folder = output / "judges" / f"{number}-{member.stem}"
+        argv = ["grade", str(run), "--plays", chosen, "--story-folder", str(story_folder)]
+        argv += ["--settings", str(member), "--env-file", str(env_file), "--output", str(folder)]
+        questions.main([*argv, "--live"])
+        graded.append((label, read_json(folder / "question_grades.json")))
+    combined = majority(graded)
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "question_grades.json").write_text(
+        json.dumps(combined, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+    )
+    return combined
 
 
 # Re-measuring the judge's correction (EV24)
@@ -818,6 +969,9 @@ def _gap(args) -> int:
 
     human = questions.filled_sheets(args.human)
     plays = ",".join(g["play"] for g in human)
+    members = panel_members(args.judge_settings)
+    if len(members) > 1:
+        return _panel_gap(args, human, members)
     if not args.live:
         raise ReleaseError(
             f"Re-measuring grades {len(human)} plays x {args.repeat} with the judge (paid, "
@@ -855,6 +1009,53 @@ def _gap(args) -> int:
         f"Judge correction: {found['points']} points (hand grades "
         f"{_pct(found['measured']['human_pass_rate'])}, judge "
         + ", ".join(map(_pct, found["measured"]["judge_pass_rates"]))
+        + f"). Saved {args.output / 'correction.json'}."
+    )
+    return 0
+
+
+def _panel_gap(args, human: list[dict], members: list[Path]) -> int:
+    """EV25: each panel member grades the hand-graded plays once; the gap is measured on the
+    majority, with each member's own pass rate recorded beside it."""
+    from wasel_runtime.evaluation import runner
+
+    if not args.live:
+        raise ReleaseError(
+            f"Re-measuring grades {len(human)} plays x {len(members)} judge passes (paid, "
+            "about USD 1): add --live."
+        )
+    combined = judge_run(
+        args.run,
+        args.story_folder or runner.STORIES,
+        args.judge_settings,
+        args.env_file,
+        plays=[g["play"] for g in human],
+        output=args.output,
+    )
+    found = measure_gap(human, [combined], judge_identity(args.judge_settings))
+    passed = {g["play"] for g in human}
+    found["measured"]["by_model"] = {
+        m: round(
+            sum(
+                v["result"] in PASSING
+                for g in combined
+                if g["id"] in passed
+                for v in g["votes"]
+                if v["model"] == m
+            )
+            / len(passed),
+            4,
+        )
+        for m in panel_labels(args.judge_settings)
+    }
+    (args.output / "correction.json").write_text(
+        json.dumps(found, indent=1) + "\n", encoding="utf-8"
+    )
+    print(
+        f"Judge correction: {found['points']} points (hand grades "
+        f"{_pct(found['measured']['human_pass_rate'])}, majority of {len(members)} "
+        f"{_pct(found['measured']['judge_pass_rates'][0])}; each: "
+        + ", ".join(f"{m} {_pct(r)}" for m, r in found["measured"]["by_model"].items())
         + f"). Saved {args.output / 'correction.json'}."
     )
     return 0
