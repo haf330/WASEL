@@ -140,6 +140,11 @@ class ServiceSettings(Record):
     # hosted (a laptop going to sleep would otherwise read as "the service stopped").
     monitoring_grafana: StrictBool = True
     monitoring_alerts: StrictBool = False
+    # Owner, 2026-12-03: case alerts (needs you waiting, checks overdue, stuck cases, broken
+    # rules, quality drift, cost, case mix, going back) read the open and closed cases. Off on
+    # the hosted grader playground, whose cases are all practice: graders leave cases waiting,
+    # which would email the owner again and again. Service alerts are unaffected.
+    monitoring_case_alerts: StrictBool = True
     # Release plan R4 (owner, 2026-11-22): on for the hosted service. A version with no release
     # record then starts with the coordination agent off until it is released on the page.
     release_gate: StrictBool = False

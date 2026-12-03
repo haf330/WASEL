@@ -3,6 +3,7 @@ under its weekly cap, leading signs and case mix, the six new alerts and the 6-h
 the local alert check, and the Weekly review. Offline: the judge is a stand-in; no model call."""
 
 import json
+import tomllib
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -247,6 +248,27 @@ def test_alert_numbers_and_the_quality_and_weekly_pages(world):  # noqa: F811
                  "needs-you-waiting", "Proposed tuning stories", "Service weak spots"):  # fmt: skip
         assert said in weekly, said
     assert "var(--red)" not in weekly.split("<main", 1)[1]
+
+
+def test_the_hosted_playground_sends_service_alerts_only(world):  # noqa: F811
+    service = world.service
+    seed(world.company, DRIVER, "delay")
+    service.coordinate_once()
+    quiet = service.settings.service.model_copy(update={"monitoring_case_alerts": False})
+    service.settings = service.settings.model_copy(update={"service": quiet})
+    numbers = monitoring.service_numbers(service)
+    for key in ("needs_you", "rule_broken_waiting", "stuck_cases", "rollback_suggested"):
+        assert numbers[key] is None, key
+    for key in ("needs_you_oldest_hours", "overdue_oldest_minutes", "quality_drift"):
+        assert key not in numbers, key
+    assert "workers" in numbers and "queues" in numbers
+    hosted = tomllib.loads(
+        (Path(__file__).parents[2] / "deploy/playground.toml").read_text(encoding="utf-8")
+    )["service"]
+    assert hosted["monitoring_alerts"] is True and hosted["monitoring_case_alerts"] is False
+    compose = (Path(__file__).parents[2] / "deploy/azure/compose.yml").read_text(encoding="utf-8")
+    for name in monitoring.KEY_NAMES:
+        assert f"{name}: ${{{name}:-}}" in compose, name
 
 
 def test_the_command_lists_what_it_would_grade_without_calling(world, monkeypatch, capsys):  # noqa: F811

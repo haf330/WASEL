@@ -28,7 +28,9 @@ scripts/deploy-azure.sh wasel@<name>.<region>.cloudapp.azure.com --first
 installs Docker on first boot, adds a 2 GB swap file, turns on automatic security updates and
 opens ports 80 and 443. `--first` writes the VM's `.env`: it copies only `OPENROUTER_API_KEY`
 and the optional Langfuse keys from the local `.env`, and makes fresh channel and session
-secrets. To add a staff account, put `WASEL_STAFF_ACCOUNTS` in the VM's `.env`
+secrets. For Grafana numbers and alerts, put `GRAFANA_OTLP_ENDPOINT`, `GRAFANA_INSTANCE_ID` and
+`GRAFANA_OTLP_TOKEN` in the VM's `.env` (the next release passes them in; see
+[operations.md](operations.md)). To add a staff account, put `WASEL_STAFF_ACCOUNTS` in the VM's `.env`
 (`python -m wasel_runtime.access hash` makes the hash) and deploy again.
 
 ## Updating: one command

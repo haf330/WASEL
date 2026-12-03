@@ -67,6 +67,8 @@ coordination_merchants = ["fixture-merchant", "shop-01", "shop-02", "shop-03", "
 playground_company = "playground-company.json"
 coordination_design = "case-agent"
 background_orders_per_day = 150
+monitoring_alerts = true
+monitoring_case_alerts = false
 # Optional real geography (mount your private routing reference + GOOGLE_MAPS_API_KEY, and
 # point geography_settings in that routing TOML to /app/deploy/geography-luna.toml):
 # geography_settings = "/data/routing-intake.toml"

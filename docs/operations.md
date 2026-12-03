@@ -587,9 +587,13 @@ only, never stopped. Checked against a real Grafana Cloud stack on 2026-11-22 (n
 under these names, rules healthy, two alerts set off on purpose and both emails received).
 The alerts switch on the operations page overrides `service.monitoring_alerts` once used; rules
 read the latest value sent, so switching off stops alerts at the next send (within a minute).
-The rules added on 2026-12-03 are not loaded into the Grafana stack yet (run `grafana-load`), and
-the hosted Azure app sends no numbers: `deploy/azure/compose.yml` passes no `GRAFANA_*` keys and
-`deploy/playground.toml` leaves `service.monitoring_alerts` off. An alert drill on the local
+The rules added on 2026-12-03 were loaded into the Grafana stack the same day (17 rules). The
+hosted Azure app sends numbers once its VM `.env` holds the three `GRAFANA_*` sending keys, which
+`deploy/azure/compose.yml` passes through, and it turns alerts on (`deploy/playground.toml`). Every
+case on the hosted grader playground is practice, so `service.monitoring_case_alerts = false`
+there leaves the case alerts (needs you waiting, checks overdue, stuck cases, broken rules,
+quality drift, cost, case mix, going back) without numbers; Grafana treats no data as OK. Service
+alerts stay on. An alert drill on the local
 simulator (workspace `latest/alert_drill_2026-12-03.md`) caused each rule it could and checked
 it with `monitoring.local_alerts`; judge trust fires every morning until it is re-measured at
 90% or more.

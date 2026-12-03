@@ -183,7 +183,8 @@ def service_numbers(service) -> dict:
         "targets": {},
         "rollback_suggested": None,
     }
-    if service.coordinator is not None:
+    cases = service.settings.service.monitoring_case_alerts
+    if service.coordinator is not None and cases:
         rows = case_views(service)
         quality = live_checks.quality(service)
         numbers |= {
@@ -193,8 +194,9 @@ def service_numbers(service) -> dict:
         }
         numbers |= waits(rows, service.clock())
         numbers |= spaces.alert_numbers(service)
-    watched = releases.watch(service)  # release plan R5: the 24-hour watch
-    numbers["rollback_suggested"] = int(bool(watched and watched["reasons"]))
+    if cases:
+        watched = releases.watch(service)  # release plan R5: the 24-hour watch
+        numbers["rollback_suggested"] = int(bool(watched and watched["reasons"]))
     if service.tracing is not None:
         numbers["targets"] = targets.windows(
             service.settings.span_store, service.settings.application_database, service.clock()

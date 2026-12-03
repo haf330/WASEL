@@ -1106,7 +1106,11 @@ def pool_settings(base: str, company: dict) -> str:
                 + ", ".join(f'"{n}"' for n in watched)
                 + ']\nplayground_company = "playground-company.json"\n'
                 + 'coordination_design = "case-agent"\n'
-                + f"background_orders_per_day = {BACKGROUND_ORDERS_PER_DAY}"
+                + f"background_orders_per_day = {BACKGROUND_ORDERS_PER_DAY}\n"
+                # Owner, 2026-12-03: Grafana alerts on; every case here is grader practice,
+                # so only the service alerts watch it.
+                + "monitoring_alerts = true\n"
+                + "monitoring_case_alerts = false"
             )
         lines.append(line)
     grader = hash_password(GRADER_PASSWORD, salt=GRADER_SALT)
