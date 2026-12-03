@@ -83,7 +83,10 @@ unit = "short"
 queries = [{ expr = "wasel_target_burn", legend = "{{target}} {{window}}" }]
 
 # Alerts. `when = "now"` emails at once; `when = "daily"` waits for the 08:00 Beirut summary.
-# Each fires when its query returns a value above `above` for `for`.
+# Each fires when its query returns a value above `above` for `for`. Each carries its "check
+# first" line from the metric registry. Monitoring plan step 5 (owner, 2026-12-03) added
+# needs-you-waiting, checks-overdue, the 6-hour burn tier, quality-drift, judge-trust,
+# case-mix-moved and cost-per-solved.
 
 [[alert]]
 key = "service-stopped"
@@ -139,6 +142,62 @@ when = "now"
 summary = "Outcomes: the new release is not doing well; consider going back (see Outcomes)."
 expr = "max(wasel_rollback_suggested)"
 above = 0
+for = "0m"
+
+[[alert]]
+key = "needs-you-waiting"
+when = "now"
+summary = "Overview: a case has waited for a person for more than 2 hours."
+expr = "max(wasel_needs_you_oldest_hours)"
+above = 2
+for = "0m"
+
+[[alert]]
+key = "checks-overdue"
+when = "now"
+summary = "Overview: an agent check is more than 30 minutes overdue."
+expr = "max(wasel_overdue_oldest_minutes)"
+above = 30
+for = "0m"
+
+[[alert]]
+key = "target-burning"
+when = "daily"
+summary = "A service target is using its allowance fast (last 6 hours)."
+expr = 'max by (target) (wasel_target_burn{window="6h"})'
+above = 6
+for = "15m"
+
+[[alert]]
+key = "quality-drift"
+when = "daily"
+summary = "Agent quality: the judge sample or fix held is more than 10 points below the live release."
+expr = "max(wasel_quality_drift)"
+above = 0
+for = "0m"
+
+[[alert]]
+key = "judge-trust"
+when = "daily"
+summary = "Agent quality: the judge agrees with hand grades on less than 90% of plays."
+expr = "0.9 - max(wasel_judge_trust)"
+above = 0
+for = "0m"
+
+[[alert]]
+key = "case-mix-moved"
+when = "daily"
+summary = "Agent quality: a kind of case not in the tuning stories is 10% or more of the week."
+expr = "max(wasel_untuned_kind_share)"
+above = 0.0999
+for = "0m"
+
+[[alert]]
+key = "cost-per-solved"
+when = "daily"
+summary = "Outcomes: the cost per solved case has been over USD 0.05 for 3 days."
+expr = "max(wasel_cost_over_target_days)"
+above = 2
 for = "0m"
 
 [[alert]]

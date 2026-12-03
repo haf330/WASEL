@@ -18,6 +18,7 @@ from pathlib import Path
 from wasel_runtime.insights import ENOUGH, REPLY_TURNS, _ms, load_spans
 
 FAST_BURN = 14.4  # a 24-hour allowance gone in under two hours
+SLOW_BURN = 6.0  # over 6 hours: a 24-hour allowance gone in about 4 hours (monitoring plan step 5)
 
 
 @dataclass(frozen=True)
@@ -122,10 +123,13 @@ def _window(events: dict[str, list[bool]]) -> dict[str, dict]:
     return out
 
 
+WINDOWS = (("1h", timedelta(hours=1)), ("6h", timedelta(hours=6)), ("24h", timedelta(hours=24)))
+
+
 def windows(span_path, database_path, now: datetime) -> dict[str, dict[str, dict]]:
-    """The last hour and the last 24 hours, for every target."""
+    """The last hour, 6 hours (the slower burn alert) and 24 hours, for every target."""
     result = {}
-    for name, span in (("1h", timedelta(hours=1)), ("24h", timedelta(hours=24))):
+    for name, span in WINDOWS:
         start = now - span
         events = span_events(load_spans(span_path, start, now))
         events["report"] = report_events(database_path, start, now)
@@ -143,17 +147,21 @@ def missed_since(span_path, database_path, start: datetime, now: datetime) -> li
 
 
 def status(span_path, database_path, now: datetime) -> list[dict]:
-    """One line per target for the operations page: met, at risk (the last hour is burning the
-    budget fast), missed (the last 24 hours went over budget) or too few to judge."""
+    """One line per target for the operations page: met, at risk (the last hour, or the last 6
+    hours, is burning the budget fast), missed (the last 24 hours went over budget) or too few
+    to judge."""
     found = windows(span_path, database_path, now)
     lines = []
     for target in TARGETS:
         day, hour = found["24h"][target.key], found["1h"][target.key]
+        six = found["6h"][target.key]
         if not day["enough"]:
             state = "too few"
         elif day["burn"] > 1:
             state = "missed"
-        elif hour["enough"] and hour["burn"] > FAST_BURN:
+        elif (hour["enough"] and hour["burn"] > FAST_BURN) or (
+            six["enough"] and six["burn"] > SLOW_BURN
+        ):
             state = "at risk"
         else:
             state = "met"

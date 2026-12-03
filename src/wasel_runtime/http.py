@@ -611,7 +611,21 @@ def create_app(
             report = reports.week(week)
             if report is None:
                 raise HTTPException(status_code=404, detail="No report kept for that week.")
-        return insights_page.weekly(report, kept, BASE_STYLE)
+        from datetime import date as _date
+
+        from wasel_runtime import insights, monitoring, weekly_review
+
+        monday = (
+            _date.fromisoformat(report["week"])
+            if report is not None
+            else insights.week_start(service.clock())
+        )
+        live = weekly_review.review(service, monday)
+        try:
+            alerts = monitoring.local_alerts(monitoring.service_numbers(service))
+        except Exception:  # noqa: BLE001  the page still shows the review without the rules
+            alerts = None
+        return insights_page.weekly(report, kept, BASE_STYLE, live, alerts)
 
     @app.get("/operations/pulse", dependencies=[Depends(local_only)])
     def operations_pulse_view(response: Response) -> dict:

@@ -50,12 +50,9 @@ def test_every_metric_has_its_words_and_alerts_name_real_rules():
     # The alert text carries the registry's words (runbook line).
     rule = grafana.rule(next(a for a in spec["alert"] if a["key"] == "rule-broken"), "uid")
     assert "When off: Review the message now" in rule["annotations"]["description"]
-    assert (
-        "description"
-        not in grafana.rule(next(a for a in spec["alert"] if a["key"] == "messages-unsent"), "uid")[
-            "annotations"
-        ]
-    )
+    # Every alert carries a "check first" line (monitoring plan step 5).
+    for alert in spec["alert"]:
+        assert grafana.rule(alert, "uid")["annotations"].get("description"), alert["key"]
 
 
 def test_judging_respects_the_minimum_count():

@@ -402,7 +402,7 @@ grader roles and the shop pool are in [service.md](service.md#sign-in-and-the-pl
 
 The owner agreed on 2026-11-25 (EV1, EV19 in the workspace's evaluation framework) that the
 numbers live in separate spaces, never mixed. On 2026-12-03 the owner approved the operations
-monitoring plan (workspace `latest/operations_monitoring_plan_2026-12-03.md`, steps 1–3): pages
+monitoring plan (workspace `latest/operations_monitoring_plan_2026-12-03.md`, steps 1–6): pages
 named by the question they answer, one shared layout, and one metric registry. The sidebar groups
 them in the order a person uses them: **Now** (Overview, Playground), **Is it working?**
 (Outcomes, Agent quality, Service health), **Is a change safe?** (Testing and releases),
@@ -446,13 +446,40 @@ simulator say "Simulated data"; Testing and releases says its stories are invent
   case timeline, where cases get stuck and why people stepped in. The release watch's "consider
   going back" shows as a banner.
 - **Agent quality** (`/operations/quality?days=7|30`; absorbs Ratings): safety breaks on real
-  cases (target 0), plans the manager changed, cases staff marked wrong and how often people
-  agree with the message grader, each against the period before; rule breaks and changed plans
-  per day with release markers ("people not answering" and "what do you mean?" are not measured
-  yet); what staff marked wrong by problem; the needs-review list (broken message rules on open
-  real cases of any version with "Mark as reviewed", stuck cases, messages to rate); the release
-  judge's correction; and the Ratings tables (agreement per mark, latest ratings, case ticks).
-  Grading a sample of real cases with the release judge (plan step 4) is not switched on.
+  cases (target 0), plans the manager changed, cases staff marked wrong and the **judge sample**,
+  each against the period before or the live release; rule breaks and changed plans per day with
+  release markers ("people not answering" and "what do you mean?" are not measured yet); what
+  staff marked wrong by problem; the needs-review list (broken message rules on open real cases
+  of any version with "Mark as reviewed", stuck cases, messages to rate); the judge sample (below);
+  **judge trust** (the last measured agreement with hand grades, 13 of 15 plays, below the 90%
+  target, and the correction); **leading signs per case** by agent version against the period
+  before (wakes, questions asked, the same question sent again, tool calls the gates refused,
+  drafts the second reader rejected, failed wakes tried again; from each case's trace and
+  messages, `wasel_runtime.quality_signals`); **case mix** against the tuning stories (kinds and
+  the language people wrote in; a kind no tuning story plays is marked); and the Ratings tables.
+- **Judge sample** (`wasel_runtime.case_sample`; owner decision 2, 2026-12-03). Closed
+  released-version cases are graded by the release judge (`examples/judge-panel.toml`: three
+  passes of Claude Sonnet 5.5, majority): every hand-off to staff, every case that came back (a
+  new case on the same order) and every case with a safety note, plus a fixed random 20% of the
+  rest (chosen from the case id). A real case has no answer key, so the judge answers only the
+  questions that need none: made-up facts (6), a step before the manager's yes (7), a report with
+  no next step (5, when a report went out) and the style questions; a case passes with no fault.
+  **Hard cap: USD 1 per Beirut week.** Before each case the panel's upper-bound cost is set
+  against the week's spend; when it would pass the cap, grading stops and the page says "Grading
+  stopped: this week's USD 1 cap is reached". A cost the provider does not report is charged at
+  the upper bound. Results are kept in `judge-sample.sqlite3` beside the application database (no
+  schema change). The page shows the pass share by week against the live release's judge score
+  less the 10-point allowance (a shaded band), the week's spend, the cases waiting and each graded
+  case with its faults. Run it with
+
+  ```
+  uv run python -m wasel_runtime.case_sample grade --settings deploy/playground.toml [--live]
+  ```
+
+  (without `--live`: the list and the upper bound, no call). It is not on a timer yet. The judge's
+  settings accept only synthetic data (`GeoSettings.dataset`), so real customer cases wait for the
+  retention answer (T001). Checked once for real on 2026-12-03: one simulated case, three calls,
+  USD 0.03, clean pass.
 - **Service health** (`/operations/health`): an up/down light (service, order workers, timers,
   coordination); headline reply time (slowest 5%, last 24 hours, target 30 s), the worst of the
   five targets (share of its 24-hour allowance used), model spend today (against yesterday) and
@@ -477,8 +504,15 @@ simulator say "Simulated data"; Testing and releases says its stories are invent
   figures are copied into `metrics.RELEASES` when a release is made, so the page works offline.
 - **Overview** (`/operations`): besides its four numbers and the Needs you list, a small bar of
   open cases by age (under 4 h, 4–24 h, 1–3 days, over 3 days; old cases are amber, not red).
-- **Weekly review** (`/operations/insights/weekly`; was Weekly report): the weekly weakness report
-  below, unchanged.
+- **Weekly review** (`/operations/insights/weekly?week=…`; was Weekly report): for the week
+  (`wasel_runtime.weekly_review`, worked out when read): the headline (fix held, manager agreed,
+  cost per solved case, judge sample) against the week before; the top three failure reasons with
+  example cases (judge sample faults, staff marks, hand-off reasons, broken rules); hand-offs that
+  look wrong (failed by the judge sample or marked by staff); new kinds of case and kinds no
+  tuning story plays; cost, with the judge sample's share of its cap; every alert rule checked
+  against the service's numbers now (`monitoring.local_alerts`; sent alerts are in Grafana's
+  history); and proposed tuning stories from the week's failures, for a person to write and get
+  approved. Then the saved weekly weakness report below.
 
 ## Insights and the weekly weakness report
 
@@ -509,7 +543,8 @@ reports within 15 minutes of the last answer attached to that case before them (
 system reads that work (2%, EV18: a read that got no usable answer after its retries counts as
 missed; "no information" and "access denied" are answers). Each reads met, at risk (the last hour is using the allowance more than 14.4 times too
 fast), missed, or too few to judge (under 5 events). These are starting guesses until there is
-real traffic.
+real traffic. "At risk" also covers the last 6 hours using it more than 6 times too fast (the
+second burn tier, plan step 5).
 
 With `GRAFANA_OTLP_ENDPOINT` (the stack's OTLP gateway, ending in `/otlp`), `GRAFANA_INSTANCE_ID`
 and `GRAFANA_OTLP_TOKEN` set (in the environment or the ignored `.env` that `serve` reads), the
@@ -517,7 +552,9 @@ service sends numbers to Grafana Cloud every minute by OpenTelemetry (`wasel_run
 steps by name, part and result; step times; failures by catalog code; model cost (counted once,
 on each try); calls per model provider and result; fallbacks;
 the heartbeat, workers, queues, "needs you", broken rules waiting for review, stuck cases, and each
-target's allowance used over 1 and 24 hours. Only counts and timings are sent, never message text
+target's allowance used over 1, 6 and 24 hours; and, for the plan step 5 alerts, the longest
+wait for a person, the most overdue check, quality drift, judge trust, the largest share of a case
+kind not in tuning and the days in a row over the cost target. Only counts and timings are sent, never message text
 or names. Without all three keys nothing is sent; `service.monitoring_grafana = false` turns
 sending off. A refused send is counted on the operations page and never stops the work.
 Scorecard runs build no service, so they never send.
@@ -532,8 +569,13 @@ which needs `GRAFANA_URL`, `GRAFANA_SERVICE_TOKEN` (a service account with edito
 `GRAFANA_ALERT_EMAIL` (kept out of the repository), and replaces the stack's notification policy
 tree with WASEL's. Right-away email alerts: the heartbeat stops for 5 minutes, a worker or timer
 stops, a model provider fails most of its own calls over 10 minutes, model spend over USD 2 in an hour, a
-broken message rule waits for review, or a target burns its allowance fast. A daily summary at
-08:00 Beirut: a target missed over 24 hours, stuck cases, messages that may not have arrived.
+broken message rule waits for review, or a target burns its allowance fast. A case waiting for a person over 2 hours and an agent check over 30
+minutes late (plan step 5) also email at once. A daily summary at 08:00 Beirut: a target missed
+over 24 hours or burning its allowance 6 times too fast over 6 hours, stuck cases, messages that
+may not have arrived, and (plan step 5) quality drift (the judge sample or fix held more than 10
+points below the live release), judge trust under 90%, a case kind not in tuning at 10% of the
+week, and cost per solved case over target 3 days in a row. Each rule's description starts with
+what to check first (`metrics.alert_description`).
 Every alert waits for `service.monitoring_alerts = true` (default false, set once the service is
 really hosted, so a sleeping laptop does not read as "the service stopped"). The dashboard shows
 service health only (EV18); the broken-rule and stuck-case alerts are named "Agent quality:" and
@@ -543,6 +585,12 @@ only, never stopped. Checked against a real Grafana Cloud stack on 2026-11-22 (n
 under these names, rules healthy, two alerts set off on purpose and both emails received).
 The alerts switch on the operations page overrides `service.monitoring_alerts` once used; rules
 read the latest value sent, so switching off stops alerts at the next send (within a minute).
+The rules added on 2026-12-03 are not loaded into the Grafana stack yet (run `grafana-load`), and
+the hosted Azure app sends no numbers: `deploy/azure/compose.yml` passes no `GRAFANA_*` keys and
+`deploy/playground.toml` leaves `service.monitoring_alerts` off. An alert drill on the local
+simulator (workspace `latest/alert_drill_2026-12-03.md`) caused each rule it could and checked
+it with `monitoring.local_alerts`; judge trust fires every morning until it is re-measured at
+90% or more.
 
 ## Version, switches and the release gate
 

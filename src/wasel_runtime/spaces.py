@@ -21,7 +21,15 @@ from wasel_core.evaluation.live import NEEDS_YOU
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.evaluation import SQLiteEvaluationResults
 from wasel_core.memory.releases import SQLiteReleases
-from wasel_runtime import insights, live_checks, metrics, ratings, releases, targets
+from wasel_runtime import (
+    insights,
+    live_checks,
+    metrics,
+    quality_signals,
+    ratings,
+    releases,
+    targets,
+)
 from wasel_runtime.case_views import _Snapshot
 from wasel_runtime.operations_pulse import _needed_a_person
 
@@ -315,11 +323,13 @@ def _case_rows(service, start: datetime, end: datetime) -> tuple[list[dict], int
             )
             staff = _needed_a_person(db, store, case)
             held = None
+            # A new case on the same order after this one closed: the problem came back.
+            reopened = case.closed_at is not None and any(
+                at > case.closed_at for at in later[case.company_order_number]
+            )
             if ending == SOLVED and not staff:
-                again = any(
-                    at > case.closed_at for at in later[case.company_order_number]
-                )  # a new case on the same order means the fix did not hold
-                held = "company step" in (case.closure_reason or "") and not again
+                held = "company step" in (case.closure_reason or "") and not reopened
+            messages = store.case_messages(*key)
             last = decided[-1] if decided else None
             rows.append(
                 {
@@ -343,6 +353,11 @@ def _case_rows(service, start: datetime, end: datetime) -> tuple[list[dict], int
                     "close_hours": (case.closed_at - case.opened_at).total_seconds() / 3600
                     if case.closed_at
                     else None,
+                    "merchant_id": case.merchant_id,
+                    "reopened": reopened,
+                    "trigger": str(case.trigger),
+                    "signs": quality_signals.signs(trace, messages),
+                    "language": quality_signals.language(messages),
                 }
             )
     return rows, left_out
@@ -641,6 +656,7 @@ def production(
             "marked": ratings.case_problems(service.database, start, end),
         },
         "watch": releases.watch(service),
+        "costs": costs,
         "stages": stages,
         "stepped_in": stepped_in,
     }
@@ -649,8 +665,49 @@ def production(
 outcomes = production
 
 
+def cost_days_over(found: dict, costs: dict | None = None) -> int:
+    """Beirut days in a row, up to the latest, whose cost per solved case was over the target
+    (a day with no solved case ends the run)."""
+    rows, run = found["rows"], 0
+    costs = costs if costs is not None else found.get("costs", {})
+    for s, e, _ in reversed(buckets(found["end"], found["days"])):
+        part = [r for r in rows if r["closed_at"] and s <= r["closed_at"] < e]
+        cost = _numbers(part, costs, e)["cost_per_solved"]
+        if cost is None or cost <= COST_TARGET_USD:
+            break
+        run += 1
+    return run
+
+
+def alert_numbers(service, *, now=None) -> dict:
+    """The numbers behind the quality alerts (monitoring plan step 5): quality drift, the
+    largest kind not in tuning, days in a row over the cost target, and judge trust."""
+    from wasel_runtime import case_sample
+
+    found = production(service, days=7, now=now)
+    live = metrics.RELEASES[-1]
+    sample = case_sample.recent_share(service, now=found["end"])
+    drift = bool(sample["enough"] and sample["share"] < live["judge"] - metrics.ALLOWANCE)
+    if found["previous"] and found["chosen"]:
+        alone = [r for r in found["rows"] if r["version"] == found["chosen"]
+                 and r["ending"] == SOLVED and not r["staff"]]  # fmt: skip
+        if len(alone) >= ENOUGH:
+            held = sum(bool(r["held"]) for r in alone) / len(alone)
+            drift = drift or held < found["previous"][1] - metrics.ALLOWANCE
+    mix = quality_signals.case_mix(found["rows"])
+    trust = metrics.JUDGE_TRUST
+    return {
+        "quality_drift": int(drift),
+        "untuned_kind_share": mix["untuned_share"] if mix["cases"] >= ENOUGH else 0.0,
+        "cost_over_target_days": cost_days_over(found),
+        "judge_trust": trust["agree"] / trust["plays"],
+    }
+
+
 def quality(service, *, days: int = 7, now=None) -> dict:
     """Agent quality: is it behaving well, and is that getting worse? Absorbs Ratings."""
+    from wasel_runtime import case_sample
+
     found = production(service, days=days, now=now)
     end, start = found["end"], found["start"]
     rows, before = found["rows"], found["before_rows"]
@@ -685,6 +742,11 @@ def quality(service, *, days: int = 7, now=None) -> dict:
         "agreement": _share(agree, pairs),
         "ratings": rated,
         "judge": metrics.RELEASES[-1],
+        "trust": metrics.JUDGE_TRUST,
+        "sample": case_sample.view(service, days=days, now=end),
+        "signs": quality_signals.by_version(rows),
+        "signs_before": quality_signals.by_version(before),
+        "mix": quality_signals.case_mix(rows),
         "simulated": found["simulated"],
     }
 

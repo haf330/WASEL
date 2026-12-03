@@ -52,7 +52,7 @@ _ALL = (
         "Which cases and System queues are waiting for a person?",
         "Open cases flagged for staff, plus open merchant change requests and System queues.",
         "None waiting more than 2 hours", "Open the oldest first.",
-        aim=0, direction="at most", minimum=1,
+        aim=0, direction="at most", minimum=1, alerts=("needs-you-waiting",),
     ),
     Metric(
         "overdue", "Overdue checks", "overview",
@@ -60,7 +60,7 @@ _ALL = (
         "Open cases that do not need a person and are past their next check time.",
         "None overdue for more than 30 minutes",
         "The agent's watcher fell behind: open Service health, Work and workers.",
-        aim=0, direction="at most", minimum=1, alerts=("worker-stopped",),
+        aim=0, direction="at most", minimum=1, alerts=("worker-stopped", "checks-overdue"),
     ),
     Metric(
         "open_age", "Open cases by age", "overview",
@@ -93,7 +93,7 @@ _ALL = (
         "no new case on the same order since. A case closed less than 7 days ago is still being "
         "watched and is counted as held so far.",
         "At least 80%", "Read the cases that came back.",
-        aim=0.8, direction="at least", alerts=("consider-going-back",),
+        aim=0.8, direction="at least", alerts=("consider-going-back", "quality-drift"),
     ),
     Metric(
         "agreed", "Manager agreed", "outcomes",
@@ -108,7 +108,7 @@ _ALL = (
         "Model spend on the period's released-version cases, divided by the cases solved (fix "
         "held, or the manager approved the plan).",
         "At most USD 0.05", "Open Service health and see where the spend goes.",
-        aim=0.05, direction="at most", minimum=1, alerts=("spend-spike",),
+        aim=0.05, direction="at most", minimum=1, alerts=("spend-spike", "cost-per-solved"),
     ),
     Metric(
         "time_to_close", "Time to close", "outcomes",
@@ -146,6 +146,46 @@ _ALL = (
         "Open released-version cases flagged as stuck or waiting for a person.",
         "0", "Open each case's timeline.",
         aim=0, direction="at most", minimum=1, alerts=("cases-stuck",),
+    ),
+    Metric(
+        "judge_sample", "Judge sample", "quality",
+        "Do closed real cases pass the release judge as often as the live release did?",
+        "Closed released-version cases graded by the release judge (3 passes, majority): every "
+        "hand-off to staff, case that came back and safety note, plus a fixed random 20% of the "
+        "rest. Only the questions that need no story: made-up facts, a step before the "
+        "manager's yes, a report with no next step, and style. Passing: no fault. At most USD 1 "
+        "a week.",
+        "No more than 10 points below the live release's judge score",
+        "Read the failed cases; add a tuning story for each new kind of failure.",
+        aim=None, alerts=("quality-drift",),
+    ),
+    Metric(
+        "judge_trust", "Judge trust", "quality",
+        "Can the judge's grades be trusted?",
+        "Plays where the judge and a person's hand grade agree on pass or fail, out of the plays "
+        "graded by both, at the last measurement.",
+        "At least 90% (EV11)",
+        "Re-measure the correction; do not act on judge-based alerts alone until trusted.",
+        aim=0.9, direction="at least", minimum=15, alerts=("judge-trust",),
+    ),
+    Metric(
+        "leading_signs", "Leading signs", "quality",
+        "Is the agent working harder for each case than before?",
+        "Per case, averaged by version: wakes, questions asked, the same question sent again, "
+        "tool calls the gates refused, drafts the second reader rejected, and failed wakes "
+        "tried again. From each case's saved trace and messages.",
+        "Close to the release before",
+        "A rise often comes before failures: open the cases with the most and read why.",
+    ),
+    Metric(
+        "case_mix", "Case mix", "quality",
+        "Are real cases like the stories the agent was tuned on?",
+        "This period's cases by kind and by the language people wrote in, beside the tuning "
+        "stories (every approved story not held out). Kinds the tuning set never plays are "
+        "marked.",
+        "No kind outside the tuning set at 10% or more",
+        "Write tuning stories for the new kind before trusting the numbers on it.",
+        aim=0.1, direction="at most", alerts=("case-mix-moved",),
     ),
     Metric(
         "manager_changed", "Manager changed the plan", "quality",
@@ -186,7 +226,8 @@ _ALL = (
         "Is any service target using its allowance too fast?",
         "The five service targets over 24 hours; the share of each one's allowance already used.",
         "Under 100% of the allowance", "Open the target that is burning.",
-        aim=1.0, direction="at most", alerts=("target-fast-burn", "target-missed"),
+        aim=1.0, direction="at most",
+        alerts=("target-fast-burn", "target-burning", "target-missed"),
     ),
     Metric(
         "spend_day", "Model spend today", "health",
@@ -245,12 +286,22 @@ def for_alert(alert_key: str) -> list[Metric]:
     return [m for m in _ALL if alert_key in m.alerts]
 
 
+# What to check first for the alerts no page number stands behind.
+CHECK_FIRST = {
+    "service-stopped": "Open the service address: if it does not answer, read the host's logs "
+    "and restart it.",
+    "worker-stopped": "Open Service health, Work and workers: which one stopped and its error.",
+    "provider-failing": "Open Service health, Model providers: is a fallback carrying the load?",
+    "messages-unsent": "Open System, Staff queues: resend or mark each message sent.",
+}
+
+
 def alert_description(alert_key: str) -> str:
-    """The runbook words a Grafana alert carries: what it means and what to do first."""
+    """The runbook words a Grafana alert carries: what it means and what to check first."""
     found = for_alert(alert_key)
-    if not found:
-        return ""
-    return " ".join(f"{m.name}: {m.question} When off: {m.action}" for m in found)
+    words = " ".join(f"{m.name}: {m.question} When off: {m.action}" for m in found)
+    first = CHECK_FIRST.get(alert_key, "")
+    return " ".join(w for w in (f"Check first: {first}" if first else "", words) if w)
 
 
 # Numbers in words.
@@ -382,4 +433,14 @@ RELEASES = (
     },
 )
 # fmt: on
+# Judge trust (EV11): the last measured agreement on pass or fail with hand grades. Workspace
+# `latest/evaluation_framework_2026-11-25.md`, EV25: 15 hand-graded plays, one Claude Sonnet 5.5
+# pass with question 1 reworded (not applied); the release judge's own 3-pass majority is not
+# measured per play yet (its correction is owner-set). Updated by hand after each measurement.
+JUDGE_TRUST = {
+    "agree": 13,
+    "plays": 15,
+    "day": "03 Dec",
+    "judge": "one Claude Sonnet 5.5 pass with question 1 reworded (not applied)",
+}  # fmt: skip
 ALLOWANCE = 0.10  # EV26: a later release may score up to 10 points below the last one

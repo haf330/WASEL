@@ -829,16 +829,19 @@ def trend(
     target: tuple[float, str] | None = None,
     previous: tuple[list[float | None], str] | None = None,
     markers: list[tuple[float, str]] = (),
+    band: tuple[float, float, str] | None = None,
     note: str = "",
 ) -> str:
     """Time along the bottom; one line per series `(name, tone, values)`, None where there is no
     value. `target` draws a dashed line with its words, `previous` a faint line of the period
-    before, `markers` a dotted upright line at a position (index into labels) with its words."""
+    before, `markers` a dotted upright line at a position (index into labels) with its words,
+    `band` a shaded strip `(low, high, words)` such as a release's score and its allowance."""
     say = shown or (lambda v: _num(round(v, 2)))
     values = [v for _, _, vs in series for v in vs if v is not None]
     if not values:
         return empty(title, "Nothing in this period.")
     others = [target[0]] if target else []
+    others += [band[0], band[1]] if band else []
     others += [v for v in (previous[0] if previous else []) if v is not None]
     height, base, ceiling, left, right = 230, 186, 34, 18, 18
     top_value = top or max(values + others) or 1
@@ -852,6 +855,12 @@ def trend(
 
     body = [f"<line x1='{left}' y1='{base}' x2='{W - right}' y2='{base}' class='axis'/>"]
     key = []
+    if band:
+        body.append(
+            f"<rect x='{left}' y='{y(band[1]):.1f}' width='{W - left - right}' "
+            f"height='{max(y(band[0]) - y(band[1]), 2):.1f}' class='range-band'/>"
+        )
+        key.append((band[2], "k-band"))
     for at, words in markers:
         body.append(
             f"<line x1='{x(at):.1f}' y1='{ceiling - 14}' x2='{x(at):.1f}' y2='{base}' "
@@ -927,6 +936,8 @@ def trend(
     )
     if target:
         words += f"; {target[1]}"
+    if band:
+        words += f"; {band[2]}"
     if previous:
         words += f"; {previous[1]}: " + ", ".join(say(v) for v in previous[0] if v is not None)
     if markers:
@@ -1073,6 +1084,8 @@ STYLE += """
 .chart .marker{stroke:var(--accent-ink);stroke-width:1.5;stroke-dasharray:2 4}
 .chart .marker-lab{font-size:11px;font-weight:700;text-anchor:middle;fill:var(--accent-ink)}
 .chart .band{opacity:.32}
+.chart .range-band{fill:var(--accent);opacity:.24}
+.chart-key .k-band{height:10px;border-top:0;background:var(--accent);opacity:.3;border-radius:3px}
 .chart-flow{grid-column:1/-1;overflow-x:auto}
 .chart-flow svg{max-width:980px}
 @media(max-width:700px){.chart-flow svg{min-width:560px}}

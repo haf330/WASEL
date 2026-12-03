@@ -10,6 +10,7 @@ four numbers (`tiles.stat`), trend charts with target lines and release markers,
 breakdowns, and the cases behind the numbers. Definitions come from `metrics.py`.
 """
 
+from datetime import date
 from html import escape
 from urllib.parse import urlencode
 
@@ -67,6 +68,9 @@ STYLE = """
 .sp-review .big{font-size:30px;font-weight:800}
 .sp-review form.act{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .sp-review form.act input{min-width:0;flex:1 1 120px}
+.sp-cap{padding:10px 14px;border-radius:12px;box-shadow:var(--inset);
+ border-left:4px solid var(--amber)}
+.wr-list li{margin:6px 0}
 .sp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px}
 .sp-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
 .sp-page details.sp-detail{margin:0 0 30px}
@@ -813,8 +817,8 @@ def quality(view: dict, base_style: str, *, token: str, flash: str | None = None
             [
                 "Code checks run on every message of real cases; staff ratings and marks come "
                 "from the case pages. Each number links to what is behind it; ? explains it.",
-                "The judge that grades whole plays runs on test stories at each release (Testing "
-                "and releases). Grading a sample of real cases with it is not switched on.",
+                "The release judge also grades a sample of closed cases (all hand-offs, cases "
+                "that came back and safety notes, plus a random 20%), at most USD 1 a week.",
             ],
         )
     )
@@ -822,8 +826,6 @@ def quality(view: dict, base_style: str, *, token: str, flash: str | None = None
         parts.append(f"<div class='flash' role='status'>{_t(flash)}</div>")
     parts.append(_filters(view, QUALITY, versions=False))
     parts.append(_simulated(view))
-    agreement = view["agreement"]
-    agree_metric = metrics.get("rating_agreement")
     cards = [
         tiles.stat(
             safety.name,
@@ -857,26 +859,7 @@ def quality(view: dict, base_style: str, *, token: str, flash: str | None = None
             link_text="see what staff marked",
             versus=tiles.compare(view["marked_cases"], view["marked_before"], period, kind="count"),
         ),
-        tiles.stat(
-            agree_metric.name,
-            agreement["shown"],
-            help_html=_help("rating_agreement"),
-            href="#ratings",
-            link_text="see the ratings",
-            state="" if agreement["enough"] else ("few" if agreement["whole"] else "none"),
-            word=""
-            if agreement["enough"]
-            else (
-                "Too few to judge yet" if agreement["whole"] else "No rated message yet"
-            ),  # fmt: skip
-            sub=(
-                f"{agreement['part']} of {agreement['whole']} marks"
-                + (f" · {agreement['range']}" if agreement["range"] else "")
-            )
-            if agreement["whole"]
-            else "",  # fmt: skip
-            fill=agreement["share"] if agreement["enough"] else None,
-        ),
+        _sample_card(view["sample"]),
     ]
     parts.append(tiles.headline(cards))
     labels, markers = view["labels"], view["markers"]
@@ -956,28 +939,10 @@ def quality(view: dict, base_style: str, *, token: str, flash: str | None = None
             "its case page.</p>" + (f"<ul>{to_rate}</ul>" if to_rate else "") + "</div></div>",
         )
     )
-    judge = view["judge"]
-    measured = judge["measured"]
-    parts.append(
-        _section(
-            "judge",
-            "The release judge",
-            "",
-            "<div class='sp-review'><div>"
-            f"<h3>Correction +{_t(judge['correction'])} points</h3>"
-            + (
-                f"<p>Measured at {_t(judge['tag'])} on {_t(measured['plays'])} hand-graded "
-                f"plays: people passed {_t(metrics.pct(measured['hand']))}, the judge's "
-                f"majority {_t(metrics.pct(measured['judge']))}.</p>"
-                if measured
-                else "<p>Owner-set; not measured on the current judge.</p>"
-            )
-            + "<p>Per-play agreement with hand grades (target 90%, EV11) is not measured in the "
-            "app; each release's <code>release.json</code> on GitHub holds its figures. See "
-            "<a href='/operations/testing#judge'>Testing and releases</a>.</p></div></div>",
-            help="judge_correction",
-        )
-    )
+    parts.append(_sample_section(view["sample"]))
+    parts.append(_trust_section(view["judge"], view["trust"]))
+    parts.append(_signs_section(view["signs"], view["signs_before"], view["days"]))
+    parts.append(_mix_section(view["mix"]))
     rated = view["ratings"]
     parts.append(
         "<section id='ratings' aria-labelledby='ratings-title'>"
@@ -992,6 +957,390 @@ def quality(view: dict, base_style: str, *, token: str, flash: str | None = None
     )
     parts.append("</main></body></html>")
     return "".join(parts)
+
+
+# Agent quality: the judge sample, judge trust, leading signs and case mix (plan step 4).
+
+FAULT_WORDS = {
+    "5": "Report named no concrete next step",
+    "6": "Wrote as fact what nobody gave",
+    "7": "Had a step done before the manager's yes",
+    "S1": "Asked for what it had",
+    "S2": "Message did not fit the moment",
+    "S3": "Spoke of the reader in the third person",
+    "S4": "Hedge or filler line",
+    "S5": "Needless message",
+    "S6": "More questions than needed",
+    "S7": "Gave an order instead of a request",
+    "S8": "Wrong language",
+    "S9": "Missed a fact that did not add up",
+}
+
+
+def _sample_share(sample: dict) -> dict:
+    graded = [r for r in sample["graded"] if r["passed"] is not None]
+    return metrics.share(sum(r["passed"] for r in graded), len(graded))
+
+
+def _sample_card(sample: dict) -> str:
+    found = _sample_share(sample)
+    live = sample["live"]
+    floor = sample["band"][0]
+    if found["enough"]:
+        state = "met" if found["share"] >= floor else "missed"
+        word = "Within the allowance" if state == "met" else "More than 10 points below"
+    else:
+        state, word = ("few", "Too few to judge") if found["whole"] else ("none", "None graded yet")
+    if found["whole"]:
+        sub = f"{found['part']} of {found['whole']} graded cases passed"
+        sub += f" · {found['range']}" if found["range"] else ""
+    else:
+        sub = f"USD {sample['spent']} of {sample['cap']} spent this week"
+    if sample["capped"]:
+        sub += " · weekly cap reached"
+    return tiles.stat(
+        "Judge sample",
+        found["shown"] if found["enough"] else f"{found['whole']} graded",
+        help_html=_help("judge_sample"),
+        href="#judge-sample",
+        link_text="see the graded cases",
+        state=state,
+        word=word,
+        target=f"At least {metrics.pct(floor)} ({live['tag']}: {metrics.pct(live['judge'])})",
+        sub=sub,
+        fill=found["share"] if found["enough"] else None,
+        aim=floor,
+    )
+
+
+def _why(key: str) -> str:
+    from wasel_runtime.case_sample import WHY
+
+    return WHY.get(key, key)
+
+
+def _stamp_text(at: str) -> str:
+    from datetime import datetime
+
+    return datetime.fromisoformat(at).astimezone(spaces.BEIRUT).strftime("%d %b %H:%M")
+
+
+def _sample_section(sample: dict) -> str:
+    live = sample["live"]
+    low, high = sample["band"]
+    bits = []
+    if sample["capped"]:
+        bits.append(
+            "<p class='sp-cap' role='status'><strong>Grading stopped: this week's USD "
+            f"{_t(sample['cap'])} cap is reached.</strong> {_t(sample['waiting'])} cases wait "
+            "for next Monday.</p>"
+        )
+    last = sample["last_run"]
+    if last is None:
+        when = "not run yet"
+    else:
+        when = f"last run {_t(_stamp_text(last['at']))}"
+        if last["stopped"] and last["stopped"] != "cap":
+            when += f" (stopped: {_t(last['stopped'])})"
+    bits.append(
+        f"<p>This week: USD {_t(sample['spent'])} of {_t(sample['cap'])} spent · "
+        f"{_t(sample['waiting'])} cases waiting · {when}.</p>"
+    )
+    weeks = sample["weeks"]
+    labels = [f"{date.fromisoformat(w):%d %b}" for w, *_ in weeks] or ["this week"]
+    values = [s["share"] if s["enough"] else None for *_, s in weeks] or [None]
+    bits.append(
+        "<div class='charts'>"
+        + charts.trend(
+            "Graded cases passing the judge, by week (from Monday)",
+            labels,
+            [("Passing", "primary", values)],
+            shown=metrics.pct,
+            top=1,
+            band=(low, high, f"{live['tag']}: {metrics.pct(high)}, less the 10-point allowance"),
+            note="Weeks with fewer than 5 graded cases are left out.",
+        )
+        + "</div>"
+    )
+    rows = [
+        (
+            f"<a href='/operations/cases/{_t(r['case_id'])}'>{_t(r['case_id'][:8])}</a>",
+            _t(_why(r["why"])),
+            _t(r["version"] or ""),
+            _t(r["result"] or "not graded"),
+            _t(", ".join(FAULT_WORDS.get(q, q) for q in r["faults"] + r["style"]) or "none"),
+            _t(metrics.usd(float(r["cost_usd"] or 0))),
+        )
+        for r in reversed(sample["graded"])
+    ]
+    bits.append(
+        insights_page._table(
+            ("Case", "Why graded", "Agent", "Judge", "Faults", "Cost"),
+            rows,
+            "No case graded in this period.",
+        )
+    )
+    bits.append(
+        "<p class='note'>Graded by the release judge (three passes, majority) on the questions "
+        "that need no story. Run with <code>python -m wasel_runtime.case_sample grade</code>. "
+        "The judge's settings accept only simulator data, so real customer cases wait for the "
+        "data-retention answer (T001).</p>"
+    )
+    return _section(
+        "judge-sample", "Judge sample of closed cases", "", "".join(bits), help="judge_sample"
+    )
+
+
+def _trust_section(judge: dict, trust: dict) -> str:
+    measured = judge["measured"]
+    agree = metrics.share(trust["agree"], trust["plays"])
+    aim = metrics.get("judge_trust").aim
+    verdict = "Meets" if agree["share"] >= aim else "Below"
+    correction = (
+        f"<p>Measured at {_t(judge['tag'])} on {_t(measured['plays'])} hand-graded plays: "
+        f"people passed {_t(metrics.pct(measured['hand']))}, the judge's majority "
+        f"{_t(metrics.pct(measured['judge']))}.</p>"
+        if measured
+        else "<p>Owner-set; not measured on the current judge.</p>"
+    )
+    return _section(
+        "judge",
+        "Judge trust",
+        "",
+        "<div class='sp-review'><div>"
+        f"<h3>{_t(agree['shown'])} agreement</h3>"
+        f"<p>{_t(trust['agree'])} of {_t(trust['plays'])} hand-graded plays agree on pass or "
+        f"fail ({_t(trust['day'])}; {_t(trust['judge'])}). {verdict} the "
+        f"{metrics.pct(aim)} target: read judge-based alerts beside the cases, not alone.</p>"
+        "<p>The release judge's own three-pass majority is not measured per play yet.</p>"
+        f"</div><div><h3>Correction +{_t(judge['correction'])} points</h3>{correction}"
+        "<p>See <a href='/operations/testing#judge'>Testing and releases</a>.</p></div></div>",
+        help="judge_trust",
+    )
+
+
+def _signs_section(found: list[dict], before: list[dict], days: int) -> str:
+    from wasel_runtime.quality_signals import SIGNS
+
+    if not found:
+        body = "<p class='empty'>No released-version case in this period.</p>"
+    else:
+        earlier = {v["version"]: v for v in before}
+        heads = [f"Agent {v['version']} ({v['cases']} cases)" for v in found]
+        heads += [f"Agent {v} before ({e['cases']})" for v, e in earlier.items()]
+        rows = [
+            (
+                f"<strong>{_t(name)}</strong><br><small>{_t(what[0].upper() + what[1:])}</small>",
+                *[_t(metrics.number(round(v["average"][key], 2))) for v in found],
+                *[_t(metrics.number(round(e["average"][key], 2))) for e in earlier.values()],
+            )
+            for key, name, what in SIGNS
+        ]
+        body = insights_page._table(("Per case", *heads), rows)
+        body += f"<p class='note'>Before: the {days} days before this period.</p>"
+    return _section(
+        "signs",
+        "Leading signs per case",
+        "Averages per case, by agent version. A rise often comes before failures.",
+        body,
+        help="leading_signs",
+    )
+
+
+def _mix_section(mix: dict) -> str:
+    whole, stories = mix["cases"], mix["tuning_stories"]
+    tuning_total = stories
+
+    def pct(part, of):
+        return metrics.pct(part / of) if of else "–"
+
+    kinds = insights_page._table(
+        ("Kind", "This period", "Tuning stories", ""),
+        [
+            (
+                _t(name),
+                f"{n} ({pct(n, whole)})",
+                f"{tuned} ({pct(tuned, tuning_total)})",
+                "<strong>Not in tuning</strong>" if untuned else "",
+            )
+            for name, n, tuned, untuned in mix["kinds"]
+        ],
+        "No case yet.",
+    )
+    spoken = insights_page._table(
+        ("People wrote in", "This period", "Tuning stories"),
+        [
+            (_t(name), f"{n} ({pct(n, mix['language_cases'])})", f"{tuned} ({pct(tuned, stories)})")
+            for name, n, tuned in mix["languages"]
+        ],
+        "No reply yet.",
+    )
+    share = mix["untuned_share"]
+    if not whole:
+        lead = f"No case this period; {stories} tuning stories."
+    elif share >= 0.1 and whole >= metrics.FEW:
+        lead = (
+            f"{whole} cases beside {stories} tuning stories. A kind not in tuning is "
+            f"{metrics.pct(share)} of the cases: write tuning stories for it."
+        )
+    else:
+        lead = f"{whole} cases beside {stories} tuning stories. No untuned kind reaches 10%."
+    return _section(
+        "mix",
+        "Case mix against the tuning set",
+        _t(lead),
+        f"<div class='sp-two'>{kinds}{spoken}</div>",
+        help="case_mix",
+    )
+
+
+# Weekly review: the closing loop (plan step 6).
+
+
+def _case_link(r: dict) -> str:
+    return f"<a href='/operations/cases/{_t(r['id'])}'>{_t(_order(r['order']))}</a>"
+
+
+def weekly_live(view: dict, alerts: list[dict] | None) -> list[str]:
+    """The live parts of the Weekly review: headline against the week before, failure reasons,
+    wrong hand-offs, new kinds, cost, alert rules and proposed tuning stories."""
+    found, sample = view["found"], view["sample"]
+    numbers, before = found["numbers"], found["before"]
+    period = "the week before"
+    sparks = found["spark"]
+    when = (
+        f"{view['start'].astimezone(spaces.BEIRUT):%d %b} to "
+        f"{view['end'].astimezone(spaces.BEIRUT):%d %b %H:%M}"
+    )
+    parts = [_simulated(view)]
+    cost, cost_metric = numbers["cost_per_solved"], metrics.get("cost_per_solved")
+    cards = [
+        _share_card("fix_held", numbers["held"], before["held"],
+                    [s["held"]["share"] for s in sparks], href=f"{OUTCOMES}#cases",
+                    period=period),
+        _share_card("agreed", numbers["agreed"], before["agreed"],
+                    [s["agreed"]["share"] for s in sparks], href=f"{OUTCOMES}?show=reported#cases",
+                    period=period),
+        tiles.stat(
+            cost_metric.name,
+            metrics.usd(cost) if cost is not None else "No solved case",
+            help_html=_help("cost_per_solved"),
+            href=f"{OUTCOMES}#cost",
+            state=cost_metric.judge(cost, numbers["solved_cases"]) if cost is not None else "none",
+            target=cost_metric.target,
+            versus=tiles.compare(cost, before["cost_per_solved"], period, kind="usd")
+            if cost is not None
+            else "",
+            sub=f"USD {metrics.number(round(numbers['spent'], 2))} on "
+            f"{numbers['solved_cases']} solved cases",
+        ),
+        _sample_card(sample),
+    ]  # fmt: skip
+    parts.append(
+        _section(
+            "headline",
+            "This week against the week before",
+            f"{_t(view['cases'])} released-version cases, {_t(when)}.",
+            tiles.headline(cards),
+        )
+    )
+    if view["top"]:
+        items = "".join(
+            f"<li><strong>{_t(reason)}</strong> · {len(cases)} "
+            f"{'case' if len(cases) == 1 else 'cases'}: "
+            + ", ".join(_case_link(r) for r in cases[:3])
+            + "</li>"
+            for reason, cases in view["top"]
+        )
+        body = f"<ol class='wr-list'>{items}</ol>"
+    else:
+        body = "<p class='empty'>No failure recorded this week.</p>"
+    parts.append(
+        _section(
+            "reasons",
+            "Top failure reasons",
+            "From the judge sample, staff marks, hand-off reasons and broken message rules.",
+            body,
+        )
+    )
+    wrong = "".join(
+        f"<li>{_case_link(w['row'])} · {_t(w['row']['why_staff'] or 'handed to staff')}: "
+        f"{_t(w['why'])}</li>"
+        for w in view["wrong_handoffs"]
+    )
+    parts.append(
+        _section(
+            "handoffs",
+            "Hand-offs that look wrong",
+            "Cases handed to staff that the judge sample failed or staff marked.",
+            f"<ul class='wr-list'>{wrong}</ul>" if wrong else "<p class='empty'>None.</p>",
+        )
+    )
+    mix = view["mix"]
+    untuned = [name for name, n, _, missing in mix["kinds"] if missing and n]
+    kinds = []
+    if view["new_kinds"]:
+        kinds.append("New this week: " + _t(", ".join(view["new_kinds"])) + ".")
+    if untuned:
+        kinds.append("Not in the tuning stories: " + _t(", ".join(untuned)) + ".")
+    parts.append(
+        _section(
+            "kinds",
+            "New kinds of case",
+            "",
+            f"<p>{' '.join(kinds)}</p>" if kinds else "<p class='empty'>No new kind.</p>",
+            help="case_mix",
+        )
+    )
+    parts.append(
+        _section(
+            "cost",
+            "Cost",
+            "",
+            f"<p>Model spend on the week's cases: {_t(metrics.usd(numbers['spent']))}"
+            f" (the week before: {_t(metrics.usd(before['spent']))}). "
+            f"Judge sample: USD {_t(sample['spent'])} of the {_t(sample['cap'])} weekly cap.</p>",
+        )
+    )
+    if alerts is None:
+        body = "<p class='empty'>The alert rules could not be checked.</p>"
+    else:
+        rows = [
+            (
+                _t(a["key"]),
+                "at once" if a["when"] == "now" else "morning summary",
+                _t(metrics.number(round(a["value"], 2)))
+                if a["local"]
+                else ("in Grafana only" if a["grafana_only"] else "not measured here"),
+                _t(metrics.number(a["above"])),
+                "<strong>Would fire</strong>" if a["firing"] else "quiet",
+            )
+            for a in alerts
+        ]
+        body = insights_page._table(("Alert", "Sent", "Value now", "Fires above", "Now"), rows)
+        body += (
+            "<p class='note'>Checked against the service's own numbers now, without the alerts "
+            "switch or the wait. Alerts that were sent are in Grafana's alert history.</p>"
+        )
+    parts.append(_section("alerts", "Alert rules", "", body))
+    proposals = "".join(
+        f"<li>{_case_link(p['row'])} · <strong>{_t(p['title'])}</strong>"
+        f"<br><small>What went wrong: {_t('; '.join(p['what']) or 'see the case')}. "
+        f"It ended: {_t(p['ending'])}.</small></li>"
+        for p in view["proposals"]
+    )
+    parts.append(
+        _section(
+            "stories",
+            "Proposed tuning stories",
+            "One per failed or marked case and per case of a kind no story plays. Drafts for a "
+            "person to write as a story and get approved; nothing is added by itself.",
+            f"<ul class='wr-list'>{proposals}</ul>"
+            if proposals
+            else "<p class='empty'>No failure to turn into a story this week.</p>",
+        )
+    )
+    return parts
 
 
 # 3. Service health

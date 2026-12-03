@@ -79,19 +79,40 @@ def _head(title: str, base_style: str, current: str = "weekly") -> list[str]:
     ]
 
 
-def weekly(report: dict | None, weeks: list[dict], base_style: str) -> str:
-    """One kept weekly report, with the earlier weeks listed."""
-    parts = _head("Weekly review", base_style, "weekly")
+def weekly(
+    report: dict | None,
+    weeks: list[dict],
+    base_style: str,
+    live: dict | None = None,
+    alerts: list[dict] | None = None,
+) -> str:
+    """One kept weekly report, with the earlier weeks listed. `live` adds the review worked out
+    now for the same week (`weekly_review.review`): headline, failure reasons, hand-offs, new
+    kinds, cost, alert rules and proposed tuning stories."""
+    if live is None:
+        parts = _head("Weekly review", base_style, "weekly")
+    else:
+        from wasel_runtime import space_pages
+
+        parts = space_pages._head("Weekly review", "weekly", base_style)
+        parts.append(
+            f"<h1>Weekly review: week of {_day(live['monday'].isoformat())}</h1>"
+            "<p>What went wrong this week, and what do we change or add to the tests?</p>"
+        )
+        parts.extend(space_pages.weekly_live(live, alerts))
+        parts.append("<h2>Service weak spots</h2>")
     if report is None:
         parts.append(
-            "<h1>Weekly review</h1><p class='empty'>No report yet. The service writes "
+            ("" if live is not None else "<h1>Weekly review</h1>")
+            + "<p class='empty'>No report yet. The service writes "
             "one every Monday at 08:00 Beirut time, covering the week before.</p>"
             # GA1: the command is for staff; the grader's copy drops it (`access.for_viewer`).
             "<!--staff--><p class='note'>To make one now: <code>python -m wasel_runtime "
             "--settings … insights-weekly</code></p><!--/staff-->"
         )
     else:
-        parts.append(f"<h1>Weekly review: week of {_day(report['week'])}</h1>")
+        if live is None:
+            parts.append(f"<h1>Weekly review: week of {_day(report['week'])}</h1>")
         parts.append(
             f"<p class='note'>Made {_when(report['made_at'])} from {_t(report['steps'])} recorded "
             f"steps and {_t(report['cases'])} coordination cases. Next steps are fixed rules, "
