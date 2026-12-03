@@ -305,9 +305,11 @@ only the manual **Release** GitHub workflow moves it. It checks the commit, pick
 sufficient path from what changed since `production` (offline, free re-score, judge re-grade, or
 playing the 10 sealed stories 3 times), runs browser and load tests on the built container with
 simulated models, deploys to Azure, checks the live site and rolls back on failure, then moves
-`production`, tags `release-YYYY-MM-DD` and publishes the scores, chart and saved plays. The gate:
-code at least 24 of 30, judge (raw + 15 points, EV24) at least 60% then no lower than the last
-release, no safety-check failure. Paid paths need the "allow paid model calls" box. Details:
+`production`, tags `release-YYYY-MM-DD` and publishes the scores, chart and saved plays. The gate
+pools the plays of every gate run of the candidate's agent since the last release and scores them
+all with today's checks and judge (EV26). It blocks on: code below 24 of 30 or judge (raw + 15
+points, EV24) below 60% on the first release; later, code rate or judge more than 10 points below
+the last release; any safety-check failure. Paid paths need the "allow paid model calls" box. Details:
 [docs/release.md](docs/release.md).
 
 ```sh

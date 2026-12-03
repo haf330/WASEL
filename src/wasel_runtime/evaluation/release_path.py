@@ -15,6 +15,9 @@ changed file into one of four paths, then takes the most complete one any file n
   settings, dependencies, the stories or the way they are played, or any file not listed here):
   the sealed stories are played again (about USD 3).
 
+The same lists decide which earlier plays are of the same agent and may be pooled (EV26,
+`release_pool`): only offline, rescore and regrade files may differ.
+
 A file must match an allowlist below to avoid the full gate, so a new file in an unknown place
 is played in full. The sealed stories (`evaluation/sealed_stories/`) are not on any list, so a
 change to them plays in full; their fingerprint is also compared with the last release's.
@@ -78,6 +81,7 @@ RESCORE = (
     "src/wasel_runtime/evaluation/rescore.py",
     "src/wasel_runtime/evaluation/release.py",
     "src/wasel_runtime/evaluation/release_path.py",
+    "src/wasel_runtime/evaluation/release_pool.py",
     "src/wasel_runtime/evaluation/judge_correction.json",
 )
 
