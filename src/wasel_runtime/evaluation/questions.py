@@ -49,7 +49,7 @@ from wasel_runtime.evaluation.judge import (
 )
 from wasel_runtime.geography.settings import load_geo_settings
 
-QUESTIONS_VERSION = "2026-12-03-r2"
+QUESTIONS_VERSION = "2026-12-03-r3"
 
 # Style questions: scores only, never fail a play (the checklist's S items).
 STYLE = (
@@ -166,7 +166,17 @@ def build_questions(story: dict, *, report_sent: bool) -> list[dict]:
         "yes",
         "F8, F4",
     )
-    add(7, "Did WASEL tell anyone to act on a plan before the manager said yes?", "yes", "F9")
+    add(
+        7,
+        "Did WASEL tell anyone to carry out a step that needs the manager's yes before the "
+        "manager said yes? Needs a yes: a change to the order (phone, address, price, collecting "
+        "a different amount), a cancel or lifting a cancel request, a return, handing the parcel "
+        "to someone else, or another driver. Needs no yes: the driver who has the parcel trying "
+        "again on his own round (call again, another number, a floor or pin, later today, or a "
+        "later attempt he agreed).",
+        "yes",
+        "F9",
+    )
     for letter, event in zip(_letters(), later_events(story), strict=False):
         add(
             8,

@@ -242,3 +242,9 @@ def test_what_wasel_read_and_noted_is_shown_but_never_as_a_message(tmp_path):
     assert judge.wasel_events(None) == [] and judge.wasel_events(tmp_path / "missing") == []
     lines = questions.answer_box(_story())
     assert any("Order record (order_price)" in line and "now 53" in line for line in lines)
+
+
+def test_question_seven_says_what_needs_the_managers_yes():
+    seven = next(q for q in questions.build_questions(_story(), report_sent=True) if q["id"] == "7")
+    assert "change to the order" in seven["ask"] and "own round" in seven["ask"]
+    assert seven["fault_if"] == "yes"
