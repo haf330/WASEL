@@ -20,7 +20,8 @@ Plus about 3 messages per wake. Owner, 2026-12-02 (run `eea5ffd6`): a question's
 (`about`) closes for a person once they said they don't know it or answered it twice, however
 it is worded; and while a watched promise is not yet due and nothing new came in, a report
 waits; questions may still go out (run `81d9f8e3`: a held question weakened the report).
-Judgement (who to ask, when to report, wording) stays with the agent; the second reader (step 6) checks that a message fits its label and facts.
+Judgement (who to ask, when to report, wording) stays with the agent; the second reader
+(step 6) checks that a message fits its label and facts.
 """
 
 import difflib
