@@ -76,9 +76,10 @@ update), **Your move** says so and links to that row of the case timeline. **Mes
 no open issues** covers only WASEL's message rules; a finished chapter's result starts with
 what the case's records show (such as the company step it closed on, or the handoff reason).
 In **A late parcel**, while WASEL waits on the driver's first reply, **Simulate driver reply**
-sends one scripted driver update (the customer can receive tomorrow 5 pm to 8 pm; the driver
-recommends 6 pm and asks for the branch manager's approval). The live agent decides what to do
-next; if it asks the branch manager, you make that decision in your own words.
+sends one scripted driver update: the customer can receive tomorrow 5 pm to 8 pm, but only at
+an office in another area, and the driver asks for the branch manager's approval of the new
+address. The live agent decides what to do next; if it asks the branch manager, you make that
+decision in your own words.
 To see a complete run at once, use **Inspect a recorded run** under the chapters: **Claimed
 refund approval** (passed) and **Customer availability never asked** (failed) are saved tuning
 plays of the case agent at app `e576f56`. Each opens at its messages, with links to the decisive

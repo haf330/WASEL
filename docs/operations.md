@@ -366,14 +366,20 @@ finished chapter's result first says what the case's records show, with a link t
 
 One scripted driver turn (Moustafa, 2026-12-03). In **A late parcel**, while the chapter's
 open case waits on the driver's first reply, **Your move** offers **Simulate driver reply**
-beside the reply ideas. A click sends the rehearsed driver update from the course demo through
-the same test-chat event as typing it, with the message id `pg-sim-driver-<case id>`. A second
+beside the reply ideas. A click sends a scripted driver update through the same test-chat event
+as typing it: the customer called back and can receive tomorrow 5 pm to 8 pm, but only at their
+office in another area (Hamra, or Achrafieh when the order is already in Hamra), and the driver
+asks for the branch manager's approval of the new address. An address in another area is an
+order change, which the case agent takes to the manager; the first version (a 6 pm retry inside
+the customer's window) is the driver's own step and did not reach the manager on the frozen
+agent. The update goes with the message id `pg-sim-driver-<case id>`. A second
 click, a retried request or a click after reloading is the same message: the service answers
 "duplicate" and the chat shows it once (the test chat now shows any repeated message id once).
 Loading, polling and reloading never send it. It is hidden once the driver has answered,
 including in their own words. The live agent decides what follows. When it asks the branch
 manager, Your move quotes the saved proposal (`pending_solution` in the playground's live case)
-and suggests changing the time or declining it, then seeing what the driver receives. The clock
+and suggests approving it, changing the time or declining the new address, then seeing what
+the driver receives. The clock
 and Mark delivered stay with the player.
 
 Recorded runs (Moustafa, 2026-12-03). Under the chapters, **Inspect a recorded run** links to

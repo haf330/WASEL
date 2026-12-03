@@ -1825,10 +1825,11 @@ def test_coordination_ideas_cover_followups_manager_changes_and_situations(
 
 def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
     """Moustafa, 2026-12-03: in A late parcel, while the new case waits on the driver's first
-    reply, Simulate driver reply sends the rehearsed update once (one message id per case, so a
+    reply, Simulate driver reply sends one scripted update once (one message id per case, so a
     double-click or a click after reloading is the same message), hides once the driver has
-    answered in any way, and the manager's turn then quotes the saved proposal. Scripted views;
-    no model calls."""
+    answered in any way, and the manager's turn then quotes the saved proposal. The update asks
+    to deliver at an office in another area than the order's (an order change for the manager).
+    Scripted views; no model calls."""
     from copy import deepcopy
     from types import SimpleNamespace
     from uuid import uuid4
@@ -1836,13 +1837,19 @@ def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
     from wasel_core.domain.coordination import CaseDeadline, CaseProposal, CoordinationCase
     from wasel_core.domain.messaging import MessageRecipient, TextMessage
     from wasel_core.memory.coordination import SQLiteCoordinationStore
-    from wasel_runtime import playground_page
 
-    script = playground_page.SCRIPT
-    rehearsed = (
-        script.split("const SIM_DRIVER = ", 1)[1].split(";", 1)[0].replace('"\n  + "', "")
-    ).strip('"')
-    assert rehearsed.startswith("I called the number on the order") and "6 pm" in rehearsed
+    def scripted(address: str) -> str:
+        office = (
+            "Sassine Square, building 9, Achrafieh"
+            if "Hamra" in address
+            else "Bliss Street, building 14, Hamra"
+        )
+        return (
+            "I called the number on the order and the customer did not answer. They called back "
+            "and can receive tomorrow from 5 pm to 8 pm, but only at their office at "
+            f"{office}, not at the address on the order. I can take it there at 6 pm or 7 pm. "
+            "Please ask the branch manager to approve the new address before I go."
+        )
 
     service, chat = company_service
     shop = playground.shops(service)[1]
@@ -1898,6 +1905,9 @@ def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
     set_wake(driver_ref)
     asked = chat.state(shop.owner, shop=shop, sim_since=since)
     click = deepcopy(asked) | {"_click": True}
+    address = asked["live"]["case"]["address"]
+    assert address
+    rehearsed = scripted(address)
 
     chat.company.state.advance(5)
     assert chat.typed(driver_ref, rehearsed, "pg-sim-driver-" + str(case.case_id))
@@ -1957,8 +1967,8 @@ def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
     assert mgr["turn_roles"] == ["Branch manager"] and mgr["simulate"] == []
     assert mgr["guide"] == (
         "The agent asked the branch manager to decide. You're the branch manager now: reply in "
-        "their chat. It proposes “Retry tomorrow at 6 pm with the same driver”. Change the "
-        "proposed time or decline it. Then see what the driver receives."
+        "their chat. It proposes “Retry tomorrow at 6 pm with the same driver”. Approve it, "
+        "change the time, or decline the new address. Then see what the driver receives."
     )
 
     # A driver who answered in their own words: no control and no scripted-turn cue.
@@ -1974,6 +1984,12 @@ def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
     )
     assert own["simulate"] == [] and own_mgr["simulate"] == []
     assert "Then see what the driver receives" not in own_mgr["guide"]
+    # An order already in Hamra gets an office in Achrafieh, so the area always changes.
+    in_hamra = deepcopy(click)
+    in_hamra["live"]["case"]["address"] = "Bliss Street, building 3, Hamra"
+    (moved,) = _run_playground_script(shop, [initial_view, in_hamra], tmp_path, chapter="late")
+    (sent,) = moved["posts"]
+    assert sent["body"]["text"] == scripted("Hamra") and "Achrafieh" in sent["body"]["text"]
     # Other chapters never offer it.
     (other,) = _run_playground_script(shop, [initial_view, asked], tmp_path, chapter="cancel")
     assert other["simulate"] == [] and other["turn_roles"] == ["Driver"]

@@ -721,14 +721,23 @@ const DELIVERY_QUESTIONS = [
   /(?:^|[.!?]\\s+)\\s*delivered(?: it)?(?: yet)?\\s*\\?/i,
   /هل (?:سلّ?مت|وصل|استلم)|(?:سلّ?مت|وصلت|استلم)\\S*[^؟.!]*؟/i
 ];
-// One scripted driver turn for a late parcel (Moustafa, 2026-12-03): the rehearsed update from
-// the course demo. The live agent decides what follows; the player makes the manager's decision.
-const SIM_DRIVER = "I called the number on the order and the customer did not answer. They "
-  + "called back and can receive tomorrow from 5 pm to 8 pm. I can retry at 6 pm or 7 pm. I "
-  + "recommend 6 pm, but please ask the branch manager to authorize the time before I go.";
+// One scripted driver turn for a late parcel (Moustafa, 2026-12-03). The customer asks for
+// delivery at an office in another area: an order change, which the case agent takes to the
+// branch manager (a retry inside the customer's window is the driver's own step and did not
+// reach the manager on either agent). The live agent decides what follows; the player makes the
+// manager's decision. The office is in Hamra, or Achrafieh when the order is already in Hamra.
+const SIM_START = "I called the number on the order and the customer did not answer. They "
+  + "called back and can receive tomorrow from 5 pm to 8 pm, but only at their office";
+const SIM_OFFICES = [["Hamra", "Bliss Street, building 14, Hamra"],
+  ["Achrafieh", "Sassine Square, building 9, Achrafieh"]];
+const simDriver = (address) => {
+  const [, office] = SIM_OFFICES.find(([area]) => !String(address || "").includes(area));
+  return SIM_START + " at " + office + ", not at the address on the order. I can take it there "
+    + "at 6 pm or 7 pm. Please ask the branch manager to approve the new address before I go.";
+};
 const simSent = new Set();  // cases whose scripted reply this page already sent
 const simulatedHere = (d) => (d.msgs.Driver || [])
-  .some(m => m.who === "person" && m.text === SIM_DRIVER);
+  .some(m => m.who === "person" && String(m.text).startsWith(SIM_START));
 const asksAboutDelivery = (text) => DELIVERY_QUESTIONS.some(question => question.test(text));
 const canRecordDelivery = (c) =>
   c && c.is_open && ["Picked Up", "Delayed"].includes(c.company_status);
@@ -1247,7 +1256,8 @@ function journey(changed) {
         hint = "The agent asked the branch manager to decide. You're the branch manager now: "
           + "reply in their chat." + (plan ? " It proposes “" + (plan.length > 120
             ? plan.slice(0, 119) + "…" : plan) + "”." : "")
-          + " Change the proposed time or decline it. Then see what the driver receives.";
+          + " Approve it, change the time, or decline the new address. Then see what the driver "
+          + "receives.";
       }
     }
     else if (turn === "Shop owner" && live && live.intake
@@ -1514,8 +1524,10 @@ async function simulateDriver(caseID, button) {
   const t = threadOf("Driver");
   if (simSent.has(caseID) || !t || !t.sender) return;
   simSent.add(caseID); button.disabled = true;
+  const c = view && view.live && view.live.case;
+  const text = simDriver(c && c.id === caseID ? c.address : "");
   const sent = await act("/test-chat/event", {sender: t.sender,
-    message_id: "pg-sim-driver-" + caseID, kind: "text", text: SIM_DRIVER},
+    message_id: "pg-sim-driver-" + caseID, kind: "text", text},
     "Sent the scripted driver update. The agent is reading…", "Driver");
   if (!sent) { simSent.delete(caseID); lastIdeas = ""; paint(); }  // failed: offer it again
 }
