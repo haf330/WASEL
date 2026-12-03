@@ -80,6 +80,10 @@ STYLE = """
  font-size:14px;color:var(--muted);max-width:78ch}
 .sp-sim strong{color:var(--ink)}
 .sp-chips.sp-wrap{width:auto;border-radius:18px}
+section:has(.sp-more:not([open])) tr.later{display:none}
+.sp-more>summary{cursor:pointer;color:var(--primary);font-weight:700;margin:.6rem 0}
+.sp-more[open]>summary{font-size:0}
+.sp-more[open]>summary::after{content:'Show fewer';font-size:.9rem}
 .sp-page section>h2 .mx-help,.sp-page section>p .mx-help{margin-left:6px}
 @media(max-width:1200px){.sp-head{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.sp-head{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -442,10 +446,27 @@ def _simulated(view: dict) -> str:
     )
 
 
-def _share_card(key, found, before, sparks, *, href, sub="", period="", judged=None):
-    """A headline share against its registry target, with its range under 30 cases."""
+def _share_card(
+    key, found, before, sparks, *, href, sub="", period="", judged=None, title="", early=""
+):
+    """A headline share against its registry target, with its range under 30 cases. `early`
+    (words) says the share cannot be judged yet although it has cases (Fix held while its cases
+    are still inside their 7 days)."""
     m = metrics.get(key)
     state = m.judge(found["share"], found["whole"]) if found["whole"] else "none"
+    if early and found["whole"]:
+        return tiles.stat(
+            title or m.name,
+            "Too early",
+            help_html=_help(key),
+            href=href,
+            link_text=f"see the {found['whole']} cases",
+            state="few",
+            word="Too early to tell",
+            target=m.target,
+            sparkline=sparks,
+            sub=early,
+        )
     if judged is not None and state in ("met", "missed"):
         judged.append(state == "met")
     if not found["whole"]:
@@ -462,7 +483,7 @@ def _share_card(key, found, before, sparks, *, href, sub="", period="", judged=N
             found["share"], before["share"] if before["enough"] else None, period
         )
     return tiles.stat(
-        m.name,
+        title or m.name,
         found["shown"],
         help_html=_help(key),
         href=href,
@@ -515,7 +536,16 @@ def production(view: dict, base_style: str, *, token: str = "", flash: str | Non
     period = f"previous {view['days']} days"
     judged: list[bool] = []
     sparks = view["spark"]
-    alone = numbers["alone"]
+    handled_card = _share_card(
+        "handled_alone",
+        numbers["handled"],
+        before["handled"],
+        [s["handled"]["share"] for s in sparks],
+        href=_cases_href(view, "handled"),
+        period=period,
+        judged=judged,
+        title="Handled without staff",
+    )
     held_card = _share_card(
         "fix_held",
         numbers["held"],
@@ -525,6 +555,7 @@ def production(view: dict, base_style: str, *, token: str = "", flash: str | Non
         sub=f"{numbers['watching']} still inside their 7 days" if numbers["watching"] else "",
         period=period,
         judged=judged,
+        early=_too_early(numbers),
     )
     agreed_card = _share_card(
         "agreed",
@@ -536,20 +567,17 @@ def production(view: dict, base_style: str, *, token: str = "", flash: str | Non
         judged=judged,
     )
     middle, slow = numbers["median_hours"], numbers["slow_hours"]
-    time_card = tiles.stat(
-        "Time to close",
-        metrics.hours(middle) if middle is not None else "None closed yet",
-        help_html=_help("time_to_close"),
-        href=_cases_href(view, "closed"),
-        link_text=f"see the {numbers['closed']} closed cases",
-        state="" if middle is not None else "none",
-        word="No closed case yet",
-        versus=tiles.compare(middle, before["median_hours"], period, kind="hours")
+    # Time to close has no target yet, so it sits under its trend, not in the headline row.
+    time_note = (
+        f"Over the period: median {metrics.hours(middle)}, slowest 10% {metrics.hours(slow)}"
+        + (
+            f" ({tiles.compare(middle, before['median_hours'], period, kind='hours')})"
+            if before["median_hours"] is not None
+            else ""
+        )
+        + "."
         if middle is not None
-        else "",
-        sparkline=[s["median_hours"] for s in sparks],
-        sub=f"median; slowest 10% {metrics.hours(slow)}" if slow is not None else "",
-        target=metrics.get("time_to_close").target,
+        else "No closed case yet."
     )
     cost, cost_metric = numbers["cost_per_solved"], metrics.get("cost_per_solved")
     cost_state = cost_metric.judge(cost, numbers["solved_cases"])
@@ -612,18 +640,9 @@ def production(view: dict, base_style: str, *, token: str = "", flash: str | Non
         left.append(f"{view['left_out']} cases of development versions left out")
     if view["mixed"]:
         left.append(f"{view['mixed']} cases handled by two versions, counted for the last")
-    solved_words = (
-        f"; solved without staff: {alone['part']} of {alone['whole']} closed"
-        if alone["whole"]
-        else ""
-    )
-    parts.append(
-        f"<p class='note'>{_t(view['cases'])} released-version cases in the period"
-        + _t(solved_words)
-        + (f"; {_t('; '.join(left))}" if left else "")
-        + ".</p>"
-    )
-    parts.append(tiles.headline([held_card, agreed_card, time_card, cost_card]))
+    if left:
+        parts.append(f"<p class='note'>{_t('; '.join(left).capitalize())}.</p>")
+    parts.append(tiles.headline([handled_card, held_card, agreed_card, cost_card]))
     columns, links = view["flow"]
     parts.append(
         _section(
@@ -652,15 +671,16 @@ def production(view: dict, base_style: str, *, token: str = "", flash: str | Non
                 note="A widening gap means the backlog grows.",
             )
             + charts.pairs(
-                "Solved without staff, and held",
+                "Solved without the manager, and held",
                 [
                     (label, a, b)
                     for label, a, b in zip(
                         labels, view["alone_per_day"], view["held_per_day"], strict=True
                     )
                 ],
-                ("Solved without staff", "Held so far"),
-                note="By the day the case closed. Never read solved alone without held.",
+                ("Solved without the manager", "Held so far"),
+                note="By the day the case closed. Read solved with held: a fix that came back "
+                "was not a fix.",
             )
             + charts.trend(
                 "Time to close, median per day",
@@ -668,13 +688,13 @@ def production(view: dict, base_style: str, *, token: str = "", flash: str | Non
                 [("Median", "primary", view["median_per_day"])],
                 shown=metrics.hours,
                 markers=markers,
+                note=time_note,
             )
             + "</div>",
         )
     )
     kinds = view["by_kind"]
     staff = view["staff_why"]
-    endings = sorted(((n, c, t) for n, c, t in view["endings"] if c), key=lambda e: -e[1])
     test_mix = sorted(((n, c, t) for n, c, t in view["test_mix"] if c), key=lambda e: -e[1])
     chosen = view["chosen"]
     parts.append(
@@ -698,10 +718,6 @@ def production(view: dict, base_style: str, *, token: str = "", flash: str | Non
                     for k in kinds
                 )
                 + (" — a number in brackets is too few cases to judge." if kinds else ""),
-            )
-            + charts.hbars(
-                "How cases ended",
-                [(name, n, str(n)) for name, n, _ in endings],
             )
             + charts.hbars(
                 "Handed to staff, by reason",
@@ -760,6 +776,19 @@ def production(view: dict, base_style: str, *, token: str = "", flash: str | Non
     return "".join(parts)
 
 
+SHORT_LIST = 10  # case rows shown before "Show all"
+
+
+def _too_early(numbers: dict) -> str:
+    """Fix held cannot be judged while fewer than 5 solved cases have finished their 7 days."""
+    if not numbers["held"]["whole"] or numbers["settled"] >= metrics.FEW:
+        return ""
+    return (
+        f"{numbers['held']['whole']} solved; {numbers['watching']} still inside their 7 days. "
+        "Try Last 30 days."
+    )
+
+
 def _case_table(view: dict) -> str:
     chips = "".join(
         f"<a href='{_cases_href(view, key)}'"
@@ -772,7 +801,8 @@ def _case_table(view: dict) -> str:
             f"<a href='/operations/cases/{_t(r['id'])}'>{_t(_order(r['order']))}</a>",
             _t(r["kind"]),
             _t(r["version"] or ""),
-            _t(r["ending"]),
+            # A case where a person stepped in reads so, whatever its ending.
+            _t("Handed to staff" if r["staff"] else r["ending"]),
             {True: "held so far", False: "came back", None: ""}[r["held"]],
             _t(metrics.hours(r["close_hours"])) if r["close_hours"] is not None else "open",
             _t(r["opened_at"].astimezone(spaces.BEIRUT).strftime("%d %b %H:%M")),
@@ -784,11 +814,22 @@ def _case_table(view: dict) -> str:
         rows,
         "No case of this kind in the period.",
     )
+    # The first rows show; the rest open with "Show all" (no script: CSS reads the fold).
+    first = table.split("<tr>")
+    if len(rows) > SHORT_LIST:
+        keep = 2 + SHORT_LIST  # the text before the head row, the head row, then the rows
+        table = (
+            "<tr>".join(first[:keep])
+            + "<tr class='later'>"
+            + "<tr class='later'>".join(first[keep:])
+        )
     more = (
-        f"<p class='note'>Showing the newest 60 of {len(view['listed'])}.</p>"
-        if len(view["listed"]) > 60
+        f"<details class='sp-more'><summary>Show all {len(rows)}</summary></details>"
+        if len(rows) > SHORT_LIST
         else ""
     )
+    if len(view["listed"]) > 60:
+        more += f"<p class='note'>Showing the newest 60 of {len(view['listed'])}.</p>"
     return _section(
         "cases",
         f"The cases behind the numbers: {view['show_title']}",

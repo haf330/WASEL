@@ -138,8 +138,9 @@ def test_production_counts_only_cases_of_a_released_version(world):  # noqa: F81
     assert spaces.production(service, version="0.9")["cases"] == 0
 
     page = client(service).get("/operations/outcomes?version=0.1").text
-    for said in ("Fix held", "Manager agreed", "Time to close", "Cost per solved case",
-                 "Case flow", "Cases opened and closed per day", "Solved without staff, and held",
+    for said in ("Handled without staff", "Fix held", "Manager agreed", "Time to close",
+                 "Cost per solved case", "Case flow", "Cases opened and closed per day",
+                 "Solved without the manager, and held",
                  "Time to close by kind of case", "Cases over the period", "Agent 0.1",
                  "The cases behind the numbers", "Simulated data"):  # fmt: skip
         assert said in page, said

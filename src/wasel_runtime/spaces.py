@@ -411,6 +411,7 @@ def _numbers(rows: list[dict], costs: dict[str, Decimal], end: datetime) -> dict
     closed = [r for r in rows if r["closed_at"]]
     alone = [r for r in rows if r["ending"] == SOLVED and not r["staff"]]
     held = sum(bool(r["held"]) for r in alone)
+    watching = sum(1 for r in alone if r["held"] and end - r["closed_at"] < timedelta(days=7))
     decisions = [state for r in rows for _, state in r["decisions"]]
     plans = sum(1 for r in rows if any(state == "approved" for _, state in r["decisions"]))
     spent = sum((costs.get(r["id"], Decimal(0)) for r in rows), Decimal(0))
@@ -419,8 +420,12 @@ def _numbers(rows: list[dict], costs: dict[str, Decimal], end: datetime) -> dict
     return {
         "closed": len(closed),
         "alone": _share(len(alone), len(closed)),
+        # Same count as the Overview's: closed with no person needed (cleanup, 2026-12-03).
+        "handled": _share(sum(1 for r in closed if not r["staff"]), len(closed)),
         "held": _share(held, len(alone)),
-        "watching": sum(1 for r in alone if r["held"] and end - r["closed_at"] < timedelta(days=7)),
+        "watching": watching,
+        # Solved cases whose 7 days are over, or that already came back.
+        "settled": len(alone) - watching,
         "agreed": _share(decisions.count("approved"), len(decisions)),
         "solved_cases": solved,
         "spent": float(spent),
@@ -458,13 +463,13 @@ def _flow(rows: list[dict]) -> tuple[list, list]:
             links[(step, decision)] += 1
             links[(decision, last)] += 1
         else:
-            step = "Solved alone" if last == "Closed" else "Not reported"
+            step = "Solved without the manager" if last == "Closed" else "Not reported"
             links[(step, last)] += 1
         first[step] += 1
         links[("Opened", step)] += 1
     columns = [
         [("Opened", len(rows), "primary")],
-        [("Solved alone", first["Solved alone"], "green"),
+        [("Solved without the manager", first["Solved without the manager"], "green"),
          ("Reported", first["Reported"], "primary"),
          ("Not reported", first["Not reported"], "muted")],
         [("Manager agreed", middle["Manager agreed"], "green"),
@@ -479,8 +484,9 @@ def _flow(rows: list[dict]) -> tuple[list, list]:
 
 SHOW = {
     "all": ("All cases", lambda r: True),
-    "solved": ("Solved without staff", lambda r: r["ending"] == SOLVED and not r["staff"]),
-    "not-held": ("Solved alone, did not hold", lambda r: r["held"] is False),
+    "handled": ("Handled without staff", lambda r: r["closed_at"] is not None and not r["staff"]),
+    "solved": ("Solved without the manager", lambda r: r["ending"] == SOLVED and not r["staff"]),
+    "not-held": ("Solved, did not hold", lambda r: r["held"] is False),
     "reported": ("Reported to the manager", lambda r: bool(r["reported_at"])),
     "changed": ("Plan changed by the manager", lambda r: r["decision"] in ("changed", "declined")),
     "closed": ("Closed", lambda r: r["closed_at"] is not None),
@@ -496,7 +502,8 @@ def production(
     """Outcomes (was Production agent): is WASEL solving real cases, fast enough, at a fair
     cost? Released-version cases only; the period before is worked out for comparisons."""
     end = now or service.clock()
-    start = end - timedelta(days=days)
+    # Whole Beirut days, like the Overview and the day charts (cleanup, 2026-12-03).
+    start = buckets(end, days)[0][0]
     rows, left_out = _case_rows(service, start, end)
     before, _ = _case_rows(service, start - timedelta(days=days), start)
     before = [r for r in before if r["opened_at"] < start]

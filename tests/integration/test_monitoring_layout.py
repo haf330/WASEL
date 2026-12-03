@@ -102,12 +102,14 @@ def test_case_flow_follows_each_case_to_where_it_is_now():
     ]
     columns, links = spaces._flow(rows)
     counts = {name: n for col in columns for name, n, _ in col}
-    assert counts["Opened"] == 5 and counts["Solved alone"] == 2 and counts["Reported"] == 2
+    assert counts["Opened"] == 5 and counts["Solved without the manager"] == 2
+    assert counts["Reported"] == 2
     assert counts["Manager agreed"] == 1 and counts["Manager changed"] == 1
     assert counts["Closed"] == 3 and counts["Handed to staff"] == 1 and counts["Still open"] == 1
     assert ("Manager changed", "Handed to staff", 1) in links
     drawn = charts.flow("Case flow", columns, links)
-    assert "Opened to Solved alone: 2" in drawn and "Not reported to Still open: 1" in drawn
+    assert "Opened to Solved without the manager: 2" in drawn
+    assert "Not reported to Still open: 1" in drawn
 
 
 def test_headline_row_holds_at_most_four_numbers_with_comparison_and_link():
@@ -172,3 +174,24 @@ def test_old_addresses_lead_to_the_renamed_pages(world):  # noqa: F811
         moved = web.get(old, follow_redirects=False)
         assert moved.status_code == 308 and moved.headers["location"] == new, old
     assert "Weekly review" in web.get("/operations/insights/weekly").text
+
+
+def test_outcomes_numbers_agree_and_fix_held_waits_for_its_seven_days():
+    """Outcomes cleanup (owner, 2026-12-03): one "handled without staff" count, like the
+    Overview's; Fix held reads Too early to tell until 5 solved cases finished their 7 days."""
+    from wasel_runtime import space_pages
+
+    def row(closed_at, **kw):
+        base = {"id": "c", "reported_at": None, "decisions": [], "staff": False, "held": None}
+        return base | {"closed_at": closed_at, "close_hours": 1.0, "ending": spaces.SOLVED} | kw
+
+    now = datetime(2026, 12, 3, tzinfo=UTC)
+    fresh = [row(now, held=True) for _ in range(6)]
+    staff = row(now, staff=True)
+    plan = row(now, reported_at=now, decisions=[(now, "approved")], ending=spaces.PLAN)
+    numbers = spaces._numbers([*fresh, staff, plan], {}, now)
+    assert (numbers["handled"]["part"], numbers["handled"]["whole"]) == (7, 8)
+    assert numbers["watching"] == 6 and numbers["settled"] == 0
+    assert "6 still inside their 7 days" in space_pages._too_early(numbers)
+    old = [row(now - timedelta(days=9), held=True)] * 5
+    assert space_pages._too_early(spaces._numbers([*fresh, *old], {}, now)) == ""

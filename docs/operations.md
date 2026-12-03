@@ -431,17 +431,22 @@ simulator say "Simulated data"; Testing and releases says its stories are invent
 
 - **Outcomes** (`/operations/outcomes?days=7|30&version=…&show=…`; was Production agent): only
   cases whose last agent wake ran a numbered release (`releases.case_version`); development
-  versions are counted as left out. Headline: **fix held** (of the cases solved without staff —
-  closed with no report and no staff step — those closed on a company step with no new case on
-  the order since; a case closed less than 7 days ago counts as held so far and is said so),
-  **manager agreed** (reports approved as written), **time to close** (median, with the slowest
-  10%) and **cost per solved case** (recorded model cost over fix-held cases and approved plans).
-  Targets: fix held at least 80%, manager agreed at least 70%, cost at most USD 0.05 (owner,
-  2026-11-25). Then the **case flow** (opened → solved alone / reported / not reported → manager
-  agreed, changed or not decided → closed, handed to staff, still open), cases opened and closed
-  per day, solved without staff paired with held, time to close per day and by kind of case,
-  how cases ended, hand-offs by reason, the same version's test tries (separate chart), and **the
-  cases behind the numbers**: a table filtered by `show` (`all`, `solved`, `not-held`, `reported`,
+  versions are counted as left out. The period is whole Beirut days (7 or 30), like the
+  Overview. Headline (cleanup, owner 2026-12-03, one word for one count): **handled without
+  staff** (closed with no person needed, out of all closed: the Overview's count, here over the
+  period and released versions; target at least 70%), **fix held** (of the cases solved without
+  the manager — closed with no report and no staff step — those closed on a company step with no
+  new case on the order since; a case closed less than 7 days ago counts as held so far, and the
+  card reads "Too early to tell" until 5 solved cases have finished their 7 days or came back),
+  **manager agreed** (reports approved as written) and **cost per solved case** (recorded model
+  cost over fix-held cases and approved plans). Targets: fix held at least 80%, manager agreed at
+  least 70%, cost at most USD 0.05 (owner, 2026-11-25). Then the **case flow** (opened → solved
+  without the manager / reported / not reported → manager agreed, changed or not decided →
+  closed, handed to staff, still open), cases opened and closed per day, solved without the
+  manager paired with held, time to close per day (its median and slowest 10% under the chart)
+  and by kind of case, hand-offs by reason, the same version's test tries (separate chart), and
+  **the cases behind the numbers**: 10 rows and "Show all", a case where staff stepped in reads
+  "Handed to staff", filtered by `show` (`all`, `handled`, `solved`, `not-held`, `reported`,
   `changed`, `closed`, `staff`, `open`, `safety`), each case linking to its timeline. Folded: the
   case timeline, where cases get stuck and why people stepped in. The release watch's "consider
   going back" shows as a banner.

@@ -71,27 +71,29 @@ _ALL = (
         aim=0, direction="at most", minimum=1, alerts=("cases-stuck",),
     ),
     Metric(
-        "handled_alone", "Handled without staff, 7 days", "overview",
+        "handled_alone", "Handled without staff", "overview",
         "How much does WASEL close without a person?",
         "Cases closed in the last 7 days (Beirut days) with no flag, no hand-off to staff, no "
-        "staff action and no broken message rule, out of all cases closed.",
+        "staff action and no broken message rule, out of all cases closed. Outcomes counts the "
+        "same way over its chosen period and released versions only.",
         "At least 70%", "See Outcomes: which cases needed a person, and why.",
         aim=0.7, direction="at least",
     ),
     # Outcomes: is WASEL solving cases.
     Metric(
-        "solved_alone", "Solved without staff", "outcomes",
-        "How many closed cases did WASEL solve with no report and no person?",
+        "solved_alone", "Solved without the manager", "outcomes",
+        "How many closed cases did WASEL solve with no report to the manager and no person?",
         "Released-version cases closed in the period with no report to the manager and no staff "
         "step, out of all closed cases. Always read with Fix held.",
-        "", "Read Fix held beside it: solved alone means little if it did not hold.",
+        "", "Read Fix held beside it: a solved case means little if it did not hold.",
     ),
     Metric(
         "fix_held", "Fix held", "outcomes",
-        "Did the cases WASEL solved alone stay solved?",
-        "Of the cases solved without staff: closed on a company step, with no person needed and "
-        "no new case on the same order since. A case closed less than 7 days ago is still being "
-        "watched and is counted as held so far.",
+        "Did the cases WASEL solved without the manager stay solved?",
+        "Of the cases solved without the manager: closed on a company step, with no person "
+        "needed and no new case on the same order since. A case closed less than 7 days ago is "
+        "still being watched and is counted as held so far; until 5 solved cases have finished "
+        "their 7 days (or came back) the card reads Too early to tell.",
         "At least 80%", "Read the cases that came back.",
         aim=0.8, direction="at least", alerts=("consider-going-back", "quality-drift"),
     ),
@@ -121,7 +123,8 @@ _ALL = (
     Metric(
         "flow", "Case flow", "outcomes",
         "Where do cases go after they open?",
-        "Each case of the period: solved alone or reported; the manager's decision; and whether "
+        "Each case of the period: solved without the manager or reported; the manager's "
+        "decision; and whether "
         "it closed, was handed to staff or is still open.",
         "", "Follow the widest leak.",
     ),
