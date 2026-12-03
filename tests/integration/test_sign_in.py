@@ -321,8 +321,10 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
         "class='pg-side'",
         "id='pg-end'",
         "class='pg-card pg-yours'",
+        "id='pg-asked'",
         "id='pg-acts'",
         "id='pg-ideas'",
+        "id='pg-blocked'",
         "id='pg-evidence'",
         "id='pg-inspect'",
         "class='pg-bar'",
@@ -333,6 +335,14 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
     ]
     assert [page.index(part) for part in order] == sorted(page.index(part) for part in order)
     assert "aria-controls='pg-picker'" in page and "id='pg-now' hidden" in page
+    # Moustafa, 2026-12-03: one turn fits the panel. Who you are, what the agent wrote, what to
+    # do, then the case in one small box; the long introduction folds while a chapter runs; the
+    # shop's record shows the newest events first with a button for the rest.
+    assert "id='pg-free'" not in page and "Agent wrote:" not in page
+    assert "<div class='pg-context'><div class='pg-evidence' id='pg-evidence'>" in page
+    assert "<span id='pg-intro'> Play every person" in page
+    assert '$("pg-intro").hidden = folded;' in page
+    assert "id='pg-events-more' aria-controls='pg-events'" in page
     wide = page.split("@container pg (min-width:760px){", 1)[1].split("\n}\n", 1)[0]
     assert "position:sticky" in wide and "max-height:calc(100vh - 24px)" in wide
     # In the panel the clock heads it and stays there; it never floats over the card below.
@@ -1065,6 +1075,7 @@ async function openPage() {
     if (VIEWS[i]._click && offered) await Promise.all([offered.onclick(), offered.onclick()]);
     const mark = byId["pg-acts"].children.find(c => c.tagName === "BUTTON");
     if (VIEWS[i]._mark && mark) await mark.onclick();
+    if (VIEWS[i]._all_events) byId["pg-events-more"].onclick();
     const threads = page.threads;
     out.push({
       clicked: Boolean(VIEWS[i]._click && offered),
@@ -1077,7 +1088,9 @@ async function openPage() {
       turn_roles: Object.values(threads)
         .filter(t => t.box.classList.contains("turn"))
         .map(t => t.box.dataset.role),
-      guide: byId["pg-guide"].textContent,
+      // The hint is a bold part and a lighter rest (2026-12-03): read both, in order.
+      guide: byId["pg-guide"].nodes.map(n => n.textContent).join(""),
+      guide_head: byId["pg-guide"].nodes.length ? byId["pg-guide"].nodes[0].textContent : "",
       steps: byId["pg-steps"].children.map(li => ({
         label: li.lastChild.textContent,
         done: li.className.split(" ").includes("ok"),
@@ -1097,10 +1110,18 @@ async function openPage() {
       go: byId["pg-ideas"].children
         .filter(c => c.tagName === "BUTTON" && !["idea", "simulate"].includes(c.className))
         .map(c => c.textContent),
-      free: byId["pg-free"].textContent,
+      // One label above the reply ideas replaced two labels and a line under them.
+      ideas_label: byId["pg-ideas"].children.filter(c => c.className === "lbl")
+        .map(c => c.textContent).join(""),
+      challenges: byId["pg-ideas"].children
+        .filter(c => c.className === "idea" && "data-challenge" in c.attrs)
+        .map(c => c.textContent),
       acts: byId["pg-acts"].children.map(c => ({tag: c.tagName, text: c.textContent,
         href: c.href || ""})),
       picker_folded: byId["pg-picker"].hidden,
+      intro_folded: Boolean(byId["pg-intro"].hidden),
+      events_shown: byId["pg-events"].children.length,
+      events_more: byId["pg-events-more"].hidden ? null : byId["pg-events-more"].textContent,
       playing_line: byId["pg-now"].hidden ? null
         : byId["pg-now-text"].nodes.map(n => n.textContent).join(""),
       result: byId["pg-end"].hidden ? null
@@ -1303,7 +1324,9 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
         "Someone else answered that number.",
     ]
     assert driver_res["go"] == ["Go to the driver's chat"]
-    assert driver_res["free"] and not driver_res["nudge"]
+    assert driver_res["ideas_label"] == "Reply ideas (each fills a draft you can edit)"
+    assert driver_res["challenges"] == ["Someone else answered that number."]
+    assert not driver_res["nudge"]
     assert driver_res["stable_actions"]
 
     # 2. Manager approval still gets reply ideas.
@@ -1311,7 +1334,7 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
     assert "You're the branch manager now: reply in their chat." in manager_res["guide"]
     assert "Yes, go ahead with that plan." in manager_res["ideas"]
     assert manager_res["go"] == ["Go to the branch manager's chat"]
-    assert manager_res["free"] and not manager_res["nudge"]
+    assert manager_res["ideas_label"] and not manager_res["nudge"]
     assert manager_res["stable_actions"]
 
     # 3. Scheduled check shows no reply prompt and suggests advancing time.
@@ -1322,7 +1345,7 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
         assert sched_res["turn_roles"] == []
         assert sched_res["ideas"] == []
         assert sched_res["go"] == []
-        assert sched_res["free"] == ""
+        assert sched_res["ideas_label"] == ""
         assert expected_phrase in sched_res["guide"]
         assert "+1 hour" in sched_res["guide"]
         assert sched_res["nudge"] is True
@@ -1439,6 +1462,29 @@ def test_completed_chapter_keeps_its_original_result_when_reopened(company_servi
     assert after["guide"].startswith("Done!")
 
 
+def test_the_side_panel_stays_short(company_service, tmp_path):
+    """Moustafa, 2026-12-03: one turn fits the side panel without scrolling it. The shop's
+    record lists the newest six events with a button for all of them, the introduction folds
+    with the picker while a chapter runs, and a one-sentence hint has no lighter second part."""
+    from copy import deepcopy
+
+    service, chat = company_service
+    shop = playground.shops(service)[0]
+    initial = chat.state(shop.owner, shop=shop)
+    busy = deepcopy(initial)
+    at = initial["panel"]["simulator_time"]
+    busy["events"] += [{"at": at, "text": f"Order #00000{n} created"} for n in range(1, 10)]
+    every = deepcopy(busy)
+    every["_all_events"] = True
+    total = len(busy["events"])
+    few, opened = _run_playground_script(shop, [initial, busy, every], tmp_path, chapter="order")
+    assert few["events_shown"] == 6 and few["events_more"] == f"Show all {total} events"
+    assert opened["events_shown"] == total and opened["events_more"] == "Show the newest 6"
+    assert few["picker_folded"] and few["intro_folded"]
+    hint = "Tell the agent you want to send a parcel, or press New order in the shop owner's chat."
+    assert few["guide"] == few["guide_head"] == hint
+
+
 @pytest.mark.parametrize("outcome", ["closed on Delivered", "needs a person: Staff review"])
 def test_situation_outcome_step_covers_closure_and_staff_review(company_service, tmp_path, outcome):
     from copy import deepcopy
@@ -1483,6 +1529,7 @@ def test_a_flagged_case_shows_its_reason_beside_the_hint(company_service, tmp_pa
     )
     before, after = _run_playground_script(shop, [start, deepcopy(start), flagged], tmp_path)
     assert after["guide"] == f"The case needs a person now. Reason: {said}"
+    assert after["guide_head"] == "The case needs a person now."
     assert "below" not in after["guide"]
     assert after["acts"] == [
         {"tag": "A", "text": "Open the case ↗", "href": "/operations/cases/case-4"}
@@ -2052,7 +2099,8 @@ def test_coordination_ideas_cover_followups_manager_changes_and_situations(
         item["tag"] == "A" and item["href"] == f"/operations/cases/{case.case_id}"
         for item in mgr["evidence"]
     )
-    assert "Agent wrote:" in mgr["asked"]
+    # Under the hint that names who the agent wrote to, the quote needs no label (2026-12-03).
+    assert mgr["asked"] == "“Please approve retrying tomorrow at 6 pm.”"
 
     # 4. Situations library: Branch manager turn in `trick-approval` must have non-empty ideas
     v_trick_mgr = deepcopy(v_manager)
@@ -2183,9 +2231,7 @@ def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
         reopen_at=3,
     )
     assert offered["simulate"] == ["Simulate driver reply"] and offered["posts"] == []
-    assert offered["sim_note"] == (
-        "Sends a scripted driver update. You can make the manager's decision if WASEL asks."
-    )
+    assert offered["sim_note"] == "A scripted update. If WASEL asks the manager, you decide."
     assert offered["go"] == ["Go to the driver's chat"] and offered["ideas"]  # typing stays
     # A double-click sends one message, then the control is gone.
     assert clicked["clicked"] and clicked["simulate"] == []
@@ -2211,6 +2257,13 @@ def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
         "their chat. It proposes “Retry tomorrow at 6 pm with the same driver”. Approve it, "
         "change the time, or decline the new address. Then see what the driver receives."
     )
+    # Bold up to who you are and what to do; the hint already quotes the agent, so no second
+    # quote under it (Moustafa, 2026-12-03).
+    assert mgr["guide_head"] == (
+        "The agent asked the branch manager to decide. You're the branch manager now: reply in "
+        "their chat."
+    )
+    assert mgr["asked"] == ""
 
     # A driver who answered in their own words: no control and no scripted-turn cue.
     manual = deepcopy(replied)

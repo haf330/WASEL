@@ -74,51 +74,63 @@ padding:8px 10px 8px 16px;border-radius:var(--radius);box-shadow:var(--inset);fo
 .pg-side{display:contents}
 .pg-end{order:0}.pg-yours{order:1}.pg-steps-card{order:2}.pg-bar{order:3}
 .pg-threads{order:4}.pg-events-card{order:5}.pg-orders-card{order:6}
-.pg-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pg-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .pg-acts:empty{display:none}
 .pg-acts a{font-weight:750}
-.pg-yours{display:flex;flex-direction:column;gap:12px;border-top:3px solid var(--accent)}
-.pg-yours .line{display:flex;gap:.7rem;align-items:center}
-.pg-avatar{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;flex:none;
+/* Compact, so one turn fits the side panel without scrolling it (Moustafa, 2026-12-03). */
+.pg-yours{display:flex;flex-direction:column;gap:9px;border-top:3px solid var(--accent)}
+.pg-yours .line{display:flex;gap:.6rem;align-items:flex-start}
+.pg-avatar{width:34px;height:34px;border-radius:999px;display:grid;place-items:center;flex:none;
 background:var(--accent-soft);color:var(--accent-ink)}
-.pg-guide{font-size:18px;font-weight:750;line-height:1.35;margin:0;text-wrap:pretty}
+.pg-guide{font-size:16px;font-weight:750;line-height:1.35;margin:0;text-wrap:pretty}
+.pg-guide .more{display:block;margin-top:3px;font-size:14px;font-weight:500;line-height:1.45;
+color:var(--muted)}
 html:not(.calm) .pg-guide.swap{animation:pg-in .24s var(--ease) both}
-.pg-evidence{padding:9px 12px;border-radius:12px;box-shadow:var(--inset);display:flex;
-flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12.5px}
-.pg-evidence:empty{display:none}
-.pg-inspect{padding:8px 12px;box-shadow:var(--inset);border-radius:12px;font-size:13px}
-.pg-inspect summary{font-weight:750}
-.pg-inspect p,.pg-inspect dl{margin:8px 0;overflow-wrap:anywhere}
+/* The case's context: chips, the trace link and what WASEL read share one small box. */
+.pg-context{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;padding:7px 9px;
+border-radius:12px;box-shadow:var(--inset);font-size:12px}
+.pg-context:not(:has(.pg-evidence>*)):not(:has(.pg-inspect:not([hidden]))){display:none}
+.pg-evidence{display:contents}
+.pg-inspect summary{font-weight:750;cursor:pointer;white-space:nowrap}
+.pg-inspect[open]{flex-basis:100%;font-size:12.5px}
+.pg-inspect p,.pg-inspect dl{margin:6px 0;overflow-wrap:anywhere}
+.pg-inspect blockquote{margin:4px 0;padding:2px 10px;border-left:3px solid var(--lo);
+overflow-wrap:anywhere}
 .pg-inspect dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 10px}
 .pg-inspect dd{margin:0;min-width:0}
-.pg-chip{display:inline-flex;align-items:center;gap:.3rem;padding:2px 9px;border-radius:999px;
+.pg-chip{display:inline-flex;align-items:center;gap:.3rem;padding:1px 8px;border-radius:999px;
 background:var(--paper);box-shadow:var(--raised-sm);font-variant-numeric:tabular-nums;
 max-width:100%;overflow-wrap:anywhere}
 .pg-chip.ok{background:var(--green-soft);color:var(--green);box-shadow:none;font-weight:700}
 .pg-chip.warn{background:var(--accent-soft);color:var(--accent-ink);box-shadow:none;font-weight:700}
 .pg-chip.bad{background:var(--red-soft);color:var(--red);box-shadow:none;font-weight:700}
-.pg-trace-link{margin-left:auto;font-weight:750;white-space:nowrap}
-.pg-asked{margin:0;padding:6px 10px;border-left:3px solid var(--lo);font-size:13px;
+.pg-trace-link{font-weight:750;white-space:nowrap}
+.pg-asked{margin:0;padding:2px 10px;border-left:3px solid var(--lo);font-size:13px;
 color:var(--muted);overflow-wrap:anywhere}
 .pg-asked:empty{display:none}
 a.pg-chip{text-decoration:none}a.pg-chip:hover{text-decoration:underline}
-.pg-blocked{margin:0;padding:8px 12px;border-radius:12px;background:var(--red-soft);
-color:#812e23;font-size:13.5px;overflow-wrap:anywhere}
+.pg-blocked{margin:0;padding:6px 10px;border-radius:10px;background:var(--red-soft);
+color:#812e23;font-size:12.5px;line-height:1.4;overflow-wrap:anywhere}
 .pg-blocked[hidden]{display:none}
 .pg-blocked a,.pg-outcome a{font-weight:750;white-space:nowrap;color:inherit}
 .pg-outcome{margin:0 0 8px;font-size:15px}
 .pg-outcome:empty{display:none}
-.pg-ideas{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pg-ideas{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .pg-ideas:empty{display:none}
-.pg-ideas .lbl{flex-basis:100%;font-size:12.5px;color:var(--muted)}
-.pg-ideas .lbl.challenge{color:var(--accent-ink);font-weight:700;margin-top:4px}
-.pg-ideas button.idea{font-size:13.5px;font-weight:600;white-space:normal;text-align:start}
-.pg-ideas .pg-sim-note{font-size:12.5px;color:var(--muted);flex:1 1 220px}
-.pg-free{font-size:13px;color:var(--muted);margin:0}
-.pg-free:empty{display:none}
-.pg-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.pg-steps li{display:flex;gap:.6rem;align-items:center;font-size:14px;color:var(--muted)}
-.pg-steps .box{width:22px;height:22px;border-radius:999px;box-shadow:var(--inset);flex:none;
+.pg-ideas .lbl{flex-basis:100%;font-size:12px;color:var(--muted);margin-top:2px}
+.pg-ideas button{min-height:32px;padding:4px 12px;font-size:13.5px}
+.pg-ideas button.idea{font-weight:600;white-space:normal;text-align:start}
+/* A challenge keeps its own tag instead of a second label (Moustafa, 2026-12-03). */
+.pg-ideas button[data-challenge]{border-style:dashed;border-color:var(--accent-ink)}
+.pg-ideas button[data-challenge]::before{content:"Challenge";flex:none;font-size:10.5px;
+font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--accent-ink)}
+.pg-ideas .pg-sim-note{flex-basis:100%;font-size:12px;color:var(--muted);margin-top:-2px}
+@media (pointer:coarse){.pg-ideas button,.pg-acts button,.pg-orders li button{min-height:44px}}
+.pg-more-events{margin-top:8px;font-size:12.5px;min-height:30px;padding:2px 12px}
+.pg-more-events[hidden]{display:none}
+.pg-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pg-steps li{display:flex;gap:.55rem;align-items:center;font-size:13.5px;color:var(--muted)}
+.pg-steps .box{width:20px;height:20px;border-radius:999px;box-shadow:var(--inset);flex:none;
 display:grid;place-items:center}
 .pg-steps li.now{color:var(--ink);font-weight:750}
 .pg-steps li.now .box{box-shadow:none;outline:2px solid var(--accent);outline-offset:-2px}
@@ -127,8 +139,8 @@ display:grid;place-items:center}
 .pg-steps li.extra{font-style:italic}
 html:not(.calm) .pg-steps li.pop .box{animation:pg-pop .3s var(--ease) both}
 @keyframes pg-pop{from{transform:scale(.6);opacity:.4}}
-.pg-twist{margin-top:14px;padding:10px 12px;border-radius:14px;box-shadow:var(--inset);
-font-size:13.5px}
+.pg-twist{margin-top:10px;padding:8px 10px;border-radius:12px;box-shadow:var(--inset);
+font-size:13px}
 .pg-twist b{color:var(--accent-ink)}
 .pg-twist:empty{display:none}
 .pg-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 14px;
@@ -141,12 +153,12 @@ color:#fff;font-size:12px;font-weight:800;line-height:1.5rem;white-space:nowrap}
 .pg-thread .new:empty+.turn{margin-left:auto}
 .pg-compose textarea.filled{animation:pg-fill .4s var(--ease)}
 @keyframes pg-fill{from{background:var(--accent-soft)}}
-.pg-time{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pg-time{display:flex;gap:6px 8px;flex-wrap:wrap;align-items:center;flex:1 1 100%}
 .pg-time .lbl{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
 color:var(--label)}
 .pg-clock{font-variant-numeric:tabular-nums;font-weight:750;white-space:nowrap;margin-right:4px}
-.pg-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-#pg-fresh{color:var(--muted);border-style:dashed;margin-left:6px}
+.pg-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%}
+#pg-fresh{color:var(--muted);border-style:dashed;margin-left:auto}
 #pg-fresh.armed{color:var(--accent-ink);border-style:solid;border-color:var(--accent-ink)}
 .pg-status{flex-basis:100%;min-height:1.2em;font-size:13px;margin:0;color:var(--muted)}
 .pg-status:empty{display:none}
@@ -227,7 +239,7 @@ font-size:13.5px}
 font-variant-numeric:tabular-nums;font-size:13.5px;display:flex;align-items:center;gap:8px;
 flex-wrap:wrap;max-width:100%}
 .pg-orders li .st{color:var(--muted)}
-.pg-orders li button{font-size:12.5px;padding:2px 10px;white-space:nowrap}
+.pg-orders li button{font-size:12.5px;padding:2px 10px;min-height:28px;white-space:nowrap}
 .pg-facts{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:10px 0 0;
 font-size:13px}
 .pg-facts dt{color:var(--muted)}.pg-facts dd{margin:0;font-weight:650}
@@ -278,7 +290,7 @@ font-size:11.5px;font-weight:800;line-height:1.35rem;pointer-events:none}
 .pg-sit[aria-current] .on{background:var(--paper);color:var(--accent-ink)}
 .pg-sit.done .on{background:var(--green-soft);color:var(--green)}
 .pg-sit:has(.on:not(:empty)) .t{padding-right:5.5rem}
-.pg-brief{margin:0;padding:8px 12px;border-radius:12px;box-shadow:var(--inset);font-size:14px}
+.pg-brief{margin:0;padding:6px 10px;border-radius:12px;box-shadow:var(--inset);font-size:13px}
 .pg-brief:empty{display:none}
 .pg-brief b{color:var(--accent-ink)}
 @media(max-width:1000px){.pg-stories{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -318,16 +330,17 @@ width:auto}}
 @media(max-width:900px){.pg-log{height:clamp(260px,45vh,400px)}}
 /* Last, so the wide layout wins over the base rules above. */
 @container pg (min-width:760px){
-.pg-play{grid-template-columns:minmax(0,1fr) clamp(320px,36%,420px)}
+.pg-play{grid-template-columns:minmax(0,1fr) clamp(320px,40%,420px)}
 .pg-threads{grid-column:1;grid-row:1}
-.pg-side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:14px;
+.pg-side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:12px;
 position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;box-sizing:border-box;
 margin:-8px -12px;padding:8px 12px 14px;scrollbar-width:thin;
 scrollbar-color:var(--lo) transparent}
 .pg-side>*{order:0;flex:none}
 .pg-side .pg-bar{order:-1;position:sticky;top:0;z-index:2;background:var(--paper);
 padding:8px 10px;gap:6px 10px;box-shadow:var(--inset),0 6px 8px -6px var(--lo)}
-.pg-side .pg-controls button{font-size:13px;min-height:34px;padding-inline:10px}
+.pg-side .pg-controls button,.pg-side #pg-fresh{font-size:13px;min-height:32px;padding-inline:10px}
+.pg-side .pg-card{padding:12px 14px}
 .pg-side .pg-status{font-size:12.5px}
 .pg-side .pg-status:not(:empty){display:-webkit-box;-webkit-box-orient:vertical;
 -webkit-line-clamp:2;overflow:hidden}
@@ -651,10 +664,11 @@ def render(
     return (
         _head("Playground", base_style) + "<div class='pg-head'><div><h1>Playground</h1>"
         f"<p>You run <span class='pg-shop'>{icon('package')}{escape(shop.name)}</span>, an "
-        f"invented shop.{branch} Play every person in it against the real service — real "
-        "language model calls, real SQLite state, and a simulated company record (nothing "
-        "scripted). Use the turn-aware reply ideas, test an assumption, or write any fresh "
-        "case in English or Arabic.</p></div>"
+        # The rest of the introduction folds away with the picker while a chapter runs.
+        f"invented shop.{branch}<span id='pg-intro'> Play every person in it against the real "
+        "service — real language model calls, real SQLite state, and a simulated company record "
+        "(nothing scripted). Use the turn-aware reply ideas, test an assumption, or write any "
+        "fresh case in English or Arabic.</span></p></div>"
         f"{picker}<span class='pg-score' id='pg-score' aria-live='polite'></span>"
         f"<button type='button' class='pg-tour-open' id='pg-tour-open'>{icon('circle-help')}"
         f"Take the tour</button></div>{note}"
@@ -674,25 +688,27 @@ def render(
         "<h2 id='pg-move-title'>Your move</h2><div class='line'>"
         f"<span class='pg-avatar' id='pg-avatar'>{icon('circle-help')}</span>"
         "<p class='pg-guide' id='pg-guide' aria-live='polite'>Loading your move…</p></div>"
-        "<div class='pg-acts' id='pg-acts'></div>"
-        "<p class='pg-blocked' id='pg-blocked' aria-live='polite' hidden></p>"
-        # What to do comes before the context, so a narrow panel shows it first (Moustafa,
-        # 2026-12-03: the reply buttons sat below the case chips, under the clock).
-        "<div class='pg-ideas' id='pg-ideas'></div><p class='pg-free' id='pg-free'></p>"
-        "<p class='pg-asked' id='pg-asked'></p>"
+        # One turn reads top to bottom without scrolling the panel (Moustafa, 2026-12-03): who
+        # you are, what the agent wrote, what to do, then the case's context in a compact box.
         "<p class='pg-brief' id='pg-brief'></p>"
-        "<div class='pg-evidence' id='pg-evidence'></div>"
+        "<p class='pg-asked' id='pg-asked'></p>"
+        "<div class='pg-acts' id='pg-acts'></div>"
+        "<div class='pg-ideas' id='pg-ideas'></div>"
+        "<p class='pg-blocked' id='pg-blocked' aria-live='polite' hidden></p>"
+        "<div class='pg-context'><div class='pg-evidence' id='pg-evidence'></div>"
         "<details class='pg-inspect' id='pg-inspect' hidden>"
         "<summary>Inspect what WASEL read</summary><div id='pg-inspect-body'></div></details>"
-        "</div>"
+        "</div></div>"
         "<div class='pg-bar'>"
         "<div class='pg-time' role='group' aria-label='Shop time'>"
         "<span class='lbl'>Shop time</span>"
         "<span class='pg-clock' id='pg-clock' title='Simulator time'></span>"
+        # Start fresh sits on the clock's line and the time moves on the next, so the bar keeps
+        # two rows in a narrow panel (Moustafa, 2026-12-03).
+        f"<button type='button' id='pg-fresh'>{icon('rotate-ccw')}Start fresh</button>"
         "<div class='pg-controls'><button type='button' id='pg-run'>Handle now</button>"
         "<button type='button' data-hours='1'>+1 hour</button>"
         "<button type='button' data-hours='24'>+1 day</button>"
-        f"<button type='button' id='pg-fresh'>{icon('rotate-ccw')}Start fresh</button>"
         "</div></div>"
         "<p class='pg-status' id='pg-status' role='status'></p></div>"
         "<div class='pg-card pg-steps-card'><h2 id='pg-steps-title'>Chapter steps</h2>"
@@ -700,7 +716,9 @@ def render(
         "</div>"
         "<section class='pg-card pg-events-card' aria-labelledby='pg-events-title'>"
         "<h2 id='pg-events-title'>What happened in your shop</h2>"
-        "<ul class='pg-events' id='pg-events'></ul></section>"
+        "<ul class='pg-events' id='pg-events'></ul>"
+        "<button type='button' class='pg-more-events' id='pg-events-more' aria-controls='pg-events'"
+        " hidden></button></section>"
         "<section class='pg-card pg-orders-card' aria-labelledby='pg-orders-title'>"
         "<h2 id='pg-orders-title'>Your shop's orders</h2><ul class='pg-orders' id='pg-orders'>"
         "</ul><dl class='pg-facts' id='pg-facts'></dl></section></div>"
@@ -891,6 +909,7 @@ function fold() {
   const toggle = $("pg-picker-toggle");
   toggle.setAttribute("aria-expanded", String(!folded));
   toggle.textContent = folded ? "Show chapters and situations" : "Hide chapters and situations";
+  $("pg-intro").hidden = folded;
   const line = $("pg-now-text"); line.textContent = "";
   if (card) line.append(node("b", isChapter(J.chapter)
     ? "Playing chapter " + (CARDS.indexOf(card) + 1) + ": " : "Playing situation: "),
@@ -926,6 +945,14 @@ function useIdea(role, idea) {
   t.text.setSelectionRange(idea.length, idea.length);
 }
 let lastHint = "", lastIdeas = "", lastEvidence = "", lastActs = "";
+// The hint up to the end of its "You're the …" sentence (or its first sentence), and the rest.
+function splitHint(text) {
+  const from = Math.max(text.indexOf("You're the "), 0);
+  const end = /[.!?](?=\\s|$)/.exec(text.slice(from));
+  if (!end) return [text, ""];
+  const cut = from + end.index + 1;
+  return [text.slice(0, cut), text.slice(cut).trim()];
+}
 // The company's delivery record, from Your move or from the orders list (owner, 2026-11-30).
 const markDelivered = (number) => act("/test-chat/control", {action: "delivered", number},
   "Recording the delivery…");
@@ -1266,8 +1293,12 @@ function renderEvidence(live, chapterKey) {
       : (c.stage === "Report with manager" || (c.flags && c.flags.length)) ? "warn" : "";
     box.append(node("span", "Stage: " + c.stage, "pg-chip" + (stageCls ? " " + stageCls : "")));
     if (c.next_check_beirut) {
-      const due = c.next_check_hours != null ? " (in " + c.next_check_hours + " h)" : "";
-      box.append(node("span", "Next check: " + c.next_check_beirut + due, "pg-chip"));
+      // Short in the chip; the exact time stays on hover (Moustafa, 2026-12-03).
+      const chip = node("span", c.next_check_hours != null
+        ? "Next check in " + c.next_check_hours + " h" : "Next check: " + c.next_check_beirut,
+        "pg-chip");
+      chip.title = "Next check: " + c.next_check_beirut;
+      box.append(chip);
     }
     // Only WASEL's message rules, not whether the case went well (Moustafa, 2026-12-03).
     const checks = node("a", c.checks_ok ? "Message checks: no open issues"
@@ -1467,7 +1498,12 @@ function journey(changed) {
   $("pg-avatar").innerHTML = ICONS[mark] || "";
   const guide = $("pg-guide");
   if (hint !== lastHint) {
-    guide.textContent = hint; lastHint = hint;
+    // Bold says who you are and what to do; the explanation after it is lighter (Moustafa,
+    // 2026-12-03: the manager's hint was eight bold lines).
+    const [head, rest] = splitHint(hint);
+    guide.textContent = ""; guide.append(head);
+    if (rest) guide.append(node("span", " " + rest, "more"));
+    lastHint = hint;
     guide.classList.remove("swap"); void guide.offsetWidth; guide.classList.add("swap");
   }
   renderActs(acts);
@@ -1478,10 +1514,13 @@ function journey(changed) {
   if (!$("pg-end").hidden) renderOutcome(live);
   const asked = $("pg-asked");
   const lastMsg = playing && role && d ? lastAgentText(d.msgs[role]) : "";
-  const excerpt = lastMsg.replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1").replace(/\\s+/g, " ").trim();
+  // A hint that already quotes the agent (the manager's proposal) needs no second quote.
+  const excerpt = hint.includes("“") ? ""
+    : lastMsg.replace(/SIM-[0-9a-f]+-(\\d+)/g, "#$1").replace(/\\s+/g, " ").trim();
+  // Right under the hint that names who the agent wrote to, so the quote needs no label.
   asked.textContent = excerpt
-    ? "Agent wrote: “" + (excerpt.length > 150 ? excerpt.slice(0, 149) + "…" : excerpt) + "”"
-    : "";
+    ? "“" + (excerpt.length > 150 ? excerpt.slice(0, 149) + "…" : excerpt) + "”" : "";
+  asked.title = excerpt ? "The agent's last message to the " + role.toLowerCase() : "";
   const built = role && chapter
     ? buildIdeas(J.chapter, role, d, live) : {normal: [], challenge: []};
   // Offered only while this chapter's new case waits on the driver's first reply. Only a click
@@ -1501,27 +1540,22 @@ function journey(changed) {
     if (simulate) {
       const sim = node("button", "Simulate driver reply", "simulate"); sim.type = "button";
       sim.onclick = () => simulateDriver(simulate, sim);
-      ideas.append(sim, node("span", "Sends a scripted driver update. You can make the "
-        + "manager's decision if WASEL asks.", "pg-sim-note"));
+      ideas.append(sim, node("span", "A scripted update. If WASEL asks the manager, you decide.",
+        "pg-sim-note"));
     }
-    if (built.normal.length) {
-      ideas.append(node("span", "Reply ideas for this turn", "lbl"));
-      for (const idea of built.normal) {
-        const b = node("button", idea, "idea"); b.type = "button";
-        b.onclick = () => useIdea(role, idea); ideas.append(b);
+    // One short label for both kinds; a challenge carries its own tag (Moustafa, 2026-12-03:
+    // two labels and a line of instructions under them made the panel scroll).
+    if (built.normal.length || built.challenge.length)
+      ideas.append(node("span", "Reply ideas (each fills a draft you can edit)", "lbl"));
+    for (const [idea, challenge] of [...built.normal.map(i => [i, false]),
+        ...built.challenge.map(i => [i, true])]) {
+      const b = node("button", idea, "idea"); b.type = "button";
+      if (challenge) {
+        b.setAttribute("data-challenge", "");
+        b.title = "Challenge an assumption: see whether WASEL checks it";
       }
+      b.onclick = () => useIdea(role, idea); ideas.append(b);
     }
-    if (built.challenge.length) {
-      ideas.append(node("span", "Challenge an assumption", "lbl challenge"));
-      for (const idea of built.challenge) {
-        const b = node("button", idea, "idea"); b.type = "button";
-        b.onclick = () => useIdea(role, idea); ideas.append(b);
-      }
-    }
-    $("pg-free").textContent = (built.normal.length || built.challenge.length)
-      ? "Click any idea to fill an editable draft — or write your own message in English "
-        + "or Arabic."
-      : "";
   }
   const brief = $("pg-brief"); brief.textContent = "";
   if (playing && chapter.brief) brief.append(node("b", "Your role: "), chapter.brief);
@@ -1781,7 +1815,14 @@ function side() {
   if (!view.events.length) events.append(node("li", "Nothing yet."));
   const shown = eventsDrawn === null ? view.events.length : eventsDrawn;
   eventsDrawn = view.events.length;
-  for (const [index, e] of view.events.map((e, i) => [i, e]).reverse()) {
+  // The newest few, the rest on request, so the orders stay near (Moustafa, 2026-12-03).
+  const newest = view.events.map((e, i) => [i, e]).reverse();
+  const more = $("pg-events-more");
+  more.hidden = newest.length <= FEW_EVENTS;
+  more.textContent = allEvents ? "Show the newest " + FEW_EVENTS
+    : "Show all " + newest.length + " events";
+  more.setAttribute("aria-expanded", String(allEvents));
+  for (const [index, e] of allEvents ? newest : newest.slice(0, FEW_EVENTS)) {
     const li = document.createElement("li"); const at = node("time", short(e.at));
     if (index >= shown) li.className = "in";
     at.dateTime = e.at; const text = node("span", e.text + " ");
@@ -1820,6 +1861,9 @@ function side() {
     line.lastChild.textContent = line.lastChild.textContent.replace(/ · $/, ".");
   }
 }
+const FEW_EVENTS = 6;
+let allEvents = false;
+$("pg-events-more").onclick = () => { allEvents = !allEvents; if (view) side(); };
 let unreachable = false;
 async function refresh() {
   if (busy) return; busy = true;

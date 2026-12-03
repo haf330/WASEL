@@ -351,7 +351,15 @@ window it sits in a panel beside the chats with the clock, the chapter steps, th
 and "What happened in your shop", and the panel stays on screen while the chats scroll; a
 narrow window stacks them (Moustafa, 2026-12-03). While a chapter runs, the chapter picker
 folds to one line. A case that needs a person shows its reason and a case link in Your move,
-and a suggested delivery record gets its **Mark #… delivered** button there. Three one-click stories (an order; a late parcel; a cancel the company refused), the
+and a suggested delivery record gets its **Mark #… delivered** button there.
+Compact Your move (Moustafa, 2026-12-03): one turn fits the panel at a 1536 × 725 window, where
+it was 763 px tall in a 620 px space. From the top: the hint (bold up to who you are and what to
+do, the rest lighter), a situation's role brief, the agent's last message as a quote (left out
+when the hint already quotes the proposal), the buttons and reply ideas under one label
+(challenges tagged **Challenge**), a blocked action, then one small box with the case chips,
+**Inspect case trace** and **Inspect what WASEL read**. The rest of the introduction folds with
+the picker; "What happened in your shop" shows the newest six events with **Show all**; Start
+fresh sits on the clock's line. Three one-click stories (an order; a late parcel; a cancel the company refused), the
 simulator clock, Start fresh, the shop's orders, and "What happened in your shop": orders,
 company steps, refused cancels and the agent's cases (opened, needs a person, closed) with a
 link to each case. It uses the test
