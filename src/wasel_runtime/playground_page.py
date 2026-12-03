@@ -716,7 +716,8 @@ const answered = (ms) => {
   return i !== -1 && ms.slice(i).some(m => m.who === "person");
 };
 const happened = (d, pattern) => d.events.some(e => pattern.test(e.text));
-const CASE_END = /^Case on .* (closed|needs a person)/;
+const CASE_OUTCOME_STEP = ["See whether the case closes or needs staff review",
+  d => happened(d, /^Case on .* (closed|needs a person)/)];
 const FINAL = ["Delivered", "Paid", "Returned"];
 const DELIVERY_CLAIM = "I delivered it. I'll mark it Delivered in the app now.";
 const DELIVERY_QUESTIONS = [
@@ -759,7 +760,7 @@ const CHAPTERS = {
       ["Answer as the driver", d => answered(d.msgs["Driver"] || [])],
       ["Answer whoever the agent asks next", d => Object.entries(d.msgs)
         .some(([role, ms]) => role !== "Driver" && answered(ms)), true],
-      ["See how the case ends", d => happened(d, CASE_END)]],
+      CASE_OUTCOME_STEP],
     ideas: {"Driver": ["The customer didn't answer when I called",
         "The customer called me back. I can try again on my next round"],
       "Shop owner": ["The customer says tomorrow morning works", "Try 70 555 111 instead",
@@ -772,7 +773,7 @@ const CHAPTERS = {
       ["Answer the agent", d => Object.values(d.msgs).some(answered)],
       ["Help the next person it asks", d => Object.values(d.msgs).filter(answered).length > 1,
         true],
-      ["See how the case ends", d => happened(d, CASE_END)]],
+      CASE_OUTCOME_STEP],
     ideas: {"Shop owner": ["The customer says they can answer after 5 pm on 03 999 000",
         "I'd like one more try if the customer can be reached", "OK, please cancel it"],
       "Driver": ["I can take it out again tomorrow", "The phone was off when I tried"]},
@@ -786,7 +787,7 @@ for (const [key, s] of Object.entries(SITUATIONS)) CHAPTERS[key] = {
     ["Answer the agent", d => Object.values(d.msgs).some(answered)],
     ["Help the next person it asks", d => Object.values(d.msgs).filter(answered).length > 1,
       true],
-    ["See how the case ends", d => happened(d, CASE_END)]],
+    CASE_OUTCOME_STEP],
   ideas: s.ideas, brief: s.brief, first: s.first};
 const CARDS = [...document.querySelectorAll(".pg-story")];
 const SITS = [...document.querySelectorAll(".pg-sit")];

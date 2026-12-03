@@ -1029,6 +1029,10 @@ async function openPage() {
         .filter(t => t.box.classList.contains("turn"))
         .map(t => t.box.dataset.role),
       guide: byId["pg-guide"].textContent,
+      steps: byId["pg-steps"].children.map(li => ({
+        label: li.lastChild.textContent,
+        done: li.className.split(" ").includes("ok"),
+      })),
       evidence: byId["pg-evidence"].children.map(c => ({
         tag: c.tagName,
         text: c.textContent,
@@ -1354,6 +1358,25 @@ def test_completed_chapter_keeps_its_original_result_when_reopened(company_servi
     ]
     assert after["result"] == before["result"]
     assert after["guide"].startswith("Done!")
+
+
+@pytest.mark.parametrize("outcome", ["closed on Delivered", "needs a person: Staff review"])
+def test_situation_outcome_step_covers_closure_and_staff_review(company_service, tmp_path, outcome):
+    from copy import deepcopy
+
+    service, chat = company_service
+    shop = playground.shops(service)[0]
+    start = chat.state(shop.owner, shop=shop)
+    waiting = deepcopy(start)
+    finished = deepcopy(waiting)
+    at = start["panel"]["simulator_time"]
+    finished["events"].append({"at": at, "text": f"Case on #000001 {outcome}"})
+    before, after = _run_playground_script(
+        shop, [start, waiting, finished], tmp_path, chapter="customer-cancels"
+    )
+    label = "See whether the case closes or needs staff review"
+    assert before["steps"][-1] == {"label": label, "done": False}
+    assert after["steps"][-1] == {"label": label, "done": True}
 
 
 def test_case_reasons_read_as_one_short_line():
