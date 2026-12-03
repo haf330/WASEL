@@ -440,11 +440,18 @@ Evidence so far, on invented scenarios only: a 12-point question set graded 36 o
 samples per point, and owner-played plays reached the true cause in the scenarios tried. These are the
 team's own scenarios and grading, not a pass mark or a reliability claim.
 
-## Case file for the reworked agent (in progress, 2026-11-28)
+## Case file for the reworked agent (built 2026-11-28; active in playground, evaluation, and release gate)
 
-A rework of the coordination loop is under way (one case agent per order that decides and
-writes in the same step, with the hard limits in code). Its first part exists but **no agent
-uses it yet**; the investigator above is unchanged.
+*Current status:* The reworked case agent (`wasel_core.coordination.case_agent`) is now active in
+the grader playground, the course evaluation (frozen evaluated agent as at `3ddaefb`, running on
+`production` `fc6d715` / `release-2026-12-03`), and the Release gate (`docs/release.md`). See
+[tools-state-interface.md](tools-state-interface.md) and [report.md](report.md) for current
+15-tool contracts, boundary errors, and state scopes; the dated subsections below preserve the
+original step-by-step build notes.
+
+A single case agent per order decides and writes in the same step, with the hard limits enforced in
+code (`case_agent/gates.py`). The legacy investigator sections above describe the earlier
+multi-call design.
 
 `wasel_core.coordination.case_file.build_case_file(store, case, history, now)` builds the
 case's working memory from saved records on every call and writes nothing, so it can always be
@@ -465,7 +472,7 @@ or an open cancel request. The usual times come from aggregates of Talabetak's S
 export in `coordination/usual_times.json`; the label never shows those numbers. They are
 starting values. Tests: `tests/integration/test_case_file.py`, `tests/unit/test_time_labels.py`.
 
-### Tools and gates for the reworked agent (step 3, 2026-11-29; not used yet)
+### Tools and gates for the reworked agent (step 3, 2026-11-29)
 
 `wasel_core.coordination.case_agent.tools` lists 15 tools for the model's built-in tool
 calling (look up: `read_order`, `read_earlier_cases`, `read_conversation`, `open_skill`,
@@ -494,7 +501,7 @@ word for word.
 allows 30 minutes, "morning" ends at noon, "in an hour" counts from when it was said. There is
 no general calculator. Tests: `tests/unit/test_case_agent_gates.py`.
 
-### One wake of the reworked agent (step 3, 2026-11-29; not used yet)
+### One wake of the reworked agent (step 3, 2026-11-29)
 
 `case_agent.wake.CaseWake.run(case, reason)` runs one wake against a model port (`CaseModel`,
 tested offline with a scripted model only). Each step is one model call that may make several
@@ -522,7 +529,7 @@ the branch on a driver's step (so a silent driver's branch can be asked where th
 A manager's question or task is not a decision: the plan stays waiting. Tests:
 `tests/integration/test_case_agent_wake.py`.
 
-### Instructions for the reworked agent (step 4, 2026-11-29; awaiting the owner's reading)
+### Instructions for the reworked agent (step 4, 2026-11-29)
 
 `case_agent/instructions/charter.md` is the always-on part: purpose, the owner's 11 goals with
 their reasons, the people, the limits code holds, how the agent works and writes, and five
@@ -535,7 +542,7 @@ typical durations, no capital-letter commands and no assumed gender; a test chec
 without their own guide (for example Change Address or Wrong Item) get `reasons/other.md`. Tests:
 `tests/unit/test_case_agent_instructions.py`.
 
-### Live model for the reworked agent (step 5, 2026-11-29; offline tests only)
+### Live model for the reworked agent (step 5, 2026-11-29)
 
 `wasel_runtime.case_agent_model.LiveCaseModel(settings)` is the `CaseModel` port on OpenRouter
 with built-in tool calling, at high reasoning effort. It uses the investigator's settings
@@ -551,7 +558,7 @@ it found that `read_order` gave only the steps, so `CaseWake(read_details=...)` 
 order's current and first-submitted details to it. Tests: `tests/unit/test_case_agent_model.py`
 (mocked HTTP).
 
-### Checks before each message (step 6, 2026-11-29; offline tests only)
+### Checks before each message (step 6, 2026-11-29)
 
 Before any `send_message`, `report_plan` or `update_manager` runs, and after the gates:
 

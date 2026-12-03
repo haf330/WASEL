@@ -27,7 +27,7 @@ uv sync --locked
 uv run pytest -q
 ```
 
-About 3,500 tests run with scripted model answers. Allow up to an hour: the full run took
+About 3,700 tests run with scripted model answers. Allow up to an hour: the full run took
 50 minutes on a Windows laptop (2026-11-30). To check one area, pass its test file, e.g.
 `uv run pytest -q tests/integration/test_case_agent_boundaries.py`.
 
@@ -143,7 +143,8 @@ account, and the shop refused it. Background orders use September 2026 company d
 amounts to collect, delay and cancel reasons, and how often each step leads to the next.
 Only totals and shares were used. Their timing is faster than the real one.
 
-On the hosted service, sign in with the shared test account:
+On the hosted service (`https://wasel-demo.denmarkeast.cloudapp.azure.com/operations/playground`,
+running `production` `fc6d715` / `release-2026-12-03`), sign in with the shared test account:
 
 - Name: `grader`
 - Password: `wasel-playground-2026`
