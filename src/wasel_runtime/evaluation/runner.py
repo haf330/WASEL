@@ -23,6 +23,8 @@ from wasel_runtime.evaluation.session import StorySession
 
 STORIES = Path(str(resources.files("wasel_runtime.evaluation") / "stories"))
 QUICK = STORIES / "quick_set.json"
+# The release gate's ability of each sealed story, kept beside them (not a story).
+ABILITIES = Path("abilities.json")
 HELD_OUT = Path(str(resources.files("wasel_runtime.evaluation") / "held_out.json"))
 
 
@@ -58,7 +60,7 @@ def load_stories(names: str = "all", folder: Path = STORIES) -> list[dict]:
     stories = {
         path.stem: json.loads(path.read_text(encoding="utf-8"))
         for path in sorted(folder.glob("*.json"))
-        if path.name != QUICK.name
+        if path.name not in (QUICK.name, ABILITIES.name)
     }
     if names == "all":
         return list(stories.values())

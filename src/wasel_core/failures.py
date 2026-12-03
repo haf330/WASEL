@@ -580,7 +580,11 @@ RAW: dict[tuple[Source, str], str] = {
 
 
 # Exception classes that are internal signals, not failures.
-NOT_FAILURES = {"_Held": "a reply held before any model call (routing control flow)"}
+NOT_FAILURES = {
+    "_Held": "a reply held before any model call (routing control flow)",
+    "ReleaseError": "the release command refusing to score (a missing file, a changed judge); "
+    "a development tool, never raised by the service",
+}
 
 
 # The same transport codes, raised by a map-service call rather than a model call (tracing 2c).

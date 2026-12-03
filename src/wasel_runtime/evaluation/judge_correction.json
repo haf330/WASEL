@@ -1,0 +1,6 @@
+{
+ "points": 15,
+ "identity": {"questions_version": "2026-12-03-r3", "prompt_sha256": "1377c5ebc25d4def", "model": "anthropic/claude-sonnet-5.5"},
+ "source": "owner-set 2026-12-03 after question 7 was clarified (EV24); measured 20 on sheet r2, not yet re-measured on r3",
+ "measured": null
+}
