@@ -1386,6 +1386,31 @@ def test_buttons_await_a_tap_and_refusals_are_explained(company_service, tmp_pat
     assert tap["badges"]["Shop owner"] == "1 new"
 
 
+def test_a_reply_in_the_same_clock_tick_shows_after_the_message(company_service):
+    """Moustafa, 2026-12-03: on Windows a typed message and WASEL's instant reply can share a
+    timestamp; the reply showed first, so the chat looked unanswered and took no turn."""
+    from uuid import uuid4
+
+    from wasel_core.domain.messaging import MessageRecipient, TextMessage
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    tick = chat.channel.clock()
+    chat.channel.clock = lambda: tick
+    chat.typed(shop.owner, "[menu: order]")
+    chat.channel.save_sent(
+        f"local:{uuid4()}",
+        TextMessage(
+            message_reference=uuid4(),
+            recipient=MessageRecipient(channel="whatsapp", recipient_reference=shop.owner),
+            text="You have a draft order saved. Open one, or start a new order?",
+        ),
+    )
+    shown = chat.conversation(shop.owner)
+    assert [m["who"] for m in shown] == ["person", "wasel"]
+    assert shown[0]["at"] == shown[1]["at"]
+
+
 def test_completed_chapter_keeps_its_original_result_when_reopened(company_service, tmp_path):
     from copy import deepcopy
 

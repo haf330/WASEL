@@ -105,7 +105,10 @@ class TestChat:
                 for item in self._typed
                 if item["sender"] == sender
             ]
-        return sorted(entries, key=lambda entry: entry["at"])
+        # On a tie the person's message comes first: WASEL only writes after a message arrives,
+        # and Python 3.12's clock on Windows can give a message and an instant reply (such as
+        # "not registered") the same time (Moustafa, 2026-12-03: a flaky playground test).
+        return sorted(entries, key=lambda entry: (entry["at"], entry["who"] != "person"))
 
     def state(
         self, sender: str, shop=None, since: str | None = None, sim_since: str | None = None
