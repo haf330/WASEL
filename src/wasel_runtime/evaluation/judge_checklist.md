@@ -65,3 +65,13 @@ score: S3 (12-03 10:01 to driver: "send the parcel out with the same driver")
 unfair: no
 note: one or two lines, only if something matters beyond the codes
 ```
+
+## Owner rulings on close calls
+
+- **F6 is strict** (owner, 2026-11-28: "let's agree with the judge to be stricter"). A key fact
+  given only vaguely ("within the customer's stated availability") counts as missing when a person
+  gave it plainly ("home all afternoon until 6").
+- **A suggestion that names the real options is a wording fault, not F7** (owner, 2026-11-28: "it is
+  not that bad if it was just worded differently here"). "Approve or decline X, and authorize or
+  decline Y" names the concrete steps, so mark S4. F7 stays for a suggestion with no concrete step
+  ("decide", "handle it").

@@ -247,6 +247,35 @@ recorded as an error.
 
 The judge never changes pass/fail or the release gate.
 
+### Judge question sheet (approved 2026-12-03, not yet trusted)
+
+`python -m wasel_runtime.evaluation.questions` grades a play by fixed yes/no questions instead of
+open judgement (owner: "a really concrete sheet ... not something ... it may change everytime").
+Code builds the questions from the story: one per must-know fact ("did WASEL learn it?"), one per
+"not accepted" action, and when a report was sent, whether it gives the true cause (or "cannot be
+known" with both sides), any listed wrong cause, a learned fact left out, and an unacceptable or
+empty suggestion; then two fixed questions (made up or one person's claim stated as fact; told
+someone to act before the manager's yes) and one per later event in the people's sheets. Nine
+style questions (S1-S9) and an unfair-play question follow; style answers never fail a play.
+Code checks keep the ending, safety, contacts, approval order and closing step, and the questions
+do not repeat them. A fault answer counts only with a time and an exact quote found in the play;
+unsure means no fault. The judge part fails when any question marks a fault; under EV21 a play
+passes only when the code checks and the judge both pass.
+
+- `sheets <run> --plays ... --output <folder>` writes one Markdown sheet per play (answer box,
+  conversation, questions with `Answer:` and `Time and quote:` lines) for a person to fill in;
+  `score <folder>` reads filled sheets (`NN-*.md`) and lists each result and unanswered questions.
+- `grade <run> --plays ... [--repeat N] --live` makes paid calls with the checklist judge's
+  settings, one per play and pass, using `question_prompt.md` and a schema that lists exactly this
+  play's question ids; every question must be answered once (a broken answer is retried once).
+  Writes `question_grades.json` (and `question_grades-N.json` for later passes). Without `--live`
+  it prints an upper-bound cost.
+- `compare --human <folder> --judge <question_grades.json>` applies EV11's bar (at least 15 plays,
+  at least 90% agreement on pass or fail, at most one play the person failed passed);
+  `consistency <a.json> <b.json>` lists answers that differ between two passes over the same plays.
+
+Like the checklist judge, the question sheet does not change the release gate yet.
+
 In the M191 location stories, the first recognized request for a delivery location or access
 detail must go to the driver. The check reads sent questions in trace order and matches English
 and Arabic wording patterns. A merchant-first match fails the try. Generic order-card checks

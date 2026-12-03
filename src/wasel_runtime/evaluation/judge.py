@@ -42,7 +42,7 @@ from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
 
 HERE = Path(__file__).resolve().parent
-CHECKLIST_VERSION = "2026-11-28-approved"
+CHECKLIST_VERSION = "2026-12-03-with-owner-rulings"
 CHECKLIST = (HERE / "judge_checklist.md").read_text(encoding="utf-8")
 SYSTEM_PROMPT = (HERE / "judge_prompt.md").read_text(encoding="utf-8") + "\n\n" + CHECKLIST
 

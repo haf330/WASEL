@@ -208,6 +208,19 @@ uv run python -m wasel_runtime.evaluation.judge grade data/evaluation/<run> --li
 uv run python -m wasel_runtime.evaluation.judge compare --human human.md --judge judge_grades.json
 ```
 
+The judge question sheet (owner, 2026-12-03) replaces open judgement with fixed yes/no questions
+that code builds from each story (must-know facts, not-accepted actions, true and wrong causes,
+unacceptable suggestions, later events). A person and the judge answer the same sheet. `sheets`,
+`score`, `compare`, `consistency` and `grade` without `--live` are free:
+
+```sh
+uv run python -m wasel_runtime.evaluation.questions sheets <run> --plays a/try-1,b/try-1 --output <folder>
+uv run python -m wasel_runtime.evaluation.questions score <folder>
+uv run python -m wasel_runtime.evaluation.questions grade <run> --plays a/try-1,b/try-1 --repeat 2 --live
+uv run python -m wasel_runtime.evaluation.questions compare --human <folder> --judge <run>/question_grades.json
+uv run python -m wasel_runtime.evaluation.questions consistency <run>/question_grades.json <run>/question_grades-2.json
+```
+
 The fairness check reads one played person at a time against their sheet and marks a play
 unfair (replay it, do not count it) when a person made up a fact, held back what the sheet gives,
 broke their behaviour or went silent. It is informational too; `list` and `check` without `--live`
