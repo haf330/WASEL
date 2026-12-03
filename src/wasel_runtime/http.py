@@ -33,11 +33,14 @@ answers Meta's webhook at `GET/POST /whatsapp/webhook`, checked by Meta's signat
 of the channel secret. See `wasel_runtime.whatsapp`.
 """
 
+import asyncio
 import hmac
 import ipaddress
+import json
 import logging
 import secrets
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -59,6 +62,7 @@ from wasel_runtime import (
     access,
     case_actions,
     case_pages,
+    grader_keys,
     insights_page,
     operations_pulse,
     page_style,
@@ -227,10 +231,24 @@ def _add_sign_in(app, service, sessions, token) -> None:
             return RedirectResponse("/sign-in?" + query, status_code=303)
         viewer = access.Viewer(name=name, role=role)
         if role == access.GRADER:
-            leased = await run_in_threadpool(playground.lease, service, name)
+            keys = service.grader_keys
+            if keys is None:
+                leased = await run_in_threadpool(playground.lease, service, name)
+                identifier = None
+            else:
+                prior = sessions.read(request.cookies.get(access.COOKIE))
+                if prior is not None and prior.role == access.GRADER:
+                    keys.end(prior.model_lease)
+                assigned = await run_in_threadpool(
+                    keys.allocate, lambda used: playground.lease(service, name, exclude=used)
+                )
+                if assigned is None:
+                    query = urlencode({"error": "All practice shops are in use. Try again later."})
+                    return RedirectResponse("/sign-in?" + query, status_code=303)
+                identifier, leased = assigned
             if leased is not None:
                 shop, since, sim_since = leased
-                viewer = access.Viewer(name, role, shop=shop, since=since, sim_since=sim_since)
+                viewer = access.Viewer(name, role, shop, since, sim_since, identifier)
         response = RedirectResponse(_next_page(form.get("next"), viewer), status_code=303)
         response.set_cookie(
             access.COOKIE,
@@ -245,6 +263,9 @@ def _add_sign_in(app, service, sessions, token) -> None:
     @app.post("/sign-out")
     async def sign_out(request: Request):
         _same_origin(request)
+        viewer = sessions.read(request.cookies.get(access.COOKIE))
+        if viewer is not None and service.grader_keys is not None:
+            service.grader_keys.end(viewer.model_lease)
         response = RedirectResponse("/sign-in", status_code=303)
         response.delete_cookie(access.COOKIE)
         return response
@@ -287,6 +308,10 @@ def create_app(
         else:
             _public_host(request, sessions)
             viewer = sessions.read(request.cookies.get(access.COOKIE))
+            if viewer is not None and not viewer.staff and service.grader_keys is not None:
+                lease = service.grader_keys.lease(viewer.model_lease)
+                if lease is None or lease.shop != viewer.shop:
+                    viewer = None
             if viewer is None:
                 wants_page = "text/html" in request.headers.get("accept", "")
                 if request.method == "GET" and wants_page:
@@ -311,13 +336,35 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app):
+        async def refresh_model():
+            from wasel_runtime.model_readiness import INTERVAL_SECONDS
+
+            while True:
+                await run_in_threadpool(service.model_readiness.refresh)
+                await asyncio.sleep(INTERVAL_SECONDS)
+
+        async def expire_grader_keys():
+            while True:
+                service.grader_keys.sweep()
+                await asyncio.sleep(5)
+
         if manage:
             service.start()
-        if frinzo is not None:
-            await run_in_threadpool(frinzo.handle_saved, service)  # finish what was received
+        tasks = []
         try:
+            if service.model_readiness is not None:
+                tasks.append(asyncio.create_task(refresh_model()))
+            if service.grader_keys is not None:
+                tasks.append(asyncio.create_task(expire_grader_keys()))
+            if frinzo is not None:
+                await run_in_threadpool(frinzo.handle_saved, service)  # finish what was received
             yield
         finally:
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
             if manage:
                 service.stop()
 
@@ -327,6 +374,8 @@ def create_app(
     # serializes turns itself (D2).
     @app.post("/channel/events", dependencies=[Depends(allowed)])
     def receive(event: ChannelEvent) -> dict:
+        if event.message_id.startswith(grader_keys.PREFIX):
+            raise HTTPException(status_code=422, detail="Invalid message ID.")
         return {"route": deliver(service, event).route}
 
     @app.get("/channel/sent", dependencies=[Depends(allowed)])
@@ -343,6 +392,8 @@ def create_app(
         unhealthy = any(
             status[key] is not None for key in ("worker_error", "timer_error", "coordination_error")
         )
+        if service.model_readiness is not None and status["openrouter"] != "ready":
+            unhealthy = True
         if manage and (
             not status["worker_running"]
             or not status["draft_timer_running"]
@@ -819,6 +870,7 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
     if channel is None:
         raise ValueError("The test chat needs the local channel.")
     chat = TestChat(service, channel)
+    keys = service.grader_keys
     Seen = Annotated[access.Viewer, Depends(local_only)]
     grader_controls = {"run_now", "advance"}  # plus "scenario", the page's one-click stories
     fresh: dict[str, tuple[str, str]] = {}  # staff and local runs: shop -> where "Start fresh" was
@@ -888,7 +940,42 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
             base_style=BASE_STYLE,
             coordination=service.coordinator is not None,
             since=since,
+            model_key=(keys.status(viewer.model_lease) if keys and not viewer.staff else None),
         )
+
+    @app.post("/operations/playground/model-key", dependencies=[Depends(posted)])
+    async def playground_model_key(request: Request, viewer: Seen):
+        if keys is None or viewer.staff or not viewer.model_lease:
+            raise HTTPException(status_code=403, detail="Open the grader Playground to use a key.")
+        raw = await request.body()
+        if len(raw) > 512:
+            raise HTTPException(status_code=422, detail="Paste an OpenRouter API key.")
+        try:
+            body = json.loads(raw)
+        except (ValueError, UnicodeError):
+            body = None
+        key = body.get("key") if isinstance(body, dict) else None
+        if (
+            not isinstance(body, dict)
+            or "key" not in body
+            or (key is not None and not isinstance(key, str))
+        ):
+            raise HTTPException(status_code=422, detail="Paste an OpenRouter API key.")
+        if key is not None:
+            key = key.strip()
+            if not grader_keys.KEY_FORMAT.fullmatch(key):
+                raise HTTPException(status_code=422, detail="Paste an OpenRouter API key.")
+            status = await run_in_threadpool(service.model_readiness.probe, key)
+            if status != "ready":
+                message = {
+                    "key_rejected": "OpenRouter rejected this key. Check it or create a new one.",
+                    "credits_needed": "This key has run out of credit. "
+                    "Check your OpenRouter balance and key limit.",
+                }.get(status, "The model could not answer right now. Please try again.")
+                raise HTTPException(status_code=422, detail=message)
+        if not keys.set_key(viewer.model_lease, key):
+            raise HTTPException(status_code=401, detail="Your session ended. Sign in again.")
+        return JSONResponse({"personal": key is not None}, headers={"Cache-Control": "no-store"})
 
     @app.get("/test-chat/state")
     def test_chat_state(viewer: Seen, sender: str, shop: str | None = None) -> dict:
@@ -907,16 +994,35 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
             or event.kind not in ("text", "tap", "menu")
         ):
             raise HTTPException(status_code=403, detail="That person is not in your shop.")
+        if event.message_id.startswith(grader_keys.PREFIX):
+            raise HTTPException(status_code=422, detail="Invalid message ID.")
         if event.kind in ("text", "tap"):
             chat.typed(event.sender, event.text or f"[{event.choice}]", event.message_id)
         elif event.kind == "menu":
             chat.typed(event.sender, f"[menu: {event.menu}]", event.message_id)
+        if keys is not None and viewer.model_lease and not viewer.staff:
+            incoming = replace(
+                event.incoming(),
+                dedupe_key=f"{grader_keys.PREFIX}{viewer.model_lease}:{event.message_id}",
+            )
+            return {"route": service.receive(incoming).route}
         return {"route": deliver(service, event).route}
 
     @app.post("/test-chat/control", dependencies=[Depends(posted)])
     def test_chat_control(viewer: Seen, body: dict, shop: str | None = None) -> dict:
         found, *_ = scope(viewer, shop)
         action = str(body.get("action", ""))
+
+        def start_story(name, story=None):
+            if keys is not None and viewer.model_lease and not viewer.staff:
+                with keys.scope(viewer.model_lease) as active:
+                    if not active:
+                        raise HTTPException(
+                            status_code=401, detail="Your session ended. Sign in again."
+                        )
+                    return playground.scenario(chat, found, name, story)
+            return playground.scenario(chat, found, name, story)
+
         try:
             if found is None:
                 return {"result": chat.control(action, body)}
@@ -927,9 +1033,9 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
                     raise ValueError("\n".join(problems))
                 if action == "own_check":
                     return {"own": own}
-                return playground.scenario(chat, found, "own", own["start"]) | {"own": own}
+                return start_story("own", own["start"]) | {"own": own}
             if action == "scenario":
-                return playground.scenario(chat, found, str(body.get("name", "")))
+                return start_story(str(body.get("name", "")))
             if action == "delivered":
                 return playground.mark_delivered(chat, found, str(body.get("number", ""))[:200])
             if action not in grader_controls:
@@ -951,13 +1057,23 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
                 service.clock().isoformat(),
             )
             return {"shop": found.merchant_id}
-        leased = playground.lease(service, viewer.name)
+        if keys is None:
+            leased = playground.lease(service, viewer.name)
+            identifier = None
+        else:
+            assigned = keys.allocate(
+                lambda used: playground.lease(service, viewer.name, exclude=used),
+                viewer.model_lease,
+            )
+            if assigned is None:
+                raise HTTPException(
+                    status_code=409, detail="No other practice shop is free right now."
+                )
+            identifier, leased = assigned
         if leased is None:
             raise HTTPException(status_code=422, detail="No playground shop is set up.")
         new_shop, since, sim_since = leased
-        renewed = access.Viewer(
-            viewer.name, viewer.role, shop=new_shop, since=since, sim_since=sim_since
-        )
+        renewed = access.Viewer(viewer.name, viewer.role, new_shop, since, sim_since, identifier)
         response = JSONResponse({"shop": new_shop})
         response.set_cookie(
             access.COOKIE,

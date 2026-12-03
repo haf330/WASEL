@@ -315,6 +315,9 @@ class CaseCoordinator:
         self.holding = getattr(messaging, "is_holding", None)
         self.agent = agent_factory(self.messenger)
         self.router = router
+        self.allow_reply_case = None
+        self.reply_scoped = lambda: False
+        self.model_scope = None
         self.max_workers = max_workers
         self._wake_pool = ThreadPoolExecutor(
             max_workers=max_workers, thread_name_prefix="wasel-coord"
@@ -774,11 +777,14 @@ class CaseCoordinator:
             if not created:
                 return ReceiveResult("duplicate"), ()
             open_cases = self.store.open_cases_for_thread(thread.thread_id)
+            if self.allow_reply_case is not None:
+                open_cases = tuple(case for case in open_cases if self.allow_reply_case(case))
             if not open_cases:
                 # A late reply stays on the thread and wakes nothing.
                 return ReceiveResult("no_open_case"), ()
             open_cases = tuple(self._handling_case(case) for case in open_cases)
-            pending = self.store.pending_hold(thread.thread_id)
+            holds = self._eligible_reply_holds(thread, open_cases)
+            pending = holds[0] if holds else None
             anchors = await self._router_anchors(thread, open_cases, released_references)
             signalled = (
                 None
@@ -915,7 +921,7 @@ class CaseCoordinator:
         """Code-only attribution before any model (M117): a tap, a reply to one of our
         messages, or the one case waiting for this person's answer. None means go on."""
         if message.choice is not None and pending is not None:
-            held, candidate_ids = self._tapped_hold(thread, message)
+            held, candidate_ids = self._tapped_hold(thread, message, open_cases)
             if message.choice == OTHER_CHOICE:
                 await self._ask_which_order(thread, message, open_cases, offer_choices=False)
                 return ReceiveResult("which_order"), ()
@@ -956,11 +962,18 @@ class CaseCoordinator:
                 return self._attach_one(waiting[0], thread, message, now)
         return None
 
-    def _tapped_hold(self, thread, message):
+    def _eligible_reply_holds(self, thread, open_cases):
+        holds = self.store.pending_holds(thread.thread_id)
+        if not self.reply_scoped():
+            return holds
+        eligible = {case.case_id for case in open_cases}
+        return tuple(hold for hold in holds if set(hold[1]) <= eligible)
+
+    def _tapped_hold(self, thread, message, open_cases):
         """The saved reply a tap answers: the one whose "which order?" question the tap points
         at, else the newest. Each saved reply got its own question, and a person answers the
         latest one they see; the oldest could pair a tap with words it was never about."""
-        holds = self.store.pending_holds(thread.thread_id)
+        holds = self._eligible_reply_holds(thread, open_cases)
         if message.reply_to is not None:
             for ours in self.store.thread_messages(thread.thread_id):
                 if (
@@ -1496,6 +1509,13 @@ class CaseCoordinator:
     async def _wake(self, case, reason, marker: CaseDeadline) -> None:
         if not self._can_wake(case):
             return
+        if self.model_scope is not None:
+            with self.model_scope(case):
+                await self._wake_in_scope(case, reason, marker)
+            return
+        await self._wake_in_scope(case, reason, marker)
+
+    async def _wake_in_scope(self, case, reason, marker: CaseDeadline) -> None:
         # Tracing 2d: the agent's turn on a case; inside a deadline or message it is a child.
         with tracing.step(
             "case_wake",

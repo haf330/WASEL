@@ -2496,3 +2496,136 @@ def test_every_story_has_a_story_card():
     for key in keys:
         details = playground_stories.DETAILS[key]
         assert details["good"] and playground.SCENARIOS[key]["next"] in details["knows"]
+
+
+def test_pasted_model_keys_stay_with_queued_grader_turns_and_health_uses_the_server_key(hosted):
+    from types import SimpleNamespace
+
+    import httpx
+
+    from wasel_runtime.grader_keys import GraderKeys, model_key
+    from wasel_runtime.model_readiness import ModelReadiness
+
+    service, _ = hosted
+    model = service.endpoint
+    server_key = "sk-or-v1-" + "s" * 24
+    first_key = "sk-or-v1-" + "a" * 24
+    second_key = "sk-or-v1-" + "b" * 24
+    invalid_key = "sk-or-v1-" + "x" * 24
+    checked = []
+    allowed = {first_key, second_key}
+    route = ("fixture-model", "fixture-provider")
+
+    def openrouter(request):
+        key = request.headers["authorization"].removeprefix("Bearer ")
+        checked.append(key)
+        if key not in allowed:
+            return httpx.Response(401, json={"error": {"code": 401}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    readiness = ModelReadiness(
+        SimpleNamespace(
+            key=server_key,
+            readiness_route=route,
+            route_names={route: "Fixture"},
+            token_parameters={route: "max_tokens"},
+        ),
+        transport=httpx.MockTransport(openrouter),
+    )
+    keys = GraderKeys(3600, service.database, service.company.state.draft_for_order)
+    service.configure_grader_keys(keys, readiness)
+    app = create_app(
+        service, secret=SECRET, channel=service.messaging, manage=False, test_chat=True, environ=ENV
+    )
+    first, second = [TestClient(app, base_url=f"https://{HOST}") for _ in range(2)]
+    signer = access.Sessions(service.settings.service.sign_in, ENV)
+    views, headers = [], []
+    for client, key in ((first, first_key), (second, second_key)):
+        assert _sign_in(client, "grader", GRADER_PASSWORD).status_code == 303
+        page = client.get("/operations/playground")
+        assert "it's gone ;)" in page.text
+        assert key not in page.text
+        view = signer.read(client.cookies[access.COOKIE])
+        views.append(view)
+        headers.append({"X-Wasel-Token": _token(page)})
+        assert client.post(
+            "/operations/playground/model-key", json={"key": key}, headers=headers[-1]
+        ).json() == {"personal": True}
+        assert key not in client.cookies[access.COOKIE]
+        assert key not in client.get("/operations/playground").text
+
+    assert views[0].shop != views[1].shop
+    error = first.post(
+        "/operations/playground/model-key", json={"key": invalid_key}, headers=headers[0]
+    )
+    assert error.status_code == 422 and invalid_key not in error.text
+
+    observed = []
+    generate = model.generate
+
+    def record(*args, **kwargs):
+        observed.append(model_key(server_key))
+        return generate(*args, **kwargs)
+
+    model.generate = record
+    for client, view, header in zip((first, second), views, headers, strict=True):
+        sender = playground.shop(service, view.shop).owner
+        assert client.post(
+            "/test-chat/event",
+            json={"sender": sender, "message_id": "shared-id", "kind": "menu", "menu": "order"},
+            headers=header,
+        ).is_success
+        assert (
+            client.post(
+                "/test-chat/event",
+                json={"sender": sender, "message_id": "same-turn", "kind": "text", "text": "Hello"},
+                headers=header,
+            ).json()["route"]
+            == "held"
+        )
+    # Flush in the runtime, outside both HTTP requests.
+    service.runtime.run_bursts(force=True)
+    assert set(observed) == {first_key, second_key}
+
+    old_shop = playground.shop(service, views[0].shop)
+    assert (
+        first.post(
+            "/test-chat/event",
+            json={"sender": old_shop.owner, "message_id": "queued", "kind": "text", "text": "Wait"},
+            headers=headers[0],
+        ).json()["route"]
+        == "held"
+    )
+    old_cookie = first.cookies[access.COOKIE]
+    assert first.post("/sign-out", follow_redirects=False).status_code == 303
+    assert keys.key(views[0].model_lease, server_key) is None
+    calls = len(observed)
+    service.runtime.run_bursts(force=True)
+    assert len(observed) == calls
+    first.cookies.set(access.COOKIE, old_cookie)
+    assert first.get("/operations/playground").status_code == 401
+    assert keys.key(views[1].model_lease, server_key) == second_key
+    assert second.get("/health").status_code == 503
+    readiness.refresh()
+    assert second.get("/health").json()["openrouter"] == "key_rejected"
+    assert second.get("/health").status_code == 503
+    assert server_key not in second.get("/health").text
+    assert "OpenRouter model" in second.get("/operations/health").text
+
+    # A case belongs to the lease that staged the order, including after a process restart.
+    case = SimpleNamespace(merchant_id=views[1].shop, company_order_number="practice-order")
+    with keys.scope(views[1].model_lease):
+        keys.bind_order(case.merchant_id, case.company_order_number)
+        assert keys.allow_case(case)
+    with keys.case_scope(case):
+        assert model_key(server_key) == second_key
+    restarted = GraderKeys(3600, service.database, service.company.state.draft_for_order)
+    with restarted.case_scope(case):
+        assert model_key(server_key) is None
+
+    allowed.add(server_key)
+    readiness.refresh()
+    assert second.get("/health").status_code == 200
+    assert checked == [first_key, second_key, invalid_key, server_key, server_key]
+    database = service.settings.application_database.read_bytes()
+    assert first_key.encode() not in database and second_key.encode() not in database

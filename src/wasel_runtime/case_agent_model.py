@@ -37,6 +37,7 @@ from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel, next_route_may_help
 from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
+from wasel_runtime.grader_keys import model_key
 
 CASE_AGENT_EFFORT = "high"
 
@@ -168,8 +169,8 @@ class LiveCaseModel:
                 self.cost += Decimal(event["reported_cost_usd"])
 
     async def step(self, messages, tools) -> ModelTurn:
-        key = os.environ.get("OPENROUTER_API_KEY")
-        if not key:
+        key = os.environ.get("OPENROUTER_API_KEY", "")
+        if not model_key(key):
             raise DependencyFailure("missing_credentials")
         context = EvaluationContext(self.limits, self.allowance)
         self.last_context = context
@@ -269,6 +270,7 @@ def live_case_coordinator(
     on_model: Callable[[str], None] | None = None,
     reader: bool = True,
     baseline: str | None = None,
+    allow_missing_key: bool = False,
 ) -> CaseAgentCoordinator:
     """Today's coordinator and reply router with the case agent plugged in (story plays).
 
@@ -277,7 +279,7 @@ def live_case_coordinator(
     settings = load_geo_settings(settings_path)
     if settings.pricing_checked_at is None or not settings.provider_terms_checked:
         raise ValueError("coordination model pricing and provider terms must be verified")
-    if not os.environ.get("OPENROUTER_API_KEY"):
+    if not allow_missing_key and not os.environ.get("OPENROUTER_API_KEY"):
         raise ValueError("missing_credentials: OPENROUTER_API_KEY required")
     ledger = UsageLedger(settings.usage_ledger, settings.total_usage_usd)
     router_settings = settings.model_copy(

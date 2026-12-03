@@ -51,6 +51,7 @@ class Viewer:
     shop: str | None = None
     since: str | None = None  # when the shop was given to this session (ISO wall time)
     sim_since: str | None = None  # the same moment on the simulator's clock
+    model_lease: str | None = None  # identifier only, never the key
 
     @property
     def staff(self) -> bool:
@@ -132,6 +133,7 @@ class Sessions:
             "s": viewer.shop,
             "t": viewer.since,
             "u": viewer.sim_since,
+            "k": viewer.model_lease,
             "e": int(time.time()) + 3600 * self.settings.session_hours,
         }
         # No "=" padding, so the cookie value needs no quoting.
@@ -159,6 +161,7 @@ class Sessions:
             shop=body.get("s"),
             since=body.get("t"),
             sim_since=body.get("u"),
+            model_lease=body.get("k"),
         )
 
     def _sign(self, data: bytes) -> str:

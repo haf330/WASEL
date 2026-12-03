@@ -27,6 +27,7 @@ from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.openrouter import OpenRouterModel, next_route_may_help
 from wasel_runtime.geography.settings import GeoSettings, load_geo_settings
 from wasel_runtime.geography.usage import UsageLedger
+from wasel_runtime.grader_keys import model_key
 
 # Span router cap: about three times the largest output seen in M123 (299 tokens).
 ROUTER_MAX_OUTPUT_TOKENS = 900
@@ -79,8 +80,8 @@ class LiveCoordinationModel:
         return selected
 
     async def complete(self, messages: list[dict], context: EvaluationContext) -> str:
-        key = os.environ.get("OPENROUTER_API_KEY")
-        if not key:
+        key = os.environ.get("OPENROUTER_API_KEY", "")
+        if not model_key(key):
             raise DependencyFailure("missing_credentials")
         with tracing.step(f"model_request:{self.schema_name}", layer="model_provider"):
             async with httpx.AsyncClient(
@@ -126,12 +127,13 @@ def live_coordinator(
     clock=None,
     transport: httpx.AsyncBaseTransport | None = None,
     diagnostics=None,
+    allow_missing_key: bool = False,
 ) -> CaseCoordinator:
     """The case investigator on the live model; refuses unverified settings or no key."""
     settings = load_geo_settings(settings_path)
     if settings.pricing_checked_at is None or not settings.provider_terms_checked:
         raise ValueError("coordination model pricing and provider terms must be verified")
-    if not os.environ.get("OPENROUTER_API_KEY"):
+    if not allow_missing_key and not os.environ.get("OPENROUTER_API_KEY"):
         raise ValueError("missing_credentials: OPENROUTER_API_KEY required")
     ledger = UsageLedger(settings.usage_ledger, settings.total_usage_usd)
     report_lock = threading.Lock()

@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     init: true
     environment:
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?Set OPENROUTER_API_KEY in ~/wasel/.env}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       WASEL_CHANNEL_SECRET: ${WASEL_CHANNEL_SECRET:?Set WASEL_CHANNEL_SECRET (16+ chars) in ~/wasel/.env}
       WASEL_SESSION_SECRET: ${WASEL_SESSION_SECRET:?Set WASEL_SESSION_SECRET (32+ chars) in ~/wasel/.env}
       WASEL_STAFF_ACCOUNTS: ${WASEL_STAFF_ACCOUNTS:-}

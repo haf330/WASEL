@@ -31,6 +31,7 @@ and how long it took (`TurnTiming`), so slow replies can be explained. Recording
 import threading
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -256,6 +257,8 @@ class FrontDoor:
         # the person's next message (B2, unchanged).
         self.retries = retries
         self.record_turn = record_turn
+        self.turn_scope = lambda _key: nullcontext(True)
+        self.turn_partition = lambda _key: None
         self.person_locks = person_locks or (
             outbox.person_locks
             if outbox is not None and getattr(outbox, "person_locks", None) is not None
@@ -574,7 +577,12 @@ class FrontDoor:
                 return
             target = self._target(person, messages[0])
             count = 1
-            while count < len(messages) and self._target(person, messages[count]) == target:
+            partition = self.turn_partition(messages[0].dedupe_key)
+            while (
+                count < len(messages)
+                and self.turn_partition(messages[count].dedupe_key) == partition
+                and self._target(person, messages[count]) == target
+            ):
                 count += 1
             group, messages = messages[:count], messages[count:]
             event = Incoming(
@@ -594,6 +602,12 @@ class FrontDoor:
 
     async def _timed(self, person, group, received, event: Incoming) -> Routed:
         """SV38: run one turn and report its wait and duration; the turn is unchanged."""
+        with self.turn_scope(event.dedupe_key) as active:
+            if not active:
+                return Routed("session_expired")
+            return await self._timed_scoped(person, group, received, event)
+
+    async def _timed_scoped(self, person, group, received, event: Incoming) -> Routed:
         if self.record_turn is None:
             return await self._route(event)
         started, began = self.clock(), time.perf_counter()

@@ -192,6 +192,16 @@ class SimulatorState:
             )
             return number
 
+    def draft_for_order(self, merchant: str, number: str) -> str | None:
+        """The draft that created a simulated order, when it came from intake."""
+        with self.transaction() as con:
+            row = con.execute(
+                "SELECT json_extract(request, '$.order.draft_id') FROM orders "
+                "WHERE merchant=? AND number=?",
+                (merchant, number),
+            ).fetchone()
+        return row[0] if row else None
+
     def set_pickup_status(self, number: str, status: str) -> None:
         if status not in PICKUP_STATUSES:
             raise ValueError("unknown synthetic pickup status")

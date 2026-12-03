@@ -9,6 +9,7 @@ from wasel_core import tracing
 from wasel_core.geography.execution import DependencyFailure, EvaluationContext, LimitReached
 from wasel_runtime.geography.http import JsonHTTP
 from wasel_runtime.geography.settings import ModelEndpoint
+from wasel_runtime.grader_keys import model_key
 
 # Failures another provider route cannot fix: our own keys, ledger and input size.
 LOCAL_FAILURES = frozenset({"missing_credentials", "usage_ledger_unavailable", "model_input_limit"})
@@ -168,6 +169,9 @@ class OpenRouterModel:
                             async with asyncio.timeout(
                                 context.remaining(context.limits.model_seconds)
                             ):
+                                key = model_key(self.api_key)
+                                if not key:
+                                    raise DependencyFailure("missing_credentials")
                                 reply = await self.http.request(
                                     "POST",
                                     "https://openrouter.ai/api/v1/chat/completions",
@@ -176,7 +180,7 @@ class OpenRouterModel:
                                     upper_usd=upper,
                                     body=payload,
                                     reported_cost=self._settlement_cost,
-                                    headers={"Authorization": "Bearer " + self.api_key},
+                                    headers={"Authorization": "Bearer " + key},
                                 )
                         except TimeoutError:
                             tracing.fail(try_span, source="dependency", raw="model_timeout")

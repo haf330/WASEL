@@ -65,6 +65,7 @@ def test_service_builds_the_configured_coordinator(name, module, factory, monkey
         settings.service.coordination_model_settings,
         actor_reference=settings.service.coordination_actor,
         clock=clock,
+        allow_missing_key=settings.service.sign_in is not None,
     )
 
 

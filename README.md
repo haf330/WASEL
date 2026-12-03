@@ -24,7 +24,9 @@ and supporting material for all 13 application criteria.
 ## Course graders: the playground
 
 [Sign in to the hosted Playground](https://wasel-demo.denmarkeast.cloudapp.azure.com/sign-in?next=%2Foperations%2Fplayground)
-with the shared grader account. The hosted demo uses its own OpenRouter key.
+with the shared grader account. The hosted demo starts with the team's OpenRouter key. To use
+your own, open **OpenRouter key**, paste it, and select **Check and use key**. Your key stays
+in memory and is cleared at sign-out, session expiry, or server restart.
 
 - Name: `grader`
 - Password: `wasel-playground-2026`

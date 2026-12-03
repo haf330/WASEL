@@ -34,6 +34,7 @@ from wasel_core.intake.semantic import AuditReport, ReviewUnavailable, audit_sch
 from wasel_core.intake.state import TOOL, Proposal
 from wasel_core.intake.tools import decode_proposal
 from wasel_core.memory.database import enable_wal_mode
+from wasel_runtime.grader_keys import model_key
 
 INTAKE = Path(intake_package.__file__).parent
 PROMPT = (INTAKE / "instructions.md").read_text(encoding="utf-8")
@@ -421,7 +422,7 @@ class Endpoint:
         backup=False,
         intake_only=False,
     ):
-        if not self.enabled or not self.key:
+        if not self.enabled or not model_key(self.key):
             raise ValueError(
                 "Live model is disabled or credentials are missing. Restart with --live and an ignored credentials file."
             )
@@ -595,6 +596,9 @@ class Endpoint:
             raise ValueError(
                 f"Conversation context limit reached ({request_bytes} bytes; audit={audit}); no silent truncation. Export and start a new conversation."
             )
+        key = model_key(self.key)
+        if not key:
+            raise TechnicalFailure("Model credentials are unavailable for this turn.")
         phase = "review" if audit else "proposal" if proposal else "reply"
         attempt = self.budget.reserve(model, provider, phase=phase, check_seconds=check_seconds)
         sent = time.perf_counter()
@@ -606,7 +610,7 @@ class Endpoint:
                     "https://openrouter.ai/api/v1/chat/completions",
                     json=body,
                     headers={
-                        "Authorization": "Bearer " + self.key,
+                        "Authorization": "Bearer " + key,
                         "X-OpenRouter-Title": "WASEL local intake experiment",
                     },
                 )

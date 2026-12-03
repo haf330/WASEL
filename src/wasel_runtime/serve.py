@@ -120,8 +120,8 @@ def live_endpoint(settings, credentials_file=None):
         load_credentials_file(credentials_file)
         _load_names(credentials_file, LANGFUSE_NAMES)  # tracing 2h: optional Langfuse keys
         _load_names(credentials_file, GRAFANA_NAMES)  # monitoring: optional Grafana keys
-    key = os.environ.get("OPENROUTER_API_KEY")
-    if not key:
+    key = os.environ.get("OPENROUTER_API_KEY", "")
+    if not key and settings.service.sign_in is None:
         raise ValueError("missing_credentials: OPENROUTER_API_KEY required")
     ledger = UsageLedger.open_or_initialize(settings.order_reservations, None)
     endpoint = Endpoint(
@@ -132,7 +132,7 @@ def live_endpoint(settings, credentials_file=None):
         zero_retention_only=False,  # owner direction 2026-11-17
         last_resort=LAST_RESORT if settings.service.order_model_last_resort else None,
     )
-    endpoint.verify_any()  # SV42: any usable route in the chain, not only the old default
+    endpoint.readiness_route = endpoint.verify_any()  # first usable configured route
     return endpoint
 
 
@@ -163,7 +163,9 @@ def pickup_factory(settings):
         return None
     from wasel_runtime.pickup_conversation import live_conversation
 
-    return lambda coordinator: live_conversation(coordinator, path)
+    return lambda coordinator: live_conversation(
+        coordinator, path, allow_missing_key=settings.service.sign_in is not None
+    )
 
 
 def live_geography(settings, credentials_file=None):
@@ -200,6 +202,7 @@ def coordinator_factory(settings):
         options.coordination_model_settings,
         actor_reference=options.coordination_actor,
         clock=clock,
+        allow_missing_key=options.sign_in is not None,
     )
 
 
@@ -321,6 +324,21 @@ def serve(settings, args) -> int:
             pickup_conversation=pickup_factory(settings),
             coordinator=coordinator_factory(settings),
         )
+        from wasel_runtime.model_readiness import ModelReadiness
+
+        readiness = ModelReadiness(endpoint)
+        service.model_readiness = readiness
+        if settings.service.sign_in is not None and frinzo is None and not use_whatsapp:
+            from wasel_runtime.grader_keys import GraderKeys
+
+            service.configure_grader_keys(
+                GraderKeys(
+                    settings.service.sign_in.session_hours * 3600,
+                    service.database,
+                    service.company.state.draft_for_order,
+                ),
+                readiness,
+            )
         # GA1: the hosted playground (sign-in on, simulator mode) serves the test chat itself.
         test_chat = getattr(args, "test_chat", False) or settings.service.sign_in is not None
         app = create_app(

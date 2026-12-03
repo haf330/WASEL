@@ -47,7 +47,7 @@ from wasel_core.memory.topics import SQLiteTopicMemory
 from wasel_core.pickup.coordinator import PickupCoordinator
 from wasel_core.reconciliation import OrderReconciler
 from wasel_core.submission import OrderSubmitter
-from wasel_runtime import case_actions, controls
+from wasel_runtime import case_actions, controls, grader_keys
 from wasel_runtime.change_jobs import ChangeJobs
 from wasel_runtime.change_task import ChangeHost, ChangeTask
 from wasel_runtime.confirmed_orders import ConfirmedOrders
@@ -181,6 +181,8 @@ class Service:
 
             company = SimulatedCompany(settings)
         self.company, self.endpoint = company, endpoint
+        self.grader_keys = None
+        self.model_readiness = None
         self._geography = geography
         self.frinzo = None  # FZ1: set by `serve` when messages go through Frinzo
         # One clock for everything. The simulator's clock is real time plus its test offset,
@@ -369,6 +371,8 @@ class Service:
     async def _admit(self, person):
         result = await self._account(person)
         if result.context is not None:
+            if self.grader_keys and not self.grader_keys.allow_merchant(result.context.merchant_id):
+                return UNKNOWN_SENDER
             return None
         if self.entry is not None and self.coordinator.store.find_thread(person) is not None:
             # F2: someone coordination has written to (a driver, branch staff, a manager).
@@ -386,9 +390,23 @@ class Service:
             endpoint=self.endpoint,
             database=self.database,
             company=self.company,
-            enqueue=self.jobs.enqueue,
+            enqueue=self._enqueue_order,
             review=self.settings.service.semantic_review,
         )
+
+    def configure_grader_keys(self, keys, readiness) -> None:
+        self.grader_keys, self.model_readiness = keys, readiness
+        self.door.turn_scope = keys.turn
+        self.door.turn_partition = grader_keys.event_scope
+        if self.coordinator is not None:
+            self.coordinator.allow_reply_case = keys.allow_case
+            self.coordinator.reply_scoped = keys.scoped
+            self.coordinator.model_scope = keys.case_scope
+
+    def _enqueue_order(self, key, language="en"):
+        if self.grader_keys is not None:
+            self.grader_keys.bind_draft(key.merchant_id, str(key.draft_id))
+        self.jobs.enqueue(key, language)
 
     def _change_host(self, account, person, *, current, holder):
         """Order changes step 3: the order chat on a copy of the current order."""
@@ -672,6 +690,7 @@ class Service:
         with self._error_lock:
             coordination_error = self.coordination_error
         return {
+            "openrouter": self.model_readiness.status() if self.model_readiness else None,
             "worker_running": bool(self._worker and self._worker.is_alive()),
             "worker_error": type(self.worker_error).__name__ if self.worker_error else None,
             "draft_timer_running": self.runtime.draft_timer_running,

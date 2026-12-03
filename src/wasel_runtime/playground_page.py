@@ -272,6 +272,7 @@ gap:6px 14px;margin:0}
 border:1px solid var(--edge);border-radius:12px;padding:8px 10px;background:var(--paper);
 box-shadow:var(--inset);color:var(--ink);resize:vertical}
 .pg-own-panel .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#pg-api-key{flex:0 1 24rem;min-width:0;padding:.55rem .7rem;font:inherit}
 .pg-own-errors{margin:8px 0 0;padding-left:1.2rem;color:var(--red)}
 .pg-own-errors:empty{display:none}
 @media(max-width:600px){.pg-story-body dl{grid-template-columns:minmax(0,1fr)}
@@ -608,7 +609,14 @@ def _thread(role: str, sender: str | None, n: int, name: str | None) -> str:
 
 
 def render(
-    shop, shops, *, token: str, base_style: str, coordination: bool, since: str | None = None
+    shop,
+    shops,
+    *,
+    token: str,
+    base_style: str,
+    coordination: bool,
+    since: str | None = None,
+    model_key: bool | None = None,
 ) -> str:
     if shop is None:
         return (
@@ -726,6 +734,24 @@ def render(
         if shop.branch_name
         else ""
     )
+    connection = ""
+    if model_key is not None:
+        connection = (
+            "<details class='pg-card pg-own-panel' id='pg-model-key'>"
+            "<summary>OpenRouter key</summary>"
+            "<p>Your key stays in memory only. Sign out or let this session expire and poof, "
+            "it's gone ;)</p>"
+            "<label for='pg-api-key'>OpenRouter API key</label>"
+            "<div class='row'><input id='pg-api-key' type='password' autocomplete='off' "
+            "spellcheck='false' autocapitalize='off' maxlength='130'>"
+            "<button type='button' class='primary' id='pg-save-key'>Check and use key</button>"
+            "<button type='button' id='pg-remove-key'"
+            + ("" if model_key else " hidden")
+            + ">Use demo key</button></div>"
+            "<p id='pg-key-status' role='status'>"
+            + ("Using your OpenRouter key." if model_key else "Using the demo key.")
+            + "</p></details>"
+        )
     return (
         _head("Playground", base_style) + "<div class='pg-head'><div><h1>Playground</h1>"
         f"<p>You run <span class='pg-shop'>{icon('package')}{escape(shop.name)}</span>, an "
@@ -736,7 +762,7 @@ def render(
         "fresh case in English or Arabic.</span></p></div>"
         f"{picker}<span class='pg-score' id='pg-score' aria-live='polite'></span>"
         f"<button type='button' class='pg-tour-open' id='pg-tour-open'>{icon('circle-help')}"
-        f"Take the tour</button></div>{note}"
+        f"Take the tour</button></div>{note}{connection}"
         # While a chapter runs, the picker folds to this line (Moustafa, 2026-12-03).
         "<div class='pg-now' id='pg-now' hidden><span class='pg-now-text' id='pg-now-text'>"
         "</span><button type='button' id='pg-picker-toggle' aria-controls='pg-picker' "
@@ -1789,6 +1815,24 @@ async function post(path, body, retry = true) {
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail
     : "Something went wrong (" + response.status + ").");
   return data;
+}
+if ($("pg-model-key")) {
+  const input = $("pg-api-key"), save = $("pg-save-key"), remove = $("pg-remove-key");
+  const feedback = $("pg-key-status");
+  async function updateKey(key) {
+    input.value = "";
+    input.disabled = save.disabled = remove.disabled = true;
+    feedback.textContent = key === null ? "Switching…" : "Checking your key…";
+    try {
+      const result = await post("/operations/playground/model-key", {key});
+      remove.hidden = !result.personal;
+      feedback.textContent = result.personal ? "Using your OpenRouter key." : "Using the demo key.";
+    } catch (error) { feedback.textContent = error.message; }
+    finally { input.disabled = save.disabled = remove.disabled = false; }
+  }
+  save.addEventListener("click", () => updateKey(input.value));
+  remove.addEventListener("click", () => updateKey(null));
+  input.addEventListener("keydown", event => { if (event.key === "Enter") save.click(); });
 }
 function work(role) { working = {role, at: Date.now(), count: wasel}; paint(); }
 async function act(path, body, message, role) {

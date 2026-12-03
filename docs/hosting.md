@@ -53,6 +53,19 @@ after it. To restore a backup, follow the restore steps in [service.md](service.
 
 Useful checks on the VM: `docker compose -p wasel ps`, `docker compose -p wasel logs --tail 50 wasel`.
 
+## OpenRouter keys and health
+
+The server checks the default `OPENROUTER_API_KEY` with a short model call at startup and every
+two minutes. While the result is pending or the model cannot answer, `/health` returns HTTP 503
+and Service health shows Down. The check reports a status only. A grader's key has no effect
+on the server's health or the release gate.
+
+In **OpenRouter key**, a signed-in grader can check and use their own key for their session.
+WASEL keeps it in server memory. Signing out, session expiry, and restarting the server discard
+it. **Use demo key** removes it immediately. A call already sent to OpenRouter can still finish.
+Queued messages and cases carry an opaque ownership reference, so work from an expired session
+cannot start a new model call on another grader's key or switch to the demo key after a restart.
+
 ## Why one VM, SQLite and one service
 
 These are deliberate choices for a course demo with a handful of graders, not a plan for

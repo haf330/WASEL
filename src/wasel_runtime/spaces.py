@@ -866,6 +866,8 @@ def health(service, *, now=None) -> dict:
         "Coordination": bool(health_.get("coordination_running"))
         and not health_.get("coordination_error"),
     }
+    if health_.get("openrouter") is not None:
+        parts["OpenRouter model"] = health_["openrouter"] == "ready"
     problems = insights.top_problems(day, insights._by_trace(day))
     lines = targets.for_service(service)
     return {

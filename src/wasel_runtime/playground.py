@@ -134,11 +134,11 @@ def shop(service, merchant_id: str | None) -> Shop | None:
     return next((s for s in shops(service) if s.merchant_id == merchant_id), None)
 
 
-def lease(service, name: str) -> tuple[str, str, str] | None:
+def lease(service, name: str, *, exclude=()) -> tuple[str, str, str] | None:
     """Give a grader session the shop used least recently: `(merchant_id, since, sim_since)`,
     the moment on the wall clock (saved messages) and on the simulator's clock (company steps
     and cases)."""
-    found = shops(service)
+    found = [shop for shop in shops(service) if shop.merchant_id not in exclude]
     if not found:
         return None
     # Wall time, like the saved channel's: the simulator clock may have been moved ahead.
@@ -784,6 +784,8 @@ def scenario(chat, shop: Shop, name: str, story: dict | None = None) -> dict:
         action = "delay" if status == "Delayed" else "cancel_rejected"
         key = "reason" if status == "Delayed" else "reply"
         number = chat.company.state.add_portal_order(shop.merchant_id)
+        if chat.service.grader_keys is not None:
+            chat.service.grader_keys.bind_order(shop.merchant_id, number)
         values = {key: story[key], "number": number, "driver": shop.driver_reference}
         done = chat.control(action, values | {"sender": shop.owner})
         return {"result": f"Website order {number} added. " + done, "number": number,
@@ -798,6 +800,8 @@ def scenario(chat, shop: Shop, name: str, story: dict | None = None) -> dict:
     holder = ParcelHolder(kind="person", reference=driver["reference"], display_name=driver["name"])
     company = chat.company
     number = company.state.add_portal_order(shop.merchant_id)
+    if chat.service.grader_keys is not None:
+        chat.service.grader_keys.bind_order(shop.merchant_id, number)
     company.coordination.set_delivery_branch(number, branch["id"])
     company.coordination.set_order_details(number, details)
     steps, where = company.coordination, branch["id"]
