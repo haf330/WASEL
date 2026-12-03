@@ -203,7 +203,8 @@ font-size:12.5px;font-style:italic}
 .pg-footer{display:grid;gap:9px;padding:10px 12px}
 .pg-menu{display:flex;gap:6px;flex-wrap:wrap;align-items:center;
 font-size:13px;color:var(--muted)}
-.pg-menu button{font-size:13px;min-height:32px;box-shadow:none;background:var(--hi)}
+.pg-menu button{font-size:13px;min-height:32px;padding-inline:10px;box-shadow:none;
+background:var(--hi)}
 .pg-compose{display:flex;align-items:flex-end;gap:6px;padding:4px;border:1px solid var(--line);
 border-radius:14px;background:#fff}
 .pg-compose:focus-within{border-color:var(--green);outline:2px solid var(--green-soft)}
@@ -535,7 +536,11 @@ def off(base_style: str) -> str:
 
 def _thread(role: str, sender: str | None, n: int, name: str | None) -> str:
     menu = (
-        "<div class='pg-menu'><span>Company menu:</span>"
+        # One row in a side-by-side chat (Moustafa, 2026-12-03): the group's name and tooltip
+        # say what the visible "Company menu:" label said; a pressed choice still shows as
+        # "Company menu: New order" in the chat.
+        "<div class='pg-menu' role='group' aria-label='Company menu' "
+        "title='The company’s WhatsApp menu'>"
         "<button type='button' data-menu='order'>New order</button>"
         "<button type='button' data-menu='pickup'>Request pickup</button>"
         "<button type='button' data-menu='change'>Change an order</button></div>"

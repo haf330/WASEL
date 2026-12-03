@@ -338,6 +338,9 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
     # In the panel the clock heads it and stays there; it never floats over the card below.
     assert ".pg-side .pg-bar{order:-1;position:sticky;top:0;" in wide and "bottom:0" not in wide
     assert "@container pg (min-width:1100px)" in page and "pg-lower" not in page
+    # The company menu fits one row of a side-by-side chat; its name moved to the group.
+    assert "<div class='pg-menu' role='group' aria-label='Company menu'" in page
+    assert "<span>Company menu:</span>" not in page
 
 
 def test_every_situation_starts_from_a_company_record(company_service):
