@@ -359,12 +359,17 @@ def test_explicit_old_plan_cannot_approve_a_revision_even_if_the_reader_is_wrong
     asyncio.run(exercise())
 
 
-def test_a_bare_order_number_settles_a_held_reply_without_the_router(reports):
+@pytest.mark.parametrize("number_format", ["full", "playground", "playground_in_approval"])
+def test_a_bare_order_number_settles_a_held_reply_without_the_router(reports, number_format):
     async def exercise():
         reports.move_to("0 10:31")
         held = await reports.reply("Yes.")
         asked = len(reports.router.seen)
         second = reports.numbers[1]
+        if number_format != "full":
+            second = "#" + second.rsplit("-", 1)[-1]
+        if number_format == "playground_in_approval":
+            second = f"Yes, for order {second}. {PLANS[1]}"
         # The live play: the manager answers "which order?" with just the number, among three.
         reports.models.queue("read_decision", approval_read("Yes.", PLANS[1]))
         result = await reports.coordinator.receive(MANAGER, second, dedupe_key=str(uuid4()))
@@ -374,6 +379,18 @@ def test_a_bare_order_number_settles_a_held_reply_without_the_router(reports):
         assert reports.store.message_case_ids(held.message_id) == {reports.cases[1].case_id}
         assert reports.models.m["read_decision"].seen[-1]["manager_reply"] == f"Yes.\n{second}"
         assert reports.states() == (("pending",), ("approved",), ("pending",))
+
+    asyncio.run(exercise())
+
+
+def test_a_conflicting_playground_order_number_does_not_settle_a_held_reply(reports):
+    async def exercise():
+        reports.move_to("0 10:31")
+        first, second, _ = ("#" + number.rsplit("-", 1)[-1] for number in reports.numbers)
+        held = await reports.reply(f"Yes, for {first}.")
+        await reports.reply(second)
+        assert reports.store.message_case_ids(held.message_id) == set()
+        assert reports.states() == (("pending",), ("pending",), ("pending",))
 
     asyncio.run(exercise())
 

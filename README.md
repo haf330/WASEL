@@ -105,6 +105,8 @@ Open the [local Playground](http://127.0.0.1:8780/operations/playground). Local 
 disabled. Each live reply uses your OpenRouter account. For a local order, use
 `Fixture Area Alpha building 3` as the address. Open [Operations](http://127.0.0.1:8780/operations)
 and select a late-parcel case to see the messages, case state and company events together.
+If WASEL asks which order a held reply refers to, you can use the short order number shown
+in the Playground, such as `#000009`, when it identifies one of the cases in the question.
 
 ## Reproduce the evaluation
 

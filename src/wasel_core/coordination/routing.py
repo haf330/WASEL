@@ -14,7 +14,11 @@ from uuid import UUID
 from pydantic import Field, ValidationError
 
 from wasel_core.domain.coordination import CaseTrigger, CoordinationCase
-from wasel_core.domain.order_references import names_order, names_order_outside
+from wasel_core.domain.order_references import (
+    names_order,
+    names_order_outside,
+    simulator_order_label,
+)
 from wasel_core.domain.records import Record, Text
 from wasel_core.geography.execution import (
     DependencyFailure,
@@ -70,10 +74,10 @@ _ISSUE_WORDS = {
 }
 
 
-def names_unlisted_order(text: str, numbers: set[str]) -> bool:
+def names_unlisted_order(text: str, numbers: set[str], *, simulated: bool = False) -> bool:
     """A reply that refers to an order outside this person's open cases cannot be placed in
     one of them (same reference rules as the coordinator's contradiction check)."""
-    return names_order_outside(text, numbers)
+    return names_order_outside(text, numbers, simulated=simulated)
 
 
 def _issue_named(case: CoordinationCase, words: str) -> bool:
@@ -86,9 +90,10 @@ class OrderAnchors:
 
     customer_names: dict[UUID, str]
     numbered_cases: dict[int, tuple[UUID, ...]]
+    simulated: bool = False
 
     def names(self, text, case, cases):
-        if names_order(text, case.company_order_number):
+        if names_order(text, case.company_order_number, simulated=self.simulated):
             return True
         name = self.customer_names.get(case.case_id, "").strip()
         if (
@@ -110,6 +115,18 @@ class OrderAnchors:
         )
 
     def ambiguous(self, text, cases):
+        if self.simulated:
+            by_label = {}
+            for case in cases:
+                label = simulator_order_label(case.company_order_number)
+                if label:
+                    by_label.setdefault(label, set()).add(
+                        (case.merchant_id, case.company_order_number)
+                    )
+            if any(
+                len(orders) > 1 and names_order(text, label) for label, orders in by_label.items()
+            ):
+                return True
         for name in set(self.customer_names.values()):
             name = name.strip()
             if not name or name == "-":
@@ -148,9 +165,21 @@ def validate_decision(
     sources = {span.source for span in decision.spans}
     if len(sources) != 1 or ("held" in sources and held_text is None):
         return None
+    if (
+        "held" in sources
+        and anchors.simulated
+        and names_unlisted_order(
+            current_text, {case.company_order_number for case in cases}, simulated=True
+        )
+    ):
+        return None
     source_text = held_text if "held" in sources else current_text
     assert source_text is not None
-    source_anchors = OrderAnchors(anchors.customer_names, {}) if "held" in sources else anchors
+    source_anchors = (
+        OrderAnchors(anchors.customer_names, {}, simulated=anchors.simulated)
+        if "held" in sources
+        else anchors
+    )
     if source_anchors.ambiguous(source_text, cases):
         return None
     held_named_orders = (
@@ -286,7 +315,9 @@ class ReplyRouter:
         status = "held"
         failure_code = None
         numbers = {c.company_order_number for c in cases}
-        unlisted = held_text is None and names_unlisted_order(current_text, numbers)
+        unlisted = held_text is None and names_unlisted_order(
+            current_text, numbers, simulated=anchors.simulated
+        )
         path = "unlisted_order" if unlisted else "spans"  # an unlisted order is held unasked
         try:
             if not unlisted:

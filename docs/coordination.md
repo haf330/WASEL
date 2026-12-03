@@ -49,7 +49,9 @@ runs and no model is called.
   for up to nine cases. The text stands alone for channels without taps. A later explicit
   clarification can attach the original and its clarification together; one that names exactly
   one of the asked-about orders (a bare order number is enough) does so by code, with no model
-  call (M38). After the report, the manager's decision is read from their words since our last
+  call (M38). In the simulator, a generated order's short Playground label (for example,
+  `#000009`) also names that order. An unknown or conflicting label cannot settle a held reply.
+  After the report, the manager's decision is read from their words since our last
   message to them (a "which order?" question does not count), so a tap or an order number is
   read with the saved approval it settles. The manager never gets the order-details check.
 - `run_due()` handles due deadlines, once each.

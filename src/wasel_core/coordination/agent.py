@@ -772,7 +772,9 @@ class CaseCoordinator:
                     or anchors.ambiguous(message.text, open_cases)
                     or any(
                         anchors.names(message.text, c, open_cases)
-                        and not names_order(message.text, c.company_order_number)
+                        and not names_order(
+                            message.text, c.company_order_number, simulated=anchors.simulated
+                        )
                         for c in open_cases
                     )
                 )
@@ -988,7 +990,7 @@ class CaseCoordinator:
                     linked.update(self.store.message_case_ids(message.message_id))
             # Preserve the original position, even if that case has since closed.
             numbered[index] = tuple(c.case_id for c in cases if c.case_id in linked)
-        return OrderAnchors(names, numbered)
+        return OrderAnchors(names, numbered, simulated=self.policy.simulated)
 
     def _router_conversations(self, thread, open_cases, limit=6):
         """Each case's own exchange with this person only, oldest first (M117)."""
@@ -1115,9 +1117,12 @@ class CaseCoordinator:
     def _names_other_order(self, text: str, number: str) -> bool:
         # Known case numbers can appear bare, including company formats that do not
         # carry an "Order" prefix. A contradictory reference defeats M17's shortcut.
-        if any(names_order(text, other) for other in self.store.order_numbers_except(number)):
+        if any(
+            names_order(text, other, simulated=self.policy.simulated)
+            for other in self.store.order_numbers_except(number)
+        ):
             return True
-        return names_order_outside(text, {number})
+        return names_order_outside(text, {number}, simulated=self.policy.simulated)
 
     async def _ask_which_order(self, thread, message, open_cases, offer_choices=True) -> None:
         """Ask which order the saved reply meant, without assigning it. With nine or fewer

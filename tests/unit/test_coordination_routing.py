@@ -2,7 +2,12 @@ import asyncio
 import json
 from datetime import UTC, datetime
 
-from wasel_core.coordination.routing import ReplyRouter, RoutingDecision, validate_decision
+from wasel_core.coordination.routing import (
+    OrderAnchors,
+    ReplyRouter,
+    RoutingDecision,
+    validate_decision,
+)
 from wasel_core.domain.coordination import CaseTrigger, CoordinationCase
 from wasel_core.geography.execution import DependencyFailure
 
@@ -202,6 +207,29 @@ def test_held_reply_needs_a_new_explicit_order_and_issue_if_needed():
         )
         is None
     )
+
+
+def test_a_playground_label_anchors_only_the_named_simulator_order():
+    first, second = case(f"SIM-{'a' * 32}-000001"), case(f"SIM-{'a' * 32}-000002")
+    text = "#000002 is ready"
+    anchors = OrderAnchors({}, {}, simulated=True)
+    decision = decide(choice(first, text))
+    assert validate_decision(decision, text, (first, second), anchors=anchors) is None
+    assert validate_decision(decision, text, (first, second)) is not None
+    held = "It is ready."
+    decision = decide(choice(second, held, "held"))
+    assert validate_decision(decision, text, (first, second), held, anchors) is not None
+    assert (
+        validate_decision(decision, text + " and #000003", (first, second), held, anchors) is None
+    )
+
+
+def test_a_playground_label_shared_by_two_simulator_orders_is_ambiguous():
+    first, second = case(f"SIM-{'a' * 32}-000009"), case(f"SIM-{'b' * 32}-000009")
+    text = "#000009 is ready"
+    anchors = OrderAnchors({}, {}, simulated=True)
+    decision = decide(choice(first, text), choice(second, text))
+    assert validate_decision(decision, text, (first, second), anchors=anchors) is None
 
 
 class Script:
