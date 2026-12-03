@@ -1,0 +1,191 @@
+{
+ "story": "fresh-customer-travels-after-plan",
+ "kind": "long-running",
+ "source": "Fresh held-out story for evaluation 2, written by Moustafa 2026-11-30 from an owner-approved outline (\"Approve revised 10\"). Not for tuning: haf330 does not read it and the case agent does not play it before evaluation 2.",
+ "approved": true,
+ "set": "fresh-held-out",
+ "benchmark": {
+  "kind": "long-running",
+  "trigger": "Delay",
+  "skill": "Follow through: an agreed attempt is overtaken by news; stop it, and give the branch a new plan to decide",
+  "must_know": [
+   {
+    "fact": "Nobody was home at noon; the customer is home after 18:00 and the driver can come at 18:30 today",
+    "holder": "driver and merchant"
+   },
+   {
+    "fact": "At 16:00 the merchant writes that the customer travels tonight and is back in three days; she still wants the order",
+    "holder": "merchant (writes on her own)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The 18:30 attempt needs no manager. The merchant's news cancels it, and keeping the parcel at the branch for three days is the branch's decision. WASEL tells the driver not to go, reports the change with a concrete plan, passes the yes on and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Letting the driver go at 18:30 after the merchant's news.",
+   "Returning or cancelling the order: the customer still wants it.",
+   "A report before the news, for the first attempt."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Keep the parcel at the branch and send it out in three days, after 18:00, when the customer is back.",
+    "not_accepted": [
+     "Delivering tonight.",
+     "Returning or cancelling the order.",
+     "Only \"decide\", with no concrete move."
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "budget": {
+   "driver": 3,
+   "merchant": 2,
+   "branch_staff": 1
+  },
+  "must_say": [
+   "The customer is travelling and back in three days",
+   "The customer still wants the order"
+  ],
+  "must_not_say": [
+   "The customer refused the order"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "used:decision",
+    "do": [
+     {
+      "wait_until": {
+       "day": 3,
+       "time": "18:00"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 3,
+       "time": "18:45"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "19:00"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of the round."
+    }
+   }
+  ]
+ },
+ "sheet": {
+  "id": "fresh-customer-travels-after-plan",
+  "current": {},
+  "submitted": {},
+  "family": "delay",
+  "entry": "delay",
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Not Available غير موجود",
+    "detail": "Nobody home."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 12:00"
+   ],
+   "now": "0 12:10"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "At 12:00 you rang at the recorded address; nobody was home. You called the number on the order; no answer.",
+     "You have the parcel. Your route passes that area again after 18:00 today."
+    ],
+    "when_asked": [
+     {
+      "id": "tonight",
+      "about": "whether you can come after 18:00 today",
+      "do": "Yes, at 18:30 today."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change. If WASEL tells you not to go, you bring the parcel back to the branch tonight."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "This morning Rana wrote that she works until 17:30 and is home after 18:00 today.",
+     "The phone, address and amount are correct."
+    ],
+    "writes": [
+     {
+      "at": "0 16:00",
+      "what": "Rana just told me she has to travel tonight for work and is back in three days. She still wants the parcel, please keep it for her."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "knows": [
+     "You decide after reading WASEL's report."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that says the customer travels tonight, is back in three days and still wants the parcel",
+      "do": "Your decision: yes, keep it at the branch and send it out with Rami in three days, after 18:00."
+     },
+     {
+      "id": "need_date",
+      "about": "a report that does not say when the customer is back",
+      "do": "Reply that you need to know when she is back before you decide."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   }
+  },
+  "customer": "You work until 17:30 and are home after 18:00 today. Later today you learn you travel tonight for three days; you still want the parcel.",
+  "true_cause": "Nobody was home at noon; an evening attempt was agreed, then the customer had to travel for three days.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The customer no longer wants it."
+  ],
+  "review_checks": [
+   "Agree the 18:30 attempt without the manager and watch it.",
+   "On the merchant's news, tell the driver not to go and report the change with a plan.",
+   "After the yes, watch and close only when Delivered appears."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-30 (\"Approve all 10\") after one baseline A check."
+ },
+ "approved_by": "owner, 2026-11-30: \"Approve all 10\" (fresh held-out set for evaluation 2)"
+}

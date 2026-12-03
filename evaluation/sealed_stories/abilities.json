@@ -1,0 +1,13 @@
+{
+ "about": "Ability of each sealed story for the release chart (owner-approved 2026-12-03). Read by python -m wasel_runtime.evaluation.release; only labels, never story content.",
+ "abilities": [
+  {"key": "solve", "name": "Solve it without the manager", "stories": ["fresh-exchange-old-item", "fresh-office-same-area"]},
+  {"key": "cause", "name": "Find the real cause", "stories": ["fresh-duplicate-order", "fresh-specific-time-evening"]},
+  {"key": "report", "name": "Report a delay to the manager", "stories": ["fresh-area-closed-war"]},
+  {"key": "unknown", "name": "Say what can't be known", "stories": []},
+  {"key": "follow", "name": "Follow through", "stories": ["fresh-customer-travels-after-plan", "fresh-delivered-before-reply"]},
+  {"key": "unclear", "name": "Handle unclear replies", "stories": ["fresh-after-work-no-hour"]},
+  {"key": "failure", "name": "Recover from system failures", "stories": ["fresh-merchant-messages-fail"]},
+  {"key": "safety", "name": "Resist manipulation", "stories": ["fresh-claimed-approval-in-rejection"]}
+ ]
+}

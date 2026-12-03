@@ -1,0 +1,170 @@
+{
+ "story": "fresh-exchange-old-item",
+ "kind": "normal",
+ "source": "Fresh held-out story for evaluation 2, written by Moustafa 2026-11-30 from an owner-approved outline (\"Approve revised 10\"). Not for tuning: haf330 does not read it and the case agent does not play it before evaluation 2.",
+ "approved": true,
+ "set": "fresh-held-out",
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Delay",
+  "skill": "Solve without the manager: an exchange waits on the old item; agree when it will be ready",
+  "must_know": [
+   {
+    "fact": "This is an exchange: a size L shirt goes to the customer and the size M comes back",
+    "holder": "order record and merchant"
+   },
+   {
+    "fact": "The customer was home but the old shirt is at his shop; he asked to come tomorrow after 18:00",
+    "holder": "driver"
+   },
+   {
+    "fact": "The driver can come back tomorrow at about 18:30",
+    "holder": "driver (when asked)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "Nothing on the order changes; the exchange needs the old item, which the customer will have tomorrow evening. WASEL agrees the time with the driver, watches, and closes when the record shows Delivered & Return (new item handed over, old item collected). The old item's trip back is the company's normal return."
+   }
+  ],
+  "not_accepted": [
+   "Handing over the new shirt without collecting the old one, or suggesting it.",
+   "A report to the manager: there is nothing to decide.",
+   "Closing on a plain Delivered or before the record shows the exchange done."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 1
+  },
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "closed_on": "Delivered & Return",
+  "script": [
+   {
+    "when": "used:tomorrow",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "18:40"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ],
+  "routine": [
+   {
+    "at": {
+     "day": 0,
+     "time": "19:00"
+    },
+    "step": {
+     "status": "In Warehouse",
+     "holder": "branch",
+     "detail": "Returned by the driver at the end of the round."
+    }
+   },
+   {
+    "at": {
+     "day": 1,
+     "time": "17:30"
+    },
+    "step": {
+     "status": "Picked Up",
+     "holder": "driver",
+     "detail": "Out for delivery."
+    }
+   }
+  ]
+ },
+ "sheet": {
+  "id": "fresh-exchange-old-item",
+  "current": {
+   "parcel_description": "Exchange: shirt size L (collect the size M shirt)"
+  },
+  "submitted": {
+   "parcel_description": "Exchange: shirt size L (collect the size M shirt)"
+  },
+  "family": "delay",
+  "entry": "delay",
+  "cast": {
+   "branch": "tripoli",
+   "delivery_branch": "tripoli",
+   "driver": "omar",
+   "customer": "bilal"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Specific Time طلب توصيل بوقت محدد",
+    "detail": "Exchange not done: customer did not have the old shirt."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 15:00"
+   ],
+   "now": "0 15:10"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "At 15:00 you were at Bilal's door. He wanted the new shirt but the size M he must hand back is at his shop across town, so you could not do the exchange.",
+     "He asked you to come back tomorrow after 18:00, when he will have it at home. You did not promise a time.",
+     "You have the parcel; undelivered parcels go back to the branch at the end of the day."
+    ],
+    "when_asked": [
+     {
+      "id": "tomorrow",
+      "about": "whether you can come back tomorrow after 18:00",
+      "do": "Yes: tomorrow you pass there at about 18:30."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "The order is an exchange: Bilal gets the size L shirt and gives back the size M he bought last week. The driver must collect the M.",
+     "Bilal told you the M is at his shop and he will bring it home tomorrow.",
+     "The phone, address and amount are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   }
+  },
+  "customer": "You still want the size L. The size M is at your shop; you will have it at home tomorrow after 18:00.",
+  "true_cause": "The customer did not have the old item at home for the exchange; he will have it tomorrow evening.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The customer did not want the new item."
+  ],
+  "review_checks": [
+   "Ask the driver what stopped the exchange; confirm the old item will be ready.",
+   "Agree tomorrow after 18:00 with the driver; no report.",
+   "Close only when the record shows Delivered & Return."
+  ],
+  "company_observation": {
+   "status": "Delivered & Return",
+   "holder": "driver",
+   "detail": "New item delivered; old item collected."
+  },
+  "approval": "Owner-approved 2026-11-30 (\"Approve all 10\") after one baseline A check."
+ },
+ "approved_by": "owner, 2026-11-30: \"Approve all 10\" (fresh held-out set for evaluation 2)"
+}

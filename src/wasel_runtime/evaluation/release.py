@@ -1,11 +1,11 @@
 """The release gate on the sealed stories (owner, 2026-12-03; EV21 and EV24 in the workspace's
 `latest/evaluation_framework_2026-11-25.md`).
 
-A release candidate plays the sealed stories (outside this repository) 3 tries each with the case
-agent. Every play is graded twice: by the code checks (`wasel_core.evaluation.checks`, saved with
-the run) and by the question-sheet judge (`evaluation.questions`). A play passes only when both
-pass (EV21). The judge is known to be stricter than a person, so its score is its raw pass rate
-plus a correction (15 points, owner-set; EV24), at most 100%, always shown with the raw rate.
+A release candidate plays the sealed stories (`evaluation/sealed_stories/`) 3 tries each with the
+case agent. Every play is graded twice: by the code checks (`wasel_core.evaluation.checks`, saved
+with the run) and by the question-sheet judge (`evaluation.questions`). A play passes only when
+both pass (EV21). The judge is known to be stricter than a person, so its score is its raw pass
+rate plus a correction (15 points, owner-set; EV24), at most 100%, always shown with the raw rate.
 
 Blocks a release:
 - code passes fewer than 24 of 30 plays (80% of the counted plays);

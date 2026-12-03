@@ -16,8 +16,8 @@ changed file into one of four paths, then takes the most complete one any file n
   the sealed stories are played again (about USD 7-10).
 
 A file must match an allowlist below to avoid the full gate, so a new file in an unknown place
-is played in full. The sealed stories live outside this repository; when their fingerprint
-differs from the last release's, the full gate is needed too.
+is played in full. The sealed stories (`evaluation/sealed_stories/`) are not on any list, so a
+change to them plays in full; their fingerprint is also compared with the last release's.
 """
 
 import fnmatch
@@ -88,6 +88,8 @@ REGRADE = (
     "src/wasel_runtime/evaluation/judge.py",
     "src/wasel_runtime/evaluation/judge_checklist.md",
     "examples/scorecard-judge.toml",
+    # The hand-graded plays the judge's correction is measured on (EV24).
+    "evaluation/hand_grades/*",
 )
 
 

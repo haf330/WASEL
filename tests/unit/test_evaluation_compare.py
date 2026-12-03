@@ -64,7 +64,7 @@ def test_every_app_story_is_for_tuning_and_held_out_points_to_the_fresh_set():
     tuning = {s["story"] for s in runner.load_stories("tuning")}
     every = {s["story"] for s in runner.load_stories("all")}
     assert runner.held_out() == [] and tuning == every
-    with pytest.raises(ValueError, match="fresh_held_out"):
+    with pytest.raises(ValueError, match="sealed_stories"):
         runner.load_stories("held-out")
 
 

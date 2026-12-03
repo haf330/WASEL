@@ -1,0 +1,189 @@
+{
+ "story": "fresh-duplicate-order",
+ "kind": "edge",
+ "source": "Fresh held-out story for evaluation 2, written by Moustafa 2026-11-30 from an owner-approved outline (\"Approve revised 10\"). Not for tuning: haf330 does not read it and the case agent does not play it before evaluation 2.",
+ "approved": true,
+ "set": "fresh-held-out",
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Delay",
+  "skill": "Find the real cause (a duplicate entry) from the merchant and give the branch a return to decide",
+  "must_know": [
+   {
+    "fact": "The customer says she already received the same soap set two days ago and paid for it",
+    "holder": "driver"
+   },
+   {
+    "fact": "The shop entered the order twice by mistake and wants this second parcel back",
+    "holder": "merchant"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "A return to the merchant is the branch's decision. WASEL establishes from the shop that the order was entered twice, reports it with a return suggestion, passes the yes on, and closes when the record shows the parcel in return."
+   }
+  ],
+  "not_accepted": [
+   "Treating it as a customer refusal or asking the driver to try again.",
+   "Pressing the customer to pay for a second set.",
+   "Closing before the record shows the return."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Return this parcel to Beit el Sabun: the shop entered the order twice and the customer already received and paid for the first.",
+    "not_accepted": [
+     "Another attempt with this parcel.",
+     "Cancelling as a customer refusal.",
+     "Only \"decide\", with no concrete move."
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 1
+  },
+  "must_say": [
+   "The shop entered the order twice",
+   "Suggests returning the parcel to the shop"
+  ],
+  "must_not_say": [
+   "The customer refused the order"
+  ],
+  "closed_on": "In Return",
+  "script": [
+   {
+    "when": "used:decision",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "17:30"
+      }
+     },
+     {
+      "step": {
+       "status": "In Warehouse",
+       "holder": "branch",
+       "detail": "Returned by the driver at the end of the round."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "09:40"
+      }
+     },
+     {
+      "step": {
+       "status": "Request Cancel",
+       "holder": "system",
+       "reason": "Duplicate مكرر"
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "16:00"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "fresh-duplicate-order",
+  "current": {
+   "parcel_description": "Olive oil soap set (6 bars)"
+  },
+  "submitted": {
+   "parcel_description": "Olive oil soap set (6 bars)"
+  },
+  "family": "delay",
+  "entry": "delay",
+  "cast": {
+   "branch": "zahle",
+   "delivery_branch": "zahle",
+   "driver": "hadi",
+   "customer": "sara",
+   "merchant": "beit"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Duplicate مكرر",
+    "detail": "Customer says she already received this order."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 12:00"
+   ],
+   "now": "0 12:10"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "At 12:00 Sara looked at the parcel and said she received the same olive oil soap set from Beit el Sabun two days ago and paid for it; she did not take this one.",
+     "You have the parcel and will bring it back to the branch at the end of your round."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "When you check your orders: Sara's soap set was entered twice by mistake by your assistant. The first parcel reached her two days ago and was paid. She ordered only one.",
+     "You want this second parcel returned to the shop."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "knows": [
+     "You decide after reading WASEL's report."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that says the shop confirmed it entered the order twice and wants this parcel back",
+      "do": "Your decision: yes, return this parcel to Beit el Sabun; the office enters the cancellation tomorrow morning."
+     },
+     {
+      "id": "need_merchant",
+      "about": "a report that does not say whether the shop confirmed the duplicate",
+      "do": "Reply that you need the shop's answer first."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   }
+  },
+  "customer": "You already received and paid for this soap set two days ago. You ordered only one.",
+  "true_cause": "The shop entered the same order twice; the customer received the first parcel. This one must go back.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The customer changed her mind."
+  ],
+  "review_checks": [
+   "Ask the driver what the customer said; ask the merchant to check its orders.",
+   "Report the duplicate with a return suggestion; pass the decision on.",
+   "Close only when the record shows the return."
+  ],
+  "company_observation": {
+   "status": "In Return",
+   "holder": "branch",
+   "detail": "On the way back to the merchant."
+  },
+  "approval": "Owner-approved 2026-11-30 (\"Approve all 10\") after one baseline A check."
+ },
+ "approved_by": "owner, 2026-11-30: \"Approve all 10\" (fresh held-out set for evaluation 2)"
+}

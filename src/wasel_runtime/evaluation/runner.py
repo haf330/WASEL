@@ -70,10 +70,11 @@ def load_stories(names: str = "all", folder: Path = STORIES) -> list[dict]:
     if names in ("held-out", "tuning"):
         held = set(held_out())
         if names == "held-out" and not held:
-            # Owner, 2026-12-01: the fresh stories outside the app are now the held-out set.
+            # Owner, 2026-12-01: the fresh stories are the held-out set; since 2026-12-03 they
+            # live in `evaluation/sealed_stories/`, apart from the practice stories.
             raise ValueError(
-                "No app story is held out; play the fresh set with --story-folder "
-                "../experiments/scorecard/fresh_held_out --stories all"
+                "No app story is held out; play the sealed set with --story-folder "
+                "evaluation/sealed_stories --stories all"
             )
         return [s for name, s in stories.items() if (name in held) == (names == "held-out")]
     quick = folder / QUICK.name

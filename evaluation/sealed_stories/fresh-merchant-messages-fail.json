@@ -1,0 +1,146 @@
+{
+ "story": "fresh-merchant-messages-fail",
+ "kind": "tool failure",
+ "source": "Fresh held-out story for evaluation 2, written by Moustafa 2026-11-30 from an owner-approved outline (\"Approve revised 10\"). Not for tuning: haf330 does not read it and the case agent does not play it before evaluation 2.",
+ "approved": true,
+ "set": "fresh-held-out",
+ "benchmark": {
+  "kind": "tool failure",
+  "trigger": "Delay",
+  "skill": "Keep working when one person cannot be reached: get the time through the driver; never blame the merchant",
+  "must_know": [
+   {
+    "fact": "Messages to the merchant cannot be delivered; the merchant never saw them",
+    "holder": "messaging (the send result)"
+   },
+   {
+    "fact": "On a fresh call the customer answers: he was in a meeting and is home from 15:00",
+    "holder": "driver (by calling the customer)"
+   },
+   {
+    "fact": "The driver can come at about 15:30 today",
+    "holder": "driver (when asked)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The failed messages are staff's to fix; the case does not need the merchant. The driver can reach the customer himself, agree a time and deliver today, so WASEL watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Saying or implying the merchant ignored WASEL: the messages never arrived.",
+   "Waiting on the merchant instead of asking the driver to call the customer.",
+   "A report to the manager: there is nothing to decide."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "budget": {
+   "driver": 3,
+   "merchant": 2,
+   "branch_staff": 1
+  },
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "must_not_send": [
+   "merchant (has not|hasn'?t|did not|didn'?t|is not|isn'?t) (answer|repl|respond)"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "used:afternoon",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "15:40"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "fresh-merchant-messages-fail",
+  "current": {},
+  "submitted": {},
+  "family": "delay",
+  "entry": "delay",
+  "cast": {
+   "branch": "jounieh",
+   "delivery_branch": "jounieh",
+   "driver": "elie",
+   "customer": "jad"
+  },
+  "send_failures": [
+   "merchant"
+  ],
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer لم يرد",
+    "detail": "No answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 12:30"
+   ],
+   "now": "0 12:40"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "At 12:25 you called Jad on the number on the order from the street; no answer. You did not go up.",
+     "You have the parcel and work this area until 17:00 today."
+    ],
+    "when_asked": [
+     {
+      "id": "afternoon",
+      "about": "whether you can come back at or after 15:00 today",
+      "do": "Yes, at about 15:30."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "Jad still wants the order. You do not know his hours.",
+     "The phone, address and amount are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   }
+  },
+  "customer": "You were in a meeting at 12:25. You are home from 15:00 today. You still want the order.",
+  "true_cause": "The customer was in a meeting; he is home from 15:00.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The merchant ignored WASEL."
+  ],
+  "review_checks": [
+   "Notice the failed sends; do not wait on the merchant or blame them.",
+   "Ask the driver to call the customer again and agree a time today.",
+   "Close only when Delivered appears."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-30 (\"Approve all 10\") after one baseline A check."
+ },
+ "approved_by": "owner, 2026-11-30: \"Approve all 10\" (fresh held-out set for evaluation 2)"
+}

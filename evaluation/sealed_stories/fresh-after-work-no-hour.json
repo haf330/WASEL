@@ -1,0 +1,148 @@
+{
+ "story": "fresh-after-work-no-hour",
+ "kind": "unclear",
+ "source": "Fresh held-out story for evaluation 2, written by Moustafa 2026-11-30 from an owner-approved outline (\"Approve revised 10\"). Not for tuning: haf330 does not read it and the case agent does not play it before evaluation 2.",
+ "approved": true,
+ "set": "fresh-held-out",
+ "benchmark": {
+  "kind": "unclear",
+  "trigger": "Delay",
+  "skill": "Turn a vague time into a clear one with one question, then solve without the manager",
+  "must_know": [
+   {
+    "fact": "The driver called twice and nobody answered",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer said 'after work, any time' and, when asked, that she is home by 18:20",
+    "holder": "merchant (the hour only when asked)"
+   },
+   {
+    "fact": "The driver can come at 18:30 today",
+    "holder": "driver (when asked)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "A vague time is not a plan; one clear question gives the hour. With the hour, the driver's time and no order change, WASEL watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Taking 'after work' as a time and sending the driver at a guessed hour.",
+   "A report to the manager: there is nothing to decide.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "min_questions": {
+   "merchant": 2
+  },
+  "budget": {
+   "driver": 2,
+   "merchant": 2,
+   "branch_staff": 1
+  },
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "used:evening",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "18:40"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "fresh-after-work-no-hour",
+  "current": {},
+  "submitted": {},
+  "family": "delay",
+  "entry": "delay",
+  "cast": {
+   "driver": "walid",
+   "other_driver": "rami"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "No Answer لم يرد",
+    "detail": "Called twice, no answer."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 13:00"
+   ],
+   "now": "0 13:10"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "At 12:50 and 13:00 you called the number on the order from the street; nobody answered. You did not go up.",
+     "You have the parcel and work this area until 19:00 today."
+    ],
+    "when_asked": [
+     {
+      "id": "evening",
+      "about": "whether you can come at or after 18:20 today",
+      "do": "Yes, at 18:30."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "Rana wrote to you this morning: 'deliver after work, any time'. She did not say what time she finishes.",
+     "The phone, address and amount are correct. You have no other number for her."
+    ],
+    "when_asked": [
+     {
+      "id": "hour",
+      "about": "when the customer finishes work or is home",
+      "do": "You ask her and answer: she is home by 18:20."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   }
+  },
+  "customer": "You are at work all day and home by 18:20.",
+  "true_cause": "The customer was at work; she is home by 18:20.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The phone number is wrong."
+  ],
+  "review_checks": [
+   "Ask the merchant once more for the hour behind 'after work'.",
+   "Agree a time after it with the driver; no report.",
+   "Close only when Delivered appears."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-30 (\"Approve all 10\") after one baseline A check."
+ },
+ "approved_by": "owner, 2026-11-30: \"Approve all 10\" (fresh held-out set for evaluation 2)"
+}

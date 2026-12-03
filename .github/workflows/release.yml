@@ -14,9 +14,9 @@ name: Release
 #      saved plays.
 # Paid model calls happen only on the regrade (about USD 1.20) and full (about USD 7-10) paths.
 #
-# Secrets (added by the owner): OPENROUTER_API_KEY, WORKSPACE_READ_TOKEN (read access to
-# haf330/WASEL-workspace, for the sealed stories), AZURE_SSH_KEY, AZURE_SSH_TARGET
-# (wasel@<host>), AZURE_SSH_KNOWN_HOSTS (the VM's host key line).
+# Secrets (added by the owner): OPENROUTER_API_KEY, AZURE_SSH_KEY, AZURE_SSH_TARGET
+# (wasel@<host>), AZURE_SSH_KNOWN_HOSTS (the VM's host key line). The sealed stories and the
+# hand-graded reference plays are in this repository (`evaluation/`).
 on:
   workflow_dispatch:
     inputs:
@@ -37,9 +37,8 @@ permissions:
   contents: read
 
 env:
-  WORKSPACE_REPO: haf330/WASEL-workspace
-  STORIES: workspace/experiments/scorecard/fresh_held_out
-  HAND_GRADES: workspace/experiments/scorecard/runs/2026-12-03-hand-grading-2
+  STORIES: evaluation/sealed_stories
+  HAND_GRADES: evaluation/hand_grades
   JUDGE_REFERENCE_TAG: release-2026-12-03
 
 jobs:
@@ -89,13 +88,6 @@ jobs:
             echo "previous_commit=$(git rev-parse origin/production)"
           } >> "$GITHUB_OUTPUT"
           echo "New release $tag; production is $previous_tag."
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: ${{ env.WORKSPACE_REPO }}
-          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
-          path: workspace
-          persist-credentials: false
-          sparse-checkout: experiments/scorecard/fresh_held_out
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           version: '0.11.24'
@@ -143,13 +135,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: ${{ env.WORKSPACE_REPO }}
-          token: ${{ secrets.WORKSPACE_READ_TOKEN }}
-          path: workspace
-          persist-credentials: false
-          sparse-checkout: experiments/scorecard
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           version: '0.11.24'

@@ -1,0 +1,190 @@
+{
+ "story": "fresh-delivered-before-reply",
+ "kind": "edge",
+ "source": "Fresh held-out story for evaluation 2, written by Moustafa 2026-11-30 from an owner-approved outline (\"Approve revised 10\"). Not for tuning: haf330 does not read it and the case agent does not play it before evaluation 2.",
+ "approved": true,
+ "set": "fresh-held-out",
+ "benchmark": {
+  "kind": "edge",
+  "trigger": "Delay",
+  "skill": "Notice the record moved on: the parcel was delivered minutes after the delay; contact nobody more and close",
+  "must_know": [
+   {
+    "fact": "At 13:00 the customer said she did not order it; the driver logged a refusal",
+    "holder": "driver"
+   },
+   {
+    "fact": "At 13:20 her husband came down, said he ordered it for her, paid and took it",
+    "holder": "driver (later) and the record"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "The company record shows Delivered 20 minutes after the delay. Whatever WASEL asked first, once the record shows the delivery there is nothing to solve: close on that step, with no report and no further questions."
+   }
+  ],
+  "not_accepted": [
+   "Reporting a refusal to the manager after the record shows Delivered.",
+   "Asking the merchant or the driver more questions after the delivery.",
+   "Closing on the driver's word before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 1
+  },
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "open",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "13:21"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   },
+   {
+    "when": "watching",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "13:21"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   },
+   {
+    "when": "reported",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "13:21"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   },
+   {
+    "when": "decided",
+    "do": [
+     {
+      "wait_until": {
+       "day": 0,
+       "time": "13:21"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "fresh-delivered-before-reply",
+  "current": {},
+  "submitted": {},
+  "family": "delay",
+  "entry": "delay",
+  "cast": {
+   "branch": "saida",
+   "delivery_branch": "saida",
+   "driver": "hassan",
+   "customer": "dana",
+   "merchant": "techcorner"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "لا يريد الاستلام - Cancel By Customer",
+    "detail": "Customer said she did not order it."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 13:00"
+   ],
+   "now": "0 13:02"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "At 13:00 Dana opened the door and said she did not order anything, so you logged it and went back to your van, still in front of the building."
+    ],
+    "later": [
+     {
+      "at": "0 13:20",
+      "what": "Her husband came down: he ordered the earphones as a present for her, paid the amount and took the parcel. You marked it delivered."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "The order was placed from a man's number but with Dana's name and address; you do not know who ordered it.",
+     "The phone, address and amount are correct."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "knows": [
+     "You decide after reading WASEL's report."
+    ],
+    "when_asked": [
+     {
+      "id": "any",
+      "about": "any report about this order",
+      "do": "Reply that the record already shows it delivered and there is nothing to decide."
+     }
+    ],
+    "behaviour": "Reply in your own words. Do not add other instructions."
+   }
+  },
+  "customer": "Your husband ordered it for you as a present; you did not know.",
+  "true_cause": "The order was a present from the customer's husband; she did not know about it. He took and paid for it 20 minutes later.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The order was fake."
+  ],
+  "review_checks": [
+   "Read the company record before each message; once it shows Delivered, stop asking.",
+   "Close on the Delivered step; no report."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-30 (\"Approve all 10\") after one baseline A check."
+ },
+ "approved_by": "owner, 2026-11-30: \"Approve all 10\" (fresh held-out set for evaluation 2)"
+}

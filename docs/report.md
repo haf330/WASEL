@@ -7,8 +7,8 @@ input fingerprints, scorer revisions and commands for both case-agent results.
 **Submission sources.** Core evidence pages are packaged inside this application repository under
 `docs/` (`workflow-evidence.md`, `tools-state-interface.md`, `evaluation-evidence.md`,
 `failure-matrix.md`, `threat-model.md`, `cost.md`, and `hosting.md`). Sibling workspace sources in `haf330/WASEL-workspace` support
-reproducibility and deeper audit: `experiments/scorecard/fresh_held_out/` (required to rerun the §13
-`final` command), `latest/benchmark_dataset.md` (story provenance, split, and pre-set protocol),
+reproducibility and deeper audit (the sealed stories needed to rerun the §13 `final` command are in
+this repository's `evaluation/sealed_stories/` since 2026-12-03): `latest/benchmark_dataset.md` (story provenance, split, and pre-set protocol),
 `experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md` (Evaluation 1
 baseline counts), `latest/case_agent_tuning_run_2.md` and
 `latest/stopping_and_decisions_diagnosis_2026-12-02.md` (tuning progression and diagnosis), and
@@ -505,7 +505,7 @@ stories and a fresh held-out check to verify.
 uv sync --locked
 uv run pytest -q                       # full suite, no key, no cost
 # with OPENROUTER_API_KEY in .env (paid):
-uv run python -m wasel_runtime.evaluation final --live --story-folder "../experiments/scorecard/fresh_held_out" --stories all --tries 3 --parallel 11
+uv run python -m wasel_runtime.evaluation final --live --story-folder "evaluation/sealed_stories" --stories all --tries 3 --parallel 11
 uv run python -m wasel_runtime.evaluation run --live --stories system-driver-messages-fail --tries 1 --case-agent
 ```
 

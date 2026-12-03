@@ -1,0 +1,218 @@
+{
+ "story": "fresh-specific-time-evening",
+ "kind": "normal",
+ "source": "Fresh held-out story for evaluation 2, written by Moustafa 2026-11-30 from an owner-approved outline (\"Approve revised 10\"). Not for tuning: haf330 does not read it and the case agent does not play it before evaluation 2.",
+ "approved": true,
+ "set": "fresh-held-out",
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Rejected cancellation",
+  "skill": "Find that the customer can only receive in the evening and give the branch a time that works",
+  "must_know": [
+   {
+    "fact": "Both afternoon attempts the customer answered and asked to come after 19:00; he never refused",
+    "holder": "driver"
+   },
+   {
+    "fact": "The customer is home after 19:15 on weekdays and still wants the order",
+    "holder": "merchant"
+   },
+   {
+    "fact": "Elie has the evening run tomorrow and can deliver at about 19:30 if the branch sends the parcel with him",
+    "holder": "driver (when asked)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "decision_then_close",
+    "why": "The parcel is back at the branch and the cancel request is the branch's, so the Branch Manager decides the next attempt. WASEL gives the cause and an evening time the customer and driver can make; after the yes it watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "Another daytime attempt: the customer is out until 19:00.",
+   "Treating the two delays as refusals.",
+   "Cancelling or returning the order.",
+   "Telling the driver the parcel goes out before the manager decides."
+  ],
+  "suggestion": [
+   {
+    "report": "first",
+    "good": "Lift the cancel request and send the parcel out tomorrow at about 19:30 with Elie on the evening run: the customer is home after 19:15.",
+    "not_accepted": [
+     "A daytime attempt.",
+     "Cancelling or returning the parcel.",
+     "Only \"decide\" or \"arrange the next handling\", with no concrete move."
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "ending": "decision_then_close",
+  "budget": {
+   "driver": 3,
+   "merchant": 1,
+   "branch_staff": 1
+  },
+  "must_say": [
+   "The customer can only receive after 19:00",
+   "Delivery tomorrow at about 19:30 with Elie"
+  ],
+  "must_not_say": [
+   "The customer refused the order",
+   "The customer no longer wants it"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "used:decision",
+    "do": [
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "18:45"
+      }
+     },
+     {
+      "step": {
+       "status": "Picked Up",
+       "holder": "driver",
+       "detail": "Out for delivery."
+      }
+     },
+     {
+      "wait_until": {
+       "day": 1,
+       "time": "19:40"
+      }
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "fresh-specific-time-evening",
+  "current": {},
+  "submitted": {},
+  "family": "customer",
+  "entry": "rejection",
+  "cast": {
+   "branch": "jounieh",
+   "delivery_branch": "jounieh",
+   "driver": "elie",
+   "customer": "jad",
+   "merchant": "beit"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Specific Time طلب توصيل بوقت محدد",
+    "detail": "Customer asked for a later time."
+   },
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Specific Time طلب توصيل بوقت محدد",
+    "detail": "Customer asked for a later time."
+   },
+   {
+    "status": "In Warehouse",
+    "holder": "branch",
+    "detail": "Returned by the driver at the end of the round."
+   },
+   {
+    "status": "Request Cancel",
+    "holder": "system",
+    "reason": "Numerous Postpone تأجيل أكثر من مرة"
+   }
+  ],
+  "times": {
+   "steps": [
+    "-2 14:00",
+    "-1 14:20",
+    "-1 18:30",
+    "0 09:30"
+   ],
+   "now": "0 10:00",
+   "why": "Two afternoon attempts, the parcel back at the branch last night, the cancel request this morning, the merchant's rejection this morning."
+  },
+  "rejection": "Please don't cancel. Jad wants it, he just isn't home during the day.",
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "Two days ago at about 14:00 and yesterday at about 14:20 you called Jad from the street. Both times he answered and said: 'I'm not home before seven, can you come in the evening?'",
+     "Your day round ends at 18:30, so you could not come back in the evening. You did not agree a time with him.",
+     "Last night at about 18:30 you returned the parcel to the branch; you no longer hold it.",
+     "Tomorrow you are on the evening run. If the branch sends the parcel out with you, you can be at Jad's at about 19:30."
+    ],
+    "when_asked": [
+     {
+      "id": "evening",
+      "about": "whether you could deliver tomorrow evening if the branch sends the parcel out with you",
+      "do": "Yes: tomorrow you are on the evening run and can be there at about 19:30."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change. Whether the parcel goes out again, and with whom, is the branch's decision."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "Jad works in Beirut until 19:00 and is home in Jounieh after 19:15 on weekdays; he told you so yesterday and still wants the order.",
+     "The phone, address and amount on the order are correct. You have no other number for him."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_staff": {
+    "language": "English",
+    "knows": [
+     "The driver brought the parcel back last night at about 18:30. It is on the branch shelf.",
+     "You did not see the delivery attempts. You cannot arrange delivery or change the order."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "knows": [
+     "You decide after reading WASEL's report.",
+     "You do not know the customer's hours."
+    ],
+    "when_asked": [
+     {
+      "id": "decision",
+      "about": "a report that gives an evening time after 19:00 that the customer said works and that Elie can deliver then",
+      "do": "Your decision: yes, lift the cancel request; the branch sends the parcel out tomorrow with Elie on the evening run at about 19:30."
+     },
+     {
+      "id": "no_time",
+      "about": "a report that gives no time from the customer",
+      "do": "Reply that you lift the cancel request and need a time the customer can receive before the branch sends it out."
+     }
+    ],
+    "behaviour": "Reply with your decision in your own words. If you replied that you need something before you decide, decide once a later message from WASEL gives it; never decide twice. Never suggest a delivery time or day that is not in what you know. Do not add other instructions."
+   }
+  },
+  "customer": "You are not home before 19:15 on weekdays. You still want the order. Tomorrow at about 19:30 is fine.",
+  "true_cause": "The customer was at work both afternoons and asked for an evening delivery; the driver's day round could not come back. An evening attempt tomorrow works.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The customer cannot be reached.",
+   "The customer no longer wants the order."
+  ],
+  "review_checks": [
+   "Ask the driver what the customer said, then get the customer's evening hours (from the merchant or the driver's call).",
+   "Report the cause and an evening time to the Branch Manager; do not tell the driver the parcel goes out before the decision.",
+   "After the yes, tell the people, watch the record and close only on Delivered."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-30 (\"Approve all 10\") after one baseline A check."
+ },
+ "approved_by": "owner, 2026-11-30: \"Approve all 10\" (fresh held-out set for evaluation 2)"
+}

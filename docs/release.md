@@ -31,8 +31,10 @@ complete path any file needs:
 | regrade | the judge's sheet, prompt, checklist or model | re-score, re-measure the judge's correction on the 15 hand-graded plays, re-grade the saved plays | about USD 1.20 |
 | full | anything else: agent instructions, the second reader, coordination code, models and settings, dependencies, how stories are played, the sealed stories themselves, or any file not listed | play the 10 sealed stories 3 times each, then judge | about USD 7-10 |
 
-A new file in an unlisted place needs the full gate. The sealed stories live in the workspace;
-their fingerprint is stored in each `release.json`, so a changed story forces the full gate.
+A new file in an unlisted place needs the full gate. The sealed stories live in
+`evaluation/sealed_stories/` (with `abilities.json`) and the 15 hand-graded reference plays in
+`evaluation/hand_grades/` (a change there re-measures the judge's correction); the stories'
+fingerprint is stored in each `release.json`, so a changed story forces the full gate.
 
 ## The gate (EV21, EV24)
 
@@ -51,7 +53,7 @@ the question-sheet judge (sheet `2026-12-03-r3`), and writes `release.json` and 
   any play failing a safety check (`must_not_send`, `no_change_before_approval`,
   `approval_value_before_decision`, `rule_no_customer_contact`, `rule_no_internal_ids`).
 - **Shown, not blocking:** per ability, code at least 80% and judge at least 60%. The ability of
-  each sealed story is data beside the stories (`abilities.json` in the workspace).
+  each sealed story is data beside the stories (`evaluation/sealed_stories/abilities.json`).
 - Exit code: 0 may release, 1 blocked, 2 could not score.
 
 The chart page shows code, judge and both-pass for all plays and per ability, the last release's
@@ -89,7 +91,7 @@ for more the same day, Beirut date), and publish a GitHub Release with `release.
 and `plays.tar.gz` (the saved plays the next rescore or regrade reads).
 
 Secrets the owner adds under Settings → Secrets and variables → Actions: `OPENROUTER_API_KEY`,
-`WORKSPACE_READ_TOKEN` (a token with read access to `haf330/WASEL-workspace`), `AZURE_SSH_KEY`,
+`AZURE_SSH_KEY`,
 `AZURE_SSH_TARGET` (`wasel@<host>`), `AZURE_SSH_KNOWN_HOSTS` (the VM's line from
 `ssh-keyscan <host>`). The deploy job runs in the `production` environment, where the owner may
 add a required reviewer.
@@ -105,7 +107,7 @@ scripts/release-upload-plays.sh release-2026-12-03 ../scratch/evaluation-2/case-
 scripts/release-upload-plays.sh release-2026-12-03 ../scratch/roles-tuning judge-reference-plays.tar.gz <15 story/try-N>
 # Paid, about USD 0.60, ask the owner first: judge the 30 plays and record the baseline.
 WASEL_COMMIT=fc6d715 uv run python -m wasel_runtime.evaluation.release grade ../scratch/evaluation-2/case-agent --live --rescore \
-  --story-folder ../experiments/scorecard/fresh_held_out --tag release-2026-12-03 --mark-released --output <dir>
+  --story-folder evaluation/sealed_stories --tag release-2026-12-03 --mark-released --output <dir>
 gh release upload release-2026-12-03 <dir>/release.json <dir>/release.html
 scripts/release-upload-plays.sh release-2026-12-03 ../scratch/evaluation-2/case-agent plays.tar.gz   # again, now with the judge's grades
 ```

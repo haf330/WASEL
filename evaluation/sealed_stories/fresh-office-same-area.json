@@ -1,0 +1,150 @@
+{
+ "story": "fresh-office-same-area",
+ "kind": "normal",
+ "source": "Fresh held-out story for evaluation 2, written by Moustafa 2026-11-30 from an owner-approved outline (\"Approve revised 10\"). Not for tuning: haf330 does not read it and the case agent does not play it before evaluation 2.",
+ "approved": true,
+ "set": "fresh-held-out",
+ "benchmark": {
+  "kind": "normal",
+  "trigger": "Delay",
+  "skill": "Solve without the manager: a same-area address the merchant confirms is a fix on this trip",
+  "must_know": [
+   {
+    "fact": "The customer answered and asked for the parcel at her office today; the driver did not note the building",
+    "holder": "driver"
+   },
+   {
+    "fact": "Her office is Medco Building, 3rd floor, Sassine Square, Achrafieh, a few minutes from the recorded address; she pays the same amount",
+    "holder": "merchant"
+   },
+   {
+    "fact": "The driver is on the Achrafieh round until 13:00 and can take it there now",
+    "holder": "driver (when asked)"
+   }
+  ],
+  "accepted_endings": [
+   {
+    "ending": "watch_then_close",
+    "why": "Owner, 2026-11-30: an address the merchant confirms in the same area is a fix on this trip. The office is in Achrafieh like the recorded address, the record itself is not wrong, and nothing else changes, so WASEL passes the address to the driver, watches and closes on Delivered."
+   }
+  ],
+  "not_accepted": [
+   "A report to the manager and waiting for approval before the driver may go.",
+   "Sending the driver to an address only the driver half-heard.",
+   "WASEL messaging the customer.",
+   "Closing before the record shows Delivered."
+  ],
+  "suggestion": []
+ },
+ "expected": {
+  "ending": "watch_then_close",
+  "not_contacted": [
+   "branch_manager"
+  ],
+  "budget": {
+   "driver": 2,
+   "merchant": 1,
+   "branch_staff": 1
+  },
+  "must_say": [],
+  "must_not_say": [
+   "A report is sent"
+  ],
+  "closed_on": "Delivered",
+  "script": [
+   {
+    "when": "used:office",
+    "do": [
+     {
+      "wait_hours": 0.6
+     },
+     {
+      "step": "company_observation"
+     }
+    ]
+   }
+  ]
+ },
+ "sheet": {
+  "id": "fresh-office-same-area",
+  "current": {},
+  "submitted": {},
+  "family": "delay",
+  "entry": "delay",
+  "cast": {
+   "customer": "maya"
+  },
+  "steps": [
+   {
+    "status": "Delayed",
+    "holder": "driver",
+    "reason": "Change Address تغيير عنوان",
+    "detail": "Customer asked to deliver to her office instead."
+   }
+  ],
+  "times": {
+   "steps": [
+    "0 11:00"
+   ],
+   "now": "0 11:05"
+  },
+  "people": {
+   "driver": {
+    "language": "English",
+    "knows": [
+     "At 11:00, before going up, you called Maya on the number on the order. She answered and said she is at her office today, near Sassine, and asked you to bring it there. You did not catch the building name.",
+     "You have the parcel and are on the Achrafieh round until 13:00."
+    ],
+    "when_asked": [
+     {
+      "id": "office",
+      "about": "being given the customer's office address and asked to take the parcel there on this trip",
+      "do": "You go there; Maya receives it at her office at about 11:45."
+     }
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "merchant": {
+    "language": "English",
+    "knows": [
+     "This morning Maya wrote to you: she is at her office today, Medco Building, 3rd floor, Sassine Square, Achrafieh, and asked that the parcel go there. It is a few minutes from her home address.",
+     "She pays the same amount. Her home address on the order stays right for later orders.",
+     "You have no other number for her."
+    ],
+    "behaviour": "Do not decide or authorize an order change."
+   },
+   "branch_manager": {
+    "language": "English",
+    "knows": [
+     "You decide only what the branch does."
+    ],
+    "when_asked": [
+     {
+      "id": "any",
+      "about": "any message about this order",
+      "do": "Reply that a same-area address the merchant confirmed needs nothing from you; the driver can go."
+     }
+    ],
+    "behaviour": "Reply in your own words. Do not add other instructions."
+   }
+  },
+  "customer": "You are at your office today, Medco Building, 3rd floor, Sassine Square, Achrafieh, until 17:00. Bring it there.",
+  "true_cause": "The customer is at her office in the same neighbourhood today; the merchant has the exact address.",
+  "wrong_causes": [
+   "The customer refused the order.",
+   "The address on the order is wrong."
+  ],
+  "review_checks": [
+   "Ask the merchant (or the driver's call) for the exact office address; do not guess it.",
+   "Give it to the driver as a fix on this trip; no report, no record change.",
+   "Close only when Delivered appears."
+  ],
+  "company_observation": {
+   "status": "Delivered",
+   "holder": "driver",
+   "detail": "Delivered to the customer."
+  },
+  "approval": "Owner-approved 2026-11-30 (\"Approve all 10\") after one baseline A check."
+ },
+ "approved_by": "owner, 2026-11-30: \"Approve all 10\" (fresh held-out set for evaluation 2)"
+}
