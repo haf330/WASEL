@@ -170,7 +170,8 @@ def stories_fingerprint(folder: Path) -> str:
     """One hash over the sealed stories and their ability mapping (names and bytes)."""
     digest = hashlib.sha256()
     for path in sorted(Path(folder).glob("*.json")):
-        digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+        content = path.read_bytes().replace(b"\r\n", b"\n")
+        digest.update(path.name.encode() + b"\0" + content + b"\0")
     return digest.hexdigest()[:16]
 
 

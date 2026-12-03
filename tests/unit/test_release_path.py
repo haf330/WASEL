@@ -80,6 +80,15 @@ def test_stories_fingerprint_changes_with_content(tmp_path):
     assert release_path.stories_fingerprint(tmp_path) != first
 
 
+def test_stories_fingerprint_ignores_crlf_line_endings(tmp_path):
+    story = tmp_path / "a.json"
+    story.write_bytes(b'{\n  "id": "a"\n}\n')
+    lf_fp = release_path.stories_fingerprint(tmp_path)
+
+    story.write_bytes(b'{\r\n  "id": "a"\r\n}\r\n')
+    assert release_path.stories_fingerprint(tmp_path) == lf_fp
+
+
 def test_main_reads_git_and_writes_github_output(tmp_path, capsys, monkeypatch):
     def git(*args):
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)

@@ -194,6 +194,18 @@ def test_owner_set_correction_matches_todays_judge():
     assert stored["identity"] == release.judge_identity()
 
 
+def test_judge_identity_ignores_crlf_line_endings(tmp_path, monkeypatch):
+    from wasel_runtime.evaluation import questions
+
+    prompt_file = tmp_path / "question_prompt.md"
+    prompt_file.write_bytes(b"line one\nline two\n")
+    monkeypatch.setattr(questions, "__file__", str(tmp_path / "questions.py"))
+    lf_hash = release.judge_identity()["prompt_sha256"]
+
+    prompt_file.write_bytes(b"line one\r\nline two\r\n")
+    assert release.judge_identity()["prompt_sha256"] == lf_hash
+
+
 def test_measured_gap_is_hand_rate_minus_judge_rate():
     human = [{"play": f"p{i}", "result": "fail" if i < 4 else "clean pass"} for i in range(15)]
     judge_pass = [

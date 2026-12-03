@@ -128,7 +128,11 @@ def judge_identity(settings: Path = JUDGE_SETTINGS) -> dict:
     """What the judge's correction depends on (EV24: re-measure when any of these change)."""
     from wasel_runtime.evaluation import questions
 
-    prompt = (Path(questions.__file__).resolve().parent / "question_prompt.md").read_bytes()
+    prompt = (
+        (Path(questions.__file__).resolve().parent / "question_prompt.md")
+        .read_bytes()
+        .replace(b"\r\n", b"\n")
+    )
     found = {
         "questions_version": questions.QUESTIONS_VERSION,
         "prompt_sha256": hashlib.sha256(prompt).hexdigest()[:16],
