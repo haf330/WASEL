@@ -3,7 +3,7 @@ and the playground's own shop per grader. Scripted model answers, the local simu
 SQLite; no model or provider calls."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -167,6 +167,44 @@ def test_each_grader_gets_their_own_shop(hosted):
         "/test-chat/control", json={"action": "advance", "hours": 1}, headers=headers
     )
     assert pause.status_code == 200
+
+
+@pytest.mark.parametrize("hours", [1, 24])
+def test_playground_clock_can_retry_after_a_restart(hosted, hours, monkeypatch):
+    service, client = hosted
+    before_restart = client()
+    _sign_in(before_restart, "grader", GRADER_PASSWORD)
+    old_token = _token(before_restart.get("/operations/playground"))
+    app = create_app(
+        service, secret=SECRET, channel=service.messaging, manage=False, test_chat=True, environ=ENV
+    )
+    restarted = TestClient(app, base_url=f"https://{HOST}")
+    path = "/test-chat/control"
+    advance = {"action": "advance", "hours": hours}
+    headers = {"X-Wasel-Token": old_token, "Origin": f"https://{HOST}"}
+    wall_time = datetime.now(UTC)
+
+    class FixedWallClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return wall_time.astimezone(tz)
+
+    monkeypatch.setattr("wasel_runtime.simulator.state.datetime", FixedWallClock)
+    before = service.clock()
+    unsigned = restarted.post(path, json=advance, headers=headers)
+    assert unsigned.status_code == 401 and "X-Wasel-Token" not in unsigned.headers
+    restarted.cookies.update(before_restart.cookies)
+    foreign = restarted.post(path, json=advance, headers=headers | {"Origin": "https://other.test"})
+    assert foreign.status_code == 403 and "X-Wasel-Token" not in foreign.headers
+
+    stale = restarted.post(path, json=advance, headers=headers)
+    assert stale.status_code == 403 and stale.headers["Cache-Control"] == "no-store"
+    new_token = stale.headers["X-Wasel-Token"]
+    assert new_token != old_token
+    assert service.clock() == before
+    moved = restarted.post(path, json=advance, headers=headers | {"X-Wasel-Token": new_token})
+    assert moved.is_success
+    assert service.clock() == before + timedelta(hours=hours)
 
 
 def test_staff_return_to_the_selected_playground_shop(hosted):

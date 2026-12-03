@@ -1773,13 +1773,18 @@ function status(message, wrong) {
   $("pg-status").title = $("pg-status").textContent;
 }
 const OFFLINE = "Can't reach the service right now. Check your connection, then try again.";
-async function post(path, body) {
+let postToken = TOKEN;
+async function post(path, body, retry = true) {
   let response;
   try {
     response = await fetch(path + "?" + q, {method: "POST",
-      headers: {"Content-Type": "application/json", "X-Wasel-Token": TOKEN},
+      headers: {"Content-Type": "application/json", "X-Wasel-Token": postToken},
       body: JSON.stringify(body)});
   } catch (error) { throw new Error(OFFLINE); }  // the browser's own words ("Failed to fetch")
+  if (retry && response.status === 403 && response.headers.has("X-Wasel-Token")) {
+    postToken = response.headers.get("X-Wasel-Token");
+    return post(path, body, false);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail
     : "Something went wrong (" + response.status + ").");

@@ -376,7 +376,8 @@ case agent for that launch.
   when the service runs with its model settings (paid calls).
 - Access: this machine only (as the operations page), or a signed session when sign-in is
   on; posts need the page's per-process token in `X-Wasel-Token`, and a foreign `Origin` is
-  refused. A grader is sent to the playground instead.
+  refused. After a service restart, the Playground and raw test chat retry once if the
+  server rejects the old token and returns a fresh one. A grader is sent to the Playground.
 
 The order field, check and geography-trace panels of the older workspace playground pages
 are not here; those pages stay unchanged until the connected acceptance run (P9) passes.

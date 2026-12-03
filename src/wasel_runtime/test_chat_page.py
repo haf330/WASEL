@@ -87,12 +87,16 @@ dt{color:var(--muted)}dd{margin:0}
 <script>
 const TOKEN = __TOKEN__;
 const $ = (id) => document.getElementById(id);
-let replyTo = null, busy = false, last = "";
+let replyTo = null, busy = false, last = "", postToken = TOKEN;
 const sender = () => $("sender").value.trim();
-async function post(path, body) {
+async function post(path, body, retry = true) {
   const response = await fetch(path, {method: "POST",
-    headers: {"Content-Type": "application/json", "X-Wasel-Token": TOKEN},
+    headers: {"Content-Type": "application/json", "X-Wasel-Token": postToken},
     body: JSON.stringify(body)});
+  if (retry && response.status === 403 && response.headers.has("X-Wasel-Token")) {
+    postToken = response.headers.get("X-Wasel-Token");
+    return post(path, body, false);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail
     : JSON.stringify(data.detail || response.statusText));

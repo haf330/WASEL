@@ -823,10 +823,18 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
     grader_controls = {"run_now", "advance"}  # plus "scenario", the page's one-click stories
     fresh: dict[str, tuple[str, str]] = {}  # staff and local runs: shop -> where "Start fresh" was
 
-    def posted(request: Request, x_wasel_token: str | None = Header(default=None)) -> None:
+    def posted(
+        request: Request, viewer: Seen, x_wasel_token: str | None = Header(default=None)
+    ) -> None:
         _same_origin(request)
         if x_wasel_token is None or not hmac.compare_digest(x_wasel_token, token):
-            raise HTTPException(status_code=403, detail="Reload the test chat page.")
+            # A page left open across a restart can retry this rejected action once.
+            headers = (
+                {"X-Wasel-Token": token, "Cache-Control": "no-store"} if x_wasel_token else None
+            )
+            raise HTTPException(
+                status_code=403, detail="Reload the test chat page.", headers=headers
+            )
 
     def _senders(found, sim_since) -> set[str]:
         return {s for _, s in playground.people(chat, found, sim_since) if s}
