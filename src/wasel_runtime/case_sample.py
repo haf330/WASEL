@@ -22,8 +22,10 @@ bound. Results live in their own small file beside the application database
         [--env-file .env] [--live]
 
 `grade` without `--live` lists what would be graded and the upper bound, and calls nothing. With
-`--live` it makes PAID model calls, within the cap. The judge settings accept only synthetic data
-(`GeoSettings.dataset`); grading real customer cases waits for the retention answer (T001).
+`--live` it makes PAID model calls, within the cap. It grades whatever closed cases the service
+holds. Talabetak allows keeping customer cases and sending them to outside AI models (owner,
+2026-12-03), so real cases may be graded once the service receives them; the application still
+labels its data "synthetic" until a real message channel is connected.
 """
 
 import argparse

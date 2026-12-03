@@ -476,10 +476,12 @@ simulator say "Simulated data"; Testing and releases says its stories are invent
   uv run python -m wasel_runtime.case_sample grade --settings deploy/playground.toml [--live]
   ```
 
-  (without `--live`: the list and the upper bound, no call). It is not on a timer yet. The judge's
-  settings accept only synthetic data (`GeoSettings.dataset`), so real customer cases wait for the
-  retention answer (T001). Checked once for real on 2026-12-03: one simulated case, three calls,
-  USD 0.03, clean pass.
+  (without `--live`: the list and the upper bound, no call). It is not on a timer yet. It grades
+  whatever closed cases the service holds. Talabetak allows keeping customer cases and sending
+  them to outside AI models (owner, 2026-12-03), so real cases may be graded once the service
+  receives them; until a real message channel is connected the application still labels its data
+  "synthetic". Checked once for real on 2026-12-03: one simulated case, three calls, USD 0.03,
+  clean pass.
 - **Service health** (`/operations/health`): an up/down light (service, order workers, timers,
   coordination); headline reply time (slowest 5%, last 24 hours, target 30 s), the worst of the
   five targets (share of its 24-hour allowance used), model spend today (against yesterday) and
