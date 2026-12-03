@@ -1062,22 +1062,28 @@ class SQLiteCoordinationStore:
 
     def pending_hold(self, thread_id: UUID):
         """The oldest unresolved reply for this person, or None."""
+        holds = self.pending_holds(thread_id)
+        return holds[0] if holds else None
+
+    def pending_holds(self, thread_id: UUID):
+        """Every unresolved reply for this person with its candidates, oldest first."""
         with self.database.transaction() as con:
             self._thread(con, thread_id)
-            row = con.execute(
+            rows = con.execute(
                 "SELECT h.*, m.sequence FROM coordination_reply_holds h "
                 "JOIN coordination_messages m ON m.message_id=h.message_id "
-                "WHERE h.thread_id=? AND h.state='pending' ORDER BY m.sequence LIMIT 1",
+                "WHERE h.thread_id=? AND h.state='pending' ORDER BY m.sequence",
                 (str(thread_id),),
-            ).fetchone()
-            if row is None:
-                return None
-            message, _ = self._inbound_row(con, UUID(row["message_id"]))
-            try:
-                case_ids = tuple(UUID(value) for value in json.loads(row["case_ids"]))
-            except (ValueError, TypeError) as error:
-                raise InvalidMemory("invalid held reply candidates") from error
-            return message, case_ids
+            ).fetchall()
+            holds = []
+            for row in rows:
+                message, _ = self._inbound_row(con, UUID(row["message_id"]))
+                try:
+                    case_ids = tuple(UUID(value) for value in json.loads(row["case_ids"]))
+                except (ValueError, TypeError) as error:
+                    raise InvalidMemory("invalid held reply candidates") from error
+                holds.append((message, case_ids))
+            return tuple(holds)
 
     def resolve_hold(
         self,

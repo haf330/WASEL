@@ -775,8 +775,9 @@ class InvestigatorBase(CaseAgentBase):
         return self._pending_confirmation(tools, thread, role) is not None
 
     def _pending_confirmation(self, tools, thread, role=None) -> tuple[str, str] | None:
-        # M95: staff can only read back the label or record the check repeats.
-        if role == CoordinationRole.BRANCH_STAFF:
+        # M95: staff can only read back the label or record the check repeats. The manager
+        # decides on the report; the details check is for the people who handled the parcel.
+        if role in (CoordinationRole.BRANCH_STAFF, CoordinationRole.BRANCH_MANAGER):
             return None
         sent = {e.data["thread_id"] for e in self._events(tools, "confirmation_sent")}
         if str(thread.thread_id) in sent or not getattr(tools, "confirm_values", None):
@@ -875,8 +876,32 @@ class InvestigatorBase(CaseAgentBase):
                 return number, message
         return None, None
 
+    def _manager_reply(self, tools):
+        """The manager's latest reply, read with the words they sent before it since our last
+        message to them. A "which order?" question does not end the reply: after a tap or an
+        order number, the decision is in the saved words, not in "Order 2"."""
+        number, latest = self._latest_from(tools, CoordinationRole.BRANCH_MANAGER)
+        if latest is None:
+            return number, latest, ()
+        parts = []
+        messages = tools._messages()
+        for index in range(number, 0, -1):
+            message = messages[index - 1]
+            if message.thread_id != latest.thread_id:
+                continue
+            if isinstance(message, OutboundMessage):
+                if message.dedupe_key.startswith("which:"):
+                    continue
+                break
+            parts.append((index, message))
+        parts.reverse()
+        if len(parts) < 2:
+            return number, latest, parts
+        joined = "\n".join(message.text for _, message in parts)
+        return number, latest.model_copy(update={"text": joined}), parts
+
     async def _after_report(self, case, tools) -> WakeOutcome:
-        number, message = self._latest_from(tools, CoordinationRole.BRANCH_MANAGER)
+        number, message, parts = self._manager_reply(tools)
         proposal = tools._proposal()
         if message is None or message.received_at < proposal.created_at:
             return await self._steps(case, tools, "report_with_manager")
@@ -928,6 +953,13 @@ class InvestigatorBase(CaseAgentBase):
                 self._trace(case, "chain_result", result=None, refused=problems)
             return WakeOutcome("waiting")
         quote = read.quote if read.quote and read.quote in message.text else message.text
+        # The decision is recorded on the message that holds the quoted words, which can be a
+        # saved reply settled by a later order number or tap.
+        if parts and quote not in parts[-1][1].text:
+            number, quote = next(
+                ((index, quote) for index, part in reversed(parts) if quote in part.text),
+                (number, parts[-1][1].text),
+            )
         # A task is not a decision on the order: the report is set aside, so a new one can follow,
         # and nobody is told a decision. The manager_task event says why.
         decision = {

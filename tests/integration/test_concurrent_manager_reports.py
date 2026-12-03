@@ -188,7 +188,9 @@ class Reports:
         read = approval_read(text, plan)
         message = await self.reply(text, target=index, held=held, read=read)
         reader = self.models.m["read_decision"].seen[-1]
-        assert reader["manager_reply"] == text and plan in reader["report"]
+        # A clarified reply is read with the saved words it settles.
+        expected = text if held is None else f"{held}\n{text}"
+        assert reader["manager_reply"] == expected and plan in reader["report"]
         decision = self.proposals(index)[-1]
         assert decision.state == "approved" and decision.decision_message_id == message.message_id
         after = self.notices()
@@ -353,5 +355,88 @@ def test_explicit_old_plan_cannot_approve_a_revision_even_if_the_reader_is_wrong
         assert reports.notices() == before
         clarification = reports.store.thread_messages(reports.thread.thread_id)[-1].request.text
         assert "earlier plan" in clarification and revision in clarification
+
+    asyncio.run(exercise())
+
+
+def test_a_bare_order_number_settles_a_held_reply_without_the_router(reports):
+    async def exercise():
+        reports.move_to("0 10:31")
+        held = await reports.reply("Yes.")
+        asked = len(reports.router.seen)
+        second = reports.numbers[1]
+        # The live play: the manager answers "which order?" with just the number, among three.
+        reports.models.queue("read_decision", approval_read("Yes.", PLANS[1]))
+        result = await reports.coordinator.receive(MANAGER, second, dedupe_key=str(uuid4()))
+        assert result.status == "attached" and result.case_ids == (reports.cases[1].case_id,)
+        assert len(reports.router.seen) == asked
+        assert reports.store.pending_hold(reports.thread.thread_id) is None
+        assert reports.store.message_case_ids(held.message_id) == {reports.cases[1].case_id}
+        assert reports.models.m["read_decision"].seen[-1]["manager_reply"] == f"Yes.\n{second}"
+        assert reports.states() == (("pending",), ("approved",), ("pending",))
+
+    asyncio.run(exercise())
+
+
+def test_a_tap_answers_the_newest_held_reply(reports):
+    async def exercise():
+        reports.move_to("0 10:31")
+        older = await reports.reply("Yes.")
+        newer = await reports.reply("Fine, go ahead.")
+        target = reports.cases[2]
+        reports.models.queue("read_decision", approval_read("Fine, go ahead.", PLANS[2]))
+        result = await reports.coordinator.receive(
+            MANAGER, "Order 3", dedupe_key=str(uuid4()), choice=str(target.case_id)
+        )
+        assert result.status == "attached" and result.case_ids == (target.case_id,)
+        assert reports.store.message_case_ids(newer.message_id) == {target.case_id}
+        assert reports.store.message_case_ids(older.message_id) == set()
+        pending, _ = reports.store.pending_hold(reports.thread.thread_id)
+        assert pending.message_id == older.message_id
+        reply = reports.models.m["read_decision"].seen[-1]["manager_reply"]
+        assert reply == "Fine, go ahead.\nOrder 3"
+
+    asyncio.run(exercise())
+
+
+def test_the_manager_never_gets_the_order_details_check(reports):
+    async def exercise():
+        reports.move_to("0 10:31")
+        await reports.reply(
+            f"Not sure about {reports.numbers[0]}.",
+            target=0,
+            read={"kind": "unclear", "question_to_manager": "What should happen?"},
+        )
+        asked = reports.store.thread_messages(reports.thread.thread_id)[-1].request.text
+        assert "What should happen?" in asked
+        assert "Please check the order details" not in asked
+
+    asyncio.run(exercise())
+
+
+def test_a_tap_pointing_at_an_earlier_question_answers_that_reply(reports):
+    async def exercise():
+        reports.move_to("0 10:31")
+        older = await reports.reply("Yes.")
+        newer = await reports.reply("Fine, go ahead.")
+        (question,) = [
+            message
+            for message in reports.store.thread_messages(reports.thread.thread_id)
+            if isinstance(message, OutboundMessage)
+            and message.dedupe_key.startswith(f"which:{older.message_id}:")
+        ]
+        target = reports.cases[0]
+        reports.models.queue("read_decision", approval_read("Yes.", PLANS[0]))
+        result = await reports.coordinator.receive(
+            MANAGER,
+            "Order 1",
+            dedupe_key=str(uuid4()),
+            choice=str(target.case_id),
+            reply_to=question.send_result.provider_reference,
+        )
+        assert result.case_ids == (target.case_id,)
+        assert reports.store.message_case_ids(older.message_id) == {target.case_id}
+        pending, _ = reports.store.pending_hold(reports.thread.thread_id)
+        assert pending.message_id == newer.message_id
 
     asyncio.run(exercise())
