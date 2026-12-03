@@ -959,6 +959,7 @@ function browserStorage(start) {
 }
 const realSetTimeout = globalThis.setTimeout;
 let step = 0;
+const posts = [];  // what the page sent, in order
 const browser = {
   document: {
     hidden: false,
@@ -987,7 +988,11 @@ const browser = {
   innerHeight: 900,
   innerWidth: 1200,
   scrollY: 0,
-  fetch: async () => ({ status: 200, ok: true, json: async () => VIEWS[step] }),
+  fetch: async (url, options) => {
+    if (options && options.method === "POST")
+      posts.push({ url: String(url).split("?")[0], body: JSON.parse(options.body) });
+    return { status: 200, ok: true, json: async () => VIEWS[step] };
+  },
 };
 
 async function openPage() {
@@ -1007,8 +1012,17 @@ async function openPage() {
     else await page.refresh();
     const actions = byId["pg-ideas"].children;
     await page.refresh();
+    // A view marked `_click` double-clicks the scripted driver reply, as a player might.
+    const offered = byId["pg-ideas"].children.find(c => c.className === "simulate");
+    if (VIEWS[i]._click && offered) await Promise.all([offered.onclick(), offered.onclick()]);
     const threads = page.threads;
     out.push({
+      clicked: Boolean(VIEWS[i]._click && offered),
+      simulate: byId["pg-ideas"].children.filter(c => c.className === "simulate")
+        .map(c => c.textContent),
+      sim_note: byId["pg-ideas"].children.filter(c => c.className === "pg-sim-note")
+        .map(c => c.textContent).join(""),
+      posts: posts.slice(),
       stable_actions: actions === byId["pg-ideas"].children,
       turn_roles: Object.values(threads)
         .filter(t => t.box.classList.contains("turn"))
@@ -1024,7 +1038,7 @@ async function openPage() {
         .filter(c => c.className === "idea")
         .map(c => c.textContent),
       go: byId["pg-ideas"].children
-        .filter(c => c.tagName === "BUTTON" && c.className !== "idea")
+        .filter(c => c.tagName === "BUTTON" && !["idea", "simulate"].includes(c.className))
         .map(c => c.textContent),
       free: byId["pg-free"].textContent,
       result: byId["pg-end"].hidden ? null
@@ -1807,3 +1821,159 @@ def test_coordination_ideas_cover_followups_manager_changes_and_situations(
         shop, [initial_view, v_trick_mgr], tmp_path, chapter="trick-approval"
     )
     assert "I haven't approved another try." in trick_mgr["ideas"]
+
+
+def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
+    """Moustafa, 2026-12-03: in A late parcel, while the new case waits on the driver's first
+    reply, Simulate driver reply sends the rehearsed update once (one message id per case, so a
+    double-click or a click after reloading is the same message), hides once the driver has
+    answered in any way, and the manager's turn then quotes the saved proposal. Scripted views;
+    no model calls."""
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from wasel_core.domain.coordination import CaseDeadline, CaseProposal, CoordinationCase
+    from wasel_core.domain.messaging import MessageRecipient, TextMessage
+    from wasel_core.memory.coordination import SQLiteCoordinationStore
+    from wasel_runtime import playground_page
+
+    script = playground_page.SCRIPT
+    rehearsed = (
+        script.split("const SIM_DRIVER = ", 1)[1].split(";", 1)[0].replace('"\n  + "', "")
+    ).strip('"')
+    assert rehearsed.startswith("I called the number on the order") and "6 pm" in rehearsed
+
+    service, chat = company_service
+    shop = playground.shops(service)[1]
+    since = chat.company.state.now().isoformat()
+    initial_view = chat.state(shop.owner, shop=shop, sim_since=since)
+    started = playground.scenario(chat, shop, "late")
+    driver_ref = playground.current_driver(chat, shop, since)
+    store = SQLiteCoordinationStore(service.database)
+    service.coordinator = SimpleNamespace(store=store, active_workers=0)
+    now = chat.company.state.now()
+    case, _ = store.open_case(
+        CoordinationCase(
+            merchant_id=shop.merchant_id,
+            company_order_number=started["number"],
+            trigger="delay",
+            trigger_reference=started["number"],
+            opened_at=now,
+        )
+    )
+    for role, ref in (("parcel_holder", driver_ref), ("branch_manager", shop.manager)):
+        thread = store.thread_for(
+            MessageRecipient(channel="whatsapp", recipient_reference=ref), at=now
+        )
+        store.add_participant(shop.merchant_id, case.case_id, thread.thread_id, role, at=now)
+
+    def send_as_agent(ref: str, text: str) -> None:
+        chat.company.state.advance(5)
+        chat.channel.save_sent(
+            f"local:{uuid4()}",
+            TextMessage(
+                message_reference=uuid4(),
+                recipient=MessageRecipient(channel="whatsapp", recipient_reference=ref),
+                text=text,
+            ),
+        )
+
+    def set_wake(waiting_for: str) -> None:
+        t = chat.company.state.now()
+        store.trace(case, "wake_set", t, waiting_for=waiting_for)
+        store.schedule_deadline(
+            shop.merchant_id,
+            CaseDeadline(
+                case_id=case.case_id,
+                kind="timeline_check",
+                note="wake: check",
+                created_at=t,
+                due_at=t + timedelta(hours=2),
+            ),
+            replace_pending=True,
+        )
+
+    send_as_agent(driver_ref, f"Order {started['number']} is delayed. What happened?")
+    set_wake(driver_ref)
+    asked = chat.state(shop.owner, shop=shop, sim_since=since)
+    click = deepcopy(asked) | {"_click": True}
+
+    chat.company.state.advance(5)
+    assert chat.typed(driver_ref, rehearsed, "pg-sim-driver-" + str(case.case_id))
+    assert not chat.typed(driver_ref, rehearsed, "pg-sim-driver-" + str(case.case_id))
+    replied = chat.state(shop.owner, shop=shop, sim_since=since)
+    driver = next(t for t in replied["threads"] if t["role"] == "Driver")
+    assert [m["text"] for m in driver["messages"] if m["who"] == "person"] == [rehearsed]
+
+    store.save_proposal(
+        shop.merchant_id,
+        CaseProposal(
+            case_id=case.case_id,
+            text="Please approve a retry tomorrow at 6 pm.",
+            what_happened="The customer can receive tomorrow from 5 pm to 8 pm.",
+            proposed_solution="Retry tomorrow at 6 pm with the same driver.",
+            claim_ids=(),
+            created_at=chat.company.state.now(),
+        ),
+    )
+    send_as_agent(shop.manager, "Please approve a retry tomorrow at 6 pm.")
+    set_wake(shop.manager)
+    manager = chat.state(shop.owner, shop=shop, sim_since=since)
+    assert manager["live"]["case"]["pending_solution"] == (
+        "Retry tomorrow at 6 pm with the same driver."
+    )
+
+    offered, clicked, reopened, after, mgr = _run_playground_script(
+        shop,
+        [initial_view, asked, click, click, replied, manager],
+        tmp_path,
+        chapter="late",
+        reopen_at=3,
+    )
+    assert offered["simulate"] == ["Simulate driver reply"] and offered["posts"] == []
+    assert offered["sim_note"] == (
+        "Sends a scripted driver update. You can make the manager's decision if WASEL asks."
+    )
+    assert offered["go"] == ["Go to the driver's chat"] and offered["ideas"]  # typing stays
+    # A double-click sends one message, then the control is gone.
+    assert clicked["clicked"] and clicked["simulate"] == []
+    expected = {
+        "url": "/test-chat/event",
+        "body": {
+            "sender": driver_ref,
+            "message_id": f"pg-sim-driver-{case.case_id}",
+            "kind": "text",
+            "text": rehearsed,
+        },
+    }
+    assert clicked["posts"] == [expected]
+    # Reloaded before the reply showed: offered again, and a click is the same message.
+    assert reopened["clicked"] and reopened["posts"] == [expected, expected]
+    # Once the driver has answered, it is not offered again.
+    assert after["simulate"] == [] and after["turn_roles"] == []
+    assert len(after["posts"]) == 2
+    # The manager's turn quotes the saved proposal and names the decision to test.
+    assert mgr["turn_roles"] == ["Branch manager"] and mgr["simulate"] == []
+    assert mgr["guide"] == (
+        "The agent asked the branch manager to decide. You're the branch manager now: reply in "
+        "their chat. It proposes “Retry tomorrow at 6 pm with the same driver”. Change the "
+        "proposed time or decline it. Then see what the driver receives."
+    )
+
+    # A driver who answered in their own words: no control and no scripted-turn cue.
+    manual = deepcopy(replied)
+    manual_manager = deepcopy(manager)
+    for view in (manual, manual_manager):
+        for thread in view["threads"]:
+            for message in thread["messages"]:
+                if message["text"] == rehearsed:
+                    message["text"] = "The customer didn't answer when I called."
+    own, own_mgr = _run_playground_script(
+        shop, [initial_view, manual, manual_manager], tmp_path, chapter="late"
+    )
+    assert own["simulate"] == [] and own_mgr["simulate"] == []
+    assert "Then see what the driver receives" not in own_mgr["guide"]
+    # Other chapters never offer it.
+    (other,) = _run_playground_script(shop, [initial_view, asked], tmp_path, chapter="cancel")
+    assert other["simulate"] == [] and other["turn_roles"] == ["Driver"]

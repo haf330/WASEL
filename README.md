@@ -75,6 +75,10 @@ If WASEL goes quiet because a rule blocked what it tried (for example a repeated
 update), **Your move** says so and links to that row of the case timeline. **Message checks:
 no open issues** covers only WASEL's message rules; a finished chapter's result starts with
 what the case's records show (such as the company step it closed on, or the handoff reason).
+In **A late parcel**, while WASEL waits on the driver's first reply, **Simulate driver reply**
+sends one scripted driver update (the customer can receive tomorrow 5 pm to 8 pm; the driver
+recommends 6 pm and asks for the branch manager's approval). The live agent decides what to do
+next; if it asks the branch manager, you make that decision in your own words.
 
 To present the **case agent locally**, set up `.env` as in the browser demo above, then run
 this command from the app repository:

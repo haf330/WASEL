@@ -51,6 +51,7 @@ class TestChat:
             channel.clock = service.clock
         self.operations = Operations(service)
         self._typed: list[dict] = []
+        self._typed_ids: set[tuple[str, str]] = set()
         self._lock = threading.Lock()
 
     def senders(self) -> list[dict]:
@@ -71,12 +72,19 @@ class TestChat:
                 )
         return known
 
-    def typed(self, sender: str, text: str) -> None:
+    def typed(self, sender: str, text: str, message_id: str | None = None) -> bool:
+        """Show what a person wrote. A repeated `message_id` is shown once, as the service
+        handles it once (a retried request or a second click). False: already shown."""
         with self._lock:
+            if message_id is not None:
+                if (sender, message_id) in self._typed_ids:
+                    return False
+                self._typed_ids.add((sender, message_id))
             # The saved channel's clock, like WASEL's sent messages, so the two stay in order
             # and Start fresh hides both (with `serve`, this is the shop time).
             at = getattr(self.channel, "clock", lambda: datetime.now(UTC))()
             self._typed.append({"sender": sender, "text": text, "at": at})
+            return True
 
     def conversation(self, sender: str) -> list[dict]:
         sent = self.channel.sent(recipient=f"whatsapp:{sender}", limit=500)

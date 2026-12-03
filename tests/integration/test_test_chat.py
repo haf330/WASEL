@@ -82,6 +82,10 @@ def test_a_repeated_event_id_is_ignored_like_on_the_channel(chat):
     assert client.post("/test-chat/event", json=body, headers=headers).json()["route"] == "started"
     again = client.post("/test-chat/event", json=body, headers=headers).json()["route"]
     assert again == "duplicate"
+    # The chat shows it once too, as the service handled it once (a retried request or a second
+    # click on the playground's scripted reply).
+    typed = [m for m in view()["messages"] if m["who"] == "person"]
+    assert [m["text"] for m in typed] == ["[menu: order]"]
 
 
 def test_the_clock_and_company_events_change_the_simulator(chat, company):

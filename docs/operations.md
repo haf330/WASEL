@@ -362,7 +362,19 @@ the branch manager. Rule: The manager was already answered and nothing new has c
 issues** covers only the message rules that wait for review, and opens the case's Checks. A
 finished chapter's result first says what the case's records show, with a link to the row:
 "Case closed on company step 3 · Delivered" (**View company step**), "Handed to staff · …"
-(**View handoff**), "Needs a person · …" or "Case still open · …". Sign-in,
+(**View handoff**), "Needs a person · …" or "Case still open · …".
+
+One scripted driver turn (Moustafa, 2026-12-03). In **A late parcel**, while the chapter's
+open case waits on the driver's first reply, **Your move** offers **Simulate driver reply**
+beside the reply ideas. A click sends the rehearsed driver update from the course demo through
+the same test-chat event as typing it, with the message id `pg-sim-driver-<case id>`. A second
+click, a retried request or a click after reloading is the same message: the service answers
+"duplicate" and the chat shows it once (the test chat now shows any repeated message id once).
+Loading, polling and reloading never send it. It is hidden once the driver has answered,
+including in their own words. The live agent decides what follows. When it asks the branch
+manager, Your move quotes the saved proposal (`pending_solution` in the playground's live case)
+and suggests changing the time or declining it, then seeing what the driver receives. The clock
+and Mark delivered stay with the player. Sign-in,
 grader roles and the shop pool are in [service.md](service.md#sign-in-and-the-playground-ga1ga4).
 
 ## The three evaluation pages

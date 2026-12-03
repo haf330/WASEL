@@ -631,6 +631,8 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         "waiting": _map_case_roles(summary.get("waiting") or []),
         "step_owners": _map_case_roles(summary.get("step_owners") or []),
         "has_pending_proposal": last_state == "pending",
+        # The saved proposal's own words, for the playground's manager cue.
+        "pending_solution": proposals[-1].proposed_solution if last_state == "pending" else None,
         "proposal_count": len(proposals),
         "last_proposal_state": last_state,
         "next_check": next_check,

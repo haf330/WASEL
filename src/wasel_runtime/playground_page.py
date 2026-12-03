@@ -91,6 +91,7 @@ color:#812e23;font-size:13.5px;overflow-wrap:anywhere}
 .pg-ideas .lbl{flex-basis:100%;font-size:12.5px;color:var(--muted)}
 .pg-ideas .lbl.challenge{color:var(--accent-ink);font-weight:700;margin-top:4px}
 .pg-ideas button.idea{font-size:13.5px;font-weight:600;white-space:normal;text-align:start}
+.pg-ideas .pg-sim-note{font-size:12.5px;color:var(--muted);flex:1 1 220px}
 .pg-free{font-size:13px;color:var(--muted);margin:0}
 .pg-free:empty{display:none}
 .pg-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -703,6 +704,14 @@ const DELIVERY_QUESTIONS = [
   /(?:^|[.!?]\\s+)\\s*delivered(?: it)?(?: yet)?\\s*\\?/i,
   /هل (?:سلّ?مت|وصل|استلم)|(?:سلّ?مت|وصلت|استلم)\\S*[^؟.!]*؟/i
 ];
+// One scripted driver turn for a late parcel (Moustafa, 2026-12-03): the rehearsed update from
+// the course demo. The live agent decides what follows; the player makes the manager's decision.
+const SIM_DRIVER = "I called the number on the order and the customer did not answer. They "
+  + "called back and can receive tomorrow from 5 pm to 8 pm. I can retry at 6 pm or 7 pm. I "
+  + "recommend 6 pm, but please ask the branch manager to authorize the time before I go.";
+const simSent = new Set();  // cases whose scripted reply this page already sent
+const simulatedHere = (d) => (d.msgs.Driver || [])
+  .some(m => m.who === "person" && m.text === SIM_DRIVER);
 const asksAboutDelivery = (text) => DELIVERY_QUESTIONS.some(question => question.test(text));
 const canRecordDelivery = (c) =>
   c && c.is_open && ["Picked Up", "Delayed"].includes(c.company_status);
@@ -1210,9 +1219,20 @@ function journey(changed) {
   }
   else if (turn) {
     role = turn;
-    if (turn === "Branch manager" && live && live.case && live.case.has_pending_proposal)
+    if (turn === "Branch manager" && live && live.case && live.case.has_pending_proposal) {
       hint = "The agent sent a decision report to the branch manager. You're the branch manager "
         + "now: reply in their chat. Approve it, change the terms, or reject it.";
+      // After the scripted driver turn, point at the decision worth testing, quoting the
+      // proposal the agent actually saved.
+      if (J.chapter === "late" && simulatedHere(d)) {
+        const plan = String(live.case.pending_solution || "").replace(/\\s+/g, " ").trim()
+          .replace(/[.!]+$/, "");
+        hint = "The agent asked the branch manager to decide. You're the branch manager now: "
+          + "reply in their chat." + (plan ? " It proposes “" + (plan.length > 120
+            ? plan.slice(0, 119) + "…" : plan) + "”." : "")
+          + " Change the proposed time or decline it. Then see what the driver receives.";
+      }
+    }
     else if (turn === "Shop owner" && live && live.intake
         && live.intake.phase === "awaiting_confirmation")
       hint = "The agent prepared the full order summary. You're the shop owner now: reply in "
@@ -1270,7 +1290,11 @@ function journey(changed) {
     : "";
   const built = role && chapter
     ? buildIdeas(J.chapter, role, d, live) : {normal: [], challenge: []};
-  const ideasKey = JSON.stringify([role, built.normal, built.challenge]);
+  // Offered only while this chapter's new case waits on the driver's first reply. Only a click
+  // sends it; drawing, polling and reloading never do.
+  const simulate = J.chapter === "late" && turn === "Driver" && !flagged && c && c.is_open
+    && named.has(c.order) && !said(d.msgs.Driver || []) && !simSent.has(c.id) ? c.id : null;
+  const ideasKey = JSON.stringify([role, built.normal, built.challenge, simulate]);
   // Keep the same buttons across polls so keyboard focus stays where the player left it.
   if (ideasKey !== lastIdeas) {
     lastIdeas = ideasKey;
@@ -1279,6 +1303,12 @@ function journey(changed) {
       const go = node("button", "Go to the " + role.toLowerCase() + "'s chat", "primary");
       go.type = "button"; go.onclick = () => focusComposer(threadOf(role));
       ideas.append(go);
+    }
+    if (simulate) {
+      const sim = node("button", "Simulate driver reply", "simulate"); sim.type = "button";
+      sim.onclick = () => simulateDriver(simulate, sim);
+      ideas.append(sim, node("span", "Sends a scripted driver update. You can make the "
+        + "manager's decision if WASEL asks.", "pg-sim-note"));
     }
     if (built.normal.length) {
       ideas.append(node("span", "Reply ideas for this turn", "lbl"));
@@ -1461,6 +1491,17 @@ const id = () => "pg-" + Date.now() + "-" + (n++);
 const say = (role, kind, fields) => act("/test-chat/event",
   Object.assign({sender: threads[role].sender, message_id: id(), kind}, fields),
   "Sent. The agent is reading…", role);
+// The scripted driver turn. One message id per case, so a second click, a retried request or a
+// click after reloading is the same message: the service and the chat both keep it once.
+async function simulateDriver(caseID, button) {
+  const t = threadOf("Driver");
+  if (simSent.has(caseID) || !t || !t.sender) return;
+  simSent.add(caseID); button.disabled = true;
+  const sent = await act("/test-chat/event", {sender: t.sender,
+    message_id: "pg-sim-driver-" + caseID, kind: "text", text: SIM_DRIVER},
+    "Sent the scripted driver update. The agent is reading…", "Driver");
+  if (!sent) { simSent.delete(caseID); lastIdeas = ""; paint(); }  // failed: offer it again
+}
 function node(tag, value, cls) {
   const el = document.createElement(tag); el.textContent = value;
   if (cls) el.className = cls; return el;

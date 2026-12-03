@@ -856,9 +856,9 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
         ):
             raise HTTPException(status_code=403, detail="That person is not in your shop.")
         if event.kind in ("text", "tap"):
-            chat.typed(event.sender, event.text or f"[{event.choice}]")
+            chat.typed(event.sender, event.text or f"[{event.choice}]", event.message_id)
         elif event.kind == "menu":
-            chat.typed(event.sender, f"[menu: {event.menu}]")
+            chat.typed(event.sender, f"[menu: {event.menu}]", event.message_id)
         return {"route": deliver(service, event).route}
 
     @app.post("/test-chat/control", dependencies=[Depends(posted)])
