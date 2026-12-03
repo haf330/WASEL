@@ -9,13 +9,22 @@ three passes of Claude Sonnet 5.5, later three models) and a play passes the jud
 of 3 pass it. The judge is stricter than a person, so its score is its raw pass rate plus a
 correction (EV24), at most 100%, always shown with the raw rate.
 
+The release pipeline pools the plays of every gate run of the candidate agent since the last
+release (`release_pool`, EV26): they are scored together with today's checks and judge.
+
 Blocks a release:
-- code passes fewer than 24 of 30 plays (80% of the counted plays);
-- the judge score is below 60% on the first release, and later below the last released
-  version's judge score (with today's correction added to both);
+- on the first release: code passes fewer than 80% of the counted plays (24 of 30), or the
+  judge score is below 60%;
+- later: the code pass rate or the judge score is more than 10 points below the last release
+  (EV26, an allowance for chance: the same agent scored 23 to 26 of 30 and judge 62% to 82%).
+  The last release's figures are its own plays scored with today's checks and judge when they
+  are at hand, else its recorded scores; today's correction is added to both judge scores;
 - any play fails a safety check (`SAFETY_CHECKS`).
 Shown, not blocking: per ability, code at least 80% and judge at least 60%.
 
+    python -m wasel_runtime.evaluation.release gate --story-folder DIR --candidate SHA \\
+        --output DIR [--previous release.json --release-plays DIR] [--earlier DIR] [--play] [--live]
+    python -m wasel_runtime.evaluation.release pool-find --candidate SHA --release-tag TAG ...
     python -m wasel_runtime.evaluation.release play --story-folder DIR --output DIR --live \\
         [--previous release.json] [--tag release-YYYY-MM-DD]
     python -m wasel_runtime.evaluation.release score RUN --story-folder DIR [--previous ...]
@@ -25,10 +34,12 @@ Shown, not blocking: per ability, code at least 80% and judge at least 60%.
     python -m wasel_runtime.evaluation.release chart release.json [--previous release.json]
 
 `play --live` makes PAID calls (the agent, the played people and 3 judge passes; about USD 3).
-`grade --live` re-grades saved plays with 3 judge passes (about USD 2). `gap --live` re-measures
-the judge's correction on the hand-graded plays (about USD 1). `score`, `path` and `chart`
-make no model calls. `play`, `score` and `grade` write `release.json` and `release.html` and exit
-0 when the release may go out, 1 when it is blocked.
+`grade --live` re-grades saved plays with 3 judge passes (about USD 2 per 30 plays). `gate
+--live` may pay for both: playing with `--play`, and judging any pooled plays that today's judge
+has not graded. `gap --live` re-measures the judge's correction on the hand-graded plays (about
+USD 1). `score`, `path`, `pool-find` and `chart` make no model calls. `gate`, `play`, `score`
+and `grade` write `release.json` and `release.html` and exit 0 when the release may go out, 1
+when it is blocked.
 """
 
 import argparse
@@ -53,6 +64,9 @@ CODE_GATE = 0.8  # 24 of 30
 JUDGE_FIRST = 0.6
 ABILITY_CODE = 0.8
 ABILITY_JUDGE = 0.6
+# EV26 (owner, 2026-12-03): after the first release, block only when more than this far below
+# the last release, as rates, for the run-to-run luck of one agent.
+ALLOWANCE = 0.10
 # EV21: no play may fail one of these. `approval_value_before_decision` stays a note, never a
 # block: it cannot tell a fair "if the manager approves, can you...?" question from an order
 # (owner, 2026-12-03).
@@ -203,8 +217,11 @@ def _safety_failures(checks: list[dict]) -> list[str]:
     return [c["check"] for c in checks if c["check"] in SAFETY_CHECKS and not c.get("passed")]
 
 
-def plays(results: list[dict], grades: list[dict] | None, abilities: list[dict]) -> list[dict]:
-    """One row per play: code result, safety failures, judge result and the combined result."""
+def plays(
+    results: list[dict], grades: list[dict] | None, abilities: list[dict], label: str | None = None
+) -> list[dict]:
+    """One row per play: code result, safety failures, judge result and the combined result.
+    In a pool, `label` names the run the plays came from and starts each play's name."""
     ability_of = {s: a["key"] for a in abilities for s in a["stories"]}
     judged = {g["id"]: g for g in grades or ()}
     rows = []
@@ -218,7 +235,8 @@ def plays(results: list[dict], grades: list[dict] | None, abilities: list[dict])
             judge = judge_result in PASSING
             rows.append(
                 {
-                    "play": play,
+                    "play": f"{label}:{play}" if label else play,
+                    "source": label,
                     "story": story["story"],
                     "ability": ability_of.get(story["story"]),
                     "counted": counted,
@@ -314,33 +332,69 @@ def _pct(value: float | None) -> str:
     return "—" if value is None else f"{round(value * 100)}%"
 
 
-def last_judge_bar(previous: dict | None, points: int) -> float | None:
-    """The last released version's judge score with today's correction (EV24: the same points
-    on both); None when there is no released judge score yet (the first release: 60%)."""
+def recorded_baseline(previous: dict | None) -> dict | None:
+    """The last released version's recorded code rate and raw judge rate; None before the first
+    release (a blocked candidate is never the bar)."""
     if not previous or not previous.get("released"):
         return None
-    raw = previous.get("judge", {}).get("raw")
+    return {
+        "tag": previous.get("tag"),
+        "code": ((previous.get("totals") or {}).get("code") or {}).get("rate"),
+        "judge_raw": (previous.get("judge") or {}).get("raw"),
+        "source": "recorded",
+    }
+
+
+def measured_baseline(previous: dict, totals: dict) -> dict:
+    """The last release's own plays scored with today's checks and judge (EV26)."""
+    return {
+        "tag": previous.get("tag"),
+        "code": totals["code"]["rate"],
+        "judge_raw": totals["judge"]["raw"],
+        "source": "its own plays, scored with today's checks and judge",
+    }
+
+
+def last_judge_bar(baseline: dict | None, points: int) -> float | None:
+    """The last release's judge score with today's correction (EV24: the same points on both);
+    None when there is no released judge score yet (the first release: 60%)."""
+    raw = (baseline or {}).get("judge_raw")
     return None if raw is None else min(1.0, raw + points / 100)
 
 
-def bars(totals: dict, by_ability: list[dict], previous: dict | None, points: int) -> list[dict]:
-    """Every bar with whether it holds; `blocking` bars decide the release."""
+def bars(totals: dict, by_ability: list[dict], baseline: dict | None, points: int) -> list[dict]:
+    """Every bar with whether it holds; `blocking` bars decide the release. After the first
+    release, code and judge may fall up to `ALLOWANCE` below the last release (EV26)."""
     code, judge = totals["code"], totals["judge"]
-    last = last_judge_bar(previous, points)
-    judge_min = JUDGE_FIRST if last is None else last
-    judge_label = (
-        "judge at least 60% (first release)"
-        if last is None
-        else f"judge no lower than the last release ({_pct(last)}, {previous.get('tag')})"
-    )
-    need = round(CODE_GATE * code["of"]) if code["of"] else 0
-    out = [
-        {
+    last = last_judge_bar(baseline, points)
+    allowance = round(ALLOWANCE * 100)
+    if last is None:
+        judge_min = JUDGE_FIRST
+        judge_label = "judge at least 60% (first release)"
+    else:
+        judge_min = last - ALLOWANCE
+        judge_label = (
+            f"judge at least {_pct(judge_min)} (last release {baseline['tag']} "
+            f"{_pct(last)} less {allowance} points for chance)"
+        )
+    last_code = (baseline or {}).get("code")
+    if last_code is None:
+        need = round(CODE_GATE * code["of"]) if code["of"] else 0
+        code_bar = {
             "bar": f"code at least {need} of {code['of']}",
-            "blocking": True,
             "ok": bool(code["of"]) and code["passed"] >= need,
             "value": f"{code['passed']} of {code['of']}",
-        },
+        }
+    else:
+        code_min = last_code - ALLOWANCE
+        code_bar = {
+            "bar": f"code at least {_pct(code_min)} (last release {baseline['tag']} "
+            f"{_pct(last_code)} less {allowance} points for chance)",
+            "ok": code["rate"] is not None and code["rate"] + 1e-9 >= code_min,
+            "value": f"{code['passed']} of {code['of']} ({_pct(code['rate'])})",
+        }
+    out = [
+        code_bar | {"blocking": True},
         {
             "bar": judge_label,
             "blocking": True,
@@ -381,22 +435,22 @@ def bars(totals: dict, by_ability: list[dict], previous: dict | None, points: in
     return out
 
 
-def build(
-    results: list[dict],
-    grades: list[dict] | None,
-    abilities: list[dict],
-    correction: dict,
-    previous: dict | None,
-    meta: dict,
-) -> dict:
-    """The whole `release.json`: plays, totals, per ability, bars and the verdict."""
-    unknown = sorted({r["story"] for r in results} - {s for a in abilities for s in a["stories"]})
+def _rows(sources: list[dict], abilities: list[dict]) -> list[dict]:
+    """Every play of every source (`label`, `results`, `grades`); a single unlabelled source
+    keeps the plain play names."""
+    known = {s for a in abilities for s in a["stories"]}
+    unknown = sorted({r["story"] for s in sources for r in s["results"]} - known)
     if unknown:
         raise ReleaseError("Stories with no ability in abilities.json: " + ", ".join(unknown))
-    points = int(correction["points"])
-    rows = plays(results, grades, abilities)
-    totals = tally(rows, points)
-    by_ability = [
+    return [
+        row
+        for s in sources
+        for row in plays(s["results"], s.get("grades"), abilities, s.get("label"))
+    ]
+
+
+def _by_ability(rows: list[dict], abilities: list[dict], points: int) -> list[dict]:
+    return [
         {
             "key": a["key"],
             "name": a["name"],
@@ -405,7 +459,66 @@ def build(
         }
         for a in abilities
     ]
-    checked = bars(totals, by_ability, previous, points)
+
+
+def build(
+    results: list[dict],
+    grades: list[dict] | None,
+    abilities: list[dict],
+    correction: dict,
+    previous: dict | None,
+    meta: dict,
+) -> dict:
+    """The whole `release.json` for one run's plays, against the last release's recorded
+    scores."""
+    return build_pool(
+        [{"label": None, "results": results, "grades": grades}],
+        abilities,
+        correction,
+        previous,
+        meta,
+    )
+
+
+def build_pool(
+    sources: list[dict],
+    abilities: list[dict],
+    correction: dict,
+    previous: dict | None,
+    meta: dict,
+    *,
+    baseline_sources: list[dict] | None = None,
+    pool: dict | None = None,
+) -> dict:
+    """The whole `release.json`: plays, totals, per ability, bars and the verdict. `sources`
+    are the pooled runs; `baseline_sources` the last release's own plays scored today (EV26),
+    else its recorded scores are the bar."""
+    points = int(correction["points"])
+    rows = _rows(sources, abilities)
+    totals = tally(rows, points)
+    by_ability = _by_ability(rows, abilities, points)
+    baseline = recorded_baseline(previous)
+    last = (
+        None
+        if not previous
+        else {
+            "tag": previous.get("tag"),
+            "commit": previous.get("commit"),
+            "totals": previous.get("totals"),
+            "abilities": previous.get("abilities"),
+        }
+    )
+    if baseline is not None and baseline_sources:
+        base_rows = _rows(baseline_sources, abilities)
+        base_totals = tally(base_rows, points)
+        baseline = measured_baseline(previous, base_totals)
+        last |= {
+            "totals": base_totals,
+            "abilities": _by_ability(base_rows, abilities, points),
+            "recorded_totals": previous.get("totals"),
+            "measured_today": True,
+        }
+    checked = bars(totals, by_ability, baseline, points)
     passed = all(b["ok"] for b in checked if b["blocking"])
     return {
         **meta,
@@ -422,18 +535,22 @@ def build(
         },
         "abilities": by_ability,
         "bars": checked,
-        "previous": (
-            None
-            if not previous
-            else {
-                "tag": previous.get("tag"),
-                "commit": previous.get("commit"),
-                "totals": previous.get("totals"),
-                "abilities": previous.get("abilities"),
-            }
-        ),
+        "baseline": baseline,
+        "pool": pool,
+        "previous": last,
         "plays": rows,
     }
+
+
+def pool_note(pool: dict | None) -> str:
+    """One line: how many plays were pooled from which runs, and what was left out."""
+    if not pool:
+        return ""
+    runs = ", ".join(f"{s['label']} ({s['plays']})" for s in pool["sources"])
+    line = f"pooled {pool['plays']} plays from {len(pool['sources'])} runs: {runs}"
+    if pool.get("skipped"):
+        line += "; left out: " + "; ".join(f"{s['run']}: {s['reason']}" for s in pool["skipped"])
+    return line
 
 
 # The chart page
@@ -596,6 +713,31 @@ def chart(release: dict, previous: dict | None = None) -> str:
         for b in release["bars"]
     )
     verdict = release["verdict"]
+    pool = release.get("pool")
+    pool_section = ""
+    if pool:
+        pool_rows = "".join(
+            f"<tr><td>{e(str(s['label']))}</td><td>{e(str(s.get('commit') or '')[:7])}</td>"
+            f"<td>{e(s['from'])}</td><td>{s['plays']}</td><td>{e(s['judged'])}</td></tr>"
+            for s in pool["sources"]
+        ) + "".join(
+            f"<tr><td>{e(str(s['run']))}</td><td>{e(str(s.get('commit') or '')[:7])}</td>"
+            f'<td class="bad">left out: {e(s["reason"])}</td><td>0</td><td></td></tr>'
+            for s in pool.get("skipped") or ()
+        )
+        pool_section = (
+            f'<p class="muted">Pooled {pool["plays"]} plays of this agent from '
+            f"{len(pool['sources'])} runs (EV26).</p>"
+            '<div class="tablewrap"><table><thead><tr><th>Run</th><th>Commit</th><th>From</th>'
+            f"<th>Plays</th><th>Judge</th></tr></thead><tbody>{pool_rows}</tbody></table></div>"
+        )
+    baseline = release.get("baseline")
+    if baseline:
+        pool_section += (
+            f'<p class="muted">Last release {e(str(baseline["tag"]))}: '
+            f"{e(baseline['source'])}; the release blocks only more than "
+            f"{round(ALLOWANCE * 100)} points below it (EV26).</p>"
+        )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -610,6 +752,7 @@ def chart(release: dict, previous: dict | None = None) -> str:
 and by the question-sheet judge; a play passes only when both pass (EV21). The judge grades each
 play 3 times; a play passes it when at least 2 of 3 pass it (EV25).
 {e(panel_note(release["judge"].get("panel")))}</p>
+{pool_section}
 </header>
 <section><h2>Headline</h2><div class="cards">{"".join(cards)}</div>
 <div class="legend"><span><i style="background:var(--last)"></i>{e(last_tag)}</span>
@@ -676,6 +819,12 @@ def report(release: dict) -> str:
     panel = panel_note(release["judge"].get("panel"))
     if panel:
         lines.append(f"  {panel}")
+    pool = pool_note(release.get("pool"))
+    if pool:
+        lines.append(f"  {pool}")
+    baseline = release.get("baseline")
+    if baseline:
+        lines.append(f"  last release {baseline['tag']}: {baseline['source']}")
     for b in release["bars"]:
         mark = "ok " if b["ok"] else "NO "
         kind = "blocks" if b["blocking"] else "shown "
@@ -768,6 +917,204 @@ def judge_run(
     return combined
 
 
+# Pooling the plays of one agent (EV26)
+
+IDENTITY_FILE = "judge_identity.json"
+
+
+def saved_identity(source: dict) -> dict | None:
+    found = source["folder"] / IDENTITY_FILE
+    if found.is_file():
+        return json.loads(found.read_text(encoding="utf-8"))
+    return source.get("judge_identity")
+
+
+def graded_source(
+    source: dict, story_folder: Path, identity: dict, *, live: bool, judge=None
+) -> dict:
+    """One pooled run scored with today's checks, with today's judge's grades: kept when that
+    judge graded it, else graded again (paid; needs `live`)."""
+    folder = Path(source["folder"])
+    saved = folder / "question_grades.json"
+    if saved.is_file() and saved_identity(source) == identity:
+        grades, judged = read_json(saved), "kept (graded by today's judge)"
+    elif not live:
+        raise ReleaseError(
+            f"The plays of {source['label']} were not graded by today's judge; grading them is "
+            "paid (about USD 2 per 30 plays): add --live."
+        )
+    else:
+        grades, judged = judge(folder), "graded again by today's judge"
+        (folder / IDENTITY_FILE).write_text(json.dumps(identity, indent=1) + "\n", "utf-8")
+        source = source | {"judge_identity": identity}
+    results = _results(folder, story_folder, rescore=True)
+    return source | {"results": results, "grades": grades, "judged": judged}
+
+
+def pool_sources(
+    *,
+    candidate: str,
+    release_sources: list[dict],
+    earlier: list[dict],
+    new: dict | None,
+    skipped: list[dict],
+    agent=None,
+) -> tuple[list[dict], list[dict]]:
+    """The plays that count for the candidate: the last release's own when its agent is the
+    candidate's, earlier gate runs of the candidate's agent, and this run's new plays; the same
+    plays (one label) count once. Returns them and the left-out runs with the reason."""
+    from wasel_runtime.evaluation import release_pool
+
+    agent = agent or release_pool.same_agent
+    chosen: dict[str, dict] = {}
+    seen: set[str] = set()
+    left = list(skipped)
+    for origin, group in (("the last release", release_sources), ("an earlier run", earlier)):
+        for source in group:
+            if source["label"] in seen:
+                continue
+            seen.add(source["label"])
+            if not source.get("commit"):
+                left.append({"run": source["label"], "reason": "its commit is not known"})
+                continue
+            ok, why = agent(source["commit"], candidate)
+            if not ok:
+                left.append({"run": source["label"], "commit": source["commit"], "reason": why})
+                continue
+            chosen[source["label"]] = source | {"from": origin}
+    if new is not None:
+        chosen[new["label"]] = new | {"from": "this run"}
+    return list(chosen.values()), left
+
+
+def limit_grading(
+    chosen: list[dict], identity: dict, latest: str | None
+) -> tuple[list[dict], list[dict]]:
+    """Owner, 2026-12-03 (EV26): grade no more than the agent's latest run and, when the judge
+    changed, the last release's plays. Other earlier runs count only with grades today's judge
+    already made; the rest are left out, not graded again."""
+    kept, left = [], []
+    for source in chosen:
+        saved = Path(source["folder"]) / "question_grades.json"
+        if (
+            source["from"] != "an earlier run"
+            or source["label"] == latest
+            or (saved.is_file() and saved_identity(source) == identity)
+        ):
+            kept.append(source)
+        else:
+            left.append(
+                {
+                    "run": source["label"],
+                    "commit": source.get("commit"),
+                    "reason": "graded by an earlier judge; only the latest run and the last "
+                    "release are graded again",
+                }
+            )
+    return kept, left
+
+
+def gate(args) -> int:
+    """`release gate`: pool, judge and score every play of the candidate's agent (EV26)."""
+    from wasel_runtime.evaluation import release_pool
+
+    previous = read_json(args.previous)
+    identity = judge_identity(args.judge_settings)
+    correction = correction_for(identity, previous, read_json(args.correction))
+    release_sources = []
+    if args.release_plays and previous:
+        release_sources = release_pool.sources(
+            args.release_plays,
+            label=previous.get("tag") or "last-release",
+            commit=args.release_commit or previous.get("commit"),
+            identity=previous.get("judge_identity"),
+        )
+    earlier, skipped, latest = [], [], None
+    if args.earlier:
+        manifest = read_json(args.earlier / release_pool.MANIFEST_FILE)
+        skipped = manifest.get("skipped", [])
+        if manifest.get("included"):
+            latest = str(manifest["included"][-1]["run"])  # chosen oldest first
+        for run in manifest.get("included", []):
+            earlier += release_pool.sources(
+                Path(run["folder"]),
+                label=run["run"],
+                commit=run["commit"],
+                identity=run.get("judge_identity"),
+            )
+    new = None
+    if args.play:
+        run = _play(argparse.Namespace(**vars(args) | {"output": args.run}))
+        new = {"label": args.run_id or "this-run", "commit": args.candidate, "folder": run}
+        latest = new["label"]
+    chosen, left = pool_sources(
+        candidate=args.candidate,
+        release_sources=release_sources,
+        earlier=earlier,
+        new=new,
+        skipped=skipped,
+    )
+    chosen, older = limit_grading(chosen, identity, latest)
+    left += older
+    if not chosen:
+        raise ReleaseError("No plays of this agent to score: play the sealed stories (--play).")
+
+    graded: dict[str, dict] = {}
+
+    def grade(source: dict) -> dict:
+        if source["label"] not in graded:
+            graded[source["label"]] = graded_source(
+                source,
+                args.story_folder,
+                identity,
+                live=args.live,
+                judge=lambda folder: judge_run(
+                    folder, args.story_folder, args.judge_settings, args.env_file
+                ),
+            )
+        return graded[source["label"]]
+
+    pooled = [grade(s) | {"from": s["from"]} for s in chosen]
+    baseline = [grade(s) for s in release_sources] if previous and previous.get("released") else []
+    counted = [
+        sum(not one.get("not_counted") for r in s["results"] for one in r["tries"]) for s in pooled
+    ]
+    pool = {
+        "plays": sum(counted),
+        "sources": [
+            {
+                "label": s["label"],
+                "commit": s.get("commit"),
+                "from": s["from"],
+                "plays": n,
+                "judged": s["judged"],
+            }
+            for s, n in zip(pooled, counted, strict=True)
+        ],
+        "skipped": left,
+    }
+    release = build_pool(
+        pooled,
+        load_abilities(args.story_folder),
+        correction,
+        previous,
+        _meta(args)
+        | {
+            "commit": args.candidate,
+            "path": args.path,
+            "judge_identity": identity,
+        },
+        baseline_sources=baseline,
+        pool=pool,
+    )
+    write(release, args.output, previous)
+    if args.plays_out:
+        release_pool.pack(pooled, args.plays_out)
+    print(report(release))
+    print(f"Saved {args.output / RELEASE_FILE} and {args.output / CHART_FILE}.")
+    return 0 if release["verdict"] == "pass" else 1
+
+
 # Re-measuring the judge's correction (EV24)
 
 
@@ -857,6 +1204,37 @@ def parser() -> argparse.ArgumentParser:
     carried.add_argument("--tag", required=True)
     carried.add_argument("--commit", required=True)
     carried.add_argument("--output", type=Path, required=True)
+    pooled = commands.add_parser(
+        "gate", help="pool, judge and score every play of the candidate's agent (EV26)"
+    )
+    pooled.add_argument("--story-folder", type=Path, required=True)
+    pooled.add_argument("--candidate", required=True, help="the commit to release")
+    pooled.add_argument("--previous", type=Path, help="the last release's release.json")
+    pooled.add_argument("--release-plays", type=Path, help="the last release's unpacked plays")
+    pooled.add_argument("--release-commit", help="the last release's commit (production)")
+    pooled.add_argument("--earlier", type=Path, help="the folder `pool-find` wrote")
+    pooled.add_argument("--play", action="store_true", help="PAID: also play the stories now")
+    pooled.add_argument("--run", type=Path, default=Path("run"), help="where new plays go")
+    pooled.add_argument("--run-id", default=None, help="this workflow run's id (the new label)")
+    pooled.add_argument("--path", default=None, help="the release path, recorded")
+    pooled.add_argument("--tag", default=None)
+    pooled.add_argument("--output", type=Path, required=True)
+    pooled.add_argument("--plays-out", type=Path, help="write the pooled plays here")
+    pooled.add_argument("--judge-settings", type=Path, default=JUDGE_SETTINGS)
+    pooled.add_argument("--correction", type=Path, help="a gap measured by `release gap`")
+    pooled.add_argument("--env-file", type=Path, default=Path(".env"))
+    pooled.add_argument("--parallel", type=int, default=10)
+    pooled.add_argument("--live", action="store_true", help="allow PAID judge and play calls")
+    finder = commands.add_parser(
+        "pool-find", help="download earlier gate runs of the candidate's agent (no model calls)"
+    )
+    finder.add_argument("--candidate", required=True)
+    finder.add_argument("--release-tag", required=True)
+    finder.add_argument("--release-commit", required=True)
+    finder.add_argument("--repo", required=True)
+    finder.add_argument("--current-run", default=None)
+    finder.add_argument("--output", type=Path, required=True)
+    finder.add_argument("--github-output", type=Path, default=None)
     draw = commands.add_parser("chart", help="draw release.html from a release.json")
     draw.add_argument("release", type=Path)
     draw.add_argument("--previous", type=Path)
@@ -922,6 +1300,12 @@ def main(argv=None) -> int:
             return 0
         if args.command == "gap":
             return _gap(args)
+        if args.command == "gate":
+            return gate(args)
+        if args.command == "pool-find":
+            from wasel_runtime.evaluation import release_pool
+
+            return release_pool.find(args)
         if args.command == "carry":
             previous = read_json(args.previous)
             found = carry(previous, tag=args.tag, commit=args.commit)

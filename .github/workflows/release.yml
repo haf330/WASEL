@@ -7,7 +7,11 @@ name: Release
 #   2. the cheapest sufficient path is chosen from what changed since `production`
 #      (offline / rescore / regrade / full; `python -m wasel_runtime.evaluation.release path`);
 #   3. the gate runs that path on the sealed stories (EV21, EV24) while browser and load tests
-#      run against the built container with simulated models;
+#      run against the built container with simulated models. It pools the plays of every gate
+#      run of the candidate's agent since the last release (and the release's own plays when the
+#      agent is the same), judges them all with today's judge, and blocks only more than 10
+#      points below the last release (EV26). A full-path candidate whose agent already has
+#      pooled plays is not played again unless "Full" is ticked;
 #   4. if all pass: deploy the commit to Azure, check the live site, roll back to the previous
 #      release on failure; only after a healthy deploy, fast-forward `production`, tag
 #      `release-YYYY-MM-DD[-n]` and publish a GitHub Release with release.json, the chart and the
@@ -127,14 +131,17 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
+      actions: read
     env:
       RELEASE_PATH: ${{ needs.prepare.outputs.path }}
       TAG: ${{ needs.prepare.outputs.tag }}
       PREVIOUS_TAG: ${{ needs.prepare.outputs.previous_tag }}
+      PREVIOUS_COMMIT: ${{ needs.prepare.outputs.previous_commit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           version: '0.11.24'
@@ -145,50 +152,74 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "$PREVIOUS_TAG" -R "$GITHUB_REPOSITORY" -p release.json -D previous || true
-          if [ "$RELEASE_PATH" != "full" ]; then
-            gh release download "$PREVIOUS_TAG" -R "$GITHUB_REPOSITORY" -p plays.tar.gz -D previous
+          # The release's own plays: pooled when its agent is the candidate's, and the bar
+          # scored with today's checks and judge (EV26).
+          gh release download "$PREVIOUS_TAG" -R "$GITHUB_REPOSITORY" -p plays.tar.gz -D previous || true
+          if [ "$RELEASE_PATH" != "full" ] && [ ! -f previous/plays.tar.gz ]; then
+            echo "::error::$PREVIOUS_TAG has no saved plays; only the full gate can score this release."; exit 1
           fi
+      - id: pool
+        name: Find earlier gate runs of this agent since the last release (EV26)
+        if: needs.prepare.outputs.path != 'offline'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uv run --no-sync python -m wasel_runtime.evaluation.release pool-find \
+            --candidate "$GITHUB_SHA" --release-tag "$PREVIOUS_TAG" --release-commit "$PREVIOUS_COMMIT" \
+            --repo "$GITHUB_REPOSITORY" --current-run "$GITHUB_RUN_ID" --output pool \
+            --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the ${{ needs.prepare.outputs.path }} path
         env:
           OPENROUTER_API_KEY: ${{ (needs.prepare.outputs.path == 'full' || needs.prepare.outputs.path == 'regrade') && secrets.OPENROUTER_API_KEY || '' }}
           GH_TOKEN: ${{ github.token }}
+          EARLIER: ${{ steps.pool.outputs.earlier }}
+          FORCE_FULL: ${{ inputs.full }}
         run: |
           set -o pipefail
           release() { uv run --no-sync python -m wasel_runtime.evaluation.release "$@"; }
-          # The play command makes its own run folder and refuses one that exists (2026-12-03).
           mkdir -p out
-          previous=(); [ -f previous/release.json ] && previous=(--previous previous/release.json)
+          if [ "$RELEASE_PATH" = "offline" ]; then
+            release carry --previous previous/release.json --tag "$TAG" --commit "$GITHUB_SHA" --output out | tee out/report.txt
+            cp previous/plays.tar.gz out/plays.tar.gz
+            exit 0
+          fi
+          args=(--story-folder "$STORIES" --candidate "$GITHUB_SHA" --release-commit "$PREVIOUS_COMMIT"
+                --earlier pool --run-id "$GITHUB_RUN_ID" --path "$RELEASE_PATH" --tag "$TAG"
+                --output out --plays-out packed)
+          [ -f previous/release.json ] && args+=(--previous previous/release.json)
+          if [ -f previous/plays.tar.gz ]; then
+            mkdir -p previous/plays && tar -xzf previous/plays.tar.gz -C previous/plays
+            args+=(--release-plays previous/plays)
+          fi
           case "$RELEASE_PATH" in
-            offline)
-              release carry --previous previous/release.json --tag "$TAG" --commit "$GITHUB_SHA" --output out | tee out/report.txt
-              cp previous/plays.tar.gz out/plays.tar.gz
-              ;;
-            rescore)
-              mkdir -p run
-              tar -xzf previous/plays.tar.gz -C run
-              release score run --rescore --story-folder "$STORIES" "${previous[@]}" --tag "$TAG" --output out | tee out/report.txt
-              ;;
+            rescore) ;;
             regrade)
-              mkdir -p run
-              tar -xzf previous/plays.tar.gz -C run
               mkdir -p reference
               gh release download "$JUDGE_REFERENCE_TAG" -R "$GITHUB_REPOSITORY" -p judge-reference-plays.tar.gz -D reference
               tar -xzf reference/judge-reference-plays.tar.gz -C reference
               release gap --run reference --human "$HAND_GRADES" --output out/gap --live | tee out/gap.txt
-              release grade run --rescore --live --story-folder "$STORIES" "${previous[@]}" \
-                --tag "$TAG" --output out --correction out/gap/correction.json | tee out/report.txt
+              args+=(--live --correction out/gap/correction.json)
               ;;
             full)
-              uv run --no-sync python -m wasel_runtime --settings examples/demo.toml db-init
-              release play --live --story-folder "$STORIES" "${previous[@]}" --tag "$TAG" --output run | tee out/report.txt
-              cp run/release.json run/release.html out/
+              args+=(--live)
+              # Earlier gate runs of this agent are pooled and judged again; play only when
+              # there are none, or when "Full" is ticked (EV26). The play command makes its own
+              # run folder and refuses one that exists (2026-12-03).
+              if [ "${EARLIER:-0}" = "0" ] || [ "$FORCE_FULL" = "true" ]; then
+                uv run --no-sync python -m wasel_runtime --settings examples/demo.toml db-init
+                args+=(--play --run run)
+              else
+                echo "Pooling $EARLIER earlier run(s) of this agent; the sealed stories are not played again."
+              fi
               ;;
             *) echo "::error::Unknown path $RELEASE_PATH"; exit 2 ;;
           esac
+          release gate "${args[@]}" | tee out/report.txt
       - name: Pack the plays
         if: always() && needs.prepare.outputs.path != 'offline'
         run: |
-          if [ -f run/results.json ]; then tar -czf out/plays.tar.gz -C run .; fi
+          if [ -f packed/pool.json ]; then tar -czf out/plays.tar.gz -C packed .
+          elif [ -f run/results.json ]; then tar -czf out/plays.tar.gz -C run .; fi
       - name: Summary
         if: always()
         run: |
