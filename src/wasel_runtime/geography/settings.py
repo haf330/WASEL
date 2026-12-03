@@ -53,12 +53,14 @@ class GeoSettings(Record):
             raise ValueError("usage ledger and diagnostics must be separate")
         return self
 
-    def require_live_ready(self) -> None:
+    def require_live_ready(self, *, needs_google: bool = True) -> None:
+        """`needs_google=False` for model-only callers (the judges), which never call Google."""
         if self.pricing_checked_at is None:
             raise ValueError("pricing_not_verified")
         if not self.provider_terms_checked:
             raise ValueError("provider_settings_and_content_handling_not_verified")
-        credentials()
+        if needs_google:
+            credentials()
 
 
 def load_geo_settings(path: Path) -> GeoSettings:

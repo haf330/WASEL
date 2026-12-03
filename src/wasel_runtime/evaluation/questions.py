@@ -644,7 +644,8 @@ def main(argv=None) -> int:
         from wasel_runtime.geography.settings import load_credentials_file
 
         load_credentials_file(args.env_file)
-    settings.require_live_ready()
+    # The judge calls only OpenRouter; the release workflow has no Google key (2026-12-03).
+    settings.require_live_ready(needs_google=False)
     if not os.environ.get("OPENROUTER_API_KEY"):
         raise SystemExit("Missing OPENROUTER_API_KEY (set it or pass --env-file).")
     output = args.output or args.run

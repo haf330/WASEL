@@ -1,6 +1,7 @@
 """The release gate on the sealed stories (EV21, EV24): scoring, bars, correction and chart."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -272,3 +273,15 @@ def test_carry_keeps_scores_and_marks_them_carried(tmp_path):
     args = ["carry", "--previous", str(prev), "--tag", "r2", "--commit", "c", "--output", str(out)]
     assert release.main(args) == 0
     assert json.loads((out / "release.json").read_text())["carried_from"]["tag"] == "release-1"
+
+
+def test_the_judge_needs_only_the_openrouter_key(monkeypatch):
+    # The release workflow has no Google key; the judges call only OpenRouter (2026-12-03).
+    from wasel_runtime.geography.settings import load_geo_settings
+
+    settings = load_geo_settings(Path("examples/scorecard-judge.toml"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter-key")
+    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    settings.require_live_ready(needs_google=False)
+    with pytest.raises(ValueError, match="missing_credentials"):
+        settings.require_live_ready()
