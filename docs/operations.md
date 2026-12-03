@@ -592,7 +592,7 @@ Step 1 of the staff actions (owner, 2026-11-22, `wasel_runtime.case_actions`). E
 small form on `/operations/cases/<id>` with a "Your name" field, recorded once in
 `operations_actions` (a fresh action id per form; the name is a record, not a sign-in), shown on
 the case timeline and in "What is happening", and it counts as a person stepping in for the
-streak. Every action is refused on a closed case and runs under the case's lock, so it never runs
+share handled without staff. Every action is refused on a closed case and runs under the case's lock, so it never runs
 at the same moment as an agent wake on that case. Only the step 2 actions below send a message or
 ask the agent to look themselves.
 
@@ -669,11 +669,15 @@ kept apart as source `calibration`.
 The operations pages share Cream Ivory surfaces, Pine Velvet navigation and Coral Rocket
 highlights. The sidebar groups Operations, Evaluation and Administration. On phones, **Menu**
 opens the same groups. **Open cases** sits under **Overview** and jumps to the case list.
-`/operations` shows the share of today's cases closed without staff,
-case closures over the last seven Beirut calendar days, today's counts and the open case list.
-**Case route** shows open cases
-by stage and today's closed count. **Activity** shows the most recent saved events beside the
-cases on wide screens and below them on phones. View cases as **Rows** or **Cards** (`?view=rows`
+`/operations` (decluttered 2026-12-03) opens with four numbers: **Needs you** (open cases that
+need a person plus items in the System queues; the only red), **Overdue checks** (cases needing
+no person whose next check time has passed; amber), **Open cases**, and the share of cases
+closed in the last seven Beirut days **handled without staff**, with seven small daily bars.
+Under them, **Needs you** lists each such case with its reason and how long it has waited, and
+each System queue holding items, linked to its section. Then the open case list (cost is on the
+case page; a passed next check reads "Overdue") and **Activity**, the most recent case events
+and releases (test runs are on the Testing page), beside the cases on wide screens and below
+them on phones. View cases as **Rows** or **Cards** (`?view=rows`
 or `?view=cards`). The browser remembers the choice. The default is rows on wide screens and
 cards on phones. "Needs you" cases come first, use red and a text label, and stay still.
 
@@ -681,7 +685,7 @@ cards on phones. "Needs you" cases come first, use red and a text label, and sta
 workers, and spending and audit (EV19: test results moved to Testing, quality on real cases and
 ratings to Production agent, the targets to Service health). These sections sit under **System**
 in the sidebar. Opening a section link highlights that section in the sidebar.
-Urgent system queues link from the home page to the relevant System section. System forms return
+System queues holding items are listed under Needs you on the home page, linked to their section. System forms return
 to that page with the recorded result.
 
 **Change requests** in Staff queues shows the order number, status when asked, merchant,
@@ -690,30 +694,26 @@ Staff type their name and choose **Done** to close a request. WASEL keeps the na
 time with the request. The change conversation will populate this queue once it is wired in.
 
 A case is "handled without a person" when it closed with no flag, no handoff to staff, no staff
-resend or "mark as sent", no operations action naming it and no broken message rule; the streak
-counts days in a row (Beirut) on which every closed case was handled so, and a day with none
-closed neither adds nor breaks it (`wasel_runtime.operations_pulse`, read-only, looks back 60
-days).
+resend or "mark as sent", no operations action naming it and no broken message rule
+(`wasel_runtime.operations_pulse`, read-only, looks back 7 Beirut days).
 
 One small script, `/operations/lively.js` (no libraries, nothing from outside), makes the pages
 live. Every page works without it. While the tab is visible it asks `GET /operations/pulse`
 (local-only, read-only JSON: counts, whether a reply turn or case wake is running now, the
 latest events, the service targets' states and a signature) every 10 seconds. When the signature
-changes it fetches the same page again and swaps in the server's new metrics, counts, case strip,
+changes it fetches the same page again and swaps in the server's new counts, needs-you list,
 case list or event list. On the case page, the badge, stage bar, Now card and timeline update from
 the same response. Counters tick to their new value, moved cases slide to their new place, and new
-cases, events and timeline entries slide in. On the home page, the route line
-moves during active work or while a case has a scheduled check and needs no staff action. Waiting
-dots pulse and scheduled check dots shift as their checks approach. Waiting times show seconds for
+cases, events and timeline entries slide in. The top bar's route line moves during active work
+or while a case has a scheduled check and needs no staff action. Waiting times show seconds for
 the first minute. A service target turning met is highlighted. A part someone is using is not
 swapped; an "Updated — show" button appears instead. The script never builds HTML from data.
 Nothing marked "needs you" is ever given motion. The computer's "reduce motion" setting and the
 **Calm** switch in the top bar (remembered on that browser) stop all motion; changes are then
 shown by a still highlight. One ask takes about 0.12 s with 100 open and 200 closed cases.
 
-Moments, on real events only: a closing case glows with "✓ Closed" for about a second, its dot
-glides to "Closed today", and then it leaves the list (never a case marked "needs you"). The day
-streak gives a small bump when it grows and shows "Streak reset" when it drops to zero. A
+Moments, on real events only: a closing case glows with "✓ Closed" for about a second and then
+leaves the list (never a case marked "needs you"). A
 release, a saved test run or a service target turning met gives its section a short highlight.
 "Version and release" also refreshes live. A part with
 typed or changed form fields is never replaced by itself; "Updated — show" replaces it and then

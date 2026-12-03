@@ -243,7 +243,7 @@ def test_a_manual_check_is_listed_on_the_operations_page(world):
     assert "<h2 id='stopped-changes'>Stopped order changes</h2>" in page
     assert "Achrafieh, Sassine street (was: Hamra)" in page
     home = render_home(Operations(world.service).view())
-    assert "#stopped-changes'>Stopped order changes (1)" in home
+    assert "#stopped-changes'>Stopped order changes</a>" in home
 
 
 def test_an_unconfirmed_result_message_is_listed_with_its_text_and_never_resent(world):

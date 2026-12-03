@@ -192,7 +192,6 @@ background:var(--green);color:#fff;border-radius:10px;padding:0 .5rem;font-size:
 font-weight:700}
 tr.closing td:first-child::after{content:" ✓ Closed";color:var(--green);font-weight:700}
 .moment{box-shadow:0 0 0 3px var(--green-soft);border-radius:var(--radius)}
-.count .reset{display:block;font-size:.75rem;color:var(--muted)}
 /* Scrollbars (owner, 2026-12-02): a thin warm pill with no arrows on a clear track, pale on the
    pine sidebar. Chromium and Safari draw ::-webkit-scrollbar; Firefox uses the standard pair,
    which Chromium would otherwise prefer and draw with arrows. */
@@ -224,16 +223,6 @@ body .count.alert{background:var(--red-soft);box-shadow:var(--raised),
   inset 0 0 0 2px var(--red)}
 body .count.good .n{color:var(--green)}
 body .counts{gap:14px;margin:.6rem 0 1rem}
-body .pipeline{gap:12px}
-body .pipeline li{background:var(--paper);border-radius:14px;box-shadow:var(--inset);
-padding:.55rem .7rem;min-height:3.6rem}
-body .pipeline li:last-child{background:var(--paper)}
-body .pipeline .lane{font-size:11px;text-transform:uppercase;letter-spacing:.07em;
-color:var(--label)}
-body .pipeline .dot{width:13px;height:13px;background:#60796a;box-shadow:var(--raised-sm)}
-body .pipeline .dot.needs-you{background:var(--red-fill);
-box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--red-fill)}
-body .pipeline .closed-count{font-size:1.4rem;color:var(--green)}
 body .track{gap:4px;padding:3px 5px;border-radius:999px;box-shadow:var(--inset)}
 body .track i{border:0;background:#d4dacc;width:8px;height:8px}
 body .track i.done{background:#92a590}
@@ -290,8 +279,7 @@ html:not(.calm) .moment{animation:moment 2.4s ease-out}
 .calm *,.calm *::before,.calm *::after{animation:none!important;transition:none!important}
 @media(max-width:700px){body{padding:0 14px}button{min-height:44px}
 body .count,body .case-card,body .feed,table{box-shadow:var(--raised-sm)}
-body .count{min-width:0;padding:.5rem .7rem}body .count .n{font-size:1.4rem}
-body .pipeline{gap:8px}}
+body .count{min-width:0;padding:.5rem .7rem}body .count .n{font-size:1.4rem}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;
 transition:none!important;scroll-behavior:auto!important}}
 """

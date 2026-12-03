@@ -138,13 +138,6 @@
       const shown = " (" + text + ")";
       if (rel.textContent !== shown) rel.textContent = shown;
     });
-    if (waitsOnly) return;
-    document.querySelectorAll(".pipeline [data-due]").forEach((dot) => {
-      const start = Date.parse(dot.dataset.start);
-      const due = Date.parse(dot.dataset.due);
-      const progress = due <= start ? 1 : Math.min(1, Math.max(0, (now - start) / (due - start)));
-      if (Number.isFinite(progress)) dot.style.setProperty("--due-offset", (8 * progress) + "px");
-    });
   }
 
   // Counters tick from the old number to the new one; never from zero on load.
@@ -217,13 +210,6 @@
         const from = counts.get(name);
         tick(n, from, to);
         mark(n.parentElement, "changed");
-        if (name === "Day streak" && to > from) mark(n, "bump", 900);
-        if (name === "Day streak" && to === 0 && from > 0) {
-          const note = document.createElement("span");
-          note.className = "reset";
-          note.textContent = "Streak reset";
-          n.parentElement.append(note);
-        }
       }
     });
     next.querySelectorAll("[data-case]").forEach((el) => {
@@ -252,18 +238,17 @@
   }
 
   const PARTS = [
-    ".counts", "#overview-metrics", "#case-route", "#system-status", "#system-queues", "#cases", "#activity",
+    ".counts", "#needs-you", "#system-status", "#cases", "#activity",
     ".case-detail .case-head .state", ".case-detail .stages",
     ".case-detail [aria-labelledby='now-title']", "ol.timeline",
     "#release-banner", "#part-release", "#part-targets", "#part-test-results",
   ];
   const pause = (ms) => new Promise((done) => window.setTimeout(done, ms));
 
-  // Step C: a closing case glows with a check mark, its dot glides to "Closed today", and then
-  // it leaves the list. About one second; it never covers anything else.
+  // Step C: a closing case glows with a check mark and then leaves the list. About one
+  // second; it never covers anything else.
   async function closing(fresh) {
     if (still()) return;
-    const lane = document.querySelector(".pipeline li:last-child");
     let any = false;
     fresh.forEach((event) => {
       if (event.kind !== "closed" || !event.case_id) return;
@@ -271,22 +256,7 @@
         if (el.dataset.case !== event.case_id) return;
         if (el.classList.contains("needs-you") || el.closest(".needs-you")) return;
         any = true;
-        if (el.classList.contains("dot") && lane && el.animate) {
-          const from = el.getBoundingClientRect();
-          const to = lane.getBoundingClientRect();
-          el.animate(
-            [
-              { transform: "none", opacity: 1 },
-              {
-                transform: `translate(${to.left + 16 - from.left}px, ${to.top + 30 - from.top}px)`,
-                opacity: 0.2,
-              },
-            ],
-            { duration: 850, easing: "cubic-bezier(.77,0,.175,1)", fill: "forwards" },
-          );
-        } else {
-          el.classList.add("closing");
-        }
+        el.classList.add("closing");
       });
     });
     if (any) await pause(900);

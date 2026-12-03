@@ -1,6 +1,7 @@
-"""Lively dashboard step A (owner, 2026-11-22): today's counts and streak from saved records,
-the stage track, the rows/cards switch, the pipeline strip and the shared top bar. No scripts,
-no motion; "needs you" stays marked and still."""
+"""Lively dashboard step A (owner, 2026-11-22), decluttered 2026-12-03: the Overview's top row
+(needs you, overdue checks, open cases, the 7-day share handled without staff) from saved
+records, the needs-you list, the stage track, the rows/cards switch and the shared top bar. No
+scripts, no motion; "needs you" stays marked and still."""
 
 import asyncio
 import re
@@ -83,25 +84,44 @@ def counts(board):
     return operations_pulse.today(board.service, [], now=NOW)
 
 
-def test_streak_counts_days_where_every_closed_case_needed_no_person(board):
-    board.closed(NOW - timedelta(days=3), flagged=True)  # breaks the streak before it
+def test_week_share_counts_closed_cases_that_needed_no_person(board):
+    board.closed(NOW - timedelta(days=8))  # before the 7 days
+    board.closed(NOW - timedelta(days=3), flagged=True)
     board.closed(NOW - timedelta(days=2))
-    # One day with no closed case neither adds nor breaks.
     board.closed(NOW - timedelta(hours=1))
     board.closed(NOW - timedelta(hours=2))
     found = counts(board)
     assert found["closed_today"] == 2 and found["handled_alone_today"] == 2
-    assert found["streak_days"] == 2
+    assert found["closed_week"] == 4 and found["handled_alone_week"] == 3
 
 
-def test_a_staff_step_today_resets_the_streak(board):
-    board.closed(NOW - timedelta(days=1))
+def test_a_staff_step_counts_as_a_person(board):
     case = board.closed(NOW - timedelta(hours=1))
-    assert counts(board)["streak_days"] == 2
+    assert counts(board)["handled_alone_week"] == 1
     board.store.trace(case, "send_confirmed_by_staff", NOW - timedelta(hours=1), how="resent")
     found = counts(board)
     assert found["closed_today"] == 1 and found["handled_alone_today"] == 0
-    assert found["streak_days"] == 0
+    assert found["handled_alone_week"] == 0
+
+
+def test_overdue_counts_past_checks_of_cases_that_do_not_need_a_person():
+    rows = [
+        {"needs_you": False, "next_check": NOW - timedelta(minutes=1)},
+        {"needs_you": True, "next_check": NOW - timedelta(hours=1)},  # already in needs you
+        {"needs_you": False, "next_check": NOW + timedelta(minutes=1)},
+        {"needs_you": False, "next_check": None},
+    ]
+    service = SimpleNamespace(clock=lambda: NOW, database=SimpleNamespace(transaction=_no_cases))
+    found = operations_pulse.today(service, rows, now=NOW, change_request_count=0)
+    assert found["overdue"] == 1 and found["needs_you"] == 1 and found["open"] == 4
+
+
+class _no_cases:
+    def __enter__(self):
+        return SimpleNamespace(execute=lambda *_: iter(()))
+
+    def __exit__(self, *_):
+        return False
 
 
 def test_a_handoff_or_a_staff_action_on_the_case_counts_as_a_person(board):
@@ -123,28 +143,90 @@ def test_empty_board_counts_zero(board):
     assert counts(board) == {
         "open": 0,
         "needs_you": 0,
+        "overdue": 0,
         "closed_today": 0,
         "handled_alone_today": 0,
-        "streak_days": 0,
+        "closed_week": 0,
+        "handled_alone_week": 0,
     }
 
 
-def test_overview_uses_saved_cases_for_the_gauge_and_seven_daily_bars(board):
+def test_overview_shows_the_week_share_and_seven_small_daily_bars(board):
     empty = board.client.get("/operations").text
-    assert "No closures" in empty
-    assert empty.count("<li class='closure-bar'") == 7
+    assert "No closures" in empty and "None closed yet" in empty
+    assert empty.count("<i title=") == 7
 
     board.closed(NOW - timedelta(days=6))
     board.closed(NOW - timedelta(minutes=30))
     board.closed(NOW - timedelta(minutes=60), flagged=True)
     metrics = operations_pulse.today(board.service, [], now=NOW, include_trend=True)
-    assert [entry["closed"] for entry in metrics["closure_trend"]] == [1, 0, 0, 0, 0, 0, 2]
+    trend = metrics["closure_trend"]
+    assert [(entry["closed"], entry["handled"]) for entry in trend] == [
+        (1, 1),
+        (0, 0),
+        (0, 0),
+        (0, 0),
+        (0, 0),
+        (0, 0),
+        (2, 1),
+    ]
 
     page = board.client.get("/operations").text
-    assert "class='sp-num'>50%" in page
-    assert "1 of 2 cases closed today" in page
-    assert "<time datetime='2026-11-21'" in page
-    assert '"#overview-metrics"' in LIVELY_SCRIPT.read_text(encoding="utf-8")
+    assert "<span class='n'>67%</span>" in page and "2 of 3 closed cases" in page
+    assert "Sat 21 Nov: 1 of 2 without staff" in page
+    # The big closures chart, the case route and the day streak are gone.
+    for gone in ("closure-bar", "overview-metrics", "case-route", "Day streak", "pipeline"):
+        assert gone not in page
+    script = LIVELY_SCRIPT.read_text(encoding="utf-8")
+    assert '"#needs-you"' in script and "#overview-metrics" not in script
+
+
+def test_needs_you_list_names_each_case_its_reason_and_the_system_queues(board):
+    case = board.opened("ORDER-FLAG")
+    board.store.flag_case("shop", case.case_id, reason="manual_review", at=NOW - timedelta(hours=3))
+    board.opened("ORDER-QUIET")
+    page = board.client.get("/operations").text
+    start = page.index("<section id='needs-you'")
+    panel = page[start : page.index("</section>", start)]
+    assert "ORDER-FLAG" in panel and "ORDER-QUIET" not in panel
+    assert "waiting since" in panel and "data-rel='since'" in panel
+    found = case_pages.needs_list([], [(2, "change-requests", "Change requests")])
+    assert "href='/operations/system#change-requests'>Change requests</a>" in found
+    assert "2 waiting" in found
+    assert "hidden" in case_pages.needs_list([], [])
+
+
+def test_overview_marks_overdue_checks_and_leaves_cost_and_test_runs_out(board):
+    row = {
+        "id": "c1",
+        "order": "ORDER-LATE",
+        "kind": "Delivery delay",
+        "stage": "Investigating",
+        "needs_you": False,
+        "waiting_since": {},
+        "flags": [],
+        "flag_reason": None,
+        "next_check": NOW - timedelta(minutes=5),
+        "cost_usd": "0.004829600",
+        "partial_cost": False,
+    }
+    table = case_pages.case_list([row], False, "rows", (), NOW)
+    assert "<span class='overdue'>Overdue</span>" in table
+    assert "Model cost" not in table and "USD" not in table
+    on_time = case_pages.case_list(
+        [row | {"next_check": NOW + timedelta(minutes=5)}], False, "rows"
+    )
+    assert "Overdue" not in on_time
+    with board.service.database.transaction(write=True) as db:
+        db.execute(
+            "INSERT INTO evaluation_runs (run_id, finished_at, story_set, tries, stories, "
+            "passed_every_try, graded, total_usd, payload) "
+            "VALUES ('r1', ?, 'tuning', 1, 55, 46, 0, '0', '{}')",
+            (NOW.isoformat(),),
+        )
+    page = board.client.get("/operations").text
+    assert "Test run" not in page[page.index("<aside class='feed'") :]
+    assert any(e["kind"] == "run" for e in operations_pulse.events(board.service))
 
 
 def test_system_navigation_points_to_each_group(board):
@@ -345,7 +427,7 @@ def test_rows_cards_and_the_phone_default(board):
     assert "needs_you=1&view=rows" in filtered and "ORDER-&lt;b&gt;" not in filtered
 
 
-def test_header_counts_and_pipeline_show_saved_cases_only(board):
+def test_top_row_shows_saved_cases_only(board):
     board.opened("ORDER-OPEN")
     board.closed(NOW - timedelta(hours=1))
     page = board.client.get("/operations").text
@@ -354,19 +436,15 @@ def test_header_counts_and_pipeline_show_saved_cases_only(board):
     numbers = dict(
         (what, n)
         for n, what in re.findall(
-            r"<span class='n' data-value='[^']*'>([^<]+)</span><span class='what'>([^<]+)", strip
+            r"<span class='n'[^>]*>([^<]+)</span><span class='what'>([^<]+)", strip
         )
     )
     assert numbers == {
-        "Open": "1",
         "Needs you": "0",
-        "Closed today": "1",
-        "Handled without a person today": "1",
-        "Day streak": "1",
+        "Overdue checks": "0",
+        "Open cases": "1",
+        "Handled without staff · 7 days": "100%",
     }
-    start = page.index("<ol class='pipeline'")
-    pipe = page[start : page.index("</ol>", start)]
-    assert pipe.count("<a class='dot") == 1 and "ORDER-OPEN" in pipe
 
 
 def test_calm_rule_motion_only_when_allowed_and_never_on_needs_you():
@@ -595,7 +673,9 @@ def test_home_points_to_the_release_and_action_queues_on_system(board, monkeypat
     )
     home = board.client.get("/operations").text
     assert "System needs attention" in home
-    assert "Messages waiting for review (1)" in home
+    start = home.index("<section id='needs-you'")
+    panel = home[start : home.index("</section>", start)]
+    assert "Messages waiting for review</a>" in panel and "1 waiting" in panel
     assert "href='/operations/system#waiting-messages'" in home
     assert "the release gate is off" not in home
     assert "Fixture message" not in home
@@ -620,7 +700,7 @@ def test_home_keeps_a_blocking_release_notice(board, monkeypatch):
     assert "href='/operations/system#release'" in home
 
 
-def test_the_route_uses_saved_check_times_and_excludes_flagged_cases(board):
+def test_next_checks_use_saved_check_times_and_a_flagged_case_needs_you(board):
     ready = board.opened("ORDER-CHECK")
     flagged = board.opened("ORDER-FLAGGED-CHECK")
     due = NOW + timedelta(minutes=12)
@@ -631,8 +711,10 @@ def test_the_route_uses_saved_check_times_and_excludes_flagged_cases(board):
     board.store.flag_case("shop", flagged.case_id, reason="manual_review", at=NOW)
 
     home = board.client.get("/operations").text
-    dots = re.findall(r"<a class='dot[^']*' [^>]+>", home)
-    assert len(dots) == 2
-    assert f"data-due='{due.isoformat()}'" in next(d for d in dots if "ORDER-CHECK" in d)
-    assert "data-due" not in next(d for d in dots if "ORDER-FLAGGED-CHECK" in d)
+    # Both cases, once in the rows and once in the cards (no view chosen shows both).
+    assert home.count(f"<time datetime='{due.isoformat()}' data-rel='until'") == 4
+    start = home.index("<section id='needs-you'")
+    panel = home[start : home.index("</section>", start)]
+    assert "ORDER-FLAGGED-CHECK" in panel and "ORDER-CHECK<" not in panel
+    assert "<span class='overdue'>" not in home
     assert board.client.get("/operations/pulse").json()["watching"] is True

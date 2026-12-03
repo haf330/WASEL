@@ -404,13 +404,14 @@ def create_app(
             include_trend=True,
             change_request_count=len(state["change_requests"]),
         )
-        pulse["events"] = operations_pulse.events(service)
+        pulse["events"] = operations_pulse.events(service, runs=False)
         return render_home(
             state,
             flash=result,
             needs_you=needs_you,
             cases_as=cases_as,
             pulse=pulse,
+            now=service.clock(),
         )
 
     @app.get("/operations/system", dependencies=[Depends(local_only)], response_class=HTMLResponse)

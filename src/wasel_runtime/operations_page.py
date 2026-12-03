@@ -3,7 +3,7 @@
 Each form carries an action ID so submitting it twice records one action.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from html import escape
 from uuid import uuid4
 
@@ -55,70 +55,47 @@ HOME_STYLE = """
 .system-status:hover{text-decoration:underline}
 .system-status.missed{color:var(--amber)}
 
-.overview-metrics {
-  display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);
-  gap:clamp(1rem,2.5vw,1.75rem);
-}
-.metric {
-  min-width:0;
-  padding:clamp(1rem,2.4vw,1.65rem);
-  border-radius:var(--radius);
-  box-shadow:var(--raised);
-  background:var(--paper);
-}
-.metric h2{margin:0;font-size:1.15rem}
-.metric p{margin:.15rem 0 0;color:var(--muted);font-size:.9rem}
-.closure-bars {
-  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(4px,1vw,12px);
-  margin:1.25rem 0 0;padding:0;list-style:none;
-}
-.closure-bar {
-  display:grid;grid-template-rows:auto 7.5rem auto;gap:6px;min-width:0;
-  text-align:center;font-size:.82rem;color:var(--muted);
-}
-.closure-bar strong{color:var(--ink);font-size:1rem;font-variant-numeric:tabular-nums}
-.bar-track {
-  display:flex;align-items:flex-end;justify-content:center;
-  padding:4px;
-  border-radius:9px;box-shadow:var(--inset);
-}
-.bar-fill {
-  width:100%;height:var(--bar);border-radius:6px;background:var(--primary);
-}
-.closure-bar:last-child .bar-fill{background:var(--accent)}
-.closure-bar:last-child time{font-weight:850;color:var(--ink)}
-
 .operations-home .counts {
-  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;
-  margin:1.4rem 0;border-radius:var(--radius);box-shadow:var(--inset);padding:.25rem;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.75rem,2vw,1.25rem);
+  margin:1.2rem 0;padding:0;list-style:none;
 }
 .operations-home .count {
-  min-width:0;box-shadow:none;background:transparent;border-radius:0;padding:12px 14px;
-  border:0;border-inline-start:1px solid var(--line);
+  position:relative;min-width:0;padding:1rem 1.1rem;border:0;border-radius:var(--radius);
+  background:var(--paper);box-shadow:var(--raised);display:flex;flex-direction:column;gap:2px;
 }
-.operations-home .count:first-child{border-inline-start:0}
-.operations-home .count.alert{box-shadow:none;color:var(--red)}
-.operations-home .count .what {
-  display:block;color:var(--muted);text-transform:none;letter-spacing:0;font-size:.84rem;
-}
-.operations-home .count.alert .what{color:var(--red)}
-.operations-home .count .n{font-size:1.5rem;margin-bottom:3px}
-.operations-home .attention {
-  margin:1rem 0;padding:.6rem 1rem .8rem;background:var(--red-soft);border-radius:12px;
-}
-.attention h2{margin:4px 0;color:var(--red)}
-.attention ul{display:flex;flex-wrap:wrap;gap:0 24px;list-style:none;margin:0;padding:0}
-.attention a{display:inline-block;padding:9px 0;color:var(--red);font-weight:800}
+.operations-home .count svg{position:absolute;top:1rem;right:1rem;color:var(--muted)}
+.operations-home .count .n{font-size:2.1rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.operations-home .count .what{color:var(--muted);font-size:.86rem;font-weight:700;
+  text-transform:none;letter-spacing:0}
+.operations-home .count .sub{color:var(--muted);font-size:.8rem}
+.operations-home .count.alert{background:var(--red-soft);box-shadow:var(--raised),
+  inset 0 0 0 2px var(--red-fill)}
+.operations-home .count.alert :is(.n,.what,svg){color:var(--red)}
+.operations-home .count.late :is(.n,.what,svg){color:var(--amber)}
+.operations-home .count.share .n{font-size:1.7rem}
+.spark{display:flex;align-items:flex-end;gap:3px;height:22px;margin-top:6px}
+.spark i{flex:1;height:max(2px,var(--all));border-radius:3px;background:var(--line);
+  display:flex;align-items:flex-end;overflow:hidden}
+.spark i::after{content:"";width:100%;height:var(--alone);background:var(--green)}
+.needs-panel{margin:0 0 1.2rem;padding:.8rem 1.1rem;border-radius:var(--radius);
+  background:var(--red-soft);box-shadow:inset 4px 0 0 var(--red-fill)}
+.needs-panel h2{margin:0 0 .3rem;color:var(--red)}
+.needs-panel ul{list-style:none;margin:0;padding:0}
+.needs-panel li{display:grid;grid-template-columns:7rem 9rem minmax(0,1fr) auto;gap:.3rem 1rem;
+  align-items:baseline;padding:.45rem 0;border-top:1px solid #e9c3b5}
+.needs-panel li:first-child{border-top:0}
+.needs-panel a{color:var(--red);font-weight:800}
+.needs-panel .kind,.needs-panel .waited{color:var(--muted);font-size:.88rem}
+.needs-panel .why{color:var(--ink)}
+.overdue{color:var(--amber);font-weight:800}
 
 .operations-home .board,.operations-home .board:not(:has(.view-cards)) {
   grid-template-columns:minmax(0,1fr) minmax(12rem,25%);
-  grid-template-areas:"cases activity" "route activity";
+  grid-template-areas:"cases activity";
   gap:1.5rem;
   margin-top:1.5rem;
 }
 .operations-home #cases{grid-area:cases;min-width:0}
-.operations-home #case-route{grid-area:route;min-width:0}
 .operations-home #activity{grid-area:activity;min-width:0}
 .operations-home .case-section h2,.operations-home .feed h2{margin:0 0 8px}
 .operations-home .case-filters a[aria-current]{background:var(--primary-soft)}
@@ -136,11 +113,6 @@ HOME_STYLE = """
 .operations-home .feed li{padding:.55rem 0;box-shadow:none}
 .operations-home .feed li small{display:block}
 .operations-home .feed ol{max-height:24rem;overflow:auto;scrollbar-gutter:stable}
-.operations-home .pipeline .lane{text-transform:none;letter-spacing:0;font-size:.8rem}
-.operations-home .pipeline .dot{margin:4px;position:relative;box-shadow:none}
-.operations-home .pipeline .dot::after{content:"";position:absolute;inset:-5px}
-.operations-home .pipeline .dot.needs-you{box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--red)}
-.operations-home .pipeline a[data-waiting]{background:var(--accent)}
 .operations-home .agent .beat {
   width:26px;height:2px;border-radius:2px;position:relative;box-shadow:none;background:var(--line);
 }
@@ -152,12 +124,6 @@ HOME_STYLE = """
 html:not(.calm) .operations-home .agent[data-working='true'] .beat{animation:none}
 html:not(.calm) .operations-home .agent:is([data-working='true'],[data-watching='true'])
   .beat::after{animation:route-in-use 2.4s var(--ease) infinite alternate}
-html:not(.calm) .operations-home .pipeline a[data-waiting] {
-  animation:reply-pending 3s var(--ease) infinite alternate;
-}
-html:not(.calm) .operations-home .pipeline [data-due] {
-  translate:var(--due-offset,0px) 0;transition:translate 1s var(--ease);
-}
 @keyframes route-in-use{to{transform:translateX(16px)}}
 @keyframes reply-pending{from{opacity:.75}to{opacity:1}}
 }
@@ -191,17 +157,16 @@ html:not(.calm) .operations-home .pipeline [data-due] {
 
 @media(max-width:1170px){
 .operations-home .board,.operations-home .board:not(:has(.view-cards)) {
-  grid-template-columns:minmax(0,1fr);grid-template-areas:"cases" "route" "activity";
+  grid-template-columns:minmax(0,1fr);grid-template-areas:"cases" "activity";
 }
 }
 @media(max-width:680px){
-.overview-metrics{grid-template-columns:minmax(0,1fr)}
-.closure-bars{margin-top:.85rem}
-.closure-bar{grid-template-rows:auto 5.5rem auto}
-.operations-home .counts{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:1rem}
-.operations-home .count{grid-column:span 2;padding:8px}
-.operations-home .count:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}
-.operations-home .count:nth-child(4){border-inline-start:0}
+.operations-home .counts{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:1rem}
+.operations-home .count{padding:.75rem .85rem}
+.operations-home .count .n{font-size:1.6rem}
+.operations-home .count.share .n{font-size:1.25rem}
+.needs-panel li{grid-template-columns:minmax(0,1fr) auto}
+.needs-panel .why{grid-column:1/-1}
 .operations-home .case-filters a{min-height:44px;padding-block:0}
 .operations-home .feed ol{max-height:none}
 }
@@ -631,43 +596,7 @@ def _start(title, page):
     ]
 
 
-def _overview_metrics(pulse):
-    trend = pulse.get("closure_trend", [])
-    if not trend:
-        return ""
-    closed = pulse["closed_today"]
-    handled = pulse["handled_alone_today"]
-    percentage = round(100 * handled / closed) if closed else 0
-    reading = f"{percentage}%" if closed else "No closures"
-    footer = f"{handled} of {closed} cases closed today" if closed else "Today in Beirut"
-    peak = max(1, *(entry["closed"] for entry in trend))
-    bars = []
-    for entry in trend:
-        day = date.fromisoformat(entry["day"])
-        count = entry["closed"]
-        height = 100 * count / peak
-        bars.append(
-            f"<li class='closure-bar' aria-label='{day:%A %d %B}, {count} closed'>"
-            f"<strong>{count}</strong><span class='bar-track' aria-hidden='true'>"
-            f"<span class='bar-fill' style='--bar:{height:.2f}%'></span></span>"
-            f"<time datetime='{day}' title='{day:%d %B}'>"
-            f"{day:%a}</time></li>"
-        )
-    handled_tile = tiles.tile(
-        "Handled without staff",
-        reading,
-        fill=handled / closed if closed else None,
-        sub=footer,
-    )
-    return (
-        "<div class='overview-metrics' id='overview-metrics'>"
-        f"{handled_tile}<section class='metric' aria-labelledby='closures-title'>"
-        "<h2 id='closures-title'>Case closures</h2><p>Last 7 days · Beirut time</p>"
-        f"<ol class='closure-bars'>{''.join(bars)}</ol></section></div>"
-    )
-
-
-def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None):
+def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None, now=None):
     rows = view.get("open_cases", [])
     events = (pulse or {}).get("events", [])
     attention = _attention(view)
@@ -685,8 +614,10 @@ def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None)
         "<p class='sp-ask'>What needs attention right now?</p></div>"
         f"<div id='system-status'>{status}</div></div>"
         "<details class='sp-how'><summary>How to read this</summary>"
-        "<p>Everything here updates by itself. Handled without staff: cases closed today "
-        "with no staff step. Days and times are Beirut time.</p>"
+        "<p>Everything here updates by itself. Needs you: cases and System queues waiting for "
+        "a person. Overdue checks: cases past their next check time. Handled without staff: "
+        "the share of cases closed in the last 7 days with no staff step; the small bars are "
+        "the days. Days and times are Beirut time.</p>"
         "<p>The pill opens System, where the switches, connections and queues are.</p></details>"
     )
     if flash:
@@ -694,23 +625,10 @@ def render_home(view, *, flash=None, needs_you=False, cases_as=None, pulse=None)
     parts.append(
         _release_banner(view.get("release"), href="/operations/system#release", show_inactive=False)
     )
-    parts.append("<div id='system-queues'>")
-    if attention:
-        links = "".join(
-            f"<li><a href='/operations/system#{anchor}'>{label} ({count})</a></li>"
-            for count, anchor, label in attention
-        )
-        parts.append(
-            "<section class='attention' aria-labelledby='attention-title'>"
-            f"<h2 id='attention-title'>Needs you · System queues</h2><ul>{links}</ul></section>"
-        )
-    parts.extend(("</div>", _overview_metrics(pulse or {}), case_pages.counts(pulse)))
+    parts.append(case_pages.counts(pulse))
+    parts.append(case_pages.needs_list(rows, attention))
     parts.append("<div class='board'>")
-    parts.append(case_pages.case_list(rows, needs_you, cases_as, events))
-    parts.append("<section id='case-route' aria-label='Case route'>")
-    if rows and pulse is not None:
-        parts.append("<h2>Case route</h2>" + case_pages.pipeline(rows, pulse))
-    parts.append("</section>")
+    parts.append(case_pages.case_list(rows, needs_you, cases_as, events, now))
     parts.extend(
         (
             case_pages.feed(events) if pulse is not None else "",
