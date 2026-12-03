@@ -201,6 +201,12 @@
     const seen = new Set();
     old.querySelectorAll("[data-event]").forEach((li) => seen.add(li.dataset.event));
     const lines = old.querySelectorAll("ol.timeline li.ev").length;
+    // Folds someone opened (a long message, Behind the scenes) stay open after the swap.
+    const opened = new Set();
+    old.querySelectorAll("details[data-keep][open]").forEach((d) => opened.add(d.dataset.keep));
+    next.querySelectorAll("details[data-keep]").forEach((d) => {
+      if (opened.has(d.dataset.keep)) d.open = true;
+    });
     old.replaceWith(next);
 
     next.querySelectorAll("[data-count] .n").forEach((n) => {

@@ -129,7 +129,7 @@ def test_a_handoff_in_the_agents_words_is_a_short_chip(saved):
     assert ">Staff handoff</span>" in listed
     assert "customer received" not in re.sub(r"title='[^']*'", "", listed)  # only on hover
     page = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
-    assert "<strong>Why it was handed to staff</strong>The driver reports that the customer" in page
+    assert "<strong>Why it needs a person</strong>The driver reports that the customer" in page
     # A coded reason keeps its label and has no reason line.
     other = saved.opened("ORDER-9")
     saved.store.flag_case("shop", other.case_id, reason="manager_silent", at=NOW)
@@ -433,3 +433,28 @@ def test_outcome_names_the_closing_company_step_or_the_handoff(saved):
     saved.store.flag_case("shop", stuck.case_id, reason="company_unreachable", at=NOW)
     outcome = case_views(saved.service, case_id=stuck.case_id)["outcome"]
     assert outcome["text"] == "Needs a person · Company unreachable"
+
+
+def test_the_case_page_puts_the_story_before_the_forms(saved):
+    """Case page cleanup (owner, 2026-12-03): why it needs a person on top, each staff action
+    folded behind its own button, the timeline before the checks, cost and traces folded under
+    Now, and long messages cut with "Show all"."""
+    from wasel_runtime.case_pages import _body
+
+    saved.store.flag_case("shop", saved.case.case_id, reason="manager_silent", at=NOW)
+    page = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
+    assert "<strong>Why it needs a person</strong>Manager silent" in page
+    assert "Behind the scenes</h2>" not in page
+    now = page[page.index("id='now-title'") : page.index("</section>", page.index("now-title"))]
+    assert "<details class='behind' data-keep='behind'><summary>Behind the scenes:" in now
+    forms = page.count("/act'>")  # every staff form sits in its own closed fold
+    assert forms and page.count("<details class='act'") == forms
+    assert "<details class='act' data-keep='act-case_close'><summary>Close the case" in page
+    assert page.index("id='actions'") < page.index("id='timeline'")
+    if "id='checks'" in page:
+        assert page.index("id='timeline'") < page.index("id='checks'")
+    short = _body("Short reply.", "e1")
+    assert short == "<p class='body' dir='auto'>Short reply.</p>"
+    long = _body("Hello. " * 80, "e2")
+    assert "<details class='more' data-keep='more-e2'>" in long and "Show all" in long
+    assert 80 < long.count("Hello.") < 160  # the full text, plus its first lines

@@ -4,6 +4,7 @@ forms (rating plan T1–T2, owner, 2026-11-22)."""
 
 import re
 from datetime import date, timedelta
+from decimal import Decimal
 from html import escape
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -180,16 +181,42 @@ text-transform:uppercase;padding-top:.22rem}
 font:12.5px/1.6 ui-monospace,monospace;text-decoration:none}
 .checks .ok{display:flex;gap:.5rem;align-items:center;margin:0;color:var(--green);
 font-weight:650}
-.staff-actions .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
-gap:12px;margin-top:.7rem}
-.staff-actions .tiles>p{grid-column:1/-1;margin:0}
-.case-detail .staff-actions form{display:flex;flex-direction:column;gap:.45rem;
-align-items:stretch;border:0;margin:0;padding:.75rem .85rem;border-radius:14px;
+.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;margin:.2rem 0 .4rem}
+.act>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;min-height:38px;
+padding:0 16px;border-radius:999px;border:1px solid var(--edge);background:var(--paper);
+color:var(--primary);font-weight:700;font-size:.9rem;box-shadow:var(--raised-sm)}
+.act>summary::-webkit-details-marker{display:none}
+.act>summary:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.act[open]{flex-basis:100%;order:1}
+.act[open]>summary{box-shadow:var(--inset);color:var(--accent-ink)}
+.case-detail .staff-actions .act form{display:flex;flex-direction:column;gap:.45rem;
+align-items:stretch;border:0;margin:.6rem 0 0;padding:.75rem .85rem;border-radius:14px;
 box-shadow:var(--inset)}
-.case-detail .staff-actions form.wide{grid-column:1/-1}
 .case-detail .staff-actions form .why{margin:0;color:var(--muted);font-size:.85rem}
 .case-detail .staff-actions form button{align-self:flex-start}
 .case-detail .staff-actions form br{display:none}
+.case-detail .staff-actions>.why,.case-detail .staff-actions>.hint{margin:.3rem 0 0}
+.behind{margin-top:.7rem;border-top:1px solid var(--line);padding-top:.55rem;font-size:.85rem}
+.behind>summary{cursor:pointer;color:var(--muted)}
+.behind .facts{margin-top:.5rem}
+.ratings .fold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;
+align-items:baseline;gap:.2rem .8rem}
+.ratings .fold>summary::-webkit-details-marker{display:none}
+.ratings .fold>summary h2{margin:0}
+.ratings .fold>summary::after{content:"Open";margin-left:auto;color:var(--primary);
+font-weight:700;font-size:.85rem}
+.ratings .fold[open]>summary::after{content:"Close"}
+.timeline .more{margin:.3rem 0 0}
+.timeline .more>summary{list-style:none;cursor:pointer}
+.timeline .more>summary::-webkit-details-marker{display:none}
+.timeline .more .short{display:block;margin:0}
+.timeline .more .clip{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;
+overflow:hidden}
+.timeline .more .show{display:inline-block;margin:.3rem 0 0;color:var(--primary);
+font-weight:700;font-size:.85rem}
+.timeline .more[open] .short{display:none}
+.timeline .more[open] .show{font-size:0}
+.timeline .more[open] .show::after{content:"Show less";font-size:.85rem}
 .tl-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
 gap:.5rem 1rem}
 .tl-tools h2{margin:0}
@@ -751,8 +778,12 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
     if rating is None:
         return ""
     codes, meanings = fault_codes(), fault_labels()
+    rated = sum(len(m["ratings"]) for m in rating["messages"]) + len(rating["problems"])
+    said = f"{len(rating['messages'])} agent message{'' if len(rating['messages']) == 1 else 's'}"
+    said += f" · {rated} rating{'' if rated == 1 else 's'} given" if rated else " · not rated yet"
     parts = ["<section class='card ratings' aria-labelledby='rating'>"
-             "<h2 id='rating'>Rate the agent</h2>",
+             "<details class='fold' data-keep='rating'><summary>"
+             f"<h2 id='rating'>Rate the agent</h2><span class='hint'>{said}</span></summary>",
              "<!--staff--><p class='hint'>Pass or fail on the grader's four marks; a fault code "
              "and a note are optional. Rating again replaces your earlier rating in the counts."
              "</p><!--/staff-->"]  # fmt: skip
@@ -787,7 +818,8 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
                 + "".join(fields)
                 + "<input type='text' name='note' placeholder='Note (optional)' maxlength='500'>"
                 " <input type='text' name='actor' placeholder='Your name' required maxlength='80'"
-                " aria-label='Your name'> <button>Save rating</button></form></details>"
+                " aria-label='Your name' autocomplete='name'> <button>Save rating</button></form>"
+                "</details>"
                 "<!--/staff-->"
             )
         parts.append("</div>")
@@ -812,9 +844,10 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
             + boxes
             + "<input type='text' name='note' placeholder='Note (needed for something else)'"
             " maxlength='500'> <input type='text' name='actor' placeholder='Your name' required"
-            " maxlength='80' aria-label='Your name'> <button>Save</button></form>"
+            " maxlength='80' aria-label='Your name' autocomplete='name'> <button>Save</button>"
+            "</form>"
         )
-    return "".join(parts) + "</section>"
+    return "".join(parts) + "</details></section>"
 
 
 def _quote(event) -> str:
@@ -855,17 +888,22 @@ def handover_summary(handover) -> str:
     )
 
 
-def _form(token, case_id, action, body, button, why="") -> str:
-    wide = " class='wide'" if "<textarea" in body or "<select" in body else ""
+def _form(token, case_id, action, body, button, why="", *, open_=False) -> str:
+    """One staff action as a button that opens its own small form (case page cleanup, owner
+    2026-12-03: the forms stood before the conversation, each with its own name box)."""
+    shown = " open" if open_ else ""
     return (
-        f"<form{wide} method='post' action='/operations/cases/{escape(case_id)}/act'>"
+        f"<details class='act' data-keep='act-{escape(action)}'{shown}>"
+        f"<summary>{escape(button)}</summary>"
+        f"<form method='post' action='/operations/cases/{escape(case_id)}/act'>"
         f"<input type='hidden' name='token' value='{escape(token)}'>"
         f"<input type='hidden' name='action_id' value='{uuid4()}'>"
         f"<input type='hidden' name='action' value='{escape(action)}'>"
         + (f"<p class='why'>{why}</p>" if why else "")
         + body
         + " <input type='text' name='actor' placeholder='Your name' required maxlength='80'"
-        f" aria-label='Your name'> <button>{escape(button)}</button></form>"
+        f" aria-label='Your name' autocomplete='name'> <button>{escape(button)}</button></form>"
+        "</details>"
     )
 
 
@@ -884,6 +922,7 @@ def _send_form(token, case_id, people) -> str:
         "Send as staff",
         "Sent as you type it and shown on the case with your name. No reply reminder starts. "
         "A merchant placing an order gets it when they finish.",
+        open_=True,
     )
 
 
@@ -897,8 +936,7 @@ def staff_actions(row, token: str | None) -> str:
     parts = ["<!--staff--><section class='card staff-actions' id='actions'><h2>Staff actions</h2>"]
     if not row.get("is_open", True):
         return "".join(parts) + "<p>The case is closed.</p></section><!--/staff-->"
-    parts.append("<p class='hint'>Each action is recorded with your name and the time.</p>")
-    parts.append("<div class='tiles'>")
+    parts.append("<div class='acts'>")
     if row.get("held") and row.get("people"):
         parts.append(_send_form(token, case_id, row["people"]))
     if not row.get("held") and not row.get("agent_off"):
@@ -966,10 +1004,11 @@ def staff_actions(row, token: str | None) -> str:
                 "Any future time within 7 days.",
             )
         )
+    later = []
     choices = row.get("decision_choices")
     if choices is not None:
         if not choices["sent"]:
-            parts.append("<p class='why'>A report is prepared but has not reached the manager "
+            later.append("<p class='why'>A report is prepared but has not reached the manager "
                          "yet, so no decision can be recorded.</p>")  # fmt: skip
         else:
             options = "".join(
@@ -1013,7 +1052,10 @@ def staff_actions(row, token: str | None) -> str:
             "Nothing is sent to anyone; tell people yourself. Pending checks are cancelled.",
         )
     )
-    return "".join(parts) + "</div></section><!--/staff-->"
+    parts.append("</div>")
+    parts.extend(later)
+    parts.append("<p class='hint'>Each action is recorded with your name and the time.</p>")
+    return "".join(parts) + "</section><!--/staff-->"
 
 
 # Case page redesign (owner, 2026-12-02: "make the experience in this page much much better").
@@ -1066,6 +1108,28 @@ def _look(kind: str) -> tuple[str, str, str]:
     return "agent", "agent", "activity"
 
 
+LONG = 320  # characters; a longer message shows its start and "Show all"
+
+
+def _body(text: str, anchor: str) -> str:
+    """A timeline entry's words. A long one (most messages carry English and Arabic) shows its
+    first lines; "Show all" opens the rest without a script."""
+    if not text:
+        return ""
+    if len(text) <= LONG and text.count("\n") < 7:
+        return f"<p class='body' dir='auto'>{escape(text)}</p>"
+    start = text[:LONG]
+    if text.count("\n") >= 7:
+        start = "\n".join(start.split("\n")[:6])
+    return (
+        f"<details class='more' data-keep='more-{escape(anchor)}'><summary>"
+        f"<span class='body short' dir='auto'><span class='clip'>{escape(start.rstrip())}…"
+        "</span></span>"
+        "<span class='show'>Show all</span></summary>"
+        f"<p class='body' dir='auto'>{escape(text)}</p></details>"
+    )
+
+
 def _timeline(events) -> str:
     """The case's story, oldest first, grouped by Beirut day. The filter (in lively.js) sets
     `data-show` on the section, so it survives the live refresh that swaps the list."""
@@ -1091,7 +1155,7 @@ def _timeline(events) -> str:
             day = local.date()
             parts.append(f"<li class='day'><h3>{local.strftime('%A %d %B')}</h3><ol>")
         group, look, glyph = _look(kind)
-        body = f"<p class='body' dir='auto'>{escape(text)}</p>" if text else ""
+        body = _body(text, anchor)
         parts.append(
             f"<li class='ev {look}' data-group='{group}' id='{anchor}'>"
             f"<span class='mark'>{icon(glyph)}</span>"
@@ -1149,13 +1213,20 @@ def _now(row) -> str:
     rows = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in facts)
     return (
         "<section class='card' aria-labelledby='now-title'><h2 id='now-title'>Now</h2>"
-        f"<dl class='facts'>{rows}</dl><p class='hint'>Times in Beirut.</p></section>"
+        f"<dl class='facts'>{rows}</dl><p class='hint'>Times in Beirut.</p>{_behind(row)}"
+        "</section>"
     )
 
 
 def _behind(row) -> str:
-    """Model cost and the case's traces, as small links."""
+    """Model cost and the case's traces: one folded line under Now (for debugging, not
+    watching)."""
     cost = escape(_cost(row)) or "None recorded"
+    short = "no model cost"
+    if row["cost_usd"] is not None:
+        short = f"USD {Decimal(row['cost_usd']):.3f}" + (" partial" if row["partial_cost"] else "")
+    count = len(row["traces"])
+    short += f" · {count} trace{'' if count == 1 else 's'}"
     if row["traces"]:
         links = "".join(
             f"<a href='{escape(url)}' rel='noreferrer' title='Langfuse trace {escape(tid)}'>"
@@ -1168,10 +1239,9 @@ def _behind(row) -> str:
     else:
         traces = "<p class='hint'>No trace recorded.</p>"
     return (
-        "<section class='card' aria-labelledby='behind-title'>"
-        "<h2 id='behind-title'>Behind the scenes</h2>"
-        f"<dl class='facts'><dt>Model cost</dt><dd>{cost}</dd></dl>"
-        f"<h3>Langfuse traces</h3>{traces}</section>"
+        f"<details class='behind' data-keep='behind'><summary>Behind the scenes: {short}"
+        f"</summary><dl class='facts'><dt>Model cost</dt><dd>{cost}</dd></dl>"
+        f"<h3>Langfuse traces</h3>{traces}</details>"
     )
 
 
@@ -1196,18 +1266,21 @@ def case_page(row, base_style, *, token: str | None = None, flash: str | None = 
         f"{_state(row)}</header>",
         stage_steps(row["stage"]),
     ]
-    if row.get("flag_reason"):
+    why = row.get("flag_reason") or (
+        "; ".join(row["flags"]) if row["needs_you"] and not row.get("held") else ""
+    )
+    if why:
         parts.append(
-            f"<div class='callout'>{icon('triangle-alert')}<p><strong>Why it was handed to "
-            f"staff</strong>{escape(row['flag_reason'])}</p></div>"
+            f"<div class='callout'>{icon('triangle-alert')}<p><strong>Why it needs a "
+            f"person</strong>{escape(why)}</p></div>"
         )
     if flash:
         parts.append(f"<div class='flash' role='status'>{escape(flash)}</div>")
     parts.append("<div class='case-layout'><div class='case-side'>")
-    parts.append(_now(row) + _behind(row) + "</div><div class='case-main'>")
+    parts.append(_now(row) + "</div><div class='case-main'>")
     parts.append(handover_summary(row.get("handover")))
     parts.append(staff_actions(row, token))
-    parts.append(_checks(row.get("checks")))
     parts.append(_timeline(row["events"]))
+    parts.append(_checks(row.get("checks")))
     parts.append(rating_section(row.get("rating"), row["id"], token))
     return "".join(parts) + "</div></div></main></body></html>"

@@ -663,10 +663,16 @@ on its own. No sign-in exists, so names and reasons are a record, not a lock.
 
 `/operations/cases/<id>` (owner, 2026-12-02) shows the order number and kind, a state chip
 (with the agent, needs a person, held by staff, closed) and a five-step stage bar with words.
-A handoff's reason sits in a callout under it. A **Now** card gives the saved stage, who the case
-waits on and since when, who acts next on an agreed step, the next check, the flags and when it
-opened; **Behind the scenes** gives the model cost and the Langfuse trace links. The main column
-has the staff actions, the checks, the timeline and the ratings. The timeline is oldest first,
+A case that needs a person says why in a callout under it ("Why it needs a person": the handoff
+reason, or else its flags). A **Now** card gives the saved stage, who the case waits on and since
+when, who acts next on an agreed step, the next check, the flags and when it opened; a folded
+**Behind the scenes** line under it gives the model cost and the Langfuse trace links. The main
+column has the staff actions, the timeline, the checks and the ratings (cleanup, owner
+2026-12-03: the conversation comes before the forms). Each staff action is one button that opens
+its own small form, one at a time; the name typed once is kept on that browser and filled into
+every "Your name" box. A message longer than about 320 characters or 7 lines shows its first
+lines and **Show all**. **Rate the agent** is one closed section that says how many agent messages
+the case has and whether any rating was given. The timeline is oldest first,
 grouped by Beirut day; messages in and out are bubbles, company steps, agent decisions, manager
 decisions, flags and staff actions each have their own mark, and **All · Messages · Company steps
 · Agent and staff** filters it (the choice stays through live refreshes). Under Agent and staff

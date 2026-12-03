@@ -648,7 +648,8 @@ def create_app(
         return Response(
             path.read_bytes(),
             media_type=ASSETS[name],
-            headers={"Cache-Control": "max-age=86400"},
+            # Scripts change with a release; fonts and icons may stay a day.
+            headers={"Cache-Control": "no-cache" if name.endswith(".js") else "max-age=86400"},
         )
 
     @app.get("/operations/lively.js", dependencies=[Depends(local_only)])
