@@ -15,7 +15,7 @@ from pathlib import Path
 from wasel_core.coordination.case_agent import tools as t
 from wasel_core.coordination.case_agent.approval import REPORT_QUESTION, check_decision_reply
 from wasel_core.coordination.case_agent.gates import Wake, answers_manager
-from wasel_core.coordination.case_agent.times import work_out
+from wasel_core.coordination.case_agent.times import day_only_checkpoint, work_out
 from wasel_core.coordination.time_labels import local
 from wasel_core.coordination.timing import (
     ScheduledContactDeferred,
@@ -275,8 +275,11 @@ class Actions:
         return {"plan": call.plan, "state": str(decided.state)}
 
     async def watch_promise(self, call: t.WatchPromise):
-        worked = work_out(call.by, self.now, said_at=self._said_at(call.by))
-        due = working_time(worked.deadline + CHECK_AFTER, self.timings)
+        message_at = self._message(call.message).received_at
+        due = day_only_checkpoint(call.by, self.now, message_at=message_at, timings=self.timings)
+        if due is None:
+            worked = work_out(call.by, self.now, said_at=self._said_at(call.by))
+            due = working_time(worked.deadline + CHECK_AFTER, self.timings)
         thread = self._thread(call.person)
         self.store.schedule_deadline(
             self.case.merchant_id,

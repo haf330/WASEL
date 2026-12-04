@@ -70,8 +70,8 @@ shop**. The order should be created after your confirmation.
 4. Check the driver chat for the approved address and time. As the driver, say
    “I delivered it.” Open the case from **What happened in your shop**. It should still be
    open at this point.
-5. Select **Mark delivered** for that order in the simulator. Advance the shop clock past
-   the case's next check.
+5. Select **Mark delivered** for that order in the simulator. This wakes the case as soon
+   as the company record changes.
 
 **Check the result.** The case timeline should show the manager decision, the instruction
 sent to the driver, and closure on the company's **Delivered** event. The two delivery steps

@@ -939,3 +939,54 @@ def test_mid_wake_trigger_is_not_swallowed_even_when_reply_is_consumed(tmp_path)
         assert starts[-1]["reason"] == "trigger_received"
     finally:
         coord.close()
+
+
+@pytest.mark.parametrize(
+    ("when", "expected"),
+    [
+        ({"kind": "any_time", "day": "tomorrow"}, (4, 13, 6)),
+        ({"kind": "by", "day": "tomorrow", "clock": "15:00"}, (4, 15, 30)),
+        ({"kind": "after", "day": "tomorrow", "clock": "17:00"}, (5, 8, 0)),
+        ({"kind": "by", "day": "tomorrow", "part_of_day": "morning"}, (4, 12, 30)),
+    ],
+)
+def test_promise_check_uses_the_named_day_if_no_time_was_given(
+    tmp_path, fixed_beirut_time, when, expected
+):
+    company, policy, store, messaging = _env(tmp_path)
+    _add_delay_order(company, "No Answer لم يرد")
+    fixed_beirut_time(company, 3, 13, 6)
+    reply = "I will be in the area tomorrow and can deliver if the customer answers."
+
+    def watch(messages):
+        view = json.loads(messages[1]["content"])
+        driver = next(p for p in view["people"] if p["role"] == "driver")
+        return calls(
+            (
+                "watch_promise",
+                {
+                    "person": driver["id"],
+                    "step": "Attempt delivery if the customer answers.",
+                    "message": driver["conversation"][-1]["number"],
+                    "quote": reply,
+                    "by": when,
+                },
+            )
+        )
+
+    model = Scripted()
+    model.queue(_ask_for_a_new_time, watch)
+    coordinator = _coord(store, messaging, company, policy, model)
+    try:
+        (case,) = asyncio.run(coordinator.poll_delays(tool.MERCHANT))
+        asyncio.run(coordinator.receive(tool.person("driver"), reply, dedupe_key=str(uuid4())))
+        (check,) = [
+            deadline
+            for deadline in store.case_deadlines(tool.MERCHANT, case.case_id)
+            if deadline.state == DeadlineState.PENDING
+            and (deadline.note or "").startswith("promise:")
+        ]
+        day, hour, minute = expected
+        assert check.due_at == datetime(2026, 12, day, hour, minute, tzinfo=BEIRUT)
+    finally:
+        coordinator.close()

@@ -110,6 +110,19 @@ message. If the time passes and the record shows nothing, ask the person who pro
 new own step from them is watched again; otherwise report. A new delay after the agreed step is a
 new failure: start again.
 
+**When the watched delay still has no way forward.** A driver who is in the area tomorrow and
+could deliver if the customer answers gives you a reason to check tomorrow. Keep the condition
+in your note. When you check, read the latest company record. If the parcel has moved, use the
+current holder and any new facts. If the record still shows the same delay, the current holder
+has already said they have no workable next step, and no routine attempt is due, send
+`report_plan` in that turn. Use the merchant's earlier answer if they gave no useful alternative.
+Do not ask the driver again whether the customer answered, and do not set another checkpoint
+hoping something will change. Explain the evidence and recommend one decision for the manager.
+If the customer was simply unreachable and there is no evidence they refused delivery or the
+parcel cannot be delivered, ask the manager to decide on a branch-arranged next attempt. The
+attempt still depends on reaching the customer. Leave the return option for a case where the
+evidence supports it.
+
 **While the manager decides.** A question, or a task before deciding, is not a decision; a reply
 saying what happens to the parcel, even with an "if", is. Do the task, contacting only those they
 named. If your saved facts answer a question, answer from them. For a question nobody answered

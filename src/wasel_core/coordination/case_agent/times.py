@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timedelta
 
 from wasel_core.coordination.case_agent.tools import When
 from wasel_core.coordination.time_labels import local, until
-from wasel_core.coordination.timing import BEIRUT
+from wasel_core.coordination.timing import BEIRUT, working_time
 from wasel_core.domain.records import Record
 
 PART_ENDS = {"morning": time(12, 0), "afternoon": time(17, 0)}
@@ -75,3 +75,19 @@ def work_out(when: When, now: datetime, *, said_at: datetime | None = None, day_
             deadline=moment, local=local(moment), when=until(moment, now), problem="already passed"
         )
     return WorkedOut(deadline=moment, local=local(moment), when=until(moment, now))
+
+
+def day_only_checkpoint(
+    when: When, now: datetime, *, message_at: datetime, timings
+) -> datetime | None:
+    """A future date without a time gets an earlier record check, not a delivery deadline."""
+    if when.kind == "in" or when.clock is not None or when.part_of_day is not None:
+        return None
+    sent = message_at.astimezone(BEIRUT)
+    day = _day(when.day, sent)
+    if day is None or day <= sent.date():
+        return None
+    midnight = datetime.combine(day, time.min, tzinfo=BEIRUT)
+    last_minute = midnight + timedelta(hours=timings.working_day_end_hour, minutes=-1)
+    checkpoint = min(datetime.combine(day, sent.time(), tzinfo=BEIRUT), last_minute)
+    return working_time(max(now, checkpoint), timings)
