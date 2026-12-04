@@ -1267,6 +1267,8 @@ class CaseCoordinator:
         Cases already active in another worker are skipped without blocking (`try_hold`) and
         remain due in SQLite for the next sweep."""
         for case in self.store.open_delay_watches():
+            if not self.may_act(case.merchant_id):
+                continue  # switched off (or frozen): no new check until it may act again
             with self.clock_scope(case.merchant_id):
                 if is_watching(self.store, case):
                     self._schedule_timeline_check(case)

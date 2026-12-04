@@ -12,6 +12,7 @@ recorded one decides, like the geography switch (TM3).
 - **Alerts** (`alerts_on`/`alerts_off`): Grafana alerts fire only while on; before any switch, the
   setting `service.monitoring_alerts` decides.
 - With `service.release_gate` on, a version with no release keeps the agent off (plan R4).
+- The graders' recorded history (`history.py`) is frozen: the agent never acts on its shop.
 """
 
 ALL = "all"
@@ -41,6 +42,10 @@ def switched_on(service, target: str = ALL) -> bool:
 
 def agent_allowed(service, merchant: str) -> bool:
     """May the coordination agent act on this merchant's cases now?"""
+    from wasel_runtime.viewer_scope import HISTORY
+
+    if merchant == HISTORY:
+        return False  # recorded plays are shown as they were; nothing wakes them
     if not switched_on(service) or not switched_on(service, merchant):
         return False
     if service.settings.service.release_gate:

@@ -6,10 +6,13 @@ agent on 2026-12-02 (invented people; generated in the workspace by
 `experiments/playground-records/export_history.py`), under their own shop, `playground-history`,
 which only graders see (`viewer_scope`).
 
-Once a day the history is loaded again with its times moved so the plays end across the last
-four weeks, oldest first: the dashboards' 7- and 30-day windows always hold it. Its case rows are
-replaced in one transaction. Pending timers and held replies are left out, so a recorded case
-never wakes the agent; no model call is made.
+Every hour the history is loaded again with its times moved, as a snapshot frozen at "now"
+(owner, 2026-12-04): the finished plays end across the four weeks before the last half day, so
+the dashboards' 7- and 30-day windows always hold them, and the plays that never finished are
+still in progress, with their last step in the last hours and their recorded next check still
+ahead (it stays ahead until the next load). Its case rows are replaced in one transaction. Held
+replies are left out, and the agent never acts on the recorded shop (`controls.agent_allowed`),
+so a recorded case never wakes and no model call is made. A grader's own cases add to it.
 """
 
 import gzip
@@ -25,7 +28,10 @@ from wasel_runtime.viewer_scope import HISTORY
 FILE = Path(__file__).with_name("history_plays.json.gz")
 LOADED = "playground_history_loaded"
 SPAN = timedelta(days=28)
-EVERY = timedelta(hours=24)
+EVERY = timedelta(hours=1)
+FINISHED_BY = timedelta(hours=12)  # the newest finished play ends this long before now
+LATEST_OPEN = timedelta(hours=18)  # the oldest unfinished play's last step, at most
+AHEAD = timedelta(minutes=10)  # an open case's next check stays this far past the next load
 ISO = re.compile(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})?")
 # Children first, for removal; inserted in the file's order (parents first).
 REMOVE = (
@@ -123,22 +129,52 @@ def _remove(con) -> None:
     con.execute("DELETE FROM coordination_threads WHERE recipient_reference LIKE ?", ("history-%",))
 
 
+def _pending(play: dict) -> datetime | None:
+    due = [
+        _instant(ISO.match(row["due_at"]))
+        for row in play["tables"]["coordination_deadlines"]
+        if row["state"] == "pending"
+    ]
+    return min(due, default=None)
+
+
+def _finished(play: dict) -> bool:
+    (case,) = play["tables"]["coordination_cases"]
+    return bool(json.loads(case["payload"]).get("closed_at"))
+
+
+def shifts(found, now: datetime) -> list[timedelta]:
+    """How far each play's times move. Finished plays end across the four weeks before
+    `FINISHED_BY`, in the file's order; unfinished ones end in the last `LATEST_OPEN`, staggered,
+    yet late enough that their next check is still ahead when the next load comes."""
+    done = [n for n, play in enumerate(found) if _finished(play)]
+    still = [n for n, play in enumerate(found) if not _finished(play)]
+    by = [timedelta(0)] * len(found)
+    step = (SPAN - FINISHED_BY) / max(len(done), 1)
+    for k, n in enumerate(done):
+        by[n] = now - SPAN + step * (k + 1) - _span(found[n])[1]
+    for k, n in enumerate(still):
+        _, last = _span(found[n])
+        share = (k + 1) / len(still)  # staggered, so no two show the same time
+        gap = LATEST_OPEN * share
+        due = _pending(found[n])
+        if due is not None:  # the check must still be ahead after the next load
+            gap = min(gap, (due - last - EVERY - AHEAD) * share)
+        by[n] = now - max(gap, timedelta(minutes=1)) - last
+    return by
+
+
 def load(service, now: datetime | None = None) -> int:
-    """Replace the history with one whose plays end across the last four weeks of the service's
-    clock (the simulator's, which the dashboards count by)."""
+    """Replace the history with a snapshot frozen at the service's clock (the simulator's,
+    which the dashboards count by)."""
     now = now or service.clock()
     found = plays()
-    step = SPAN / max(len(found), 1)
+    moves = shifts(found, now)
     with service.database.transaction(write=True) as con:
         _remove(con)
-        for n, play in enumerate(found):
-            opened, last = _span(play)
-            end = now - SPAN + step * (n + 1) - timedelta(hours=1)
-            by = end - last
+        for play, by in zip(found, moves, strict=True):
             for table, rows in play["tables"].items():
                 for row in rows:
-                    if table == "coordination_deadlines" and row["state"] == "pending":
-                        continue  # a recorded case never wakes the agent
                     if table == "coordination_reply_holds" and row["state"] == "pending":
                         continue
                     if table == "coordination_messages":
@@ -162,7 +198,7 @@ def load(service, now: datetime | None = None) -> int:
 
 
 def refresh(service, now: datetime | None = None) -> bool:
-    """Load the history when the pretend company is on and the last load is a day old."""
+    """Load the history when the pretend company is on and the last load is an hour old."""
     from wasel_runtime import playground
 
     if playground.company_data(service) is None:

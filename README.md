@@ -54,7 +54,9 @@ In the current code you handle one order at a time. Starting a story closes your
 case. Each story gets a free driver, and your shop has its own branch manager and staff, so
 other graders never mix in.
 Your Overview, Outcomes and Agent quality show 55 recorded test plays (invented people,
-2 December, live agent) plus the cases you play. Your cases reset when your session ends.
+2 December, live agent) plus the cases you play. They are a frozen snapshot: most are
+finished, a few are still open (some handed to staff), and the agent never acts on them. Your
+cases add to them and reset when your session ends.
 
 ### Place an order
 

@@ -5,6 +5,7 @@ SQLite; no model or provider calls."""
 import asyncio
 import re
 import time
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -244,3 +245,32 @@ def test_without_a_coordinator_nothing_changes(tmp_path):
     service = Service(settings, endpoint=Model(), company=company)
     service.coordinate_once()
     assert service.coordinator is None and not service.health()["coordination_running"]
+
+
+def test_the_recorded_history_never_wakes_the_agent(world):
+    """Owner, 2026-12-04: the graders' recorded plays are a frozen snapshot. Their unfinished
+    cases keep their recorded next check, yet a sweep long past it wakes nothing, schedules no
+    new check and sends nothing."""
+    from wasel_runtime import history
+    from wasel_runtime.viewer_scope import HISTORY
+
+    service = world.service
+    now = service.clock()
+    history.load(service, now)
+
+    def pending():
+        with service.database.transaction() as con:
+            return con.execute(
+                "SELECT deadline_id, state FROM coordination_deadlines d JOIN coordination_cases "
+                "c USING(case_id) WHERE c.merchant_id=? ORDER BY deadline_id",
+                (HISTORY,),
+            ).fetchall()
+
+    before = [tuple(row) for row in pending()]
+    assert sum(state == "pending" for _, state in before) == 6
+    coordinator = service.coordinator
+    later = now + timedelta(days=3)
+    coordinator.clock = coordinator.latest_clock = lambda: later
+    service.coordinate_once()
+    assert [tuple(row) for row in pending()] == before
+    assert not [m for m in service.messaging.messages if "history" in str(m.recipient)]

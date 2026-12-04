@@ -13,7 +13,7 @@ from test_service import Model
 from wasel_core.domain.coordination import CoordinationCase
 from wasel_core.memory.coordination import SQLiteCoordinationStore
 from wasel_core.memory.database import SQLiteDatabase
-from wasel_runtime import access, playground, viewer_scope
+from wasel_runtime import access, controls, playground, viewer_scope
 from wasel_runtime.channel import LocalChannel
 from wasel_runtime.http import create_app
 from wasel_runtime.service import Service
@@ -317,24 +317,35 @@ def test_the_recorded_history_fills_a_graders_dashboards_only(hosted_company):
 
     service, client = hosted_company
     now = service.clock()
-    assert history.refresh(service) is True
-    assert history.refresh(service, now + timedelta(hours=1)) is False  # once a day
+    assert history.refresh(service, now) is True
+    assert history.refresh(service, now + timedelta(minutes=30)) is False  # once an hour
     with service.database.transaction() as con:
         cases = con.execute(
-            "SELECT json_extract(payload,'$.opened_at'), closed_at FROM coordination_cases "
-            "WHERE merchant_id=?",
+            "SELECT case_id, json_extract(payload,'$.opened_at'), closed_at "
+            "FROM coordination_cases WHERE merchant_id=?",
             (viewer_scope.HISTORY,),
         ).fetchall()
         pending = con.execute(
-            "SELECT COUNT(*) FROM coordination_deadlines d JOIN coordination_cases c "
-            "USING(case_id) WHERE c.merchant_id=? AND d.state='pending'",
+            "SELECT d.case_id, MIN(d.due_at) FROM coordination_deadlines d "
+            "JOIN coordination_cases c USING(case_id) WHERE c.merchant_id=? "
+            "AND d.state='pending' GROUP BY d.case_id",
             (viewer_scope.HISTORY,),
-        ).fetchone()[0]
-    assert len(cases) == 55 and pending == 0  # a recorded case never wakes the agent
-    ends = [datetime.fromisoformat(c[1]) for c in cases if c[1]]
-    assert all(now - timedelta(days=29) < end < now for end in ends)
+        ).fetchall()
+    assert len(cases) == 55
+    # A snapshot frozen at now: finished plays end across the four weeks before the last half
+    # day; the unfinished ones are in progress, each with its next check still ahead after the
+    # next hourly load (so none shows "No next check" or an overdue check).
+    ends = [datetime.fromisoformat(c[2]) for c in cases if c[2]]
+    assert len(ends) == 49
+    assert all(now - timedelta(days=29) < end <= now - history.FINISHED_BY for end in ends)
+    still = {c[0] for c in cases if not c[2]}
+    assert {row[0] for row in pending} == still and len(still) == 6
+    assert all(datetime.fromisoformat(row[1]) > now + history.EVERY for row in pending)
+    # The agent never acts on the recorded shop: no wake, no new check (the switch tests
+    # show `may_act` False keeps a merchant's due work waiting).
+    assert not controls.agent_allowed(service, viewer_scope.HISTORY)
     # A second load replaces the history instead of adding to it.
-    assert history.refresh(service, now + timedelta(days=2)) is True
+    assert history.refresh(service, now + timedelta(hours=2)) is True
     assert history.refresh(service, now) is False  # loaded later than this
     with service.database.transaction() as con:
         assert (
@@ -351,7 +362,7 @@ def test_the_recorded_history_fills_a_graders_dashboards_only(hosted_company):
     assert "Data: recorded test plays and the cases you play here" in outcomes
     assert "playground shops and recorded test plays are hidden" in staff.get("/operations").text
     # The 30-day Outcomes count the history under its own name; staff's do not.
-    assert "No real cases yet" not in outcomes and " of 46" in outcomes
+    assert "No real cases yet" not in outcomes and "49 of 49" in outcomes
     assert "No real cases yet" in staff.get("/operations/outcomes?days=30").text
     for path in PAGES:
         assert grader.get(path, follow_redirects=False).status_code in (200, 303, 308), path

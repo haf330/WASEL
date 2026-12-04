@@ -531,9 +531,13 @@ everything.
 
 The recorded history (`wasel_runtime.history`, `history_plays.json.gz`) is the 55 tuning
 stories played by the live case agent on 2026-12-02 (46 passed), under their own shop,
-`playground-history`, with renamed people. Once a day the background loop loads it again with
-its times moved so the plays end across the last four weeks of the simulator's clock. Pending
-timers and held replies are left out, so a recorded case never wakes the agent. Outcomes
+`playground-history`, with renamed people. Every hour the background loop loads it again as a
+snapshot frozen at the simulator's "now" (owner, 2026-12-04): the 49 finished plays end across
+the four weeks before the last 12 hours; the 6 unfinished ones are still open, their last step
+staggered over the last hours and their recorded next check still ahead until the next load (no
+"No next check", no overdue check). Held replies are left out, and `controls.agent_allowed`
+answers no for the recorded shop, so the agent never wakes a recorded case or schedules a new
+check on it. A grader's own cases add to the history. Outcomes
 counts it under the version name "Recorded test plays" in a grader's view only. Other
 development versions stay out, as before. Times written inside trace details in local words
 (such as "Friday 04 December, 10:00") keep the day they were played.

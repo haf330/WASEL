@@ -1087,7 +1087,7 @@ def background_tick(service, max_new: int = 40, max_moves: int = 300) -> dict:
     from wasel_runtime import history, playground_company
 
     end_old_sessions(service)
-    history.refresh(service)  # the graders' recorded history, once a day (2026-12-04)
+    history.refresh(service)  # the graders' recorded history, every hour (2026-12-04)
     data = company_data(service)
     per_day = service.settings.service.background_orders_per_day
     if data is None or not per_day:
