@@ -92,6 +92,9 @@ button.admin-menu{display:none}
   border-bottom:1px solid var(--line);
 }
 .topbar:empty{display:none}
+.topbar{flex-wrap:wrap}
+/* What the pages count for this viewer (2026-12-04): its own line under the bar's row. */
+.topbar .data-scope{order:9;flex:1 0 100%;text-align:right;font-size:13px;color:var(--muted)}
 @media(max-width:880px) {
   body:has(.admin-sidebar){padding-inline:var(--page-padding)}
   .admin-sidebar {

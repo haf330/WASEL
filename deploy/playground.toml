@@ -227,3 +227,513 @@ recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-tripo
 branch_id = "tripoli"
 late_limit_hours = 72
 no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-moto--shop-01"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-01" }
+
+[[branch_managers]]
+branch_id = "beirut-moto--shop-01"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-01" }
+
+[[branch_staff]]
+branch_id = "beirut-moto--shop-01"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-01" }
+
+[[coordination_limits]]
+branch_id = "beirut-moto--shop-01"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-cars--shop-02"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-02" }
+
+[[branch_managers]]
+branch_id = "beirut-cars--shop-02"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-02" }
+
+[[branch_staff]]
+branch_id = "beirut-cars--shop-02"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-02" }
+
+[[coordination_limits]]
+branch_id = "beirut-cars--shop-02"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "keserwan--shop-03"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-03" }
+
+[[branch_managers]]
+branch_id = "keserwan--shop-03"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-03" }
+
+[[branch_staff]]
+branch_id = "keserwan--shop-03"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-03" }
+
+[[coordination_limits]]
+branch_id = "keserwan--shop-03"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "jiyeh--shop-04"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-04" }
+
+[[branch_managers]]
+branch_id = "jiyeh--shop-04"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-04" }
+
+[[branch_staff]]
+branch_id = "jiyeh--shop-04"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-04" }
+
+[[coordination_limits]]
+branch_id = "jiyeh--shop-04"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "ghazieh--shop-05"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-05" }
+
+[[branch_managers]]
+branch_id = "ghazieh--shop-05"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-05" }
+
+[[branch_staff]]
+branch_id = "ghazieh--shop-05"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-05" }
+
+[[coordination_limits]]
+branch_id = "ghazieh--shop-05"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "bekaa--shop-06"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-06" }
+
+[[branch_managers]]
+branch_id = "bekaa--shop-06"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-06" }
+
+[[branch_staff]]
+branch_id = "bekaa--shop-06"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-06" }
+
+[[coordination_limits]]
+branch_id = "bekaa--shop-06"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "tripoli--shop-07"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-07" }
+
+[[branch_managers]]
+branch_id = "tripoli--shop-07"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-07" }
+
+[[branch_staff]]
+branch_id = "tripoli--shop-07"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-07" }
+
+[[coordination_limits]]
+branch_id = "tripoli--shop-07"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-moto--shop-08"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-08" }
+
+[[branch_managers]]
+branch_id = "beirut-moto--shop-08"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-08" }
+
+[[branch_staff]]
+branch_id = "beirut-moto--shop-08"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-08" }
+
+[[coordination_limits]]
+branch_id = "beirut-moto--shop-08"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-cars--shop-09"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-09" }
+
+[[branch_managers]]
+branch_id = "beirut-cars--shop-09"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-09" }
+
+[[branch_staff]]
+branch_id = "beirut-cars--shop-09"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-09" }
+
+[[coordination_limits]]
+branch_id = "beirut-cars--shop-09"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "keserwan--shop-10"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-10" }
+
+[[branch_managers]]
+branch_id = "keserwan--shop-10"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-10" }
+
+[[branch_staff]]
+branch_id = "keserwan--shop-10"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-10" }
+
+[[coordination_limits]]
+branch_id = "keserwan--shop-10"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "jiyeh--shop-11"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-11" }
+
+[[branch_managers]]
+branch_id = "jiyeh--shop-11"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-11" }
+
+[[branch_staff]]
+branch_id = "jiyeh--shop-11"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-11" }
+
+[[coordination_limits]]
+branch_id = "jiyeh--shop-11"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "ghazieh--shop-12"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-12" }
+
+[[branch_managers]]
+branch_id = "ghazieh--shop-12"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-12" }
+
+[[branch_staff]]
+branch_id = "ghazieh--shop-12"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-12" }
+
+[[coordination_limits]]
+branch_id = "ghazieh--shop-12"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "bekaa--shop-13"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-13" }
+
+[[branch_managers]]
+branch_id = "bekaa--shop-13"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-13" }
+
+[[branch_staff]]
+branch_id = "bekaa--shop-13"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-13" }
+
+[[coordination_limits]]
+branch_id = "bekaa--shop-13"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "tripoli--shop-14"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-14" }
+
+[[branch_managers]]
+branch_id = "tripoli--shop-14"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-14" }
+
+[[branch_staff]]
+branch_id = "tripoli--shop-14"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-14" }
+
+[[coordination_limits]]
+branch_id = "tripoli--shop-14"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-moto--shop-15"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-15" }
+
+[[branch_managers]]
+branch_id = "beirut-moto--shop-15"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-15" }
+
+[[branch_staff]]
+branch_id = "beirut-moto--shop-15"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-15" }
+
+[[coordination_limits]]
+branch_id = "beirut-moto--shop-15"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-cars--shop-16"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-16" }
+
+[[branch_managers]]
+branch_id = "beirut-cars--shop-16"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-16" }
+
+[[branch_staff]]
+branch_id = "beirut-cars--shop-16"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-16" }
+
+[[coordination_limits]]
+branch_id = "beirut-cars--shop-16"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "keserwan--shop-17"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-17" }
+
+[[branch_managers]]
+branch_id = "keserwan--shop-17"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-17" }
+
+[[branch_staff]]
+branch_id = "keserwan--shop-17"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-17" }
+
+[[coordination_limits]]
+branch_id = "keserwan--shop-17"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "jiyeh--shop-18"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-18" }
+
+[[branch_managers]]
+branch_id = "jiyeh--shop-18"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-18" }
+
+[[branch_staff]]
+branch_id = "jiyeh--shop-18"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-18" }
+
+[[coordination_limits]]
+branch_id = "jiyeh--shop-18"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "ghazieh--shop-19"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-19" }
+
+[[branch_managers]]
+branch_id = "ghazieh--shop-19"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-19" }
+
+[[branch_staff]]
+branch_id = "ghazieh--shop-19"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-19" }
+
+[[coordination_limits]]
+branch_id = "ghazieh--shop-19"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "bekaa--shop-20"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-20" }
+
+[[branch_managers]]
+branch_id = "bekaa--shop-20"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-20" }
+
+[[branch_staff]]
+branch_id = "bekaa--shop-20"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-20" }
+
+[[coordination_limits]]
+branch_id = "bekaa--shop-20"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "tripoli--shop-21"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-21" }
+
+[[branch_managers]]
+branch_id = "tripoli--shop-21"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-21" }
+
+[[branch_staff]]
+branch_id = "tripoli--shop-21"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-21" }
+
+[[coordination_limits]]
+branch_id = "tripoli--shop-21"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-moto--shop-22"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-22" }
+
+[[branch_managers]]
+branch_id = "beirut-moto--shop-22"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-22" }
+
+[[branch_staff]]
+branch_id = "beirut-moto--shop-22"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-22" }
+
+[[coordination_limits]]
+branch_id = "beirut-moto--shop-22"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-cars--shop-23"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-23" }
+
+[[branch_managers]]
+branch_id = "beirut-cars--shop-23"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-23" }
+
+[[branch_staff]]
+branch_id = "beirut-cars--shop-23"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-23" }
+
+[[coordination_limits]]
+branch_id = "beirut-cars--shop-23"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "keserwan--shop-24"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-24" }
+
+[[branch_managers]]
+branch_id = "keserwan--shop-24"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-24" }
+
+[[branch_staff]]
+branch_id = "keserwan--shop-24"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-24" }
+
+[[coordination_limits]]
+branch_id = "keserwan--shop-24"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "jiyeh--shop-25"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-25" }
+
+[[branch_managers]]
+branch_id = "jiyeh--shop-25"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-25" }
+
+[[branch_staff]]
+branch_id = "jiyeh--shop-25"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-25" }
+
+[[coordination_limits]]
+branch_id = "jiyeh--shop-25"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "ghazieh--shop-26"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-26" }
+
+[[branch_managers]]
+branch_id = "ghazieh--shop-26"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-26" }
+
+[[branch_staff]]
+branch_id = "ghazieh--shop-26"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-26" }
+
+[[coordination_limits]]
+branch_id = "ghazieh--shop-26"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "bekaa--shop-27"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-27" }
+
+[[branch_managers]]
+branch_id = "bekaa--shop-27"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-27" }
+
+[[branch_staff]]
+branch_id = "bekaa--shop-27"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-27" }
+
+[[coordination_limits]]
+branch_id = "bekaa--shop-27"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "tripoli--shop-28"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-28" }
+
+[[branch_managers]]
+branch_id = "tripoli--shop-28"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-28" }
+
+[[branch_staff]]
+branch_id = "tripoli--shop-28"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-28" }
+
+[[coordination_limits]]
+branch_id = "tripoli--shop-28"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-moto--shop-29"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-29" }
+
+[[branch_managers]]
+branch_id = "beirut-moto--shop-29"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-29" }
+
+[[branch_staff]]
+branch_id = "beirut-moto--shop-29"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-29" }
+
+[[coordination_limits]]
+branch_id = "beirut-moto--shop-29"
+late_limit_hours = 72
+no_action_limit_hours = 72
+
+[[pickup_recipients]]
+branch_id = "beirut-cars--shop-30"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-30" }
+
+[[branch_managers]]
+branch_id = "beirut-cars--shop-30"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:manager-shop-30" }
+
+[[branch_staff]]
+branch_id = "beirut-cars--shop-30"
+recipient = { channel = "whatsapp", recipient_reference = "synthetic:staff-shop-30" }
+
+[[coordination_limits]]
+branch_id = "beirut-cars--shop-30"
+late_limit_hours = 72
+no_action_limit_hours = 72

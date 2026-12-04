@@ -50,6 +50,12 @@ case page, Outcomes, Agent quality and Testing and releases each have a short **
 The current code gives each shop its own clock starting at 10:00 Beirut time, and scheduled
 follow-ups wait for opening.
 
+In the current code you handle one order at a time. Starting a story closes your shop's earlier
+case. Each story gets a free driver, and your shop has its own branch manager and staff, so
+other graders never mix in.
+Your Overview, Outcomes and Agent quality show 55 recorded test plays (invented people,
+2 December, live agent) plus the cases you play. Your cases reset when your session ends.
+
 ### Place an order
 
 1. Select **Place an order** and **Start as the shop owner**.

@@ -440,6 +440,16 @@ story**, the `own_check` control and `name: "own"`) was removed the same day; bo
 422. Sign-in, grader roles and the shop pool are in
 [service.md](service.md#sign-in-and-the-playground-ga1ga4).
 
+Who sees what (owner, 2026-12-04, `wasel_runtime/viewer_scope.py`). With the pretend company on
+(the hosted app), every operations page reads through a filter chosen by the signed-in person,
+shown on a line under the top bar. A grader sees the 55 recorded test plays
+(`wasel_runtime/history.py`, counted in Outcomes as "Recorded test plays") and the cases they
+played in their own shop since their session began; staff see only real data, never a
+playground shop or the recorded plays. So Overview counts, Outcomes, Quality and case pages
+differ by viewer. Starting a story, a new shop, signing out and a session that runs out close
+the shop's open cases with a "Playground: …" reason; those closed cases still count in the
+grader's dashboards with that reason. A local run without the pretend company shows everything.
+
 ## The pages by question
 
 Page tours (owner, 2026-12-04). Overview, the case page, Outcomes, Agent quality and Testing

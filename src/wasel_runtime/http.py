@@ -70,6 +70,7 @@ from wasel_runtime import (
     space_pages,
     spaces,
     test_results_page,
+    viewer_scope,
 )
 from wasel_runtime.case_pages import case_page
 from wasel_runtime.case_views import case_views
@@ -267,6 +268,13 @@ def _add_sign_in(app, service, sessions, token) -> None:
         viewer = sessions.read(request.cookies.get(access.COOKIE))
         if viewer is not None and service.grader_keys is not None:
             service.grader_keys.end(viewer.model_lease)
+        if viewer is not None and not viewer.staff and viewer.shop:
+            # The session ends: its open cases stop and its dashboards reset (2026-12-04).
+            def end_session():
+                with service.shop_clock(viewer.shop):
+                    playground.set_aside(service, viewer.shop, playground.SESSION_ENDED)
+
+            await run_in_threadpool(end_session)
         response = RedirectResponse("/sign-in", status_code=303)
         response.delete_cookie(access.COOKIE)
         return response
@@ -410,6 +418,26 @@ def create_app(
     token = secrets.token_urlsafe(24)
 
     @app.middleware("http")
+    async def show_only_what_the_viewer_may_see(request: Request, call_next):
+        """Owner, 2026-12-04: on the hosted playground the operations pages show staff only real
+        data, and a grader only the recorded history and their own played cases
+        (`viewer_scope`). The playground and test chat keep their own shop filter."""
+        path = request.url.path
+        if (
+            request.method not in ("GET", "HEAD")
+            or not path.startswith("/operations")
+            or path.startswith(("/operations/playground", "/operations/assets"))
+        ):
+            return await call_next(request)
+        viewer = (
+            access.LOCAL if sessions is None else sessions.read(request.cookies.get(access.COOKIE))
+        )
+        if viewer is None:  # the page's own check answers
+            return await call_next(request)
+        with viewer_scope.viewing(viewer_scope.for_viewer(service, viewer)):
+            return await call_next(request)
+
+    @app.middleware("http")
     async def dress_for_viewer(request: Request, call_next):
         """GA1: a grader's pages keep no control it may not use; with sign-in, every page says
         who is signed in."""
@@ -420,7 +448,9 @@ def create_app(
         body = b"".join([chunk async for chunk in response.body_iterator]).decode()
         body = access.for_viewer(body, viewer)
         if sessions is not None:
-            body = access.signed_in_bar(body, viewer, token)
+            scope = viewer_scope.for_viewer(service, viewer)
+            data = None if scope is None else "grader" if scope.grader else "staff"
+            body = access.signed_in_bar(body, viewer, token, data)
         dressed = HTMLResponse(body, status_code=response.status_code)
         kept = [(k, v) for k, v in response.raw_headers if k not in (b"content-length",)]
         dressed.raw_headers = kept + [
@@ -1025,6 +1055,8 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
         action = str(body.get("action", ""))
 
         def start_story(name):
+            if not viewer.staff:  # a grader handles one order at a time (owner, 2026-12-04)
+                playground.set_aside(chat.service, found.merchant_id)
             if keys is not None and viewer.model_lease and not viewer.staff:
                 with keys.scope(viewer.model_lease) as active:
                     if not active:
@@ -1067,6 +1099,9 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
                     service.clock().isoformat(),
                 )
             return {"shop": found.merchant_id}
+        if viewer.shop:  # the grader leaves this shop: its open cases stop (2026-12-04)
+            with service.shop_clock(viewer.shop):
+                playground.set_aside(service, viewer.shop, playground.SESSION_ENDED)
         if keys is None:
             leased = playground.lease(service, viewer.name)
             identifier = None

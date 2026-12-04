@@ -497,7 +497,7 @@ that address. Removing a staff name from the environment signs that person out.
 
 **The playground** (`/operations/playground`) drives the service through the test chat's own
 endpoints, limited to one invented shop: the shop owner (its WhatsApp sender), a driver
-(`synthetic:<shop>-driver`), and its branch's manager and staff. Each grader sign-in gets the
+(`synthetic:<shop>-driver`), and its own manager and staff (see below). Each grader sign-in gets the
 shop used least recently (recorded as `playground_shop` in the operations action log) and sees
 only messages since then. The grader may write only as its shop's people, see only its shop's
 orders, and use handle-now, the clock and the page's one-click stories. Staff may open any shop. The simulator clock is shared, so +1 hour moves it for
@@ -505,6 +505,38 @@ everyone. **Start fresh** (`POST /operations/playground/fresh`, page token requi
 grader the next free shop and a new session cookie; for staff and local runs it hides what
 happened in the shop before now (kept in memory until restart). Company steps and cases are
 filtered on the simulator's clock, messages on the wall clock, so each session keeps both.
+
+**One order at a time, own dashboards (owner, 2026-12-04).** On the hosted playground a grader
+handles only the order at hand:
+
+- Starting a story closes the shop's other open cases ("Playground: another story started"),
+  cancels their timers and settles replies held for them, so nobody is asked "which order?"
+  and an earlier story never wakes again (`playground.set_aside`).
+- Each playground shop has its own branch manager and branch staff, as each story has a free
+  driver. The shop's pickup branch is a desk, `<branch>--<shop>`, with its own contacts in the
+  generated settings; the people keep their branch's names and the company data stays the
+  branch's.
+- When a grader's session ends (sign-out, Start fresh, the shop given to a new session, or the
+  session's `session_hours` running out) the shop's open cases are closed the same way with
+  "Playground: the grader's session ended". They stay in the database, out of view.
+
+What the operations pages count depends on who is signed in (`wasel_runtime.viewer_scope`).
+Staff see only real data: no playground shop and no recorded history. A grader sees the
+recorded history and the cases opened in their shop since their session was given it, and
+nothing of other graders; a case page outside that answers 404. Every page's top bar says
+which. The filter sits below the pages: during an operations page request each read opens
+temporary views named like the tables, so every query sees only those cases and what belongs
+to them. Writes and background work never use it. Local runs without the pretend company see
+everything.
+
+The recorded history (`wasel_runtime.history`, `history_plays.json.gz`) is the 55 tuning
+stories played by the live case agent on 2026-12-02 (46 passed), under their own shop,
+`playground-history`, with renamed people. Once a day the background loop loads it again with
+its times moved so the plays end across the last four weeks of the simulator's clock. Pending
+timers and held replies are left out, so a recorded case never wakes the agent. Outcomes
+counts it under the version name "Recorded test plays" in a grader's view only. Other
+development versions stay out, as before. Times written inside trace details in local words
+(such as "Friday 04 December, 10:00") keep the day they were played.
 
 **The pretend company (GA5–GA7, 26 Nov).** `wasel_runtime.playground_company` builds it from
 fixed lists and a fixed seed, shaped like the real company's route plan (which stays out of

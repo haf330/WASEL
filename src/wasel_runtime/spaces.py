@@ -29,6 +29,7 @@ from wasel_runtime import (
     ratings,
     releases,
     targets,
+    viewer_scope,
 )
 from wasel_runtime.case_views import _Snapshot
 from wasel_runtime.operations_pulse import _needed_a_person
@@ -305,8 +306,13 @@ def _case_rows(service, start: datetime, end: datetime) -> tuple[list[dict], int
             trace = store.case_trace(*key)
             version = releases.case_version(trace, released)
             if not version["production"]:
-                left_out += 1
-                continue
+                # A grader's view (owner, 2026-12-04) counts the recorded test plays, which ran
+                # a development version, under their own name; other development cases stay out.
+                if case.merchant_id == viewer_scope.HISTORY and viewer_scope.current() is not None:
+                    version = version | {"agent_version": viewer_scope.HISTORY_VERSION}
+                else:
+                    left_out += 1
+                    continue
             proposals = store.case_proposals(*key)
             decided = [p for p in proposals if str(p.state) != "pending"]
             kinds = {event.kind for event in trace}

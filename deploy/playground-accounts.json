@@ -32,7 +32,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Pharmacy Street, Ain El Mreisseh",
-    "pickup_branch_id": "beirut-moto"
+    "pickup_branch_id": "beirut-moto--shop-01"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -45,7 +45,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Main Street, Beit Mery",
-    "pickup_branch_id": "beirut-cars"
+    "pickup_branch_id": "beirut-cars--shop-02"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -58,7 +58,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Main Street, Zouk Mikael",
-    "pickup_branch_id": "keserwan"
+    "pickup_branch_id": "keserwan--shop-03"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -71,7 +71,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Bakery Street, Chhim",
-    "pickup_branch_id": "jiyeh"
+    "pickup_branch_id": "jiyeh--shop-04"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -84,7 +84,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Mosque Street, Maghdouche",
-    "pickup_branch_id": "ghazieh"
+    "pickup_branch_id": "ghazieh--shop-05"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -97,7 +97,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Bakery Street, Taalabaya",
-    "pickup_branch_id": "bekaa"
+    "pickup_branch_id": "bekaa--shop-06"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -110,7 +110,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Church Street, Akkar El Atika",
-    "pickup_branch_id": "tripoli"
+    "pickup_branch_id": "tripoli--shop-07"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -123,7 +123,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Main Street, Koraytem",
-    "pickup_branch_id": "beirut-moto"
+    "pickup_branch_id": "beirut-moto--shop-08"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -136,7 +136,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Bakery Street, Mansourieh",
-    "pickup_branch_id": "beirut-cars"
+    "pickup_branch_id": "beirut-cars--shop-09"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -149,7 +149,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Mosque Street, Faqra",
-    "pickup_branch_id": "keserwan"
+    "pickup_branch_id": "keserwan--shop-10"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -162,7 +162,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Main Street, Barja",
-    "pickup_branch_id": "jiyeh"
+    "pickup_branch_id": "jiyeh--shop-11"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -175,7 +175,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Bakery Street, Jezzine",
-    "pickup_branch_id": "ghazieh"
+    "pickup_branch_id": "ghazieh--shop-12"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -188,7 +188,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Pharmacy Street, Bar Elias",
-    "pickup_branch_id": "bekaa"
+    "pickup_branch_id": "bekaa--shop-13"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -201,7 +201,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "School Street, Qalamoun",
-    "pickup_branch_id": "tripoli"
+    "pickup_branch_id": "tripoli--shop-14"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -214,7 +214,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Bakery Street, Sin El Fil",
-    "pickup_branch_id": "beirut-moto"
+    "pickup_branch_id": "beirut-moto--shop-15"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -227,7 +227,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Bakery Street, Jnah",
-    "pickup_branch_id": "beirut-cars"
+    "pickup_branch_id": "beirut-cars--shop-16"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -240,7 +240,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Highway Road, Adma",
-    "pickup_branch_id": "keserwan"
+    "pickup_branch_id": "keserwan--shop-17"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -253,7 +253,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Old Road, Naameh",
-    "pickup_branch_id": "jiyeh"
+    "pickup_branch_id": "jiyeh--shop-18"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -266,7 +266,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Market Street, Jezzine",
-    "pickup_branch_id": "ghazieh"
+    "pickup_branch_id": "ghazieh--shop-19"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -279,7 +279,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Bakery Street, Kamed El Lawz",
-    "pickup_branch_id": "bekaa"
+    "pickup_branch_id": "bekaa--shop-20"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -292,7 +292,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Mosque Street, El Mina",
-    "pickup_branch_id": "tripoli"
+    "pickup_branch_id": "tripoli--shop-21"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -305,7 +305,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Main Street, Ain El Mreisseh",
-    "pickup_branch_id": "beirut-moto"
+    "pickup_branch_id": "beirut-moto--shop-22"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -318,7 +318,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "School Street, Jal El Dib",
-    "pickup_branch_id": "beirut-cars"
+    "pickup_branch_id": "beirut-cars--shop-23"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -331,7 +331,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Square, Ballouneh",
-    "pickup_branch_id": "keserwan"
+    "pickup_branch_id": "keserwan--shop-24"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -344,7 +344,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Pharmacy Street, Aley",
-    "pickup_branch_id": "jiyeh"
+    "pickup_branch_id": "jiyeh--shop-25"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -357,7 +357,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Pharmacy Street, Haret Saida",
-    "pickup_branch_id": "ghazieh"
+    "pickup_branch_id": "ghazieh--shop-26"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -370,7 +370,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Main Street, Hermel",
-    "pickup_branch_id": "bekaa"
+    "pickup_branch_id": "bekaa--shop-27"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -383,7 +383,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Highway Road, Chekka",
-    "pickup_branch_id": "tripoli"
+    "pickup_branch_id": "tripoli--shop-28"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -396,7 +396,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Church Street, Hamra",
-    "pickup_branch_id": "beirut-moto"
+    "pickup_branch_id": "beirut-moto--shop-29"
    },
    "coordination_contact": {
     "channel": "whatsapp",
@@ -409,7 +409,7 @@
    "defaults": {},
    "pickup": {
     "pickup_address": "Highway Road, Rabieh",
-    "pickup_branch_id": "beirut-cars"
+    "pickup_branch_id": "beirut-cars--shop-30"
    },
    "coordination_contact": {
     "channel": "whatsapp",

@@ -178,15 +178,26 @@ def for_viewer(page: str, viewer: Viewer) -> str:
 TOPBAR = "<header class='topbar'></header>"
 
 
-def signed_in_bar(page: str, viewer: Viewer, token: str) -> str:
-    """Who is signed in, and a way out, in the pages' empty top bar."""
+# What the operations pages count for this viewer (owner, 2026-12-04; `viewer_scope`).
+DATA_WORDS = {
+    "grader": "Data: recorded test plays and the cases you play here (they reset when your "
+    "session ends)",
+    "staff": "Data: real cases only (playground shops and recorded test plays are hidden)",
+}
+
+
+def signed_in_bar(page: str, viewer: Viewer, token: str, data: str | None = None) -> str:
+    """Who is signed in, and a way out, in the pages' empty top bar; `data` names what the
+    pages count for them (`DATA_WORDS`), when that differs by viewer."""
     from html import escape
 
     role = "staff" if viewer.staff else "grader: viewing only, plus the playground"
+    words = DATA_WORDS.get(data or "")
     bar = (
         "<header class='topbar signed-in'><span>Signed in as "
         f"<strong>{escape(viewer.name)}</strong> ({role})</span>"
-        "<form method='post' action='/sign-out'>"
+        + (f"<span class='data-scope'>{escape(words)}</span>" if words else "")
+        + "<form method='post' action='/sign-out'>"
         f"<input type='hidden' name='token' value='{escape(token)}'>"
         "<button type='submit'>Sign out</button></form></header>"
     )

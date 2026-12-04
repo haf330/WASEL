@@ -414,6 +414,61 @@ class SQLiteCoordinationStore:
             self._audit(con, merchant_id, "coordination.case_closed", case_id)
         return closed
 
+    def set_aside_open_cases(
+        self, merchant_id: str, *, closed_by: str, reason: str, at: datetime
+    ) -> tuple[CoordinationCase, ...]:
+        """Close every open case of one merchant at once (the playground, owner 2026-12-04: a
+        grader handles one order at a time). Their deadlines are cancelled, and a held reply
+        whose candidates are all closed now is resolved with no clarification, so nobody is
+        asked "which order?" about them again."""
+        closed = []
+        with self.database.transaction(write=True) as con:
+            rows = con.execute(
+                "SELECT * FROM coordination_cases WHERE merchant_id=? AND closed_at IS NULL",
+                (merchant_id,),
+            ).fetchall()
+            for row in rows:
+                case = self._decode_case(row)
+                when = max(at, case.opened_at)  # shops keep their own clocks
+                done = CoordinationCase.model_validate(
+                    case.model_dump()
+                    | {
+                        "closed_by": closed_by,
+                        "closed_at": timestamp(when),
+                        "closure_reason": reason,
+                    }
+                )
+                con.execute(
+                    "UPDATE coordination_cases SET closed_at=?,payload=? WHERE case_id=?",
+                    (_instant(when), done.model_dump_json(), str(case.case_id)),
+                )
+                self._cancel_deadlines(con, case, when, None)
+                self._audit(con, merchant_id, "coordination.case_closed", case.case_id)
+                closed.append(done)
+            if closed:
+                pending = con.execute(
+                    "SELECT message_id, case_ids FROM coordination_reply_holds "
+                    "WHERE state='pending'"
+                ).fetchall()
+                for hold in pending:
+                    ids = json.loads(hold["case_ids"])
+                    marks = ",".join("?" * len(ids))
+                    still_open = (
+                        ids
+                        and con.execute(
+                            f"SELECT 1 FROM coordination_cases WHERE closed_at IS NULL "
+                            f"AND case_id IN ({marks})",
+                            ids,
+                        ).fetchone()
+                    )
+                    if not still_open:
+                        con.execute(
+                            "UPDATE coordination_reply_holds SET state='resolved', resolved_at=? "
+                            "WHERE message_id=?",
+                            (_instant(at), hold["message_id"]),
+                        )
+        return tuple(closed)
+
     def _replace_case(self, con, case: CoordinationCase) -> None:
         con.execute(
             "UPDATE coordination_cases SET payload=? WHERE case_id=?",

@@ -3,6 +3,7 @@
 import sqlite3
 import threading
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from wasel_core.memory.errors import (
@@ -358,6 +359,17 @@ def enable_wal_mode(path: Path, *, timeout_seconds: float = 5.0) -> None:
         con.close()
 
 
+# A read-only view of part of the data (owner, 2026-12-04: a grader's dashboards show only the
+# recorded history and the cases they played; staff see only real data). While set, every read
+# transaction first runs these statements, which create temporary views named like the tables
+# they filter: SQLite resolves an unqualified name to the temporary one first, so every query
+# reads only the rows in view. Write transactions never use them. Set per request by
+# `wasel_runtime.viewer_scope`; background work never sets it.
+READ_VIEWS: ContextVar[tuple[tuple[str, tuple], ...] | None] = ContextVar(
+    "wasel_read_views", default=None
+)
+
+
 class SQLiteDatabase:
     def __init__(
         self, path: Path, *, dataset: str, timeout_seconds: float = 5.0, wal: bool = False
@@ -444,6 +456,10 @@ class SQLiteDatabase:
                 raise InvalidMemory("not a WASEL application database")
             if con.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
                 raise InvalidMemory("database schema needs an explicit upgrade")
+            views = READ_VIEWS.get()
+            if views and not write:
+                for statement, values in views:
+                    con.execute(statement, values)
             yield con
             if write:
                 committing = True

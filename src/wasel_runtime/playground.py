@@ -45,6 +45,7 @@ class Shop:
     staff: str | None
     names: dict = field(default_factory=dict, compare=False)  # sender -> what the page shows
     branch_name: str | None = None
+    desk: str | None = None  # the shop's own branch id for its people (`desk`); else `branch`
 
     def people(self, driver: str | None = None) -> list[tuple[str, str | None]]:
         """`(role, sender)` in the order the page shows them; the driver is the one holding the
@@ -73,6 +74,26 @@ def company_data(service) -> dict | None:
     return _company_file(str(path)) if path else None
 
 
+# Owner, 2026-12-04: a grader handles only the order at hand, so each playground shop has its
+# own branch manager and branch staff (as each story has a free driver, GA7). Its pickup branch
+# is a "desk": the real branch id, "--", the shop id. The desk has its own manager and staff in
+# the settings (`pool_branches`), so the agent's usual branch lookup reaches only this shop's
+# people; the company data (routes, drivers, names) stays the real branch's.
+DESK = "--"
+
+
+def desk(branch_id: str, shop_id: str) -> str:
+    return f"{branch_id}{DESK}{shop_id}"
+
+
+def desk_people(branch: dict, shop_id: str) -> tuple[dict, dict]:
+    """The desk's manager and staff: the branch's names under the shop's own references."""
+    return (
+        {"reference": f"synthetic:manager-{shop_id}", "name": branch["manager"]["name"]},
+        {"reference": f"synthetic:staff-{shop_id}", "name": branch["staff"][0]["name"]},
+    )
+
+
 def _names(data: dict | None) -> tuple[dict, dict]:
     """Display names by sender, and branch names by id."""
     if data is None:
@@ -84,6 +105,11 @@ def _names(data: dict | None) -> tuple[dict, dict]:
         names[branch["manager"]["reference"]] = branch["manager"]["name"]
         for person in branch["staff"]:
             names[person["reference"]] = person["name"]
+    branches = {b["id"]: b for b in data["branches"]}
+    for item in data["shops"]:
+        if item["playground"]:
+            for person in desk_people(branches[item["branch"]], item["id"]):
+                names[person["reference"]] = person["name"]
     for reference, driver in playground_company.drivers(data).items():
         route = f"route {driver['route']}, " if driver["route"] else ""
         names[f"synthetic:{reference}"] = f"{driver['name']} ({route}{driver['branch_name']})"
@@ -110,7 +136,8 @@ def shops(service) -> list[Shop]:
         contact, pickup = merchant.coordination_contact, merchant.pickup
         if (watched and merchant.merchant_id not in watched) or contact is None or pickup is None:
             continue
-        branch = pickup.pickup_branch_id
+        own = pickup.pickup_branch_id
+        branch = own.split(DESK)[0]
         found.append(
             Shop(
                 merchant_id=merchant.merchant_id,
@@ -118,10 +145,11 @@ def shops(service) -> list[Shop]:
                 branch=branch,
                 owner=contact.recipient_reference,
                 driver_reference=None if data else f"{merchant.merchant_id}-driver",
-                manager=managers.get(branch),
-                staff=staff.get(branch),
+                manager=managers.get(own),
+                staff=staff.get(own),
                 names=names,
                 branch_name=branch_names.get(branch),
+                desk=own,
             )
         )
     return found
@@ -160,6 +188,9 @@ def lease(service, name: str, *, exclude=()) -> tuple[str, str, str] | None:
         )
         # The lease row and clock are updated while the grader allocator holds its lock.
         returning = chosen.merchant_id in last
+    if returning:  # the shop's last session has ended: its cases are set aside (2026-12-04)
+        with service.shop_clock(chosen.merchant_id):
+            set_aside(service, chosen.merchant_id, SESSION_ENDED)
     clocks = service.playground_clocks
     start = (
         clocks.start_shop_clock(chosen.merchant_id, returning=returning)
@@ -803,6 +834,47 @@ def warehouse_holder(branch: dict) -> ParcelHolder:
     )
 
 
+SET_ASIDE = "Playground: another story started"
+SESSION_ENDED = "Playground: the grader's session ended"
+
+
+def set_aside(service, merchant_id: str, reason: str = SET_ASIDE) -> int:
+    """Close a grader shop's open cases (owner, 2026-12-04): a grader handles only the order at
+    hand, so an earlier story never asks "which order?" or wakes again. Their timers stop; the
+    cases stay in the database and are left out of the metrics (`metrics.SET_ASIDE`)."""
+    from wasel_core.memory.coordination import SQLiteCoordinationStore
+
+    store = SQLiteCoordinationStore(service.database)
+    closed = store.set_aside_open_cases(
+        merchant_id, closed_by="playground", reason=reason, at=service.clock()
+    )
+    return len(closed)
+
+
+def end_old_sessions(service, now: datetime | None = None) -> int:
+    """Set aside the open cases of shops whose last session has run out (sign-in's
+    `session_hours`), so a grader who never signed out leaves nothing waking."""
+    sign_in = service.settings.service.sign_in
+    if sign_in is None or company_data(service) is None:
+        return 0
+    cutoff = ((now or datetime.now(UTC)) - timedelta(hours=sign_in.session_hours)).isoformat()
+    with service.database.transaction() as con:
+        stale = [
+            row[0]
+            for row in con.execute(
+                "SELECT a.target FROM operations_actions a "
+                "JOIN coordination_cases c ON c.merchant_id=a.target AND c.closed_at IS NULL "
+                "WHERE a.action=? GROUP BY a.target HAVING MAX(a.at)<?",
+                (LEASE, cutoff),
+            )
+        ]
+    closed = 0
+    for merchant in stale:
+        with service.shop_clock(merchant):
+            closed += set_aside(service, merchant, SESSION_ENDED)
+    return closed
+
+
 def scenario(chat, shop: Shop, name: str) -> dict:
     """Start a built-in story by name."""
     if name not in SCENARIOS:
@@ -832,9 +904,10 @@ def scenario(chat, shop: Shop, name: str) -> dict:
     number = company.state.add_portal_order(shop.merchant_id)
     if chat.service.grader_keys is not None:
         chat.service.grader_keys.bind_order(shop.merchant_id, number)
-    company.coordination.set_delivery_branch(number, branch["id"])
+    where = shop.desk or branch["id"]
+    company.coordination.set_delivery_branch(number, where)
     company.coordination.set_order_details(number, details)
-    steps, where = company.coordination, branch["id"]
+    steps = company.coordination
     if status == "Delayed":
         steps.add_step(number, "Picked Up", holder=holder, branch_id=where)
         steps.add_step(number, status, holder=holder, branch_id=where, reason=story["reason"])
@@ -844,7 +917,8 @@ def scenario(chat, shop: Shop, name: str) -> dict:
         steps.add_step(number, "Picked Up", holder=holder, branch_id=where, at=at["Picked Up"])
         steps.add_step(number, "Delayed", holder=holder, branch_id=where,
                        reason=story["earlier_reason"], at=at["Delayed"])  # fmt: skip
-        steps.add_step(number, "In Warehouse", holder=warehouse_holder(branch), branch_id=where,
+        steps.add_step(number, "In Warehouse", holder=warehouse_holder(branch | {"id": where}),
+                       branch_id=where,
                        detail="Returned by the driver at the end of the round.",
                        at=at["In Warehouse"])  # fmt: skip
         steps.add_step(number, status, holder=system_holder(where), branch_id=where,
@@ -941,8 +1015,10 @@ def _working(moment: datetime) -> bool:
 
 def background_tick(service, max_new: int = 40, max_moves: int = 300) -> dict:
     """Run the rest of the company up to now on the simulator's clock. Safe to call often."""
-    from wasel_runtime import playground_company
+    from wasel_runtime import history, playground_company
 
+    end_old_sessions(service)
+    history.refresh(service)  # the graders' recorded history, once a day (2026-12-04)
     data = company_data(service)
     per_day = service.settings.service.background_orders_per_day
     if data is None or not per_day:
@@ -1074,7 +1150,9 @@ def pool_accounts(base: dict, company: dict) -> dict:
                 "defaults": {},
                 "pickup": {
                     "pickup_address": item["pickup_address"],
-                    "pickup_branch_id": item["branch"],
+                    "pickup_branch_id": desk(item["branch"], item["id"])
+                    if item["playground"]
+                    else item["branch"],
                 },
                 "coordination_contact": {
                     "channel": "whatsapp",
@@ -1117,6 +1195,25 @@ def pool_branches(company: dict) -> str:
             )
         parts.append(
             f'[[coordination_limits]]\nbranch_id = "{branch["id"]}"\n'
+            "late_limit_hours = 72\nno_action_limit_hours = 72\n"
+        )
+    branches = {b["id"]: b for b in company["branches"]}
+    for item in company["shops"]:
+        if not item["playground"]:
+            continue
+        own = desk(item["branch"], item["id"])
+        manager, staff = desk_people(branches[item["branch"]], item["id"])
+        for table, recipient in (
+            ("pickup_recipients", manager["reference"]),
+            ("branch_managers", manager["reference"]),
+            ("branch_staff", staff["reference"]),
+        ):
+            parts.append(
+                f'[[{table}]]\nbranch_id = "{own}"\n'
+                f'recipient = {{ channel = "whatsapp", recipient_reference = "{recipient}" }}\n'
+            )
+        parts.append(
+            f'[[coordination_limits]]\nbranch_id = "{own}"\n'
             "late_limit_hours = 72\nno_action_limit_hours = 72\n"
         )
     return "\n".join(parts)

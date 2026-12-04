@@ -625,7 +625,7 @@ def test_the_one_click_stories_follow_the_company_record(company_service):
     assert request["reason"] == "لم يرد اكثر من مرة" in PLAYBOOK["reasons"]
     assert request["reason"] in DELAY_PLAYBOOK["matching_cancellation_reasons"]
     assert request["holder"]["display_name"] == "Virtual Driver (office account)"
-    assert back["holder"]["reference"] == shop.branch
+    assert back["holder"]["reference"] == shop.desk  # the shop's own branch desk (2026-12-04)
     hours = (
         datetime.fromisoformat(request["occurred_at"])
         - datetime.fromisoformat(attempt["occurred_at"])
