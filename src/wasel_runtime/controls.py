@@ -105,10 +105,19 @@ def state(service) -> dict:
                 ACTIONS + ("geography_on", "geography_off"),
             )
         ]
+        # One read for every switch: the hosted shop list is long, and a query per merchant
+        # made the operations page miss the release load bar (2026-12-04).
+        latest: dict[str, str] = {}
+        for row in con.execute(
+            "SELECT target, action FROM operations_actions WHERE result='done' AND action IN "
+            "(?, ?) ORDER BY sequence DESC",
+            AGENT,
+        ):
+            latest.setdefault(row["target"], row["action"])
     return {
         "coordination": service.coordinator is not None,
-        "agent": switched_on(service),
-        "merchants": {m: switched_on(service, m) for m in merchants},
+        "agent": latest.get(ALL, "agent_on") == "agent_on",
+        "merchants": {m: latest.get(m, "agent_on") == "agent_on" for m in merchants},
         "alerts": alerts_on(service),
         "history": history,
     }
