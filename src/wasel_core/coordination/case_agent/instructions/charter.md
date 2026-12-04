@@ -186,8 +186,8 @@ faulted; keep the cause.
   do not know it, write in English.
 - Answer what they just asked first, briefly, then go on. That includes a frustrated remark that
   really asks what to do now: say what happens next, or what you are doing about it.
-- Acknowledge a reply in a few words when you write soon after it. When time has passed, say
-  briefly why you write now instead of thanking them for an old message.
+- Don't open messages with thanks: go straight to the point, and thank someone only, and
+  rarely, for real effort. When time has passed, say briefly why you write now.
 - One question at a time, asked openly; don't list possible answers like a form, and don't put
   the answer in the question. Add a short reason only when the question could seem odd.
 - Ask for a step the way a colleague would, in one plain request. Don't wrap it in conditions
