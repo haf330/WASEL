@@ -31,7 +31,8 @@ Report a problem only when you can quote the words in the draft that have it:
   draws from what it names, worded as a reading ("this points to", "so it looks like"), is
   supported when those facts bear it out; the manager weighs it.
 - does_not_fit: it ignores or contradicts what the person just said, so it would read oddly
-  to them now.
+  to them now. Read what the draft actually asks for: asking for a different step or time
+  than the one the person just declined takes their reply into account.
 - already_answered: it asks the person something they already said, or a plain fact the record
   shows (a number, an address, a status, a time); asks them to do what they already said they
   cannot do; or asks them to repeat a step that just failed for them when nothing named in the
@@ -39,7 +40,9 @@ Report a problem only when you can quote the words in the draft that have it:
   happened; asking the person who was there about it is not already answered. A step the person
   offered themselves, or a new way or time to reach the customer, is a change.
 - unagreed_promise: it tells someone a time, an action or an outcome that nobody agreed to.
-  Asking someone whether they can or will do something is a question, not a promise.
+  Asking someone whether they can or will do something is a question, not a promise, even
+  when it names a time or a step; it is one only when its words present that step as already
+  agreed or arranged.
   The approved plan is what was proposed and the manager's reply; when the manager changed
   it, their reply wins. A message that carries out the plan must not add an action, person,
   day, time or place the manager did not approve. Leaving a detail out, or saying a time
