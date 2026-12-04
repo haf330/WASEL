@@ -34,6 +34,8 @@ padding:.7rem 0;border-bottom:1px solid var(--line)}
 .rate fieldset{border:1px solid var(--line);margin:.3rem 0;padding:.3rem .6rem;min-width:0}
 .rate legend{font-weight:600;font-size:.9rem}.rate select{max-width:100%}
 .rate label{margin-right:.8rem}
+/* A pass has no fault: the list shows only once "fail" is picked (2026-12-04). */
+.rate fieldset:not(:has(input[value='fail']:checked)) .fault{display:none}
 .rate .given{font-size:.88rem;color:var(--muted)}.rate .fail{color:var(--red);font-weight:600}
 .problems label{display:block;margin:.15rem 0}
 .phone-only{display:none}
@@ -784,8 +786,9 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
     parts = ["<section class='card ratings' aria-labelledby='rating'>"
              "<details class='fold' data-keep='rating'><summary>"
              f"<h2 id='rating'>Rate the agent</h2><span class='hint'>{said}</span></summary>",
-             "<!--staff--><p class='hint'>Pass or fail on the grader's four marks; a fault code "
-             "and a note are optional. Rating again replaces your earlier rating in the counts."
+             "<!--staff--><p class='hint'>Pass or fail on the grader's four marks; a fail "
+             "needs its fault code, a note is optional. Rating again replaces your earlier "
+             "rating in the counts."
              "</p><!--/staff-->"]  # fmt: skip
     if not rating["messages"]:
         parts.append("<p class='hint'>No agent message on this case yet.</p>")
@@ -808,7 +811,8 @@ def rating_section(rating, case_id: str, token: str | None) -> str:
                     f"<fieldset><legend>{escape(MARK_READS[mark])}</legend>"
                     f"<label><input type='radio' name='mark_{mark}' value='pass' required> pass"
                     f"</label><label><input type='radio' name='mark_{mark}' value='fail'> fail"
-                    f"</label><label>fault <select name='fault_{mark}'><option value=''>none"
+                    f"</label><label class='fault'>fault <select name='fault_{mark}'>"
+                    "<option value=''>choose the fault"
                     f"</option>{options}</select></label></fieldset>"
                 )
             parts.append(

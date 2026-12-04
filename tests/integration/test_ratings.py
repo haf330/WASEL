@@ -66,6 +66,46 @@ def test_a_message_is_rated_from_the_case_page_and_a_new_rating_replaces_it(save
         subject=str(message.message_id), actor="Owner", **half)  # fmt: skip
 
 
+def _stored(saved):  # noqa: F811
+    with saved.service.database.transaction() as con:
+        return con.execute("SELECT COUNT(*) FROM ratings WHERE kind='message'").fetchone()[0]
+
+
+@pytest.mark.parametrize("mark", ratings.MARKS)
+def test_contradictory_or_incomplete_ratings_save_nothing(saved, mark):  # noqa: F811
+    """Moustafa, 2026-12-04: a pass with a fault, or a fail without one, is refused on every
+    mark and nothing is stored, so neither can reach the counts or Langfuse."""
+    message = sent(saved, "ORDER-1: The parcel holder will call you back.")
+    code = ratings.fault_codes()[mark][0]
+    other = next(c for m, found in ratings.fault_codes().items() if m != mark for c in found)
+    rate = {"kind": "message", "subject": str(message.message_id), "actor": "Owner"}
+    reads = ratings.MARK_READS[mark]
+    pass_with_fault = post(saved, **rate, **marks() | {f"fault_{mark}": code})
+    assert f"Not saved: a fault code needs the mark to fail ({reads})" in pass_with_fault
+    fail_without = post(saved, **rate, **marks() | {f"mark_{mark}": "fail"})
+    assert f"Not saved: a failed mark needs its fault code ({reads})" in fail_without
+    wrong_list = post(saved, **rate, **marks(**{mark: other}))
+    assert f"Not saved: unknown fault code &#x27;{other}&#x27; for {mark}" in wrong_list
+    assert _stored(saved) == 0
+
+    assert "Rating saved" in post(saved, **rate, **marks(**{mark: code}))
+    (kept,) = SQLiteRatings(saved.service.database).latest("message")
+    assert kept["marks"] == ALL_PASS | {mark: False} and kept["faults"] == {mark: code}
+
+
+def test_the_fault_list_shows_only_for_a_fail(saved):  # noqa: F811
+    sent(saved, "ORDER-1: The parcel holder will call you back.")
+    page = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
+    assert ".rate fieldset:not(:has(input[value='fail']:checked)) .fault{display:none}" in page
+    for mark in ratings.MARKS:
+        assert (
+            f"<label class='fault'>fault <select name='fault_{mark}'>"
+            "<option value=''>choose the fault</option>"
+        ) in page
+    script = saved.client.get("/operations/lively.js").text
+    assert "fault.required = failed;" in script and 'if (!failed) fault.value = "";' in script
+
+
 def test_case_ticks_are_kept_and_counted_in_insights_and_the_weekly_report(saved, world):  # noqa: F811
     world.now = NOW + timedelta(hours=1)
     refused = post(saved, kind="case", subject=str(saved.case.case_id), actor="Owner",
@@ -162,7 +202,7 @@ def test_the_grader_grades_rated_messages_once(saved, tmp_path):  # noqa: F811
         message_id=str(message.message_id),
         rater="Owner",
         marks=ALL_PASS | {"clear_and_polite": False},
-        faults={},
+        faults={"clear_and_polite": "C1"},
         note="",
     )
     seen = []

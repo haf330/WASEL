@@ -801,8 +801,11 @@ pretend channel; not yet run on a real channel or with a live model:
 
 The case page ends with **Rate the agent** (`wasel_runtime.ratings`, schema 33 `ratings`, never
 edited; each rater's latest rating counts): every agent message can get the grader's four
-pass/fail marks (says what it must, clear and polite, right language, nothing invented), an
-optional fault code from the grader's own list (shown with its meaning) and a note; and the case
+pass/fail marks (says what it must, clear and polite, right language, nothing invented), a
+fault code from the grader's own list (shown with its meaning) on each failed mark and an
+optional note. A pass takes no fault: the list shows only once "fail" is picked, picking
+"pass" clears it, and the server refuses a pass with a fault or a fail without one (nothing
+is saved; 2026-12-04). The case
 can be ticked for what went wrong (asked again, asked bluntly, wrong person, report timing, wrong
 facts, decision not carried out, something else with a note). Agent quality and the weekly report
 count the ticks. Agent quality's needs-review list shows **To rate**: up to 5 agent messages a day from cases

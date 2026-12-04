@@ -170,6 +170,21 @@
     return found;
   }
 
+  // Rating a message (case page, 2026-12-04): a pass has no fault and a fail needs one. CSS
+  // hides the fault list until "fail" is picked; here a pass clears it and a fail requires it.
+  // The server refuses both contradictions too. Delegated, so swapped-in forms work as well.
+  document.addEventListener("change", (event) => {
+    const mark = event.target;
+    if (!mark.matches?.("form[action='/operations/rate'] input[type='radio'][name^='mark_']")) {
+      return;
+    }
+    const fault = mark.closest("fieldset")?.querySelector("select[name^='fault_']");
+    if (!fault) return;
+    const failed = mark.value === "fail";
+    fault.required = failed;
+    if (!failed) fault.value = "";
+  });
+
   let waiting = null;
   // A part someone is using: focus inside it, or typed or changed form fields.
   function busy(part) {

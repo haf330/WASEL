@@ -1,7 +1,8 @@
 """Rating the agent's messages and cases (owner, 2026-11-22, rating plan T1–T5).
 
-- **Messages (T1):** a person gives the grader's four pass/fail marks, optionally the fault code
-  that failed a mark (the grader's closed list) and a note.
+- **Messages (T1):** a person gives the grader's four pass/fail marks, the fault code that failed
+  each failed mark (the grader's closed list; required since 2026-12-04, never on a pass) and an
+  optional note.
 - **Cases (T2):** a person ticks what went wrong from a closed list, with a note ("something
   else" needs one). Insights and the weekly report count the ticks.
 - **To rate (T3):** up to five messages a day from cases closed in the last day: reports to the
@@ -162,6 +163,10 @@ def rate_message(service, *, message_id: str, rater: str, marks: dict, faults: d
         if marks[mark]:
             raise ValueError(f"a fault code needs the mark to fail ({MARK_READS[mark]})")
         kept[mark] = code
+    # A fail names what failed (Moustafa, 2026-12-04; revises T1's optional fault code).
+    for mark in MARKS:
+        if not marks[mark] and mark not in kept:
+            raise ValueError(f"a failed mark needs its fault code ({MARK_READS[mark]})")
     record = SQLiteRatings(service.database).add(
         kind="message",
         subject=message_id,
