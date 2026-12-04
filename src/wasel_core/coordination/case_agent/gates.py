@@ -112,8 +112,15 @@ def _latest_plan(file: CaseFile):
     return file.plans[-1] if file.plans else None
 
 
+# Punctuation a quote may gain or lose at its ends (owner, 2026-12-04: a play went to staff
+# after "…today morning." was refused three times for a full stop the person never typed).
+EDGE = " \t\n.,;:!?\"'()[]…-–—،؛؟"
+
+
 def _quote_in(quote: str, text: str) -> bool:
-    return bool(quote.strip()) and normalize(quote) in normalize(text)
+    """Every word of the quote is in the text, in order; punctuation at its ends is ignored."""
+    words = normalize(quote).strip(EDGE)
+    return bool(words) and words in normalize(text)
 
 
 def _missing_quote(number: int, text: str):

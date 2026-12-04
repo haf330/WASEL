@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from wasel_core.coordination.case_agent import tools as t
-from wasel_core.coordination.case_agent.gates import Gates, Wake
+from wasel_core.coordination.case_agent.gates import Gates, Wake, _quote_in
 from wasel_core.coordination.case_agent.times import work_out
 from wasel_core.coordination.case_file import (
     CaseFile,
@@ -275,6 +275,21 @@ def test_limit_7_messages_name_facts_that_exist():
         code(Gates(case_file(), NOW), "send_message", inform.model_copy(update={"facts": ["F2"]}))
         is None
     )
+
+
+def test_a_quote_may_gain_or_lose_punctuation_at_its_ends_but_not_words():
+    """Owner, 2026-12-04: a play went to staff after three refusals of a quote that only added a
+    full stop the person never typed ("she just told me today morning.")."""
+    gates = Gates(case_file(plans=(plan("proposed"),)), NOW)
+    fact = t.RecordFact(text="No answer", message=2, quote="Nobody answered")
+    for quote in ("Nobody answered.", '"Nobody answered!"', "…Nobody answered", "nobody answered,"):
+        assert code(gates, "record_fact", fact.model_copy(update={"quote": quote})) is None, quote
+    said = "she doesn't want to cancel, she just told me today morning"  # the play's message
+    assert _quote_in("she doesn't want to cancel, she just told me today morning.", said)
+    for quote in ("Nobody answered today.", ".", "Nobody, answered"):
+        assert code(gates, "record_fact", fact.model_copy(update={"quote": quote})) == (
+            "quote_not_found"
+        ), quote
 
 
 def test_three_messages_a_wake():

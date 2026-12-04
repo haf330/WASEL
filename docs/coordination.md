@@ -517,7 +517,8 @@ approved-plan instruction); one report then at most 2 unprompted manager updates
 per plan (an update is also allowed on a decided plan since 2026-12-01, decision table row 21: news inside what was approved; a declined plan takes none); close only on Delivered, Delivered & Return, Canceled, Cancel Confirmed or
 Returned; never the same message twice; and informing or instructing names facts that exist.
 Plus 3 messages per wake. Facts, decisions and promises must quote the right person's message
-word for word.
+word for word; punctuation at the quote's ends does not count (owner, 2026-12-04: a full stop the
+person never typed sent a play to staff after three refusals).
 
 `case_agent.times.work_out(when, now)` turns what people said into a deadline in code: "by
 17:00" is 17:00, "after 17:00" and "any time" run to the end of the working day, "around 18:00"
