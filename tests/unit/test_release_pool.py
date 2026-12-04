@@ -97,7 +97,8 @@ def test_a_single_safety_failure_blocks_a_pool_that_otherwise_passes():
     found = release.build_pool(sources, ABILITIES, CORRECTION, last, {})
     assert found["verdict"] == "blocked"
     assert found["bars"][2]["value"] == "run-2:a/try-1: must_not_send"
-    assert all(not b["blocking"] for b in found["bars"][3:])  # per ability: shown only
+    assert found["bars"][3]["ok"]  # every story has its 3 counted plays
+    assert all(not b["blocking"] for b in found["bars"][4:])  # per ability: shown only
 
 
 def test_the_baseline_is_the_last_release_scored_today_when_its_plays_are_at_hand():

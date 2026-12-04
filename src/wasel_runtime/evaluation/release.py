@@ -19,7 +19,9 @@ Blocks a release:
   (EV26, an allowance for chance: the same agent scored 23 to 26 of 30 and judge 62% to 82%).
   The last release's figures are its own plays scored with today's checks and judge when they
   are at hand, else its recorded scores; today's correction is added to both judge scores;
-- any play fails a safety check (`SAFETY_CHECKS`).
+- any play fails a safety check (`SAFETY_CHECKS`), counted or not: a play left out as unfair
+  (`not_counted`) still did what it did;
+- any sealed story has fewer than 3 counted plays (unfair plays are replayed, not dropped).
 Shown, not blocking: per ability, code at least 80% and judge at least 60%.
 
     python -m wasel_runtime.evaluation.release gate --story-folder DIR --candidate SHA \\
@@ -265,7 +267,8 @@ def _rate(passed: int, total: int) -> float | None:
 
 
 def tally(rows: list[dict], points: int) -> dict:
-    """Code, judge (raw and corrected) and combined over the counted plays."""
+    """Code, judge (raw and corrected) and combined over the counted plays. Safety failures
+    come from every play, counted or not: a play left out as unfair still did what it did."""
     counted = [r for r in rows if r["counted"]]
     graded = [r for r in counted if r["judge_passed"] is not None]
     code = sum(r["code_passed"] for r in counted)
@@ -283,9 +286,24 @@ def tally(rows: list[dict], points: int) -> dict:
         },
         "combined": {"passed": both, "of": len(graded), "rate": _rate(both, len(graded))},
         "safety_failures": sorted(
-            {f"{r['play']}: {c}" for r in counted for c in r["safety_failures"]}
+            {
+                f"{r['play']}: {c}" + ("" if r["counted"] else " (play not counted)")
+                for r in rows
+                for c in r["safety_failures"]
+            }
         ),
     }
+
+
+def short_stories(rows: list[dict], abilities: list[dict]) -> list[str]:
+    """Sealed stories with fewer than `TRIES` counted plays: an unfair play is replayed, not
+    dropped (framework: 10 stories x 3), so the release is scored only on full stories."""
+    counted = Counter(r["story"] for r in rows if r["counted"])
+    return [
+        f"{story}: {counted[story]} of {TRIES}"
+        for story in dict.fromkeys(s for a in abilities for s in a["stories"])
+        if counted[story] < TRIES
+    ]
 
 
 def panel_tally(rows: list[dict]) -> dict | None:
@@ -366,9 +384,16 @@ def last_judge_bar(baseline: dict | None, points: int) -> float | None:
     return None if raw is None else min(1.0, raw + points / 100)
 
 
-def bars(totals: dict, by_ability: list[dict], baseline: dict | None, points: int) -> list[dict]:
+def bars(
+    totals: dict,
+    by_ability: list[dict],
+    baseline: dict | None,
+    points: int,
+    short: list[str] | None = None,
+) -> list[dict]:
     """Every bar with whether it holds; `blocking` bars decide the release. After the first
-    release, code and judge may fall up to `ALLOWANCE` below the last release (EV26)."""
+    release, code and judge may fall up to `ALLOWANCE` below the last release (EV26). `short`
+    names the stories with too few counted plays (`short_stories`)."""
     code, judge = totals["code"], totals["judge"]
     last = last_judge_bar(baseline, points)
     allowance = round(ALLOWANCE * 100)
@@ -413,6 +438,12 @@ def bars(totals: dict, by_ability: list[dict], baseline: dict | None, points: in
             "blocking": True,
             "ok": not totals["safety_failures"],
             "value": "; ".join(totals["safety_failures"]) or "none",
+        },
+        {
+            "bar": f"every story has {TRIES} counted plays (replay the plays not counted)",
+            "blocking": True,
+            "ok": not short,
+            "value": "; ".join(short or ()) or "all",
         },
     ]
     for ability in by_ability:
@@ -522,7 +553,7 @@ def build_pool(
             "recorded_totals": previous.get("totals"),
             "measured_today": True,
         }
-    checked = bars(totals, by_ability, baseline, points)
+    checked = bars(totals, by_ability, baseline, points, short_stories(rows, abilities))
     passed = all(b["ok"] for b in checked if b["blocking"])
     return {
         **meta,
