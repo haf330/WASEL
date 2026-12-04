@@ -2359,6 +2359,10 @@ def test_pasted_model_keys_stay_with_queued_grader_turns_and_health_uses_the_ser
         page = client.get("/operations/playground")
         assert "it's gone ;)" in page.text
         assert key not in page.text
+        # Owner, 2026-12-04: the grader's key is the first step, open and hard to miss, and the
+        # page never offers a demo key.
+        assert "id='pg-model-key' open" in page.text and "Step 1</span> Add your" in page.text
+        assert "No key of yours yet" in page.text and "demo key" not in page.text.lower()
         view = signer.read(client.cookies[access.COOKIE])
         views.append(view)
         headers.append({"X-Wasel-Token": _token(page)})

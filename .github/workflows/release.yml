@@ -32,6 +32,10 @@ on:
         description: Allow paid model calls (regrade about USD 3, full about USD 3)
         type: boolean
         default: false
+      new_baseline:
+        description: New baseline (owner) - release whatever the scores; they become the next bar
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -174,6 +178,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EARLIER: ${{ steps.pool.outputs.earlier }}
           FORCE_FULL: ${{ inputs.full }}
+          NEW_BASELINE: ${{ inputs.new_baseline }}
         run: |
           set -o pipefail
           release() { uv run --no-sync python -m wasel_runtime.evaluation.release "$@"; }
@@ -214,7 +219,18 @@ jobs:
               ;;
             *) echo "::error::Unknown path $RELEASE_PATH"; exit 2 ;;
           esac
-          release gate "${args[@]}" | tee out/report.txt
+          code=0
+          release gate "${args[@]}" | tee out/report.txt || code=$?
+          # Owner, 2026-12-04: "New baseline" releases whatever the scores (a blocked gate is
+          # accepted and recorded); its scores become the bar for the next release. A gate that
+          # could not score (exit 2) still stops.
+          if [ "$code" = "1" ] && [ "$NEW_BASELINE" = "true" ]; then
+            echo "::warning::The gate blocked, but 'New baseline' is ticked: released as the new baseline."
+            jq '.new_baseline = true' out/release.json > out/release.tmp && mv out/release.tmp out/release.json
+            echo "Accepted as the new baseline (owner): not held to the last release's bar." | tee -a out/report.txt
+            code=0
+          fi
+          exit "$code"
       - name: Pack the plays
         if: always() && needs.prepare.outputs.path != 'offline'
         run: |

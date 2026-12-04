@@ -295,6 +295,15 @@ gap:6px 14px;margin:0}
 .pg-good p{margin-top:4px}
 .pg-story-note{margin-top:8px!important;font-size:12.5px;color:var(--muted)}
 .pg-own-panel{margin:0 0 18px;padding:14px 18px;font-size:14px}
+.pg-key{outline:2px solid var(--accent);outline-offset:-2px}
+.pg-key.ready{outline-color:var(--green)}
+.pg-key>summary{cursor:pointer;font-size:16px;font-weight:750;color:var(--ink)}
+.pg-key-step{display:inline-block;margin-inline-end:.45rem;padding:0 .55rem;border-radius:999px;
+background:var(--accent-soft);color:var(--accent-ink);font-size:12.5px;font-weight:800}
+.pg-key.ready .pg-key-step{background:var(--green-soft);color:var(--green)}
+.pg-key-sub{color:var(--muted);font-size:13.5px;font-weight:400}
+.pg-key-note{color:var(--muted);font-size:13px}
+.pg-key [hidden]{display:none}
 .pg-own-panel h2{margin:0 0 6px}
 .pg-own-panel p{margin:8px 0 6px}
 .pg-own-panel .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
@@ -489,6 +498,8 @@ ICONS = {
     "Branch manager": "flag",
     "Branch staff": "user-round",
 }
+
+NO_KEY = "No key of yours yet. Add it above before you start a story."
 
 
 def _js(value) -> str:
@@ -696,19 +707,26 @@ def render(
     connection = ""
     if model_key is not None:
         connection = (
-            "<details class='pg-card pg-own-panel' id='pg-model-key'>"
-            "<summary>OpenRouter key</summary>"
-            "<p>Your key stays in memory only. Sign out or let this session expire and poof, "
-            "it's gone ;)</p>"
+            # Owner, 2026-12-04: the grader's own key is the first step and hard to miss: open,
+            # highlighted until a key of theirs is in use, and asked for before a story starts.
+            "<details class='pg-card pg-own-panel pg-key"
+            + (" ready" if model_key else "")
+            + "' id='pg-model-key' open>"
+            "<summary><span class='pg-key-step'>Step 1</span> Add your OpenRouter key"
+            "<span class='pg-key-sub'> · needed before you start a story</span></summary>"
+            "<p>WASEL's replies are real model calls made with your key. Paste it here and select "
+            "<b>Check and use key</b>, then start a chapter or your own story.</p>"
+            "<p class='pg-key-note'>Your key stays in memory only. Sign out or let this session "
+            "expire and poof, it's gone ;)</p>"
             "<label for='pg-api-key'>OpenRouter API key</label>"
             "<div class='row'><input id='pg-api-key' type='password' autocomplete='off' "
             "spellcheck='false' autocapitalize='off' maxlength='130'>"
             "<button type='button' class='primary' id='pg-save-key'>Check and use key</button>"
             "<button type='button' id='pg-remove-key'"
             + ("" if model_key else " hidden")
-            + ">Use demo key</button></div>"
+            + ">Remove my key</button></div>"
             "<p id='pg-key-status' role='status'>"
-            + ("Using your OpenRouter key." if model_key else "Using the demo key.")
+            + ("Using your OpenRouter key." if model_key else NO_KEY)
             + "</p></details>"
         )
     return (
@@ -1527,7 +1545,9 @@ if ($("pg-model-key")) {
     try {
       const result = await post("/operations/playground/model-key", {key});
       remove.hidden = !result.personal;
-      feedback.textContent = result.personal ? "Using your OpenRouter key." : "Using the demo key.";
+      $("pg-model-key").classList.toggle("ready", !!result.personal);
+      feedback.textContent = result.personal ? "Using your OpenRouter key."
+        : "No key of yours yet. Add it above before you start a story.";
     } catch (error) { feedback.textContent = error.message; }
     finally { input.disabled = save.disabled = remove.disabled = false; }
   }
@@ -1769,7 +1789,18 @@ $("pg-fresh").onclick = async () => {
     button.classList.remove("armed"); freshArmed = null;
   }
 };
+// No story starts before the grader's own key is in use (owner, 2026-12-04).
+function needKey() {
+  const panel = $("pg-model-key");
+  if (!panel || panel.classList.contains("ready")) return false;
+  panel.open = true;
+  panel.scrollIntoView({block: "start", behavior: "smooth"});
+  $("pg-api-key").focus({preventScroll: true});
+  $("pg-key-status").textContent = "Add your OpenRouter key first, then start the story.";
+  return true;
+}
 for (const b of document.querySelectorAll("[data-start]")) b.onclick = async () => {
+  if (needKey()) return;
   const story = b.dataset.start;
   begin(story);
   if (story === "order") return say("Shop owner", "menu", {menu: "order"});
@@ -1794,6 +1825,7 @@ $("pg-own-copy").onclick = async () => {
   }
 };
 $("pg-own-start").onclick = async () => {
+  if (needKey()) return;
   const button = $("pg-own-start"), errors = $("pg-own-errors"), input = $("pg-own-text");
   const base = view && snapshot();
   errors.textContent = ""; button.disabled = true;
@@ -1885,6 +1917,9 @@ const TOUR = [
   {title: "Welcome to the playground", text: "You run an invented shop and play every person "
     + "in it: the shop owner, the driver, the branch manager and staff. The agent coordinates "
     + "them through WhatsApp. This tour takes about 30 seconds."},
+  {at: "#pg-model-key", title: "First, your OpenRouter key", text: "Paste your own "
+    + "OpenRouter key here and select Check and use key. The agent's replies are real model "
+    + "calls made with it, so add it before you start a story."},
   {at: ".pg-stories", title: "Start with a chapter", text: "Three short chapters walk you "
     + "through what the agent does. Their steps tick off only when they really happen in your "
     + "shop."},
