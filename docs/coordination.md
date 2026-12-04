@@ -34,7 +34,9 @@ runs and no model is called.
      Otherwise, if WASEL's last message to this person (not a "which order?" question) was about
      one open order, within 24 hours, with no other order's message in the two minutes before
      it, a reply that names no other order and is not a bare order number attaches there: people
-     answer the latest message (owner, 2026-12-04). Not for the Branch Manager, whose "yes"
+     answer the latest message (owner, 2026-12-04). Only messages that may have reached the person
+     count: a failed send is skipped, and if the latest one's delivery is unconfirmed this step
+     does not decide. Not for the Branch Manager, whose "yes"
      approves a plan; with several reports open the manager is still asked.
   4. With one open case, code attaches the reply unless it explicitly names another order.
   5. A reply naming an order outside this person's open cases is held with no model call.

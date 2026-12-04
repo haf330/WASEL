@@ -1000,14 +1000,22 @@ class CaseCoordinator:
         order?" at each message makes no sense; people answer the latest message). None when
         that message served several orders, is over a day old, or another order's message
         came just before it, so the reply could answer either. Not for the Branch Manager:
-        a "yes" approves a plan, so with several reports open it still asks."""
+        a "yes" approves a plan, so with several reports open it still asks.
+
+        Only messages that may have reached the person count: a failed send was never
+        received, so it is skipped. If the latest one's delivery is unconfirmed, the reply
+        may answer it or the one before, so None (Moustafa, 2026-12-04)."""
         open_ids = {case.case_id for case in open_cases}
         sent = [
             m
             for m in self.store.thread_messages(thread.thread_id)
-            if isinstance(m, OutboundMessage) and not m.dedupe_key.startswith("which:")
+            if isinstance(m, OutboundMessage)
+            and not m.dedupe_key.startswith("which:")
+            and m.state != OutboundState.FAILED
         ]
         if not sent or now - sent[-1].claimed_at > WAITING_WINDOW:
+            return None
+        if sent[-1].state != OutboundState.SENT:
             return None
         cases = self.store.message_case_ids(sent[-1].message_id)
         if len(cases) != 1 or not cases <= open_ids:

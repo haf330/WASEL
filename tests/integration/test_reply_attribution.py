@@ -7,8 +7,10 @@ import investigation_support as tool
 import pytest
 from test_investigation_agent import Models, ask, step
 
-from wasel_core.domain.coordination import OutboundMessage
+from wasel_core.domain.coordination import OutboundMessage, OutboundState
+from wasel_core.domain.messaging import MessageSendResult, MessageStatus
 from wasel_core.domain.order_references import order_label
+from wasel_core.domain.records import utc_now
 
 MERCHANT = tool.MERCHANT
 HELD = "they will be home"
@@ -286,18 +288,38 @@ def test_released_message_numbers_reach_router_in_original_order(play):
     assert by_id[str(cases[0].case_id)]["message_item_numbers"] == [2]
 
 
-def ask_later(play, case_id, text, minutes=10):
-    """WASEL writes to the merchant about one order, `minutes` after the opening questions."""
+def ask_later(play, case_id, text, minutes=10, outcome=None):
+    """WASEL writes to the merchant about one order, `minutes` after the opening questions.
+    `outcome` "failed" or "unknown" makes that one send fail or leave delivery unconfirmed."""
     play.company.state.advance(minutes * 60)
     coordinator = play._coordinator()
-    asyncio.run(
-        coordinator.messenger.send(
-            merchant_thread(play).thread_id,
-            ((MERCHANT, case_id),),
-            text,
-            dedupe_key=f"later:{case_id}:{text}",
+    original = play.messaging.send_text
+
+    async def failed(request):
+        return MessageSendResult(
+            message_reference=request.message_reference,
+            input_fingerprint=request.fingerprint(),
+            status=MessageStatus.FAILED,
+            recorded_at=utc_now(),
+            reason="Synthetic delivery failure",
         )
-    )
+
+    async def unconfirmed(request):
+        raise OSError("send interrupted")
+
+    if outcome is not None:
+        play.messaging.send_text = {"failed": failed, "unknown": unconfirmed}[outcome]
+    try:
+        asyncio.run(
+            coordinator.messenger.send(
+                merchant_thread(play).thread_id,
+                ((MERCHANT, case_id),),
+                text,
+                dedupe_key=f"later:{case_id}:{text}",
+            )
+        )
+    finally:
+        play.messaging.send_text = original
 
 
 def test_a_plain_reply_goes_to_the_order_asked_about_last(play):
@@ -330,3 +352,23 @@ def test_the_last_question_rule_respects_a_named_other_order(play):
     named = play.store.load_case(MERCHANT, first).company_order_number
     result = receive(play, f"for {named}: they will be home")
     assert second not in result.case_ids
+
+
+def test_a_failed_send_is_not_the_order_last_asked_about(play):
+    # Moustafa, 2026-12-04: the merchant got A's question; B's send failed ten minutes later.
+    # "Tomorrow after six" answers A: the merchant never received B's question.
+    first, second = play.case_ids
+    ask_later(play, first, "Did the customer say when they are home?")
+    ask_later(play, second, "Did the customer pick a day?", outcome="failed")
+    assert last_outbound(play).state == OutboundState.FAILED
+    result = receive(play, "Tomorrow after six")
+    assert result.status == "attached" and result.case_ids == (first,)
+
+
+def test_an_unconfirmed_send_leaves_the_order_open_to_question(play):
+    # Delivery of B's question is unknown, so the reply may answer A or B: ask which order.
+    first, second = play.case_ids
+    ask_later(play, first, "Did the customer say when they are home?")
+    ask_later(play, second, "Did the customer pick a day?", outcome="unknown")
+    assert last_outbound(play).state == OutboundState.UNKNOWN
+    assert receive(play, "Tomorrow after six").status == "which_order"
