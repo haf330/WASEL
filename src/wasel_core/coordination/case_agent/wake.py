@@ -3,8 +3,11 @@
 A wake runs steps until the agent waits, closes or hands over. Each step is one model call
 that may make several tool calls; code checks each (`gates`) and carries it out (`act`).
 
-- **Steps**: at most 8 a wake. At the cap the wake ends and saves; two capped wakes in a row
+- **Steps**: at most 12 a wake; the last one may only note, wait, watch, close or hand over.
+  At the cap the wake ends and saves, leaving news it saw unhandled; two capped wakes in a row
   hand the case to staff.
+- **Timers** (owner, 2026-12-04): each waits for something; a wait whose purpose ended before
+  this wake becomes a plain check at the end, and a case is never left without one.
 - **Refusals**: the reason goes back to the agent; 3 in a row hand the case to staff. The second
   reader's rejections go back too but never count towards staff (tuning run 2, 2026-11-30).
 - **Broken calls**: unknown tools or bad arguments go back with the error.
@@ -23,6 +26,7 @@ The model is a port (`CaseModel`); this step tests it with a scripted model only
 """
 
 import json
+from datetime import timedelta
 from decimal import Decimal
 from typing import Literal, Protocol
 from uuid import uuid4
@@ -39,11 +43,19 @@ from wasel_core.coordination.case_agent.reader import (
     brief_for,
     screen,
 )
-from wasel_core.coordination.case_file import build_case_file
+from wasel_core.coordination.case_file import build_case_file, timer_states
 from wasel_core.coordination.investigation.actions import refuse
 from wasel_core.coordination.time_labels import local
-from wasel_core.domain.coordination import CaseTrigger, InboundMessage, ProposalState
+from wasel_core.coordination.timing import working_time
+from wasel_core.domain.coordination import (
+    CaseDeadline,
+    CaseTrigger,
+    DeadlineKind,
+    InboundMessage,
+    ProposalState,
+)
 from wasel_core.domain.logistics import detail_label
+from wasel_core.domain.policy import CoordinationTimings
 from wasel_core.domain.records import Record
 from wasel_core.geography.execution import DependencyFailure
 
@@ -55,6 +67,13 @@ MESSAGES_ALARM = 20  # plan §6 starting values, adjusted after testing
 COST_ALARM_USD = Decimal("0.30")
 NEWS_PER_WAKE = 3
 ENDS = ("close_case", "hand_to_staff")
+# Owner, 2026-12-04 (action rules, play B): the last step of a wake settles the case. It may
+# only note, wait, watch, close or hand over, so a wake never ends without a live next look.
+SETTLE = ("write_note", "wake_me", "watch_promise", "close_case", "hand_to_staff")
+LAST_STEP = (
+    "This is your last step in this wake. Settle the case now: write your note and set what you "
+    "wait for (wake_me or watch_promise), or close or hand to staff. Other tools are refused."
+)
 
 
 PERSON_ARGUMENTS = ("to", "person", "on_reply_from")
@@ -292,6 +311,9 @@ class CaseWake:
         outcome = None
         while steps < MAX_STEPS and outcome is None:
             steps += 1
+            last = steps == MAX_STEPS
+            if last:
+                messages.append({"role": "user", "content": LAST_STEP})
             try:
                 turn = await self.model.step(messages, t.tool_specs())
             except Exception as error:  # the provider's own retries ran inside the model
@@ -361,7 +383,7 @@ class CaseWake:
                 timings=getattr(self.policy, "coordination_timings", None),
             )
             for call in turn.calls:
-                result = await self._one(case, wake_id, call, gates, actions, held=fresh)
+                result = await self._one(case, wake_id, call, gates, actions, held=fresh, last=last)
                 if result.get("reader_failed"):
                     # A message nobody could check is held: the wake fails and is resumed.
                     return WakeResult(
@@ -375,7 +397,7 @@ class CaseWake:
                 if result.get("staff"):
                     outcome = "staff"
                     break
-                if result.get("refused") == "reader_rejected":
+                if result.get("refused") in ("reader_rejected", "last_step"):
                     continue  # the agent fixes or drops it; never a step towards staff
                 if result.get("refused"):
                     refusals += 1
@@ -417,6 +439,9 @@ class CaseWake:
                 )
         if outcome is None:
             outcome = "step_cap"
+            # Owner, 2026-12-04 (play B): news the agent saw but never acted on stays unseen, so
+            # it wakes the case again instead of cancelling the wake its reply queued.
+            consumed_inbound, consumed_feed = initial_inbound, initial_feed
             capped = [e for e in self._events(case) if e.kind == "wake_finished"]
             if capped and capped[-1].data.get("outcome") == "step_cap":
                 self.store.flag_case(
@@ -426,6 +451,8 @@ class CaseWake:
                     at=self.clock(),
                 )
                 outcome = "staff"
+        if outcome in ("waiting", "no_action", "step_cap"):
+            await self._settle_timers(case, started)
         self._trace(
             case,
             "wake_finished",
@@ -444,6 +471,56 @@ class CaseWake:
             sent=len(state.sent),
             resumed=bool(resumed_id),
             seen_watermark=(consumed_inbound, initial_triggers, consumed_feed),
+        )
+
+    async def _settle_timers(self, case, started) -> None:
+        """Owner, 2026-12-04 (action rules, play B): a wake never leaves a timer whose purpose
+        has ended as the case's next look. An ended promise check is cancelled; an ended wait
+        set before this wake becomes a plain check; a case left with no timer gets one."""
+        try:
+            history = await self.read_history(case)
+        except DependencyFailure:
+            return
+        now = self.clock()
+        timings = getattr(self.policy, "coordination_timings", None) or CoordinationTimings()
+        live = 0
+        replace = None
+        for timer in timer_states(self.store, case, history):
+            deadline = timer.deadline
+            if str(deadline.kind) != DeadlineKind.TIMELINE_CHECK:
+                continue
+            if timer.ended is None or deadline.created_at >= started:
+                live += 1
+                continue
+            self._trace(
+                case, "timer_ended", purpose=timer.purpose, why=timer.waits_for, ended=timer.ended
+            )
+            if deadline.thread_id is None:
+                replace = timer.ended
+            self.store.cancel_deadline(case.merchant_id, deadline.deadline_id, at=now)
+        if live and replace is None:
+            return
+        why = f"check: earlier wait ended ({replace})" if replace else "check: no next look was set"
+        due = working_time(now + timedelta(hours=timings.reminder_hours), timings)
+        saved, _ = self.store.schedule_deadline(
+            case.merchant_id,
+            CaseDeadline(
+                case_id=case.case_id,
+                kind=DeadlineKind.TIMELINE_CHECK,
+                due_at=due,
+                created_at=now,
+                note=f"wake: {why}"[:200],
+            ),
+            replace_pending=True,
+        )
+        self._trace(
+            case,
+            "wake_set",
+            why=why,
+            purpose="check",
+            deadline=str(saved.deadline_id),
+            wake_at=local(due),
+            by="code",
         )
 
     async def _check_draft(self, case, wake_id, tool, call, gates):
@@ -538,7 +615,7 @@ class CaseWake:
             return None
         return details_view(found) if found is not None else None
 
-    async def _one(self, case, wake_id, call, gates, actions, *, held) -> dict:
+    async def _one(self, case, wake_id, call, gates, actions, *, held, last=False) -> dict:
         try:
             parsed = t.parse(call.name, _ids_for_names(call.arguments, gates.file))
         except KeyError:
@@ -548,6 +625,8 @@ class CaseWake:
                 f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in error.errors()
             )
             return {"error": f"Arguments do not fit {call.name}: {problems}"}
+        if last and call.name not in SETTLE:
+            return {"refused": "last_step", "reason": LAST_STEP}
         if held and call.name in t.SENDS:
             return {"held": "New news arrived before this was sent; see it and decide again."}
         refusal = gates.check(call.name, parsed)

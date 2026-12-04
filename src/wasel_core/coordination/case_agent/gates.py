@@ -20,6 +20,9 @@ Plus about 3 messages per wake. Owner, 2026-12-02 (run `eea5ffd6`): a question's
 (`about`) closes for a person once they said they don't know it or answered it twice, however
 it is worded; and while a watched promise is not yet due and nothing new came in, a report
 waits; questions may still go out (run `81d9f8e3`: a held question weakened the report).
+Owner, 2026-12-04 (action rules): on a blocked delay, no question to someone who gave nothing
+usable and no plain wait; a decided plan is reported again only when it failed; a step that
+waits on the customer is watched once per delay.
 Judgement (who to ask, when to report, wording) stays with the agent; the second reader
 (step 6) checks that a message fits its label and facts.
 """
@@ -192,6 +195,8 @@ class Gates:
             refusal = self._repeat(call, person) or self._subject(call, person)
             if refusal:
                 return refusal
+        if call.purpose in ("ask", "remind") and self.file.blocked and person.nothing_usable:
+            return refuse("blocked", self.file.blocked)
         if call.purpose == "ask" or (call.purpose == "instruct" and not approved):
             refusal = self._nothing_new(person)
             if refusal:
@@ -328,8 +333,40 @@ class Gates:
         manager = next((p for p in self.file.people if p.role == MANAGER), None)
         if manager is None:
             return refuse("no_contact", "No Branch Manager can be reached for this case.")
+        if plan is not None and plan.state in ("approved", "changed"):
+            refusal = self._decided_plan_in_force(plan, call, manager)
+            if refusal:
+                return refusal
         return self._facts(call.facts, needed=True) or self._pace(
             manager.id, call.plan, manager, exempt=True
+        )
+
+    def _decided_plan_in_force(self, plan, call: t.ReportPlan, manager):
+        """Owner, 2026-12-04 (action rules R4, decision table row 20; play B): a decided plan
+        is reported again only when it cannot happen as decided: a new delay or attempt on the
+        record after the decision, its watched step past due, or the report rests on something
+        someone other than the manager said after the decision."""
+        after = plan.decided_at_step or 0
+        failed = any(
+            s.number > after and (s.status in DELAY_STATUSES or is_new_attempt(s))
+            for s in self.file.steps
+        )
+        facts = {f.id: f for f in self.file.facts}
+        new_word = plan.decision_message is not None and any(
+            (fact := facts.get(i)) is not None
+            and fact.message is not None
+            and fact.message > plan.decision_message
+            and fact.said_by != manager.who
+            for i in call.facts
+        )
+        if failed or plan.watched_step_overdue or new_word:
+            return None
+        return refuse(
+            "plan_in_force",
+            f"Plan {plan.number} was decided and nothing shows it cannot happen. Carry it out. "
+            "News for the manager goes by update_manager; a later instruction from them is saved "
+            "with record_decision as changed. Report again only when the decided step cannot "
+            "happen, naming the fact that shows it.",
         )
 
     def _update_manager(self, call: t.UpdateManager):
@@ -371,7 +408,16 @@ class Gates:
             )
         # Owner, 2026-12-02 (run fa80d29f): a later reply from the manager may replace a
         # decision saved as changed; approval.py checks that it came after that decision.
-        if plan.state not in ("proposed", "changed"):
+        # Owner, 2026-12-04 (decision B2, play B): a later instruction from the manager on an
+        # approved plan (a new number, a time, a condition) amends it, saved as changed; it
+        # needs no new report.
+        if plan.state == "approved" and call.decision != "changed":
+            return refuse(
+                "plan_decided",
+                f"Plan {plan.number} is already approved. A later instruction from the manager "
+                "that changes how it is done is saved as changed, with what they changed.",
+            )
+        if plan.state not in ("proposed", "changed", "approved"):
             return refuse("plan_decided", f"Plan {plan.number} is already {plan.state}.")
         said = self.said.get(call.message)
         manager = next((p for p in self.file.people if p.role == MANAGER), None)
@@ -382,6 +428,15 @@ class Gates:
         return None
 
     def _watch_promise(self, call: t.WatchPromise):
+        """Owner, 2026-12-04 (decision B1): a step that waits on the customer gets one check per
+        delay; at that check, with nothing new, the case goes to the manager."""
+        current = self.file.steps[-1].number if self.file.steps else None
+        if call.depends_on_customer and current in self.file.conditional_checks:
+            return refuse(
+                "conditional_again",
+                "A step that waits on the customer was already checked once on this delay. If "
+                "nobody who can act has a workable step, report one plan.",
+            )
         said = self.said.get(call.message)
         if said is None or said[0] != call.person or said[1] != "them":
             return refuse("not_their_message", f"Message {call.message} is not {call.person}'s.")
@@ -390,6 +445,8 @@ class Gates:
         return self._time(call.by)
 
     def _wake_me(self, call: t.WakeMe):
+        if self.file.blocked:
+            return refuse("blocked", self.file.blocked)
         if call.at is None and call.on_reply_from is None:
             return refuse("wait_refused", "Say when to wake, or whose reply to wait for.")
         if call.on_reply_from and _person(self.file, call.on_reply_from) is None:

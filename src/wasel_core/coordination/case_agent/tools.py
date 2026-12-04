@@ -104,6 +104,14 @@ class RecordFact(Record):
             "it, but it is not a new fact."
         ),
     )
+    no_help: bool = Field(
+        default=False,
+        description=(
+            "True when the reply gives nothing usable for the next step: no step they can take, "
+            'a brush-off or refusal ("not my business"), cursing, or only a step that waits on '
+            "someone else, such as the customer answering."
+        ),
+    )
 
 
 class WriteNote(Record):
@@ -166,8 +174,9 @@ class UpdateManager(Record):
 class RecordDecision(Record):
     """Save the manager's decision on a plan, quoting their words. A question, or a task to do
     before they decide, is not a decision: the plan stays waiting while you work on it. A reply
-    that says what happens to the parcel, even with a condition, is a decision. A later reply from
-    the manager replaces a decision saved as changed; tell anyone told the earlier one."""
+    that says what happens to the parcel, even with a condition, is a decision. A later
+    instruction from the manager on a decided plan (a new number, a time) is saved as changed and
+    needs no new report; tell anyone told the earlier one."""
 
     plan: int = Field(gt=0)
     message: int = Field(gt=0)
@@ -184,6 +193,14 @@ class WatchPromise(Record):
     message: int = Field(gt=0)
     quote: str = Field(min_length=1, max_length=400)
     by: When
+    depends_on_customer: bool = Field(
+        default=False,
+        description=(
+            "True when the step happens only if the customer answers or agrees, which the "
+            "promiser cannot control. It gets one check; it is not watched again on the same "
+            "delay."
+        ),
+    )
 
 
 class WakeMe(Record):

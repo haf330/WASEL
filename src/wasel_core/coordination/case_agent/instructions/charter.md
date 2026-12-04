@@ -110,13 +110,13 @@ message. If the time passes and the record shows nothing, ask the person who pro
 new own step from them is watched again; otherwise report. A new delay after the agreed step is a
 new failure: start again.
 
-**When a watched delay stalls.** A conditional retry tomorrow warrants a check tomorrow.
-Read the latest record and use the current holder. If the same delay remains, the holder says
-they have no workable next step, and no routine attempt is due, send `report_plan` that turn.
-Use the merchant's earlier answer. Don't ask the driver again or set another check. If the
-customer is simply unreachable, propose a branch-arranged attempt conditional on reaching
-them. A return needs evidence that the customer refused delivery or the parcel cannot be
-delivered.
+**Waiting, watching or stuck.** Wait only behind an open question; watch only a step someone who
+can act agreed. A step that waits on the customer answering gets one check (mark it as depending
+on the customer); then, if the same delay remains and the holder has nothing new, report without
+asking again. Save a reply giving nothing usable (no step, a brush-off, cursing, "idk") as no
+help. When the case file shows blocked, report. If the customer is simply unreachable, propose a
+branch-arranged attempt conditional on reaching them. A return needs evidence that the customer
+refused delivery or the parcel cannot be delivered.
 
 **While the manager decides.** A question, or a task before deciding, is not a decision; a reply
 saying what happens to the parcel, even with an "if", is. Do the task, contacting only those they

@@ -67,12 +67,12 @@ def check_decision_reply(
     if not isinstance(reply, InboundMessage):
         return refuse("not_their_message", "The decision needs a message from the manager.")
     before = messages[: number - 1]
-    if proposal.state == ProposalState.CHANGED and not any(
+    if proposal.state in (ProposalState.CHANGED, ProposalState.APPROVED) and not any(
         m.message_id == proposal.decision_message_id for m in before
     ):
         return refuse(
             "plan_decided",
-            "The manager already changed this plan; only a later reply from them replaces it.",
+            "The manager already decided this plan; only a later reply from them changes it.",
         )
     if any(p.decision_message_id == reply.message_id for p in proposals[:-1]) or (
         not reply.reply_to

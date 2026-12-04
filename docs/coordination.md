@@ -524,7 +524,15 @@ the branch on a driver's step (so a silent driver's branch can be asked where th
 2026-12-02), and the delivery branch's manager; never a customer.
 
 - At most 12 steps a wake (8 until 2026-11-30: refusals used the turns and 6 of 8 failures in one
-  replay ran out); two capped wakes in a row flag the case for staff.
+  replay ran out); two capped wakes in a row flag the case for staff. Since 2026-12-04 the last
+  step may only note, wait, watch, close or hand over (`last_step`), and a capped wake leaves
+  any news it saw unhandled, so that news wakes the case again.
+- Timers (2026-12-04): each `wake_me` is traced with what it waits for (`reply`, the manager's
+  `decision`, or a `check`), each `watch_promise` with its deadline. The case file shows each
+  pending timer's `waits_for` and, once that is over, `ended` (that person replied, the manager
+  decided, a new delay or holder, an outcome). At the end of a wake an ended promise check is
+  cancelled, an ended wait set before the wake becomes a plain check (`timer_ended`, then
+  `wake_set` by code), and a case left with no timer gets one.
 - A refusal's reason goes back to the agent; 3 in a row flag the case.
 - An unknown tool or bad arguments go back with the error.
 - No tool chosen: asked once, then the wake ends.
@@ -536,7 +544,23 @@ the branch on a driver's step (so a silent driver's branch can be asked where th
   WASEL messages, or USD 0.30 or more of reported model cost across its wakes, flags staff once
   for each (`staff_alarm` in the trace; an earlier flag reason stays). The agent keeps working.
 
-A manager's question or task is not a decision: the plan stays waiting. Tests:
+A manager's question or task is not a decision: the plan stays waiting. A later instruction
+from the manager on an approved plan (a new number, a time) amends it, saved as changed; a new
+report while a decided plan stands is refused (`plan_in_force`) unless the record shows a new
+delay or attempt after the decision, its watched step is past due, or the report cites a fact
+someone other than the manager gave after the decision.
+
+Blocked delays (2026-12-04, owner decisions B1, B4, B5): each person in the case file carries
+`nothing_usable` when, since the latest record step, they stayed silent past a reminder, gave
+two replies with no new fact, or their latest reply was saved as no help (`record_fact`
+`no_help`: no step, a brush-off such as "ma khassak", cursing) or as not known ("idk"). The case
+file shows `blocked` when the latest step is still a delay, no plan is with the manager or in
+force, no agreed step is being watched, the driver has nothing usable and the merchant, once
+asked, has nothing usable. While blocked, a question or reminder to someone with nothing usable
+and any `wake_me` are refused (`blocked`); a report, a watch of a routine step, or a hand-off
+remain. A step that waits on the customer (`watch_promise` `depends_on_customer`) is watched
+once per delay step (`conditional_again`). Design: workspace
+`latest/case_action_rules_design_2026-12-04.md`. Tests:
 `tests/integration/test_case_agent_wake.py`.
 
 ### Instructions for the reworked agent (step 4, 2026-11-29)

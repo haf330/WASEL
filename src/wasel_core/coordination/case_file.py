@@ -27,6 +27,7 @@ language. No behaviour lessons.
 """
 
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -41,6 +42,7 @@ from wasel_core.coordination.time_labels import (
 )
 from wasel_core.coordination.tools import STAFF_KEY, person_language
 from wasel_core.domain.coordination import (
+    CaseDeadline,
     CoordinationRole,
     DeadlineState,
     InboundMessage,
@@ -110,6 +112,10 @@ class Person(Record):
     silent_for: str | None = None
     unanswered_in_a_row: int = 0
     replies_without_fact: int = 0
+    # Owner, 2026-12-04 (decision B5): since the latest record step, they gave nothing usable:
+    # silent past a reminder, or a reply saved as no help ("idk", "ma khassak", a refusal,
+    # cursing, no step they can take). Code reads it from the saved facts and the pace.
+    nothing_usable: bool = False
     messages_today: int = 0
     conversation: tuple[Line, ...] = ()
     earlier_messages_shortened: int = 0
@@ -123,6 +129,7 @@ class Fact(Record):
     quote: str | None
     at: str | None
     known: bool | None = None  # False: the reply only says they don't know
+    no_help: bool | None = None  # True: the reply gives nothing usable for the next step
 
 
 class Question(Record):
@@ -145,6 +152,12 @@ class Plan(Record):
     decided: str | None = None
     changed_since: tuple[str, ...] = ()
     manager_updates: int = 0  # unprompted `manager_update` trace events for this plan
+    # Owner, 2026-12-04 (action rules R4): what code needs to tell whether a decided plan
+    # failed: the record step and message it was decided at, and whether a step watched after
+    # the decision is past due.
+    decided_at_step: int | None = None
+    decision_message: int | None = None
+    watched_step_overdue: bool = False
 
 
 class Promise(Record):
@@ -166,10 +179,15 @@ class Watch(Record):
 
 
 class Timer(Record):
+    """A pending timer and what it waits for (owner, 2026-12-04, action rules): `ended` says
+    why it no longer fits, so a stale wait is never mistaken for the current one."""
+
     kind: str
     due: str
     when: str
     person: str | None = None
+    waits_for: str | None = None
+    ended: str | None = None
 
 
 class Change(Record):
@@ -182,6 +200,8 @@ class CaseFile(Record):
     now: str
     woken_because: str | None
     changed_since_last_wake: tuple[Change, ...]
+    # Owner, 2026-12-04 (action rules R4): why code sees the delay as blocked, or None.
+    blocked: str | None = None
     steps: tuple[Step, ...]
     usual_wait: str | None
     people: tuple[Person, ...]
@@ -192,13 +212,25 @@ class CaseFile(Record):
     promises: tuple[Promise, ...]
     timers: tuple[Timer, ...]
     watching: Watch | None = None
+    # Record steps a customer-conditional step was already watched after (decision B1).
+    conditional_checks: tuple[int, ...] = ()
     note: str | None
     note_written: str | None
     earlier_cases: tuple[str, ...]
 
     def view(self) -> dict:
         """What the agent reads, in the plan's order: now and why, what changed, then the file."""
-        return self.model_dump(mode="json", exclude_none=True)
+        # Code's own bookkeeping for the gates stays out of the agent's view.
+        return self.model_dump(
+            mode="json",
+            exclude_none=True,
+            exclude={
+                "conditional_checks": True,
+                "plans": {
+                    "__all__": {"decided_at_step", "decision_message", "watched_step_overdue"}
+                },
+            },
+        )
 
 
 def _role_name(role) -> str:
@@ -273,6 +305,18 @@ def build_case_file(
         and not doesnt_know(e.data.get("quote"))
     ]
     fact_sources = {_uuid(m) for m in recorded} - {None}
+    # Replies saved as no help, or as only "don't know" (owner, 2026-12-04, decision B5).
+    no_help_sources = {
+        _uuid(e.data.get("message_id"))
+        for e in trace
+        if e.kind == "fact_recorded"
+        and (
+            e.data.get("no_help")
+            or e.data.get("known") is False
+            or doesnt_know(e.data.get("quote"))
+        )
+    } - {None}
+    current_at = history.current_step.occurred_at if history.steps else None
 
     # Facts: the new agent's own records, or settled points with their quotes in older cases.
     facts: dict[str, Fact] = {}
@@ -292,6 +336,7 @@ def build_case_file(
                 known=(
                     False if data.get("known") is False or doesnt_know(data.get("quote")) else None
                 ),
+                no_help=True if data.get("no_help") else None,
             )
         elif event.kind == "fact_replaced":
             replaced.add(data["fact"])
@@ -415,6 +460,8 @@ def build_case_file(
                 resets=(*decisions, *step_times),
                 fact_sources=fact_sources,
                 fact_resets=asked_by_manager,
+                no_help_sources=no_help_sources,
+                current_at=current_at,
             )
         )
     joined = {threads[tid].recipient.recipient_reference for tid in participants}
@@ -433,6 +480,8 @@ def build_case_file(
         )
     cited = {f.message for k, f in facts.items() if k not in replaced and f.message}
     people = _shorten(people, cited, conversation_chars)
+    plans = _plans(store, case, history, messages, trace, now)
+    watching = _watching(trace, history, messages, people, now)
 
     return CaseFile(
         order=case.company_order_number,
@@ -456,7 +505,7 @@ def build_case_file(
         facts=tuple(f for k, f in facts.items() if k not in replaced),
         replaced_facts_hidden=len(replaced & set(facts)),
         questions=tuple(questions),
-        plans=_plans(store, case, history, messages, trace),
+        plans=plans,
         promises=tuple(
             Promise(
                 who=who(c.thread_id) if c.thread_id in threads else _role_name(c.role),
@@ -466,8 +515,26 @@ def build_case_file(
             )
             for c in store.case_commitments(merchant, case_id)
         ),
-        timers=_timers(store, case, who, threads, now),
-        watching=_watching(trace, history, messages, people, now),
+        timers=tuple(
+            Timer(
+                kind=str(t.deadline.kind),
+                due=local(t.deadline.due_at),
+                when=until(t.deadline.due_at, now),
+                person=who(t.deadline.thread_id) if t.deadline.thread_id in threads else None,
+                waits_for=t.waits_for,
+                ended=t.ended,
+            )
+            for t in timer_states(store, case, history, trace=trace, messages=messages, who=who)
+        ),
+        watching=watching,
+        blocked=_blocked(history, people, plans, watching),
+        conditional_checks=tuple(
+            e.data["after_step"]
+            for e in trace
+            if e.kind == "promise_watched"
+            and e.data.get("depends_on_customer")
+            and isinstance(e.data.get("after_step"), int)
+        ),
         note=_note(trace)[0],
         note_written=_note(trace)[1],
         earlier_cases=tuple(
@@ -512,6 +579,8 @@ def _person(
     resets,
     fact_sources=(),
     fact_resets=(),
+    no_help_sources=(),
+    current_at=None,
 ) -> Person:
     """A person's state and pace counters (owner, 2026-11-28: message-pace limits).
 
@@ -554,6 +623,12 @@ def _person(
             state, silent = "nothing_owed", None
         else:
             state, silent = "we_wait_for_them", duration(now - mine[-1].claimed_at)
+    recent = [m for m in theirs if current_at is None or m.received_at > current_at]
+    nothing_usable = bool(
+        (recent and recent[-1].message_id in no_help_sources)
+        or without_fact >= 2
+        or (in_a_row >= 2 and state == "we_wait_for_them")
+    )
     return Person(
         id=thread.recipient.recipient_reference,
         who=name,
@@ -563,6 +638,7 @@ def _person(
         silent_for=silent,
         unanswered_in_a_row=in_a_row,
         replies_without_fact=without_fact,
+        nothing_usable=nothing_usable,
         messages_today=today,
         conversation=tuple(lines),
     )
@@ -592,7 +668,7 @@ def _shorten(people, cited, budget) -> list[Person]:
     return people
 
 
-def _plans(store, case, history, messages, trace) -> tuple[Plan, ...]:
+def _plans(store, case, history, messages, trace, now=None) -> tuple[Plan, ...]:
     plans = []
     proposals = store.case_proposals(case.merchant_id, case.case_id)
     for number, proposal in enumerate(proposals, start=1):
@@ -648,22 +724,122 @@ def _plans(store, case, history, messages, trace) -> tuple[Plan, ...]:
                     and e.data.get("plan") == number
                     and not e.data.get("prompted")
                 ),
+                decided_at_step=proposal.decided_at_step,
+                decision_message=next(
+                    (
+                        n
+                        for n, m in enumerate(messages, start=1)
+                        if m.message_id == proposal.decision_message_id
+                    ),
+                    None,
+                ),
+                watched_step_overdue=bool(
+                    end is not None
+                    and now is not None
+                    and any(
+                        e.kind == "promise_watched"
+                        and e.recorded_at >= end
+                        and e.data.get("due")
+                        and datetime.fromisoformat(e.data["due"]) <= now
+                        for e in trace
+                    )
+                ),
             )
         )
     return tuple(plans)
 
 
-def _timers(store, case, who, threads, now) -> tuple[Timer, ...]:
-    return tuple(
-        Timer(
-            kind=str(d.kind),
-            due=local(d.due_at),
-            when=until(d.due_at, now),
-            person=who(d.thread_id) if d.thread_id in threads else None,
+OUTCOME_STATUSES = ("Delivered", "Delivered & Return", "Canceled", "Cancel Confirmed", "Returned")
+
+
+@dataclass(frozen=True)
+class TimerState:
+    deadline: CaseDeadline
+    purpose: str  # reply, decision, promise or check
+    waits_for: str
+    ended: str | None = None
+
+
+def timer_states(store, case, history, *, trace=None, messages=None, who=None):
+    """Pending timers with what each waits for and, when that is over, why (owner, 2026-12-04).
+
+    A reply wait ends when that person replies; a manager decision wait when the manager
+    decides; a promise check when the record shows a new delay, attempt or holder; every timer
+    when the record shows an outcome. Code reads these from the records alone."""
+    merchant, case_id = case.merchant_id, case.case_id
+    trace = trace if trace is not None else store.case_trace(merchant, case_id)
+    messages = messages if messages is not None else store.case_messages(merchant, case_id)
+    proposals = store.case_proposals(merchant, case_id)
+    threads = {p.thread_id for p in store.participants(merchant, case_id)}
+
+    def name(thread_id):
+        if who is not None and thread_id in threads:
+            return who(thread_id)
+        return "them"
+
+    by_id = {e.data.get("deadline"): e for e in trace if e.kind in ("wake_set", "promise_watched")}
+    by_time = {e.recorded_at: e for e in trace if e.kind in ("wake_set", "promise_watched")}
+    found = []
+    for deadline in store.case_deadlines(merchant, case_id):
+        if deadline.state != DeadlineState.PENDING or str(deadline.kind) == "wake":
+            continue
+        since = deadline.created_at
+        event = by_id.get(str(deadline.deadline_id)) or by_time.get(since)
+        note = deadline.note or ""
+        later = [s for s in history.steps if s.occurred_at > since]
+        outcome = next((s for s in later if s.status in OUTCOME_STATUSES), None)
+        ended = f"the record shows {outcome.status}" if outcome else None
+        if note.startswith("promise:") or (event and event.kind == "promise_watched"):
+            purpose, waits_for = "promise", note.removeprefix("promise:").strip() or "a promise"
+            start = next(
+                (
+                    s
+                    for s in history.steps
+                    if event is not None and s.sequence == event.data.get("after_step")
+                ),
+                None,
+            )
+            moved = next(
+                (
+                    s
+                    for s in later
+                    if s.status in DELAY_STATUSES
+                    or (start is not None and _holder(s) != _holder(start))
+                ),
+                None,
+            )
+            if ended is None and moved is not None:
+                ended = f"company step {moved.sequence}: {moved.status}, {_holder(moved)}"
+        else:
+            data = event.data if event is not None else {}
+            purpose = data.get("purpose") or ("reply" if data.get("waiting_for") else "check")
+            waits_for = data.get("why") or note.removeprefix("wake:").strip()
+            person = data.get("waiting_for")
+            if ended is None and purpose == "decision":
+                decided = next(
+                    (p for p in proposals if p.decided_at is not None and p.decided_at > since),
+                    None,
+                )
+                if decided is not None:
+                    ended = f"the manager decided ({decided.state})"
+            if ended is None and purpose in ("reply", "decision") and person:
+                replied = next(
+                    (
+                        m
+                        for m in messages
+                        if isinstance(m, InboundMessage)
+                        and m.received_at > since
+                        and m.thread_id in threads
+                        and store.load_thread(m.thread_id).recipient.recipient_reference == person
+                    ),
+                    None,
+                )
+                if replied is not None and purpose == "reply":
+                    ended = f"{name(replied.thread_id)} replied"
+        found.append(
+            TimerState(deadline=deadline, purpose=purpose, waits_for=waits_for[:200], ended=ended)
         )
-        for d in store.case_deadlines(case.merchant_id, case.case_id)
-        if d.state == DeadlineState.PENDING and str(d.kind) != "wake"
-    )
+    return tuple(found)
 
 
 def _watching(trace, history, messages, people, now) -> Watch | None:
@@ -684,6 +860,36 @@ def _watching(trace, history, messages, people, now) -> Watch | None:
         step=event.data.get("step", ""),
         due=local(due),
         on=due > now and not news,
+    )
+
+
+def _blocked(history, people, plans, watching) -> str | None:
+    """Owner, 2026-12-04 (action rules R4, decisions B4 and B5): code sees a delay as blocked
+    when the latest record step is still a delay, no plan is with the manager or in force, no
+    agreed step is being watched, the driver gave nothing usable since that step, and the
+    merchant, once asked, gave nothing usable either. A merchant not yet asked may still help.
+    Whether a routine step will move the parcel stays the agent's judgement."""
+    if not history.steps:
+        return None
+    current = history.current_step
+    if current.status not in DELAY_STATUSES:
+        return None
+    if plans and plans[-1].state != "declined":
+        return None
+    if watching is not None and watching.on:
+        return None
+    driver = next((p for p in people if p.role == "driver"), None)
+    if driver is None or driver.state == "not_contacted" or not driver.nothing_usable:
+        return None
+    merchant = next((p for p in people if p.role == "merchant"), None)
+    if merchant is not None and (merchant.state == "not_contacted" or not merchant.nothing_usable):
+        return None
+    return (
+        f"The record still shows step {current.sequence} ({current.status}). Since then "
+        f"{driver.who} gave nothing usable"
+        + (f", and so did {merchant.who}" if merchant is not None else "")
+        + ". Nobody who can act has a workable step: report one plan now. Questions to them and "
+        "plain waits are refused; if a routine step will move the parcel, watch it instead."
     )
 
 

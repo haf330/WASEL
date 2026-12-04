@@ -1580,7 +1580,8 @@ class SQLiteCoordinationStore:
         """Record the manager's decision once, citing the manager's saved message, or (M155)
         the words staff typed after hearing them another way, such as by phone. With
         `replace_changed`, a later message from the manager may replace a decision saved as
-        changed (owner, 2026-12-02); approved and declined stay final."""
+        changed (owner, 2026-12-02), or amend an approved one, saved as changed (owner,
+        2026-12-04, decision B2); a declined plan stays final."""
         with self.database.transaction(write=True) as con:
             row = con.execute(
                 "SELECT * FROM coordination_proposals WHERE proposal_id=?", (str(proposal_id),)
@@ -1591,7 +1592,10 @@ class SQLiteCoordinationStore:
             case = self._case(con, merchant_id, proposal.case_id)
             replacing = (
                 replace_changed
-                and proposal.state == ProposalState.CHANGED
+                and (
+                    proposal.state == ProposalState.CHANGED
+                    or (proposal.state == ProposalState.APPROVED and state == ProposalState.CHANGED)
+                )
                 and decision_message_id is not None
                 and decision_message_id != proposal.decision_message_id
             )

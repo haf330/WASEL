@@ -401,6 +401,223 @@ def test_the_step_limit_ends_the_wake_and_twice_hands_it_to_staff(h):
     )
 
 
+def test_the_last_step_only_settles_the_case(h):
+    """Owner, 2026-12-04 (play B): the last step of a wake may only note, wait, watch, close or
+    hand over, so a wake that used its steps still sets its next look."""
+    h.model.queue(*[calls(("read_order", {}))] * (MAX_STEPS - 1))
+    h.model.queue(calls(("read_order", {}), WAIT))
+    result = h.run()
+    assert result.outcome == "waiting"
+    assert "last step" in h.model.seen[-1][-1]["content"]
+    contents = [m["content"] for m in h.results()]
+    assert "last_step" in contents[-2] and "wake_at" in contents[-1]
+
+
+def test_news_seen_by_a_capped_wake_wakes_the_case_again(h):
+    """Owner, 2026-12-04 (play B): a driver's "going now" seen near the step limit was marked as
+    handled and its wake cancelled. A capped wake leaves the news unseen."""
+    before = h.store.case_watermark(tool.MERCHANT, h.case.case_id)
+    driver = h.pid("driver")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    h.run()
+
+    def driver_writes(messages):
+        h.reply("driver", "They answered, I am going there now to deliver.")
+        return calls(("read_order", {}))
+
+    h.model.queue(driver_writes, *[calls(("read_order", {}))] * (MAX_STEPS - 1))
+    result = h.run("wake_time_reached")
+    assert result.outcome == "step_cap"
+    assert result.seen_watermark[0] == before[0]
+
+
+def _report_and_wait_for_the_manager(h):
+    driver, manager = h.pid("driver"), h.pid("Branch Manager")
+    h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
+    h.run()
+    h.reply("driver", "Nobody answered, nothing more I can do.")
+    number = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(
+        calls(
+            (
+                "record_fact",
+                {"text": "No step left", "message": number, "quote": "nothing more I can do"},
+            ),
+            (
+                "report_plan",
+                {
+                    "what_happened": "Nobody answered; the driver has no step left.",
+                    "plan": "A branch-arranged attempt once the customer is reached.",
+                    "decision_needed": "Approve the attempt.",
+                    "facts": ["F1"],
+                },
+            ),
+            ("wake_me", {"why": "the plan waits for the manager", "on_reply_from": manager}),
+        )
+    )
+    h.run("reply_from_parcel_holder")
+    return driver, manager
+
+
+def test_a_decision_ends_the_wait_for_the_manager(h):
+    """Owner, 2026-12-04 (play B): after the manager approved, the only timer still said the plan
+    waited for their decision. The case file shows it ended; the wake replaces it."""
+    _report_and_wait_for_the_manager(h)
+    (timer,) = [t for t in h.file().timers if t.kind == "timeline_check"]
+    assert timer.waits_for == "the plan waits for the manager" and timer.ended is None
+    h.reply("branch_manager", "Approved.")
+    decision = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    assert h.file().timers[-1].ended is None  # a reply alone is not a decision
+    h.model.queue(
+        calls(
+            (
+                "record_decision",
+                {"plan": 1, "message": decision, "quote": "Approved", "decision": "approved"},
+            )
+        ),
+        ModelTurn(),
+        ModelTurn(),
+    )
+    assert h.run("reply_from_branch_manager").outcome == "no_action"
+    timers = [t for t in h.file().timers if t.kind == "timeline_check"]
+    assert len(timers) == 1 and timers[0].ended is None
+    assert timers[0].waits_for.startswith("check: earlier wait ended (the manager decided")
+    assert h.trace("timer_ended")[-1]["purpose"] == "decision"
+
+
+def test_a_later_manager_instruction_amends_an_approved_plan_without_a_new_report(h):
+    """Owner, 2026-12-04 (decision B2, play B): the manager approved, then gave a new number.
+    WASEL tried to report again to get approval for the manager's own number. The instruction
+    amends the approved plan, saved as changed; a second report is refused while it stands."""
+    _report_and_wait_for_the_manager(h)
+    h.reply("branch_manager", "approved")
+    approved = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(
+        calls(
+            (
+                "record_decision",
+                {"plan": 1, "message": approved, "quote": "approved", "decision": "approved"},
+            ),
+            WAIT,
+        )
+    )
+    h.run("reply_from_branch_manager")
+    h.reply("branch_manager", "oh i just got a new number for the customer 70111000")
+    number = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(
+        calls(
+            (
+                "record_fact",
+                {"text": "Manager gave a number", "message": number, "quote": "70111000"},
+            ),
+            (
+                "report_plan",
+                {
+                    "what_happened": "The manager gave a new number.",
+                    "plan": "Approve using the new number.",
+                    "decision_needed": "Approve the number.",
+                    "facts": ["F2"],
+                },
+            ),
+            (
+                "record_decision",
+                {"plan": 1, "message": approved, "quote": "approved", "decision": "changed"},
+            ),
+            (
+                "record_decision",
+                {
+                    "plan": 1,
+                    "message": number,
+                    "quote": "new number for the customer 70111000",
+                    "decision": "changed",
+                    "change": "Use the number 70111000.",
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run("reply_from_branch_manager")
+    contents = [m["content"] for m in h.results()]
+    assert "plan_in_force" in contents[1]
+    assert "plan_decided" in contents[2]  # the approval itself cannot be saved again
+    assert '"changed"' in contents[3]
+    plan = h.file().plans[-1]
+    assert len(h.file().plans) == 1 and plan.state == "changed"
+    assert "70111000" in plan.decision_words
+
+
+def test_a_decided_plan_is_reported_again_once_the_record_shows_it_failed(h):
+    _report_and_wait_for_the_manager(h)
+    h.reply("branch_manager", "approved")
+    approved = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(
+        calls(
+            (
+                "record_decision",
+                {"plan": 1, "message": approved, "quote": "approved", "decision": "approved"},
+            ),
+            WAIT,
+        )
+    )
+    h.run("reply_from_branch_manager")
+    current = asyncio.run(h.history()).current_step
+    h.company.coordination.add_step(h.number, "Delayed", holder=current.holder, detail="Again.")
+    h.model.queue(
+        calls(
+            (
+                "report_plan",
+                {
+                    "what_happened": "The approved attempt failed again.",
+                    "plan": "Return the parcel to the branch for a branch-arranged attempt.",
+                    "decision_needed": "Approve the next attempt.",
+                    "facts": ["F1"],
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run("order_changed")
+    assert '"plan": 2' in h.results()[0]["content"]
+
+
+def test_a_reply_ends_the_wait_for_it_and_a_new_delay_ends_a_promise_check(h):
+    driver = h.pid("driver")
+    h.model.queue(
+        calls(
+            ("send_message", {"to": driver, **ASK}),
+            ("wake_me", {"why": "the driver's account", "on_reply_from": driver}),
+        )
+    )
+    h.run()
+    h.reply("driver", "I will go back after 5.")
+    number = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    (timer,) = [t for t in h.file().timers if t.kind == "timeline_check"]
+    assert timer.ended and timer.ended.endswith("replied")
+    h.model.queue(
+        calls(
+            (
+                "watch_promise",
+                {
+                    "person": driver,
+                    "step": "go back after 5",
+                    "message": number,
+                    "quote": "go back after 5",
+                    "by": {"kind": "after", "clock": "17:00"},
+                },
+            ),
+        ),
+        ModelTurn(),
+        ModelTurn(),
+    )
+    h.run("reply_from_parcel_holder")
+    timers = {t.waits_for: t for t in h.file().timers if t.kind == "timeline_check"}
+    assert "go back after 5" in timers and all(t.ended is None for t in timers.values())
+    current = asyncio.run(h.history()).current_step
+    h.company.coordination.add_step(h.number, "Delayed", holder=current.holder, detail="Again.")
+    promise = next(t for t in h.file().timers if t.waits_for == "go back after 5")
+    assert promise.ended and "Delayed" in promise.ended
+
+
 def test_news_during_a_step_holds_its_message_and_the_agent_decides_again(h):
     driver = h.pid("driver")
     h.model.queue(calls(("send_message", {"to": driver, **ASK}), WAIT))
@@ -602,6 +819,9 @@ def test_manager_reply_must_settle_the_current_plan(h, scenario, refused):
         earlier_yes = h.reply("branch_manager", quote)
         h.model.queue(calls(decision(1, earlier_yes, quote), WAIT))
         h.run("reply_from_branch_manager")
+        # Owner, 2026-12-04 (rule R4): a second report follows a failed decided step.
+        current = asyncio.run(h.history()).current_step
+        h.company.coordination.add_step(h.number, "Delayed", holder=current.holder, detail="Again.")
         plan, instruction = 2, "Deliver Saturday at 18:00."
         new_report = report(instruction, "Do you approve Saturday?")
         if scenario == "reused_yes":
@@ -1198,3 +1418,169 @@ def test_branch_staff_are_reachable_while_a_driver_holds_the_parcel(h):
     staff = h.policy.branch_staff_for(current.branch_id)
     assert staff is not None
     assert "branch staff" in {p.role for p in h.file().people}
+
+
+# Owner, 2026-12-04: action rules R3/R4 with decisions B1, B4 and B5. A delay is blocked when the
+# driver and the merchant gave nothing usable since the latest record step; nothing usable is a
+# brush-off, "idk", cursing or no step, or silence past a reminder, not only silence.
+
+
+def _delayed(tmp_path):
+    h = Harness(tmp_path / "blocked", trigger="delay")
+    current = asyncio.run(h.history()).current_step
+    h.company.coordination.add_step(h.number, "Delayed", holder=current.holder, detail="No answer.")
+    return h
+
+
+def _ask_both(h):
+    driver, merchant = h.pid("driver"), h.pid("merchant")
+    h.model.queue(
+        calls(
+            ("send_message", {"to": driver, **ASK, "about": "what happened"}),
+            (
+                "send_message",
+                {
+                    "to": merchant,
+                    "purpose": "ask",
+                    "expects": "fact",
+                    "text": "Has the customer told you when they can receive it?",
+                    "about": "when the customer can receive",
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run()
+    return driver, merchant
+
+
+def _from(h, role, text):
+    from wasel_core.domain.messaging import MessageRecipient
+
+    pid = h.pid(role)
+    thread = h.store.find_thread(MessageRecipient(channel="whatsapp", recipient_reference=pid))
+    message, _ = h.store.record_inbound(
+        thread.thread_id, text, dedupe_key=str(uuid4()), at=h.company.state.now()
+    )
+    h.store.attach_inbound(tool.MERCHANT, h.case.case_id, message.message_id)
+
+
+def _save(h, role, text, quote, **flags):
+    _from(h, role, text)
+    number = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(
+        calls(("record_fact", {"text": text, "message": number, "quote": quote, **flags}), WAIT)
+    )
+    h.run("reply")
+    return number
+
+
+@pytest.mark.parametrize(
+    ("merchant_text", "flags"),
+    [
+        ("ma khassak", {"no_help": True}),
+        ("idk", {"known": False}),
+        ("leave me alone, damn it", {"no_help": True}),
+    ],
+)
+def test_a_delay_with_nothing_usable_from_driver_and_merchant_is_blocked(
+    tmp_path, merchant_text, flags
+):
+    h = _delayed(tmp_path)
+    driver, merchant = _ask_both(h)
+    _save(h, "driver", "nothing in my power for now", "nothing in my power", no_help=True)
+    assert h.file().blocked is None  # the merchant may still help
+    _save(h, "merchant", merchant_text, merchant_text, **flags)
+    blocked = h.file().blocked
+    assert blocked and "report one plan now" in blocked
+    h.model.queue(
+        calls(
+            (
+                "send_message",
+                {"to": driver, **ASK, "text": "Has the customer answered you since?"},
+            ),
+            WAIT,
+            (
+                "report_plan",
+                {
+                    "what_happened": "No answer; nobody has a next step.",
+                    "plan": "A branch-arranged attempt once the customer is reached.",
+                    "decision_needed": "Approve the attempt.",
+                    "facts": ["F1", "F2"],
+                },
+            ),
+            ("wake_me", {"why": "the plan waits", "on_reply_from": h.pid("Branch Manager")}),
+        )
+    )
+    h.run("reply")
+    contents = [m["content"] for m in h.results()]
+    assert "blocked" in contents[0] and "blocked" in contents[1]
+    assert '"plan": 1' in contents[2] and "wake_at" in contents[3]
+    assert h.file().blocked is None  # the plan is now with the manager
+
+
+def test_a_merchant_silent_past_a_reminder_counts_as_nothing_usable(tmp_path):
+    h = _delayed(tmp_path)
+    _, merchant = _ask_both(h)
+    _save(h, "driver", "nothing in my power for now", "nothing in my power", no_help=True)
+    assert h.file().blocked is None
+    h.model.queue(
+        calls(
+            (
+                "send_message",
+                {
+                    "to": merchant,
+                    "purpose": "remind",
+                    "expects": "fact",
+                    "text": "Following up: when can the customer receive it?",
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run("wake_time_reached")
+    assert h.file().blocked
+
+
+def test_a_useful_reply_or_a_new_record_step_lifts_the_block(tmp_path):
+    h = _delayed(tmp_path)
+    _ask_both(h)
+    _save(h, "driver", "nothing in my power for now", "nothing in my power", no_help=True)
+    _save(h, "merchant", "ma khassak", "ma khassak", no_help=True)
+    assert h.file().blocked
+    _save(h, "merchant", "the customer is home after 6, try 70111000", "home after 6")
+    assert h.file().blocked is None
+    _save(h, "merchant", "ma khassak", "ma khassak", no_help=True)
+    assert h.file().blocked
+    current = asyncio.run(h.history()).current_step
+    h.company.coordination.add_step(h.number, "Delayed", holder=current.holder, detail="Again.")
+    assert h.file().blocked is None  # a new failure: ask about it first
+
+
+def test_a_step_that_waits_on_the_customer_gets_one_check_per_delay(tmp_path):
+    h = _delayed(tmp_path)
+    driver, _ = _ask_both(h)
+
+    def watch(number):
+        return (
+            "watch_promise",
+            {
+                "person": driver,
+                "step": "try tomorrow if the customer answers",
+                "message": number,
+                "quote": "if they answer",
+                "by": {"day": "tomorrow", "kind": "any_time"},
+                "depends_on_customer": True,
+            },
+        )
+
+    _from(h, "driver", "I pass by tomorrow, if they answer I can deliver")
+    first = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(calls(watch(first), WAIT))
+    h.run("reply")
+    assert '"check_at"' in h.results()[0]["content"]
+    _from(h, "driver", "same, if they answer I will try again")
+    second = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(calls(watch(second), WAIT))
+    h.run("reply")
+    assert "conditional_again" in h.results()[0]["content"]

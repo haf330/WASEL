@@ -157,6 +157,7 @@ class Actions:
             message_id=str(self._message(call.message).message_id),
             quote=call.quote,
             known=call.known,
+            no_help=call.no_help,
         )
         if call.replaces:
             self._trace("fact_replaced", fact=call.replaces, by=fact)
@@ -256,7 +257,7 @@ class Actions:
     async def record_decision(self, call: t.RecordDecision):
         proposal = self.store.case_proposals(self.case.merchant_id, self.case.case_id)[-1]
         message = self._message(call.message)
-        replaced = proposal.state == ProposalState.CHANGED
+        replaced = proposal.state in (ProposalState.CHANGED, ProposalState.APPROVED)
         decided = self.store.decide_proposal(
             self.case.merchant_id,
             proposal.proposal_id,
@@ -281,7 +282,7 @@ class Actions:
             worked = work_out(call.by, self.now, said_at=self._said_at(call.by))
             due = working_time(worked.deadline + CHECK_AFTER, self.timings)
         thread = self._thread(call.person)
-        self.store.schedule_deadline(
+        saved, _ = self.store.schedule_deadline(
             self.case.merchant_id,
             CaseDeadline(
                 case_id=self.case.case_id,
@@ -300,6 +301,8 @@ class Actions:
             quote=call.quote,
             after_step=self.history.current_step.sequence,
             due=due.isoformat(),
+            deadline=str(saved.deadline_id),
+            depends_on_customer=call.depends_on_customer,
         )
         return {"check_at": local(due)}
 
@@ -317,7 +320,7 @@ class Actions:
                 self.now + timedelta(hours=self.timings.reminder_hours), self.timings
             )
             when, why = local(due), f"no reply yet: {call.why}"
-        self.store.schedule_deadline(
+        saved, _ = self.store.schedule_deadline(
             self.case.merchant_id,
             CaseDeadline(
                 case_id=self.case.case_id,
@@ -329,8 +332,30 @@ class Actions:
             replace_pending=True,
         )
         result["wake_at"] = when
-        self._trace("wake_set", why=call.why, **{k: v for k, v in result.items() if v})
+        self._trace(
+            "wake_set",
+            why=call.why,
+            purpose=self._purpose(call),
+            deadline=str(saved.deadline_id),
+            **{k: v for k, v in result.items() if v},
+        )
         return result
+
+    def _purpose(self, call: t.WakeMe) -> str:
+        """What a wait is for (owner, 2026-12-04): the manager's decision on a waiting report, a
+        named person's reply, or a check at a time. Code ends each on its own event."""
+        if call.on_reply_from is None:
+            return "check"
+        person = next((p for p in self.file.people if p.id == call.on_reply_from), None)
+        plan = self.file.plans[-1] if self.file.plans else None
+        if (
+            person is not None
+            and person.role == "Branch Manager"
+            and plan is not None
+            and plan.state in ("proposed", "out_of_date")
+        ):
+            return "decision"
+        return "reply"
 
     async def hand_to_staff(self, call):
         # Traced so the scorecard can tell the agent's own hand-off (table rows 16 and 22) from
