@@ -14,6 +14,11 @@ On GitHub: Actions → Release → Run workflow, on `main`. Two boxes:
   full about USD 3). Without it, a release that needs them stops before any call and says why.
   Ticking it is the owner's yes for that run.
 - **Full**: play the sealed stories even when a cheaper path would do.
+- **New baseline** (owner, 2026-12-04): release whatever the gate's scores. The sealed stories
+  are still played, scored and saved, and a blocked gate is recorded (`"new_baseline": true` in
+  `release.json`, a line in the report) instead of stopping the release; its scores become the
+  bar for the next release. A gate that could not score, the browser and load tests and the
+  live health check still stop it.
 
 The release runs on the tip of `main` when started. It first requires the commit's **Stage 0
 checks** and **Security scan** workflows to have passed, and the commit to contain `production`
