@@ -123,7 +123,7 @@ color:#812e23;font-size:12.5px;line-height:1.4;overflow-wrap:anywhere}
 @media (pointer:coarse){.pg-go button,.pg-acts button,.pg-orders li button{min-height:44px}}
 /* What WASEL is doing (owner, 2026-12-04): the case agent's steps and problems, live, from the
    case page's trace. No message text. Newest at the bottom, like the chats beside it. */
-.pg-agent-card h2{display:flex;gap:8px;align-items:center}
+.pg-agent-card h2{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .pg-agent-state{margin-left:auto;padding:0 .55rem;border-radius:999px;font-size:11.5px;
 font-weight:800;letter-spacing:0;text-transform:none;line-height:1.4rem}
 .pg-agent-state:empty{display:none}
@@ -1384,16 +1384,22 @@ function journey(changed) {
 let agentKey = "", agentDrawn = null, agentCase = "";
 function renderAgent(c) {
   const list = $("pg-agent"), steps = (c && c.agent_steps) || [];
-  const key = JSON.stringify([c && c.id, steps]);
+  const key = JSON.stringify([c && c.id, steps, c && c.is_open, c && c.agent_working,
+    c && c.agent_waiting, c && c.next_check]);
   if (key === agentKey) return;
   agentKey = key;
   if ((c && c.id || "") !== agentCase) { agentCase = c && c.id || ""; agentDrawn = null; }
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
   list.textContent = "";
-  const state = $("pg-agent-state"), last = steps[steps.length - 1];
-  state.textContent = !c ? "" : last && last.tone === "live" ? "Working" : !c.is_open ? "Closed"
-    : "Idle";
-  state.className = "pg-agent-state" + (last && last.tone === "live" ? " live" : "");
+  // Working while any wake runs; between wakes, whom it waits for and its next check
+  // (Moustafa, 2026-12-04: it said "Idle" even mid-wake and while waiting on the driver).
+  const state = $("pg-agent-state"), working = !!(c && c.agent_working);
+  const waits = (c && c.agent_waiting || []).map(w => "the " + w.toLowerCase());
+  const next = c && c.next_check ? "next check " + short(c.next_check) : "";
+  state.textContent = !c ? "" : working ? "Working…" : !c.is_open ? "Closed"
+    : waits.length ? "Waiting for " + waits.join(" and ") + (next ? " · " + next : "")
+    : next ? "Waiting · " + next[0].toUpperCase() + next.slice(1) : "Nothing to do";
+  state.className = "pg-agent-state" + (working ? " live" : "");
   if (!c) list.append(node("li", "No case yet. When a delivery case opens, WASEL's steps show "
     + "here as it works.", "none"));
   const before = agentDrawn === null ? steps.length : agentDrawn;
@@ -1401,8 +1407,9 @@ function renderAgent(c) {
   for (const [i, s] of steps.entries()) {
     const li = node("li", "", (s.tone || "") + (i >= before ? " in" : ""));
     const at = node("time", short(s.at)); at.dateTime = s.at;
+    const detail = [s.detail, s.when ? short(s.when) : ""].filter(Boolean).join(" ");
     li.append(node("span", (s.tone === "bad" ? "Problem: " : "") + s.title, "t"), at,
-      node("span", s.detail || "", "d"));
+      node("span", detail, "d"));
     list.append(li);
   }
   if (atBottom || before !== steps.length) list.scrollTop = list.scrollHeight;

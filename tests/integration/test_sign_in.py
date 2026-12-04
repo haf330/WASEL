@@ -890,7 +890,11 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
         titles = [s["title"] for s in steps]
         assert titles[0] == "Case opened" and titles[-1] == "Case closed"
         assert "Wake started" in titles and steps[-1]["tone"] == "ok"
-        assert "Next check set · Reply" in titles and "Wake done · waiting" in titles
+        # The next check is said on "Wake done", not as its own row (Moustafa, 2026-12-04).
+        assert "Next check set · Reply" not in titles and "Wrote a note" not in titles
+        assert any(
+            s["title"] == "Wake done · waiting" and "next check" in s["detail"] for s in steps
+        )
         # The agent's refused close shows as a problem, in rule words, not as a message.
         assert any(s["tone"] == "bad" and s["title"].startswith("Blocked · ") for s in steps)
         assert not any(claim in s["title"] + s["detail"] for s in steps)

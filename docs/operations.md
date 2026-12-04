@@ -370,15 +370,25 @@ Fewer suggestions, a live agent timeline (owner, 2026-12-04). The suggested repl
 writes their own replies. Under Your move, **What WASEL is doing** is a short live timeline of
 the shop's newest case, read from the same saved trace as the case page
 (`case_views.agent_steps`, sent as `agent_steps` in the playground's live case; the newest 40).
-It lists the case agent's steps: case opened, each wake (marked **working…** while it runs),
-plan reports and manager updates, the manager's decision being recorded, promises watched,
-next checks set (and by whom), timers ended, notes written, handoffs and the close. Problems
-are red rows that start with "Problem:": a blocked action with the rule in words, a wake
-stopped at the step limit, a failed wake, a safety flag or a staff alarm. A draft the second
-reader stopped is left out here, and out of the Your move notice: the agent rewrites it, and the
-check working is not a problem (owner, 2026-12-04). The case page keeps those rows. It never shows message text, draft words or tool results. A
-chip says **Working**, **Idle** or **Closed**; **Full timeline** opens the case page. It
-updates with the page's two-second refresh, so steps appear while the agent works.
+It lists the case agent's steps: case opened, each wake, the messages it sent ("Asked the
+driver · Earlier delivery time", "Told ...", "Gave instructions to ..."; never the text), plan
+reports and manager updates, the manager's decision being recorded, promises watched, timers
+ended, handoffs and the close. Notes are left out, and each wake's next check is said on its
+**Wake done** row ("waiting for the driver · next check Dec 15, 08:00 AM"); the case page keeps
+the note and "Next check set" rows (Moustafa, 2026-12-04). Problems are red rows that start
+with "Problem:": a blocked action with the rule in words, a wake stopped at the step limit, a
+failed wake, a safety flag or a staff alarm. A rule that stopped an action the agent still did
+in the same wake (it retried with the right person, or had just sent that person a message) is
+an amber **Caught by a rule** row, not a problem. A draft the second reader stopped is left
+out here, and out of the Your move notice: the agent rewrites it, and the check working is not
+a problem (owner, 2026-12-04). The case page keeps those rows. People are named by who they
+are: one of the shop's cast (Shop owner, Driver, Branch manager, Branch staff) when the person
+is, else the stored role, so a parcel holder that is not the shop's driver (an office account,
+a warehouse) stays **Parcel holder** (display only; roles and routing are unchanged). Times
+use the page's one format. The status chip says **Working…** while any wake runs (not only
+when its first row is the newest), else **Waiting for the driver · next check ...**,
+**Waiting · Next check ...** or **Closed**; **Full timeline** opens the case page. It updates
+with the page's two-second refresh, so steps appear while the agent works.
 
 Each signed-in grader gets a shop clock that starts at 10:00 Beirut time and ticks as they
 play. Time controls move that shop's clock. Chapters in the same session share it. **Start

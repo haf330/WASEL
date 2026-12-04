@@ -477,6 +477,28 @@ def _local(value) -> str:
         return str(value or "")
 
 
+# Who a message went to, as the Playground's timeline says it (brief mode).
+SENT_WORDS = {"ask": "Asked", "inform": "Told", "instruct": "Gave instructions to"}
+
+
+def _wake_when(text, at) -> str | None:
+    """A wake time saved as "Tuesday 15 December, 08:00" (Beirut) as ISO, its year taken from the
+    event; None when the text is in another form."""
+    try:
+        found = datetime.strptime(str(text), "%A %d %B, %H:%M")
+    except ValueError:
+        return None
+    local = at.astimezone(BEIRUT)
+    when = found.replace(year=local.year, tzinfo=BEIRUT)
+    if (local - when).days > 180:  # set in late December for early January
+        when = when.replace(year=local.year + 1)
+    return when.isoformat()
+
+
+def _the(role) -> str:
+    return "the " + str(role).lower() if role else "someone"
+
+
 def agent_steps(
     trace,
     *,
@@ -486,17 +508,36 @@ def agent_steps(
     closure=None,
     reader=True,
     people=None,
+    brief=False,
+    sent_to=None,
+    reason_words=None,
 ):
     """The case agent's steps and problems, oldest first, from saved records only. Each row is
     {at, title, detail, tone}; tone is "bad" for a problem, "warn" for a handoff, "ok" for a
     close, "live" for a wake still running and "" otherwise. With `reader=False` a draft the
     second reader stopped is left out: the agent rewrites it, and the check working is not a
     problem (owner, 2026-12-04: "it would look bad for us"). The case page keeps every row.
-    `people` maps a person's id to their role words ("Driver"), so no internal id shows."""
-    rows = []
+    `people` maps a person's id to their role words ("Driver"), so no internal id shows.
 
-    def add(at, title, detail="", tone=""):
-        rows.append({"at": at, "title": title, "detail": _short(detail), "tone": tone})
+    `brief` is the Playground's reading (Moustafa, 2026-12-04): the messages the agent sent are
+    rows ("Asked the driver · <about>", never the text; `sent_to` maps a message id to role
+    words); a refusal in a wake that still did that action is "Caught by a rule" (warn), not a
+    problem; notes are left out and the next check is said on the "Wake done" row. A row may
+    carry `when` (ISO), a time the page writes in its own format after the detail.
+    `reason_words` maps a stored role in a wake reason ("parcel_holder") to the words for the
+    person it is ("Driver" only when known); display only, the reason itself is unchanged."""
+    rows = []
+    sent_to = sent_to or {}
+
+    def add(at, title, detail="", tone="", when=None):
+        row = {"at": at, "title": title, "detail": _short(detail), "tone": tone}
+        if when:
+            row["when"] = when
+        rows.append(row)
+
+    done = {(e.data.get("wake"), e.data.get("tool")) for e in trace if e.kind == "case_tool_done"}
+    last_said = None  # the latest message purpose, for the send it belongs to
+    next_check = {}  # wake -> (detail, when) of its last "wake_set", said on "Wake done"
 
     if opened_at is not None:
         add(opened_at, "Case opened", label(trigger or "opened"))
@@ -512,7 +553,10 @@ def agent_steps(
         if kind == "case_wake_started":
             settle()
             title = "Wake resumed" if data.get("resumed") else "Wake started"
-            add(at, title, label(data.get("reason") or "check"), "live")
+            reason = str(data.get("reason") or "check")
+            for role, says in (reason_words or {}).items():
+                reason = reason.replace(role, says.lower().replace(" ", "_"))
+            add(at, title, label(reason), "live")
             running[data.get("wake")] = rows[-1]
         elif kind == "wake_finished":
             started = running.pop(data.get("wake"), None)
@@ -523,14 +567,22 @@ def agent_steps(
                 continue
             title, tone = WAKE_ENDS.get(outcome, (f"Wake done · {label(outcome)}", ""))
             steps = data.get("steps")
-            add(at, title, f"{steps} step{'' if steps == 1 else 's'}" if steps else "", tone)
+            detail = f"{steps} step{'' if steps == 1 else 's'}" if steps else ""
+            check, when = next_check.pop(data.get("wake"), ("", None))
+            if check:
+                detail = f"{detail} · {check}" if detail else check
+            add(at, title, detail, tone, when)
         elif kind in ("case_tool_refused", "reader_rejected", "reader_failed"):
             name, tried = action_words(data.get("tool"))
             if kind == "case_tool_refused":
                 code = str(data.get("code", ""))
                 if not reader and code == "reader_rejected":
                     continue
-                add(at, f"Blocked · {name}", REFUSAL_CODES.get(code, label(code)), "bad")
+                rule = REFUSAL_CODES.get(code, label(code))
+                if brief and (data.get("wake"), data.get("tool")) in done:
+                    add(at, f"Caught by a rule · {name}", rule, "warn")
+                else:
+                    add(at, f"Blocked · {name}", rule, "bad")
             elif kind == "reader_rejected":
                 if not reader:
                     continue
@@ -550,23 +602,45 @@ def agent_steps(
             add(at, f"Reported plan {plan} to the manager" if plan else "Reported to the manager")
         elif kind == "manager_update":
             add(at, "Updated the manager", f"Plan {data.get('plan')}" if data.get("plan") else "")
+        elif kind == "message_purpose":
+            last_said = data
         elif kind == "case_tool_done" and data.get("tool") == "record_decision":
             add(at, "Recorded the manager's decision")
+        elif kind == "case_tool_done" and brief and data.get("tool") == "send_message":
+            said = last_said or {}
+            last_said = None
+            if '"failed"' in str(data.get("result") or ""):
+                continue
+            who = _the(sent_to.get(str(said.get("message_id"))))
+            verb = SENT_WORDS.get(str(said.get("purpose")), "Wrote to")
+            add(at, f"{verb} {who}", said.get("about") or "")
         elif kind == "decision_change":
             add(at, "Manager changed the plan")
         elif kind == "promise_watched":
             person = data.get("person") or "someone"
             who = (people or {}).get(person) or label(person)
-            add(at, f"Watching a promise · {who}", "check " + _local(data.get("due")))
+            if brief:
+                add(at, f"Watching a promise · {who}", "check", when=data.get("due"))
+            else:
+                add(at, f"Watching a promise · {who}", "check " + _local(data.get("due")))
         elif kind == "wake_set":
             purpose = label(data.get("purpose") or "check")
             by = " (set by code)" if data.get("by") == "code" else ""
             when = data.get("wake_at") or ""
+            if brief and data.get("wake"):
+                iso = _wake_when(when, at)
+                who = (people or {}).get(data.get("waiting_for"))
+                text = f"waiting for {_the(who)} · " if who else ""
+                next_check[data["wake"]] = (
+                    (f"{text}next check", iso) if iso else (f"{text}next check {when}", None)
+                )
+                continue
             add(at, f"Next check set · {purpose}{by}", f"at {when}" if when else "")
         elif kind == "timer_ended":
             add(at, f"Timer ended · {label(data.get('purpose') or 'check')}")
         elif kind == "note_written":
-            add(at, "Wrote a note")
+            if not brief:
+                add(at, "Wrote a note")
         elif kind == "handed_to_staff":
             add(at, "Handed to staff", data.get("reason", ""), "warn")
         elif kind == "safety_flag":

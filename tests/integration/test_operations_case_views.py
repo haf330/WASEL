@@ -532,6 +532,110 @@ def test_agent_steps_show_the_case_agents_steps_and_problems_without_message_tex
     assert "Watching a promise · Driver" in [s["title"] for s in promise]
 
 
+def test_the_playground_timeline_says_what_was_sent_and_quiets_rules_that_held():
+    """Moustafa, 2026-12-04 (his play on order #000009): the Playground shows messages sent (no
+    text), a rule that caught a retry as amber, no note rows, the next check on "Wake done",
+    the person's own words and times for the page to write in its one format."""
+    from wasel_core.domain.coordination import CaseTraceEvent
+    from wasel_runtime.case_views import agent_steps
+
+    case_id, start = uuid4(), datetime(2026, 12, 14, 17, 45, tzinfo=UTC)
+
+    def event(second, kind, **data):
+        return CaseTraceEvent(
+            case_id=case_id, kind=kind, data=data, recorded_at=start + timedelta(seconds=second)
+        )
+
+    secret = "What time before 6 pm tomorrow can you reach the office?"
+    driver = "synthetic:driver"
+    trace = [
+        event(0, "case_wake_started", wake="w", reason="reply_from_parcel_holder", resumed=False),
+        event(1, "reader_passed", wake="w", tool="send_message"),
+        event(
+            2,
+            "message_purpose",
+            wake="w",
+            message_id="m1",
+            purpose="ask",
+            expects="time",
+            about="Earlier delivery time",
+        ),  # fmt: skip
+        event(
+            3,
+            "case_tool_done",
+            wake="w",
+            tool="send_message",
+            result='{"message": 9, "state": "sent"}',
+        ),  # fmt: skip
+        event(4, "case_tool_refused", wake="w", tool="send_message", code="pace_unanswered"),
+        event(5, "case_tool_refused", wake="w", tool="close_case", code="close_step"),
+        event(6, "note_written", wake="w", text=secret),
+        event(
+            7,
+            "wake_set",
+            wake="w",
+            purpose="reply",
+            waiting_for=driver,
+            wake_at="Tuesday 15 December, 08:00",
+        ),  # fmt: skip
+        event(8, "wake_finished", wake="w", outcome="waiting", steps=4),
+        event(9, "promise_watched", person=driver, due="2026-12-15T18:00:00+00:00"),
+    ]
+    known = {"people": {driver: "Driver"}, "reason_words": {"parcel_holder": "Driver"}}
+    steps = agent_steps(trace, brief=True, reader=False, sent_to={"m1": "Driver"}, **known)
+    rows = [(s["title"], s["detail"], s["tone"], s.get("when")) for s in steps]
+    assert rows == [
+        ("Wake started", "Reply from driver", "", None),
+        ("Asked the driver", "Earlier delivery time", "", None),
+        ("Caught by a rule · Message",
+         "The person already has the allowed unanswered messages in a row.", "warn", None),
+        ("Blocked · Closing the case", rows[3][1], "bad", None),  # never done: still a problem
+        ("Wake done · waiting", "4 steps · waiting for the driver · next check", "",
+         "2026-12-15T08:00:00+02:00"),
+        ("Watching a promise · Driver", "check", "", "2026-12-15T18:00:00+00:00"),
+    ]  # fmt: skip
+    assert not any(secret in s["title"] + s["detail"] for s in steps)
+    # A parcel holder not known to be a driver keeps the stored role's words.
+    unknown = agent_steps(trace, brief=True, reader=False)
+    assert unknown[0]["detail"] == "Reply from parcel holder"
+    assert unknown[1]["title"] == "Asked someone"
+    # The case page keeps every row as before.
+    full = [s["title"] for s in agent_steps(trace, people={driver: "Driver"})]
+    assert "Wrote a note" in full and "Next check set · Reply" in full
+    assert "Blocked · Message" in full and "Asked the driver" not in full
+
+
+def test_playground_names_a_parcel_holder_a_driver_only_when_it_is_the_shops_driver():
+    """Moustafa, 2026-12-04: show the person's own role when known; a parcel holder who is not
+    the shop's driver (an office account, a warehouse) stays "Parcel holder". Display only."""
+    from wasel_runtime.playground import participant_words, waiting_words
+
+    people = {
+        "t1": ("parcel_holder", "synthetic:shop-driver"),
+        "t2": ("parcel_holder", "virtual-driver-b1"),
+        "t3": ("merchant", "shop-owner"),
+    }
+    store = SimpleNamespace(
+        participants=lambda merchant, case: [
+            SimpleNamespace(thread_id=t, role=r) for t, (r, _) in people.items()
+        ],
+        load_thread=lambda t: SimpleNamespace(
+            recipient=SimpleNamespace(recipient_reference=people[t][1])
+        ),
+    )
+    shop = SimpleNamespace(merchant_id="m")
+    cast = [("Shop owner", "shop-owner"), ("Driver", "synthetic:shop-driver")]
+    words = participant_words(store, shop, SimpleNamespace(case_id="c"), cast)
+    assert words["threads"] == {"t1": "Driver", "t2": "Parcel holder", "t3": "Shop owner"}
+    assert words["reasons"] == {"merchant": "Shop owner"}  # two different parcel holders
+    assert waiting_words(["Parcel holder · virtual-driver-b1", "Merchant"], words) == [
+        "Parcel holder",
+        "Shop owner",
+    ]
+    alone = participant_words(store, shop, SimpleNamespace(case_id="c"), [("Driver", None)])
+    assert alone["threads"]["t1"] == "Parcel holder"  # no known driver: never assumed
+
+
 def test_the_case_page_carries_its_tour(saved):
     """Owner, 2026-12-04: the case page has a short tour; every part it lights is on the page."""
     import json

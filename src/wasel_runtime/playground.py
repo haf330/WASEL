@@ -597,11 +597,56 @@ def _map_case_roles(names: list[str]) -> list[str]:
     return mapped
 
 
+def participant_words(store, shop: Shop, case, cast) -> dict:
+    """Display words for the case's people (Moustafa, 2026-12-04): the shop's cast role when the
+    person is one of the shop's own (its driver is "Driver"), else the stored role, so a parcel
+    holder who is not the shop's driver (an office account, a warehouse) stays "Parcel holder".
+    Display only: roles, routing and saved records are unchanged. Returns `threads` (thread id ->
+    words), `people` (recipient reference -> words) and `reasons` (stored role -> words, for a
+    role one known person holds)."""
+    known = {sender: role for role, sender in cast if sender}
+    threads, people_words, by_role = {}, {}, {}
+    for p in store.participants(shop.merchant_id, case.case_id):
+        reference = store.load_thread(p.thread_id).recipient.recipient_reference
+        role = str(p.role.value if hasattr(p.role, "value") else p.role)
+        said = known.get(reference) or PARTICIPANT_WORDS.get(role, label_words(role))
+        threads[str(p.thread_id)] = people_words[reference] = said
+        by_role.setdefault(role, set()).add(said)
+    reasons = {role: next(iter(found)) for role, found in by_role.items() if len(found) == 1}
+    return {"threads": threads, "people": people_words, "reasons": reasons}
+
+
+def waiting_words(names: list[str], words: dict) -> list[str]:
+    """The case summary's "waiting" names ("Parcel holder", or "Parcel holder · <reference>"
+    when two share a role) in `participant_words` words, each once."""
+    found = []
+    for name in names:
+        head, _, reference = name.partition(" · ")
+        role = head.lower().replace(" ", "_")
+        said = (
+            words["people"].get(reference)
+            or words["reasons"].get(role)
+            or PARTICIPANT_WORDS.get(role, head)
+        )
+        if said not in found:
+            found.append(said)
+    return found
+
+
+def label_words(role: str) -> str:
+    return role.replace("_", " ").capitalize()
+
+
+# A stored role's words when the person is not one of the shop's cast: never "Driver".
+PARTICIPANT_WORDS = ROLE_WORDS | {"parcel_holder": "Parcel holder"}
+
+
 STEPS_SHOWN = 40  # the newest agent steps sent to the Playground each poll
 
 
 def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | None:
     """Read-only summary of the shop's newest open case (or latest closed case in this session)."""
+    from wasel_core.domain.coordination import InboundMessage
     from wasel_core.memory.coordination import SQLiteCoordinationStore
     from wasel_runtime.case_views import agent_steps, case_views
 
@@ -640,6 +685,12 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
     proposals = store.case_proposals(shop.merchant_id, UUID(case_id))
     # The live agent timeline beside the chats (owner, 2026-12-04): the case page's trace source.
     case = store.load_case(shop.merchant_id, UUID(case_id))
+    words = participant_words(store, shop, case, people(chat, shop, sim_since))
+    sent_to = {
+        str(m.message_id): words["threads"].get(str(m.thread_id))
+        for m in store.case_messages(shop.merchant_id, case.case_id)
+        if not isinstance(m, InboundMessage)
+    }
     steps = agent_steps(
         store.case_trace(shop.merchant_id, case.case_id),
         opened_at=case.opened_at,
@@ -647,12 +698,10 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         closed_at=case.closed_at,
         closure=case.closure_reason,
         reader=False,  # a stopped draft the agent rewrote is not shown as a problem here
-        people={
-            store.load_thread(p.thread_id).recipient.recipient_reference: ROLE_WORDS.get(
-                str(p.role), "Someone"
-            )
-            for p in store.participants(shop.merchant_id, case.case_id)
-        },
+        brief=True,  # messages sent, rules that caught a retry, no notes (Moustafa, 2026-12-04)
+        sent_to=sent_to,
+        people=words["people"],
+        reason_words=words["reasons"],
     )
     last_state = None
     if proposals:
@@ -710,6 +759,8 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         "kind": summary["kind"],
         "stage": summary["stage"],
         "waiting": _map_case_roles(summary.get("waiting") or []),
+        # The panel's "Waiting for ..." in the people's own words (not the chat columns').
+        "agent_waiting": waiting_words(summary.get("waiting") or [], words),
         "step_owners": _map_case_roles(summary.get("step_owners") or []),
         "has_pending_proposal": last_state == "pending",
         # The saved proposal's own words, for the playground's manager cue.
@@ -732,6 +783,8 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         "outcome": outcome or None,
         "order_inspection": summary.get("order_inspection"),
         "agent_steps": steps[-STEPS_SHOWN:],
+        # A wake still running anywhere in the case, not only on the newest row.
+        "agent_working": any(step["tone"] == "live" for step in steps),
         "agent_steps_total": len(steps),
         "company_status": company_status,
         "company_reason": company_reason,
