@@ -373,9 +373,10 @@ the shop's newest case, read from the same saved trace as the case page
 It lists the case agent's steps: case opened, each wake (marked **working…** while it runs),
 plan reports and manager updates, the manager's decision being recorded, promises watched,
 next checks set (and by whom), timers ended, notes written, handoffs and the close. Problems
-are red rows that start with "Problem:": a blocked action with the rule in words, a draft the
-second reader stopped (its problem kind only), a wake stopped at the step limit, a failed wake,
-a safety flag or a staff alarm. It never shows message text, draft words or tool results. A
+are red rows that start with "Problem:": a blocked action with the rule in words, a wake
+stopped at the step limit, a failed wake, a safety flag or a staff alarm. A draft the second
+reader stopped is left out here, and out of the Your move notice: the agent rewrites it, and the
+check working is not a problem (owner, 2026-12-04). The case page keeps those rows. It never shows message text, draft words or tool results. A
 chip says **Working**, **Idle** or **Closed**; **Full timeline** opens the case page. It
 updates with the page's two-second refresh, so steps appear while the agent works.
 
