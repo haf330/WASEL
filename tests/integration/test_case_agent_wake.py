@@ -12,7 +12,13 @@ import investigation_support as tool
 import pytest
 
 from wasel_core.adapters.recording_messaging import RecordingMessagingAdapter
-from wasel_core.coordination.case_agent.wake import MAX_STEPS, CaseWake, ModelTurn, ToolCall
+from wasel_core.coordination.case_agent.wake import (
+    FREE_REPEAT_STEPS,
+    MAX_STEPS,
+    CaseWake,
+    ModelTurn,
+    ToolCall,
+)
 from wasel_core.coordination.case_file import build_case_file
 from wasel_core.coordination.messages import CaseMessenger
 from wasel_core.domain.accounts import AccountContextRequest
@@ -392,7 +398,7 @@ def test_no_tool_is_asked_once_then_the_wake_ends(h):
 
 
 def test_the_step_limit_ends_the_wake_and_twice_hands_it_to_staff(h):
-    h.model.queue(*[calls(("read_order", {}))] * 2 * MAX_STEPS)
+    h.model.queue(*[calls(("read_order", {}))] * 2 * (MAX_STEPS + FREE_REPEAT_STEPS))
     assert h.run().outcome == "step_cap"
     assert h.run().outcome == "staff"
     assert (
@@ -404,13 +410,37 @@ def test_the_step_limit_ends_the_wake_and_twice_hands_it_to_staff(h):
 def test_the_last_step_only_settles_the_case(h):
     """Owner, 2026-12-04 (play B): the last step of a wake may only note, wait, watch, close or
     hand over, so a wake that used its steps still sets its next look."""
-    h.model.queue(*[calls(("read_order", {}))] * (MAX_STEPS - 1))
+    h.model.queue(*[calls(("read_order", {}))] * (MAX_STEPS - 1 + FREE_REPEAT_STEPS))
     h.model.queue(calls(("read_order", {}), WAIT))
     result = h.run()
     assert result.outcome == "waiting"
     assert "last step" in h.model.seen[-1][-1]["content"]
     contents = [m["content"] for m in h.results()]
     assert "last_step" in contents[-2] and "wake_at" in contents[-1]
+
+
+def test_a_repeated_read_with_nothing_new_says_so_and_costs_no_step(h):
+    """Owner, 2026-12-04 (play B: about 8 of 12 steps re-read an unchanged record)."""
+    h.model.queue(calls(("send_message", {"to": h.pid("driver"), **ASK}), WAIT))
+    h.run()
+
+    def driver_writes(messages):
+        h.reply("driver", "They answered, I am going there now.")
+        return calls(("read_order", {}))
+
+    h.model.queue(
+        calls(("read_order", {}), ("read_earlier_cases", {})),
+        calls(("read_order", {})),
+        driver_writes,
+        calls(("read_order", {})),
+        calls(("read_order", {}), WAIT),
+    )
+    result = h.run("wake_time_reached")
+    contents = [m["content"] for m in h.results()]
+    assert '"steps"' in contents[0] and "unchanged" in contents[2]
+    assert '"steps"' in contents[3]  # news came in: the read is real again
+    assert "unchanged" in contents[4] and "unchanged" in contents[5]
+    assert result.outcome == "waiting" and result.steps == 3
 
 
 def test_news_seen_by_a_capped_wake_wakes_the_case_again(h):
@@ -425,7 +455,7 @@ def test_news_seen_by_a_capped_wake_wakes_the_case_again(h):
         h.reply("driver", "They answered, I am going there now to deliver.")
         return calls(("read_order", {}))
 
-    h.model.queue(driver_writes, *[calls(("read_order", {}))] * (MAX_STEPS - 1))
+    h.model.queue(driver_writes, *[calls(("read_order", {}))] * (MAX_STEPS - 1 + FREE_REPEAT_STEPS))
     result = h.run("wake_time_reached")
     assert result.outcome == "step_cap"
     assert result.seen_watermark[0] == before[0]

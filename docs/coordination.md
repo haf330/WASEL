@@ -527,6 +527,9 @@ the branch on a driver's step (so a silent driver's branch can be asked where th
   replay ran out); two capped wakes in a row flag the case for staff. Since 2026-12-04 the last
   step may only note, wait, watch, close or hand over (`last_step`), and a capped wake leaves
   any news it saw unhandled, so that news wakes the case again.
+- A read repeated in one wake with nothing new since it was made (no message, no company step)
+  returns "unchanged", and a step of only such reads does not count, at most 3 times a wake
+  (2026-12-04).
 - Timers (2026-12-04): each `wake_me` is traced with what it waits for (`reply`, the manager's
   `decision`, or a `check`), each `watch_promise` with its deadline. The case file shows each
   pending timer's `waits_for` and, once that is over, `ended` (that person replied, the manager

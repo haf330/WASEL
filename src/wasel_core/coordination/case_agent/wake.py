@@ -5,7 +5,8 @@ that may make several tool calls; code checks each (`gates`) and carries it out 
 
 - **Steps**: at most 12 a wake; the last one may only note, wait, watch, close or hand over.
   At the cap the wake ends and saves, leaving news it saw unhandled; two capped wakes in a row
-  hand the case to staff.
+  hand the case to staff. A read repeated with nothing new says "unchanged"; a step of only
+  such reads is free, up to 3 a wake.
 - **Timers** (owner, 2026-12-04): each waits for something; a wait whose purpose ended before
   this wake becomes a plain check at the end, and a case is never left without one.
 - **Refusals**: the reason goes back to the agent; 3 in a row hand the case to staff. The second
@@ -69,6 +70,13 @@ NEWS_PER_WAKE = 3
 ENDS = ("close_case", "hand_to_staff")
 # Owner, 2026-12-04 (action rules, play B): the last step of a wake settles the case. It may
 # only note, wait, watch, close or hand over, so a wake never ends without a live next look.
+# Owner, 2026-12-04 (play B: about 8 of 12 steps re-read an unchanged record): a read repeated
+# with nothing new since it was made in this wake says so, and a step of only such reads is
+# free, up to this many times a wake.
+FREE_REPEAT_STEPS = 3
+UNCHANGED = (
+    "Nothing has changed since you read this earlier in this wake; use what it returned then."
+)
 SETTLE = ("write_note", "wake_me", "watch_promise", "close_case", "hand_to_staff")
 LAST_STEP = (
     "This is your last step in this wake. Settle the case now: write your note and set what you "
@@ -306,7 +314,8 @@ class CaseWake:
             )
         self._rejected: dict[str, int] = {}  # second-reader rejections per person, this wake
         seen = self._seen(case, history)
-        refusals = news = steps = 0
+        refusals = news = steps = free = 0
+        reads: dict[str, tuple] = {}  # a read's tool and arguments -> what was seen when made
         nudged = False
         outcome = None
         while steps < MAX_STEPS and outcome is None:
@@ -382,8 +391,24 @@ class CaseWake:
                 read_details=self.read_details,
                 timings=getattr(self.policy, "coordination_timings", None),
             )
+            repeats = 0
             for call in turn.calls:
+                key = None
+                if call.name in t.READS and not last:
+                    key = f"{call.name}:{json.dumps(call.arguments, sort_keys=True, default=str)}"
+                    if reads.get(key) == seen:
+                        repeats += 1
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "id": call.id,
+                                "content": result_text({"unchanged": UNCHANGED}),
+                            }
+                        )
+                        continue
                 result = await self._one(case, wake_id, call, gates, actions, held=fresh, last=last)
+                if key is not None and not result.get("refused") and not result.get("error"):
+                    reads[key] = seen
                 if result.get("reader_failed"):
                     # A message nobody could check is held: the wake fails and is resumed.
                     return WakeResult(
@@ -427,6 +452,9 @@ class CaseWake:
                 actions.history = history
                 if outcome:
                     break
+            if repeats == len(turn.calls) and free < FREE_REPEAT_STEPS and outcome is None:
+                free += 1
+                steps -= 1
             if fresh and outcome is None:
                 messages.append(
                     {
