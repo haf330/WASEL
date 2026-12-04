@@ -2,9 +2,11 @@ name: Security scan
 
 # Every push (owner, 2026-12-03): known vulnerabilities in the locked dependencies, and secrets
 # committed anywhere in the history. The release workflow requires this to pass on its commit.
+# Owner, 2026-12-04: pull requests and hand starts only (Actions minutes ran out on
+# every push). Start one by hand on a commit before a release.
 on:
-  push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

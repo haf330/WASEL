@@ -177,8 +177,10 @@ records a later tuned agent, with its own release-gate results in
 
 ## Inspect the engineering evidence
 
-1. **What runs on every push?** Open [GitHub Actions](https://github.com/haf330/WASEL/actions)
-   and find the run for the submitted commit. The [checks workflow](.github/workflows/checks.yml)
+1. **What runs before a change ships?** Open [GitHub Actions](https://github.com/haf330/WASEL/actions)
+   and find the run for the submitted commit. The checks run on pull requests and when started
+   by hand (no longer on every push, 2026-12-04); a release needs both to have passed on its
+   commit. The [checks workflow](.github/workflows/checks.yml)
    runs lint, formatting checks, the offline suite, documentation examples and container checks.
    The [security workflow](.github/workflows/security.yml) scans dependencies and Git history.
 2. **What did CI catch?** Container CI surfaced a race in which concurrent attempts to send

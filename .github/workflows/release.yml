@@ -69,9 +69,9 @@ jobs:
         run: |
           for workflow in checks.yml security.yml; do
             result=$(gh run list -R "$GITHUB_REPOSITORY" --workflow "$workflow" --commit "$GITHUB_SHA" \
-              --event push --status completed --limit 1 --json conclusion -q '.[0].conclusion')
+              --status completed --limit 1 --json conclusion -q '.[0].conclusion')
             if [ "$result" != "success" ]; then
-              echo "::error::$workflow has not passed on $GITHUB_SHA (latest: ${result:-not finished}). Wait for it, then start the release again."
+              echo "::error::$workflow has not passed on $GITHUB_SHA (latest: ${result:-not run}). Start it by hand on main, wait for it, then start the release again."
               exit 1
             fi
           done

@@ -1,7 +1,7 @@
 # Release tests
 
 Browser and load tests run against the built runtime image. GitHub runs them for relevant
-pushes to main and pull requests targeting main. Start **Browser and load checks** from the
+pull requests targeting main (not on pushes, owner 2026-12-04). Start **Browser and load checks** from the
 Actions tab for a manual run. Release calls the same workflow and requires it to pass
 before deployment. The container receives only synthetic keys, and
 `simulated_serve.py` keeps every model call inside the process.

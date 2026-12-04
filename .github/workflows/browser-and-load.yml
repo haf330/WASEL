@@ -3,18 +3,6 @@ name: Browser and load checks
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/browser-and-load.yml'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - 'src/**'
-      - 'deploy/**'
-      - 'examples/**'
-      - 'release/**'
   pull_request:
     branches: [main]
     paths:

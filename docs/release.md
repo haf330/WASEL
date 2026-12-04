@@ -122,8 +122,13 @@ uv run python -m wasel_runtime.evaluation.release chart release.json [--previous
 
 ## Browser, load and security tests
 
+Owner, 2026-12-04: GitHub Actions minutes ran out, so the offline checks and the security scan
+no longer run on every push, only on pull requests and when started by hand. Before a release,
+start **Stage 0 checks** and **Security scan** by hand on the commit; the release requires both
+to have passed on it.
+
 The browser and load checks run against the built runtime image using simulated models.
-They run on every release, and on main pushes and pull requests targeting main that change
+They run on every release, and on pull requests targeting main that change
 application code, runtime configuration, container build inputs or the release test harness.
 To run them manually, open
 **Actions → Browser and load checks → Run workflow** on `main`. The standalone run saves
@@ -136,7 +141,7 @@ See [local test instructions](../release/README.md).
   fallback and session isolation. Both runs fail on page script errors.
 - Load: health, sign-in page, operations, playground and the incoming-message webhook, 40 of each
   at concurrency 10; every answer as expected and each kind's p95 under 2 seconds.
-- Security scan (`.github/workflows/security.yml`, every push): `pip-audit` on the locked runtime
+- Security scan (`.github/workflows/security.yml`, pull requests and hand starts): `pip-audit` on the locked runtime
   dependencies and `gitleaks` over the whole history (`.gitleaks.toml` allows only the tests'
   invented values).
 

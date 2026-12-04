@@ -1,8 +1,10 @@
 name: Stage 0 checks
 
+# Owner, 2026-12-04: pull requests and hand starts only (Actions minutes ran out on
+# every push). Start one by hand on a commit before a release.
 on:
-  push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
