@@ -234,46 +234,9 @@ jobs:
 
   browser-and-load:
     needs: prepare
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
-        with:
-          version: '0.11.24'
-          enable-cache: false
-      - name: Build the runtime image
-        run: docker build -t wasel:runtime .
-      - name: Start it with simulated models (no model key; nothing can be paid)
-        run: |
-          staff="$(openssl rand -hex 16)"; channel="$(openssl rand -hex 16)"
-          echo "::add-mask::$staff"; echo "::add-mask::$channel"
-          { echo "STAFF_PASSWORD=$staff"; echo "CHANNEL_SECRET=$channel"; } >> "$GITHUB_ENV"
-          STAFF_PASSWORD="$staff" CHANNEL_SECRET="$channel" WASEL_COMMIT="$GITHUB_SHA" release/start.sh wasel:runtime 18790
-      - name: Browser tests (Playwright)
-        env:
-          BASE_URL: http://127.0.0.1:18790
-        run: |
-          uv run --no-project --with playwright==1.65.3 playwright install --with-deps --only-shell chromium
-          uv run --no-project --with playwright==1.65.3 python release/browser_test.py --screenshots shots
-      - name: Load test
-        env:
-          BASE_URL: http://127.0.0.1:18790
-        run: uv run --no-project --with httpx python release/load_test.py
-      - name: Container log on failure
-        if: failure()
-        run: docker logs --tail 200 wasel-release-test || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: browser-screenshots
-          path: shots/
-          if-no-files-found: ignore
-          retention-days: 14
+    uses: ./.github/workflows/browser-and-load.yml
 
   deploy-and-publish:
     needs: [prepare, gate, browser-and-load]
