@@ -607,6 +607,7 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         trigger=case.trigger,
         closed_at=case.closed_at,
         closure=case.closure_reason,
+        reader=False,  # a stopped draft the agent rewrote is not shown as a problem here
     )
     last_state = None
     if proposals:
@@ -643,6 +644,8 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
     open_reasons = checks.get("open_reasons") or []
     page = f"/operations/cases/{summary['id']}"
     blocked = summary.get("blocked")
+    if blocked and blocked.get("kind") == "reader_rejected":
+        blocked = None  # the case page shows it; the Playground keeps quiet (owner, 2026-12-04)
     if blocked:
         blocked = {
             "title": blocked["title"],

@@ -522,6 +522,10 @@ def test_agent_steps_show_the_case_agents_steps_and_problems_without_message_tex
     assert steps[-1]["tone"] == "live"  # the second is still running
     assert not any(secret in s["title"] + s["detail"] for s in steps)
     assert steps[5]["detail"] == "check 04 Dec 18:00"
+    # The Playground leaves out drafts the second reader stopped (owner, 2026-12-04).
+    quiet = [s["title"] for s in agent_steps(trace, opened_at=start, reader=False)]
+    assert "Draft stopped by the second reader · Message" not in quiet
+    assert "Blocked · Closing the case" in quiet
 
 
 def test_the_case_page_carries_its_tour(saved):

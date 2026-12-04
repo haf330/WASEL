@@ -446,6 +446,7 @@ def _blocked(case, trace, marks, anchors) -> dict | None:
         "detail": detail,
         "at": row[0],
         "anchor": anchors[id(row)],
+        "kind": event.kind,
     }
 
 
@@ -475,10 +476,12 @@ def _local(value) -> str:
         return str(value or "")
 
 
-def agent_steps(trace, *, opened_at=None, trigger=None, closed_at=None, closure=None):
+def agent_steps(trace, *, opened_at=None, trigger=None, closed_at=None, closure=None, reader=True):
     """The case agent's steps and problems, oldest first, from saved records only. Each row is
     {at, title, detail, tone}; tone is "bad" for a problem, "warn" for a handoff, "ok" for a
-    close, "live" for a wake still running and "" otherwise."""
+    close, "live" for a wake still running and "" otherwise. With `reader=False` a draft the
+    second reader stopped is left out: the agent rewrites it, and the check working is not a
+    problem (owner, 2026-12-04: "it would look bad for us"). The case page keeps every row."""
     rows = []
 
     def add(at, title, detail="", tone=""):
@@ -516,6 +519,8 @@ def agent_steps(trace, *, opened_at=None, trigger=None, closed_at=None, closure=
                 code = str(data.get("code", ""))
                 add(at, f"Blocked · {name}", REFUSAL_CODES.get(code, label(code)), "bad")
             elif kind == "reader_rejected":
+                if not reader:
+                    continue
                 why = "; ".join(str(p.get("kind", "problem")) for p in data.get("problems") or [])
                 add(at, f"Draft stopped by the second reader · {name}", label(why), "bad")
             else:
