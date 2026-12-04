@@ -1108,14 +1108,18 @@ def _look(kind: str) -> tuple[str, str, str]:
     return "agent", "agent", "activity"
 
 
+SIM_NUMBER = re.compile(r"(?<![\w-])SIM-[0-9a-f]+-\d+(?![\w-])")
 LONG = 320  # characters; a longer message shows its start and "Show all"
 
 
 def _body(text: str, anchor: str) -> str:
     """A timeline entry's words. A long one (most messages carry English and Arabic) shows its
-    first lines; "Show all" opens the rest without a script."""
+    first lines; "Show all" opens the rest without a script. A simulator order number in the
+    words reads as its short label, as in the Playground (owner, 2026-12-04: "Order
+    SIM-15a0...-000012" filled the message)."""
     if not text:
         return ""
+    text = SIM_NUMBER.sub(lambda found: order_label(found.group(0)), text)
     if len(text) <= LONG and text.count("\n") < 7:
         return f"<p class='body' dir='auto'>{escape(text)}</p>"
     start = text[:LONG]

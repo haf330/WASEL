@@ -536,3 +536,13 @@ def test_the_case_page_carries_its_tour(saved):
         selector = step["at"]
         found = f"id='{selector[1:]}'" if selector.startswith("#") else f"class='{selector[1:]}"
         assert found in page, selector
+
+
+def test_a_message_shows_a_simulator_order_number_as_its_short_label():
+    # Owner, 2026-12-04: "Order SIM-15a0...-000012" filled the message on the case page.
+    from wasel_runtime.case_pages import _body
+
+    sim = "SIM-15a03795c7174131a970cdd786cffcfd-000012"
+    html = _body(f"Order {sim}\n\nWhich number did you call?", "e1")
+    assert "#000012" in html and "SIM-" not in html
+    assert "Order 4001" in _body("Order 4001", "e2")
