@@ -183,6 +183,14 @@ class Gates:
                 "Reach the Branch Manager with report_plan or update_manager; send_message "
                 "only answers their question.",
             )
+        if call.purpose == "instruct" and person.role == "branch staff":
+            # Owner, 2026-12-04 (play B replay): the branch does its own part of a decision
+            # without being asked; questions and information to staff stay allowed.
+            return refuse(
+                "staff_instruction",
+                "Branch staff do the branch's part of a decision without being asked. Tell the "
+                "driver and the merchant their part; ask or inform staff only.",
+            )
         refusal = self._facts(call.facts, needed=call.purpose in ("inform", "instruct"))
         if refusal:
             return refusal

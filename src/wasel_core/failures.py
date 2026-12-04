@@ -418,6 +418,7 @@ REFUSAL_CODES = {
     "plan_decided": "A decision was recorded for a plan that is already decided.",
     "plan_in_force": "A new report while a decided plan stands and nothing shows it failed.",
     "blocked": "A question to someone with nothing usable, or a plain wait, on a blocked delay.",
+    "staff_instruction": "An instruction to branch staff, who do the branch's part unasked.",
     "conditional_again": "A second watch of a step that waits on the customer on one delay.",
     "last_step": "A tool other than note, wait, watch, close or hand-off on a wake's last step.",
     "decision_wrong_plan": "The manager reply is not tied to the current plan.",

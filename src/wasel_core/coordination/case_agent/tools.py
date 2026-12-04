@@ -107,9 +107,10 @@ class RecordFact(Record):
     no_help: bool = Field(
         default=False,
         description=(
-            "True when the reply gives nothing usable for the next step: no step they can take, "
-            'a brush-off or refusal ("not my business"), cursing, or only a step that waits on '
-            "someone else, such as the customer answering."
+            "True when the reply gives nothing usable for the next step: no step they can take "
+            '("nothing in my power"), a brush-off or refusal ("not my business"), cursing, "idk", '
+            'or a step only if someone else acts first ("I may try if the customer answers"): '
+            "that is not a step they can promise."
         ),
     )
 

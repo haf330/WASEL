@@ -562,7 +562,10 @@ force, no agreed step is being watched, the driver has nothing usable and the me
 asked, has nothing usable. While blocked, a question or reminder to someone with nothing usable
 and any `wake_me` are refused (`blocked`); a report, a watch of a routine step, or a hand-off
 remain. A step that waits on the customer (`watch_promise` `depends_on_customer`) is watched
-once per delay step (`conditional_again`). Design: workspace
+once per delay step (`conditional_again`). Once that one check is past due on the same delay with nothing new from
+that person, code counts the reply as nothing usable even if it was not saved as no help. An
+instruction to branch staff is refused (`staff_instruction`); the branch does its own part of
+a decision, and questions or information to staff stay allowed. Design: workspace
 `latest/case_action_rules_design_2026-12-04.md`. Tests:
 `tests/integration/test_case_agent_wake.py`.
 

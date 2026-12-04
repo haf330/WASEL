@@ -1628,3 +1628,56 @@ def test_a_step_that_waits_on_the_customer_gets_one_check_per_delay(tmp_path):
     h.model.queue(calls(watch(second), WAIT))
     h.run("reply")
     assert "conditional_again" in h.results()[0]["content"]
+
+
+def test_a_watched_step_that_waits_on_the_customer_is_no_help_once_its_check_passed(tmp_path):
+    """Owner, 2026-12-04 (play B replay): the model never marked "if the customer answers i may
+    attempt" as no help, so the case waited for silence. Once the one check passed on the same
+    delay with nothing new from the driver, code counts that reply as no help."""
+    h = _delayed(tmp_path)
+    driver, _ = _ask_both(h)
+    _save(h, "merchant", "ma khassak", "ma khassak", no_help=True)
+    _from(h, "driver", "if the customer answers i may attempt")
+    number = len(h.store.case_messages(tool.MERCHANT, h.case.case_id))
+    h.model.queue(
+        calls(
+            (
+                "watch_promise",
+                {
+                    "person": driver,
+                    "step": "attempt if the customer answers",
+                    "message": number,
+                    "quote": "if the customer answers i may attempt",
+                    "by": {"kind": "in", "minutes": 60},
+                    "depends_on_customer": True,
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run("reply")
+    assert h.file().blocked is None  # the one check is not due yet
+    h.company.state.advance(3 * 3600)
+    driver_now = next(p for p in h.file().people if p.id == driver)
+    assert driver_now.nothing_usable and h.file().blocked
+
+
+def test_branch_staff_are_never_instructed(h):
+    staff = h.pid("branch staff")
+    h.model.queue(
+        calls(
+            (
+                "send_message",
+                {
+                    "to": staff,
+                    "purpose": "instruct",
+                    "expects": "none",
+                    "text": "Please arrange the attempt tomorrow.",
+                    "this_trip": True,
+                },
+            ),
+            WAIT,
+        )
+    )
+    h.run()
+    assert "staff_instruction" in h.results()[0]["content"]

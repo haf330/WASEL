@@ -480,6 +480,30 @@ def build_case_file(
         )
     cited = {f.message for k, f in facts.items() if k not in replaced and f.message}
     people = _shorten(people, cited, conversation_chars)
+    # Owner, 2026-12-04 (play B replay): a step that waits on the customer, watched once, is no
+    # help once its check passed on the same delay with nothing new from that person, even
+    # when the agent never marked the reply itself as no help.
+    if history.steps:
+        current = history.current_step
+        stale = {
+            e.data.get("person")
+            for e in trace
+            if e.kind == "promise_watched"
+            and e.data.get("depends_on_customer")
+            and e.data.get("after_step") == current.sequence
+            and e.data.get("due")
+            and datetime.fromisoformat(e.data["due"]) <= now
+            and not any(
+                isinstance(m, InboundMessage)
+                and m.received_at > e.recorded_at
+                and threads.get(m.thread_id) is not None
+                and threads[m.thread_id].recipient.recipient_reference == e.data.get("person")
+                for m in messages
+            )
+        }
+        people = [
+            p.model_copy(update={"nothing_usable": True}) if p.id in stale else p for p in people
+        ]
     plans = _plans(store, case, history, messages, trace, now)
     watching = _watching(trace, history, messages, people, now)
 
