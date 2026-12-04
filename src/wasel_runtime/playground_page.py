@@ -294,6 +294,22 @@ gap:6px 14px;margin:0}
 .pg-own-panel h2{margin:0 0 6px}
 .pg-own-panel p{margin:8px 0 6px}
 .pg-own-panel .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.pg-own-story{border-inline-start:4px solid var(--primary)}
+.pg-own-story>summary{cursor:pointer;color:var(--primary);font-size:16px;font-weight:750}
+.pg-own-story>summary:focus-visible{outline:2px solid var(--primary);outline-offset:4px}
+.pg-own-summary{color:var(--ink);font-size:14px;font-weight:400;margin-inline-start:.55rem}
+.pg-own-story label{display:block;font-weight:700;margin:12px 0 4px}
+.pg-own-story ol{margin:12px 0 0;padding-inline-start:1.35rem}
+.pg-own-story li+li{margin-top:8px}
+.pg-own-story textarea{display:block;width:100%;box-sizing:border-box;
+font:13px/1.45 ui-monospace,monospace;border:1px solid var(--edge);border-radius:12px;
+padding:8px 10px;background:var(--paper);color:var(--ink);resize:vertical}
+.pg-own-examples{background:var(--paper);box-shadow:var(--inset);border-radius:12px;
+margin:8px 0 12px;padding:10px 14px;max-width:80ch}
+.pg-own-examples ul{margin:6px 0 0;padding-inline-start:1.2rem}
+.pg-own-errors{margin:8px 0 0;padding-inline-start:1.2rem;color:var(--red)}
+.pg-own-errors:empty{display:none}
+@media(max-width:600px){.pg-own-summary{display:block;margin:.25rem 0 0}}
 #pg-api-key{flex:0 1 24rem;min-width:0;padding:.55rem .7rem;font:inherit}
 @media(max-width:600px){.pg-story-body dl{grid-template-columns:minmax(0,1fr)}
 .pg-story-body dd{margin-bottom:6px}}
@@ -602,6 +618,36 @@ def render(
         f"<div class='pg-panel'>{sits}</div></details>"
         "<button type='button' id='pg-surprise'>Surprise me</button></div>"
     )
+    own = (
+        "<details class='pg-card pg-own-panel pg-own-story' id='pg-own-panel'>"
+        "<summary>Write your own story"
+        "<span class='pg-own-summary'>Test a delivery situation you invent.</span></summary>"
+        "<ol><li>Describe what happened, what each person knows, and what you want to see "
+        "WASEL do. Use invented details.</li></ol>"
+        "<div class='pg-own-examples'><strong>Example ideas</strong><ul>"
+        "<li><b>Late parcel.</b> The driver called twice and got no answer. The shop owner "
+        "reaches the customer, who can receive the parcel tomorrow evening. I want to see "
+        "WASEL ask the driver what happened and get the manager’s approval for a new day.</li>"
+        "<li><b>Refused cancellation.</b> The driver returned the parcel to the branch "
+        "yesterday after getting no answer. The office asked to cancel because the label "
+        "number was wrong. The shop refused because it has the correct number. I want to see "
+        "WASEL ask the shop for the number and send the manager a plan for another attempt.</li>"
+        "</ul></div>"
+        "<ol start='2'><li>Copy the prompt into ChatGPT, Claude or another AI. Add your idea "
+        "under “My idea” and answer any questions it asks.</li>"
+        "<li>Paste the story it returns and select Check and start.</li></ol>"
+        "<label for='pg-own-prompt'>Prompt for your AI</label>"
+        f"<textarea id='pg-own-prompt' rows='4' readonly>{escape(playground_stories.prompt())}"
+        "</textarea><div class='row'><button type='button' id='pg-own-copy'>Copy prompt</button>"
+        "<span id='pg-own-copy-status' role='status'></span></div>"
+        "<label for='pg-own-text'>Story from your AI</label>"
+        "<textarea id='pg-own-text' rows='5' dir='auto' maxlength='12000' "
+        "aria-describedby='pg-own-errors' placeholder='Paste the full response here'></textarea>"
+        "<div class='row'><button type='button' class='primary' id='pg-own-start'>"
+        "Check and start</button></div><ul class='pg-own-errors' id='pg-own-errors' "
+        "role='alert'></ul></details>"
+        "<span id='pg-own-marker' data-story='own' hidden></span>"
+    )
     # The story card's words for the built-in stories: what the record says, what each person
     # knows, who moves first and what a good result looks like.
     info = {
@@ -675,8 +721,9 @@ def render(
         # While a chapter runs, the picker folds to this line (Moustafa, 2026-12-03).
         "<div class='pg-now' id='pg-now' hidden><span class='pg-now-text' id='pg-now-text'>"
         "</span><button type='button' id='pg-picker-toggle' aria-controls='pg-picker' "
-        "aria-expanded='true'>Show chapters and situations</button></div>"
+        "aria-expanded='true'>Show story options</button></div>"
         "<div class='pg-picker' id='pg-picker'>"
+        f"{own}"
         f"<section class='pg-stories' aria-label='Chapters'>{stories}</section>"
         f"{library}{recorded}</div>"
         # The story card (owner, 2026-12-03): what the grader needs to play the running story.
@@ -848,15 +895,20 @@ for (const [key, s] of Object.entries(SITUATIONS)) CHAPTERS[key] = {
   steps: sitSteps(), brief: s.brief, first: s.first};
 // The story card's words (what happened, who knows what, a good result), by story.
 const STORYINFO = __STORYINFO__;
+const OWN = $("pg-own-marker");
+function registerOwn(own) {
+  CHAPTERS.own = {steps: sitSteps(), brief: own.brief, first: own.first};
+  STORYINFO.own = own; OWN.dataset.title = own.title;
+}
 const CARDS = [...document.querySelectorAll(".pg-story")];
 const SITS = [...document.querySelectorAll(".pg-sit")];
-const ALL = [...CARDS, ...SITS];
+const ALL = [...CARDS, ...SITS, OWN];
 const isChapter = (key) => CARDS.some(c => c.dataset.story === key);
 // A new shop lease or Start fresh begins a new view, even when it reuses the same shop.
 const OLD_KEY = "pg-journey:" + SHOP.shop;
 const KEY = "pg-journey:v2:" + JSON.stringify([SHOP.shop, SHOP.since]);
 const blank = () => ({chapter: null, base: null, ticked: [], done: [],
-  finished: null, result: null, facts: null});
+  finished: null, result: null, facts: null, own: null});
 let J = blank();
 const save = () => {
   const data = JSON.stringify(J);
@@ -869,7 +921,8 @@ try {
   J = Object.assign(blank(), JSON.parse(saved || legacy) || {});
   if (legacy) { save(); remember(false, OLD_KEY, null); }
 } catch (error) {}
-// A story this page no longer offers (an own story, a removed situation) is not resumed.
+if (J.own) registerOwn(J.own);
+// A removed situation is not resumed.
 if (J.chapter && !CHAPTERS[J.chapter]) J = Object.assign(blank(), {done: J.done || []});
 const eventKey = (e) => e.at + "|" + e.text;
 function snapshot() {
@@ -884,9 +937,9 @@ function delta() {
   }
   return {msgs, events: view.events.filter(e => !seen.has(eventKey(e)))};
 }
-function begin(story) {
-  if (!view) return;
-  J = {...blank(), chapter: story, base: snapshot(), done: J.done};
+function begin(story, base = view && snapshot(), own = null) {
+  if (!view && !own) return;
+  J = {...blank(), chapter: story, base, done: J.done, own};
   pickerOpen = false;
   save(); $("pg-end").hidden = true; journey(true);
 }
@@ -901,11 +954,12 @@ function fold() {
   $("pg-now").hidden = !card;
   const toggle = $("pg-picker-toggle");
   toggle.setAttribute("aria-expanded", String(!folded));
-  toggle.textContent = folded ? "Show chapters and situations" : "Hide chapters and situations";
+  toggle.textContent = folded ? "Show story options" : "Hide story options";
   $("pg-intro").hidden = folded;
   const line = $("pg-now-text"); line.textContent = "";
   if (card) line.append(node("b", isChapter(J.chapter)
-    ? "Playing chapter " + (CARDS.indexOf(card) + 1) + ": " : "Playing situation: "),
+    ? "Playing chapter " + (CARDS.indexOf(card) + 1) + ": "
+    : card === OWN ? "Playing your story: " : "Playing situation: "),
     card.dataset.title);
 }
 $("pg-picker-toggle").onclick = () => { pickerOpen = !pickerOpen; fold(); };
@@ -1721,6 +1775,39 @@ function started(data) {
   if (!data || !data.story) return;
   J.facts = data.story; save(); renderStory(true);
 }
+$("pg-own-copy").onclick = async () => {
+  const prompt = $("pg-own-prompt"), feedback = $("pg-own-copy-status");
+  try {
+    await navigator.clipboard.writeText(prompt.value);
+    feedback.textContent = "Prompt copied.";
+  } catch (error) {
+    prompt.focus(); prompt.select();
+    feedback.textContent = "Copy the selected prompt.";
+  }
+};
+$("pg-own-start").onclick = async () => {
+  const button = $("pg-own-start"), errors = $("pg-own-errors"), input = $("pg-own-text");
+  const base = view && snapshot();
+  errors.textContent = ""; button.disabled = true;
+  button.textContent = "Checking story…";
+  try {
+    const data = await post("/test-chat/control", {action: "scenario", name: "own",
+      story: input.value});
+    status(data.result || "");
+    registerOwn(data.own);
+    begin("own", base, data.own);
+    started(data);
+    $("pg-own-panel").open = false;
+    input.value = "";
+    $("pg-story").querySelector("summary").focus();
+    refresh();
+  } catch (error) {
+    for (const line of error.message.split("\\n")) errors.append(node("li", line));
+  } finally {
+    button.disabled = false;
+    button.textContent = "Check and start";
+  }
+};
 // The story card: everything the grader needs to play the running story, open when it starts.
 let storyKey = "";
 function renderStory(openIt) {
@@ -1761,7 +1848,7 @@ function surprise() {
 }
 $("pg-surprise").onclick = surprise;
 // The tour (owner, 2026-11-29): dims the page and lights one part at a time. Short (a welcome
-// and five steps), shown once per browser, replayed from "Take the tour"; a step whose part is
+// and the steps), shown once per browser, replayed from "Take the tour"; a step whose part is
 // missing is skipped; the dimmed page cannot be clicked; focus stays in the tour card, Escape
 // closes it and focus returns to where it was.
 const TOUR = [
@@ -1771,6 +1858,8 @@ const TOUR = [
   {at: ".pg-stories", title: "Start with a chapter", text: "Three short chapters walk you "
     + "through what the agent does. Their steps tick off only when they really happen in your "
     + "shop."},
+  {at: "#pg-own-panel", title: "Write your own story", text: "Use the example ideas and the "
+    + "copyable prompt to turn a delivery situation you invent into a story you can play."},
   {at: ".pg-yours", title: "Your move", text: "This card always shows live saved state (draft "
     + "fields or case stage and trace link) and who you are right now. Write anything you like. "
     + "On a wide screen it stays beside the chats, with the clock and your shop's record, while "
@@ -1784,8 +1873,8 @@ const TOUR = [
   {at: ".pg-bar", title: "Move the clock", text: "The pretend company keeps its own time. Press "
     + "+1 hour or +1 day to see what the agent does when nobody answers. Start fresh gives you "
     + "a clean shop."},
-  {at: ".pg-extra", title: "More to try", text: "Eight more situations sit in this menu, "
-    + "including two where you try to trick the agent. Surprise me picks one for you."},
+  {at: "#pg-more", title: "More to try", text: "Choose a wrong number, a refused cancellation "
+    + "or a claimed approval. Surprise me picks one for you."},
 ];
 const TOUR_SEEN = "pg-tour-seen";
 const keep = (key, value) => { try {

@@ -102,6 +102,13 @@ who cancels, or a claimed approval. The **The story** card above the chats says 
 what each person knows and what a good result looks like. Inspect the case timeline to see what
 the agent used to decide and whether it asked for a person.
 
+### Write your own story
+
+Open **Write your own story** above the chapters. The form shows example ideas for a late
+parcel and a refused cancellation. Copy the prompt into your own AI, add your idea under
+**My idea**, then paste the response into the Playground and select **Check and start**.
+The Playground checks the response before starting the simulated order.
+
 If a live reply stalls, open **Inspect a recorded run** and pick **A driver who keeps his
 word**, **Nobody can reach the customer** or **A new number reaches the customer**: three
 complete saved plays. They use no model calls. If the site

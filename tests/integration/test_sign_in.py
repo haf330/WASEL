@@ -2281,18 +2281,6 @@ def test_recorded_runs_hold_only_the_reviewed_records():
         assert all(a.startswith(("m", "changes", "handoff", "final")) for a, _ in case["look_for"])
 
 
-def test_the_grader_cannot_write_a_story_of_their_own(hosted):
-    """Owner, 2026-12-04: the "write your own story" option is gone; "own" is not a story."""
-    service, client = hosted
-    c = client()
-    _sign_in(c, "grader", GRADER_PASSWORD)
-    page = c.get("/operations/playground")
-    assert "Write your own story" not in page.text and "pg-own-text" not in page.text
-    headers = {"X-Wasel-Token": _token(page), "Origin": f"https://{HOST}"}
-    for action in ({"action": "own_check", "story": "{}"}, {"action": "scenario", "name": "own"}):
-        assert c.post("/test-chat/control", json=action, headers=headers).status_code == 422
-
-
 def test_every_story_has_a_story_card():
     """The story card's words exist for every story that starts from a company record."""
     from wasel_runtime import playground_page, playground_stories

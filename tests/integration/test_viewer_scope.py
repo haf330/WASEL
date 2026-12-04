@@ -2,6 +2,7 @@
 dashboards show the recorded history plus their own played cases; staff see only real data.
 Real SQLite and the local simulator; no model or provider calls."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -151,6 +152,91 @@ def test_starting_a_story_sets_the_shops_other_cases_aside(hosted_company):
     closed = store.load_case(mine, first.case_id)
     assert closed.closure_reason == playground.SET_ASIDE and closed.closed_by == "playground"
     assert store.load_case("fixture-merchant", elsewhere.case_id).is_open
+
+
+OWN_STORY = {
+    "title": "A corrected label number",
+    "kind": "refused_cancel",
+    "reason": "Wrong Number",
+    "shop_refusal": "Don't cancel, I have the right number now.",
+    "first": "Shop owner",
+    "situation": "The label number was wrong. The shop has the right one now.",
+    "knows": {"Shop owner": "I can share the new number.", "Driver": "The parcel is back."},
+    "good_result": "WASEL gets the number and proposes another attempt to the branch manager.",
+}
+
+
+def test_a_grader_checks_and_starts_their_own_story(hosted_company):
+    service, client = hosted_company
+    grader = client("grader", GRADER_PASSWORD)
+    page = grader.get("/operations/playground")
+    assert page.is_success, page.text
+    assert page.text.index("Write your own story") < page.text.index("More situations")
+    assert "Example ideas" in page.text and "Refused cancellation." in page.text
+    token = page.text.split("const TOKEN = ", 1)[1].split(",", 1)[0].strip('"')
+    headers = {"X-Wasel-Token": token, "Origin": f"https://{HOST}"}
+
+    def control(**body):
+        return grader.post("/test-chat/control", json=body, headers=headers)
+
+    (mine,) = _leased(service)
+    older, _ = _open(service, mine, at=datetime.now(UTC))
+    store = SQLiteCoordinationStore(service.database)
+
+    pasted = "Here it is:\n```json\n" + json.dumps(OWN_STORY) + "\n```"
+    checked = control(action="own_check", story=pasted)
+    assert checked.is_success, checked.text
+    own = checked.json()["own"]
+    assert own["start"]["reason"] == "Wrong Number رقم غلط"
+    assert own["start"]["reply"] == OWN_STORY["shop_refusal"]
+
+    bad = control(
+        action="scenario",
+        name="own",
+        story=json.dumps(
+            OWN_STORY
+            | {
+                "kind": "late",
+                "reason": "Transfer",
+                "first": "Customer",
+            }
+        ),
+    )
+    assert bad.status_code == 422
+    assert "48 hours" in bad.text and "Driver or Shop owner" in bad.text
+    assert store.load_case(mine, older.case_id).is_open
+
+    started = control(action="scenario", name="own", story=pasted)
+    assert started.is_success, started.text
+    result = started.json()
+    assert result["own"] == own and result["next"] == "Shop owner"
+    assert result["story"]["order"]
+    assert store.load_case(mine, older.case_id).closure_reason == playground.SET_ASIDE
+    shop = playground.shop(service, mine)
+    state = grader.get("/test-chat/state", params={"sender": shop.owner})
+    assert state.is_success, state.text
+    events = [event["text"] for event in state.json()["events"]]
+    order = result["story"]["order"]
+    assert f"Company: order {order} In Warehouse" in events
+    assert f"Company: order {order} Request Cancel: Wrong Number رقم غلط" in events
+    assert f"Company refused the cancel on {order}" in events
+
+
+def test_custom_story_validation_checks_delays_and_bad_input():
+    from wasel_runtime import playground_stories
+
+    check = playground_stories.check
+    assert check("")[0] is None
+    assert "JSON block" in check("not json")[1][0]
+    late = OWN_STORY | {"kind": "late", "first": "Driver", "reason": "No Answer"}
+    own, problems = check(json.dumps(late))
+    assert problems == []
+    assert own["start"] == {"status": "Delayed", "reason": "No Answer لم يرد", "next": "Driver"}
+    own, problems = check(json.dumps(late | {"title": "  ", "knows": {"Customer": "Yes"}}))
+    assert own is None
+    assert any("title” is missing" in problem for problem in problems)
+    assert any("Customer” is not a person here" in problem for problem in problems)
+    assert any("driver knows" in problem for problem in problems)
 
 
 def test_each_grader_shop_has_its_own_manager_and_staff(hosted_company):

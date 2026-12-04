@@ -430,14 +430,18 @@ and company record only (people as role names; no model inputs or notes): no mod
 case, no database. Graders may open it.
 
 The story card (owner, 2026-12-03, `wasel_runtime/playground_stories.py`).
-While chapter 2, 3 or a situation runs, a folded **The story** card sits above the chats (open
+While chapter 2, 3 or any other story runs, **The story** card sits above the chats (open
 when the story starts): the invented order (customer, area, driver, route), the company record
 in plain words, what each person knows with who WASEL writes to first, and a folded "What a good
 result looks like". The words are in `playground_stories.DETAILS`, written to the owner's story
 realism rules. **More situations** offers three, one per group (owner, 2026-12-04): a wrong
-number, a customer who cancels, and a claimed approval. The grader's own story (**Write your own
-story**, the `own_check` control and `name: "own"`) was removed the same day; both now answer
-422. Sign-in, grader roles and the shop pool are in
+number, a customer who cancels, and a claimed approval. **Write your own story** appears
+above the chapters and in the tour. It gives the grader two example ideas and a prompt for
+their own AI. **Check and start** validates the pasted story in code before it creates a
+simulated order. The separate `own_check` control validates the block without opening a case.
+The story card contains the grader's private play notes. The case agent receives the
+simulated company record and chat messages, including the shop's refusal when applicable.
+Sign-in, grader roles and the shop pool are in
 [service.md](service.md#sign-in-and-the-playground-ga1ga4).
 
 Who sees what (owner, 2026-12-04, `wasel_runtime/viewer_scope.py`). With the pretend company on

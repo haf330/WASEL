@@ -875,11 +875,12 @@ def end_old_sessions(service, now: datetime | None = None) -> int:
     return closed
 
 
-def scenario(chat, shop: Shop, name: str) -> dict:
-    """Start a built-in story by name."""
-    if name not in SCENARIOS:
-        raise ValueError("Unknown story.")
-    story = SCENARIOS[name]
+def scenario(chat, shop: Shop, name: str, *, story: dict | None = None) -> dict:
+    """Start a built-in story by name or a validated custom starting record."""
+    if story is None:
+        if name not in SCENARIOS:
+            raise ValueError("Unknown story.")
+        story = SCENARIOS[name]
     status, turn_to = story["status"], story["next"]
     data = company_data(chat.service)
     if data is None:  # the local demo: its one fixed invented driver
