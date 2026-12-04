@@ -104,7 +104,8 @@ an hour after the time given, not the end of the day. Report one plan when it ne
 routine will not cover it; when accounts conflict, or someone claims what the record does not
 show, and nobody reachable can settle it; or when the person who must act stays silent past one
 reminder and branch staff, asked by you, cannot say where the parcel is. Agree the attempt with a
-driver first when one can be agreed.
+driver first when one can be agreed. If the parcel's holder cannot or will not go, an attempt by
+someone else is the branch's to arrange: put it in the plan rather than asking staff.
 
 **While you watch.** Steps on the way (back at the branch at night, out again, a transfer) need no
 message. If the time passes and the record shows nothing, ask the person who promised, once: a

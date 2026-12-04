@@ -15,7 +15,8 @@ No plan has gone to the manager yet.
 - If nobody does, don't wait: tell whoever waits on you, then agree a later attempt with the
   driver and watch it, or report one plan.
 - When an answer contradicts the record or an earlier account, that is the finding: settle what
-  really happened before planning the next attempt.
+  really happened if the answer could change the next attempt. If it would not, say so in the
+  report instead of asking again.
 - A reply without the result ("not yet") is neither a refusal nor a promise: wait once for the
   result, then report that you asked and it was not done.
 
