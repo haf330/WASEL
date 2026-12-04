@@ -83,7 +83,7 @@ def test_font_icons_and_button_script_are_served_from_the_app(site):
     assert "innerHTML" not in script.text and "Sending…" in script.text
     for name in ("../http.py", "icons/route.svg", "fonts/OFL.txt", "lively.js"):
         assert site.client.get(f"/operations/assets/{name}").status_code == 404
-    assert set(ASSETS) == {"fonts/nunito-sans-latin-wght.woff2", "buttons.js"}
+    assert set(ASSETS) == {"fonts/nunito-sans-latin-wght.woff2", "buttons.js", "tour.js"}
     assert 'url("/operations/assets/fonts/nunito-sans-latin-wght.woff2")' in page_style.STYLE
     assert "https://" not in page_style.STYLE  # nothing loads from outside
     node = shutil.which("node")

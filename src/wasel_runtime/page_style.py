@@ -256,6 +256,8 @@ body .changed{background-color:var(--accent-soft)!important}
 /* Lively plan L7: motion only when the computer allows it and Calm is off. Nothing that needs
    a person is ever given a motion class. */
 @media(prefers-reduced-motion:no-preference){
+html:not(.calm) .tour-card.in{animation:tour-in .22s cubic-bezier(.23,1,.32,1) both}
+@keyframes tour-in{from{opacity:0;transform:translateY(6px) scale(.97)}}
 html:not(.calm) .agent[data-working='true'] .beat{animation:beat 2.4s ease-in-out infinite}
 html:not(.calm) .arrived{animation:arrive .6s ease-out both}
 html:not(.calm) .advanced .track i.now{animation:pop .7s ease-out}
@@ -280,6 +282,34 @@ html:not(.calm) .moment{animation:moment 2.4s ease-out}
 @media(max-width:700px){body{padding:0 14px}button{min-height:44px}
 body .count,body .case-card,body .feed,table{box-shadow:var(--raised-sm)}
 body .count{min-width:0;padding:.5rem .7rem}body .count .n{font-size:1.4rem}}
+/* Page tours (owner, 2026-12-04; static/tour.js), as on the Playground. */
+.tour-open{margin:4px 0 10px;font-size:13px;min-height:34px}
+.tour[hidden]{display:none}
+.tour-block{position:fixed;inset:0;z-index:40}
+.tour-hole{position:fixed;z-index:41;border-radius:20px;pointer-events:none;
+box-shadow:0 0 0 200vmax rgba(14,26,20,.7),0 0 0 3px var(--accent)}
+.tour-hole.none{box-shadow:0 0 0 200vmax rgba(14,26,20,.7)}
+.tour-card{position:fixed;z-index:42;box-sizing:border-box;width:min(380px,calc(100vw - 24px));
+padding:18px 18px 14px;border-radius:18px;background:var(--paper);color:var(--ink);
+box-shadow:0 16px 48px rgba(10,20,15,.45),0 2px 6px rgba(10,20,15,.25)}
+.tour-card:focus{outline:none}
+.tour-card .tour-count{margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:.08em;
+text-transform:uppercase;color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.tour-card h2{margin:0 0 6px;font-size:18px;letter-spacing:-.01em;text-transform:none;
+color:var(--ink)}
+.tour-card .tour-text{margin:0;color:var(--muted);font-size:14.5px;line-height:1.5;
+text-wrap:pretty}
+.tour-dots{display:flex;gap:5px;margin:14px 0 12px}
+.tour-dots i{width:7px;height:7px;border-radius:99px;background:var(--lo)}
+.tour-dots i.on{background:var(--accent);width:18px}
+.tour-row{display:flex;gap:8px;align-items:center}
+.tour-row .skip{border:0;box-shadow:none;background:none;color:var(--muted);padding:6px 4px;
+font-weight:650}
+.tour-row .skip:hover{box-shadow:none;transform:none;text-decoration:underline}
+.tour-row .gap{flex:1}
+.tour-row button[hidden]{display:none}
+@media(max-width:700px){.tour-card{left:12px!important;right:12px;bottom:12px;top:auto!important;
+width:auto}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;
 transition:none!important;scroll-behavior:auto!important}}
 """

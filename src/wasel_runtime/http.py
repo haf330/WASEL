@@ -92,6 +92,7 @@ BASE_STYLE = page_style.STYLE
 ASSETS = {
     "fonts/nunito-sans-latin-wght.woff2": "font/woff2",
     "buttons.js": "text/javascript",
+    "tour.js": "text/javascript",
 }
 
 

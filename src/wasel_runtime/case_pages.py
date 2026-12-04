@@ -9,7 +9,7 @@ from html import escape
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from wasel_runtime import charts, metrics
+from wasel_runtime import charts, metrics, tours
 from wasel_runtime.case_views import event_anchors
 from wasel_runtime.icons import icon
 from wasel_runtime.ratings import MARK_READS, MARKS, PROBLEMS
@@ -672,7 +672,7 @@ def nav(current: str) -> str:
         "<nav class='admin-links' id='admin-links' aria-label='Operations navigation'>"
         f"{''.join(group_html)}</nav></aside><header class='topbar'></header>"
         "<script src='/operations/lively.js' defer></script>"
-        "<script src='/operations/assets/buttons.js' defer></script>"
+        "<script src='/operations/assets/buttons.js' defer></script>" + tours.block(current)
     )
 
 

@@ -444,6 +444,14 @@ no result. Sign-in, grader roles and the shop pool are in
 
 ## The pages by question
 
+Page tours (owner, 2026-12-04). Overview, the case page, Outcomes, Agent quality and Testing
+and releases each have a short tour like the Playground's: the page dims, one part at a time is
+lit, and a card says what it is for. A tour opens by itself the first time a browser visits
+the page and replays from **Take the tour** beside the page title. A step whose part is not on
+the page (an empty panel, a part only staff see) is skipped. The steps are in
+`wasel_runtime/tours.py`; `static/tour.js` draws them; `case_pages.nav` adds them to those
+pages. The Playground keeps its own tour. Tours only explain; they change nothing.
+
 The owner agreed on 2026-11-25 (EV1, EV19 in the workspace's evaluation framework) that the
 numbers live in separate spaces, never mixed. On 2026-12-03 the owner approved the operations
 monitoring plan (workspace `latest/operations_monitoring_plan_2026-12-03.md`, steps 1–6): pages

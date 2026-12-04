@@ -522,3 +522,17 @@ def test_agent_steps_show_the_case_agents_steps_and_problems_without_message_tex
     assert steps[-1]["tone"] == "live"  # the second is still running
     assert not any(secret in s["title"] + s["detail"] for s in steps)
     assert steps[5]["detail"] == "check 04 Dec 18:00"
+
+
+def test_the_case_page_carries_its_tour(saved):
+    """Owner, 2026-12-04: the case page has a short tour; every part it lights is on the page."""
+    import json
+    from html import unescape
+
+    page = saved.client.get(f"/operations/cases/{saved.case.case_id}").text
+    data = json.loads(unescape(page.split("data-tour='", 1)[1].split("'", 1)[0]))
+    assert data["page"] == "cases" and data["path"] == "/operations/cases/"
+    for step in data["steps"][1:]:
+        selector = step["at"]
+        found = f"id='{selector[1:]}'" if selector.startswith("#") else f"class='{selector[1:]}"
+        assert found in page, selector

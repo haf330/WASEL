@@ -45,8 +45,10 @@ server restart clears it. If the key panel is missing, [run WASEL locally](#run-
 Each sign-in gives you a synthetic shop. Select **Start fresh** and confirm to begin again.
 **Your move** tells you which chat to use. Follow the same order number in the chat, the shop's
 orders and the case timeline. In the current code, **What WASEL is doing** under Your move lists
-the agent's steps and any problem it hits (such as a blocked action) as it works. The current code gives each shop its own clock starting at 10:00
-Beirut time, and scheduled follow-ups wait for opening.
+the agent's steps and any problem it hits (such as a blocked action) as it works. Overview, a
+case page, Outcomes, Agent quality and Testing and releases each have a short **Take the tour**.
+The current code gives each shop its own clock starting at 10:00 Beirut time, and scheduled
+follow-ups wait for opening.
 
 ### Place an order
 

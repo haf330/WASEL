@@ -2596,3 +2596,38 @@ def test_grader_story_clocks_run_independently(company_service):
     assert first.post("/operations/playground/fresh", headers=headers).is_success
     assert time_at(first_state).hour == 10
     assert first_state()["company_orders"] == []
+
+
+def test_grader_pages_carry_their_tours(hosted):
+    """Owner, 2026-12-04: the pages a grader visits after the Playground each have a short
+    tour like the Playground's, drawn by one shared script; its parts are on the page."""
+    from html import unescape
+
+    from wasel_runtime import tours
+
+    _, client = hosted
+    c = client()
+    _sign_in(c, "grader", GRADER_PASSWORD)
+    script = c.get("/operations/assets/tour.js")
+    assert script.status_code == 200 and "tour-seen:" in script.text
+    assert set(tours.TOURS) == {"operations", "cases", "outcomes", "quality", "testing"}
+    for key, path in (
+        ("operations", "/operations"),
+        ("outcomes", "/operations/outcomes"),
+        ("quality", "/operations/quality"),
+        ("testing", "/operations/testing"),
+    ):
+        page = c.get(path)
+        assert page.status_code == 200, path
+        data = json.loads(unescape(page.text.split("data-tour='", 1)[1].split("'", 1)[0]))
+        assert data["page"] == key and data["path"] == path
+        assert page.text.count("/operations/assets/tour.js") == 1
+        assert not data["steps"][0].get("at")  # a welcome first
+        for step in data["steps"][1:]:
+            assert step["title"] and step["text"]
+            if step["at"].startswith("#"):
+                assert f"id='{step['at'][1:]}'" in page.text, (path, step["at"])
+    # The Playground keeps its own tour; the shared one is not added there.
+    playground_page = c.get("/operations/playground").text
+    assert "data-tour=" not in playground_page and "id='pg-tour'" in playground_page
+    assert tours.block("health") == ""
