@@ -731,15 +731,26 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
     order_number = summary["order"]
     company_status = company_reason = None
     details = {}
+    record = []
     with chat.company.state.transaction() as con:
-        step_row = con.execute(
-            "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence DESC LIMIT 1",
-            (order_number,),
-        ).fetchone()
-        if step_row:
-            step = json.loads(step_row["payload"])
-            company_status = step.get("status")
-            company_reason = step.get("reason")
+        # The whole company record of the order, oldest first, for the story card (owner,
+        # 2026-12-04): built-in and custom stories show each step and when it happened.
+        for (raw,) in con.execute(
+            "SELECT payload FROM order_steps WHERE number=? ORDER BY sequence", (order_number,)
+        ):
+            step = json.loads(raw)
+            company_status, company_reason = step.get("status"), step.get("reason")
+            holder = step.get("holder") or {}
+            when = datetime.fromisoformat(step["occurred_at"]).astimezone(BEIRUT)
+            record.append(
+                {
+                    "at_beirut": f"{when:%a %d %b %H:%M}",
+                    "status": company_status,
+                    "reason": company_reason,
+                    "detail": step.get("detail"),
+                    "holder": holder.get("display_name") or holder.get("name"),
+                }
+            )
         detail_row = con.execute(
             "SELECT current FROM order_details WHERE number=?",
             (order_number,),
@@ -803,6 +814,7 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         "agent_steps_total": len(steps),
         "company_status": company_status,
         "company_reason": company_reason,
+        "company_record": record,
         "customer_name": details.get("customer_name"),
         "customer_phone": details.get("customer_phone"),
         "address": details.get("address"),

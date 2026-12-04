@@ -442,8 +442,10 @@ case, no database. Graders may open it.
 The story card (owner, 2026-12-03, `wasel_runtime/playground_stories.py`).
 While chapter 2, 3 or any other story runs, **The story** card sits above the chats (open
 when the story starts): the invented order (customer, area, driver, route), the company record
-in plain words, what each person knows with who WASEL writes to first, and a folded "What a good
-result looks like". The words are in `playground_stories.DETAILS`, written to the owner's story
+in plain words, then **Company record**: each step of the order (time in Beirut, status and
+reason, who held the parcel, any detail), read live from the case (`company_record` in the live
+state), for built-in and custom stories alike (owner, 2026-12-04); then what each person knows
+with who WASEL writes to first, and a folded "What a good result looks like". The words are in `playground_stories.DETAILS`, written to the owner's story
 realism rules. **More situations** offers three, one per group (owner, 2026-12-04): a wrong
 number, a customer who cancels, and a claimed approval. **Write your own story** appears
 above the chapters and in the tour. It gives the grader two example ideas and a prompt for

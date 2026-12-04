@@ -282,6 +282,10 @@ text-transform:uppercase;color:var(--label)}
 .pg-story-body h3{margin:12px 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;
 color:var(--label)}
 .pg-story-body p{margin:0}
+.pg-record{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.pg-record li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.pg-record time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pg-record .who{color:var(--muted);font-size:13px}
 .pg-story-body dl{display:grid;grid-template-columns:minmax(8rem,auto) minmax(0,1fr);
 gap:6px 14px;margin:0}
 .pg-story-body dt{font-weight:800}
@@ -1814,12 +1818,19 @@ $("pg-own-start").onclick = async () => {
 };
 // The story card: everything the grader needs to play the running story, open when it starts.
 let storyKey = "";
+// The running story order's company record, from the live case once it is open.
+function storyRecord() {
+  const c = view && view.live && view.live.case, f = J.facts || {};
+  const bare = x => String(x || "").replace(/^#/, "");
+  return c && f.order && bare(c.order) === bare(f.order) ? c.company_record || [] : [];
+}
 function renderStory(openIt) {
   const box = $("pg-story"), info = J.chapter && STORYINFO[J.chapter];
   box.hidden = !info;
   if (!info) { storyKey = ""; return; }
   if (openIt) box.open = true;
-  const key = JSON.stringify([J.chapter, J.facts, info.title]);
+  const record = storyRecord();
+  const key = JSON.stringify([J.chapter, J.facts, info.title, record]);
   if (key === storyKey) return;
   storyKey = key;
   const sum = $("pg-story-sum"); sum.textContent = "";
@@ -1830,6 +1841,21 @@ function renderStory(openIt) {
     + " in " + f.area + ", carried by " + f.driver + " (route " + f.route + "). "
     : f.order ? "Order " + f.order + ". " : "";
   body.append(node("h3", "What happened"), node("p", order + info.record));
+  if (record.length) {
+    // The company record itself, step by step with its time (owner, 2026-12-04): built-in and
+    // custom stories alike, kept current as the story moves.
+    body.append(node("h3", "Company record"));
+    const ol = document.createElement("ol"); ol.className = "pg-record";
+    for (const r of record) {
+      const li = document.createElement("li");
+      li.append(node("time", r.at_beirut), node("b", r.status
+        + (r.reason ? ": " + r.reason : "")));
+      const extra = [r.holder, r.detail].filter(Boolean).join(" · ");
+      if (extra) li.append(node("span", extra, "who"));
+      ol.append(li);
+    }
+    body.append(ol);
+  }
   body.append(node("h3", "What each person knows"));
   const dl = document.createElement("dl");
   for (const [role, words] of Object.entries(info.knows)) {

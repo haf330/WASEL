@@ -279,6 +279,10 @@ def test_malformed_tool_arguments_recover_and_show_clean_user_and_staff_views(
         assert pg.status_code == 200
         pg_json = pg.json()
         assert pg_json["live"]["case"]["flags"] == []
+        # The story card's company record: every step of the order with its time (2026-12-04).
+        record = pg_json["live"]["case"]["company_record"]
+        assert record and record[-1]["status"] == pg_json["live"]["case"]["company_status"]
+        assert all(step["at_beirut"] and step["status"] for step in record)
         driver_thread = next(t for t in pg_json["threads"] if t["role"] == "Driver")
         assert len(driver_thread["messages"]) == 1
         assert "Which phone number did you call" in driver_thread["messages"][0]["text"]
