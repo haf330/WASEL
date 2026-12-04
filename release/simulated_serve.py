@@ -4,12 +4,9 @@ Run inside the built runtime image (the release workflow mounts this folder read
 
     python /release/simulated_serve.py --settings /app/deploy/playground.toml serve --auto-init
 
-Every model call stays inside the process: the order model is a stand-in that answers at once,
-and the case agent and its reply router run on their real code with an HTTP transport that never
-leaves the container and answers "provider unavailable". No real model key is given to the
-container, so these tests can never make a paid call. Pages, sign-in, the test chat, the webhook,
-case opening and the background company run as in production; the agent's own turns fail
-safely, as they would during a provider outage.
+Every model call stays inside the process. Order turns and readiness use synthetic keys.
+The case agent and reply router run on their real code with an HTTP transport that answers
+"provider unavailable". The container receives no real model keys.
 """
 
 import os
@@ -17,11 +14,15 @@ import sys
 
 import httpx
 
-from wasel_runtime import serve
+from wasel_runtime import model_readiness, serve
 from wasel_runtime.__main__ import main
+from wasel_runtime.grader_keys import model_key
+from wasel_runtime.intake_turn import TechnicalFailure
 
-# A placeholder so the live builders start; the transport below never sends it anywhere.
-os.environ.setdefault("OPENROUTER_API_KEY", "simulated-no-network")
+DEMO_KEY = "simulated-no-network"
+PERSONAL_KEY = "sk-or-v1-release-browser-fixture"
+REJECT_DEMO = os.environ.get("WASEL_RELEASE_REJECT_DEMO_KEY") == "1"
+os.environ["OPENROUTER_API_KEY"] = DEMO_KEY
 
 
 def _unavailable(request: httpx.Request) -> httpx.Response:
@@ -31,11 +32,45 @@ def _unavailable(request: httpx.Request) -> httpx.Response:
 OFFLINE = httpx.MockTransport(_unavailable)
 
 
-class SimulatedModel:
-    """Answers every model call with a fixed reply; never reaches a provider."""
+def _accepts(key: str | None) -> bool:
+    return key == PERSONAL_KEY or (key == DEMO_KEY and not REJECT_DEMO)
 
-    def generate(self, *args, **kwargs):
-        return {"content": "ok"}, {}
+
+def _probe(request: httpx.Request) -> httpx.Response:
+    key = request.headers["Authorization"].removeprefix("Bearer ")
+    if not _accepts(key):
+        return httpx.Response(401, json={"error": {"code": 401}})
+    return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+
+class SimulatedReadiness(model_readiness.ModelReadiness):
+    def __init__(self, endpoint):
+        super().__init__(endpoint, transport=httpx.MockTransport(_probe))
+
+
+class SimulatedModel:
+    """Checks the session's selected key and replies without external calls."""
+
+    key = DEMO_KEY
+    readiness_route = ("fixture-model", "fixture-provider")
+    route_names = {readiness_route: "Fixture Provider"}
+    token_parameters = {readiness_route: "max_tokens"}
+
+    def generate(self, messages, *, proposal, **kwargs):
+        key = model_key(self.key)
+        if not _accepts(key):
+            raise TechnicalFailure("Simulated model request failed (HTTP 401).")
+        if proposal:
+            call = {
+                "id": "fixture-proposal",
+                "function": {
+                    "name": "propose_order_changes",
+                    "arguments": '{"changes":[],"response_language":"en"}',
+                },
+            }
+            return {"tool_calls": [call]}, {}
+        reply = "Who is receiving the parcel?" if key == PERSONAL_KEY else "ok"
+        return {"content": reply}, {}
 
     def verify_any(self):
         return None
@@ -44,6 +79,7 @@ class SimulatedModel:
 serve.live_endpoint = lambda settings, credentials_file=None: SimulatedModel()
 serve.live_geography = lambda settings, credentials_file=None: None
 serve.pickup_factory = lambda settings: None
+model_readiness.ModelReadiness = SimulatedReadiness
 
 
 def _coordinator(settings):

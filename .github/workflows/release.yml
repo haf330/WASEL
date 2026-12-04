@@ -264,6 +264,13 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:18790
         run: uv run --no-project --with httpx python release/load_test.py
+      - name: Browser test with the demo key rejected
+        env:
+          BASE_URL: http://127.0.0.1:18790
+          WASEL_RELEASE_REJECT_DEMO_KEY: '1'
+        run: |
+          WASEL_COMMIT="$GITHUB_SHA" release/start.sh wasel:runtime 18790
+          uv run --no-project --with playwright==1.65.3 python release/browser_test.py --grader-key-fallback --screenshots shots
       - name: Container log on failure
         if: failure()
         run: docker logs --tail 200 wasel-release-test || true

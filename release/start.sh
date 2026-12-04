@@ -14,6 +14,10 @@ name="wasel-release-test"
 here="$(cd "$(dirname "$0")" && pwd)"
 : "${STAFF_PASSWORD:?Set STAFF_PASSWORD (a throwaway password for the test staff account)}"
 : "${CHANNEL_SECRET:?Set CHANNEL_SECRET (16+ characters; the load test posts messages with it)}"
+expected_health=200
+if [[ "${WASEL_RELEASE_REJECT_DEMO_KEY:-0}" == "1" ]]; then
+  expected_health=503
+fi
 
 hash="$(docker run --rm -e PW="$STAFF_PASSWORD" "$image" \
   python -c 'import os; from wasel_runtime.access import hash_password; print(hash_password(os.environ["PW"]))')"
@@ -26,12 +30,15 @@ docker run -d --name "$name" \
   -e WASEL_STAFF_ACCOUNTS="release-staff=$hash" \
   -e WASEL_PUBLIC_HOSTS=localhost \
   -e WASEL_COMMIT="${WASEL_COMMIT:-release-test}" \
+  -e WASEL_RELEASE_REJECT_DEMO_KEY \
   "$image" \
   python /release/simulated_serve.py --settings /app/deploy/playground.toml \
   serve --auto-init --host 0.0.0.0 --port 8780 >/dev/null
 
 for _ in $(seq 1 60); do
-  if curl -fsS "http://127.0.0.1:${port}/health" >/dev/null 2>&1; then
+  health="$(curl -s -w '%{http_code}' "http://127.0.0.1:${port}/health" || true)"
+  if [[ "$health" == *"$expected_health" ]] &&
+     { [[ "$expected_health" == 200 ]] || [[ "$health" == *'"openrouter":"key_rejected"'* ]]; }; then
     echo "http://127.0.0.1:${port}"
     exit 0
   fi
