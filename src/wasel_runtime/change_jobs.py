@@ -24,7 +24,7 @@ the confirmed-order `jobs` table.
 import asyncio
 import json
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -105,6 +105,7 @@ class ChangeJobs:
         self.company, self.results, self.staff = company, results, staff
         self.lookup_wait_seconds = lookup_wait_seconds
         self.clock = clock or (lambda: datetime.now(UTC))
+        self.clock_scope = lambda _merchant: nullcontext()
         self.timeout_seconds = timeout_seconds
         with self._connect(write=True) as con:
             con.execute(
@@ -212,7 +213,7 @@ class ChangeJobs:
         for job in self.jobs():
             if job["phase"] not in RUNNABLE:
                 continue
-            with self.lock(job["id"]) as owned:
+            with self.clock_scope(job["merchant"]), self.lock(job["id"]) as owned:
                 if not owned:
                     continue
                 current = self._job(job["id"])  # re-read under the lock

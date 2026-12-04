@@ -982,35 +982,45 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
         if not 0 < len(sender) <= 200:
             raise HTTPException(status_code=422, detail="Choose who is writing.")
         found, since, sim_since = scope(viewer, shop)
-        if found is not None and sender not in _senders(found, sim_since):
-            raise HTTPException(status_code=403, detail="That person is not in your shop.")
-        return chat.state(sender, found, since, sim_since)
+        with service.shop_clock(found.merchant_id if found else None):
+            if found is not None and sender not in _senders(found, sim_since):
+                raise HTTPException(status_code=403, detail="That person is not in your shop.")
+            return chat.state(sender, found, since, sim_since)
 
     @app.post("/test-chat/event", dependencies=[Depends(posted)])
     def test_chat_event(viewer: Seen, event: ChannelEvent, shop: str | None = None) -> dict:
         found, _, sim_since = scope(viewer, shop)
-        if found is not None and (
-            event.sender not in _senders(found, sim_since)
-            or event.kind not in ("text", "tap", "menu")
-        ):
-            raise HTTPException(status_code=403, detail="That person is not in your shop.")
-        if event.message_id.startswith(grader_keys.PREFIX):
-            raise HTTPException(status_code=422, detail="Invalid message ID.")
-        if event.kind in ("text", "tap"):
-            chat.typed(event.sender, event.text or f"[{event.choice}]", event.message_id)
-        elif event.kind == "menu":
-            chat.typed(event.sender, f"[menu: {event.menu}]", event.message_id)
-        if keys is not None and viewer.model_lease and not viewer.staff:
-            incoming = replace(
-                event.incoming(),
-                dedupe_key=f"{grader_keys.PREFIX}{viewer.model_lease}:{event.message_id}",
-            )
-            return {"route": service.receive(incoming).route}
-        return {"route": deliver(service, event).route}
+        with service.shop_clock(found.merchant_id if found else None):
+            if found is not None and (
+                event.sender not in _senders(found, sim_since)
+                or event.kind not in ("text", "tap", "menu")
+            ):
+                raise HTTPException(status_code=403, detail="That person is not in your shop.")
+            if event.message_id.startswith(grader_keys.PREFIX):
+                raise HTTPException(status_code=422, detail="Invalid message ID.")
+            visible_shop = found.merchant_id if found and service.playground_clocks else None
+            if event.kind in ("text", "tap"):
+                chat.typed(
+                    event.sender,
+                    event.text or f"[{event.choice}]",
+                    event.message_id,
+                    shop=visible_shop,
+                )
+            elif event.kind == "menu":
+                chat.typed(
+                    event.sender, f"[menu: {event.menu}]", event.message_id, shop=visible_shop
+                )
+            if keys is not None and viewer.model_lease and not viewer.staff:
+                incoming = replace(
+                    event.incoming(),
+                    dedupe_key=f"{grader_keys.PREFIX}{viewer.model_lease}:{event.message_id}",
+                )
+                return {"route": service.receive(incoming).route}
+            return {"route": deliver(service, event).route}
 
     @app.post("/test-chat/control", dependencies=[Depends(posted)])
     def test_chat_control(viewer: Seen, body: dict, shop: str | None = None) -> dict:
-        found, *_ = scope(viewer, shop)
+        found, _, sim_since = scope(viewer, shop)
         action = str(body.get("action", ""))
 
         def start_story(name, story=None):
@@ -1023,26 +1033,32 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
                     return playground.scenario(chat, found, name, story)
             return playground.scenario(chat, found, name, story)
 
-        try:
-            if found is None:
-                return {"result": chat.control(action, body)}
-            if action == "own_check" or (action == "scenario" and body.get("name") == "own"):
-                # The grader's own story (owner, 2026-12-03): checked by code, never a model.
-                own, problems = playground_stories.check(body.get("story"))
-                if own is None:
-                    raise ValueError("\n".join(problems))
-                if action == "own_check":
-                    return {"own": own}
-                return start_story("own", own["start"]) | {"own": own}
-            if action == "scenario":
-                return start_story(str(body.get("name", "")))
-            if action == "delivered":
-                return playground.mark_delivered(chat, found, str(body.get("number", ""))[:200])
-            if action not in grader_controls:
-                raise ValueError("That control is not part of the playground.")
-            return {"result": chat.control(action, body)}
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from None
+        with service.shop_clock(found.merchant_id if found else None):
+            try:
+                if found is None:
+                    return {"result": chat.control(action, body)}
+                if action == "own_check" or (action == "scenario" and body.get("name") == "own"):
+                    # The grader's own story (owner, 2026-12-03): checked by code, never a model.
+                    own, problems = playground_stories.check(body.get("story"))
+                    if own is None:
+                        raise ValueError("\n".join(problems))
+                    if action == "own_check":
+                        return {"own": own}
+                    return start_story("own", own["start"]) | {"own": own}
+                if action == "scenario":
+                    return start_story(str(body.get("name", "")))
+                if action == "delivered":
+                    return playground.mark_delivered(
+                        chat,
+                        found,
+                        str(body.get("number", ""))[:200],
+                        since=sim_since if not viewer.staff else None,
+                    )
+                if action not in grader_controls:
+                    raise ValueError("That control is not part of the playground.")
+                return {"result": chat.control(action, body, partition=viewer.model_lease)}
+            except ValueError as error:
+                raise HTTPException(status_code=422, detail=str(error)) from None
 
     @app.post("/operations/playground/fresh", dependencies=[Depends(posted)])
     def playground_fresh(request: Request, viewer: Seen, shop: str | None = None):
@@ -1052,10 +1068,11 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
             found, *_ = scope(viewer, shop)
             if found is None:
                 raise HTTPException(status_code=422, detail="Choose a shop.")
-            fresh[found.merchant_id] = (
-                datetime.now(UTC).isoformat(),
-                service.clock().isoformat(),
-            )
+            with service.shop_clock(found.merchant_id):
+                fresh[found.merchant_id] = (
+                    datetime.now(UTC).isoformat(),
+                    service.clock().isoformat(),
+                )
             return {"shop": found.merchant_id}
         if keys is None:
             leased = playground.lease(service, viewer.name)

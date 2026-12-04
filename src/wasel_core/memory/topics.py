@@ -173,6 +173,7 @@ class SQLiteTopicMemory:
         at: datetime,
         *,
         check_staff: bool = False,
+        staff_at: datetime | None = None,
     ) -> bool | str:
         """Claim the delivery and hold its text in one step.
 
@@ -190,17 +191,18 @@ class SQLiteTopicMemory:
                     ).fetchone()
                     if row and row["staff_until"]:
                         until = datetime.fromisoformat(row["staff_until"])
-                        if at >= until:
+                        received = staff_at or at
+                        if received >= until:
                             return "expired"
                         con.execute(
                             "INSERT INTO topic_inbound (dedupe_key,person,recorded_at) "
                             "VALUES (?,?,?)",
-                            (dedupe_key, key, at.isoformat()),
+                            (dedupe_key, key, received.isoformat()),
                         )
                         con.execute(
                             "INSERT INTO staff_inbound (person,dedupe_key,text,reply_to,choice,"
                             "received_at) VALUES (?,?,?,?,?,?)",
-                            (key, dedupe_key, text, reply_to, None, at.isoformat()),
+                            (key, dedupe_key, text, reply_to, None, received.isoformat()),
                         )
                         return "staff_holding"
                 con.execute(

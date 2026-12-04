@@ -48,6 +48,8 @@ class FrontDoorRuntime:
         self._active_lock = threading.Lock()
         self._active_turns = 0
         self.timer_error: Exception | None = None
+        self.draft_clocks = None
+        self.draft_shops: dict[str, str] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -119,15 +121,17 @@ class FrontDoorRuntime:
         with tracing.step("staff_hand_back", layer="conversation", person=person_key(person)):
             return asyncio.run(self.door.hand_back(person))
 
-    def _run_burst_person(self, person) -> tuple[bool, tuple]:
+    def _run_burst_person(self, person, partition=None) -> tuple[bool, tuple]:
         with tracing.step("burst_turn", layer="conversation", person=person_key(person)):
-            return self._run_burst_person_traced(person)
+            return self._run_burst_person_traced(person, partition)
 
-    def _run_burst_person_traced(self, person) -> tuple[bool, tuple]:
+    def _run_burst_person_traced(self, person, partition) -> tuple[bool, tuple]:
         self._turn_slots.acquire()
         self._inc_active()
         try:
-            return asyncio.run(self.door.flush_person_attributed(person, non_blocking=True))
+            return asyncio.run(
+                self.door.flush_person_attributed(person, non_blocking=True, partition=partition)
+            )
         finally:
             self._dec_active()
             self._turn_slots.release()
@@ -144,14 +148,26 @@ class FrontDoorRuntime:
             self._dec_active()
             self._turn_slots.release()
 
-    def run_bursts(self, *, force: bool = False) -> int:
+    def run_bursts(self, *, force: bool = False, partition=None) -> int:
         ready = self.door.ready_burst_people(force=force)
+        if partition is not None:
+            # Shared role senders can have text from several graders. Respect FIFO, and only
+            # skip the burst wait when this session owns the head of that person's queue.
+            ready = tuple(
+                person
+                for person in ready
+                if (pending := self.door.memory.pending(person))
+                and self.door.turn_partition(pending[0].dedupe_key) == partition
+            )
         if not ready:
             return 0
         if len(ready) == 1 or self.max_turn_workers == 1:
-            flushed = [self._run_burst_person(person) for person in ready]
+            flushed = [self._run_burst_person(person, partition) for person in ready]
         else:
-            futures = [self._turn_pool.submit(self._run_burst_person, person) for person in ready]
+            futures = [
+                self._turn_pool.submit(self._run_burst_person, person, partition)
+                for person in ready
+            ]
             flushed = [future.result() for future in as_completed(futures)]
         wakes = tuple(wake for _, pending in flushed for wake in pending)
         if wakes:
@@ -159,7 +175,25 @@ class FrontDoorRuntime:
         return sum(handled for handled, _ in flushed)
 
     def run_due(self) -> int:
-        return asyncio.run(self.door.run_due())
+        return asyncio.run(self._run_due())
+
+    async def _run_due(self) -> int:
+        clocks = self.draft_clocks
+        if clocks is None:
+            return await self.door.run_due()
+        shops = set(clocks.clock_shops())
+
+        def clock_for(person):
+            merchant = self.draft_shops.get(person.recipient_reference)
+            return merchant if merchant in shops else None
+
+        handled = 0
+        for merchant in (None, *sorted(shops)):
+            with clocks.shop_clock(merchant):
+                handled += await self.door.run_due(
+                    lambda person, merchant=merchant: clock_for(person) == merchant
+                )
+        return handled
 
     def awaits_result(self, reference: str) -> bool:
         found = self.door.memory.awaited(reference)

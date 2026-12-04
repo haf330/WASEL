@@ -10,7 +10,7 @@ from wasel_core.domain.address_assessment import AddressAssessmentResult
 from wasel_core.domain.messaging import MessageRecipient, MessageSendResult, TextMessage
 from wasel_core.domain.order_history import HistorySummary
 from wasel_core.domain.order_review import ReviewKey, SummaryReply
-from wasel_core.domain.records import Timestamp, utc_now
+from wasel_core.domain.records import Timestamp
 from wasel_core.intake.history import confirmed_history, remember_summary
 from wasel_core.intake.replies import submission_reply
 from wasel_core.intake.semantic import (
@@ -140,7 +140,7 @@ class SingleOrderConversation:
         ) != len(burst):
             raise ValueError("A new nonempty merchant message is required")
         received_at = TypeAdapter(Timestamp).validate_python(
-            occurred_at if occurred_at is not None else utc_now()
+            occurred_at if occurred_at is not None else self.intake.clock()
         )
         self.turn += 1
         self.intake.begin_place_turn()
@@ -582,7 +582,7 @@ class SingleOrderConversation:
         if quality != self.intake.address_quality:
             self.intake.address_quality = quality
             self.intake.revision += 1
-            self.intake.updated = utc_now()
+            self.intake.updated = self.intake.clock()
 
     def confirmation_evidence(self):
         if (

@@ -365,6 +365,12 @@ company steps, refused cancels and the agent's cases (opened, needs a person, cl
 link to each case. It uses the test
 chat's endpoints, so the service needs the test chat; without it the page says so.
 
+Each signed-in grader gets a shop clock that starts at 10:00 Beirut time and ticks as they
+play. Time controls move that shop's clock. Chapters in the same session share it. **Start
+fresh** gives the grader a new shop and starts again at 10:00. Scheduled follow-ups still use
+Beirut working hours. **Mark delivered** records a company step and immediately wakes any
+open case for that order, including after hours.
+
 Blocked actions and outcomes (Moustafa, 2026-12-03; saved records only, no model call, no
 change to the agent). **Your move** shows the latest action a rule blocked, or a check that
 could not run, when nothing a player can see followed it: no message sent, close or handoff, no

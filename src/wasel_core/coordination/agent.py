@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
@@ -318,6 +319,8 @@ class CaseCoordinator:
         self.allow_reply_case = None
         self.reply_scoped = lambda: False
         self.model_scope = None
+        self.clock_scope = lambda _merchant: nullcontext()
+        self.latest_clock = lambda: self.clock()
         self.max_workers = max_workers
         self._wake_pool = ThreadPoolExecutor(
             max_workers=max_workers, thread_name_prefix="wasel-coord"
@@ -1188,13 +1191,15 @@ class CaseCoordinator:
 
         Cases already active in another worker are skipped without blocking (`try_hold`) and
         remain due in SQLite for the next sweep."""
-        now = self.clock()
         for case in self.store.open_delay_watches():
-            if is_watching(self.store, case):
-                self._schedule_timeline_check(case)
+            with self.clock_scope(case.merchant_id):
+                if is_watching(self.store, case):
+                    self._schedule_timeline_check(case)
         grouped: dict[UUID, list[tuple[CaseDeadline, CoordinationCase]]] = {}
-        for deadline, case in self.store.due_work(now):
-            grouped.setdefault(case.case_id, []).append((deadline, case))
+        for deadline, case in self.store.due_work(self.latest_clock()):
+            with self.clock_scope(case.merchant_id):
+                if deadline.due_at <= self.clock():
+                    grouped.setdefault(case.case_id, []).append((deadline, case))
         if not grouped:
             return 0
         loop = asyncio.get_running_loop()
@@ -1216,7 +1221,8 @@ class CaseCoordinator:
     ) -> int:
         if items and not self.may_act(items[0][1].merchant_id):
             return 0  # switched off: the deadlines stay due until the agent is on again
-        with self.case_locks.try_hold(str(case_id)) as owned:
+        merchant = items[0][1].merchant_id if items else None
+        with self.clock_scope(merchant), self.case_locks.try_hold(str(case_id)) as owned:
             if not owned:
                 return 0
             self._enter_case(case_id)
@@ -1509,11 +1515,9 @@ class CaseCoordinator:
     async def _wake(self, case, reason, marker: CaseDeadline) -> None:
         if not self._can_wake(case):
             return
-        if self.model_scope is not None:
-            with self.model_scope(case):
-                await self._wake_in_scope(case, reason, marker)
-            return
-        await self._wake_in_scope(case, reason, marker)
+        credentials = self.model_scope(case) if self.model_scope is not None else nullcontext()
+        with self.clock_scope(case.merchant_id), credentials:
+            await self._wake_in_scope(case, reason, marker)
 
     async def _wake_in_scope(self, case, reason, marker: CaseDeadline) -> None:
         # Tracing 2d: the agent's turn on a case; inside a deadline or message it is a child.

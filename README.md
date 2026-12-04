@@ -31,9 +31,11 @@ in memory and is cleared at sign-out, session expiry, or server restart.
 - Name: `grader`
 - Password: `wasel-playground-2026`
 
-Each sign-in gives you a synthetic shop. If a chapter is already open, select **Start fresh**
-and confirm. **Your move** tells you which chat to use. Follow the same order number in the
-chat, the shop's orders and the case timeline.
+Each sign-in gives you a synthetic shop with its own clock starting at 10:00 Beirut time.
+The time controls affect your shop. Choose **Start fresh** for a new shop and a new clock.
+**Your move** tells you which chat to use. Follow the same order number in the chat, the shop's
+orders and the case timeline. **Mark delivered** records the delivery and wakes the case
+immediately, including after hours. Scheduled follow-ups wait for opening.
 
 ### Place an order
 

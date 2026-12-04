@@ -4,9 +4,11 @@ import json
 import sqlite3
 import threading
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from wasel_core.memory.database import enable_wal_mode
 from wasel_core.memory.errors import InvalidMemory, MemoryUnavailable
@@ -43,6 +45,8 @@ UPGRADES = {
     ),
 }
 PICKUP_STATUSES = ("awaiting_pickup", "collected")
+SHOP_CLOCK = "playground_clock:"
+BEIRUT = ZoneInfo("Asia/Beirut")
 
 
 class SimulatorState:
@@ -51,6 +55,7 @@ class SimulatorState:
         self.timeout_seconds = timeout_seconds
         self.lock_wait_failures = 0
         self._stats_lock = threading.Lock()
+        self._shop: ContextVar[str | None] = ContextVar("simulator_shop", default=None)
         self._upgrade()
         with self.transaction():
             pass
@@ -144,15 +149,69 @@ class SimulatorState:
         if con is None:
             with self.transaction() as connection:
                 return self.now(connection)
-        offset = int(con.execute("SELECT value FROM meta WHERE key='offset'").fetchone()[0])
-        return datetime.now(UTC) + timedelta(seconds=offset)
+        return datetime.now(UTC) + timedelta(seconds=self._offset(con, self.current_shop))
+
+    @property
+    def current_shop(self) -> str | None:
+        return self._shop.get()
+
+    @contextmanager
+    def shop_clock(self, merchant: str | None):
+        token = self._shop.set(merchant)
+        try:
+            yield
+        finally:
+            self._shop.reset(token)
+
+    def start_shop_clock(self, merchant: str, *, returning: bool) -> datetime:
+        """Start a lease at 10:00 Beirut. A reused shop always starts after its old lease."""
+        with self.transaction(write=True) as con:
+            wall = datetime.now(UTC)
+            morning = wall.astimezone(BEIRUT).replace(hour=10, minute=0, second=0, microsecond=0)
+            if returning:
+                previous = (wall + timedelta(seconds=self._offset(con, merchant))).astimezone(
+                    BEIRUT
+                )
+                if morning <= previous:
+                    morning = previous.replace(hour=10, minute=0, second=0, microsecond=0)
+                    if morning <= previous:
+                        morning += timedelta(days=1)
+            con.execute(
+                "INSERT OR REPLACE INTO meta VALUES (?,?)",
+                (SHOP_CLOCK + merchant, str((morning.astimezone(UTC) - wall).total_seconds())),
+            )
+            return morning.astimezone(UTC)
+
+    def clock_shops(self) -> tuple[str, ...]:
+        with self.transaction() as con:
+            keys = con.execute("SELECT key FROM meta WHERE key GLOB ?", (SHOP_CLOCK + "*",))
+            return tuple(row[0].removeprefix(SHOP_CLOCK) for row in keys)
+
+    def latest_clock(self) -> datetime:
+        with self.transaction() as con:
+            latest = con.execute(
+                "SELECT MAX(CAST(value AS REAL)) FROM meta WHERE key='offset' OR key GLOB ?",
+                (SHOP_CLOCK + "*",),
+            ).fetchone()[0]
+        return datetime.now(UTC) + timedelta(seconds=latest)
+
+    def _offset(self, con, merchant: str | None) -> float:
+        if merchant is not None:
+            found = con.execute("SELECT value FROM meta WHERE key=?", (SHOP_CLOCK + merchant,))
+            row = found.fetchone()
+            if row is not None:
+                return float(row[0])
+        return float(con.execute("SELECT value FROM meta WHERE key='offset'").fetchone()[0])
 
     def advance(self, seconds: int) -> datetime:
         if type(seconds) is not int or seconds < 0 or seconds > 31536000:
             raise ValueError("advance requires 0–31536000 whole seconds")
         with self.transaction(write=True) as con:
+            key = SHOP_CLOCK + self.current_shop if self.current_shop else "offset"
+            offset = self._offset(con, self.current_shop) + seconds
             con.execute(
-                "UPDATE meta SET value=CAST(value AS INTEGER)+? WHERE key='offset'", (seconds,)
+                "INSERT OR REPLACE INTO meta VALUES (?,?)",
+                (key, str(offset if self.current_shop else int(offset))),
             )
             return self.now(con)
 
@@ -170,6 +229,7 @@ class SimulatorState:
                 con.execute(f"DELETE FROM {table}")
             con.execute("UPDATE meta SET value=? WHERE key='epoch'", (uuid4().hex,))
             con.execute("UPDATE meta SET value='0' WHERE key='offset'")
+            con.execute("DELETE FROM meta WHERE key GLOB ?", (SHOP_CLOCK + "*",))
 
     def add_portal_order(self, merchant_id: str) -> str:
         """Seed an order as if entered outside WASEL; it has no WASEL submission."""

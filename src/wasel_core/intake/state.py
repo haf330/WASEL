@@ -236,6 +236,7 @@ class Intake:
         editable_fields: tuple[str, ...] | None = None,
         allow_cancel_order: bool = False,
         replace_address: bool = False,
+        clock=lambda: datetime.now(UTC),
     ):
         # Trusted operation context comes from the integration, never model output.
         # Order changes (AM6, AM11): a change chat edits only the six details a merchant gives
@@ -255,7 +256,8 @@ class Intake:
         self.required_fields = REQUIRED + (("parcel_service",) if require_parcel_service else ())
         self.geography_context = geography_context
         self.id = str(uuid4())
-        self.created = datetime.now(UTC)
+        self.clock = clock
+        self.created = self.clock()
         self.updated = self.created
         self.interpretation_pending = False
         self.details = {}
@@ -830,7 +832,7 @@ class Intake:
                 rejected.append({"field": "order_price", "reason": str(error)})
         self.interpretation_pending = False
         if self.order_state() != before:
-            self.updated = datetime.now(UTC)
+            self.updated = self.clock()
             self.revision += 1
         state = self.snapshot()
         outcome = {

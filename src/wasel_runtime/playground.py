@@ -16,6 +16,7 @@ the customer's area, one with no open case (GA7), and other shops' orders run in
 background (`background_tick`, GA6).
 """
 
+import asyncio
 import json
 import random
 import re
@@ -157,7 +158,15 @@ def lease(service, name: str, *, exclude=()) -> tuple[str, str, str] | None:
             "VALUES (?,?,?,?,?,?,?)",
             (str(uuid4()), name[:80], LEASE, chosen.merchant_id, "done", None, now),
         )
-    return chosen.merchant_id, now, service.clock().isoformat()
+        # The lease row and clock are updated while the grader allocator holds its lock.
+        returning = chosen.merchant_id in last
+    clocks = service.playground_clocks
+    start = (
+        clocks.start_shop_clock(chosen.merchant_id, returning=returning)
+        if clocks is not None
+        else service.clock()
+    )
+    return chosen.merchant_id, now, start.isoformat()
 
 
 def short(number: str) -> str:
@@ -310,12 +319,14 @@ def latest_statuses(chat, numbers: list[str]) -> dict[str, str]:
     return found
 
 
-def mark_delivered(chat, shop: Shop, number: str) -> dict:
+def mark_delivered(chat, shop: Shop, number: str, *, since: str | None = None) -> dict:
     """The company records `Delivered` on one of the shop's orders (owner, 2026-11-30), as the
     driver or branch staff would in the real system, so a reported delivery can close a case.
     The step is held by the last driver who held the order, on its branch."""
     with chat.company.state.transaction() as con:
-        order = con.execute("SELECT merchant FROM orders WHERE number=?", (number,)).fetchone()
+        order = con.execute(
+            "SELECT merchant, visible_at FROM orders WHERE number=?", (number,)
+        ).fetchone()
         steps = [
             json.loads(row["payload"])
             for row in con.execute(
@@ -324,6 +335,8 @@ def mark_delivered(chat, shop: Shop, number: str) -> dict:
         ]
     if order is None or order["merchant"] != shop.merchant_id:
         raise ValueError("Choose one of your shop's orders.")
+    if since and datetime.fromisoformat(order["visible_at"]) < datetime.fromisoformat(since):
+        raise ValueError("Choose an order from this Playground session.")
     if steps and steps[-1]["status"] in FINAL:
         raise ValueError(f"Order {short(number)} is already {steps[-1]['status']}.")
     drivers = [s["holder"] for s in steps if (s.get("holder") or {}).get("kind") == "person"]
@@ -336,6 +349,9 @@ def mark_delivered(chat, shop: Shop, number: str) -> dict:
     if steps and steps[-1]["status"] not in DELIVERABLE:
         chat.company.coordination.add_step(number, "Picked Up", holder=driver, branch_id=branch)
     chat.company.coordination.add_step(number, "Delivered", holder=driver, branch_id=branch)
+    coordinator = chat.service.coordinator
+    if coordinator is not None:
+        asyncio.run(coordinator.wake_for_order_change(shop.merchant_id, number))
     done = chat.control("run_now", {})
     return {"result": f"The company recorded order {short(number)} as Delivered. {done}"}
 

@@ -20,7 +20,7 @@ import json
 import os
 import sqlite3
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -161,6 +161,7 @@ class ConfirmedOrders:
         # SV1 (C1): wait this long after an unknown result before the single lookup.
         self.lookup_wait_seconds = lookup_wait_seconds
         self.clock = clock or (lambda: datetime.now(UTC))
+        self.clock_scope = lambda _merchant: nullcontext()
         self.timeout_seconds = timeout_seconds
         self.lock_wait_failures = 0
         self._stats_lock = threading.Lock()
@@ -292,7 +293,7 @@ class ConfirmedOrders:
         for job in self.jobs():
             if job["phase"] in ("done", "blocked", "notification_claimed", "followup_claimed"):
                 continue
-            with self.lock(job["id"]) as owned:
+            with self.clock_scope(job["merchant"]), self.lock(job["id"]) as owned:
                 if not owned:
                     continue
                 # Re-read after acquiring the cross-process lock.

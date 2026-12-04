@@ -8,7 +8,8 @@ from wasel_core.domain.records import utc_now
 
 
 class RecordingMessagingAdapter:
-    def __init__(self) -> None:
+    def __init__(self, *, clock=utc_now) -> None:
+        self.clock = clock
         self.messages: list[TextMessage] = []
         self._lock = threading.Lock()
 
@@ -19,6 +20,6 @@ class RecordingMessagingAdapter:
             message_reference=request.message_reference,
             input_fingerprint=request.fingerprint(),
             status=MessageStatus.ACCEPTED,
-            recorded_at=utc_now(),
+            recorded_at=self.clock(),
             provider_reference=f"recording:{uuid4()}",
         )

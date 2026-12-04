@@ -864,25 +864,26 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
         assert reported["live"]["case"]["is_open"]
         assert reported["live"]["case"]["company_status"] == "Delayed"
 
+        # Move to 22:00 without running the waiting timer. The recorded delivery is an
+        # order-change event and must wake the case before any scheduled check.
+        chat.company.state.advance(10 * 3600)
         control(action="delivered", number=number)
         recorded = state()
         reported_and_marked = deepcopy(reported)
         reported_and_marked["_mark"] = True
         assert recorded["live"]["case"]["company_status"] == "Delivered"
-        assert recorded["live"]["case"]["is_open"]
-        assert recorded["agent"]["awaited"] == ["Driver"]
-        control(action="advance", hours=1)
-        closed = state()
-        assert not closed["live"]["case"]["is_open"]
-        assert closed["live"]["case"]["company_status"] == "Delivered"
+        assert not recorded["live"]["case"]["is_open"]
+        (case,) = service.coordinator.store.cases_for_order(shop.merchant_id, number)
+        trace = service.coordinator.store.case_trace(shop.merchant_id, case.case_id)
+        assert [e.data["reason"] for e in trace if e.kind == "case_wake_started"][-1] == (
+            "order_changed"
+        )
 
-        first, after_approval, after_claim, pressed, after_record, after_close = (
-            _run_playground_script(
-                shop,
-                [initial, asked, approved, reported, reported_and_marked, recorded, closed],
-                tmp_path,
-                chapter="late",
-            )
+        first, after_approval, after_claim, pressed, after_close = _run_playground_script(
+            shop,
+            [initial, asked, approved, reported, reported_and_marked, recorded],
+            tmp_path,
+            chapter="late",
         )
         for turn in (first, after_approval):
             assert turn["ideas"] == ["Not yet.", claim]
@@ -902,12 +903,6 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
         )
         assert after_claim["turn_roles"] == ["Driver"]
         assert after_claim["result"] is None
-        assert after_record["turn_roles"] == []
-        assert after_record["ideas"] == []
-        assert after_record["go"] == []
-        assert "Delivery is recorded" in after_record["guide"]
-        assert "+1 hour" in after_record["guide"] and after_record["nudge"]
-        assert after_record["result"] is None
         assert after_close["result"] is not None
         assert after_close["turn_roles"] == []
         assert after_close["acts"] == [] and not after_close["picker_folded"]
@@ -2583,7 +2578,11 @@ def test_pasted_model_keys_stay_with_queued_grader_turns_and_health_uses_the_ser
             ).json()["route"]
             == "held"
         )
-    # Flush in the runtime, outside both HTTP requests.
+    # Handle now advances only this grader's queued turns. The timer can handle the other.
+    assert first.post(
+        "/test-chat/control", json={"action": "run_now"}, headers=headers[0]
+    ).is_success
+    assert observed and set(observed) == {first_key}
     service.runtime.run_bursts(force=True)
     assert set(observed) == {first_key, second_key}
 
@@ -2629,3 +2628,108 @@ def test_pasted_model_keys_stay_with_queued_grader_turns_and_health_uses_the_ser
     assert checked == [first_key, second_key, invalid_key, server_key, server_key]
     database = service.settings.application_database.read_bytes()
     assert first_key.encode() not in database and second_key.encode() not in database
+
+
+def test_grader_story_clocks_run_independently(company_service):
+    from test_case_agent_plays import factory_for
+    from test_case_agent_wake import calls
+
+    from wasel_runtime.grader_keys import GraderKeys
+
+    original, chat = company_service
+
+    class WaitForDelivery:
+        async def step(self, messages, tools):
+            view = json.loads(messages[1]["content"])
+            latest = view["steps"][-1]
+            if latest["status"] == "Delivered":
+                return calls(("close_case", {"step": latest["number"]}))
+            return calls(
+                ("wake_me", {"at": {"kind": "in", "minutes": 30}, "why": "Check delivery"})
+            )
+
+    options = original.settings.service.model_copy(
+        update={
+            "coordination_merchants": tuple(
+                shop.merchant_id for shop in playground.shops(original)
+            ),
+            "background_orders_per_day": 0,
+            "tracing": False,
+            "tracing_langfuse": False,
+            "sign_in": SignInSettings(
+                public_hosts=(HOST,), grader_password_hash=access.hash_password(GRADER_PASSWORD)
+            ),
+        }
+    )
+    service = Service(
+        original.settings.model_copy(update={"service": options}),
+        endpoint=Model(),
+        company=chat.company,
+        messaging=chat.channel,
+        coordinator=factory_for(WaitForDelivery(), []),
+    )
+    keys = GraderKeys(3600, service.database, service.company.state.draft_for_order)
+    service.configure_grader_keys(keys, None)
+    app = create_app(
+        service, secret=SECRET, channel=chat.channel, manage=False, test_chat=True, environ=ENV
+    )
+    signer = access.Sessions(options.sign_in, ENV)
+
+    def grader():
+        client = TestClient(app, base_url=f"https://{HOST}")
+        assert _sign_in(client, "grader", GRADER_PASSWORD).status_code == 303
+        headers = {"X-Wasel-Token": _token(client.get("/operations/playground"))}
+
+        def state():
+            lease = signer.read(client.cookies[access.COOKIE])
+            shop = playground.shop(service, lease.shop)
+            result = client.get("/test-chat/state", params={"sender": shop.owner})
+            assert result.is_success, result.text
+            return result.json()
+
+        def control(**body):
+            result = client.post("/test-chat/control", json=body, headers=headers)
+            assert result.is_success, result.text
+            return result.json()
+
+        return client, headers, state, control
+
+    def time_at(state):
+        return datetime.fromisoformat(state()["panel"]["simulator_time"]).astimezone(
+            playground.BEIRUT
+        )
+
+    first, headers, first_state, first_control = grader()
+    _, _, second_state, second_control = grader()
+    assert (time_at(first_state).hour, time_at(second_state).hour) == (10, 10)
+    first_order = first_control(action="scenario", name="late")["number"]
+    second_order = second_control(action="scenario", name="late")["number"]
+    second_case = second_state()["live"]["case"]
+    second_before = time_at(second_state)
+    lease = signer.read(first.cookies[access.COOKIE])
+    store = service.coordinator.store
+    (case,) = store.cases_for_order(lease.shop, first_order)
+
+    def wakes():
+        return [
+            event
+            for event in store.case_trace(lease.shop, case.case_id)
+            if event.kind == "case_wake_started"
+        ]
+
+    before = len(wakes())
+    first_control(action="advance", hours=1)
+    assert len(wakes()) > before
+    first_control(action="advance", hours=11)
+    assert time_at(first_state).hour == 22
+    assert time_at(second_state) - second_before < timedelta(minutes=1)
+    assert second_state()["live"]["case"] == second_case
+
+    first_control(action="delivered", number=first_order)
+    assert first_state()["live"]["case"]["is_open"] is False
+    assert second_state()["live"]["case"]["is_open"] is True
+    assert {order["number"] for order in second_state()["company_orders"]} == {second_order}
+
+    assert first.post("/operations/playground/fresh", headers=headers).is_success
+    assert time_at(first_state).hour == 10
+    assert first_state()["company_orders"] == []

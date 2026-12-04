@@ -4,7 +4,7 @@ import re
 import secrets
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -39,6 +39,7 @@ class GraderKeys:
         self.draft_for_order = draft_for_order
         self._lock = threading.RLock()
         self._leases: dict[str, GraderLease] = {}
+        self.clock_scope = lambda _shop: nullcontext()
 
     def sweep(self) -> None:
         with self._lock:
@@ -103,8 +104,13 @@ class GraderKeys:
         finally:
             _current.reset(token)
 
+    @contextmanager
     def turn(self, dedupe_key: str):
-        return self.scope(event_scope(dedupe_key))
+        identifier = event_scope(dedupe_key)
+        lease = self.lease(identifier) if identifier else None
+        clock = self.clock_scope(lease.shop) if lease is not None else nullcontext()
+        with clock, self.scope(identifier) as active:
+            yield active
 
     def scoped(self) -> bool:
         return _current.get() is not None

@@ -20,6 +20,7 @@ import os
 import sqlite3
 import threading
 import time
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -182,6 +183,7 @@ class Service:
             company = SimulatedCompany(settings)
         self.company, self.endpoint = company, endpoint
         self.grader_keys = None
+        self.playground_clocks = None
         self.model_readiness = None
         self._geography = geography
         self.frinzo = None  # FZ1: set by `serve` when messages go through Frinzo
@@ -207,6 +209,7 @@ class Service:
             SQLitePickupRequests(self.database),
             self.messaging,
             FilePolicy(settings).get_policy(),
+            clock=self.intake_clock,
         )
         pickup = PickupTask(
             (lambda: pickup_conversation(self.pickups)) if pickup_conversation else (lambda: None),
@@ -238,6 +241,7 @@ class Service:
                 staff=to_staff,
                 sending=self._orders_being_sent,
                 order_number=self._created_order_number,
+                clock=self.intake_clock,
             ),
         }
         # SV4: `coordinator(store, messaging, company, policy, clock)` returns the case
@@ -307,13 +311,21 @@ class Service:
         self.change_jobs.results = self.runtime
         self.jobs = ConfirmedOrders(
             settings.application_database,
-            OrderReviewer(SQLiteOrderReviews(self.database), RecordingMessagingAdapter()),
+            OrderReviewer(
+                SQLiteOrderReviews(self.database),
+                RecordingMessagingAdapter(clock=self.intake_clock),
+                clock=self.intake_clock,
+            ),
             SwitchedChecker(
                 OrderChecker(UnresolvedGeography(), company),
                 OrderChecker(geography, company) if geography is not None else None,
                 self.geography_on,
             ),
-            OrderSubmitter(SQLiteSubmissions(self.database), PreparedSimulatorCreation(company)),
+            OrderSubmitter(
+                SQLiteSubmissions(self.database),
+                PreparedSimulatorCreation(company),
+                clock=self.intake_clock,
+            ),
             results=self.runtime,
             reconcile=self._reconcile,
             lookup_wait_seconds=options.lookup_wait_seconds,
@@ -392,16 +404,39 @@ class Service:
             company=self.company,
             enqueue=self._enqueue_order,
             review=self.settings.service.semantic_review,
+            clock=self.intake_clock,
         )
 
     def configure_grader_keys(self, keys, readiness) -> None:
         self.grader_keys, self.model_readiness = keys, readiness
+        from wasel_runtime.playground import shops
+
+        clocks = self.company.state
+        self.playground_clocks = clocks
+        keys.clock_scope = clocks.shop_clock
+        self.door.queue_clock = lambda: datetime.now(UTC)
+        self.runtime.draft_clocks = clocks
+        self.runtime.draft_shops = {shop.owner: shop.merchant_id for shop in shops(self)}
+        self.jobs.clock_scope = clocks.shop_clock
+        self.change_jobs.clock_scope = clocks.shop_clock
         self.door.turn_scope = keys.turn
         self.door.turn_partition = grader_keys.event_scope
         if self.coordinator is not None:
             self.coordinator.allow_reply_case = keys.allow_case
             self.coordinator.reply_scoped = keys.scoped
             self.coordinator.model_scope = keys.case_scope
+            self.coordinator.clock_scope = clocks.shop_clock
+            self.coordinator.latest_clock = clocks.latest_clock
+
+    def shop_clock(self, merchant: str | None):
+        return (
+            self.playground_clocks.shop_clock(merchant) if self.playground_clocks else nullcontext()
+        )
+
+    def intake_clock(self):
+        if self.playground_clocks is not None and self.playground_clocks.current_shop:
+            return self.clock()
+        return datetime.now(UTC)
 
     def _enqueue_order(self, key, language="en"):
         if self.grader_keys is not None:
@@ -419,6 +454,7 @@ class Service:
             database=self.database,
             company=self.company,
             review=self.settings.service.semantic_review,
+            clock=self.intake_clock,
         )
 
     def _orders_being_sent(self, account, person) -> list[dict]:
@@ -454,7 +490,10 @@ class Service:
         """The single saved lookup after an unknown creation result (OL1, C1)."""
         review = SQLiteOrderReviews(self.database).load(key)
         return await OrderReconciler(
-            SQLiteReconciliations(self.database), self.company, self.company
+            SQLiteReconciliations(self.database),
+            self.company,
+            self.company,
+            clock=self.intake_clock,
         ).reconcile(
             key,
             AccountContextRequest(
@@ -506,21 +545,24 @@ class Service:
             with self._events_lock:
                 due = self.company_connection is not None and time.monotonic() >= self._events_due
             for merchant in merchants:
-                if self.company_connection is None:
-                    await self.coordinator.poll_rejections(
-                        merchant, run_wakes=False, wake_sink=wakes
-                    )
-                    await self.coordinator.poll_delays(merchant, run_wakes=False, wake_sink=wakes)
-                elif due:
-                    polls.append(
-                        await self.coordinator.poll_events(
-                            merchant,
-                            catch_up_hours=self._connection_settings().catch_up_hours,
-                            run_wakes=False,
-                            wake_sink=wakes,
+                with self.shop_clock(merchant):
+                    if self.company_connection is None:
+                        await self.coordinator.poll_rejections(
+                            merchant, run_wakes=False, wake_sink=wakes
                         )
-                    )
-                await self.coordinator.check_clocks(merchant, run_wakes=False, wake_sink=wakes)
+                        await self.coordinator.poll_delays(
+                            merchant, run_wakes=False, wake_sink=wakes
+                        )
+                    elif due:
+                        polls.append(
+                            await self.coordinator.poll_events(
+                                merchant,
+                                catch_up_hours=self._connection_settings().catch_up_hours,
+                                run_wakes=False,
+                                wake_sink=wakes,
+                            )
+                        )
+                    await self.coordinator.check_clocks(merchant, run_wakes=False, wake_sink=wakes)
             if due:
                 with self._events_lock:
                     self._events_due = time.monotonic() + self._connection_settings().events_seconds

@@ -39,8 +39,11 @@ class UnresolvedGeography:
 class OrderHost:
     intake_only = True  # collection instructions, no address tools in the chat
 
-    def __init__(self, account, person, *, endpoint, database, company, enqueue, review=True):
+    def __init__(
+        self, account, person, *, endpoint, database, company, enqueue, review=True, clock=utc_now
+    ):
         self.account, self.person = account, person
+        self.clock = clock
         self.endpoint, self.database, self.company = endpoint, database, company
         self.enqueue, self.semantic_review = enqueue, review
         self.sessions = {}
@@ -48,7 +51,9 @@ class OrderHost:
     def new_session(self):
         # TM1 (owner, 2026-11-18; supersedes SV24): the parcel's size is not asked; company
         # staff decide it on receipt. Required: name, phone, address and amount.
-        session = Intake(self.account, defer_geography=True, require_parcel_service=False)
+        session = Intake(
+            self.account, defer_geography=True, require_parcel_service=False, clock=self.clock
+        )
         self.sessions[session.id] = session
         return session
 
@@ -59,7 +64,11 @@ class OrderHost:
                 OrderChecker(UnresolvedGeography(), self.company, defer_geography=True),
                 # The front door delivers the summary from the transcript; this adapter only
                 # records the reviewer's own copy.
-                OrderReviewer(SQLiteOrderReviews(self.database), RecordingMessagingAdapter()),
+                OrderReviewer(
+                    SQLiteOrderReviews(self.database),
+                    RecordingMessagingAdapter(clock=self.clock),
+                    clock=self.clock,
+                ),
                 self.person,
                 UUID(session.id),
                 history_store=SQLiteOrderHistory(self.database),

@@ -296,6 +296,7 @@ class ChangeHost(OrderHost):
             editable_fields=CHANGE_FIELDS,
             allow_cancel_order=True,
             replace_address=True,
+            clock=self.clock,
         )
         values = _values(self.current)
         shown = current_order_text(values)
@@ -356,6 +357,7 @@ class ChangeTask:
         staff=None,
         sending=None,
         order_number=None,
+        clock=lambda: datetime.now(UTC),
     ):
         """`company` offers `list_open_orders` (CompanyOrderChangePort) or the task is
         unavailable. `account_for(person)` is async and returns the current account or None.
@@ -367,6 +369,7 @@ class ChangeTask:
         (AM18); without it they are not listed. Async `order_number(account, reference)` gives
         the company number of a created order from WASEL's case file, or None."""
         self.company, self.account_for, self.memory = company, account_for, memory
+        self.clock = clock
         self.host_for, self.jobs, self.staff = host_for, jobs, staff
         self.sending, self.order_number = sending, order_number
 
@@ -541,7 +544,7 @@ class ChangeTask:
                     status=status,
                     merchant_words="\n".join(saved["words"]),
                     merchant_id=account.merchant_id,
-                    requested_at=datetime.now(UTC),
+                    requested_at=self.clock(),
                 )
                 text = NOT_CHANGEABLE_PASSED.format(name=chosen["name"], status=status)
             return TaskReply(texts=(text,), finished=True)
@@ -648,7 +651,7 @@ class ChangeTask:
                     status=CHANGEABLE_STATUS,
                     merchant_words=_merchant_words(session),
                     merchant_id=account.merchant_id,
-                    requested_at=datetime.now(UTC),
+                    requested_at=self.clock(),
                 )
                 text = CANCEL_PASSED
             return TaskReply(texts=(text,), finished=True, language=reply.language)
@@ -682,7 +685,7 @@ class ChangeTask:
             change=change,
             change_reference=uuid4(),
             confirmed_by=account.actor_id,
-            confirmed_at=datetime.now(UTC),
+            confirmed_at=self.clock(),
         )
         # Linked before it is queued, so the result always finds this topic (as OL1).
         self.memory.await_result(str(request.change_reference), topic.topic_id)

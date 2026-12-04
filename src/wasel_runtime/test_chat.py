@@ -51,7 +51,7 @@ class TestChat:
             channel.clock = service.clock
         self.operations = Operations(service)
         self._typed: list[dict] = []
-        self._typed_ids: set[tuple[str, str]] = set()
+        self._typed_ids: set[tuple[str | None, str, str]] = set()
         self._lock = threading.Lock()
 
     def senders(self) -> list[dict]:
@@ -72,21 +72,21 @@ class TestChat:
                 )
         return known
 
-    def typed(self, sender: str, text: str, message_id: str | None = None) -> bool:
+    def typed(self, sender: str, text: str, message_id: str | None = None, *, shop=None) -> bool:
         """Show what a person wrote. A repeated `message_id` is shown once, as the service
         handles it once (a retried request or a second click). False: already shown."""
         with self._lock:
             if message_id is not None:
-                if (sender, message_id) in self._typed_ids:
+                if (shop, sender, message_id) in self._typed_ids:
                     return False
-                self._typed_ids.add((sender, message_id))
+                self._typed_ids.add((shop, sender, message_id))
             # The saved channel's clock, like WASEL's sent messages, so the two stay in order
             # and Start fresh hides both (with `serve`, this is the shop time).
             at = getattr(self.channel, "clock", lambda: datetime.now(UTC))()
-            self._typed.append({"sender": sender, "text": text, "at": at})
+            self._typed.append({"sender": sender, "text": text, "at": at, "shop": shop})
             return True
 
-    def conversation(self, sender: str) -> list[dict]:
+    def conversation(self, sender: str, *, shop=None, case_messages=None) -> list[dict]:
         sent = self.channel.sent(recipient=f"whatsapp:{sender}", limit=500)
         entries = [
             {
@@ -98,12 +98,13 @@ class TestChat:
                 "at": message["sent_at"],
             }
             for message in sent
+            if case_messages is None or message.get("message_reference") in case_messages
         ]
         with self._lock:
             entries += [
                 {"who": "person", "text": item["text"], "at": item["at"].isoformat()}
                 for item in self._typed
-                if item["sender"] == sender
+                if item["sender"] == sender and (shop is None or item["shop"] == shop)
             ]
         # On a tie the person's message comes first: WASEL only writes after a message arrives,
         # and Python 3.12's clock on Windows can give a message and an instant reply (such as
@@ -115,7 +116,10 @@ class TestChat:
     ) -> dict:
         """With a playground `shop` (GA3): only its people and orders, and only what happened
         since `since` (when this grader's session was given the shop)."""
-        found = self._state(sender)
+        from wasel_runtime import playground
+
+        scoped = self.service.playground_clocks is not None
+        found = self._state(sender, shop and shop.merchant_id, sim_since if scoped else None)
         if shop is None:
             return found
         # Chat messages carry the shop time, so they are compared with the lease's shop time.
@@ -125,12 +129,21 @@ class TestChat:
         def recent(entries):
             return [e for e in entries if start is None or datetime.fromisoformat(e["at"]) >= start]
 
-        found["messages"] = recent(found["messages"])
-        found["company_orders"] = [
-            o for o in found["company_orders"] if o["merchant"] == shop.merchant_id
-        ]
-        from wasel_runtime import playground
+        shop_id = shop.merchant_id if scoped else None
+        cases = playground.case_messages(self, shop)
 
+        def conversation(person):
+            if not person:
+                return []
+            return recent(
+                self.conversation(
+                    person,
+                    shop=shop_id,
+                    case_messages=cases if scoped and person != shop.owner else None,
+                )
+            )
+
+        found["messages"] = conversation(sender)
         cast = playground.people(self, shop, sim_since)
         found["senders"] = [{"sender": s, "role": role} for role, s in cast if s]
         found["threads"] = [
@@ -138,13 +151,12 @@ class TestChat:
                 "role": role,
                 "sender": person,
                 "name": shop.names.get(person) if person else None,
-                "messages": recent(self.conversation(person)) if person else [],
+                "messages": conversation(person),
             }
             for role, person in cast
         ]
         # Which of the agent's messages belong to which case, so the page can tell a case's
         # messages from the order chat's (owner, 2026-11-30).
-        cases = playground.case_messages(self, shop)
         for thread in found["threads"]:
             for message in thread["messages"]:
                 if message["who"] == "wasel":
@@ -152,7 +164,8 @@ class TestChat:
         found["agent"] = playground.agent_status(self, shop, cast)
         found["live"] = playground.live_state(self, shop, sim_since or since)
         found["branch"] = shop.branch_name
-        found["company"] = playground.company_today(self)
+        with self.service.shop_clock(None):
+            found["company"] = playground.company_today(self)
 
         found["events"] = playground.events(self, shop, sim_since)
         statuses = playground.latest_statuses(self, [o["number"] for o in found["company_orders"]])
@@ -169,7 +182,7 @@ class TestChat:
         ]
         return found
 
-    def _state(self, sender: str) -> dict:
+    def _state(self, sender: str, merchant: str | None = None, since: str | None = None) -> dict:
         service = self.service
         person = MessageRecipient(channel="whatsapp", recipient_reference=sender)
         memory = service.memory
@@ -179,7 +192,12 @@ class TestChat:
         with self.company.state.transaction() as con:
             orders = [
                 {"number": row["number"], "merchant": row["merchant"]}
-                for row in con.execute("SELECT number, merchant FROM orders ORDER BY rowid")
+                for row in con.execute(
+                    "SELECT number, merchant FROM orders "
+                    "WHERE (? IS NULL OR merchant=?) AND (? IS NULL OR visible_at>=?) "
+                    "ORDER BY rowid",
+                    (merchant, merchant, since, since),
+                )
             ]
         return {
             "sender": sender,
@@ -210,9 +228,9 @@ class TestChat:
 
     # Test controls (simulator only).
 
-    def control(self, action: str, values: dict) -> str:
+    def control(self, action: str, values: dict, *, partition=None) -> str:
         if action == "run_now":
-            return self._run_now()
+            return self._run_now(partition=partition)
         if action == "advance":
             hours = float(values.get("hours", 0))
             if not 0 < hours <= MAX_HOURS:
@@ -303,9 +321,13 @@ class TestChat:
             return "Left for the service's own schedule."
         return self._run_now()
 
-    def _run_now(self) -> str:
+    def _run_now(self, *, partition=None) -> str:
         service = self.service
-        handled = service.runtime.run_bursts(force=True)
+        clocks = service.playground_clocks
+        handled = service.runtime.run_bursts(
+            force=partition is not None or clocks is None or clocks.current_shop is None,
+            partition=partition,
+        )
         service.work_once()
         service.coordinate_once()
         waiting = "1 waiting message" if handled == 1 else f"{handled} waiting messages"

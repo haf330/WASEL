@@ -246,6 +246,7 @@ class FrontDoor:
     ) -> None:
         self.memory, self.messaging = memory, messaging
         self.handlers, self.coordination, self.clock = handlers, coordination, clock
+        self.queue_clock = clock
         self.outbox = outbox
         self.timings = timings or DraftTimings()
         self.bursts = bursts
@@ -343,7 +344,13 @@ class FrontDoor:
             )
             return "held" if held else "duplicate"
         return self.memory.hold_inbound(
-            event.person, event.dedupe_key, event.text, event.reply_to, now, check_staff=True
+            event.person,
+            event.dedupe_key,
+            event.text,
+            event.reply_to,
+            now,
+            check_staff=True,
+            staff_at=self.clock() if self.queue_clock is not self.clock else now,
         )
 
     def hold_unlocked(self, event: Incoming) -> Routed | None:
@@ -351,7 +358,7 @@ class FrontDoor:
         a running turn, and that turn can see the newer message (B5/B6). None: take the lock."""
         if not self.holds(event):
             return None
-        outcome = self._hold(event, self.clock())
+        outcome = self._hold(event, self.queue_clock())
         return None if outcome == "expired" else Routed(outcome)
 
     async def receive(self, event: Incoming) -> Routed:
@@ -380,7 +387,7 @@ class FrontDoor:
                 )
                 return Routed("staff_holding" if kept else "duplicate"), ()
         if self.holds(event):
-            outcome = self._hold(event, now)
+            outcome = self._hold(event, self.queue_clock())
             return Routed(outcome if outcome in ("held", "staff_holding") else "duplicate"), ()
         if not self.memory.claim_inbound(event.person, event.dedupe_key, now):
             return Routed("duplicate"), ()
@@ -470,7 +477,7 @@ class FrontDoor:
         """People whose held burst wait ended or whose retry is due."""
         if self.bursts is None:
             return ()
-        now = self.clock()
+        now = self.queue_clock()
         wait = timedelta(seconds=self.bursts.wait_seconds)
         longest = timedelta(seconds=self.bursts.longest_seconds)
         ready = [
@@ -483,7 +490,12 @@ class FrontDoor:
             ready += [person for person in due if person not in ready]
         return tuple(ready)
 
-    async def _flush_locked(self, person: MessageRecipient) -> tuple[bool, tuple]:
+    async def _flush_locked(self, person: MessageRecipient, partition=None) -> tuple[bool, tuple]:
+        messages = self.memory.pending(person)
+        if partition is not None and (
+            not messages or self.turn_partition(messages[0].dedupe_key) != partition
+        ):
+            return False, ()
         if self.takeover is not None and self.memory.staff_until(person) is not None:
             now = self.clock()
             if self.memory.staff_holding(person, now):
@@ -494,13 +506,13 @@ class FrontDoor:
                     self._cleared(person)
                 return False, ()
             await self.hand_back(person)
-        texts = [m.text for m in self.memory.pending(person)]
+        texts = [m.text for m in messages]
         if not texts:
             return False, ()
         wakes: list = []
         token = _DEFERRED_WAKES.set(wakes)
         try:
-            await self._flush(person)
+            await self._flush(person, only_partition=partition)
             with self._state_lock:
                 self.burst_errors.pop(person, None)
             if self.retries is not None and texts and self.memory.pending(person) == ():
@@ -521,7 +533,7 @@ class FrontDoor:
         return handled
 
     async def flush_person_attributed(
-        self, person: MessageRecipient, *, non_blocking: bool
+        self, person: MessageRecipient, *, non_blocking: bool, partition=None
     ) -> tuple[bool, tuple]:
         """Flush a burst and return its saved coordination work without executing it."""
         key = person_key(person)
@@ -529,9 +541,9 @@ class FrontDoor:
             with self.person_locks.try_hold(key) as owned:
                 if not owned:
                     return False, ()
-                return await self._flush_locked(person)
+                return await self._flush_locked(person, partition)
         with self.person_locks.hold(key):
-            return await self._flush_locked(person)
+            return await self._flush_locked(person, partition)
 
     async def run_bursts(self, *, force: bool = False) -> int:
         """Handle every burst whose wait is over (B1) or that has waited the longest allowed
@@ -552,7 +564,7 @@ class FrontDoor:
         """K3: keep the messages, record the failure, and tell the person only that we are
         slow or that the team will follow up. Technical text never reaches them."""
         now = self.clock()
-        tries = self.memory.mark_pending_tried(person, now)
+        tries = self.memory.mark_pending_tried(person, self.queue_clock())
         with self._state_lock:
             self.burst_errors[person] = error
         reason = getattr(error, "reason", None) or f"{type(error).__name__}: {error}"
@@ -569,15 +581,17 @@ class FrontDoor:
         except Exception:
             pass  # the failure is recorded; a lost note must not hide it
 
-    async def _flush(self, person) -> None:
+    async def _flush(self, person, *, only_partition=None) -> None:
         messages = self.memory.pending(person)
         while messages:
+            partition = self.turn_partition(messages[0].dedupe_key)
+            if only_partition is not None and only_partition != partition:
+                return
             if self.takeover is not None and self.memory.staff_holding(person, self.clock()):
                 self.memory.move_pending_to_staff(person)
                 return
             target = self._target(person, messages[0])
             count = 1
-            partition = self.turn_partition(messages[0].dedupe_key)
             while (
                 count < len(messages)
                 and self.turn_partition(messages[count].dedupe_key) == partition
@@ -611,6 +625,7 @@ class FrontDoor:
         if self.record_turn is None:
             return await self._route(event)
         started, began = self.clock(), time.perf_counter()
+        queue_now = self.queue_clock() if group else started
         first = group[0].received_at if group else received
         last = group[-1].received_at if group else received
         outcome = "failed"
@@ -625,8 +640,8 @@ class FrontDoor:
                     messages=max(len(group), 1),
                     outcome=outcome,
                     started_at=started,
-                    waited_seconds=(started - last).total_seconds(),
-                    since_first_seconds=(started - first).total_seconds(),
+                    waited_seconds=(queue_now - last).total_seconds(),
+                    since_first_seconds=(queue_now - first).total_seconds(),
                     handled_seconds=time.perf_counter() - began,
                 )
             )
@@ -857,13 +872,13 @@ class FrontDoor:
         await self._say(person, None, _bilingual(MENU_REPLY, self.memory.language(person)))
         return Routed("menu_reply")
 
-    async def run_due(self) -> int:
+    async def run_due(self, includes=lambda _person: True) -> int:
         """CR7 timings, run now and then by the runtime: idle tasks, reminders, deletions."""
         now, t = self.clock(), self.timings
         handled = 0
         if self.takeover is not None:
             for person, until in self.memory.staff_holds():
-                if now >= until:  # N7: quiet period over; held coordination goes out
+                if includes(person) and now >= until:  # N7: quiet period over
                     with self.person_locks.try_hold(person_key(person)) as owned:
                         if not owned:
                             continue
@@ -873,6 +888,8 @@ class FrontDoor:
                             handled += 1
         idle_cutoff = now - timedelta(hours=t.idle_hours)
         for topic in self.memory.idle_active(idle_cutoff):
+            if not includes(topic.person):
+                continue
             with self.person_locks.try_hold(person_key(topic.person)) as owned:
                 if not owned:
                     continue
@@ -911,6 +928,8 @@ class FrontDoor:
                 handled += 1
         delete_cutoff = now - timedelta(days=t.keep_days)
         for topic, _ in self.memory.drafts_changed_before(delete_cutoff):
+            if not includes(topic.person):
+                continue
             with self.person_locks.try_hold(person_key(topic.person)) as owned:
                 if not owned:
                     continue
@@ -928,7 +947,7 @@ class FrontDoor:
                 handled += 1
         remind_cutoff = now - timedelta(days=t.remind_day)
         for topic, reminded in self.memory.drafts_changed_before(remind_cutoff):
-            if reminded:
+            if reminded or not includes(topic.person):
                 continue
             with self.person_locks.try_hold(person_key(topic.person)) as owned:
                 if not owned:
