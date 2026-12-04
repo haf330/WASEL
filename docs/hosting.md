@@ -60,9 +60,11 @@ two minutes. While the result is pending or the model cannot answer, `/health` r
 and Service health shows Down. The check reports a status only. A grader's key has no effect
 on the server's health or the release gate.
 
-In **OpenRouter key**, a signed-in grader can check and use their own key for their session.
-WASEL keeps it in server memory. Signing out, session expiry, and restarting the server discard
-it. **Use demo key** removes it immediately. A call already sent to OpenRouter can still finish.
+**Step 1 · Add your OpenRouter key** (owner, 2026-12-04) is open and outlined at the top of the
+Playground until a key of the grader's own is in use; the page asks for it before any story
+starts (built-in or custom) and never offers the server's key. A signed-in grader checks and
+uses their own key for their session. WASEL keeps it in server memory. Signing out, session
+expiry, and restarting the server discard it. **Remove my key** removes it immediately. A call already sent to OpenRouter can still finish.
 Queued messages and cases carry an opaque ownership reference, so work from an expired session
 cannot start a new model call on another grader's key or switch to the demo key after a restart.
 

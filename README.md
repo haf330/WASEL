@@ -35,9 +35,10 @@ with the shared grader account.
 
 ### Add your OpenRouter key before starting a scenario
 
-1. On the Playground page, expand **OpenRouter key**.
+1. At the top of the Playground page, find **Step 1 · Add your OpenRouter key**.
 2. Paste your key into **OpenRouter API key** and select **Check and use key**.
-3. Wait for **Using your OpenRouter key.** Then start a chapter.
+3. Wait for **Using your OpenRouter key.** Then start a chapter. Stories do not start without
+   your key.
 
 The hosted app keeps your key in memory for this session. Signing out, session expiry, or a
 server restart clears it. If the key panel is missing, [run WASEL locally](#run-wasel-locally).
