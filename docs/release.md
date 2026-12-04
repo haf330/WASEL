@@ -122,8 +122,10 @@ uv run python -m wasel_runtime.evaluation.release chart release.json [--previous
 
 ## Browser, load and security tests
 
-Run on every release against the built runtime image, started by `release/start.sh` with
-simulated models. To run the same browser and load checks independently, open
+The browser and load checks run against the built runtime image using simulated models.
+They run on every release, and on main pushes and pull requests targeting main that change
+application code, runtime configuration, container build inputs or the release test harness.
+To run them manually, open
 **Actions → Browser and load checks → Run workflow** on `main`. The standalone run saves
 the `browser-screenshots` artifact and needs no model keys, Azure access or deployment.
 See [local test instructions](../release/README.md).

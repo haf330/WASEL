@@ -1,8 +1,9 @@
 # Release tests
 
-Browser and load tests run against the built runtime image. Start **Browser and load checks**
-from the GitHub Actions tab for a standalone run. Release calls the same workflow and requires
-it to pass before deployment. The container receives only synthetic keys, and
+Browser and load tests run against the built runtime image. GitHub runs them for relevant
+pushes to main and pull requests targeting main. Start **Browser and load checks** from the
+Actions tab for a manual run. Release calls the same workflow and requires it to pass
+before deployment. The container receives only synthetic keys, and
 `simulated_serve.py` keeps every model call inside the process.
 
 ```sh
