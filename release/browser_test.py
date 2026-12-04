@@ -124,7 +124,8 @@ def grader_key_fallback(page: Page) -> None:
 
     grader_signs_in(page)
     open_playground(page)
-    page.get_by_text("OpenRouter key", exact=True).click()
+    # Step 1 is open and asks for the grader's own key (owner, 2026-12-04).
+    expect(page.locator("#pg-model-key")).to_have_attribute("open", "")
     key = page.get_by_label("OpenRouter API key")
     key.fill("sk-or-v1-release-browser-fixture")
     page.get_by_role("button", name="Check and use key").click()
@@ -155,8 +156,9 @@ def send_order_turn(page: Page) -> Locator:
 def second_grader_has_no_personal_key(page: Page) -> None:
     grader_signs_in(page)
     open_playground(page)
-    page.get_by_text("OpenRouter key", exact=True).click()
-    expect(page.locator("#pg-key-status")).to_have_text("Using the demo key.")
+    expect(page.locator("#pg-key-status")).to_have_text(
+        "No key of yours yet. Add it above before you start a story."
+    )
     failed_turns = page.request.get(f"{BASE}/health").json()["burst_errors"]
     shop = send_order_turn(page)
     with page.expect_response(CHAT_CONTROL) as attempt:
