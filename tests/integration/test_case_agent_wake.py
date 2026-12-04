@@ -785,6 +785,9 @@ def test_report_decision_and_an_approved_instruction(h):
         ("reused_yes", "decision_wrong_plan"),
         ("quoted_old", "decision_wrong_plan"),
         ("quoted_current", None),
+        # Play B replay (2026-12-04): an open alternative is not a choice between plans.
+        ("open_alternative", None),
+        ("open_alternative_choice", "decision_unclear"),
     ],
 )
 def test_manager_reply_must_settle_the_current_plan(h, scenario, refused):
@@ -861,6 +864,17 @@ def test_manager_reply_must_settle_the_current_plan(h, scenario, refused):
             reply = h.reply("branch_manager", quote, reply_to=quoted.send_result.provider_reference)
             manager = next(p for p in h.file().people if p.role == "Branch Manager")
             assert manager.conversation[-1].reply_to == message_number(quoted)
+    elif scenario == "open_alternative":
+        report(instruction, "Approve Friday at 18:00, or give another instruction for the parcel.")
+        quote = "approved"
+        reply = h.reply("branch_manager", quote)
+    elif scenario == "open_alternative_choice":
+        report(
+            instruction + " Saturday at 18:00 is the fallback.",
+            "Friday or Saturday, or give another instruction?",
+        )
+        quote = "approved"
+        reply = h.reply("branch_manager", quote)
     elif scenario == "one_plan_delegated":
         report(instruction, "Do you approve Friday at 18:00?")
         quote = "Ok, sort it out."

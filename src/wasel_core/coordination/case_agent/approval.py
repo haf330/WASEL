@@ -28,6 +28,13 @@ DELEGATION = re.compile(
 BARE_ASSENT = re.compile(r"(?:go ahead|proceed|do it)[.! ]*")
 CHOICE = re.compile(r"\b(?:which|choose|pick|select|or|أي|اختر|اختار|أو|او)\b", re.IGNORECASE)
 YES_NO_PAIR = re.compile(r"\b(?:yes or no|or not|approve or (?:decline|reject))\b", re.IGNORECASE)
+# Owner, 2026-12-04 (play B replay): "Approve this attempt, or give another instruction" asks
+# about one plan; the "or" opens the manager's own alternative, not a choice between plans.
+OPEN_ALTERNATIVE = re.compile(
+    r"\bor (?:give|tell|send|suggest|propose|share|let me know)\b[^?.!]*"
+    r"\b(?:another|other|different|else|instead)\b[^?.!]*",
+    re.IGNORECASE,
+)
 CONFIRMATION = re.compile(
     r"^(?:should|shall|can|could|would|do|does|will|is|are|may|please confirm|هل)\b",
     re.IGNORECASE,
@@ -39,7 +46,7 @@ def _body(message: OutboundMessage) -> str:
 
 
 def _choice(question: str) -> bool:
-    return bool(CHOICE.search(YES_NO_PAIR.sub("", question)))
+    return bool(CHOICE.search(OPEN_ALTERNATIVE.sub("", YES_NO_PAIR.sub("", question))))
 
 
 def _focused(prompt: OutboundMessage, proposal) -> bool:
