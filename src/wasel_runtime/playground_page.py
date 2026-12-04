@@ -964,16 +964,12 @@ function fold() {
 }
 $("pg-picker-toggle").onclick = () => { pickerOpen = !pickerOpen; fold(); };
 fold();  // before the first poll, so a running chapter does not open unfolded and then jump
-// The chat where the agent wrote last in this chapter and nobody has answered yet,
-// limited to `only` when given (so a newer message to another person cannot hide a reply
-// the case is waiting on), or to questions with buttons when `buttons` is set.
-function waiting(d, only, buttons) {
+// Choose among the latest unanswered outbound messages in the chapter's chats.
+function waiting(d, eligible = () => true) {
   let found = null;
   for (const t of view.threads) {
-    if (only && !only.includes(t.role)) continue;
     const mine = d.msgs[t.role] || [], last = mine[mine.length - 1];
-    if (buttons && !asks(last)) continue;
-    if (t.sender && agentSaid(last) && (!found || last.at > found.at))
+    if (t.sender && agentSaid(last) && eligible(last, t.role) && (!found || last.at > found.at))
       found = {role: t.role, at: last.at};
   }
   return found && found.role;
@@ -1183,11 +1179,12 @@ function journey(changed) {
   const delivered = J.chapter !== "order" && c && named.has(c.order)
     && c.company_status === "Delivered";
   const thinking = working || (playing && agent && agent.busy);
-  // Filter to the chats the case is waiting on first, then take the newest unanswered message
-  // among them, then a question with buttons; fall back to any unanswered chat only to explain
-  // that no reply is awaited.
+  // A scheduled check can track the driver after an instruction that needs no reply.
+  // Older messages and intake chats may have only the case wait or reply buttons.
+  const explicitAsk = m => asks(m) || Boolean(m.expects && m.expects !== "none");
+  const awaited = (m, role) => m.expects !== "none" && (!agent || agent.awaited.includes(role));
   const turn = playing && !thinking && !delivered
-    ? waiting(d, agent ? agent.awaited : null) || waiting(d, null, true) : null;
+    ? waiting(d, awaited) || waiting(d, explicitAsk) : null;
   const last = playing && !thinking && !delivered && !turn ? waiting(d) : null;
   let role = null, hint, mark = "circle-help", nudge = false;
   const acts = [];
@@ -1246,8 +1243,8 @@ function journey(changed) {
   else if (J.chapter === "order" && !J.ticked.includes(0)) { role = "Shop owner";
     hint = "Tell the agent you want to send a parcel, or press New order in the shop "
       + "owner's chat."; }
-  else if (last) { hint = "The agent wrote to the " + last.toLowerCase() + " but is not waiting "
-    + "for an answer. Press Handle now, +1 hour or +1 day to see what happens next.";
+  else if (last) { hint = "No reply required — advance time or update the shipment status."
+    + " You can still reply in the " + last.toLowerCase() + "'s chat.";
     mark = "clock"; nudge = true; }
   else { hint = "Nothing is waiting for you. Press Handle now, +1 hour or +1 day to see what "
     + "happens next."; mark = "clock"; nudge = true; }

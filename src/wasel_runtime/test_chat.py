@@ -157,10 +157,13 @@ class TestChat:
         ]
         # Which of the agent's messages belong to which case, so the page can tell a case's
         # messages from the order chat's (owner, 2026-11-30).
+        expectations = playground.reply_expectations(self, shop)
         for thread in found["threads"]:
             for message in thread["messages"]:
                 if message["who"] == "wasel":
-                    message["case"] = cases.get(message.get("message_reference"))
+                    reference = message.get("message_reference")
+                    message["case"] = cases.get(reference)
+                    message["expects"] = expectations.get(reference)
         found["agent"] = playground.agent_status(self, shop, cast)
         found["live"] = playground.live_state(self, shop, sim_since or since)
         found["branch"] = shop.branch_name

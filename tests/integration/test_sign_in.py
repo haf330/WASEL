@@ -1264,11 +1264,21 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
         )
         store.add_participant(shop.merchant_id, case.case_id, thread.thread_id, role, at=opened_at)
 
-    def send_as_agent(ref: str, text: str) -> None:
+    def send_as_agent(ref: str, text: str, expects: str | None = None) -> None:
+        message_id = uuid4()
+        if expects:
+            store.trace(
+                case,
+                "message_purpose",
+                chat.company.state.now(),
+                message_id=str(message_id),
+                expects=expects,
+                purpose="instruct" if expects == "none" else "ask",
+            )
         chat.channel.save_sent(
             f"local:{uuid4()}",
             TextMessage(
-                message_reference=uuid4(),
+                message_reference=message_id,
                 recipient=MessageRecipient(channel="whatsapp", recipient_reference=ref),
                 text=text,
             ),
@@ -1294,7 +1304,7 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
 
     # Case 1: agent asks driver, then sends a newer message to shop owner, while waiting on driver.
     chat.company.state.advance(5)
-    send_as_agent(driver_ref, "Which number did you call?")
+    send_as_agent(driver_ref, "Which number did you call?", "fact")
     chat.company.state.advance(5)
     send_as_agent(shop.owner, "What did the customer tell you?")
     chat.company.state.advance(5)
@@ -1346,15 +1356,21 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
         at=decided_at,
     )
     chat.company.state.advance(5)
-    send_as_agent(driver_ref, "The manager approved the retry at 6 pm.")
+    send_as_agent(
+        driver_ref,
+        "The branch manager approved the office address. "
+        "Please deliver there tomorrow before 6 pm.",
+        "none",
+    )
     chat.company.state.advance(5)
-    set_wake(None)
+    set_wake(driver_ref)
     view_scheduled_after_relay = chat.state(shop.owner, shop=shop, sim_since=since)
-    assert view_scheduled_after_relay["agent"]["awaited"] == []
+    assert view_scheduled_after_relay["agent"]["awaited"] == ["Driver"]
 
     # Case 3b: driver answers too, leaving no unanswered message while the scheduled check waits.
     chat.company.state.advance(5)
     chat.typed(driver_ref, "Got it, I will try at 6 pm.")
+    set_wake(None)
     view_scheduled_all_answered = chat.state(shop.owner, shop=shop, sim_since=since)
     assert view_scheduled_all_answered["agent"]["awaited"] == []
 
@@ -1387,14 +1403,14 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
     assert manager_res["stable_actions"]
 
     # 3. Scheduled check shows no reply prompt and suggests advancing time.
-    for sched_res, expected_phrase in (
-        (sched_relay_res, "not waiting for an answer"),
-        (sched_clean_res, "Nothing is waiting for you"),
-    ):
+    assert "No reply required" in sched_relay_res["guide"]
+    assert "advance time or update the shipment status" in sched_relay_res["guide"]
+    assert "still reply in the driver" in sched_relay_res["guide"]
+    assert "Nothing is waiting for you" in sched_clean_res["guide"]
+    assert "+1 hour" in sched_clean_res["guide"]
+    for sched_res in (sched_relay_res, sched_clean_res):
         assert sched_res["turn_roles"] == []
         assert sched_res["go"] == []
-        assert expected_phrase in sched_res["guide"]
-        assert "+1 hour" in sched_res["guide"]
         assert sched_res["nudge"] is True
 
 

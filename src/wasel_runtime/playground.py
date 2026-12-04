@@ -342,6 +342,21 @@ def case_messages(chat, shop: Shop) -> dict[str, str]:
         }
 
 
+def reply_expectations(chat, shop: Shop) -> dict[str, str]:
+    """Reply expected by each case-agent message, keyed by its outbound reference."""
+    with chat.service.database.transaction() as db:
+        return dict(
+            db.execute(
+                """SELECT json_extract(t.payload, '$.data.message_id'),
+                      json_extract(t.payload, '$.data.expects')
+               FROM coordination_trace t JOIN coordination_cases c USING(case_id)
+               WHERE c.merchant_id=? AND json_extract(t.payload, '$.kind')='message_purpose'
+               ORDER BY t.sequence""",
+                (shop.merchant_id,),
+            )
+        )
+
+
 def latest_statuses(chat, numbers: list[str]) -> dict[str, str]:
     """Each order's latest company step status (orders with no step are left out)."""
     if not numbers:
