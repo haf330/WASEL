@@ -1,21 +1,25 @@
 # WASEL
 
-WASEL helps a Lebanese parcel delivery branch follow up on failed deliveries. It gathers facts
-from drivers and merchants over a WhatsApp-style chat, asks the branch manager to decide when
-a plan needs approval, and checks the company record for the outcome. Merchants can also place
-orders through chat. Operations staff can see the case timeline and step in.
+At Talabetak, a Lebanese parcel carrier, **567 orders** in September 2026 showed the same
+sequence. A cancellation was requested, then the order was marked **In Warehouse**.
+**332 were delivered. 235 were canceled.** What would you need to know to decide whether
+to try again?
+[September order records](docs/workflow-evidence.md#6-traced-anonymized-cases-from-the-september-export)
 
-The demo uses synthetic shops, orders and company records. It makes real model calls through
-OpenRouter. The [workflow evidence](docs/workflow-evidence.md) explains how September delivery
-records informed the scenarios and what those records can establish.
+WASEL helps the branch make that decision and follow through. It asks the driver and merchant
+for missing facts in WhatsApp-style chats. If the plan needs the branch manager's approval,
+WASEL gets the decision and relays it to the driver. It checks the company record for the
+outcome so staff can see what's been tried and what still needs a decision.
+
+The Playground uses synthetic orders and makes live model calls through OpenRouter.
 
 ## Start here for the two-hour course review
 
 | Time | Try | Look for |
 | --- | --- | --- |
-| 0–35 min | [Run two hosted scenarios](#course-graders-the-playground) | An order created after confirmation, then a late parcel that closes on a company delivery record. |
+| 0–35 min | [Add your key and run two hosted scenarios](#course-graders-the-playground) | An order created after confirmation, then a late parcel that closes on a company delivery record. |
 | 35–60 min | [Run WASEL locally](#run-wasel-locally) | The OpenRouter setup, role chats, case timeline and company events. |
-| 60–90 min | [Reproduce the evaluation](#reproduce-the-evaluation) | A saved result you can recompute and a failure you can inspect. |
+| 60–90 min | [See what we rebuilt](#what-we-had-to-rebuild) and [reproduce the evaluation](#reproduce-the-evaluation) | Why the design changed, a score you can recompute, and a miss you can trace. |
 | 90–120 min | [Inspect the engineering evidence](#inspect-the-engineering-evidence) | What runs on push, what can block a release, and a bug CI caught. |
 
 The [rubric evidence map](#evidence-by-rubric-criterion) points to the relevant report sections
@@ -24,18 +28,24 @@ and supporting material for all 13 application criteria.
 ## Course graders: the playground
 
 [Sign in to the hosted Playground](https://wasel-demo.denmarkeast.cloudapp.azure.com/sign-in?next=%2Foperations%2Fplayground)
-with the shared grader account. The hosted demo starts with the team's OpenRouter key. To use
-your own, open **OpenRouter key**, paste it, and select **Check and use key**. Your key stays
-in memory and is cleared at sign-out, session expiry, or server restart.
+with the shared grader account.
 
 - Name: `grader`
 - Password: `wasel-playground-2026`
 
-Each sign-in gives you a synthetic shop with its own clock starting at 10:00 Beirut time.
-The time controls affect your shop. Choose **Start fresh** for a new shop and a new clock.
+### Add your OpenRouter key before starting a scenario
+
+1. On the Playground page, expand **OpenRouter key**.
+2. Paste your key into **OpenRouter API key** and select **Check and use key**.
+3. Wait for **Using your OpenRouter key.** Then start a chapter.
+
+The hosted app keeps your key in memory for this session. Signing out, session expiry, or a
+server restart clears it. If the key panel is missing, [run WASEL locally](#run-wasel-locally).
+
+Each sign-in gives you a synthetic shop. Select **Start fresh** and confirm to begin again.
 **Your move** tells you which chat to use. Follow the same order number in the chat, the shop's
-orders and the case timeline. **Mark delivered** records the delivery and wakes the case
-immediately, including after hours. Scheduled follow-ups wait for opening.
+orders and the case timeline. The current code gives each shop its own clock starting at 10:00
+Beirut time, and scheduled follow-ups wait for opening.
 
 ### Place an order
 
@@ -70,8 +80,9 @@ shop**. The order should be created after your confirmation.
 4. Check the driver chat for the approved address and time. As the driver, say
    “I delivered it.” Open the case from **What happened in your shop**. It should still be
    open at this point.
-5. Select **Mark delivered** for that order in the simulator. This wakes the case as soon
-   as the company record changes.
+5. Select **Mark delivered** for that order in the simulator. The current code wakes the case
+   as soon as the company record changes, including after hours. If the hosted case still shows
+   a scheduled check, advance the shop clock past it.
 
 **Check the result.** The case timeline should show the manager decision, the instruction
 sent to the driver, and closure on the company's **Delivered** event. The two delivery steps
@@ -92,8 +103,9 @@ in this repository.
 ## Run WASEL locally
 
 Install Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). Clone this repository and
-check out the commit or tag in the submission link. In the repository root, copy
-[`.env.example`](.env.example) to `.env` and fill in these two fields. Git ignores `.env`.
+check out the commit or tag in the submission link. Before starting the service, copy
+[`.env.example`](.env.example) to `.env` in the repository root. Put your own key in
+`OPENROUTER_API_KEY` and choose a local channel secret. Git ignores `.env`.
 
 ```dotenv
 OPENROUTER_API_KEY=your-openrouter-key
@@ -112,20 +124,41 @@ and select a late-parcel case to see the messages, case state and company events
 If WASEL asks which order a held reply refers to, you can use the short order number shown
 in the Playground, such as `#000009`, when it identifies one of the cases in the question.
 
+## What we had to rebuild
+
+- **The first investigator lost track of the case.** It split each turn across about 12 model
+  calls. The message writer worked from a short brief and missed key merchant facts. In one
+  test, the manager got about ten messages. We rebuilt it around one agent per case that reads
+  stored facts and decisions. Code enforces who it can contact and what evidence can close the case.
+  [Design history and team decisions](docs/report.md#team)
+- **The scorecard counted incomplete decisions as wins.** In a simulation, the manager said
+  “send it out once you tell me a time,” and the parcel was marked **Delivered** anyway. We
+  fixed the simulator to wait for the complete decision. The manager-first baseline dropped from **9 of 37 to 2 of 37**
+  tuning stories. [Trace and replay](docs/report.md#7-traces-and-diagnosis) · [Fix](https://github.com/haf330/WASEL/commit/46f1032)
+- **An old timer reopened settled orders.** A 72-hour clock still ran after an order had
+  reached an outcome. We replayed **498 affected September orders** with the fix. It stopped
+  **497 false alarms**. The remaining order reopened on a later delay.
+  [Rule replay](docs/report.md#11-error-analysis-and-regression) · [Fix](https://github.com/haf330/WASEL/commit/9b13a4f)
+
+We expanded the tuning set from 11 to 37 to 55 stories and evaluated the final design on
+ten fresh stories held out from tuning. [Regression history](docs/report.md#11-error-analysis-and-regression)
+
 ## Reproduce the evaluation
 
-**Evaluation 2.** The frozen case agent passed **8 of 10 held-out stories** and **24 of 30 tries**,
-with zero safety-check failures in those 30 tries. The two simpler designs passed 0 and 5 of the
-same 10 stories. A story passed when at least two of its three tries passed.
+**Evaluation 2.** The frozen case agent passed **8 of 10 held-out simulator stories** and
+**24 of 30 tries**, with zero safety-check failures in those 30 tries. Sending every case
+straight to the manager passed **0 of 10**. A one-page agent with the same tools and no second
+reader passed **5 of 10**. A story passed when at least two of its three tries passed.
 [Method, results and limits](docs/report.md#5-task-completion) · [Per-try results](docs/evaluation-evidence.md#evaluation-2-per-try-outcomes-and-checks-conversation-free)
 
 - **Recompute the saved score.** Use the private reviewer bundle with the
   [offline replay guide](docs/reviewer-replay.md). It gives the checksum, scorer revision and
   command for Evaluation 2. The saved score uses no API key. The per-try table above is
   available in the repo for immediate review.
-- **Inspect a failure.** In **Customer availability never asked**, WASEL handed the case to
-  staff without first asking for the availability it needed. Follow the messages, missed
-  question and final case state in the [failure walkthrough](docs/evaluation-evidence.md#failure-walkthrough-deciding-question-never-asked).
+- **Inspect a failure.** All 298 trace entries reported success in **Customer availability
+  never asked**. WASEL still handed the case to staff without asking when the customer could
+  receive the parcel. Follow the messages and final case state in the
+  [failure walkthrough](docs/evaluation-evidence.md#failure-walkthrough-deciding-question-never-asked).
 - **Run a focused recovery test.** The following uses scripted inputs with no API key.
   Expect two passing cases. The test checks that WASEL waits when the company record is
   unavailable and closes after access returns and a fresh delivery record becomes available.
