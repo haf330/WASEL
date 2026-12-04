@@ -123,12 +123,15 @@ uv run python -m wasel_runtime.evaluation.release chart release.json [--previous
 ## Browser, load and security tests
 
 Run on every release against the built runtime image, started by `release/start.sh` with
-simulated models (no model key reaches the container; the case agent runs on its real code with
-an HTTP transport that never leaves the container). See `release/README.md`.
+simulated models. To run the same browser and load checks independently, open
+**Actions → Browser and load checks → Run workflow** on `main`. The standalone run saves
+the `browser-screenshots` artifact and needs no model keys, Azure access or deployment.
+See [local test instructions](../release/README.md).
 
 - Browser (Playwright, Chromium): wrong password refused, grader sign-in, operations page, a
   playground story opens a case, that case's page, the staff test chat, the operations page at
-  phone width; no script errors.
+  phone width. A separate simulator run rejects the demo key and checks the grader's key
+  fallback and session isolation. Both runs fail on page script errors.
 - Load: health, sign-in page, operations, playground and the incoming-message webhook, 40 of each
   at concurrency 10; every answer as expected and each kind's p95 under 2 seconds.
 - Security scan (`.github/workflows/security.yml`, every push): `pip-audit` on the locked runtime
