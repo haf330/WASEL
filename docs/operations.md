@@ -355,8 +355,8 @@ and a suggested delivery record gets its **Mark #… delivered** button there.
 Compact Your move (Moustafa, 2026-12-03): one turn fits the panel at a 1536 × 725 window, where
 it was 763 px tall in a 620 px space. From the top: the hint (bold up to who you are and what to
 do, the rest lighter), a situation's role brief, the agent's last message as a quote (left out
-when the hint already quotes the proposal), the buttons and reply ideas under one label
-(challenges tagged **Challenge**), a blocked action, then one small box with the case chips,
+when the hint already quotes the proposal), **Go to the … chat** (and the scripted driver
+reply), a blocked action, then one small box with the case chips,
 **Inspect case trace** and **Inspect what WASEL read**. The rest of the introduction folds with
 the picker; "What happened in your shop" shows the newest six events with **Show all**; Start
 fresh sits on the clock's line. Three one-click stories (an order; a late parcel; a cancel the company refused), the
@@ -364,6 +364,20 @@ simulator clock, Start fresh, the shop's orders, and "What happened in your shop
 company steps, refused cancels and the agent's cases (opened, needs a person, closed) with a
 link to each case. It uses the test
 chat's endpoints, so the service needs the test chat; without it the page says so.
+
+Fewer suggestions, a live agent timeline (owner, 2026-12-04). The suggested reply buttons
+("reply ideas" and their challenges) and the chapters' "Try a twist" line are gone: the grader
+writes their own replies. Under Your move, **What WASEL is doing** is a short live timeline of
+the shop's newest case, read from the same saved trace as the case page
+(`case_views.agent_steps`, sent as `agent_steps` in the playground's live case; the newest 40).
+It lists the case agent's steps: case opened, each wake (marked **working…** while it runs),
+plan reports and manager updates, the manager's decision being recorded, promises watched,
+next checks set (and by whom), timers ended, notes written, handoffs and the close. Problems
+are red rows that start with "Problem:": a blocked action with the rule in words, a draft the
+second reader stopped (its problem kind only), a wake stopped at the step limit, a failed wake,
+a safety flag or a staff alarm. It never shows message text, draft words or tool results. A
+chip says **Working**, **Idle** or **Closed**; **Full timeline** opens the case page. It
+updates with the page's two-second refresh, so steps appear while the agent works.
 
 Each signed-in grader gets a shop clock that starts at 10:00 Beirut time and ticks as they
 play. Time controls move that shop's clock. Chapters in the same session share it. **Start
@@ -384,7 +398,7 @@ finished chapter's result first says what the case's records show, with a link t
 
 One scripted driver turn (Moustafa, 2026-12-03). In **A late parcel**, while the chapter's
 open case waits on the driver's first reply, **Your move** offers **Simulate driver reply**
-beside the reply ideas. A click sends a scripted driver update through the same test-chat event
+beside **Go to the driver's chat**. A click sends a scripted driver update through the same test-chat event
 as typing it: the customer called back and can receive tomorrow 5 pm to 8 pm, but only at their
 office in another area (Hamra, or Achrafieh when the order is already in Hamra), and the driver
 asks for the branch manager's approval of the new address. An address in another area is an
@@ -419,7 +433,8 @@ result looks like". The words are in `playground_stories.DETAILS`, written to th
 realism rules. **Write your own story** (beside Surprise me) gives a prompt for the grader's own
 AI; it returns one JSON block (title, kind `late` or `refused_cancel`, a company reason copied
 from the real list without Request Postpone or Transfer, the shop's refusal for a refused cancel,
-who moves first, the situation, what each person knows, reply ideas, a good result). The
+who moves first, the situation, what each person knows, a good result; an older block's
+`ideas` are ignored). The
 `own_check` control checks it with code only and lists every problem; `scenario` with
 `name: "own"` checks it again and builds the starting record as for a situation. The agent
 sees only the company record (including the shop's refusal, as a merchant would type it) and

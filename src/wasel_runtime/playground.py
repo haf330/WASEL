@@ -558,10 +558,13 @@ def _map_case_roles(names: list[str]) -> list[str]:
     return mapped
 
 
+STEPS_SHOWN = 40  # the newest agent steps sent to the Playground each poll
+
+
 def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | None:
     """Read-only summary of the shop's newest open case (or latest closed case in this session)."""
     from wasel_core.memory.coordination import SQLiteCoordinationStore
-    from wasel_runtime.case_views import case_views
+    from wasel_runtime.case_views import agent_steps, case_views
 
     start = datetime.fromisoformat(sim_since) if sim_since else None
     with chat.service.database.transaction() as db:
@@ -596,6 +599,15 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         return None
     store = SQLiteCoordinationStore(chat.service.database)
     proposals = store.case_proposals(shop.merchant_id, UUID(case_id))
+    # The live agent timeline beside the chats (owner, 2026-12-04): the case page's trace source.
+    case = store.load_case(shop.merchant_id, UUID(case_id))
+    steps = agent_steps(
+        store.case_trace(shop.merchant_id, case.case_id),
+        opened_at=case.opened_at,
+        trigger=case.trigger,
+        closed_at=case.closed_at,
+        closure=case.closure_reason,
+    )
     last_state = None
     if proposals:
         raw_state = proposals[-1].state
@@ -671,6 +683,8 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         "blocked": blocked,
         "outcome": outcome or None,
         "order_inspection": summary.get("order_inspection"),
+        "agent_steps": steps[-STEPS_SHOWN:],
+        "agent_steps_total": len(steps),
         "company_status": company_status,
         "company_reason": company_reason,
         "customer_name": details.get("customer_name"),

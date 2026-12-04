@@ -458,3 +458,67 @@ def test_the_case_page_puts_the_story_before_the_forms(saved):
     long = _body("Hello. " * 80, "e2")
     assert "<details class='more' data-keep='more-e2'>" in long and "Show all" in long
     assert 80 < long.count("Hello.") < 160  # the full text, plus its first lines
+
+
+def test_agent_steps_show_the_case_agents_steps_and_problems_without_message_text():
+    """Owner, 2026-12-04: the Playground's live timeline lists the agent's steps and the problems
+    it hits, from the saved trace, with no message text or draft words."""
+    from wasel_core.domain.coordination import CaseTraceEvent
+    from wasel_runtime.case_views import agent_steps
+
+    case_id, start = uuid4(), datetime(2026, 12, 4, 8, tzinfo=UTC)
+
+    def event(minute, kind, **data):
+        return CaseTraceEvent(
+            case_id=case_id, kind=kind, data=data, recorded_at=start + timedelta(minutes=minute)
+        )
+
+    secret = "Please call the customer at 70 111 222"
+    trace = [
+        event(1, "case_wake_started", wake="a", reason="case_opened", resumed=False),
+        event(2, "case_tool_done", wake="a", tool="send_message", result=secret),
+        event(3, "plan_reported", plan=1, proposal="p", merchant_return=False),
+        event(
+            4,
+            "reader_rejected",
+            tool="send_message",
+            draft=secret,
+            problems=[{"kind": "unsupported_claim", "why": "says " + secret}],
+        ),  # fmt: skip
+        event(5, "case_tool_refused", tool="close_case", code="close_step"),
+        event(
+            6,
+            "promise_watched",
+            person="driver",
+            step="deliver",
+            quote=secret,
+            due="2026-12-04T16:00:00+00:00",
+        ),  # fmt: skip
+        event(7, "note_written", text=secret),
+        event(8, "timer_ended", purpose="reply", why="driver", ended="answered"),
+        event(9, "wake_set", why="x", purpose="check", wake_at="04 Dec 18:00", by="code"),
+        event(10, "wake_finished", wake="a", outcome="step_cap", steps=8),
+        event(11, "case_wake_started", wake="b", reason="reply", resumed=False),
+    ]
+    steps = agent_steps(trace, opened_at=start, trigger="delay")
+    titles = [s["title"] for s in steps]
+    assert titles == [
+        "Case opened",
+        "Wake started",
+        "Reported plan 1 to the manager",
+        "Draft stopped by the second reader · Message",
+        "Blocked · Closing the case",
+        "Watching a promise · Driver",
+        "Wrote a note",
+        "Timer ended · Reply",
+        "Next check set · Check (set by code)",
+        "Wake stopped · step limit reached",
+        "Wake started",
+    ]
+    tones = {s["title"]: s["tone"] for s in steps[:-1]}
+    assert tones["Blocked · Closing the case"] == "bad"
+    assert tones["Wake stopped · step limit reached"] == "bad"
+    assert tones["Wake started"] == ""  # the first wake ended
+    assert steps[-1]["tone"] == "live"  # the second is still running
+    assert not any(secret in s["title"] + s["detail"] for s in steps)
+    assert steps[5]["detail"] == "check 04 Dec 18:00"

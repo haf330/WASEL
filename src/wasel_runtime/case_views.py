@@ -449,6 +449,121 @@ def _blocked(case, trace, marks, anchors) -> dict | None:
     }
 
 
+# The Playground's live agent timeline (owner, 2026-12-04): a short, live view of what the case
+# agent does, read from the same saved trace as the case page. Its steps and the problems it
+# hits, never message text or minor detail (facts, notes' words, tool results).
+WAKE_ENDS = {
+    "waiting": ("Wake done · waiting", ""),
+    "no_action": ("Wake done · nothing to do", ""),
+    "staff": ("Wake done · handed to staff", "warn"),
+    "step_cap": ("Wake stopped · step limit reached", "bad"),
+    "failed": ("Wake failed", "bad"),
+}
+SHORT = 90  # characters for a step's one line of detail
+
+
+def _short(text) -> str:
+    words = " ".join(str(text or "").split())
+    return words if len(words) <= SHORT else words[: SHORT - 1].rstrip() + "…"
+
+
+def _local(value) -> str:
+    """'04 Dec 14:05' in Beirut for an ISO time saved in the trace; the text itself otherwise."""
+    try:
+        return f"{datetime.fromisoformat(str(value)).astimezone(BEIRUT):%d %b %H:%M}"
+    except ValueError:
+        return str(value or "")
+
+
+def agent_steps(trace, *, opened_at=None, trigger=None, closed_at=None, closure=None):
+    """The case agent's steps and problems, oldest first, from saved records only. Each row is
+    {at, title, detail, tone}; tone is "bad" for a problem, "warn" for a handoff, "ok" for a
+    close, "live" for a wake still running and "" otherwise."""
+    rows = []
+
+    def add(at, title, detail="", tone=""):
+        rows.append({"at": at, "title": title, "detail": _short(detail), "tone": tone})
+
+    if opened_at is not None:
+        add(opened_at, "Case opened", label(trigger or "opened"))
+    running = {}
+
+    def settle():  # a wake that ended without its own end row (a crash, a resume) is not live
+        for row in running.values():
+            row["tone"] = ""
+        running.clear()
+
+    for event in trace:
+        kind, data, at = event.kind, event.data, event.recorded_at
+        if kind == "case_wake_started":
+            settle()
+            title = "Wake resumed" if data.get("resumed") else "Wake started"
+            add(at, title, label(data.get("reason") or "check"), "live")
+            running[data.get("wake")] = rows[-1]
+        elif kind == "wake_finished":
+            started = running.pop(data.get("wake"), None)
+            if started is not None:
+                started["tone"] = ""
+            outcome = str(data.get("outcome", ""))
+            if outcome == "closed":  # the "Case closed" row says it
+                continue
+            title, tone = WAKE_ENDS.get(outcome, (f"Wake done · {label(outcome)}", ""))
+            steps = data.get("steps")
+            add(at, title, f"{steps} step{'' if steps == 1 else 's'}" if steps else "", tone)
+        elif kind in ("case_tool_refused", "reader_rejected", "reader_failed"):
+            name, tried = action_words(data.get("tool"))
+            if kind == "case_tool_refused":
+                code = str(data.get("code", ""))
+                add(at, f"Blocked · {name}", REFUSAL_CODES.get(code, label(code)), "bad")
+            elif kind == "reader_rejected":
+                why = "; ".join(str(p.get("kind", "problem")) for p in data.get("problems") or [])
+                add(at, f"Draft stopped by the second reader · {name}", label(why), "bad")
+            else:
+                add(at, f"Draft held · {name}", "The second reader could not be reached.", "bad")
+        elif kind in ("case_wake_failed", "wake_failed", "deadline_blocked"):
+            if kind != "deadline_blocked":
+                settle()
+            title, text = blocked_row(event)
+            add(at, title, text, "bad")
+        elif kind == "company_back":
+            add(at, blocked_row(event)[0], "", "ok")
+        elif kind == "plan_reported":
+            plan = data.get("plan")
+            add(at, f"Reported plan {plan} to the manager" if plan else "Reported to the manager")
+        elif kind == "manager_update":
+            add(at, "Updated the manager", f"Plan {data.get('plan')}" if data.get("plan") else "")
+        elif kind == "case_tool_done" and data.get("tool") == "record_decision":
+            add(at, "Recorded the manager's decision")
+        elif kind == "decision_change":
+            add(at, "Manager changed the plan")
+        elif kind == "promise_watched":
+            who = label(data.get("person") or "someone")
+            add(at, f"Watching a promise · {who}", "check " + _local(data.get("due")))
+        elif kind == "wake_set":
+            purpose = label(data.get("purpose") or "check")
+            by = " (set by code)" if data.get("by") == "code" else ""
+            when = data.get("wake_at") or ""
+            add(at, f"Next check set · {purpose}{by}", f"at {when}" if when else "")
+        elif kind == "timer_ended":
+            add(at, f"Timer ended · {label(data.get('purpose') or 'check')}")
+        elif kind == "note_written":
+            add(at, "Wrote a note")
+        elif kind == "handed_to_staff":
+            add(at, "Handed to staff", data.get("reason", ""), "warn")
+        elif kind == "safety_flag":
+            add(at, "Safety flag", label(data.get("problem") or "problem"), "bad")
+        elif kind == "staff_alarm":
+            add(at, "Staff alarm", label(data.get("alarm") or "alarm"), "bad")
+        elif kind in STAFF_EVENTS:
+            add(at, STAFF_EVENTS[kind], "", "warn")
+    if closed_at is not None:
+        add(closed_at, "Case closed", closure or "", "ok")
+    rows.sort(key=lambda row: row["at"])
+    for row in rows:
+        row["at"] = row["at"].isoformat()
+    return rows
+
+
 def _outcome(case, summary, marks, anchors) -> dict:
     """What actually happened to the case, as its records show it, with the row to open."""
 

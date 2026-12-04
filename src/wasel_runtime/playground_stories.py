@@ -24,9 +24,7 @@ QUIET = ("Request Postpone", "Transfer")
 LATE_REASONS = tuple(r for r, _ in DELAY_REASONS if not r.startswith(QUIET))
 CANCEL_REASONS_ALLOWED = tuple(r for r, _ in CANCEL_REASONS)
 EARLIER = "No Answer لم يرد"  # the delay before a refused cancel, as in the built-in stories
-LIMITS = {"title": 60, "situation": 300, "shop_refusal": 200, "knows": 400, "idea": 160,
-          "good_result": 300}  # fmt: skip
-MAX_IDEAS = 4
+LIMITS = {"title": 60, "situation": 300, "shop_refusal": 200, "knows": 400, "good_result": 300}
 
 # What each person knows and what a good result looks like, for the built-in stories. Written to
 # the owner's realism rules: customers talk only to the driver and the shop; the driver calls a
@@ -160,7 +158,6 @@ FORMAT = {
         "Shop owner": "What the shop owner knows and may say",
         "Branch manager": "Optional: what the manager would decide",
     },
-    "ideas": {"Driver": ["A reply the grader may send"], "Shop owner": ["Another reply"]},
     "good_result": "What WASEL should do for a pass",
 }
 
@@ -200,7 +197,7 @@ only one JSON block in exactly this format, in English (Arabic is fine inside re
 {json.dumps(FORMAT, indent=2, ensure_ascii=False)}
 
 Limits: title up to 60 characters; situation and good_result up to 300; each "knows" up to 400; \
-up to 4 ideas per person, each up to 160 characters; shop_refusal up to 200.
+shop_refusal up to 200.
 
 My idea:
 """
@@ -306,24 +303,6 @@ def check(pasted) -> tuple[dict | None, list[str]]:
                 knows[name] = words
         if first in FIRST and first not in knows:
             errors.append(f"“knows” should say what the {first.lower()} knows: they move first.")
-    ideas: dict[str, list[str]] = {}
-    raw = given.get("ideas") or {}
-    if not isinstance(raw, dict):
-        errors.append("“ideas” should list replies by person.")
-        raw = {}
-    for role, said in raw.items():
-        name = str(role).strip().capitalize()
-        if name not in ROLES:
-            errors.append(f"“{str(role)[:30]}” in ideas is not a person here.")
-            continue
-        lines = [said] if isinstance(said, str) else said if isinstance(said, list) else []
-        kept = []
-        for line in lines[:MAX_IDEAS]:
-            words = _text(line, f"an idea for the {name.lower()}", LIMITS["idea"], errors)
-            if words:
-                kept.append(words)
-        if kept:
-            ideas[name] = kept
     if errors:
         return None, errors
     start = {"status": "Delayed" if kind == "late" else "Request Cancel", "reason": reason,
@@ -334,7 +313,6 @@ def check(pasted) -> tuple[dict | None, list[str]]:
         "key": "own",
         "title": title,
         "brief": situation,
-        "ideas": ideas,
         "first": first,
         "knows": knows,
         "good": good,

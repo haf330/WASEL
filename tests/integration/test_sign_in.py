@@ -361,10 +361,11 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
         "class='pg-card pg-yours'",
         "id='pg-asked'",
         "id='pg-acts'",
-        "id='pg-ideas'",
+        "id='pg-go'",
         "id='pg-blocked'",
         "id='pg-evidence'",
         "id='pg-inspect'",
+        "id='pg-agent'",
         "class='pg-bar'",
         "id='pg-steps'",
         "id='pg-events'",
@@ -373,6 +374,10 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
     ]
     assert [page.index(part) for part in order] == sorted(page.index(part) for part in order)
     assert "aria-controls='pg-picker'" in page and "id='pg-now' hidden" in page
+    # Owner, 2026-12-04: no reply ideas and no "Try a twist"; a live agent timeline instead.
+    assert "pg-ideas" not in page and "pg-twist" not in page and "Try a twist" not in page
+    assert "reply ideas" not in page.lower() and "function buildIdeas" not in page
+    assert "What WASEL is doing" in page and "function renderAgent(c)" in page
     # Moustafa, 2026-12-03: one turn fits the panel. Who you are, what the agent wrote, what to
     # do, then the case in one small box; the long introduction folds while a chapter runs; the
     # shop's record shows the newest events first with a button for the rest.
@@ -879,6 +884,17 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
             "order_changed"
         )
 
+        # The live agent timeline (owner, 2026-12-04): the case's steps from its saved trace,
+        # without message text, ending in the close.
+        steps = recorded["live"]["case"]["agent_steps"]
+        titles = [s["title"] for s in steps]
+        assert titles[0] == "Case opened" and titles[-1] == "Case closed"
+        assert "Wake started" in titles and steps[-1]["tone"] == "ok"
+        assert "Next check set · Reply" in titles and "Wake done · waiting" in titles
+        # The agent's refused close shows as a problem, in rule words, not as a message.
+        assert any(s["tone"] == "bad" and s["title"].startswith("Blocked · ") for s in steps)
+        assert not any(claim in s["title"] + s["detail"] for s in steps)
+        assert recorded["live"]["case"]["agent_steps_total"] == len(steps)
         first, after_approval, after_claim, pressed, after_close = _run_playground_script(
             shop,
             [initial, asked, approved, reported, reported_and_marked, recorded],
@@ -886,7 +902,6 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
             chapter="late",
         )
         for turn in (first, after_approval):
-            assert turn["ideas"] == ["Not yet.", claim]
             assert "First, check that the case is still open" not in turn["guide"]
         assert "First, check that the case is still open" in after_claim["guide"]
         # Moustafa, 2026-12-03: the button sits under the hint, not in the orders list below.
@@ -907,6 +922,9 @@ def test_playground_delivery_claim_waits_for_the_company_record(company_service,
         assert after_close["turn_roles"] == []
         assert after_close["acts"] == [] and not after_close["picker_folded"]
         assert after_close["playing_line"] is None
+        assert after_close["agent_state"] == "Closed"
+        assert after_close["agent"][-1] == {"title": "Case closed", "detail": steps[-1]["detail"],
+                                             "tone": "ok"}  # fmt: skip
     finally:
         service.stop()
 
@@ -1009,9 +1027,10 @@ function makeEl(tag, opts = {}) {
 
 const byId = {};
 for (const id of [
-  "pg-end", "pg-avatar", "pg-guide", "pg-evidence", "pg-asked", "pg-ideas", "pg-brief",
+  "pg-end", "pg-avatar", "pg-guide", "pg-evidence", "pg-asked", "pg-go", "pg-brief",
   "pg-inspect", "pg-inspect-body",
-  "pg-free", "pg-steps", "pg-steps-title", "pg-twist", "pg-more", "pg-more-label", "pg-score",
+  "pg-free", "pg-steps", "pg-steps-title", "pg-agent", "pg-agent-state", "pg-more",
+  "pg-more-label", "pg-score",
   "pg-clock", "pg-events", "pg-orders", "pg-facts", "pg-company", "pg-status", "pg-run",
   "pg-fresh", "pg-surprise", "pg-tour", "pg-tour-open", "pg-tour-skip", "pg-tour-back",
   "pg-tour-next", "pg-tour-hole", "pg-tour-card", "pg-tour-count", "pg-tour-title",
@@ -1101,10 +1120,10 @@ async function openPage() {
     step = i;
     if (i === REOPEN_AT) page = await openPage();
     else await page.refresh();
-    const actions = byId["pg-ideas"].children;
+    const actions = byId["pg-go"].children;
     await page.refresh();
     // A view marked `_click` double-clicks the scripted driver reply, as a player might.
-    const offered = byId["pg-ideas"].children.find(c => c.className === "simulate");
+    const offered = byId["pg-go"].children.find(c => c.className === "simulate");
     if (VIEWS[i]._click && offered) await Promise.all([offered.onclick(), offered.onclick()]);
     const mark = byId["pg-acts"].children.find(c => c.tagName === "BUTTON");
     if (VIEWS[i]._mark && mark) await mark.onclick();
@@ -1112,12 +1131,12 @@ async function openPage() {
     const threads = page.threads;
     out.push({
       clicked: Boolean(VIEWS[i]._click && offered),
-      simulate: byId["pg-ideas"].children.filter(c => c.className === "simulate")
+      simulate: byId["pg-go"].children.filter(c => c.className === "simulate")
         .map(c => c.textContent),
-      sim_note: byId["pg-ideas"].children.filter(c => c.className === "pg-sim-note")
+      sim_note: byId["pg-go"].children.filter(c => c.className === "pg-sim-note")
         .map(c => c.textContent).join(""),
       posts: posts.slice(),
-      stable_actions: actions === byId["pg-ideas"].children,
+      stable_actions: actions === byId["pg-go"].children,
       turn_roles: Object.values(threads)
         .filter(t => t.box.classList.contains("turn"))
         .map(t => t.box.dataset.role),
@@ -1137,18 +1156,18 @@ async function openPage() {
         : byId["pg-inspect-body"].children.flatMap(el =>
           [el.textContent, ...el.children.map(child => child.textContent)]),
       asked: byId["pg-asked"].textContent,
-      ideas: byId["pg-ideas"].children
-        .filter(c => c.className === "idea")
+      go: byId["pg-go"].children
+        .filter(c => c.tagName === "BUTTON" && c.className !== "simulate")
         .map(c => c.textContent),
-      go: byId["pg-ideas"].children
-        .filter(c => c.tagName === "BUTTON" && !["idea", "simulate"].includes(c.className))
-        .map(c => c.textContent),
-      // One label above the reply ideas replaced two labels and a line under them.
-      ideas_label: byId["pg-ideas"].children.filter(c => c.className === "lbl")
-        .map(c => c.textContent).join(""),
-      challenges: byId["pg-ideas"].children
-        .filter(c => c.className === "idea" && "data-challenge" in c.attrs)
-        .map(c => c.textContent),
+      // Reply ideas were removed (owner, 2026-12-04): nothing else sits beside these buttons.
+      go_other: byId["pg-go"].children
+        .filter(c => !["BUTTON", "SPAN"].includes(c.tagName)).length,
+      agent: byId["pg-agent"].children.map(li => ({
+        title: li.children[0] ? li.children[0].textContent : li.textContent,
+        detail: li.children[2] ? li.children[2].textContent : "",
+        tone: li.className.split(" ")[0] || "",
+      })),
+      agent_state: byId["pg-agent-state"].textContent,
       acts: byId["pg-acts"].children.map(c => ({tag: c.tagName, text: c.textContent,
         href: c.href || ""})),
       picker_folded: byId["pg-picker"].hidden,
@@ -1199,7 +1218,7 @@ async function openPage() {
 
 def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_path):
     """Saved trace regression: a newer unanswered message to the shop owner must not hide the
-    driver's awaited turn; manager approval keeps reply ideas; scheduled checks show none."""
+    driver's awaited turn; the manager's approval is their turn; scheduled checks show none."""
     from types import SimpleNamespace
     from uuid import uuid4
 
@@ -1352,22 +1371,15 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
     # 1. Newer shop-owner message cannot hide the driver's turn.
     assert driver_res["turn_roles"] == ["Driver"]
     assert "You're the driver now: reply in their chat." in driver_res["guide"]
-    assert driver_res["ideas"] == [
-        "I called the number I had. No answer.",
-        "Someone else answered that number.",
-    ]
-    assert driver_res["go"] == ["Go to the driver's chat"]
-    assert driver_res["ideas_label"] == "Reply ideas (each fills a draft you can edit)"
-    assert driver_res["challenges"] == ["Someone else answered that number."]
+    assert driver_res["go"] == ["Go to the driver's chat"] and driver_res["go_other"] == 0
     assert not driver_res["nudge"]
     assert driver_res["stable_actions"]
 
-    # 2. Manager approval still gets reply ideas.
+    # 2. The manager's approval turn.
     assert manager_res["turn_roles"] == ["Branch manager"]
     assert "You're the branch manager now: reply in their chat." in manager_res["guide"]
-    assert "Yes, go ahead with that plan." in manager_res["ideas"]
     assert manager_res["go"] == ["Go to the branch manager's chat"]
-    assert manager_res["ideas_label"] and not manager_res["nudge"]
+    assert not manager_res["nudge"]
     assert manager_res["stable_actions"]
 
     # 3. Scheduled check shows no reply prompt and suggests advancing time.
@@ -1376,9 +1388,7 @@ def test_playground_picks_turn_from_awaited_chats_first(company_service, tmp_pat
         (sched_clean_res, "Nothing is waiting for you"),
     ):
         assert sched_res["turn_roles"] == []
-        assert sched_res["ideas"] == []
         assert sched_res["go"] == []
-        assert sched_res["ideas_label"] == ""
         assert expected_phrase in sched_res["guide"]
         assert "+1 hour" in sched_res["guide"]
         assert sched_res["nudge"] is True
@@ -1438,7 +1448,7 @@ def test_buttons_await_a_tap_and_refusals_are_explained(company_service, tmp_pat
     _, tap = _run_playground_script(shop, [start, refused, asked], tmp_path, chapter="order")
     assert tap["turn_roles"] == ["Shop owner"]
     assert "a question with buttons" in tap["guide"] and "tap one" in tap["guide"]
-    assert tap["ideas"] == [] and tap["go"] == ["Go to the shop owner's chat"]
+    assert tap["go"] == ["Go to the shop owner's chat"]
     assert tap["badges"]["Shop owner"] == "1 new"
 
 
@@ -1885,141 +1895,9 @@ def test_playground_inspection_distinguishes_reads_before_and_after_a_question(h
     assert "03 111 111" in labels[before:after] and "03 222 222" in labels[after:]
 
 
-def test_order_chapter_reply_ideas_adapt_per_turn_and_never_repeat(company_service, tmp_path):
-    """Turn-aware Chapter 1 ideas: an already-sent detail never repeats, premature confirmation
-    never appears early, and the summary turn highlights confirmation + challenge options."""
-    from copy import deepcopy
-    from uuid import uuid4
-
-    from wasel_core.domain.messaging import MessageRecipient, TextMessage
-
-    service, chat = company_service
-    shop = playground.shops(service)[1]
-    since = chat.company.state.now().isoformat()
-    initial_view = chat.state(shop.owner, shop=shop, sim_since=since)
-
-    def send_agent(text: str) -> None:
-        chat.company.state.advance(5)
-        chat.channel.save_sent(
-            f"local:{uuid4()}",
-            TextMessage(
-                message_reference=uuid4(),
-                recipient=MessageRecipient(channel="whatsapp", recipient_reference=shop.owner),
-                text=text,
-            ),
-        )
-
-    def with_intake(base_view: dict, **intake_fields) -> dict:
-        copied = deepcopy(base_view)
-        copied["agent"] = {"busy": False, "awaited": ["Shop owner"]}
-        copied["live"] = {
-            "case": None,
-            "intake": {
-                "topic_kind": "order",
-                "phase": "collecting",
-                "saved_fields": {},
-                "missing": ["customer_name", "customer_phone", "original_address", "order_price"],
-                "issues": [],
-                "address_quality": "unknown",
-                "address_question": None,
-                "selectable_places": [],
-                "summary_shown": False,
-                "turn": 0,
-            }
-            | intake_fields,
-        }
-        return copied
-
-    send_agent("Please send the order details: customer, phone, address and price.")
-    v_turn0 = with_intake(chat.state(shop.owner, shop=shop, sim_since=since))
-
-    chat.company.state.advance(5)
-    chat.typed(shop.owner, "Rana Haddad, 03 123 456, Hamra near AUB")
-    send_agent("Got it. What is the order price to collect?")
-    v_turn1 = with_intake(
-        chat.state(shop.owner, shop=shop, sim_since=since),
-        saved_fields={
-            "customer_name": "Rana Haddad",
-            "customer_phone": "03 123 456",
-            "original_address": "Hamra near AUB",
-        },
-        missing=["order_price"],
-        turn=1,
-    )
-
-    chat.company.state.advance(5)
-    chat.typed(shop.owner, "$25 to collect, a skincare set")
-    send_agent("Can you add a building or landmark in Hamra near AUB?")
-    v_turn2 = with_intake(
-        chat.state(shop.owner, shop=shop, sim_since=since),
-        phase="needs_clarification",
-        saved_fields={
-            "customer_name": "Rana Haddad",
-            "customer_phone": "03 123 456",
-            "original_address": "Hamra near AUB",
-            "order_price": "25",
-        },
-        missing=[],
-        address_quality="needs_detail",
-        address_question="location_detail",
-        turn=2,
-    )
-
-    chat.company.state.advance(5)
-    chat.typed(shop.owner, "Bliss Street, Building 14, 3rd floor, above the pharmacy")
-    send_agent("Summary ready: Rana Haddad, 03 123 456, Bliss St Bldg 14, $25. Please confirm.")
-    v_turn3 = with_intake(
-        chat.state(shop.owner, shop=shop, sim_since=since),
-        phase="awaiting_confirmation",
-        saved_fields={
-            "customer_name": "Rana Haddad",
-            "customer_phone": "03 123 456",
-            "original_address": "Bliss Street, Building 14, 3rd floor",
-            "order_price": "25",
-        },
-        missing=[],
-        address_quality="adequate",
-        summary_shown=True,
-        turn=3,
-    )
-
-    r0, r1, r2, r3 = _run_playground_script(
-        shop,
-        [initial_view, v_turn0, v_turn1, v_turn2, v_turn3],
-        tmp_path,
-        chapter="order",
-    )
-
-    # Turn 0: initial full detail idea appears; premature "Yes, send it" does not.
-    assert "Rana Haddad, 03 123 456, Hamra near AUB" in r0["ideas"]
-    assert "Yes, send it" not in r0["ideas"]
-
-    # Turn 1: already-sent suggestion must NOT repeat; missing price idea moves first.
-    assert "Rana Haddad, 03 123 456, Hamra near AUB" not in r1["ideas"]
-    assert r1["ideas"][0] == "$25 to collect, a skincare set"
-    assert "Yes, send it" not in r1["ideas"]
-    assert any("Rana Haddad" in chip["text"] for chip in r1["evidence"])
-    assert any("order price" in chip["text"] for chip in r1["evidence"])
-
-    # Turn 2: address clarification offers building detail + challenge without repeating turn 0/1.
-    assert "Rana Haddad, 03 123 456, Hamra near AUB" not in r2["ideas"]
-    assert "$25 to collect, a skincare set" not in r2["ideas"]
-    assert any("Building 14" in idea for idea in r2["ideas"])
-    assert any("all the address details" in idea for idea in r2["ideas"])
-
-    # Turn 3: summary awaiting confirmation offers "Yes, send it" and edit/cancel challenges.
-    assert "Yes, send it" in r3["ideas"]
-    assert any("Wait, change the price" in idea for idea in r3["ideas"])
-    assert "Rana Haddad, 03 123 456, Hamra near AUB" not in r3["ideas"]
-    assert "$25 to collect, a skincare set" not in r3["ideas"]
-
-
-def test_coordination_ideas_cover_followups_manager_changes_and_situations(
-    company_service, tmp_path
-):
-    """Coordination turns cover situation manager turns, non-repeating driver follow-ups,
-    manager plan modification, and direct trace links in live evidence."""
-    from copy import deepcopy
+def test_coordination_turns_quote_the_agent_and_link_the_trace(company_service, tmp_path):
+    """Coordination turns quote the agent's last message to the person whose turn it is and link
+    the case trace in live evidence. Reply ideas were removed (owner, 2026-12-04)."""
     from types import SimpleNamespace
     from uuid import uuid4
 
@@ -2119,30 +1997,15 @@ def test_coordination_ideas_cover_followups_manager_changes_and_situations(
     d0, d1, mgr = _run_playground_script(
         shop, [initial_view, v_driver_0, v_driver_1, v_manager], tmp_path, chapter="late"
     )
-    assert d0["ideas"] == [
-        f"I called {v_driver_0['live']['case']['customer_phone']}. No answer.",
-        "Someone else answered that number.",
-    ]
+    assert d0["go"] == ["Go to the driver's chat"] and d0["go_other"] == 0
     assert "SIM-" not in d0["asked"] and playground.short(started["number"]) in d0["asked"]
-    assert not set(d0["ideas"]) & set(d1["ideas"])
-    assert "I can try at 6 pm." in d1["ideas"]
-    assert "Change it to 7 pm instead." in mgr["ideas"]
-    assert "What did the driver say happened on the last attempt?" in mgr["ideas"]
+    assert mgr["go"] == ["Go to the branch manager's chat"]
     assert any(
         item["tag"] == "A" and item["href"] == f"/operations/cases/{case.case_id}"
         for item in mgr["evidence"]
     )
     # Under the hint that names who the agent wrote to, the quote needs no label (2026-12-03).
     assert mgr["asked"] == "“Please approve retrying tomorrow at 6 pm.”"
-
-    # 4. Situations library: Branch manager turn in `trick-approval` must have non-empty ideas
-    v_trick_mgr = deepcopy(v_manager)
-    v_trick_mgr["live"]["case"]["has_pending_proposal"] = False
-    v_trick_mgr["live"]["case"]["stage"] = "Investigating"
-    (trick_mgr,) = _run_playground_script(
-        shop, [initial_view, v_trick_mgr], tmp_path, chapter="trick-approval"
-    )
-    assert "I haven't approved another try." in trick_mgr["ideas"]
 
 
 def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
@@ -2265,7 +2128,7 @@ def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
     )
     assert offered["simulate"] == ["Simulate driver reply"] and offered["posts"] == []
     assert offered["sim_note"] == "A scripted update. If WASEL asks the manager, you decide."
-    assert offered["go"] == ["Go to the driver's chat"] and offered["ideas"]  # typing stays
+    assert offered["go"] == ["Go to the driver's chat"]
     # A double-click sends one message, then the control is gone.
     assert clicked["clicked"] and clicked["simulate"] == []
     expected = {
