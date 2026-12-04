@@ -10,6 +10,9 @@ only when the pooled result is clearly (more than 10 points) worse than the last
 changed between the commit they were played on and the candidate: every changed file must be on
 the offline, rescore or regrade allowlist of `release_path` (so the sealed stories, which are on
 no list, must be the same too), and the plays' commit must be an ancestor of the candidate.
+The owner may name files whose change does not touch the agent although no allowlist covers them
+(the Release workflow's "Not agent changes" input, `WASEL_RELEASE_NOT_AGENT`, comma-separated
+paths; owner, 2026-12-04); the report names them.
 
 **Which runs.** The Release workflow runs started after the last release was tagged, whose commit
 contains the release and is the same agent; their `release-gate` artifact holds `plays.tar.gz`.
@@ -31,6 +34,7 @@ workflow run's id, or a release tag), so the same plays met twice count once.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import tarfile
@@ -53,13 +57,24 @@ def is_ancestor(older: str, newer: str, cwd: Path | None = None) -> bool:
     return _git("merge-base", "--is-ancestor", older, newer, cwd=cwd).returncode == 0
 
 
+NOT_AGENT = "WASEL_RELEASE_NOT_AGENT"
+
+
+def owner_not_agent() -> set[str]:
+    """Files the owner declared, for this release, as not changing how the agent plays."""
+    return {path.strip() for path in os.environ.get(NOT_AGENT, "").split(",") if path.strip()}
+
+
 def agent_changes(base: str, head: str, cwd: Path | None = None) -> list[str] | None:
-    """Files between `base` and `head` that change how the agent plays (the full path's files);
-    None when `base` is not an ancestor of `head` (or git does not know it)."""
+    """Files between `base` and `head` that change how the agent plays (the full path's files,
+    less any the owner declared not to); None when `base` is not an ancestor of `head`."""
     if not is_ancestor(base, head, cwd):
         return None
+    declared = owner_not_agent()
     return [
-        f for f in release_path.changed_files(base, head, cwd) if release_path.path_of(f) == "full"
+        f
+        for f in release_path.changed_files(base, head, cwd)
+        if release_path.path_of(f) == "full" and f not in declared
     ]
 
 
@@ -252,6 +267,8 @@ def find(args) -> int:
         json.dumps(manifest, indent=1) + "\n", encoding="utf-8"
     )
     print(f"Earlier gate runs of this agent since {args.release_tag}: {len(got)}")
+    if owner_not_agent():
+        print("  owner: not agent changes: " + ", ".join(sorted(owner_not_agent())))
     for run in got:
         print(f"  pooled {run['run']} ({run['commit'][:7]})")
     for run in manifest["skipped"]:

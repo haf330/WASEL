@@ -36,6 +36,10 @@ on:
         description: New baseline (owner) - release whatever the scores; they become the next bar
         type: boolean
         default: false
+      not_agent:
+        description: Not agent changes (owner) - comma-separated files whose change does not touch the agent, so earlier plays still pool
+        type: string
+        default: ""
 
 concurrency:
   group: release
@@ -167,6 +171,7 @@ jobs:
         if: needs.prepare.outputs.path != 'offline'
         env:
           GH_TOKEN: ${{ github.token }}
+          WASEL_RELEASE_NOT_AGENT: ${{ inputs.not_agent }}
         run: |
           uv run --no-sync python -m wasel_runtime.evaluation.release pool-find \
             --candidate "$GITHUB_SHA" --release-tag "$PREVIOUS_TAG" --release-commit "$PREVIOUS_COMMIT" \
@@ -179,6 +184,7 @@ jobs:
           EARLIER: ${{ steps.pool.outputs.earlier }}
           FORCE_FULL: ${{ inputs.full }}
           NEW_BASELINE: ${{ inputs.new_baseline }}
+          WASEL_RELEASE_NOT_AGENT: ${{ inputs.not_agent }}
         run: |
           set -o pipefail
           release() { uv run --no-sync python -m wasel_runtime.evaluation.release "$@"; }
@@ -229,6 +235,9 @@ jobs:
             jq '.new_baseline = true' out/release.json > out/release.tmp && mv out/release.tmp out/release.json
             echo "Accepted as the new baseline (owner): not held to the last release's bar." | tee -a out/report.txt
             code=0
+          fi
+          if [ -n "$WASEL_RELEASE_NOT_AGENT" ]; then
+            echo "Owner declared not agent changes (earlier plays still pool): $WASEL_RELEASE_NOT_AGENT" | tee -a out/report.txt
           fi
           exit "$code"
       - name: Pack the plays

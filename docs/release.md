@@ -19,6 +19,11 @@ On GitHub: Actions → Release → Run workflow, on `main`. Two boxes:
   `release.json`, a line in the report) instead of stopping the release; its scores become the
   bar for the next release. A gate that could not score, the browser and load tests and the
   live health check still stop it.
+- **Not agent changes** (owner, 2026-12-04): comma-separated files whose change does not touch
+  how the agent plays although no allowlist covers them (for example a page-only function in a
+  file that also holds an agent rule). Earlier gate runs still pool across them, so the stories
+  are not played again; the pool step and the report name them. Use it only after reading the
+  change.
 
 The release runs on the tip of `main` when started. It first requires the commit's **Stage 0
 checks** and **Security scan** workflows to have passed, and the commit to contain `production`

@@ -154,6 +154,16 @@ def test_same_agent_allows_only_offline_rescore_and_regrade_changes(repo):
     assert not ok and "src/wasel_core/coordination/agent.py" in why
 
 
+def test_the_owner_may_declare_a_change_not_an_agent_change(repo, monkeypatch):
+    played = _commit(repo, "src/wasel_runtime/controls.py", "v1")
+    head = _commit(repo, "src/wasel_runtime/controls.py", "v2")
+    assert release_pool.same_agent(played, head, repo)[0] is False
+    monkeypatch.setenv(release_pool.NOT_AGENT, " src/wasel_runtime/controls.py ,")
+    assert release_pool.same_agent(played, head, repo) == (True, "")
+    agent = _commit(repo, "src/wasel_core/coordination/agent.py", "v2")
+    assert release_pool.same_agent(played, agent, repo)[0] is False
+
+
 def test_a_changed_sealed_story_is_another_agent(repo):
     played = _commit(repo, "evaluation/sealed_stories/s1.json", "{}")
     head = _commit(repo, "evaluation/sealed_stories/s1.json", '{"x": 1}')
