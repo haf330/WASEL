@@ -61,6 +61,15 @@ def test_the_most_complete_path_wins():
     assert found["needs"]["offline"] == ["README.md"]
 
 
+def test_an_owner_declared_file_needs_only_the_offline_path(monkeypatch):
+    files = ["src/wasel_runtime/metrics.py", "docs/release.md"]
+    assert release_path.choose(files)["path"] == "full"
+    monkeypatch.setenv(release_path.NOT_AGENT, "src/wasel_runtime/metrics.py")
+    assert release_path.choose(files)["path"] == "offline"
+    agent = files + ["src/wasel_core/coordination/agent.py"]
+    assert release_path.choose(agent)["path"] == "full"
+
+
 def test_nothing_changed_means_nothing_to_release():
     assert choose([])["path"] == "none"
     assert "nothing to release" in release_path.explain(choose([]))

@@ -160,6 +160,12 @@ def _of(part, whole) -> str:
     return f"{part} of {whole}"
 
 
+def _gate_word(release: dict) -> str:
+    if release.get("new_baseline"):
+        return f"{release['tag']} released as the owner's new baseline"
+    return f"{release['tag']} passed its gate"
+
+
 def _release_cards(view: dict) -> tuple[str, str]:
     """The live release's gate scores against the one before, with a point per release."""
     found = view["releases"]
@@ -175,7 +181,7 @@ def _release_cards(view: dict) -> tuple[str, str]:
         href=href,
         link_text=f"open {live['tag']} on GitHub",
         state="met" if live["safety"] == 0 and code >= code_metric.aim else "missed",
-        word=f"{live['tag']} passed its gate",
+        word=_gate_word(live),
         target=code_metric.target,
         versus=tiles.compare(code, before["code"] / before["plays"], "the release before")
         if before
@@ -192,7 +198,7 @@ def _release_cards(view: dict) -> tuple[str, str]:
         href=href,
         link_text=f"open {live['tag']} on GitHub",
         state="met" if live["judge"] >= judge_metric.aim else "missed",
-        word=f"{live['tag']} passed its gate",
+        word=_gate_word(live),
         target=judge_metric.target,
         versus=tiles.compare(live["judge"], before["judge"], "the release before")
         if before
@@ -356,8 +362,9 @@ def testing(view: dict, results: dict | None, base_style: str) -> str:
             "<div class='sp-review'><div>"
             f"<h3>Correction +{_t(judge['correction'])} points</h3>"
             + (
-                f"<p>Measured at {_t(judge['tag'])} on {_t(measured['plays'])} hand-graded "
-                f"plays: people passed {_t(metrics.pct(measured['hand']))}, the judge's "
+                f"<p>Measured at {_t(measured.get('at', judge['tag']))} on "
+                f"{_t(measured['plays'])} hand-graded plays: people passed "
+                f"{_t(metrics.pct(measured['hand']))}, the judge's "
                 f"majority {_t(metrics.pct(measured['judge']))}.</p>"
                 if measured
                 else "<p>Owner-set; not measured on the current judge.</p>"
@@ -1138,8 +1145,9 @@ def _trust_section(judge: dict, trust: dict) -> str:
     aim = metrics.get("judge_trust").aim
     verdict = "Meets" if agree["share"] >= aim else "Below"
     correction = (
-        f"<p>Measured at {_t(judge['tag'])} on {_t(measured['plays'])} hand-graded plays: "
-        f"people passed {_t(metrics.pct(measured['hand']))}, the judge's majority "
+        f"<p>Measured at {_t(measured.get('at', judge['tag']))} on {_t(measured['plays'])} "
+        f"hand-graded plays: people passed {_t(metrics.pct(measured['hand']))}, "
+        f"the judge's majority "
         f"{_t(metrics.pct(measured['judge']))}.</p>"
         if measured
         else "<p>Owner-set; not measured on the current judge.</p>"

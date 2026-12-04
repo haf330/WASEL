@@ -22,8 +22,9 @@ On GitHub: Actions → Release → Run workflow, on `main`. Two boxes:
   live health check still stop it.
 - **Not agent changes** (owner, 2026-12-04): comma-separated files whose change does not touch
   how the agent plays although no allowlist covers them (for example a page-only function in a
-  file that also holds an agent rule). Earlier gate runs still pool across them, so the stories
-  are not played again; the pool step and the report name them. Use it only after reading the
+  file that also holds an agent rule). They need only the offline path, and earlier gate runs
+  still pool across them, so the stories are not played again; the path, the pool step and the
+  report name them. Use it only after reading the
   change.
 
 The release runs on the tip of `main` when started. It first requires the commit's **Stage 0

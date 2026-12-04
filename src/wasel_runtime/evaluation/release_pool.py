@@ -34,7 +34,6 @@ workflow run's id, or a release tag), so the same plays met twice count once.
 """
 
 import json
-import os
 import shutil
 import subprocess
 import tarfile
@@ -57,12 +56,8 @@ def is_ancestor(older: str, newer: str, cwd: Path | None = None) -> bool:
     return _git("merge-base", "--is-ancestor", older, newer, cwd=cwd).returncode == 0
 
 
-NOT_AGENT = "WASEL_RELEASE_NOT_AGENT"
-
-
-def owner_not_agent() -> set[str]:
-    """Files the owner declared, for this release, as not changing how the agent plays."""
-    return {path.strip() for path in os.environ.get(NOT_AGENT, "").split(",") if path.strip()}
+NOT_AGENT = release_path.NOT_AGENT
+owner_not_agent = release_path.owner_not_agent
 
 
 def agent_changes(base: str, head: str, cwd: Path | None = None) -> list[str] | None:

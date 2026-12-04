@@ -26,6 +26,7 @@ change to them plays in full; their fingerprint is also compared with the last r
 import fnmatch
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -122,11 +123,25 @@ def path_of(file: str) -> str:
     return "full"
 
 
+# Files the owner declared, for one release, as not changing how the agent plays although no
+# allowlist covers them (the Release workflow's "Not agent changes" input; owner, 2026-12-04).
+# They need no more than the offline path and do not stop earlier plays from pooling.
+NOT_AGENT = "WASEL_RELEASE_NOT_AGENT"
+
+
+def owner_not_agent() -> set[str]:
+    return {path.strip() for path in os.environ.get(NOT_AGENT, "").split(",") if path.strip()}
+
+
 def choose(files: list[str], *, stories_changed: bool = False, force_full: bool = False) -> dict:
     """The most complete path any changed file needs, with the reasons per path."""
     needs: dict[str, list[str]] = {}
+    declared = owner_not_agent()
     for file in files:
-        needs.setdefault(path_of(file), []).append(file)
+        path = path_of(file)
+        if path == "full" and file in declared:
+            path, file = "offline", f"{file} (owner: not an agent change)"
+        needs.setdefault(path, []).append(file)
     if stories_changed:
         needs.setdefault("full", []).insert(0, "the sealed stories changed")
     if force_full:

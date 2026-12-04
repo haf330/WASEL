@@ -111,6 +111,7 @@ jobs:
           PREVIOUS_TAG: ${{ steps.tag.outputs.previous_tag }}
           FORCE_FULL: ${{ inputs.full }}
           ALLOW_PAID: ${{ inputs.allow_paid }}
+          WASEL_RELEASE_NOT_AGENT: ${{ inputs.not_agent }}
         run: |
           uv sync --locked
           gh release download "$PREVIOUS_TAG" -R "$GITHUB_REPOSITORY" -p release.json -D previous || true

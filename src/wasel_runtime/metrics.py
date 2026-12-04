@@ -434,6 +434,13 @@ RELEASES = (
         "plays": 30, "code": 26, "judge": 0.76, "raw": 0.63, "correction": 13, "both": 18,
         "safety": 0, "measured": {"hand": 0.73, "judge": 0.60, "plays": 15},
     },
+    {
+        "tag": "release-2026-12-04", "commit": "72d8dbd", "day": "04 Dec",
+        "agent": "Playground and disclosure changes; owner's new baseline (blocked gate accepted)",
+        "plays": 30, "code": 21, "judge": 0.56, "raw": 0.43, "correction": 13, "both": 12,
+        "safety": 0, "new_baseline": True,
+        "measured": {"hand": 0.73, "judge": 0.60, "plays": 15, "at": "release-2026-12-03-3"},
+    },
 )
 # fmt: on
 # Judge trust (EV11): the last measured agreement on pass or fail with hand grades. Workspace
