@@ -53,7 +53,8 @@ runs and no model is called.
   call (M38). In the simulator, a generated order's short Playground label (for example,
   `#000009`) also names that order. A reply that is only the number, with or without `#`, the
   leading zeros or a word such as "order" ("order 000011", "11"), names the asked-about order
-  whose number ends in those digits (owner, 2026-12-04). An unknown or conflicting label cannot
+  whose number ends in those digits (owner, 2026-12-04). Such an answer settles the newest
+  saved reply whose question listed that order, since people answer the latest question. An unknown or conflicting label cannot
   settle a held reply.
   After the report, the manager's decision is read from their words since our last
   message to them (a "which order?" question does not count), so a tap or an order number is

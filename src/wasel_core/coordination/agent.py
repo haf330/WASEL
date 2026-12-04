@@ -793,6 +793,20 @@ class CaseCoordinator:
             open_cases = tuple(self._handling_case(case) for case in open_cases)
             holds = self._eligible_reply_holds(thread, open_cases)
             pending = holds[0] if holds else None
+            if message.choice is None:
+                # A short answer ("13") settles the newest saved reply whose question listed
+                # that order: a person answers the latest question they see (owner, 2026-12-04:
+                # an older question without #000013 made WASEL ask again and again).
+                for hold in reversed(holds):
+                    named = [
+                        c
+                        for c in open_cases
+                        if c.case_id in hold[1]
+                        and self._simple_clarification(message.text, c.company_order_number)
+                    ]
+                    if len(named) == 1:
+                        pending = hold
+                        break
             anchors = await self._router_anchors(thread, open_cases, released_references)
             signalled = (
                 None

@@ -95,6 +95,20 @@ def test_an_answer_naming_the_order_by_its_digits_settles_the_held_reply(play, a
     assert HELD not in case_texts(play, play.case_ids[0])
 
 
+def test_a_short_answer_settles_the_newest_question_it_names(play):
+    # Owner, 2026-12-04: with older unanswered questions, "13" was checked against the oldest.
+    receive(play, HELD)
+    receive(play, "they will be home after 6")
+    second = play.case_ids[1]
+    number = play.store.load_case(MERCHANT, second).company_order_number
+    digits = str(int(re.search(r"[0-9]+$", number)[0]))
+    result = receive(play, digits)
+    assert result.status == "attached" and result.case_ids == (second,)
+    assert "they will be home after 6" in case_texts(play, second)
+    (older, _), *_ = play.store.pending_holds(merchant_thread(play).thread_id)
+    assert older.text == HELD
+
+
 def test_a_number_that_is_neither_order_is_asked_about_again(play):
     receive(play, HELD)
     numbers = [play.store.load_case(MERCHANT, i).company_order_number for i in play.case_ids]
