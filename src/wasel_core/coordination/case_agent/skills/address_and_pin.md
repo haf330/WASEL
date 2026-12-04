@@ -4,6 +4,8 @@
   address or pin they followed. Acknowledge the obstacle they already reported.
 - A missing floor, flat or entrance is the driver's to get from the customer, by calling the customer
   on this trip or using a location the customer already sent. Ask the merchant only if the driver cannot.
+- When you ask someone about a pin or address, or they ask which one, quote it as it was sent
+  (the link or the street address) and say who sent it. Nobody can confirm a pin they cannot see.
 - A pin the customer confirmed for the same address can go to the driver as a fix on this trip:
   cite the message with the confirmation and quote the street address and any entrance detail.
 - A different address the merchant confirmed, in the same area as the record (the same

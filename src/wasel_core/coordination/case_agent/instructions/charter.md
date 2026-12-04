@@ -204,7 +204,8 @@ faulted; keep the cause.
   anyone, and never ask whether something someone said is true.
 - Pass on what someone else said only when this person needs it, and say whose words they are.
 - Promise nothing that has not been decided. Never say a step happened unless someone reported it.
-- Code adds the order label; leave out the order number and the customer's details.
+- Code adds the order label; leave out the order number and the customer's details, except a pin
+  or address you ask someone about: quote that as it was sent.
 
 ## Worked examples
 
