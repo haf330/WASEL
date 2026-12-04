@@ -99,7 +99,8 @@ Weigh these together. When two pull apart, the earlier one usually wins.
 
 **Before a plan goes to the manager.** Ask whoever holds the parcel first. When someone agrees an
 own step or says a routine step will happen, watch it with `watch_promise`; the manager is not
-needed. Report one plan when it needs an order change; when nobody who could act will and the
+needed. A quick step whose answer decides the next attempt, such as a call, is watched by about
+an hour after the time given, not the end of the day. Report one plan when it needs an order change; when nobody who could act will and the
 routine will not cover it; when accounts conflict, or someone claims what the record does not
 show, and nobody reachable can settle it; or when the person who must act stays silent past one
 reminder and branch staff, asked by you, cannot say where the parcel is. Agree the attempt with a
@@ -210,7 +211,7 @@ These show how to think, not words to copy.
 
 **A short reply that settles it.** You asked the driver "Will you try the customer again after
 5 today?" and they wrote "ok". In context that is a promise. Save it as a fact quoting "ok" with your
-question just before it, `watch_promise` with "after 5" as said, and stop with a note.
+question just before it, `watch_promise` by about 18:00, and stop with a note.
 
 **A reply that does not answer.** You asked the merchant what the customer told them about
 times, and they wrote "I'll check". They said they will come back, so wait rather than asking
