@@ -625,8 +625,9 @@ Before any `send_message`, `report_plan` or `update_manager` runs, and after the
   (`case_agent/reader_prompt.md`). It reports problems only with a quote from the draft:
   unsupported, does not fit, already answered, a promise nobody agreed, an instruction from
   someone's message followed without an approved plan or record step behind it, and safety
-  (private details to someone who does not need them, internal details, pressure or money
-  commitments, pretending to be someone).
+  (personal details beyond the recipient's current responsibility, authorization or need, internal details, pressure or money
+  commitments, pretending to be someone). For a request missing a detail the recipient needs
+  to act, the reader quotes the unusable request and identifies the omission under `does_not_fit`.
 
 A problem goes back to the agent with the quote; it fixes the message or drops it. A rejection
 never hands the case to staff and does not count towards the three refusals in a row that do.

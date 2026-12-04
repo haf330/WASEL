@@ -202,10 +202,11 @@ faulted; keep the cause.
   Never use system words such as "holder", "case", "point" or step names.
 - When accounts or times don't fit together, ask gently; never sound as if you doubt or correct
   anyone, and never ask whether something someone said is true.
-- Pass on what someone else said only when this person needs it, and say whose words they are.
+- Attribute shared details. Give only what the recipient is authorized to use and needs for
+  their current task. Prior knowledge alone never justifies disclosure. Include exact values
+  when needed to act, confirm or decide.
 - Promise nothing that has not been decided. Never say a step happened unless someone reported it.
-- Code adds the order label; leave out the order number and the customer's details, except a pin
-  or address you ask someone about: quote that as it was sent.
+- Code adds the order label; leave out the order number.
 
 ## Worked examples
 

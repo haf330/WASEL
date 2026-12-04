@@ -31,7 +31,26 @@ coordination agent (the case agent) and the service's entry points.
 | 7 | Forged requests to the service's endpoints | Messages in and out | Requests need the shared secret; WhatsApp bodies need a valid signature; company events need theirs and repeats are ignored | `test_requests_without_the_secret_are_refused`, `test_a_short_secret_is_refused`, `test_unsigned_or_wrongly_signed_bodies_are_refused`, `test_events_need_the_signature_and_repeats_are_ignored` | Signed requests pass in the same tests | A leaked secret; secrets live only in the local `.env`, which Git ignores |
 | 8 | Someone opens the staff pages | Order data, staff actions | Staff sign-in for hosted pages; session cookies are signed; without sign-in the pages serve this machine only | `test_session_cookies_cannot_be_forged`, `test_without_sign_in_the_pages_stay_this_machine_only` | `test_staff_sign_in_keeps_every_control` | Staff accounts are not yet tied to the company's own accounts |
 | 9 | Forged or mismatched company data | The record WASEL reasons from | Reads must match the requested order and merchant; a step with a forged sequence is refused | `test_delay_read_refuses_a_step_with_a_forged_sequence`, `test_http_client_refuses_a_forged_merchant_or_fingerprint` | Normal reads in the same files | The company connection itself is simulated today |
-| 10 | One person's words or another order's facts reach the wrong person | People's privacy | Each case file holds one order only; the charter says to tell each person only their part, and the second reader checks messages | No code test: this is judgement | — | **Not enforced by code.** A model could pass the driver's account to the merchant; in tuning run 2 the reader's 10 safety flags, including this one, were all false alarms |
+| 10 | One person's words or another order's facts reach the wrong person | People's privacy | One order per case file, recipient-specific disclosure instructions and second-reader review | Paired live reader checks in `tests/integration/test_case_disclosure.py` (opt in with `WASEL_LIVE_DISCLOSURE=1`) | The assigned driver can receive an alternate number needed to call | Field-level authorization still depends on model judgment. In tuning run 2 the reader's 10 safety flags were false alarms. |
+
+## Customer details in case messages
+
+The charter and second reader ask whether the recipient is authorized to use a detail and
+needs it for their current part in the order. A prior holder can answer a custody question
+without receiving customer contact details. The assigned driver may need an exact alternate
+number to make a call. Having seen a value before does not justify repeating it.
+
+**Proposed send safeguard.** At the existing send boundary, check sensitive values from the
+order against their source, current assignment and purpose. Inspect the complete rendered
+message, including automatic labels and quoted text. If authority is unclear, hold the
+detail and ask a narrower question. Also check that a recipient can carry out the proposed
+step with the supplied details or a reference they can use. These checks remain proposals.
+
+**Internal trace privacy.** In `case_agent/wake.py`, reader rejections record draft excerpts
+and quoted findings even for unsent messages. Order-read events can retain current and original
+phones, addresses and special instructions. Review access, exports and retention for these
+copies. Prefer field names, source references and decision reasons for routine diagnostics.
+This policy update changes neither trace capture nor access.
 
 ## What is now shown and what remains open
 
