@@ -864,7 +864,7 @@ def _add_playground_off(app, local_only) -> None:
 
 
 def _add_test_chat(app, service, channel, token, sender, local_only, sessions=None) -> None:
-    from wasel_runtime import playground, playground_page, playground_stories
+    from wasel_runtime import playground, playground_page
     from wasel_runtime.test_chat import TestChat
     from wasel_runtime.test_chat_page import render as render_chat
 
@@ -1024,28 +1024,20 @@ def _add_test_chat(app, service, channel, token, sender, local_only, sessions=No
         found, _, sim_since = scope(viewer, shop)
         action = str(body.get("action", ""))
 
-        def start_story(name, story=None):
+        def start_story(name):
             if keys is not None and viewer.model_lease and not viewer.staff:
                 with keys.scope(viewer.model_lease) as active:
                     if not active:
                         raise HTTPException(
                             status_code=401, detail="Your session ended. Sign in again."
                         )
-                    return playground.scenario(chat, found, name, story)
-            return playground.scenario(chat, found, name, story)
+                    return playground.scenario(chat, found, name)
+            return playground.scenario(chat, found, name)
 
         with service.shop_clock(found.merchant_id if found else None):
             try:
                 if found is None:
                     return {"result": chat.control(action, body)}
-                if action == "own_check" or (action == "scenario" and body.get("name") == "own"):
-                    # The grader's own story (owner, 2026-12-03): checked by code, never a model.
-                    own, problems = playground_stories.check(body.get("story"))
-                    if own is None:
-                        raise ValueError("\n".join(problems))
-                    if action == "own_check":
-                        return {"own": own}
-                    return start_story("own", own["start"]) | {"own": own}
                 if action == "scenario":
                     return start_story(str(body.get("name", "")))
                 if action == "delivered":

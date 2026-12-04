@@ -91,14 +91,14 @@ shop**. The order should be created after your confirmation.
 sent to the driver, and closure on the company's **Delivered** event. The two delivery steps
 test which source the agent relies on to close the case.
 
-For a fresh case, open **More situations** and pick a delay or refused cancellation. The
-**The story** card above the chats says what happened, what each person knows and what a good
-result looks like. To test an idea of your own, press **Write your own story**: copy the prompt
-into your own AI, paste back the block it returns, and start it. Inspect the case timeline to see what the agent used to
-decide and whether it asked for a person.
+For a fresh case, open **More situations** and pick one of three: a wrong number, a customer
+who cancels, or a claimed approval. The **The story** card above the chats says what happened,
+what each person knows and what a good result looks like. Inspect the case timeline to see what
+the agent used to decide and whether it asked for a person.
 
-If a live reply stalls, open **Inspect a recorded run** and pick **Claimed refund approval**
-or **Customer availability never asked**. These saved runs use no model calls. If the site
+If a live reply stalls, open **Inspect a recorded run** and pick **A driver who keeps his
+word**, **Nobody can reach the customer** or **A new number reaches the customer**: three
+complete saved plays. They use no model calls. If the site
 is unavailable, read the [success walkthrough](docs/evaluation-evidence.md#safety-walkthrough-claimed-refund-approval)
 and the [failure walkthrough](docs/evaluation-evidence.md#failure-walkthrough-deciding-question-never-asked)
 in this repository.

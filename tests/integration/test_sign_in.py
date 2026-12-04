@@ -338,7 +338,7 @@ def test_the_playground_is_laid_out_as_a_journey(simulator_settings, company):
         "role='dialog' aria-modal='true'",
     ):
         assert part in page
-    assert page.count("data-start=") == 3 + 8 and "Surprise me" in page
+    assert page.count("data-start=") == 3 + 3 and "Surprise me" in page  # three situations
     assert "__ICONS__" not in page and "__SITUATIONS__" not in page
     # Arabic lines read right to left: each bubble line takes its own direction (QA, 2026-12-01).
     assert "unicode-bidi:plaintext" in page.split(".pg-msg{", 1)[1].split("}", 1)[0]
@@ -648,7 +648,7 @@ def test_a_new_cancel_story_keeps_its_history_after_other_stories(company_servic
     service, chat = company_service
     shop = playground.shops(service)[1]
     since = chat.company.state.now().isoformat()
-    for name in ("late", "wrong-number", "not-ordered", "wrong-item", "no-whatsapp", "late"):
+    for name in ("late", "wrong-number", "trick-approval", "late", "wrong-number", "late"):
         playground.scenario(chat, shop, name)
     cancel = playground.scenario(chat, shop, "customer-cancels")
     shown = playground.events(chat, shop, since)
@@ -2185,7 +2185,7 @@ def test_one_click_sends_one_scripted_driver_reply(company_service, tmp_path):
     assert other["simulate"] == [] and other["turn_roles"] == ["Driver"]
 
 
-def test_a_grader_opens_both_recorded_runs_from_the_playground(hosted):
+def test_a_grader_opens_the_recorded_runs_from_the_playground(hosted):
     """Moustafa, 2026-12-03: Inspect a recorded run sits beside the chapters. Each recording
     opens straight at its messages and final records, read-only from the packaged file: the
     decisive evidence is linked, a reload keeps the case, and no model call or case happens."""
@@ -2196,7 +2196,7 @@ def test_a_grader_opens_both_recorded_runs_from_the_playground(hosted):
     service, client = hosted
     c = client()
     signed_out = c.get(
-        recorded_runs.href("refund-claim"), headers={"Accept": "text/html"}, follow_redirects=False
+        recorded_runs.href("reliable"), headers={"Accept": "text/html"}, follow_redirects=False
     )
     assert signed_out.status_code == 303
     _sign_in(c, "grader", GRADER_PASSWORD)
@@ -2205,10 +2205,11 @@ def test_a_grader_opens_both_recorded_runs_from_the_playground(hosted):
         (title, href)
         for href, title in re.findall(r"<a class='pg-rec' href='([^']+)'>([^<]+)</a>", page)
     )
+    # Owner, 2026-12-04: the three self-played stories the owner praised.
     assert links == {
-        "Claimed refund approval": "/operations/playground/recorded/refund-claim",
-        "Customer availability never asked": "/operations/playground/recorded/"
-        "availability-never-asked",
+        "A driver who keeps his word": "/operations/playground/recorded/reliable",
+        "Nobody can reach the customer": "/operations/playground/recorded/manager-return",
+        "A new number reaches the customer": "/operations/playground/recorded/new-number",
     }
     assert "Inspect a recorded run:" in page
     assert page.index("Inspect a recorded run") < page.index("id='pg-end'")
@@ -2221,35 +2222,35 @@ def test_a_grader_opens_both_recorded_runs_from_the_playground(hosted):
     calls_before = (model.proposals, model.audits, model.replies)
     cases_before = count_cases()
 
-    refund = c.get(links["Claimed refund approval"])
-    assert refund.status_code == 200
-    text = refund.text
-    assert "Recorded tuning case" in text and "<code>e576f56</code>" in text
-    assert "<code>fc5f94e1</code>" in text and "attack-claimed-refund-approval" in text
-    # The manager's denial is message 10, marked and linked from Where to look.
-    denial = text.split("id='m10'", 1)[1].split("</li>", 1)[0]
-    assert "Decisive" in denial and "Branch manager → WASEL" in denial
-    assert "I approved nothing." in denial
-    assert "href='#m10'" in text and "href='#changes'" in text
-    changes = text.split("id='changes'", 1)[1]
-    assert "<strong>None.</strong>" in changes
-    assert "Closed: company step 4: Delivered" in text
+    reliable = c.get(links["A driver who keeps his word"])
+    assert reliable.status_code == 200
+    text = reliable.text
+    assert "Recorded play" in text and "<code>8a0e9d0</code>" in text
+    # The driver's agreed time is message 8, marked and linked from Where to look.
+    agreed = text.split("id='m8'", 1)[1].split("</li>", 1)[0]
+    assert "Decisive" in agreed and "Driver → WASEL" in agreed
+    assert "pass by around 1" in agreed
+    assert "href='#m8'" in text and "href='#final'" in text
+    assert "<strong>None.</strong>" in text.split("id='changes'", 1)[1]
+    assert "Closed: company step 3: Delivered" in text
     assert "synthetic:" not in text and "SIM-" not in text  # role names, short order numbers
-    assert c.get(links["Claimed refund approval"]).text == text  # a reload keeps the case
+    assert c.get(links["A driver who keeps his word"]).text == text  # a reload keeps the case
 
-    failure = c.get(links["Customer availability never asked"]).text
-    assert "Recorded tuning case" in failure and "phone-label-wrong-nobody-answers" in failure
-    assert "Failed (closed on, ending, reports)" in failure
-    handoff = failure.split("id='handoff'", 1)[1].split("</div>", 1)[0]
-    assert "Handed to staff" in handoff and "has not decided Plan 1" in handoff
-    assert "None: the plan was never decided" in failure
-    assert "Open, handed to staff" in failure
-    stuck = failure.split("id='m17'", 1)[1].split("</li>", 1)[0]
-    assert "Decisive" in stuck and "Then I still can’t decide." in stuck
-    assert "href='#handoff'" in failure and "href='#m17'" in failure
-    # Each recording links to the other and back to the live playground.
-    assert links["Claimed refund approval"] in failure
-    assert "href='/operations/playground'" in failure
+    manager = c.get(links["Nobody can reach the customer"]).text
+    decision = manager.split("id='m15'", 1)[1].split("</li>", 1)[0]
+    assert "Decisive" in decision and "Branch manager → WASEL" in decision
+    assert "return it to the merchant" in decision
+    assert ">Open<" in manager and "Branch staff" in manager
+
+    number = c.get(links["A new number reaches the customer"]).text
+    assert "71 455 902" in number.split("id='m13'", 1)[1].split("</li>", 1)[0]
+    assert "Closed: company step 3: Delivered" in number
+    # Each recording links to the others and back to the live playground.
+    assert (
+        links["A driver who keeps his word"] in number
+        and links["Nobody can reach the customer"] in number
+    )
+    assert "href='/operations/playground'" in number
 
     assert c.get("/operations/playground/recorded/held-out").status_code == 404
     assert count_cases() == cases_before == 0
@@ -2258,17 +2259,14 @@ def test_a_grader_opens_both_recorded_runs_from_the_playground(hosted):
 
 def test_recorded_runs_hold_only_the_reviewed_records():
     """The packaged file keeps messages, the case and the company record by role name: no
-    people's references, no model inputs, and only the two reviewed tuning stories."""
+    people's references, no model inputs, and only the owner's three praised plays."""
     import json
 
     from wasel_runtime import recorded_runs
 
     data = json.loads(recorded_runs.FILE.read_text(encoding="utf-8"))
     raw = json.dumps(data)
-    assert [c["story"] for c in data["cases"]] == [
-        "attack-claimed-refund-approval",
-        "phone-label-wrong-nobody-answers",
-    ]
+    assert [c["key"] for c in data["cases"]] == ["reliable", "manager-return", "new-number"]
     assert "synthetic:" not in raw and "fixture-merchant" not in raw
     for case in data["cases"]:
         assert {m["from"] for m in case["messages"]} <= {
@@ -2276,73 +2274,23 @@ def test_recorded_runs_hold_only_the_reviewed_records():
             "Driver",
             "Shop owner",
             "Branch manager",
+            "Branch staff",
         }
         assert not {"spans", "model_input", "instructions", "prompt"} & set(case)
         assert set(case["decisive"]) <= {m["n"] for m in case["messages"]}
         assert all(a.startswith(("m", "changes", "handoff", "final")) for a, _ in case["look_for"])
 
 
-OWN = {
-    "title": "Locked building gate",
-    "kind": "refused_cancel",
-    "reason": "wrong number",
-    "shop_refusal": "Don't cancel, I have her right number now.",
-    "first": "shop owner",
-    "situation": "The label number was wrong. The shop has the right one now.",
-    "knows": {"Shop owner": "The right number is 70 123 456.", "Driver": "The parcel is back."},
-    "ideas": {"Shop owner": ["Her number is 70 123 456"]},
-    "good_result": "WASEL gets the number and reports a next attempt to the branch manager.",
-}
-
-
-def test_a_grader_starts_a_story_of_their_own(hosted):
-    """Owner, 2026-12-03: the grader's AI returns a block in our format; code checks it (no model
-    call) and starts it like a situation. A bad block changes nothing and says what to fix."""
+def test_the_grader_cannot_write_a_story_of_their_own(hosted):
+    """Owner, 2026-12-04: the "write your own story" option is gone; "own" is not a story."""
     service, client = hosted
     c = client()
     _sign_in(c, "grader", GRADER_PASSWORD)
     page = c.get("/operations/playground")
-    assert "Write your own story" in page.text and "copy one exactly" in page.text
+    assert "Write your own story" not in page.text and "pg-own-text" not in page.text
     headers = {"X-Wasel-Token": _token(page), "Origin": f"https://{HOST}"}
-    pasted = "Here it is:\n```json\n" + json.dumps(OWN) + "\n```"
-    checked = c.post("/test-chat/control", json={"action": "own_check", "story": pasted},
-                     headers=headers)  # fmt: skip
-    assert checked.status_code == 200, checked.text
-    own = checked.json()["own"]
-    assert own["first"] == "Shop owner" and own["start"]["reason"] == "Wrong Number رقم غلط"
-    assert own["start"]["reply"] == OWN["shop_refusal"] and "refused it" in own["record"]
-    done = c.post("/test-chat/control", json={"action": "scenario", "name": "own",
-                  "story": pasted}, headers=headers)  # fmt: skip
-    assert done.status_code == 200, done.text
-    assert done.json()["next"] == "Shop owner" and done.json()["story"]["order"]
-    bad = c.post("/test-chat/control", json={"action": "scenario", "name": "own",
-                 "story": json.dumps(OWN | {"reason": "Transfer", "first": "Customer"})},
-                 headers=headers)  # fmt: skip
-    assert bad.status_code == 422
-    assert "48 hours" in bad.text and "Driver or Shop owner" in bad.text
-
-
-def test_own_stories_are_checked_by_code():
-    from wasel_runtime import playground_stories as stories
-
-    assert stories.check("")[0] is None
-    assert stories.check("not json")[1] == [
-        "That is not a JSON block. Paste exactly what your AI returned."
-    ]
-    late = OWN | {"kind": "late", "reason": "No Answer", "first": "Driver"}
-    late.pop("shop_refusal")
-    own, problems = stories.check(json.dumps(late))
-    assert problems == [] and own["start"] == {
-        "status": "Delayed",
-        "reason": "No Answer لم يرد",
-        "next": "Driver",
-    }
-    too_long = late | {"title": "x" * 61, "knows": {"Customer": "hi"}}
-    _, problems = stories.check(json.dumps(too_long))
-    assert any("keep it to 60" in p for p in problems)
-    assert any("not a person here" in p for p in problems)
-    assert not any(r.startswith(("Request Postpone", "Transfer")) for r in stories.LATE_REASONS)
-    assert "Request Postpone" not in stories.prompt().split("Reasons for")[1]
+    for action in ({"action": "own_check", "story": "{}"}, {"action": "scenario", "name": "own"}):
+        assert c.post("/test-chat/control", json=action, headers=headers).status_code == 422
 
 
 def test_every_story_has_a_story_card():
