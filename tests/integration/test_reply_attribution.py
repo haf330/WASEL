@@ -1,12 +1,14 @@
 """M117 reply attribution before any model: taps, reply-to, the one waiting case. Scripted."""
 
 import asyncio
+import re
 
 import investigation_support as tool
 import pytest
 from test_investigation_agent import Models, ask, step
 
 from wasel_core.domain.coordination import OutboundMessage
+from wasel_core.domain.order_references import order_label
 
 MERCHANT = tool.MERCHANT
 HELD = "they will be home"
@@ -59,7 +61,11 @@ def case_texts(play, case_id):
 def test_a_hold_offers_one_tap_per_order_with_neutral_labels(play):
     assert receive(play, HELD).status == "which_order"
     request = last_outbound(play).request
-    assert [c.title for c in request.choices] == ["Order 1", "Order 2", "Something else"]
+    numbers = [
+        order_label(play.store.load_case(MERCHANT, i).company_order_number) for i in play.case_ids
+    ]
+    # Each tap shows its order's number, not its place in the list (owner, 2026-12-04).
+    assert [c.title for c in request.choices] == [*numbers, "Something else"]
     assert [c.choice_id for c in request.choices[:2]] == [str(i) for i in play.case_ids]
     for choice, case_id in zip(request.choices, play.case_ids, strict=False):
         number = play.store.load_case(MERCHANT, case_id).company_order_number
@@ -74,6 +80,27 @@ def test_a_tap_attaches_the_held_reply_to_the_chosen_case(play):
     assert result.status == "attached" and result.case_ids == (second,)
     assert HELD in case_texts(play, second)
     assert HELD not in case_texts(play, play.case_ids[0])
+
+
+@pytest.mark.parametrize("answer", ["order {pad}", "{pad}", "#{digits}", "Order #{digits}."])
+def test_an_answer_naming_the_order_by_its_digits_settles_the_held_reply(play, answer):
+    # Owner, 2026-12-04: "order 000011" was asked about again; the digits name the order.
+    receive(play, HELD)
+    second = play.case_ids[1]
+    number = play.store.load_case(MERCHANT, second).company_order_number
+    digits = str(int(re.search(r"[0-9]+$", number)[0]))
+    result = receive(play, answer.format(digits=digits, pad="00" + digits))
+    assert result.status == "attached" and result.case_ids == (second,)
+    assert HELD in case_texts(play, second)
+    assert HELD not in case_texts(play, play.case_ids[0])
+
+
+def test_a_number_that_is_neither_order_is_asked_about_again(play):
+    receive(play, HELD)
+    numbers = [play.store.load_case(MERCHANT, i).company_order_number for i in play.case_ids]
+    tails = {int(re.search(r"[0-9]+$", n)[0]) for n in numbers}
+    other = next(n for n in range(1, 99) if n not in tails)
+    assert receive(play, f"order {other}").status == "which_order"
 
 
 def test_something_else_asks_in_text_without_taps(play):

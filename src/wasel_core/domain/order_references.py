@@ -12,6 +12,29 @@ def simulator_order_label(number: str) -> str | None:
     return f"#{match[1]}" if match else None
 
 
+def order_label(number: str) -> str:
+    """An order number as people read it: the simulator's short label, else the number."""
+    return simulator_order_label(number) or number
+
+
+# A short answer to "which order did you mean?": the number alone, with or without "#",
+# leading zeros or a word such as "order" before it.
+_SHORT_ANSWER = re.compile(
+    r"\s*(?:(?:I meant|for|order|the order|number|طلب|الطلب|رقم)\s*)?[:#-]?\s*#?\s*"
+    r"([0-9]+)\s*[.!؟?]?\s*",
+    re.IGNORECASE,
+)
+
+
+def answers_with_order(text: str, number: str) -> bool:
+    """The text is only this order's number as a person would type it (owner, 2026-12-04:
+    "order 000011" went unread because only "#000011" matched). Digits compare as numbers,
+    so "11", "000011" and "#11" all name an order ending in 11."""
+    answer = _SHORT_ANSWER.fullmatch(text)
+    tail = re.search(r"([0-9]+)$", number)
+    return answer is not None and tail is not None and int(answer[1]) == int(tail[1])
+
+
 def _whole(number: str) -> str:
     # Whole number only: one order's number can be the start of another's.
     return rf"(?<![\w-]){re.escape(number)}(?![\w-])"

@@ -44,7 +44,7 @@ from wasel_core.domain.coordination import (
 from wasel_core.domain.exceptions import AttributedStatement
 from wasel_core.domain.memory import AuditEntry
 from wasel_core.domain.messaging import MessageRecipient, TextMessage
-from wasel_core.domain.order_references import hide_order, names_order
+from wasel_core.domain.order_references import answers_with_order, hide_order, names_order
 from wasel_core.memory.database import SQLiteDatabase
 from wasel_core.memory.errors import InvalidMemory, MemoryConflict, MemoryNotFound
 from wasel_core.memory.rows import decode, insert_audit, timestamp
@@ -1120,13 +1120,19 @@ class SQLiteCoordinationStore:
                 raise InvalidMemory("invalid held reply candidates") from error
             if not routes or any(str(case_id) not in candidates for _, case_id, _, _ in routes):
                 raise MemoryConflict("resolved case was not eligible when reply was held")
-            # A tapped option (M117) or verified reply anchor (M138) is explicit case evidence.
+
+            # A tapped option (M117) or verified reply anchor (M138) is explicit case evidence,
+            # and so is an answer that is only the order's number ("order 000011").
+            def named(merchant_id, case_id):
+                number = self._case(con, merchant_id, case_id).company_order_number
+                return names_order(clarification.text, number) or answers_with_order(
+                    clarification.text, number
+                )
+
             if any(
                 clarification.choice != str(case_id)
                 and case_id not in anchored
-                and not names_order(
-                    clarification.text, self._case(con, merchant_id, case_id).company_order_number
-                )
+                and not named(merchant_id, case_id)
                 for merchant_id, case_id, _, _ in routes
             ):
                 raise MemoryConflict("clarification must name each selected order")

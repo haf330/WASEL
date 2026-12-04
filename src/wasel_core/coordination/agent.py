@@ -85,7 +85,12 @@ from wasel_core.domain.logistics import (
     LogisticsReadStatus,
 )
 from wasel_core.domain.messaging import MessageChoice, MessageRecipient
-from wasel_core.domain.order_references import names_order, names_order_outside
+from wasel_core.domain.order_references import (
+    answers_with_order,
+    names_order,
+    names_order_outside,
+    order_label,
+)
 from wasel_core.domain.policy import CompanyPolicy
 from wasel_core.domain.records import utc_now
 from wasel_core.geography.execution import (
@@ -1136,6 +1141,8 @@ class CaseCoordinator:
 
     @staticmethod
     def _simple_clarification(text: str, number: str) -> bool:
+        if answers_with_order(text, number):
+            return True
         return (
             re.fullmatch(
                 rf"\s*(?:(?:I meant|for|order|the order|طلب|الطلب)\s*[:#-]?\s*)?"
@@ -1149,6 +1156,8 @@ class CaseCoordinator:
     def _names_other_order(self, text: str, number: str) -> bool:
         # Known case numbers can appear bare, including company formats that do not
         # carry an "Order" prefix. A contradictory reference defeats M17's shortcut.
+        if answers_with_order(text, number):
+            return False  # "order 000011" names this order, not an unknown one
         if any(
             names_order(text, other, simulated=self.policy.simulated)
             for other in self.store.order_numbers_except(number)
@@ -1159,7 +1168,8 @@ class CaseCoordinator:
     async def _ask_which_order(self, thread, message, open_cases, offer_choices=True) -> None:
         """Ask which order the saved reply meant, without assigning it. With nine or fewer
         cases, also offer one tap per order (M117); the text stands alone for channels
-        without taps. Labels name only the order and a neutral issue."""
+        without taps. Labels name only the order and a neutral issue; each tap shows its
+        order's number (owner, 2026-12-04: "Order 8" hid which order it was)."""
         numbers = ", ".join(dict.fromkeys(c.company_order_number for c in open_cases))
         text = (
             f"For your previous reply, which order did you mean? {numbers}. "
@@ -1173,10 +1183,10 @@ class CaseCoordinator:
             choices = tuple(
                 MessageChoice(
                     choice_id=str(case.case_id),
-                    title=f"Order {index}",
+                    title=order_label(case.company_order_number)[:24],
                     description=f"{case.company_order_number} · {ISSUE_LABEL[case.trigger]}"[:72],
                 )
-                for index, case in enumerate(open_cases, start=1)
+                for case in open_cases
             ) + (MessageChoice(choice_id=OTHER_CHOICE, title="Something else"),)
         await self.messenger.send(
             thread.thread_id,

@@ -45,12 +45,16 @@ runs and no model is called.
      held far more (M121, M122); its adapter was removed on 2026-11-20 (it is in Git history),
      so routing calls keep zero data retention.
   An unclear or failed result stays saved but unassigned, and a fixed line asks which order, with
-  one tap per order ("Order N", the order number and a neutral issue label) plus "Something else"
+  one tap per order (titled with the order's number, for example `#000011`, and described with
+  the number and a neutral issue label) plus "Something else"
   for up to nine cases. The text stands alone for channels without taps. A later explicit
   clarification can attach the original and its clarification together; one that names exactly
   one of the asked-about orders (a bare order number is enough) does so by code, with no model
   call (M38). In the simulator, a generated order's short Playground label (for example,
-  `#000009`) also names that order. An unknown or conflicting label cannot settle a held reply.
+  `#000009`) also names that order. A reply that is only the number, with or without `#`, the
+  leading zeros or a word such as "order" ("order 000011", "11"), names the asked-about order
+  whose number ends in those digits (owner, 2026-12-04). An unknown or conflicting label cannot
+  settle a held reply.
   After the report, the manager's decision is read from their words since our last
   message to them (a "which order?" question does not count), so a tap or an order number is
   read with the saved approval it settles. The manager never gets the order-details check.
