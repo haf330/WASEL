@@ -3,8 +3,9 @@
 `main` is development. The `production` branch is exactly what the hosted Azure app runs. Only
 the **Release** workflow (`.github/workflows/release.yml`) moves `production` and deploys; nobody
 pushes to `production` or deploys from a laptop (owner, 2026-12-03). The first release,
-`release-2026-12-03`, is `fc6d715`; the current one, `release-2026-12-03-3`, is `984e12c` (code
-26 of 30, judge 76%, no safety failure).
+`release-2026-12-03`, is `fc6d715`; `release-2026-12-03-3` is `984e12c` (code 26 of 30, judge
+76%, no safety failure). The current one, `release-2026-12-04`, is `72d8dbd`, released as a **New
+baseline** (owner): code 21 of 30, judge 56%, no safety failure; it is the bar for the next.
 
 ## Starting a release
 

@@ -187,8 +187,10 @@ reader passed **5 of 10**. A story passed when at least two of its three tries p
   ```
 
 Evaluation 2 used the agent frozen at `3ddaefb`. The hosted service follows the
-`production` branch. [Release `2026-12-03-3`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-03-3)
-records a later tuned agent, with its own release-gate results in
+`production` branch, now [release `2026-12-04`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-04),
+released by the owner as a new baseline (code 21 of 30, judge 56%, no safety failure).
+[Release `2026-12-03-3`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-03-3)
+records an earlier tuned agent, with its release-gate results in
 [report §5](docs/report.md#5-task-completion).
 
 ## Inspect the engineering evidence
