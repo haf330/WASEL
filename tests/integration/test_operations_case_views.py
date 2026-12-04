@@ -526,6 +526,10 @@ def test_agent_steps_show_the_case_agents_steps_and_problems_without_message_tex
     quiet = [s["title"] for s in agent_steps(trace, opened_at=start, reader=False)]
     assert "Draft stopped by the second reader · Message" not in quiet
     assert "Blocked · Closing the case" in quiet
+    stopped = event(12, "case_tool_refused", tool="send_message", code="reader_rejected")
+    assert all("Message" not in s["title"] for s in agent_steps([stopped], reader=False))
+    promise = agent_steps(trace, people={"driver": "Driver"}, reader=False)
+    assert "Watching a promise · Driver" in [s["title"] for s in promise]
 
 
 def test_the_case_page_carries_its_tour(saved):

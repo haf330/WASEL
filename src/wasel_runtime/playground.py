@@ -169,6 +169,14 @@ def lease(service, name: str, *, exclude=()) -> tuple[str, str, str] | None:
     return chosen.merchant_id, now, start.isoformat()
 
 
+ROLE_WORDS = {
+    "merchant": "Shop owner",
+    "parcel_holder": "Driver",
+    "branch_manager": "Branch manager",
+    "branch_staff": "Branch staff",
+}
+
+
 def short(number: str) -> str:
     """A simulator order number as people would say it: its last part."""
     return "#" + number.rsplit("-", 1)[-1] if number.startswith("SIM-") else number
@@ -608,6 +616,12 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
         closed_at=case.closed_at,
         closure=case.closure_reason,
         reader=False,  # a stopped draft the agent rewrote is not shown as a problem here
+        people={
+            store.load_thread(p.thread_id).recipient.recipient_reference: ROLE_WORDS.get(
+                str(p.role), "Someone"
+            )
+            for p in store.participants(shop.merchant_id, case.case_id)
+        },
     )
     last_state = None
     if proposals:
@@ -644,7 +658,7 @@ def _active_case_snapshot(chat, shop: Shop, sim_since: str | None) -> dict | Non
     open_reasons = checks.get("open_reasons") or []
     page = f"/operations/cases/{summary['id']}"
     blocked = summary.get("blocked")
-    if blocked and blocked.get("kind") == "reader_rejected":
+    if blocked and "reader_rejected" in (blocked.get("kind"), blocked.get("code")):
         blocked = None  # the case page shows it; the Playground keeps quiet (owner, 2026-12-04)
     if blocked:
         blocked = {

@@ -447,6 +447,7 @@ def _blocked(case, trace, marks, anchors) -> dict | None:
         "at": row[0],
         "anchor": anchors[id(row)],
         "kind": event.kind,
+        "code": event.data.get("code"),
     }
 
 
@@ -476,12 +477,22 @@ def _local(value) -> str:
         return str(value or "")
 
 
-def agent_steps(trace, *, opened_at=None, trigger=None, closed_at=None, closure=None, reader=True):
+def agent_steps(
+    trace,
+    *,
+    opened_at=None,
+    trigger=None,
+    closed_at=None,
+    closure=None,
+    reader=True,
+    people=None,
+):
     """The case agent's steps and problems, oldest first, from saved records only. Each row is
     {at, title, detail, tone}; tone is "bad" for a problem, "warn" for a handoff, "ok" for a
     close, "live" for a wake still running and "" otherwise. With `reader=False` a draft the
     second reader stopped is left out: the agent rewrites it, and the check working is not a
-    problem (owner, 2026-12-04: "it would look bad for us"). The case page keeps every row."""
+    problem (owner, 2026-12-04: "it would look bad for us"). The case page keeps every row.
+    `people` maps a person's id to their role words ("Driver"), so no internal id shows."""
     rows = []
 
     def add(at, title, detail="", tone=""):
@@ -517,6 +528,8 @@ def agent_steps(trace, *, opened_at=None, trigger=None, closed_at=None, closure=
             name, tried = action_words(data.get("tool"))
             if kind == "case_tool_refused":
                 code = str(data.get("code", ""))
+                if not reader and code == "reader_rejected":
+                    continue
                 add(at, f"Blocked · {name}", REFUSAL_CODES.get(code, label(code)), "bad")
             elif kind == "reader_rejected":
                 if not reader:
@@ -542,7 +555,8 @@ def agent_steps(trace, *, opened_at=None, trigger=None, closed_at=None, closure=
         elif kind == "decision_change":
             add(at, "Manager changed the plan")
         elif kind == "promise_watched":
-            who = label(data.get("person") or "someone")
+            person = data.get("person") or "someone"
+            who = (people or {}).get(person) or label(person)
             add(at, f"Watching a promise · {who}", "check " + _local(data.get("due")))
         elif kind == "wake_set":
             purpose = label(data.get("purpose") or "check")
