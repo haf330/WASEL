@@ -30,6 +30,12 @@ runs and no model is called.
      message's case when exactly one of its cases is open; if all are closed it stays on the thread.
   3. With several open cases, if exactly one is waiting for this person's answer to a message sent
      within 24 hours, and the reply names no other order, it attaches there with no model call.
+     "Which order?" questions do not count as a case waiting on the person.
+     Otherwise, if WASEL's last message to this person (not a "which order?" question) was about
+     one open order, within 24 hours, with no other order's message in the two minutes before
+     it, a reply that names no other order and is not a bare order number attaches there: people
+     answer the latest message (owner, 2026-12-04). Not for the Branch Manager, whose "yes"
+     approves a plan; with several reports open the manager is still asked.
   4. With one open case, code attaches the reply unless it explicitly names another order.
   5. A reply naming an order outside this person's open cases is held with no model call.
   6. Otherwise the Luna span call (M124), which sees each case's own conversation with this

@@ -107,6 +107,8 @@ MAX_PERSON_TEXT = 2000
 # M117 reply attribution: a waiting case is one asked within this window; a tap list holds
 # at most nine orders plus "Something else"; labels name only a neutral issue.
 WAITING_WINDOW = timedelta(hours=24)
+# Two orders' messages to one person this close together: a reply could answer either.
+CLOSE_QUESTIONS = timedelta(minutes=2)
 MAX_ORDER_CHOICES = 9
 OTHER_CHOICE = "other"
 # Case flags a message staff later resend or mark as sent can settle (G7).
@@ -982,7 +984,49 @@ class CaseCoordinator:
                 message.text, waiting[0].company_order_number
             ):
                 return self._attach_one(waiting[0], thread, message, now)
+            last = self._last_asked(thread, open_cases, now)
+            if (
+                last is not None
+                and not any(
+                    answers_with_order(message.text, c.company_order_number) for c in open_cases
+                )
+                and not self._names_other_order(message.text, last.company_order_number)
+            ):
+                return self._attach_one(last, thread, message, now)
         return None
+
+    def _last_asked(self, thread, open_cases, now):
+        """The order WASEL last wrote to this person about (owner, 2026-12-04: asking "which
+        order?" at each message makes no sense; people answer the latest message). None when
+        that message served several orders, is over a day old, or another order's message
+        came just before it, so the reply could answer either. Not for the Branch Manager:
+        a "yes" approves a plan, so with several reports open it still asks."""
+        open_ids = {case.case_id for case in open_cases}
+        sent = [
+            m
+            for m in self.store.thread_messages(thread.thread_id)
+            if isinstance(m, OutboundMessage) and not m.dedupe_key.startswith("which:")
+        ]
+        if not sent or now - sent[-1].claimed_at > WAITING_WINDOW:
+            return None
+        cases = self.store.message_case_ids(sent[-1].message_id)
+        if len(cases) != 1 or not cases <= open_ids:
+            return None
+        (case_id,) = cases
+        case = next(case for case in open_cases if case.case_id == case_id)
+        roles = {
+            p.role
+            for p in self.store.participants(case.merchant_id, case.case_id)
+            if p.thread_id == thread.thread_id
+        }
+        if CoordinationRole.BRANCH_MANAGER in roles:
+            return None
+        for earlier in reversed(sent[:-1]):
+            if sent[-1].claimed_at - earlier.claimed_at > CLOSE_QUESTIONS:
+                break
+            if self.store.message_case_ids(earlier.message_id) - {case_id}:
+                return None
+        return case
 
     def _eligible_reply_holds(self, thread, open_cases):
         holds = self.store.pending_holds(thread.thread_id)
@@ -1080,10 +1124,9 @@ class CaseCoordinator:
                 for m in self.store.case_messages(case.merchant_id, case.case_id)
                 if m.thread_id == thread.thread_id
                 and (
-                    (
-                        isinstance(m, OutboundMessage)
-                        and not (held and m.dedupe_key.startswith("which:"))
-                    )
+                    # A "which order?" question serves every open case: it does not make
+                    # each of them wait on this person (owner, 2026-12-04).
+                    (isinstance(m, OutboundMessage) and not m.dedupe_key.startswith("which:"))
                     or (held and isinstance(m, InboundMessage))
                 )
             ]

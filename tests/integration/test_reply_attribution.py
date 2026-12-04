@@ -284,3 +284,49 @@ def test_released_message_numbers_reach_router_in_original_order(play):
     by_id = {c["case_id"]: c for c in seen[0]["eligible_cases"]}
     assert by_id[str(cases[1].case_id)]["message_item_numbers"] == [1]
     assert by_id[str(cases[0].case_id)]["message_item_numbers"] == [2]
+
+
+def ask_later(play, case_id, text, minutes=10):
+    """WASEL writes to the merchant about one order, `minutes` after the opening questions."""
+    play.company.state.advance(minutes * 60)
+    coordinator = play._coordinator()
+    asyncio.run(
+        coordinator.messenger.send(
+            merchant_thread(play).thread_id,
+            ((MERCHANT, case_id),),
+            text,
+            dedupe_key=f"later:{case_id}:{text}",
+        )
+    )
+
+
+def test_a_plain_reply_goes_to_the_order_asked_about_last(play):
+    # Owner, 2026-12-04: asking "which order?" at each message makes no sense.
+    second = play.case_ids[1]
+    ask_later(play, second, "Did the customer say when they are home?")
+    result = receive(play, HELD)
+    assert result.status == "attached" and result.case_ids == (second,)
+
+
+def test_a_which_order_question_is_not_the_last_question(play):
+    second = play.case_ids[1]
+    ask_later(play, second, "Did the customer say when they are home?")
+    receive(play, "order 98765")  # names an unknown order: asked which order
+    assert last_outbound(play).dedupe_key.startswith("which:")
+    result = receive(play, HELD)
+    assert result.status == "attached" and result.case_ids == (second,)
+
+
+def test_two_orders_asked_about_together_still_ask_which(play):
+    first, second = play.case_ids
+    ask_later(play, first, "Did the customer answer?")
+    ask_later(play, second, "Did the customer say when they are home?", minutes=1)
+    assert receive(play, HELD).status == "which_order"
+
+
+def test_the_last_question_rule_respects_a_named_other_order(play):
+    first, second = play.case_ids
+    ask_later(play, second, "Did the customer say when they are home?")
+    named = play.store.load_case(MERCHANT, first).company_order_number
+    result = receive(play, f"for {named}: they will be home")
+    assert second not in result.case_ids
