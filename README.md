@@ -43,6 +43,10 @@ with the shared grader account.
 The hosted app keeps your key in memory for this session. Signing out, session expiry, or a
 server restart clears it. If the key panel is missing, [run WASEL locally](#run-wasel-locally).
 
+The hosted app's `/health` page checks the server's own model key, which is not available to
+graders. It can therefore answer HTTP 503 with `"openrouter": "key_rejected"` while every other
+part reports running. The Playground still works with your key.
+
 Each sign-in gives you a synthetic shop. Select **Start fresh** and confirm to begin again.
 **Your move** tells you which chat to use. Follow the same order number in the chat, the shop's
 orders and the case timeline. In the current code, **What WASEL is doing** under Your move lists
@@ -208,7 +212,7 @@ submitted agent with release tooling changes only. Every release and its scores 
    and [passing rerun](https://github.com/haf330/WASEL/actions/runs/44617924157).
    [Report §12](docs/report.md#12-engineering-quality) explains the interleaving and regression test.
 3. **How did the team work and ship?** The application repo holds code and tests. The
-   private [team workspace](https://github.com/haf330/WASEL-workspace) (access on request) records decisions, ownership
+   [team workspace](https://github.com/haf330/WASEL-workspace) records decisions, ownership
    and handoffs. Inspect the [merge that brought both lines of work together](https://github.com/haf330/WASEL/commit/a086487)
    and the [team contribution record](docs/report.md#team). Development lands on `main`.
    The [Release workflow](.github/workflows/release.yml) gates deployment to Azure, checks the

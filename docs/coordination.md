@@ -580,7 +580,7 @@ once per delay step (`conditional_again`). Once that one check is past due on th
 that person, code counts the reply as nothing usable even if it was not saved as no help. An
 instruction to branch staff is refused (`staff_instruction`); the branch does its own part of
 a decision, and questions or information to staff stay allowed. Design: workspace
-`latest/case_action_rules_design_2026-12-04.md`. Tests:
+[`latest/case_action_rules_design_2026-12-04.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/case_action_rules_design_2026-12-04.md). Tests:
 `tests/integration/test_case_agent_wake.py`.
 
 ### Instructions for the reworked agent (step 4, 2026-11-29)
@@ -719,7 +719,7 @@ routine steps). Not yet replayed.
 **One decision section (owner, 2026-12-01: "Yes, all three").** The rules for when the agent
 watches, reports, closes or hands to staff were spread over the charter, guides, second reader
 and code, and contradicted each other in five places seen in plays. The workspace's
-`latest/case_decision_table.md` is now the single source; the charter's "When you watch, report,
+[`latest/case_decision_table.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/case_decision_table.md) is now the single source; the charter's "When you watch, report,
 close or hand off" section carries it (own step, routine and order change defined once), and the
 stage, kind and reason guides point to it instead of repeating it. Owner choices: a long wait
 closes on the step staff said would happen (code: any new step after the watched one that moves
@@ -1123,7 +1123,7 @@ were masked. A deliberately changed merchant opening failed the comparator as ex
 All 1,969 application tests, including three new investigator tests, and Ruff pass. No live
 model call or credential loading; cancellation model quality is still subject to the separately
 authorized 36-call regression. The workspace tool is documented in
-`experiments/coordination-play/cancellation_equivalence.md`.
+[`experiments/coordination-play/cancellation_equivalence.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/coordination-play/cancellation_equivalence.md).
 
 
 ## Delay D3 verification — 2026-11-14

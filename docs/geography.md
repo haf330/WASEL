@@ -163,7 +163,7 @@ uv run python scripts/check_readme_examples.py
 ```
 
 Connector tests use controlled HTTP responses, not live API calls. Accuracy is
-measured live against the workspace answer key (`experiments/agentic-resolver/`).
+measured live against the workspace answer key ([`experiments/agentic-resolver/`](https://github.com/haf330/WASEL-workspace/tree/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/agentic-resolver)).
 
 ## History
 

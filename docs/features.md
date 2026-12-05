@@ -40,7 +40,7 @@ Local synthetic workflow, not production. Details live in `docs/`:
 - Semantic review requests are kept compact (2026-11-16): the full conversation and current
   order always, a change history instead of per-revision state copies, only the latest review
   plus outstanding findings, and the definitions the reviewer needs in its own instructions.
-  Offline measurement (`experiments/review-context/measure.py` in the workspace): about half
+  Offline measurement ([`experiments/review-context/measure.py`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/archive/2026-11-17-retired-test-tools/review-context/measure.py) in the workspace): about half
   the earlier size on a scripted 10-message order. Live comparison on six labelled
   conversations (2026-11-16): 12 of 12 right after three reviewer fixes; one call each.
 - Conversation front door (`wasel_core.conversation`): one entry for every incoming message.

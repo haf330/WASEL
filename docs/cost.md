@@ -35,7 +35,7 @@ Submitted agent, release `2026-12-04` (2026-12-04, the same 10 sealed stories, 3
 successful task**, failed tries included. Summed from the `results.json` in the release's
 `plays.tar.gz` on its GitHub Release; the judge's cost is not included.
 
-Source: `latest/case_agent_tuning_run_2.md` in the workspace. One play costs about USD 0.02 to
+Source: [`latest/case_agent_tuning_run_2.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/case_agent_tuning_run_2.md) in the workspace. One play costs about USD 0.02 to
 0.03.
 
 **Baseline A** (today's practice in code, no agent model; run `87133bb0`, 37 tuning stories):

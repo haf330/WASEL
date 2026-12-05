@@ -146,7 +146,7 @@ still be a bare price in her words (a quote with two numbers is refused, so the 
 tighter); a currency conflict or a number separator inside a labelled clause still holds;
 different amounts in separate price clauses or messages without a cited correction still
 conflict (PE1). This supersedes PE1's "two prices inside the correcting message" refusal.
-Live check: 8 change chats, `experiments/price-two-amounts/` in the workspace.
+Live check: 8 change chats, [`experiments/price-two-amounts/`](https://github.com/haf330/WASEL-workspace/tree/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/price-two-amounts) in the workspace.
 
 The guard never writes a price, changes raw evidence or clears an invalid hold by
 itself. A valid cited price change is still required for repair, followed by fresh

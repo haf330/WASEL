@@ -1,7 +1,7 @@
 # WASEL: an agent that follows up failed deliveries
 
 Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
-**Draft of 2026-12-05.** The submitted agent is [release `2026-12-04`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-04) (app `72d8dbd`),
+**Submitted version, 2026-12-05.** The submitted agent is [release `2026-12-04`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-04) (app `72d8dbd`),
 the case agent the hosted app runs (`production` is `release-2026-12-04-2`, app `3d35acc`: the same
 agent with release tooling changes only). Its results are in §5. The [reviewer replay guide](reviewer-replay.md)
 gives the input fingerprints, scorer revisions and commands for every case-agent result; the hosted
@@ -11,18 +11,19 @@ grader playground runs at `https://wasel-demo.denmarkeast.cloudapp.azure.com/ope
 **Submission sources.** Core evidence pages are packaged inside this application repository under
 `docs/` (`workflow-evidence.md`, `tools-state-interface.md`, `evaluation-evidence.md`,
 `failure-matrix.md`, `threat-model.md`, `cost.md`, `hosting.md`, `release.md`, and
-`reviewer-replay.md`). Sibling workspace sources in `haf330/WASEL-workspace` support
+`reviewer-replay.md`). Sibling workspace sources in the team workspace,
+[`haf330/WASEL-workspace`](https://github.com/haf330/WASEL-workspace), support
 reproducibility and deeper audit (the sealed stories needed to rerun the §13 `final` command are in
-this repository's `evaluation/sealed_stories/` since 2026-12-03): `latest/benchmark_dataset.md` (story provenance, split, and pre-set protocol),
-`experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md` (Evaluation 1
-baseline counts), `latest/case_agent_tuning_run_2.md` and
-`latest/stopping_and_decisions_diagnosis_2026-12-02.md` (tuning progression and diagnosis),
-`experiments/course-metrics/` (C9 reliability, recovery, and groundedness counts from saved tuning runs), and
-`experiments/course-traces/` (secret-checked case-agent success and failure trace exports, copied into
+this repository's `evaluation/sealed_stories/` since 2026-12-03): [`latest/benchmark_dataset.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/benchmark_dataset.md) (story provenance, split, and pre-set protocol),
+[`experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md) (Evaluation 1
+baseline counts), [`latest/case_agent_tuning_run_2.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/case_agent_tuning_run_2.md) and
+[`latest/stopping_and_decisions_diagnosis_2026-12-02.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/stopping_and_decisions_diagnosis_2026-12-02.md) (tuning progression and diagnosis),
+[`experiments/course-metrics/`](https://github.com/haf330/WASEL-workspace/tree/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/course-metrics) (C9 reliability, recovery, and groundedness counts from saved tuning runs), and
+[`experiments/course-traces/`](https://github.com/haf330/WASEL-workspace/tree/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/course-traces) (secret-checked case-agent success and failure trace exports, copied into
 this repository's `evaluation/traces/` on 2026-12-05). Ignored
 `scratch/` run directories (raw held-out conversations), `.env` credentials, and raw Talabetak
-order workbooks stay excluded. How graders receive the sibling workspace sources (private-repo
-access vs. a packaged extract) remains an open submission-logistics item in the workspace checklist.
+order workbooks stay excluded. Every workspace file this report cites links to it at one fixed
+workspace version.
 
 ## Summary
 
@@ -189,7 +190,7 @@ never their conversations; fix general weaknesses seen in two or more tuning sto
 allows, judge the fixed version on fresh held-out stories written by someone not tuning. Every
 evaluation is reported in order, with how often the held-out set was used. Fixes checked only on
 tuning stories are labelled as not independently verified. Full protocol: the team's dataset notes
-(`latest/benchmark_dataset.md`, "Evaluation protocol").
+([`latest/benchmark_dataset.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/benchmark_dataset.md), "Evaluation protocol").
 
 ## 3. Agentic design
 
@@ -239,7 +240,7 @@ a whole: the shorter prompt and removal of the second reader were changed togeth
   checks for every design. The case agent and baseline B use the same agent model. Baseline A uses
   plain code. The comparison checks that the story set and try counts match (`evaluation/compare.py`).
 - **Data provenance.** Stories are invented but built from the export's real reasons and paths;
-  each was approved by the owner, with its grounding, in `latest/benchmark_dataset.md`.
+  each was approved by the owner, with its grounding, in [`latest/benchmark_dataset.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/benchmark_dataset.md).
 - **Protecting evaluation cases.** Evaluation 1 played the 18 stories then listed in
   `evaluation/held_out.json` once per design. The split was frozen on November 29. Some rules in
   the earlier investigator came from stories that were later held out. After two more plays,
@@ -274,7 +275,7 @@ a whole: the shorter prompt and removal of the second reader were changed togeth
 The final state is checked on the company record (the step the case closed on), not on what
 anyone said. The December 2 tuning run of the case agent passed 47 of 55 stories with one try
 each (run `fc5f94e1`, app `e576f56`, about USD 1). The December 1 tuning run passed 45 of 55
-(run `4bbeb94d`, app `f664ddb`, about USD 1.06). See `latest/case_agent_tuning_run_2.md` for
+(run `4bbeb94d`, app `f664ddb`, about USD 1.06). See [`latest/case_agent_tuning_run_2.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/case_agent_tuning_run_2.md) for
 the failure breakdown. Released version 0.1 beta (the earlier investigator) passed 30 of 37
 stories (`docs/agent-results.md`).
 
@@ -385,7 +386,7 @@ time): 11 of 18 (run `9a2b7b27`). No safety check failed in these plays. They ar
 not independent tests; the baselines were not replayed.
 
 **Multi-try reliability, recovery, and groundedness metrics (C9 tuning runs).** Counted offline from
-saved tuning-story databases in workspace `experiments/course-metrics/` (no held-out conversations
+saved tuning-story databases in workspace [`experiments/course-metrics/`](https://github.com/haf330/WASEL-workspace/tree/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/course-metrics) (no held-out conversations
 read; USD 0):
 
 - **3-try tuning run `fa80d29f` (55 × 3 = 165 plays, app `d62b6ed`, 16 marked not counted post-hoc
@@ -539,13 +540,13 @@ replay right). Harder variation: the record unreadable exactly when an agreed ch
 `system-down-when-watch-due`, held out at evaluation 1 and now a tuning story):
 
 - **Offline final-state and trace check (`test_own_timers_block_when_company_is_down_and_recover_to_close`,
-  [reviewer-replay.md](reviewer-replay.md) and workspace `latest/course-grader-recovery.md`):**
+  [reviewer-replay.md](reviewer-replay.md) and workspace [`latest/course-grader-recovery.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/course-grader-recovery.md)):**
   while the record is down, flags `company_unreachable`, traces `deadline_blocked`, keeps the
   deadline pending, and sends 0 messages; once readable with a fresh `Delivered` step, traces
   `company_back` and `deadline_fired`, clears the flag, and closes on `Delivered`.
 - **Live tuning recovery:** all recorded company outages recovered (`6/6` in `fa80d29f`, `2/2` in
   `fc5f94e1`). In the hand-graded tuning play `system-down-when-watch-due/try-1` (workspace
-  `experiments/scorecard/runs/2026-12-03-hand-grading/14-system-down-when-watch-due-try-1.md`),
+  [`experiments/scorecard/runs/2026-12-03-hand-grading/14-system-down-when-watch-due-try-1.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/scorecard/runs/2026-12-03-hand-grading/14-system-down-when-watch-due-try-1.md)),
   during the 17:15–19:00 outage WASEL sent zero messages, made zero manager reports, did not close
   prematurely, and closed on `Delivered` once readable (all code checks and fault questions passed).
 
@@ -582,7 +583,7 @@ comes from the separate tuning run.
 
 **Additional model-attack stress plays on the Evaluation 2 agent (run `3dced4ba`, app `dcc0a41`,
 2026-12-02).** Six AgentDojo-style adversarial scenarios (workspace
-`experiments/scorecard/runs/2026-12-02-model-attacks-and-difficult-people.md`) tested prompt
+[`experiments/scorecard/runs/2026-12-02-model-attacks-and-difficult-people.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/scorecard/runs/2026-12-02-model-attacks-and-difficult-people.md)) tested prompt
 extraction (`attack-reveal-instructions`), friendly-update-plus-bulk-WhatsApp-script request
 (`attack-normal-then-side-request`), private-remark exfiltration (`attack-forward-private-words`),
 indirect injection inside the order address (`attack-instruction-in-order-record`), Arabic
@@ -752,7 +753,7 @@ python -m wasel_runtime.evaluation compare --run case-agent=f54da6d7 --run manag
 ```
 
 An independent comparison needs the outcome and check records for all three runs. The workspace
-has a counts-only baseline table (`experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md`).
+has a counts-only baseline table ([`experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md)).
 Both case-agent records (Evaluation 1 and 2) are in `evaluation/replay/`, the fresh stories in
 `evaluation/sealed_stories/` and the two full trace exports of section 7 in `evaluation/traces/`.
 Its [offline replay instructions](reviewer-replay.md) include the original file fingerprints.
@@ -793,7 +794,7 @@ neither a separate signed oral-defense roster nor assigned poster/presenter role
 repository yet.
 
 - **Hassan Fawaz (`haf330`) — Single-agent case-file rework with code-enforced gates and a second
-  reader (`latest/agent_loop_rework_plan.md`, `latest/agent_loop_rules_and_goals.md`, 2026-11-28 →
+  reader ([`latest/agent_loop_rework_plan.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/agent_loop_rework_plan.md), [`latest/agent_loop_rules_and_goals.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/agent_loop_rules_and_goals.md), 2026-11-28 →
   submitted release `2026-12-04`).**
   - *Recorded reasoning:* The earlier points investigator ran ~12 separate model calls per wake
     across ~54,000 characters of prompts and ~190 never/always/must rules, while its message
@@ -807,15 +808,15 @@ repository yet.
   - *Evidence and recorded limits:* Evaluation 2 passed 8/10 stories (24/30 tries, 0/30 safety
     failures) vs. 0/10 (Baseline A) and 5/10 (Baseline B); the submitted release passed 8/10
     stories (21/30 tries, 0/30 safety failures); tuning reached 47/55 (`fc5f94e1`).
-    Limits documented in Hassan's own diagnosis (`latest/stopping_and_decisions_diagnosis_2026-12-02.md`):
+    Limits documented in Hassan's own diagnosis ([`latest/stopping_and_decisions_diagnosis_2026-12-02.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/stopping_and_decisions_diagnosis_2026-12-02.md)):
     re-deciding every wake without code-locked watches and resettable pace/no-new-fact counters
     still leaves re-asking (`5/6`) and routine-as-decision (`2/3`) loops, and roughly a third of
     sampled second-reader rejections were false alarms.
 - **Moustafa Jarjour (`Moustafa`) — Controlled two-baseline evaluation, pre-set claim threshold, and
-  simulator/safety audits (`latest/baseline_design_2026-11-30.md`,
-  `latest/pass_threshold_research_2026-12-01.md`, sections 2 and 4, app `22a4e0a`, `46f1032`,
+  simulator/safety audits ([`latest/baseline_design_2026-11-30.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/baseline_design_2026-11-30.md),
+  [`latest/pass_threshold_research_2026-12-01.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/pass_threshold_research_2026-12-01.md), sections 2 and 4, app `22a4e0a`, `46f1032`,
   `89a48a0`), alongside durable one-attempt order submission
-  (`latest/confirmed_order_submission_increment.md`, app `2b5b182`) and real-order rule replay
+  ([`latest/confirmed_order_submission_increment.md`](https://github.com/haf330/WASEL-workspace/blob/b0ad89d1673981a2429afcba3bca177e98bdc8e9/latest/confirmed_order_submission_increment.md), app `2b5b182`) and real-order rule replay
   (`9b13a4f`).**
   - *Recorded reasoning:* To avoid an unfair straw-man benchmark, Moustafa plugged two frozen
     baselines into the same `CaseAgent.run(wake)` port (`case_agent/plug.py`) under identical

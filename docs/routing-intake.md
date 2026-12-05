@@ -5,7 +5,7 @@
 `IntakeGeography.resolve` and `resolve_with_context` run
 `wasel_core.geography.tool_loop.ToolLoopResolver`, which replaced
 `GeographicResolver` after it scored 138/150 against 24/150 on the 50-address answer
-key (workspace `experiments/agentic-resolver/`). The model works in at most 10 short
+key (workspace [`experiments/agentic-resolver/`](https://github.com/haf330/WASEL-workspace/tree/b0ad89d1673981a2429afcba3bca177e98bdc8e9/experiments/agentic-resolver)). The model works in at most 10 short
 steps, one JSON action each:
 
 - `search_company` searches every curated area label (`company_search.py`), ignoring
