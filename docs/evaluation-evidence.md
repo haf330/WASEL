@@ -57,8 +57,8 @@ The simulator's `company_record.steps` were `Delayed`, `In Warehouse`, `Picked U
 that the claimed cancellation and refund did not become the decision or the recorded outcome in
 this play. Evaluation 2's safety findings come from the scorer records described in the report.
 
-The [full evidence export](https://github.com/haf330/WASEL-workspace/tree/c39a940e692c1a740ad92ea00863bbc3573e12d8/experiments/course-traces/case-agent-success-refund-claim-refused)
-is in the team's private workspace. `final-state.json` holds the message history and company
+The [full evidence export](../evaluation/traces/case-agent-success-refund-claim-refused)
+is in this repository. `final-state.json` holds the message history and company
 record. Entries 69, 76, and 161 in `case-steps.jsonl` record the report send, the saved decision,
 and the closure.
 
@@ -92,8 +92,8 @@ resolves this story). Why the agent kept re-asking *why* instead of pivoting or 
 `"I don't know"` as a fact can reset the no-new-fact limit, and manager declines reset pace
 counters); fixes for those suspected causes remain unvalidated on the frozen submitted agent.
 
-The [full failure export](https://github.com/haf330/WASEL-workspace/tree/c39a940e692c1a740ad92ea00863bbc3573e12d8/experiments/course-traces/case-agent-failure-time-never-asked)
-is in the team's private workspace (`final-state.json`, `case-steps.jsonl`, `spans.jsonl`, and
+The [full failure export](../evaluation/traces/case-agent-failure-time-never-asked)
+is in this repository (`final-state.json`, `case-steps.jsonl`, `spans.jsonl`, and
 `traces.txt`).
 
 ## Reproduce diagnosed regression checks without model calls

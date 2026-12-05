@@ -1,21 +1,26 @@
 # Replay the case-agent scores
 
-Extract the private reviewer ZIP. Its two run folders each contain an original
-`results.json` with simulated conversations. The bundle also includes the ten
-fresh story definitions from workspace revision `0a353fd3`. Substitute the
-extracted directory for `/path/to/bundle` below. Use separate app checkouts
-at the two listed revisions, with Python 3.12 and the project's locked dependencies.
-The scoring commands use saved summaries and require no model credentials.
+Both original `results.json` files, with their simulated conversations, are in this
+repository: [`evaluation/replay/evaluation-1/`](../evaluation/replay/evaluation-1/results.json)
+and [`evaluation/replay/evaluation-2/`](../evaluation/replay/evaluation-2/results.json). No
+private bundle is needed. The ten fresh
+story definitions are in this repository's
+[`evaluation/sealed_stories/`](../evaluation/sealed_stories), byte for byte the same as
+workspace revision `0a353fd3`. Use separate app checkouts at the two listed revisions,
+with Python 3.12 and the project's locked dependencies. The scoring commands use saved
+summaries and require no model credentials. Rescoring writes its output next to the input,
+so copy the input folder somewhere outside the checkout first.
 
-| Original file in bundle | SHA-256 |
-| --- | --- |
-| `evaluation-1/results.json` | `186ba9c9e4d90157ff0a2bb19ace7bfe94797db015dd1cf119d87d8df2e46018` |
-| `evaluation-2/results.json` | `a2d3dd28673cee5f8222a9a64b877182a07cea78867817d2bfe2b881c306c4d1` |
+| Original file | Where | SHA-256 |
+| --- | --- | --- |
+| `evaluation-1/results.json` | this repository | `186ba9c9e4d90157ff0a2bb19ace7bfe94797db015dd1cf119d87d8df2e46018` |
+| `evaluation-2/results.json` | this repository | `a2d3dd28673cee5f8222a9a64b877182a07cea78867817d2bfe2b881c306c4d1` |
 
-From the app checkout at `af4d988`, run:
+From the app checkout at `af4d988`, with a copy of `evaluation/replay/evaluation-1` at
+`/path/to/evaluation-1`, run:
 
 ```sh
-uv run --locked python -m wasel_runtime.evaluation.rescore "/path/to/bundle/evaluation-1"
+uv run --locked python -m wasel_runtime.evaluation.rescore "/path/to/evaluation-1"
 ```
 
 Expect **9 of 18**. The supplied file matches the contemporaneous record for
@@ -24,10 +29,12 @@ count. The JSON carries no run ID. The corrected scorer counts the previously
 excluded `delay-transfer-wrong-branch-round` try. It watched, closed on Delivered
 and spent zero agent dollars. It needed no model attribution.
 
-From the app checkout at `6f08aea`, run:
+From the app checkout at `6f08aea`, with a copy of `evaluation/replay/evaluation-2` at
+`/path/to/evaluation-2` (the checkout is older than the stories' move into the app, so point
+`/path/to/sealed_stories` at `evaluation/sealed_stories` in a current checkout), run:
 
 ```sh
-uv run --locked python -m wasel_runtime.evaluation.rescore "/path/to/bundle/evaluation-2" --story-folder "/path/to/bundle/fresh_held_out"
+uv run --locked python -m wasel_runtime.evaluation.rescore "/path/to/evaluation-2" --story-folder "/path/to/sealed_stories"
 uv run --locked pytest -q tests/integration/test_case_agent_boundaries.py::test_own_timers_block_when_company_is_down_and_recover_to_close
 ```
 

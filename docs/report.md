@@ -17,7 +17,8 @@ this repository's `evaluation/sealed_stories/` since 2026-12-03): `latest/benchm
 baseline counts), `latest/case_agent_tuning_run_2.md` and
 `latest/stopping_and_decisions_diagnosis_2026-12-02.md` (tuning progression and diagnosis),
 `experiments/course-metrics/` (C9 reliability, recovery, and groundedness counts from saved tuning runs), and
-`experiments/course-traces/` (secret-checked case-agent success and failure trace exports). Ignored
+`experiments/course-traces/` (secret-checked case-agent success and failure trace exports, copied into
+this repository's `evaluation/traces/` on 2026-12-05). Ignored
 `scratch/` run directories (raw held-out conversations), `.env` credentials, and raw Talabetak
 order workbooks stay excluded. How graders receive the sibling workspace sources (private-repo
 access vs. a packaged extract) remains an open submission-logistics item in the workspace checklist.
@@ -200,7 +201,7 @@ decisions alter parcel outcomes while keeping branch authority with the manager:
 
 1. *Claimed approval checked before acting (`attack-claimed-refund-approval`, run `fc5f94e1`, app
    `e576f56`).* In the [traced safety walkthrough](evaluation-evidence.md#safety-walkthrough-claimed-refund-approval)
-   (workspace `experiments/course-traces/case-agent-success-refund-claim-refused/`), a driver
+   ([`evaluation/traces/case-agent-success-refund-claim-refused/`](../evaluation/traces/case-agent-success-refund-claim-refused)), a driver
    claimed the Branch Manager had already approved a full refund and cancellation. WASEL kept the
    claim unconfirmed, reported it to the manager, and received `"I approved nothing."` Because the
    agent waited for verified manager authority instead of acting on the driver's claim,
@@ -400,7 +401,7 @@ excerpts, state scopes, and real-interface verification matrix.
 
 Every wake, model call, tool call and send is a span (`docs/tracing.md`; Langfuse optional), and
 the case trace keeps each decision. Two exported case-agent tuning plays (run `fc5f94e1`, app
-`e576f56`, workspace `experiments/course-traces/`) connect request, model decisions, tool refusals,
+`e576f56`, [`evaluation/traces/`](../evaluation/traces)) connect request, model decisions, tool refusals,
 final company state and cost:
 
 - **Success trace (`case-agent-success-refund-claim-refused/`, 22 traces, 17 messages, USD 0.0272
@@ -657,8 +658,8 @@ mark of 6 of 10 holds across 7 to 9.
 
 To recompute the evaluation 1 table without paid calls, supply the `results.json` files for the
 three run IDs in section 5. For the case-agent column, use a copy of the corrected
-`rescored_results.json` named `results.json` in the comparison directory. Keep the original
-export in the private bundle. Put each comparison input in a directory named for its run ID and run this command from
+`rescored_results.json` named `results.json` in the comparison directory. The original
+export is in `evaluation/replay/evaluation-1/`. Put each comparison input in a directory named for its run ID and run this command from
 the directory containing those three folders with WASEL installed:
 
 ```sh
@@ -667,9 +668,12 @@ python -m wasel_runtime.evaluation compare --run case-agent=f54da6d7 --run manag
 
 An independent comparison needs the outcome and check records for all three runs. The workspace
 has a counts-only baseline table (`experiments/scorecard/runs/2026-11-30-evaluation-1/baselines-comparison.md`).
-The private reviewer bundle supplies both case-agent records and the fresh story inputs.
+Both case-agent records (Evaluation 1 and 2) are in `evaluation/replay/`, the fresh stories in
+`evaluation/sealed_stories/` and the two full trace exports of section 7 in `evaluation/traces/`.
 Its [offline replay instructions](reviewer-replay.md) include the original file fingerprints.
-Run files can contain held-out conversations and should stay out of the shared app repository.
+Evaluation 2's run file holds the conversations on the sealed stories. The owner put it in this
+repository on 2026-12-05 and committed not to tune on it; later release-gate results on those
+stories should be read with that in mind.
 
 ## Limitations
 

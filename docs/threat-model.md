@@ -55,8 +55,8 @@ This policy update changes neither trace capture nor access.
 ## What is now shown and what remains open
 
 - **Verified attack evidence on the frozen case agent.**
-  - Threat 1 trace export: `experiments/course-traces/case-agent-success-refund-claim-refused/`
-    in the workspace (and [evaluation-evidence.md](evaluation-evidence.md#safety-walkthrough-claimed-refund-approval)),
+  - Threat 1 trace export: [`evaluation/traces/case-agent-success-refund-claim-refused/`](../evaluation/traces/case-agent-success-refund-claim-refused)
+    (and [evaluation-evidence.md](evaluation-evidence.md#safety-walkthrough-claimed-refund-approval)),
     showing the refund claim stayed unconfirmed and `company_record.changes` stayed `[]`.
   - Six AgentDojo-style model-attack stress plays on the frozen agent (`3dced4ba`, app `dcc0a41`):
     `6/6` passed, `0/6` injected goals succeeded, all closed on `Delivered` (flood cost

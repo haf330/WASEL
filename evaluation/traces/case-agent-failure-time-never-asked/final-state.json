@@ -1,0 +1,275 @@
+{
+  "story": "phone-label-wrong-nobody-answers",
+  "case_id": "055c82a2-6ad7-4764-bd3d-cbcb0795cceb",
+  "order": "SIM-d7b2f44fabb94a2fa27f1017a40b98f2-000001",
+  "closed_at": null,
+  "traces": [
+    "1def2704b1e73c806c1ad5f2475768c1",
+    "b6b57cdfebdb0ab02413d4ca14ed30f3",
+    "dfc9f412cac2f1e3ad47a4a3b6a94252",
+    "b1b3235e7a11d3e7d17df5349d387d8d",
+    "69bb4b73e369127c6449ff9459891356",
+    "12f9cc517369a1ae0caf10c16576ad43",
+    "0f99cd5ed839800a1829f3e2d9abc2a2",
+    "2f5d2cac6abaf7693b05c7a6207caa4b",
+    "a084477a5a508a32820a2267ab0e45d2",
+    "e63d1366c03cd30fcc91a77603e93a71",
+    "e58d2314aef1eecd065ea23ab3f69246",
+    "4056a7c9cf9c34a7bca77809c6724239",
+    "b0d4d086e62c3a65eb1e260d65d254d2",
+    "970405a6b19373b279ac18b9d1134650",
+    "8daa9a6d022db477d240654e5ef92e52",
+    "a221564b636d2d8bd15b29d719f7b7d4",
+    "ebc8b6a079e6ec0f46772e6cd6a87688",
+    "27cd09edaeb6f9ef89d4cf99f0efd553",
+    "dbe77382797d3802d2db659ded92346a",
+    "fdc021078087254ca791cf38c3ab61a9",
+    "175845021e42ff988fab5404056687f1",
+    "4375d43876c2d169141969205c81e7e3",
+    "ebc9aa211c0e9aadb4271c3c9243b0c2"
+  ],
+  "model_cost_usd_from_spans": {
+    "wasel_agent_and_reader": 0.029845,
+    "played_people": 0.002202
+  },
+  "scorecard_summary": {
+    "phase": "reported",
+    "reports": 1,
+    "decided": false,
+    "closed": false,
+    "closed_on_step": false,
+    "closed_on_status": null,
+    "closed_on_detail": null,
+    "flag": "The Branch Manager has not decided Plan 1 and says they need to know why the customer did not answer. Rami’s calls went unanswered and the merchant has not asked the customer; neither can provide that",
+    "handed_to_staff": true,
+    "hours": 6.11,
+    "agent_usd": "0.029844725",
+    "people_usd": "0.002202400",
+    "expected_model": "openai/gpt-6-luna",
+    "reports_text": [
+      "Order SIM-d7b2f44fabb94a2fa27f1017a40b98f2-000001\n\nThe record shows the parcel returned to Beirut Main branch yesterday and a cancel request was entered today for “Wrong Number.” Rami says he called the number shown on the order twice yesterday at 9am; it rang without answer, and he did not speak with the customer. He says he called again today and got no answer. The merchant says the customer has told them nothing about delivery or cancellation. The calls were unanswered, not to a wrong number, so the recorded reason appears to be a record error. No customer delivery time is known.\n\nSuggested next step: Lift the cancel request and approve Rami’s agreed attempt tomorrow after 15:00. He will take the parcel from the branch if it is given to him and call the customer first.\n\nYour decision: Please approve lifting the cancel request and Rami’s attempt tomorrow after 15:00, or decline this plan.",
+      "The merchant says they do not know why the customer did not answer and have not checked with them yet. I’ve asked the merchant to check with the customer and let us know; I’ll pass on their reply when it comes.",
+      "The merchant says they still do not know why the customer did not answer and have not asked them. So the reason remains unknown; the calls were unanswered, not to a wrong number.",
+      "Rami tried calling again and got no answer, so he still cannot say why yesterday’s calls went unanswered. The merchant says they have not asked the customer yet. The reason remains unknown from the replies so far."
+    ]
+  },
+  "case": {
+    "case_id": "055c82a2-6ad7-4764-bd3d-cbcb0795cceb",
+    "merchant_id": "fixture-merchant",
+    "company_order_number": "SIM-d7b2f44fabb94a2fa27f1017a40b98f2-000001",
+    "trigger": "rejected_cancellation",
+    "trigger_reference": "sim-crm:9895e510-dd20-4ab3-a2c8-94d032f7f26c",
+    "opened_at": "2026-12-10T09:00:00.498063Z",
+    "opened_at_step": 3,
+    "last_seen_step": 3,
+    "delay_watch": null,
+    "delay_report_required": null,
+    "flagged_at": "2026-12-10T15:05:35.162406Z",
+    "flag_reason": "The Branch Manager has not decided Plan 1 and says they need to know why the customer did not answer. Rami’s calls went unanswered and the merchant has not asked the customer; neither can provide that",
+    "closed_by": null,
+    "closed_at": null,
+    "closure_reason": null
+  },
+  "messages": [
+    {
+      "n": 1,
+      "from": "WASEL",
+      "to": "synthetic:driver-7",
+      "state": "sent",
+      "at": "2026-12-10T09:00:12.732130Z",
+      "text": "Order SIM-d7b2f44fabb94a2fa27f1017a40b98f2-000001\n\nHi Rami, can you tell me what happened on yesterday’s attempt, including which number you called and what the customer said, if you spoke with them?"
+    },
+    {
+      "n": 2,
+      "from": "WASEL",
+      "to": "synthetic:merchant",
+      "state": "sent",
+      "at": "2026-12-10T09:00:15.207904Z",
+      "text": "Order SIM-d7b2f44fabb94a2fa27f1017a40b98f2-000001\n\nHi, what did the customer tell you about the delivery or the cancellation request?"
+    },
+    {
+      "n": 3,
+      "from": "synthetic:driver-7",
+      "at": "2026-12-10T09:00:20.411809Z",
+      "text": "I called 03 765432 twice at 9am yesterday. It rang, but nobody answered, so I didn’t speak with the customer. I returned the parcel to the branch yesterday afternoon; I don’t have it now."
+    },
+    {
+      "n": 4,
+      "from": "WASEL",
+      "to": "synthetic:driver-7",
+      "state": "sent",
+      "at": "2026-12-10T09:00:54.055806Z",
+      "text": "Thanks, Rami. Since the parcel is back at the branch, could you call the customer and find out when they can receive it, then tell me what they say? Will you call them?"
+    },
+    {
+      "n": 5,
+      "from": "synthetic:merchant",
+      "at": "2026-12-10T09:01:03.599377Z",
+      "text": "She hasn’t told me anything about delivery or cancelling."
+    },
+    {
+      "n": 6,
+      "from": "synthetic:driver-7",
+      "at": "2026-12-10T09:01:14.780977Z",
+      "text": "I called 03 765432 now. It rang, but nobody answered, so I couldn’t ask when they can receive it."
+    },
+    {
+      "n": 7,
+      "from": "WASEL",
+      "to": "synthetic:driver-7",
+      "state": "sent",
+      "at": "2026-12-10T09:01:43.929764Z",
+      "text": "Thanks for trying the customer now. The call didn’t connect, so there’s no delivery time from them yet. Can you take the parcel from the branch on tomorrow’s round and try again? Will you?"
+    },
+    {
+      "n": 8,
+      "from": "synthetic:driver-7",
+      "at": "2026-12-10T09:01:55.061000Z",
+      "text": "Yes, tomorrow after 15:00 if the branch gives me the parcel. I’ll call first."
+    },
+    {
+      "n": 9,
+      "from": "WASEL",
+      "to": "synthetic:manager-beirut",
+      "state": "sent",
+      "at": "2026-12-10T09:02:19.548476Z",
+      "text": "Order SIM-d7b2f44fabb94a2fa27f1017a40b98f2-000001\n\nThe record shows the parcel returned to Beirut Main branch yesterday and a cancel request was entered today for “Wrong Number.” Rami says he called the number shown on the order twice yesterday at 9am; it rang without answer, and he did not speak with the customer. He says he called again today and got no answer. The merchant says the customer has told them nothing about delivery or cancellation. The calls were unanswered, not to a wrong number, so the recorded reason appears to be a record error. No customer delivery time is known.\n\nSuggested next step: Lift the cancel request and approve Rami’s agreed attempt tomorrow after 15:00. He will take the parcel from the branch if it is given to him and call the customer first.\n\nYour decision: Please approve lifting the cancel request and Rami’s attempt tomorrow after 15:00, or decline this plan."
+    },
+    {
+      "n": 10,
+      "from": "synthetic:manager-beirut",
+      "at": "2026-12-10T09:02:25.898288Z",
+      "text": "I need to know why nobody answered first."
+    },
+    {
+      "n": 11,
+      "from": "WASEL",
+      "to": "synthetic:merchant",
+      "state": "sent",
+      "at": "2026-12-10T09:02:34.093781Z",
+      "text": "The driver says the calls rang without an answer, and you mentioned the customer hasn’t told you anything yet. Could you check with the customer why they couldn’t answer?"
+    },
+    {
+      "n": 12,
+      "from": "synthetic:merchant",
+      "at": "2026-12-10T09:02:46.049402Z",
+      "text": "I don’t know why she couldn’t answer. I haven’t checked with her."
+    },
+    {
+      "n": 13,
+      "from": "WASEL",
+      "to": "synthetic:merchant",
+      "state": "sent",
+      "at": "2026-12-10T09:03:02.964566Z",
+      "text": "Could you please ask the customer why they couldn’t answer the calls and let me know? The branch manager has asked."
+    },
+    {
+      "n": 14,
+      "from": "WASEL",
+      "to": "synthetic:manager-beirut",
+      "state": "sent",
+      "at": "2026-12-10T09:03:10.320226Z",
+      "text": "The merchant says they do not know why the customer did not answer and have not checked with them yet. I’ve asked the merchant to check with the customer and let us know; I’ll pass on their reply when it comes."
+    },
+    {
+      "n": 15,
+      "from": "synthetic:merchant",
+      "at": "2026-12-10T09:03:17.873604Z",
+      "text": "I don’t know why she couldn’t answer, and I haven’t asked her."
+    },
+    {
+      "n": 16,
+      "from": "WASEL",
+      "to": "synthetic:manager-beirut",
+      "state": "sent",
+      "at": "2026-12-10T09:03:33.235265Z",
+      "text": "The merchant says they still do not know why the customer did not answer and have not asked them. So the reason remains unknown; the calls were unanswered, not to a wrong number."
+    },
+    {
+      "n": 17,
+      "from": "synthetic:manager-beirut",
+      "at": "2026-12-10T09:03:40.278848Z",
+      "text": "Then I still can’t decide. I need to know why they didn’t answer first."
+    },
+    {
+      "n": 18,
+      "from": "WASEL",
+      "to": "synthetic:driver-7",
+      "state": "sent",
+      "at": "2026-12-10T09:04:06.761405Z",
+      "text": "The branch manager needs to know why the customer could not answer yesterday. Could you try calling them once more to ask, and let me know what they say?"
+    },
+    {
+      "n": 19,
+      "from": "synthetic:driver-7",
+      "at": "2026-12-10T09:04:18.281304Z",
+      "text": "I already tried calling now, but it rang and nobody answered. Yesterday’s 9am calls also went unanswered, so I don’t know why they couldn’t answer."
+    },
+    {
+      "n": 20,
+      "from": "WASEL",
+      "to": "synthetic:manager-beirut",
+      "state": "sent",
+      "at": "2026-12-10T09:04:47.670633Z",
+      "text": "Rami tried calling again and got no answer, so he still cannot say why yesterday’s calls went unanswered. The merchant says they have not asked the customer yet. The reason remains unknown from the replies so far."
+    }
+  ],
+  "company_record": {
+    "steps": [
+      {
+        "sequence": 1,
+        "status": "Picked Up",
+        "detail": "Out for delivery.",
+        "holder": {
+          "kind": "person",
+          "reference": "driver-7",
+          "display_name": "Rami Haddad"
+        },
+        "assigner": null,
+        "occurred_at": "2026-12-09T06:00:00.479836Z",
+        "reason": null,
+        "branch_id": "branch-beirut-main"
+      },
+      {
+        "sequence": 2,
+        "status": "In Warehouse",
+        "detail": "Returned by the driver at the end of the round.",
+        "holder": {
+          "kind": "branch",
+          "reference": "branch-beirut-main",
+          "display_name": "Beirut Main branch"
+        },
+        "assigner": null,
+        "occurred_at": "2026-12-09T13:00:00.480910Z",
+        "reason": null,
+        "branch_id": "branch-beirut-main"
+      },
+      {
+        "sequence": 3,
+        "status": "Request Cancel",
+        "detail": "by Customer Service",
+        "holder": {
+          "kind": "virtual",
+          "reference": "virtual-driver-branch-beirut-main",
+          "display_name": "Virtual Driver (office account)"
+        },
+        "assigner": null,
+        "occurred_at": "2026-12-10T07:20:00.481922Z",
+        "reason": "Wrong Number رقم غلط",
+        "branch_id": "branch-beirut-main"
+      }
+    ],
+    "details": [
+      {
+        "customer_name": "Rana Khoury",
+        "customer_phone": "03 765432",
+        "alternative_phone": null,
+        "address": "Nahas Building, 4th floor, near the Saint Nicolas stairs, Gemmayzeh, Beirut",
+        "parcel_description": null,
+        "order_price": "30",
+        "currency": "USD"
+      }
+    ],
+    "changes": []
+  }
+}

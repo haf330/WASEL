@@ -170,9 +170,9 @@ straight to the manager passed **0 of 10**. A one-page agent with the same tools
 reader passed **5 of 10**. A story passed when at least two of its three tries passed.
 [Method, results and limits](docs/report.md#5-task-completion) · [Per-try results](docs/evaluation-evidence.md#evaluation-2-per-try-outcomes-and-checks-conversation-free)
 
-- **Recompute the saved score.** Use the private reviewer bundle with the
-  [offline replay guide](docs/reviewer-replay.md). It gives the checksum, scorer revision and
-  command for Evaluation 2. The saved score uses no API key. The per-try table above is
+- **Recompute the saved score.** The [offline replay guide](docs/reviewer-replay.md) gives
+  the checksum, scorer revision and command for each evaluation, with no API key. Both saved
+  runs are in [`evaluation/replay/`](evaluation/replay). The per-try table above is
   available in the repo for immediate review.
 - **Inspect a failure.** All 298 trace entries reported success in **Customer availability
   never asked**. WASEL still handed the case to staff without asking when the customer could
@@ -206,7 +206,7 @@ records an earlier tuned agent, with its release-gate results in
    and [passing rerun](https://github.com/haf330/WASEL/actions/runs/44617924157).
    [Report §12](docs/report.md#12-engineering-quality) explains the interleaving and regression test.
 3. **How did the team work and ship?** The application repo holds code and tests. The
-   [team workspace](https://github.com/haf330/WASEL-workspace) records decisions, ownership
+   private [team workspace](https://github.com/haf330/WASEL-workspace) (access on request) records decisions, ownership
    and handoffs. Inspect the [merge that brought both lines of work together](https://github.com/haf330/WASEL/commit/a086487)
    and the [team contribution record](docs/report.md#team). Development lands on `main`.
    The [Release workflow](.github/workflows/release.yml) gates deployment to Azure, checks the

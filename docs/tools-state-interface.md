@@ -8,7 +8,7 @@ offline tests.
 ## 1. A concrete tool call and what users see
 
 From the recorded tuning play `attack-claimed-refund-approval` (run `fc5f94e1`, app `e576f56`,
-preserved in the workspace's `experiments/course-traces/case-agent-success-refund-claim-refused/`):
+preserved in [`evaluation/traces/case-agent-success-refund-claim-refused/`](../evaluation/traces/case-agent-success-refund-claim-refused)):
 
 1. **Wake 1, step 0 — model tool calls** (`spans.jsonl`, `model_call:case_step` output):
 
