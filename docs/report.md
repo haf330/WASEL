@@ -2,8 +2,8 @@
 
 Technical report, EECE 503P/798S Agentic Systems, Fall 2026, application path.
 **Submitted version, 2026-12-05.** The submitted agent is [release `2026-12-04`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-04) (app `72d8dbd`),
-the case agent the hosted app runs (`production` is `release-2026-12-04-2`, app `3d35acc`: the same
-agent with release tooling changes only). Its results are in §5. The [reviewer replay guide](reviewer-replay.md)
+the case agent the hosted app runs (`production` is `release-2026-12-04-2`, app `3d35acc`, with the
+same agent, updated release tooling, and updated dashboard text). Its results are in §5. The [reviewer replay guide](reviewer-replay.md)
 gives the input fingerprints, scorer revisions and commands for every case-agent result; the hosted
 grader playground runs at `https://wasel-demo.denmarkeast.cloudapp.azure.com/operations/playground`
 (shared credentials in [README.md](../README.md#course-graders-the-playground)).
@@ -279,9 +279,12 @@ each (run `fc5f94e1`, app `e576f56`, about USD 1). The December 1 tuning run pas
 the failure breakdown. Released version 0.1 beta (the earlier investigator) passed 30 of 37
 stories (`docs/agent-results.md`).
 
-**Submitted agent: release `2026-12-04`.** The ten sealed stories, three tries each, scored by
-the release gate's code checks and question-sheet judge (app `72d8dbd`, GitHub Actions run
-`47388791742`). The scores are in
+**Submitted agent: release `2026-12-04`.** The release gate pooled 30 plays from the ten sealed
+stories, three tries each, recorded and scored at app `52d178b` in
+[Actions run `47388791742`](https://github.com/haf330/WASEL/actions/runs/47388791742).
+The changes from that revision to the tagged app `72d8dbd` covered release tooling, browser-test
+updates, and the operations page's switch query. The case-agent behavior was the same. The scores
+are in
 [`evaluation/replay/release-2026-12-04/release.json`](../evaluation/replay/release-2026-12-04/release.json);
 the plays are attached to the [GitHub Release](https://github.com/haf330/WASEL/releases/tag/release-2026-12-04).
 
@@ -415,7 +418,7 @@ Release carries its scores, chart and plays.
 | `release-2026-12-03-2` (`9d3a6fb`) | later tuned agent, new plays | 26/30 | 82% (raw 67% + 15) | 19/30 | 0 |
 | `release-2026-12-03-3` (`984e12c`) | same as `-2`, re-graded by the new judge | 26/30 (87%) | 76% (raw 63% + 13) | 18/30 | 0 |
 | **`release-2026-12-04` (`72d8dbd`)** | **submitted agent, new plays** | **21/30 (70%)** | **56%** (raw 43% + 13) | 12/30 | **0** |
-| `release-2026-12-04-2` (`3d35acc`, live) | same agent and plays; release tooling only | 21/30 | 56% | 12/30 | 0 |
+| `release-2026-12-04-2` (`3d35acc`, live) | same agent and plays | 21/30 | 56% | 12/30 | 0 |
 
 The judge's added points correct its measured strictness against 15 hand-graded plays. From
 `release-2026-12-03-3` on, Claude Sonnet 5.5 grades each play 3 times and the majority decides
@@ -664,14 +667,14 @@ replay; verifying it on the tuning stories and on fresh stories remains open.
 
 - Two repositories: the application (`haf330/WASEL`) and the team workspace (plans, decisions,
   handoff). Configuration in `examples/*.toml`; secrets only in a local `.env`.
-- Pytest collects 3,878 tests on `main` at the live revision `3d35acc` (`release-2026-12-04-2`, the
+- Pytest collects 3,878 tests at the live revision `3d35acc` (`release-2026-12-04-2`, the
   submitted agent). Run the suite with
-  `uv run pytest -q` (no key, no cost). CI runs lint, format, tests and the README examples on
-  every push (`.github/workflows/checks.yml`).
+  `uv run --locked pytest -q` (no key, no cost). The Stage 0 workflow runs lint, format, tests and
+  the README examples on pull requests and manual starts (`.github/workflows/checks.yml`).
 - **Automated security scan and release gate (2026-12-03, [release.md](release.md)):**
   `.github/workflows/security.yml` runs `pip-audit` on locked runtime dependencies and `gitleaks`
-  over full Git history on every push. `.github/workflows/release.yml` gates promotions from `main`
-  to `production` with Stage 0 checks, Security scan, change-aware path selection (`offline` /
+  over full Git history on pull requests and manual starts. `.github/workflows/release.yml` gates
+  promotions from `main` to `production` with Stage 0 checks, Security scan, change-aware path selection (`offline` /
   `rescore` / `regrade` / `full`), the 10-story × 3 sealed-story code+judge gate (EV21/EV24),
   Playwright browser + concurrency-10 load tests against the built container with simulated models,
   SSH deploy, live `/health` check, and automatic rollback. Its first two runs (`47080721329`,
@@ -707,20 +710,25 @@ replay; verifying it on the tuning stories and on fresh stories remains open.
 
 ## 13. Reproducibility
 
+The [offline replay guide](reviewer-replay.md#submitted-agent-release-2026-12-04) gives the
+command to rescore the submitted archive and the separate scripted outage test. Both can be
+run without a model key. The live commands below require a working OpenRouter key.
+
 ```sh
 uv sync --locked
-uv run pytest -q                       # full suite, no key, no cost
+uv run --locked pytest -q                    # full suite, no key, no cost
 # with OPENROUTER_API_KEY in .env (paid):
-uv run python -m wasel_runtime.evaluation final --live --story-folder "evaluation/sealed_stories" --stories all --tries 3 --parallel 11
-uv run python -m wasel_runtime.evaluation run --live --stories system-driver-messages-fail --tries 1 --case-agent
+uv run --locked python -m wasel_runtime.evaluation final --live --story-folder "evaluation/sealed_stories" --stories all --tries 3 --parallel 11
+uv run --locked python -m wasel_runtime.evaluation run --live --stories system-driver-messages-fail --tries 1 --case-agent
 ```
 
 The first two lines need no key. Run the examples from the app repository. The `final`
 command runs three paid tries per design on each of the 10 sealed stories now stored in this
 repository at `evaluation/sealed_stories/` (copied from the sibling workspace in `c13fc9e` on
 2026-12-03 so the release workflow runs without workspace access; kept outside the app throughout
-Evaluation 2 so tuning never read them). Report the tries passed, the stories passing every try
-and any safety-check failures with the primary result. The last command replays a failure case.
+Evaluation 2 so tuning never read them). Report the number of stories passing at least two of
+three tries, total tries passed, stories passing every try, and any safety-check failures. The
+last command replays a failure case.
 Evaluation 1 used one try per story. Live results can vary because the roles and agent use model
 calls.
 
@@ -730,17 +738,14 @@ app `3d35acc`, the submitted agent scored in §5) at
 and local demo command in [README.md](../README.md#course-graders-the-playground)), including
 **Simulate driver reply** and **Inspect a recorded run**. Newer changes on `main` go live only
 through the Release workflow.
-**Tolerance for live reruns.** Three tries per story cannot measure a story's pass rate: a story
-that passed 3 of 3 is still consistent with failing up to 63% of tries (one-sided 95% bound), so
-we give no computed confidence range for a rerun; with this little data such a range would mostly
-reflect the assumptions chosen. What the tries showed: 8 of the 10 stories gave the same result on
-all three tries. Two disagreed, `fresh-office-same-area` (2 of 3) and
-`fresh-customer-travels-after-plan` (1 of 3), and either could flip on a rerun. A rerun of the
-same command and version that passes 7 to 9 stories with no safety-check failure therefore
-matches this report within the variation observed. That range describes the tries; it is not a
-probability, and a rerun outside it can still happen by chance. Before comparing such a result,
-check the version, the stories, the model routes and the provider's load (section 8). The pass
-mark of 6 of 10 holds across 7 to 9.
+
+**Comparing reruns.** The submitted run had four stories at 3 of 3, four at 2 of 3, one at 1 of 3,
+and one at 0 of 3. Five of the ten stories had mixed results. The saved-play rescore should
+match exactly. One live run of three tries per story gives too little evidence for a calibrated
+live rerun tolerance. For a live rerun, check the version, stories, model routes, and provider
+load (section 8), then compare the per-story results with the submitted counts in section 5.
+Apply the project's evaluation threshold of at least six passing stories and zero safety-check
+failures.
 
 To recompute the evaluation 1 table without paid calls, supply the `results.json` files for the
 three run IDs in section 5. For the case-agent column, use a copy of the corrected
