@@ -159,21 +159,25 @@ in the Playground, such as `#000009`, when it identifies one of the cases in the
   **497 false alarms**. The remaining order reopened on a later delay.
   [Rule replay](docs/report.md#11-error-analysis-and-regression) · [Fix](https://github.com/haf330/WASEL/commit/9b13a4f)
 
-We expanded the tuning set from 11 to 37 to 55 stories and evaluated the final design on
-ten fresh stories held out from tuning. [Regression history](docs/report.md#11-error-analysis-and-regression)
+We expanded the tuning set from 11 to 37 to 55 stories and checked each version on ten sealed
+stories that tuning never reads. [Regression history](docs/report.md#11-error-analysis-and-regression)
 
 ## Reproduce the evaluation
 
-**Evaluation 2.** The frozen case agent passed **8 of 10 held-out simulator stories** and
-**24 of 30 tries**, with zero safety-check failures in those 30 tries. Sending every case
-straight to the manager passed **0 of 10**. A one-page agent with the same tools and no second
-reader passed **5 of 10**. A story passed when at least two of its three tries passed.
-[Method, results and limits](docs/report.md#5-task-completion) · [Per-try results](docs/evaluation-evidence.md#evaluation-2-per-try-outcomes-and-checks-conversation-free)
+**Submitted agent: [release `2026-12-04`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-04),
+the version the hosted service runs.** On the ten sealed stories, played three times each, it
+passed **8 of 10 stories** and **21 of 30 tries**, with **no safety-check failure**. A story passes
+when at least two of its three tries pass. On the same ten stories, sending every case straight
+to the manager passed **0 of 10**, and a one-page agent with the same tools and no second reader
+passed **5 of 10** (both played in Evaluation 2). The earlier Evaluation 2 version of our agent
+also passed 8 of 10. None of the 9 failed tries was unsafe: they contacted the manager when not
+needed, or handed the case to staff instead of closing it.
+[Results, what failed and how serious it is](docs/report.md#5-task-completion) ·
+[Per-try results of Evaluation 2](docs/evaluation-evidence.md#evaluation-2-per-try-outcomes-and-checks-conversation-free)
 
-- **Recompute the saved score.** The [offline replay guide](docs/reviewer-replay.md) gives
-  the checksum, scorer revision and command for each evaluation, with no API key. Both saved
-  runs are in [`evaluation/replay/`](evaluation/replay). The per-try table above is
-  available in the repo for immediate review.
+- **Recompute the saved score.** The [offline replay guide](docs/reviewer-replay.md) recounts
+  the submitted release from its saved scores and rescores Evaluations 1 and 2 from their saved
+  runs, with no API key. All are in [`evaluation/replay/`](evaluation/replay).
 - **Inspect a failure.** All 298 trace entries reported success in **Customer availability
   never asked**. WASEL still handed the case to staff without asking when the customer could
   receive the parcel. Follow the messages and final case state in the
@@ -186,11 +190,9 @@ reader passed **5 of 10**. A story passed when at least two of its three tries p
   uv run --locked pytest -q tests/integration/test_case_agent_boundaries.py::test_own_timers_block_when_company_is_down_and_recover_to_close
   ```
 
-Evaluation 2 used the agent frozen at `3ddaefb`. The hosted service follows the
-`production` branch, now [release `2026-12-04`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-04),
-released by the owner as a new baseline (code 21 of 30, judge 56%, no safety failure).
-[Release `2026-12-03-3`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-03-3)
-records an earlier tuned agent, with its release-gate results in
+The hosted service follows the `production` branch, now
+[release `2026-12-04-2`](https://github.com/haf330/WASEL/releases/tag/release-2026-12-04-2): the
+submitted agent with release tooling changes only. Every release and its scores are listed in
 [report §5](docs/report.md#5-task-completion).
 
 ## Inspect the engineering evidence

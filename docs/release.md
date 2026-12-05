@@ -5,7 +5,9 @@ the **Release** workflow (`.github/workflows/release.yml`) moves `production` an
 pushes to `production` or deploys from a laptop (owner, 2026-12-03). The first release,
 `release-2026-12-03`, is `fc6d715`; `release-2026-12-03-3` is `984e12c` (code 26 of 30, judge
 76%, no safety failure). The current one, `release-2026-12-04`, is `72d8dbd`, released as a **New
-baseline** (owner): code 21 of 30, judge 56%, no safety failure; it is the bar for the next.
+baseline** (owner): code 21 of 30, judge 56%, no safety failure; it is the bar for the next and
+the submitted course agent. `release-2026-12-04-2` (`3d35acc`, live) carries the same agent and plays
+with release tooling changes only.
 
 ## Starting a release
 

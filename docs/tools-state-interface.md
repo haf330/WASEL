@@ -1,7 +1,7 @@
 # Tools, state, and interface
 
-Criterion 6 reference for WASEL's submitted coordination agent (`case_agent`, frozen at app
-`3ddaefb`) and its surrounding service boundaries. Every tool contract, validation rule, state
+Criterion 6 reference for WASEL's submitted coordination agent (`case_agent`, release
+`2026-12-04`) and its surrounding service boundaries. Every tool contract, validation rule, state
 scope, and failure-path check below is grounded in the application source and verified `$0`
 offline tests.
 

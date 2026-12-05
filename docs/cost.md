@@ -30,6 +30,11 @@ as at app `c8b45a3`): run cost USD 0.54 (agent 0.51, played people 0.03), 24 of 
 **USD 0.023 per successful task**, with no provider failures. Summed from the run's saved
 `results.json`; the grader's cost and the baselines are not included.
 
+Submitted agent, release `2026-12-04` (2026-12-04, the same 10 sealed stories, 3 tries each, app
+`72d8dbd`): USD 0.83 (agent 0.79, played people 0.04), 21 of 30 passed, so **about USD 0.04 per
+successful task**, failed tries included. Summed from the `results.json` in the release's
+`plays.tar.gz` on its GitHub Release; the judge's cost is not included.
+
 Source: `latest/case_agent_tuning_run_2.md` in the workspace. One play costs about USD 0.02 to
 0.03.
 

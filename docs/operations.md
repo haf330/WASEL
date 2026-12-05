@@ -414,7 +414,7 @@ as typing it: the customer called back and can receive tomorrow 5 pm to 8 pm, bu
 office in another area (Hamra, or Achrafieh when the order is already in Hamra), and the driver
 asks for the branch manager's approval of the new address. An address in another area is an
 order change, which the case agent takes to the manager; the first version (a 6 pm retry inside
-the customer's window) is the driver's own step and did not reach the manager on the frozen
+the customer's window) is the driver's own step and did not reach the manager on the Evaluation 2
 agent. The update goes with the message id `pg-sim-driver-<case id>`. A second
 click, a retried request or a click after reloading is the same message: the service answers
 "duplicate" and the chat shows it once (the test chat now shows any repeated message id once).
@@ -573,8 +573,8 @@ simulator say "Simulated data"; Testing and releases says its stories are invent
 - **Testing and releases** (`/operations/testing`): from saved test runs, grouped by the version
   they tested (up to six), and the release gate's recorded results. Headline: stories passing for
   the version in testing against production (more than half of the tries; consistent stories in
-  words), safety failures, and the live release's gate scores (code 26 of 30, judge 76% at
-  `release-2026-12-03-3`) against the release before, each linking to its GitHub Release. The
+  words), safety failures, and the live release's gate scores (code 21 of 30, judge 56% at
+  `release-2026-12-04-2`) against the release before, each linking to its GitHub Release. The
   release rule is ticked or crossed; like the release gate, no verdict until every approved gate
   story has been played ("Not fully tested: n of N gate stories played"). Then code and judge
   score per release, with the bar the next release must reach (no more than 10 points below the

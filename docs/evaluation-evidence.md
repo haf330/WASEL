@@ -90,7 +90,9 @@ crash occurred, (2) `manager_nothing_new` blocked repeated manager updates once 
 resolves this story). Why the agent kept re-asking *why* instead of pivoting or stopping is a
 **suspected root cause** diagnosed from tuning logs (each wake re-decides from scratch, saving
 `"I don't know"` as a fact can reset the no-new-fact limit, and manager declines reset pace
-counters); fixes for those suspected causes remain unvalidated on the frozen submitted agent.
+counters). The submitted release addresses part of this in code (an "I don't know" reply counts
+as no help; a delay with nothing usable is marked blocked), checked offline and on the sealed
+stories but not replayed on this tuning story.
 
 The [full failure export](../evaluation/traces/case-agent-failure-time-never-asked)
 is in this repository (`final-state.json`, `case-steps.jsonl`, `spans.jsonl`, and

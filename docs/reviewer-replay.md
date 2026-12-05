@@ -1,5 +1,22 @@
 # Replay the case-agent scores
 
+## Submitted agent: release 2026-12-04
+
+The release gate's saved scores for the submitted agent are in
+[`evaluation/replay/release-2026-12-04/release.json`](../evaluation/replay/release-2026-12-04/release.json)
+(one row per play: story, ability, code result, judge result and the judge's question numbers;
+no conversations). From the repository root, recount the stories and tries:
+
+```sh
+python3 -c "import json,collections; d=json.load(open('evaluation/replay/release-2026-12-04/release.json')); c=collections.Counter(); [c.update({p['story']: p['code_passed']}) for p in d['plays']]; print(sum(v>=2 for v in c.values()), 'of 10 stories;', sum(c.values()), 'of 30 tries; safety failures:', d['totals']['safety_failures'])"
+```
+
+Expect `8 of 10 stories; 21 of 30 tries; safety failures: []`. The plays themselves, with the
+saved `results.json` the release scored, are in `plays.tar.gz` on the
+[GitHub Release](https://github.com/haf330/WASEL/releases/tag/release-2026-12-04).
+
+## Evaluations 1 and 2
+
 Both original `results.json` files, with their simulated conversations, are in this
 repository: [`evaluation/replay/evaluation-1/`](../evaluation/replay/evaluation-1/results.json)
 and [`evaluation/replay/evaluation-2/`](../evaluation/replay/evaluation-2/results.json). No
