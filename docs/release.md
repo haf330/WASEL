@@ -41,7 +41,7 @@ complete path any file needs:
 
 | Path | When every changed file is in | What runs | Model cost |
 | --- | --- | --- | --- |
-| offline | docs, tests, web pages and their styles, order chat and intake, geography, deploy and repository files, practice stories | the last release's scores carry forward (marked as carried) | none |
+| offline | docs, tests, web pages and their styles, order chat and intake, geography, deploy and repository files, practice stories, saved evaluation results and trace exports (`evaluation/replay/`, `evaluation/traces/`) | the last release's scores carry forward (marked as carried) | none |
 | rescore | the code checks or the release scoring | the last release's saved plays are scored again with today's checks | none |
 | regrade | the judge's sheet, prompt, checklist or model | re-score, re-measure the judge's correction on the 15 hand-graded plays, re-grade the saved plays | about USD 3 |
 | full | anything else: agent instructions, the second reader, coordination code, models and settings, dependencies, how stories are played, the sealed stories themselves, or any file not listed | play the 10 sealed stories 3 times each, then judge 3 times | about USD 3 |

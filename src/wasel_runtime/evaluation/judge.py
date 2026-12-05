@@ -796,7 +796,7 @@ def main(argv=None) -> int:
         from wasel_runtime.geography.settings import load_credentials_file
 
         load_credentials_file(args.env_file)
-    settings.require_live_ready()
+    settings.require_live_ready(needs_google=False)  # model calls only, never Google
     if not os.environ.get("OPENROUTER_API_KEY"):
         raise SystemExit("Missing OPENROUTER_API_KEY (set it or pass --env-file).")
     output = args.output or _base(args.run)

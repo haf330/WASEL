@@ -22,6 +22,8 @@ from wasel_runtime.evaluation.release_path import choose, path_of
         ("deploy/azure/compose.yml", "offline"),
         (".github/workflows/release.yml", "offline"),
         ("src/wasel_runtime/evaluation/stories/d5-x.json", "offline"),
+        ("evaluation/replay/evaluation-2/results.json", "offline"),
+        ("evaluation/traces/case-agent-x/spans.jsonl", "offline"),
         ("src/wasel_core/evaluation/checks.py", "rescore"),
         ("src/wasel_runtime/evaluation/judge_correction.json", "rescore"),
         ("src/wasel_runtime/evaluation/question_prompt.md", "regrade"),

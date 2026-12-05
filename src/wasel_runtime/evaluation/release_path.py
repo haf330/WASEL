@@ -58,6 +58,9 @@ OFFLINE = (
     "deploy/playground-geography.json",
     # Practice stories: tuning runs only, never part of the release gate.
     "src/wasel_runtime/evaluation/stories/*",
+    # Saved evaluation results and trace exports for reviewers: evidence no code reads.
+    "evaluation/replay/*",
+    "evaluation/traces/*",
     # Deploy and repository files.
     "Dockerfile",
     ".dockerignore",
