@@ -47,7 +47,9 @@ scripts/deploy-azure.sh wasel@<name>.<region>.cloudapp.azure.com --ref <commit> 
 
 It sends the committed files of that commit (never uncommitted edits or local data), takes a
 live backup of the databases into `/data/backups/`, rebuilds the image, restarts the service and
-waits until `https://<name>.../health` answers. The running commit is stamped on every run and
+waits until `https://<name>.../health` reports the worker running and the sign-in page answers
+(since 2026-12-06 a 503 from `/health` counts, because the server's own model key is off by
+design). The running commit is stamped on every run and
 case (`WASEL_COMMIT`). During the restart the site is down for a short while; reload the page
 after it. To restore a backup, follow the restore steps in [service.md](service.md) inside the
 `wasel` container.

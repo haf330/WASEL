@@ -168,7 +168,8 @@ See [local test instructions](../release/README.md).
 
 When the gate and the browser and load tests pass, the workflow checks `production` has not moved,
 deploys the commit with `scripts/deploy-azure.sh` over SSH and checks the live site (`/health`
-with the worker running, and the sign-in page). On failure it redeploys the previous release and
+with the worker running, even when it answers 503 because the server's own model key is off,
+and the sign-in page). On failure it redeploys the previous release and
 stops; `production` stays where it was, so it always names what Azure runs. Only after a healthy
 deploy does it fast-forward `production`, add the annotated tag `release-YYYY-MM-DD` (`-2`, `-3`
 for more the same day, Beirut date), and publish a GitHub Release with `release.json`, the chart

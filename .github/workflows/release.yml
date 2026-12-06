@@ -307,7 +307,8 @@ jobs:
         run: |
           domain="${AZURE_SSH_TARGET#*@}"
           for _ in $(seq 1 12); do
-            if curl -fsS "https://$domain/health" | grep -q '"worker_running": *true' \
+            # Not -f: /health answers 503 while the server's own model key is off by design.
+            if curl -sS "https://$domain/health" | grep -q '"worker_running": *true' \
               && test "$(curl -s -o /dev/null -w '%{http_code}' "https://$domain/sign-in")" = 200; then
               echo "Live and healthy: https://$domain"; exit 0
             fi

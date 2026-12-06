@@ -62,8 +62,11 @@ git archive --format=tar "$commit" | ssh "$target" "
   ls -1t releases | tail -n +6 | xargs -r -I{} rm -rf releases/{}
 "
 
+# Up means the app's worker runs and sign-in answers. `/health` itself may answer 503 only because
+# the server's own model key is off by design (graders bring theirs; owner, 2026-12-04).
 for _ in $(seq 1 60); do
-  if curl -fsS "https://$domain/health" >/dev/null 2>&1; then
+  if curl -sS "https://$domain/health" 2>/dev/null | grep -q '"worker_running": *true' \
+    && test "$(curl -s -o /dev/null -w '%{http_code}' "https://$domain/sign-in")" = 200; then
     echo "Live: https://$domain (commit $short)"
     exit 0
   fi
