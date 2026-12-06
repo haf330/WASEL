@@ -26,7 +26,9 @@ On GitHub: Actions → Release → Run workflow, on `main`. Two boxes:
   how the agent plays although no allowlist covers them (for example a page-only function in a
   file that also holds an agent rule). They need only the offline path, and earlier gate runs
   still pool across them, so the stories are not played again; the path, the pool step and the
-  report name them. Use it only after reading the
+  report name them. Since 2026-12-06 (owner) a declared file may also be a judge or check file
+  whose change cannot alter a grade (for example a start-up key check); it then skips the paid
+  re-grade and the rescore too. Use it only after reading the
   change.
 
 The release runs on the tip of `main` when started. It first requires the commit's **Stage 0

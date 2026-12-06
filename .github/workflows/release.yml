@@ -37,7 +37,7 @@ on:
         type: boolean
         default: false
       not_agent:
-        description: Not agent changes (owner) - comma-separated files whose change does not touch the agent, so earlier plays still pool
+        description: Not agent changes (owner) - comma-separated files whose change does not touch the agent or any grade, so earlier plays still pool
         type: string
         default: ""
 

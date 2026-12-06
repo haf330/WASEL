@@ -142,8 +142,10 @@ def choose(files: list[str], *, stories_changed: bool = False, force_full: bool 
     declared = owner_not_agent()
     for file in files:
         path = path_of(file)
-        if path == "full" and file in declared:
-            path, file = "offline", f"{file} (owner: not an agent change)"
+        # Owner, 2026-12-06: a declared file may also be a judge or check file whose change
+        # cannot alter a grade (a start-up check, say), so any paid or rescore path is skipped.
+        if path != "offline" and file in declared:
+            path, file = "offline", f"{file} (owner: not an agent or grading change)"
         needs.setdefault(path, []).append(file)
     if stories_changed:
         needs.setdefault("full", []).insert(0, "the sealed stories changed")

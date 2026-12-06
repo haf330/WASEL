@@ -72,6 +72,15 @@ def test_an_owner_declared_file_needs_only_the_offline_path(monkeypatch):
     assert release_path.choose(agent)["path"] == "full"
 
 
+def test_an_owner_declared_judge_file_skips_the_paid_regrade(monkeypatch):
+    files = ["src/wasel_runtime/evaluation/judge.py", "README.md"]
+    assert release_path.choose(files)["path"] == "regrade"
+    monkeypatch.setenv(release_path.NOT_AGENT, "src/wasel_runtime/evaluation/judge.py")
+    found = release_path.choose(files)
+    assert found["path"] == "offline"
+    assert any("owner: not an agent or grading change" in f for f in found["needs"]["offline"])
+
+
 def test_nothing_changed_means_nothing_to_release():
     assert choose([])["path"] == "none"
     assert "nothing to release" in release_path.explain(choose([]))
