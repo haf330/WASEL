@@ -31,7 +31,8 @@ and the optional Langfuse keys from the local `.env`, and makes fresh channel an
 secrets. For Grafana numbers and alerts, put `GRAFANA_OTLP_ENDPOINT`, `GRAFANA_INSTANCE_ID` and
 `GRAFANA_OTLP_TOKEN` in the VM's `.env` (the next release passes them in; see
 [operations.md](operations.md)). To add a staff account, put `WASEL_STAFF_ACCOUNTS` in the VM's `.env`
-(`python -m wasel_runtime.access hash` makes the hash) and deploy again.
+(`python -m wasel_runtime.access hash` makes the hash) and deploy again. A private reviewer
+account (grader role) works the same way with `WASEL_GRADER_ACCOUNTS`.
 
 ## Updating: one command
 

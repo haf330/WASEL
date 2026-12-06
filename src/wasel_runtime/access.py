@@ -11,8 +11,11 @@ rather than shown disabled. Each grader sign-in gets its own invented shop (GA3,
 `playground.lease`).
 
 The session is a cookie holding the name, role, shop and expiry, signed with HMAC-SHA256 under
-`WASEL_SESSION_SECRET`. Passwords are stored as PBKDF2-SHA256 hashes
-(`python -m wasel_runtime.access hash`). Wrong passwords are slowed per client address.
+`WASEL_SESSION_SECRET`. Private reviewer accounts (owner, 2026-12-06, for a course reviewer who
+asked for an account of their own) come from `WASEL_GRADER_ACCOUNTS` in the same `name=<hash>`
+form and have exactly the grader role: own shop, own key, no controls. Passwords are stored as
+PBKDF2-SHA256 hashes (`python -m wasel_runtime.access hash`). Wrong passwords are slowed per
+client address.
 """
 
 import base64
@@ -31,6 +34,7 @@ STAFF, GRADER = "staff", "grader"
 ITERATIONS = 200_000
 COOKIE = "wasel_session"
 STAFF_VARIABLE = "WASEL_STAFF_ACCOUNTS"
+GRADER_VARIABLE = "WASEL_GRADER_ACCOUNTS"
 SECRET_VARIABLE = "WASEL_SESSION_SECRET"
 HOSTS_VARIABLE = "WASEL_PUBLIC_HOSTS"
 FAILED_LIMIT = 10  # wrong passwords per client address in `FAILED_WINDOW` seconds
@@ -78,9 +82,9 @@ def check_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(digest.hex(), expected)
 
 
-def staff_accounts(environ=None) -> dict[str, str]:
+def staff_accounts(environ=None, variable: str = STAFF_VARIABLE) -> dict[str, str]:
     """`name=hash` pairs from the environment, separated by `;`."""
-    raw = (environ if environ is not None else os.environ).get(STAFF_VARIABLE, "")
+    raw = (environ if environ is not None else os.environ).get(variable, "")
     found = {}
     for pair in raw.split(";"):
         name, _, stored = pair.strip().partition("=")
@@ -100,6 +104,12 @@ class Sessions:
         self.secret = secret.encode()
         self.settings = settings
         self.staff = staff_accounts(environ)
+        # A private reviewer name never shadows a staff account or the shared grader account.
+        self.reviewers = {
+            name: stored
+            for name, stored in staff_accounts(environ, GRADER_VARIABLE).items()
+            if name not in self.staff and name != settings.grader_name
+        }
         extra = [h.strip().lower() for h in environ.get(HOSTS_VARIABLE, "").split(",")]
         self.hosts = {h.lower() for h in settings.public_hosts} | {h for h in extra if h}
         self.hosts |= {"localhost", "127.0.0.1", "::1"}  # the container's own checks
@@ -120,6 +130,8 @@ class Sessions:
         elif name == self.settings.grader_name and check_password(
             password, self.settings.grader_password_hash
         ):
+            role = GRADER
+        elif name in self.reviewers and check_password(password, self.reviewers[name]):
             role = GRADER
         if role is None:
             with self._lock:
@@ -155,6 +167,12 @@ class Sessions:
             return None
         if body["r"] == STAFF and body.get("n") not in self.staff:
             return None  # a staff account removed from the environment signs out
+        if (
+            body["r"] == GRADER
+            and body.get("n") != self.settings.grader_name
+            and body.get("n") not in self.reviewers
+        ):
+            return None  # so does a private reviewer account
         return Viewer(
             name=body["n"],
             role=body["r"],

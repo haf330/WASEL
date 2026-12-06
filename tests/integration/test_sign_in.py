@@ -20,10 +20,12 @@ from wasel_runtime.settings import RuntimeSettings, SignInSettings
 SECRET = "invented-test-secret-0001"
 GRADER_PASSWORD = "invented-grader-pass"
 STAFF_PASSWORD = "invented-staff-pass"
+REVIEWER_PASSWORD = "invented-reviewer-pass"
 HOST = "wasel.example.test"
 ENV = {
     access.SECRET_VARIABLE: "x" * 40,
     access.STAFF_VARIABLE: "owner=" + access.hash_password(STAFF_PASSWORD),
+    access.GRADER_VARIABLE: "reviewer=" + access.hash_password(REVIEWER_PASSWORD),
 }
 
 
@@ -263,6 +265,40 @@ def test_the_generated_pool_matches_the_committed_files(tmp_path):
         playground.GRADER_PASSWORD,
         committed.split('grader_password_hash = "', 1)[1].split('"', 1)[0],
     )
+
+
+def test_a_private_reviewer_account_is_a_grader_with_its_own_shop(hosted):
+    service, client = hosted
+    shared, private = client(), client()
+    _sign_in(shared, "grader", GRADER_PASSWORD)
+    done = _sign_in(private, "reviewer", REVIEWER_PASSWORD)
+    assert done.status_code == 303 and done.headers["location"] == "/operations/playground"
+    sessions = access.Sessions(service.settings.service.sign_in, ENV)
+    one, two = (sessions.read(c.cookies[access.COOKIE]) for c in (shared, private))
+    assert two.name == "reviewer" and two.role == access.GRADER and not two.staff
+    assert one.shop != two.shop
+    page = private.get("/operations/system")
+    assert page.status_code == 200 and "(grader: viewing only" in page.text
+    assert page.text.replace('"', "'").count("method='post'") == 1  # only sign-out
+    assert (
+        _sign_in(client(), "reviewer", GRADER_PASSWORD).headers["location"].startswith("/sign-in?")
+    )
+    # Removing the account from the environment signs its sessions out.
+    without = {k: v for k, v in ENV.items() if k != access.GRADER_VARIABLE}
+    sign_in = service.settings.service.sign_in
+    assert access.Sessions(sign_in, without).read(private.cookies[access.COOKIE]) is None
+    assert access.Sessions(sign_in, without).read(shared.cookies[access.COOKIE]) is not None
+
+
+def test_a_reviewer_name_cannot_take_over_staff_or_the_shared_grader(simulator_settings):
+    sign_in = SignInSettings(public_hosts=(HOST,), grader_password_hash="x")
+    other = access.hash_password(REVIEWER_PASSWORD)
+    sessions = access.Sessions(
+        sign_in, {**ENV, access.GRADER_VARIABLE: f"owner={other};grader={other}"}
+    )
+    assert sessions.check("owner", REVIEWER_PASSWORD, "203.0.113.9") is None
+    assert sessions.check("owner", STAFF_PASSWORD, "203.0.113.9") == access.STAFF
+    assert sessions.check("grader", REVIEWER_PASSWORD, "203.0.113.9") is None
 
 
 def test_session_cookies_cannot_be_forged(simulator_settings):

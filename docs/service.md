@@ -489,6 +489,9 @@ addresses (`public_hosts` or `WASEL_PUBLIC_HOSTS`). `GET /` leads to the playgro
   the password can spend model calls; spending is watched by alerts, with no cap). It sees
   every page. Forms that change something, and parts marked staff-only, are removed from its
   copy of each page rather than shown disabled, and the server refuses those actions anyway.
+  Private reviewer accounts (owner, 2026-12-06) have exactly this role under their own name and
+  an unpublished password, from `WASEL_GRADER_ACCOUNTS` in the same `name=<hash>` form. A name
+  already used by staff or the shared grader account is ignored. They add access only.
 
 Sessions are a cookie signed with HMAC-SHA256 under `WASEL_SESSION_SECRET` (32+ characters),
 `HttpOnly`, `SameSite=Lax`, and `Secure` behind HTTPS (`X-Forwarded-Proto`). Passwords are

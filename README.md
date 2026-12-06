@@ -40,6 +40,9 @@ with the shared grader account.
 3. Wait for **Using your OpenRouter key.** Then start a chapter. Stories do not start without
    your key.
 
+A reviewer who received a private account signs in with that name and password instead. It
+works exactly like `grader`, including the key step.
+
 The hosted app keeps your key in memory for this session. Signing out, session expiry, or a
 server restart clears it. If the key panel is missing, [run WASEL locally](#run-wasel-locally).
 
